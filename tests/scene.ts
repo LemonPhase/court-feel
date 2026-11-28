@@ -1,4 +1,4 @@
-import { SIM, type PositionId } from '../src/config';
+import { AI, SIM, type AiTuning, type PositionId } from '../src/config';
 import { SLOT_ROLE, SLOTS, TeamAI, type Slot } from '../src/ai/team';
 import { netYaw } from '../src/ai/brain';
 import { Athlete } from '../src/game/athlete';
@@ -106,7 +106,7 @@ export interface Scene {
    * ('defense' when not given), the player on their book spot too. Two teams in one scene are each
    * other's opponents.
    */
-  team(side: 1 | -1, o?: { user?: Slot; place?: Formation; serving?: boolean }): TeamAI;
+  team(side: 1 | -1, o?: { user?: Slot; place?: Formation; serving?: boolean; ai?: AiTuning }): TeamAI;
   /**
    * Put a team in a formation, as at the start of a rally, its player on their book spot too. (A
    * `TeamAI` places the bodies its brains play and never the player's: in the game the drill puts
@@ -185,7 +185,8 @@ export function scene(o: SceneOptions = {}): Scene {
   };
 
   const team: Scene['team'] = (side, opts = {}) => {
-    const t = new TeamAI(side, sim);
+    // (a team plays as a Pro side, `AI`, unless the test hands it a level's tuning)
+    const t = new TeamAI(side, sim, opts.ai ?? AI);
     for (const slot of SLOTS) {
       const mine = slot === opts.user;
       t.add(slot, athlete(SLOT_ROLE[slot], side, { x: 0, z: 0 }, { user: mine }), mine);

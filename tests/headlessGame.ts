@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DEFAULT_SETTINGS, type PositionId, type ServeKind, type Settings } from '../src/config';
+import { DEFAULT_SETTINGS, type LevelId, type PositionId, type ServeKind, type Settings } from '../src/config';
 import type { ContactEvent } from '../src/game/contact';
 import { copyIntent, takeKey, type Intent } from '../src/game/intent';
 import { NO_MARKERS } from '../src/game/modes/markers';
@@ -53,12 +53,13 @@ const NO_LESSON: DrillHost['tutorial'] = {
  * once: after a frame the seat holds on to the stick, the buttons still down and the look, not to
  * the presses and releases.
  */
-export function headlessGame(id: ModeId, pos: PositionId, seed = 2024) {
+export function headlessGame(id: ModeId, pos: PositionId, seed = 2024, opts: { level?: LevelId; autoUser?: boolean } = {}) {
   const said: string[] = [];
   const touches: string[] = [];
   const outcomes: string[] = [];
 
-  const settings: Settings = { ...DEFAULT_SETTINGS };
+  // (the Mini Rally plays at Pro unless a test picks its level)
+  const settings: Settings = { ...DEFAULT_SETTINGS, level: opts.level ?? 'pro' };
   const s = scene({
     seed,
     hooks: {
@@ -115,7 +116,7 @@ export function headlessGame(id: ModeId, pos: PositionId, seed = 2024) {
     set serveKind(kind: ServeKind) {
       seat.serveKind = kind;
     },
-    autoUser: false,
+    autoUser: opts.autoUser ?? false,
     placeUser: (x, z, yaw) => seat.place(x, z, yaw),
     returnUser: (x, z, yaw, maxT) => seat.walkTo(x, z, yaw, maxT),
     get userReturning() {

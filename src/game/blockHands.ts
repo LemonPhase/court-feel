@@ -30,7 +30,7 @@ export interface HandsContext {
   assist?: number;
   /** the ball as the blocker sees it come (the hands turn to where it came from when the attacker is not known) */
   ballVel?: V3 | null;
-  /** the attack being blocked: an AI blocks the user's attack and one off the user's green set differently (`BLOCK.ai`) */
+  /** the attack being blocked: an AI blocks the user's attack and one off the user's green set differently (`AI.blockHands`) */
   attack?: Touch | null;
 }
 
@@ -81,10 +81,11 @@ export function blockPress(a: Athlete, act: Action, t: number): number {
 
 /**
  * How far out from the middle of a block its outside edge is (m): half the gap between the thumbs
- * and a hand, as wide as the aim assist `assist` spreads it (each hand: `BLOCK.assistWiden`)
+ * and a hand, as wide as the aim assist `assist` spreads it (each hand: `BLOCK.assistWiden`), and
+ * an AI blocker's hands as wide as its tuning spreads them (`width`: `AI.blockHands.width`, 1 a Pro's)
  */
-export function handsHalfSpan(assist: number): number {
-  return BLOCK.thumbGap / 2 + BLOCK.handWidth + 2 * assist * BLOCK.assistWiden;
+export function handsHalfSpan(assist: number, width = 1): number {
+  return BLOCK.thumbGap / 2 + BLOCK.handWidth * width + 2 * assist * BLOCK.assistWiden;
 }
 
 /** the hands of a blocker `a` in its block action `act` at `t`: none until the arms are up */
@@ -102,11 +103,13 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
   const air = a.state === 'air' && a.jumpH > 0;
   const lt = ctx.attack ?? null;
   const ai = !a.isUser;
+  // (an AI blocker's hands are its team's: `AI.blockHands`, at its level; yours are your own)
+  const H = a.ai.blockHands;
   // an AI block beaten by the user's green set: hands up, not set
-  const beaten = ai && lt?.green === true ? BLOCK.ai.green : 1;
-  const press = blockPress(a, act, t) * beaten;
+  const beaten = ai && lt?.green === true ? H.green : 1;
+  const press = blockPress(a, act, t) * beaten * (ai ? H.press : 1);
   const vsUser = ai && lt?.athlete?.isUser === true;
-  const firm = (air ? 1 : BLOCK.floorFirm) * ext * (ai ? BLOCK.ai.firm : 1) * (vsUser ? BLOCK.ai.userFirm : 1) * beaten;
+  const firm = (air ? 1 : BLOCK.floorFirm) * ext * (ai ? H.firm : 1) * (vsUser ? H.userFirm : 1) * beaten;
   // the arms and the shoulders go straight over the net; only the hands turn to face the attacker
   // (pressing along that facing slid the hands sideways toward the hitter: a free reach)
   const h: V3 = { x: 0, y: 0, z: -a.side };
@@ -156,11 +159,11 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
   // net to `face`, the way that brings the palm round to it
   const faceAng = Math.acos(clamp(face.x * h.x + face.z * h.z, -1, 1));
   const faceTurn = faceAng > 0 ? (turn(n, u, faceAng).x * face.x >= turn(n, u, -faceAng).x * face.x ? faceAng : -faceAng) : 0;
-  const hw = BLOCK.handWidth / 2 + (ctx.assist ?? 0) * BLOCK.assistWiden;
+  const hw = (BLOCK.handWidth / 2) * (ai ? H.width : 1) + (ctx.assist ?? 0) * BLOCK.assistWiden;
   const off = BLOCK.thumbGap / 2 + hw;
   // the outside hand of a pin blocker turns in (a turn of the forearm, about `u`)
   const pin = smoothstep(BLOCK.pinTurn[0], BLOCK.pinTurn[1], Math.abs(handsX));
-  const turnIn = BLOCK.turnIn * pin * ext * (ai ? BLOCK.ai.turnIn : 1) * (vsUser ? BLOCK.ai.userTurnIn : 1) * beaten;
+  const turnIn = BLOCK.turnIn * pin * ext * (ai ? H.turnIn : 1) * (vsUser ? H.userTurnIn : 1) * beaten;
   const out: BlockHand[] = [];
   const dArm = add(
     { x: h.x * Math.sin(BLOCK.press * press * k), y: 0, z: h.z * Math.sin(BLOCK.press * press * k) },
@@ -186,8 +189,8 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
     const ww = ang !== 0 ? turn(outward, u, ang) : outward;
     // (each hand and each forearm its own: two of each an athlete)
     const id = (a.id * 2 + (i > 0 ? 1 : 0)) * 2;
-    // (against your attack an AI's outside hand is not sealed: open and not spread as wide, `BLOCK.ai`)
-    const hwi = outer && vsUser ? hw * BLOCK.ai.userWidth : hw;
+    // (against your attack an AI's outside hand is not sealed: open and not spread as wide, `AI.blockHands`)
+    const hwi = outer && vsUser ? hw * H.userWidth : hw;
     out.push({
       c: add(add(wrist, u, hand / 2), outward, hwi - hw),
       n: nn,

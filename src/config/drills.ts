@@ -16,6 +16,8 @@
 // early cues show, how long the coach's lines stay, tries per rep, where the coach aims a serve and
 // when a float's draw cue comes
 
+import type { LevelId } from './ai';
+
 /**
  * The Serve drill (src/game/modes/serveDrill.ts). The server starts `x` m right of the middle of
  * the end line (servers come from right back) and is walked back there between reps when more
@@ -473,4 +475,6 @@ export interface DrillSettings {
   runUpGuide: boolean;
   /** the view is from the player's eyes (the Serve drill aims its first look by it) */
   firstPerson: boolean;
+  /** the Mini Rally's level of play: the league both teams play in (LEVELS) */
+  level: LevelId;
 }

@@ -22,8 +22,8 @@
 // forearms no further apart than a ball, `forearmWidth`), the ball's restitution by impact speed
 // and what the hand keeps of it (`ballRest`, `restPalm`, `restTip`, `restArm`), the skin's grip
 // (`friction`), hands put up on the floor (`floorFirm`), one block as one touch (`chain`), two
-// hands taking a ball together (`together`); what a touch is called (`stuffSpeed`); the AI's hands
-// (`ai`: how firm, how far the outside hand turns in, against your attack, and off your green set)
+// hands taking a ball together (`together`); what a touch is called (`stuffSpeed`) (the AI's hands,
+// how firm, how wide, how far over the net and how open to your attack, are the AI's: `AI.blockHands`)
 //
 // `CONTACT`: The setter's dump (`dump`: how near the net, where it lands, how high over the tape)
 // and how hard a fast set off the net is (`setTouch.oosFast`); A stuff kept up comes off the arms
@@ -34,8 +34,8 @@
 // what a dive does with the ball (`diveOut`: one arm's extra reach, how high and which way a ball
 // met at full stretch goes, how much under control reads Good), how hard a pass can be
 // (`passPower`) and how much of a fast third ball sent over goes the way it bounces
-// (`overControl`), shanks (`shank`, `shankGood`, `shankSpeed`, `shankTurn`; an AI dig of the user's
-// hard spike `userSpikeShank`), how much lower a block reaching sideways is (`blockReachDrop`) and
+// (`overControl`), shanks (`shank`, `shankGood`, `shankSpeed`, `shankTurn`; below Pro an AI dig of the user's
+// hard spike shanks more, `AI.userSpikeShank`), how much lower a block reaching sideways is (`blockReachDrop`) and
 // how wide one blocker's hands are as the AI reads them (`blockHalfWidth`, from `BLOCK`), a jump
 // serve met early loses its topspin (`serveEarlySpin`; the player's three serves are under
 // `SERVE`), the side dig, the dive and the overhand first ball (`sideReach`, `sideErr`, `diveLow`,
@@ -282,22 +282,13 @@ export type SetTier = 'high' | 'hut' | 'quick' | 'backQuick' | 'backQuickOpp' | 
  *   cover (recycled: about where `CONTACT.covered.easy` says a cover still controls a ball). Out on
  *   either side is a block-out; in on the blocker's side, a soft block.
  *
- * The AI blockers (playability, bent on purpose): their skill is how firm their hands are
- * (`ai.firm`) and how far they turn the outside hand in (`ai.turnIn`), at `AI.blockerSkill`. They
- * press as far as you do: pressing is a trade (over the net a falling spike is met higher, so a
- * press touches fewer high balls and stops more steep ones), and a blocker that pressed less than
- * you would touch more than you (measured: 52% of a sweep of attacks for an AI pressing three
- * quarters as far, 48% for you). Against the user's attack their hands are less firm (`ai.userFirm`
- * of it: the Spike Drill's perfect autopilot, hitting its zone straight into a closed double block,
- * was stuffed 9 times in 40 without it, 7 with it, 2 with the old dice table; its kills stayed at
- * 20-22) and they do not seal the outside hand:
- * it is left a little open, turned toward the antenna (`ai.userTurnIn` of a turn in: below 0 is
- * out), and its fingers not spread as wide (`ai.userWidth` of the width, the thumb's edge where it
- * was), the blocking fault coaches warn of, so your spike off the outer hand gets off it more
- * often: stuffed over less of the hand, off it over more (it was a separate dice roll, before the
- * hands: the defence is strong and hitting is hard enough). Off your green set their hands are not set (`ai.green`: the
- * share of a press and of their firmness): the set beat them, they are reacting, and the hitter
- * swings high off them (it was a rule: never a stuff).
+ * The AI blockers (playability, bent on purpose): their skill is their hands (`AI.blockHands`: how
+ * firm, how far the outside hand turns in, how open it is against your attack, off your green set,
+ * and below Pro how wide and how far over the net), which each team carries for its level
+ * (docs/adr/0015). A Pro presses as far as you do: pressing is a trade (over the net a falling
+ * spike is met higher, so a press touches fewer high balls and stops more steep ones), and a
+ * blocker that pressed less than you would touch more than you (measured: 52% of a sweep of attacks
+ * for an AI pressing three quarters as far, 48% for you).
  */
 export const BLOCK = {
   handWidth: 0.18,
@@ -337,7 +328,6 @@ export const BLOCK = {
   sweepStep: 0.02,
   sweepIters: 10,
   stuffSpeed: 8,
-  ai: { firm: 0.85, turnIn: 0.7, userFirm: 0.7, userTurnIn: -0.5, userWidth: 0.75, green: 0.2 },
 };
 
 export const CONTACT = {
@@ -587,15 +577,12 @@ export const CONTACT = {
    * leaves the arms at a bad angle, at `shankSpeed` times the speed it came in, usually out of play:
    * still going the way the ball came, up to `shankTurn` rad off its line either way (straight on
    * into the stands behind, or wide to the side).
-   * Playability (bent on purpose): an AI defender who gets to the user's hard spike (over 14 m/s)
-   * shanks it at least `userSpikeShank` of the time, however well timed. Real defenders dig more of
-   * them, but with the strong AI defence the user's kills were too hard to come by.
+   * A level makes an AI team shank the user's hard spike more (`AI.userSpikeShank`).
    */
   shank: 0.15,
   shankGood: 0.3,
   shankSpeed: [0.35, 0.6] as [number, number],
   shankTurn: 1.7,
-  userSpikeShank: 0.6,
 };
 
 /** the three serves, in the order of the keys that pick them (1-3) */
