@@ -10,6 +10,7 @@ The start screen has four sections, switched from the top bar: Home, Train, Play
 - `start-drill` selects one of the five drill rows in Train.
 - `start-position` selects one of the five positions with the `Play as` chips, and saves it at once.
 - `start-view` chooses first or third person and saves it.
+- `start-level` picks the Mini Rally's level of play on Play (`Rec`, `Club`, `National`, `Pro` chips, with a line under them saying what the level is like), and saves it at once.
 - `start-play` starts the section's drill in the selected position and view: the `PLAY` button, the Enter key or a double-click on a row.
 - `start-continue` shows the last played drill, position and view on Home after a reload, with `CONTINUE`.
 - `start-first-play` declines the tutorial offer when a first-time visitor starts a drill without `Skip to the drills`.

@@ -8,6 +8,7 @@ A link with a `mode` parameter skips the start screen and starts that drill dire
 - `link-pos` plays the position named by `pos`: `OH`, `OPP`, `MB`, `S`, `L`.
 - `link-cam` overrides the camera with `cam=fp` or `cam=tp`.
 - `link-hand` overrides the hitting hand with `hand=left` or `hand=right`.
+- `link-level` plays the Mini Rally at the level named by `level`: `rec`, `club`, `national`, `pro`.
 - `link-bot` turns on the autopilot with `bot=perfect`, `good`, `sloppy` or `tip`.
 - `link-venue` draws the court in the venue named by `venue`: `hall`, `games`, `seaside`, `afterhours`, `rooftop`. It works with or without `mode`, lasts for that visit and does not change the saved venue.
 - `link-touch` forces the touch controls on a desktop with `touch=1`.
