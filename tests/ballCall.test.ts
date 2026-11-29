@@ -148,7 +148,7 @@ describe("a tip of theirs the libero gets to is the libero's (Mini Rally)", () =
     // where it comes down to platform height, and when
     const down = pred.descendThrough(0.75, t.sim.simTime) - t.sim.simTime;
     // and when it is as low as a defender still digs it on its feet
-    const low = pred.descendThrough(AI.pick.digLow, t.sim.simTime) - t.sim.simTime;
+    const low = pred.descendThrough(AI.dive.low, t.sim.simTime) - t.sim.simTime;
     const P = { x: 0, y: 0, z: 0 };
     pred.posAt(down, P);
     t.us.step();

@@ -445,7 +445,7 @@ export class TeamPlayer implements Brain {
     const onFoot = a.state === 'ground' || a.state === 'land';
     // too far for the platform to be there in time: run at where the ball comes down low, and dive for it
     if (!hands && onFoot && !busy && dist > AI.dive.minDist && needSpeed > a.stats.approachSpeed * AI.dive.late) {
-      const tLow = pred.descendThrough(CONTACT.diveLow + 0.1, now);
+      const tLow = pred.descendThrough(AI.dive.low, now);
       if (tLow > now) pred.posAt(tLow, this.low);
       const dx = this.low.x - a.pos.x;
       const dz = this.low.z - a.pos.z;
@@ -1507,10 +1507,10 @@ export class TeamAI {
         const time = comingToUs && tDown > 0 ? tDown - now : 0;
         const reach = claim && time >= AI.pick.mine ? AI.digReach : 0;
         // (`deep`: a ball that slow that nobody else is under in time the libero digs low or dives
-        // for: it has until the ball is `AI.pick.digLow` off the floor, and reaches `AI.pick.diveReach` m
+        // for: it has until the ball is `AI.dive.low` off the floor, and reaches `AI.pick.diveReach` m
         // further. Never in front of a team-mate under it)
         const under = reach > 0 && [...this.players.values()].some((a) => a !== L && a !== exclude && this.reachTime(a, p) <= tDown - now);
-        const tLow = reach > 0 && !under ? pred.descendThrough(AI.pick.digLow, now) : -1;
+        const tLow = reach > 0 && !under ? pred.descendThrough(AI.dive.low, now) : -1;
         const deep = tLow > now;
         const budget = deep ? tLow - now : tDown - now;
         const claimReach = deep ? reach + AI.pick.diveReach : reach;

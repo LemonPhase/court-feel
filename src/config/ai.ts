@@ -180,14 +180,14 @@ export const AI = {
    * after). It calls "MINE!" on a free ball it takes and on a ball it takes from a team-mate who gets
    * there first. A ball that slow that nobody else is under in time (their platform there by the
    * time it is at platform height) is dug low: the claim counts the libero's platform there before
-   * the ball is `digLow` m off the floor (where a defender's brain runs at a falling ball,
-   * `CONTACT.diveLow` and a little), not at platform height (MatusGib, 2026-11-29: their outside's tip into the middle short of the 3 m
+   * the ball is `AI.dive.low` m off the floor (where a defender's brain runs at a falling ball), not
+   * at platform height (MatusGib, 2026-11-29: their outside's tip into the middle short of the 3 m
    * line was "your ball", with you just off the net, "but the libero can defo get it". Measured: the
    * libero, sent anyway, passed those tips on its feet at 0.43-0.70 m, 1.15-1.20 s after the tip;
    * counted to 0.75 m it was 0.02-0.08 s late). It claims that ball with a dive too, `diveReach` m
    * further than its dig on its feet (measured, sent anyway: it dived and dug tips it was 0.3-0.7 m
    * short of on its feet, and missed those 1.0 m or more short). Most of the claim on those tips is
-   * the dive's reach: they take about 0.05 s to drop from platform height to `digLow`, so to
+   * the dive's reach: they take about 0.05 s to drop from platform height to `AI.dive.low`, so to
    * change which tips the libero calls, tune `diveReach`. A ball a team-mate is under is claimed as
    * before: no low dig or dive in front of them (a free ball dropping beside you stays yours).
    * The claim, short and long, is the AI libero's only: you as the libero are sent to a ball you get
@@ -223,7 +223,6 @@ export const AI = {
     libero: 0.1,
     liberoDig: 0,
     mine: 0.8,
-    digLow: 0.35,
     diveReach: 0.8,
     call: 0.4,
     dive: 0.5,
@@ -486,6 +485,9 @@ export const AI = {
   /**
    * an AI defender runs at a ball and dives for it when the platform would need over `late` x their
    * top speed to get there in time and it is over `minDist` m away (closer, the platform swings out to it).
+   * It runs at where the ball comes down `low` m off the floor (`CONTACT.diveLow`, where a dive's
+   * hands are, and 0.1 m: our own call), and that is also as low as the libero's claim on a slow ball
+   * counts (`AI.pick`): one number, so the ball the libero calls is the one its brain runs at.
    * The dive starts when the hands would land within `fit` m of where the ball comes down low, or
    * up to `stretch` m short of it: a last-ditch dive at a ball just beyond the hands, which the
    * contact system grades by how close it really got (at the edge of the platform: a scrape, up and
@@ -517,6 +519,7 @@ export const AI = {
    * pass that went over).
    */
   dive: {
+    low: 0.35,
     late: 0.9,
     minDist: 1.0,
     fit: 0.35,
