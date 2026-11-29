@@ -148,6 +148,8 @@ export class Athlete {
   low = 0;
   /** a ball is in play, 0..1 (set by the game; the animator's ready stance: `CHARACTER.loose`, no effect on movement) */
   alert = 0;
+  /** how far above the hands' spot the arms go up for the ball now coming (m; an AI setter's tight pass, `CONTACT.setReachUp`; the animator only) */
+  reachUp = 0;
   /** 'ready' body lean */
   readyAmount = 1;
   /** look target for head IK (set by game) */

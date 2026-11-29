@@ -20,6 +20,7 @@ import {
   SET_PLAYS,
   SETTER_SPOT,
   SETTER_TARGET,
+  setterReachY,
   setterTouchY,
   type SetPlay,
 } from '../game/plays';
@@ -589,9 +590,9 @@ export class TeamAI {
   }
 
   /**
-   * Our first ball is going over the net (an overpass): it comes down to the setter's hands
-   * `AI.overpass` m or more into their court (closer, the setter jumps and plays it while it is
-   * still over our side). The setter reads it as it goes up and doesn't chase it; nobody calls a set. Read
+   * Our first ball is going over the net (an overpass): it comes down to the setter's arms up
+   * (setterReachY) `AI.overpass` m or more into their court (closer, the setter jumps and plays
+   * it while it is still over our side). The setter reads it as it goes up and doesn't chase it; nobody calls a set. Read
    * once per ball, while it is still to come down to the hands (a tight pass the setter is about
    * to set would land over the net if left alone: it is no overpass).
    */
@@ -602,7 +603,7 @@ export class TeamAI {
     if (this.overFor === lt) return this.over;
     const now = g.simTime;
     const pred = g.ball.ensurePrediction(g.env, now);
-    const t = pred.descendThrough(setterTouchY(this.players.get('S')), now);
+    const t = pred.descendThrough(setterReachY(this.players.get('S')), now);
     this.overFor = lt;
     this.over = false;
     if (t > 0) {

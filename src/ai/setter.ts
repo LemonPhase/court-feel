@@ -40,6 +40,10 @@ export class SetterBrain implements Brain {
   /** bump-set this ball (forearms) instead of hand-setting it: a libero in the front zone (see handSetAllowed) */
   private bump = false;
   private bumpFor: unknown = null;
+  /** the nearest the ball has come to the hands so far, while it is within reach */
+  private minD = Infinity;
+  /** this ball is a tight pass: the arms go up for it (CONTACT.setTight) */
+  private tight = false;
   /** playing this ball with the forearms (a bump set), not the hands */
   get bumping(): boolean {
     return this.bump;
@@ -53,6 +57,8 @@ export class SetterBrain implements Brain {
 
   reset(): void {
     this.athlete.endAction();
+    this.athlete.reachUp = 0;
+    this.minD = Infinity;
   }
 
   /** where the ball centre sits when the setter touches it */
@@ -66,11 +72,17 @@ export class SetterBrain implements Brain {
   step(_dt: number, g: AiHost): void {
     const a = this.athlete;
     const ball = g.ball;
-    if (!this.enabled) return;
+    if (!this.enabled) {
+      // (a brain switched off, as a drill does, leaves no arms up for a ball it will not play)
+      a.reachUp = 0;
+      return;
+    }
     const mine = ball.active && ball.lastTouch?.athlete !== a && this.shouldPlay(g);
     // the action the last ball was played with (hands, or forearms for a bump set)
     const lastKind = this.bump ? 'pass' : 'set';
     if (!mine) {
+      this.minD = Infinity;
+      a.reachUp = 0;
       // (back on the floor after a set jump: the next jump is not a set's)
       if (a.grounded && a.airIntent === 'set') a.airIntent = 'attack';
       if (a.action?.kind === lastKind && a.action.resolved && g.simTime - a.action.contactT > 0.4) a.endAction();
@@ -92,18 +104,33 @@ export class SetterBrain implements Brain {
     // hands above the forehead, or the platform (as in a forearm pass) for a bump set
     const contactH = this.bump ? a.height * 0.34 : a.height + 0.17;
     const reach = this.bump ? 0.45 : 0.14;
-    const tc = pred.descendThrough(contactH, g.simTime);
+    let tc = pred.descendThrough(contactH, g.simTime);
     if (tc < 0) {
       stop(a, this.faceYaw);
+      // (just down past the hands' height, it may still be coming nearest them)
+      if (!this.bump) this.touch(g, fx, fz, contactH, reach);
       return;
     }
     pred.posAt(tc, this.p);
-    // stand so the ball drops onto the hands (or the platform)
-    let sx = this.p.x - fx * reach;
-    let sz = this.p.z - fz * reach;
     // in system the setter goes up for it: the feet go to where the hop takes off from, and the
     // body jumps when its moment comes (if the hop gets the hands there: setJump.ts)
     const jump = this.jumps && !this.bump && a.state === 'ground' ? planSetJump(a, pred, g.simTime, AI_TOUCH) : null;
+    // a tight pass would be at the net by the time it is down at the hands: the arms go up and it
+    // is played higher, before it gets to the tape. Read from the floor only: a set jump already
+    // meets it higher (and sooner, further off the net), so the arms do not go up on top of the hop
+    // (that was the ball half a metre over the standing hands, and the arms at full stretch)
+    const hopping = jump !== null || (a.state !== 'ground' && a.airIntent === 'set');
+    this.tight = !this.bump && !hopping && this.p.z * a.side < CONTACT.setTight;
+    const tu = this.tight ? pred.descendThrough(contactH + CONTACT.setReachUp, g.simTime) : -1;
+    // (the hands go up there to meet it: the animator)
+    a.reachUp = tu > 0 ? CONTACT.setReachUp : 0;
+    if (tu > 0) {
+      tc = tu;
+      pred.posAt(tc, this.p);
+    }
+    // stand so the ball drops onto the hands (or the platform)
+    let sx = this.p.x - fx * reach;
+    let sz = this.p.z - fz * reach;
     if (jump) {
       const off = takeoffSpot(a, jump, this.spot);
       sx = off.x;
@@ -116,12 +143,24 @@ export class SetterBrain implements Brain {
     const until = tc - g.simTime;
     const kindNow = this.bump ? 'pass' : 'set';
     if (until < (this.bump ? TIMING.passLead : 0.4) && (!a.action || a.action.kind !== kindNow)) a.startAction(kindNow, g.simTime);
-    // contact when the ball reaches the hands (or the platform)
+    this.touch(g, fx, fz, contactH, reach);
+  }
+
+  /** contact when the ball reaches the hands (or the platform) */
+  private touch(g: AiHost, fx: number, fz: number, contactH: number, reach: number): void {
+    const a = this.athlete;
+    const ball = g.ball;
     if (this.bump) this.v.set(a.pos.x + fx * reach, a.pos.y + contactH, a.pos.z + fz * reach);
     else this.handsPoint(this.v);
     const bp = ball.pos;
     const d = Math.hypot(bp.x - this.v.x, bp.y - this.v.y, bp.z - this.v.z);
-    if (d < (this.bump ? CONTACT.passRadius : CONTACT.setRadius) && ball.vel.y < 0.5) this.doSet(g);
+    // the hands play it where it comes nearest them, much as your catch does (ContactSystem.trySet,
+    // which also takes a ball already within a few centimetres at once), or a tight pass as it
+    // comes down within the arms' reach above them
+    const near = d < (this.bump ? CONTACT.passRadius : CONTACT.setRadius) && ball.vel.y < 0.5;
+    const nearest = d >= this.minD || (this.tight && bp.y - this.v.y <= CONTACT.setReachUp);
+    if (near && (this.bump || nearest)) this.doSet(g);
+    this.minD = near ? Math.min(this.minD, d) : Infinity;
   }
 
   private doSet(g: AiHost): void {
@@ -134,6 +173,7 @@ export class SetterBrain implements Brain {
     act.resolved = true;
     act.contactT = g.simTime;
     const bp = ball.pos;
+    act.contactPoint.set(bp.x, bp.y, bp.z);
     // imprecision: grows when the setter was moving
     const err = this.accuracy * (0.4 + Math.min(1.5, a.speed) * 0.5);
     const t = { x: call.target.x + g.rng.gauss() * err * 0.5, y: call.target.y, z: call.target.z + g.rng.gauss() * err * 0.3 };
