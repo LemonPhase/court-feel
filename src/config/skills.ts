@@ -362,10 +362,10 @@ export const CONTACT = {
    * it is played as it comes within `setReachUp` m above the hands point, before it gets to the
    * tape. By eye: closer than about a ball and a half, the head and hands would be at the net.
    * `setReachUp` is as high as the arms put the fingers on the ball, near straight: measured on the
-   * drawn body (tests/aiSetterHands.test.ts), 84 tight passes met at 0.2 m had the fingertips up
-   * to 4.6 cm short of it (the arms at full stretch), at 0.17 none more than 2.2 cm off. A setter
-   * only sets this high on a tight ball: every other ball is played at the forehead, as a coach
-   * teaches.
+   * drawn body (tests/aiSetterHands.test.ts), tight passes met at 0.2 m had the fingertips up to
+   * 3.9 cm off it (the arms at full stretch), at 0.17 no more than 3.4 cm, as on a ball at the
+   * forehead. The hands go up there before it comes (`Athlete.reachUp`). A setter only sets this
+   * high on a tight ball: every other ball is played at the forehead, as a coach teaches.
    */
   setTight: 0.3,
   setReachUp: 0.17,

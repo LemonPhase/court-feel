@@ -76,6 +76,7 @@ export class SetterBrain implements Brain {
     const lastKind = this.bump ? 'pass' : 'set';
     if (!mine) {
       this.minD = Infinity;
+      a.reachUp = 0;
       // (back on the floor after a set jump: the next jump is not a set's)
       if (a.grounded && a.airIntent === 'set') a.airIntent = 'attack';
       if (a.action?.kind === lastKind && a.action.resolved && g.simTime - a.action.contactT > 0.4) a.endAction();
@@ -109,6 +110,8 @@ export class SetterBrain implements Brain {
     // is played higher, before it gets to the tape
     this.tight = !this.bump && this.p.z * a.side < CONTACT.setTight;
     const tu = this.tight ? pred.descendThrough(contactH + CONTACT.setReachUp, g.simTime) : -1;
+    // (the hands go up there to meet it: the animator)
+    a.reachUp = tu > 0 ? CONTACT.setReachUp : 0;
     if (tu > 0) {
       tc = tu;
       pred.posAt(tc, this.p);

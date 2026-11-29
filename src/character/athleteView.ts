@@ -1677,7 +1677,9 @@ export class AthleteView {
         sm.give = 1;
         return;
       }
-      const zone = this.setZone ?? this.ownSetZone(_s1);
+      const zone = this.setZone ? _s1.copy(this.setZone) : this.ownSetZone(_s1);
+      // (arms that go up for a tight pass meet it that much higher: Athlete.reachUp)
+      if (a.reachUp > 0) zone.y += a.reachUp;
       if (a.ballPos && a.ballVel) {
         const t = this.ballArrival(zone, sm.arrive);
         // coming down onto the hands (not past them, not on the way up)
