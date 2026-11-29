@@ -15,17 +15,19 @@ tested at all is in section 10.
 Data channels carry this game's traffic comfortably. On the local path a 60 s run at every rate
 tried lost nothing, reordered nothing and duplicated nothing, with a round trip of about 1 ms and
 jitter under 4 ms at the 99th percentile. A two-player link at the suggested starting rates is
-about 330 kbit/s, and a six-player host handles about 1.1 to 1.7 Mbit/s in total.
+about 330 kbit/s, and a six-player host handles about 1.1 to 1.7 Mbit/s in total. With delay and
+loss added on the real path it still carried everything up to 5% loss at a 100 ms round trip;
+worse links than that need lower rates, and the worst tried (10% loss, 250 ms) was beyond it.
 
 Start with:
 
 | setting | start with | why |
 | --- | --- | --- |
 | channels | one unordered with `maxRetransmits: 0` for inputs and snapshots, one reliable and ordered for events, both negotiated up front | connects in about 25 ms here with no flags and no STUN |
-| input packets | 60 a second, each carrying the two new ticks and the 8 before the newest (N = 8, 110 bytes) | 95 kbit/s up. A lone lost packet never costs an input. N = 2 at 60 Hz loses 1% of inputs at 2% loss |
+| input packets | 60 a second, each carrying nine intents: the two new ticks and the seven before them (N = 8, 110 bytes) | 99 kbit/s up. Three packets lost in a row cost nothing. N = 2 at 60 Hz loses 1% of inputs at 2% loss; N = 8 loses none at 2% and 0.006% at 10% |
 | snapshots | 60 a second for two players (394 bytes typical, 235 kbit/s down), 30 a second for six | six players at 60 Hz is 1.2 Mbit/s of upload at the host, at 30 Hz 0.66 |
 | datagram size | at most 1100 bytes | 1160 still rides in one packet, 1170 is split in two, and half a datagram is none |
-| backlog | skip an unreliable send while `bufferedAmount` is above about one packet (1200 bytes) | the channel is unreliable but still congestion-controlled: with no limit, a bad path queued inputs for 6 s |
+| backlog | skip an unreliable send while `bufferedAmount` is above about one packet (1200 bytes) | the channel is unreliable but still congestion-controlled: with no limit, a bad path delivered snapshots 5 s old |
 | the host's loop | tick in a Worker, with a timer aimed at each tick's own time | exact 60 and 120 Hz, and it is the only loop that survives the tab going into the background |
 | round trip | the transport's own ping and pong, a few a second | `getStats` gives the same value but only to the millisecond |
 
@@ -34,20 +36,24 @@ Three things the spike found that the plan should carry:
 1. **The redundancy is a length of time, not a count.** Eight intents at 120 Hz are 67 ms of
    history. Pikachu Volleyball's eight are 320 ms, because it runs at 25 FPS. Against losses that
    come in bursts (Wi-Fi) eight ticks are thin: 5% loss in outages of 50 ms on average still cost
-   1.1% of inputs at N = 8, and 0.02% at N = 32 (section 7). Start at N = 8, keep N a number in
+   1.2% of inputs at N = 8, and 0.02% at N = 32 (section 7). Start at N = 8, keep N a number in
    `src/config/`, and plan to send every intent since the last one the host acknowledged (the
-   snapshot already carries that tick), which sizes the history to the link by itself. That last
-   step was not measured here.
+   snapshot already carries that tick), which sizes the history to the link by itself and keeps
+   an input alive through a skipped send. That last step was not measured here.
 2. **A background host tab keeps going only if a Worker drives it.** In a hidden tab the main
    thread's timers drop to one a second and `requestAnimationFrame` stops. A Worker's timer keeps
    its 120 Hz, the main thread still answers the Worker's messages at 120 Hz, and the data channel
    keeps flowing, for the six and a half minutes measured (section 8). A host whose simulation is
    stepped from `requestAnimationFrame` or a main-thread timer freezes the game for everyone the
    moment its player switches tabs.
-3. **"Unreliable" does not mean "unthrottled".** On a path with 10% loss and 75 to 125 ms of delay
-   each way, the browser's congestion control let through less than 120 inputs and 60 snapshots a
-   second ask for. Halving both rates fixed the first and eased the second (section 7). The
-   transport should watch `bufferedAmount` and the game should be ready to lower its rates.
+3. **"Unreliable" does not mean "unthrottled".** The channel does not resend, but the browser
+   still slows it down when packets are lost. Through a relay that really lost packets, everything
+   fitted up to 5% loss at a 100 ms round trip. At 10% loss with a 100 ms round trip, or 5% with
+   250 ms, 120 inputs and 60 snapshots a second no longer fitted (a quarter to a third of input
+   packets had to be skipped, and 16% to 26% of inputs never came even with N = 8), while 60
+   inputs and 30 snapshots a second still lost no input. At 10% and 250 ms nothing tried fitted
+   (section 7). So: send inputs at 60 Hz, not 120; watch `bufferedAmount`; and be ready to lower
+   the snapshot rate on a bad link.
 
 ## 0. What ran and how to run it again
 
@@ -66,14 +72,15 @@ node run.mjs traffic               # section 3, 5 minutes
 node run.mjs limits                # section 4
 node run.mjs wire                  # section 6, 5 minutes
 node run.mjs impair                # section 7, 8 minutes
-node run.mjs relay                 # section 7, 6 minutes
+node run.mjs relay                 # section 7b, 6 minutes
+RELAY_SET=factors node run.mjs relay   # section 7b: delay, loss and reordering one at a time
 xvfb-run -a node run.mjs background                                 # section 8, 3 minutes
 BG_ONLY=real BG_HIDDEN_MS=400000 xvfb-run -a node run.mjs background  # section 8, the long run
 node run.mjs serve                 # by hand on real devices, section 8
 ```
 
-Each prints the tables below as Markdown and writes its raw samples outside the repository
-(`SPIKE_OUT`, by default a folder in the system's temp directory). The page is bundled with the
+Each prints its tables as Markdown (the ones below are those, trimmed) and writes its raw samples
+outside the repository (`SPIKE_OUT`, by default a folder in the system's temp directory). The page is bundled with the
 repository's own esbuild on each run; nothing is installed and nothing outside this folder is
 touched.
 
@@ -118,10 +125,10 @@ Time to both channels open, 10 runs each, headless shell, two browser processes,
 | warm | runner | 19.9 | 29.6 | 29.3 | 35.3 |
 
 One run's steps at the host: offer made at 6 ms, answer in at 15, ICE connected at 20, DTLS done at
-21, unreliable channel open at 25.1, reliable at 25.6. The handshake is about four round trips
+21, unreliable channel open at 25.1, reliable at 25.6. The handshake is four to five round trips
 after the offer and answer have crossed, so on a real path expect several times the round trip on
-top of the signalling: through the relay of section 7 it took about 0.5 s at 50 ms each way and
-1 to 2.5 s at 125 ms with 10% loss.
+top of the signalling: through the relay of section 7 it took about 0.2 s at 25 ms each way, 0.5 s
+at 50 ms, 0.9 s at 125 ms, and up to 2.5 s when 10% of the handshake's packets were lost.
 
 ## 2. Send cadence: which timer
 
@@ -166,8 +173,8 @@ What it says:
   packets a second leave as 60 pairs.
 - **The steadiest is a Worker timer aimed at each tick**, and it is the only one that is not at the
   mercy of the main thread. Once the main thread is busy, every driver that ends on the main thread
-  degrades together, whatever woke it: at 120 Hz under 1 in 50 ticks land within a millisecond.
-  The Worker's own ticks stay steady (98%).
+  degrades together, whatever woke it: at 120 Hz between 0.1% and 15% of ticks land within a
+  millisecond. The Worker's own ticks stay steady (98%).
 - **A Worker can own a data channel.** `RTCDataChannel` is transferable in this Chromium: the page
   creates the channel, posts it to the Worker, and the Worker sends on it. Its sends stay as steady
   with a busy main thread as with an idle one. `Atomics.wait` bought nothing over a timer and needs
@@ -381,8 +388,8 @@ size.
 
 Measured from `getStats` over 20 s for each row: the browser's count of bytes handed to UDP, plus
 28 bytes of IPv4 and UDP headers for each packet. **Each data packet costs 78 bytes on top of its
-payload**: 28 of SCTP, 22 of DTLS 1.3, 28 of IPv4 and UDP (and the payload is padded to a multiple
-of 4). An input packet of 110 bytes is 190 on the wire. Acknowledgements cost 16 bytes for each
+payload**: 28 of SCTP, 22 of DTLS 1.3 (`tlsVersion` FEFC with TLS_AES_128_GCM_SHA256, by
+`getStats`), 28 of IPv4 and UDP (and the payload is padded to a multiple of 4). An input packet of 110 bytes is 190 on the wire. Acknowledgements cost 16 bytes for each
 packet received when they can ride on a packet going the other way, or a 78-byte packet of their
 own for every two received when not.
 
@@ -446,9 +453,272 @@ Reading it:
 - An IPv6 path adds 20 bytes a packet (about 10 kbit/s for each 60 Hz stream), and a peer that
   only speaks DTLS 1.2 about 15 more.
 
-SECTION7
+## 7. Impairment: delay, jitter, loss
 
-SECTION8
+`tc netem` could not be used: there is no `tc` in this container, and its kernel is built without
+netem (`CONFIG_NET_SCH_NETEM is not set`) and without loadable modules. Two things stand in for it.
+
+### 7a. The shim in the page
+
+[`impair.ts`](impair.ts), switched on with `transport.impair({ delayMs, jitterMs, loss, burst?, seed? })`
+on either transport. It acts on **receive**: each datagram is dropped with the chance asked for
+(on its own draw, or in bursts of a mean length), or handed over after `delayMs` moved by a uniform
+draw in `-jitterMs..+jitterMs`, so packets overtake each other. Reliable events are only delayed
+and keep their order. It keeps no clock and no timer of its own, so the same code runs live in the
+page and at any speed in Node over the loopback. The same seed drops the same packets.
+
+Live on both pages of a real link, 10 s each, inputs at 120 Hz up and snapshots at 60 Hz down:
+
+| asked: delay ms | jitter ms | loss | round trip measured: mean | min | max | inputs lost | snapshots lost | inputs arriving out of order | inputs missed, N = 0 | N = 2, 4, 8 | events |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 25 | +-10 | 2% | 53.7 | 32.5 | 72.5 | 2.2% | 1.2% | 17% | 2.3% | 0 | 40 of 40 |
+| 50 | +-10 | 2% | 104.4 | 83.8 | 122.8 | 1.9% | 3.5% | 17% | 1.9% | 0 | 40 of 40 |
+| 75 | +-10 | 2% | 154.1 | 134.7 | 175.7 | 2.3% | 3.5% | 18% | 2.3% | 0 | 40 of 40 |
+| 125 | +-10 | 2% | 253.7 | 232.6 | 274.4 | 1.9% | 3.3% | 17% | 1.9% | 0 | 40 of 40 |
+| 50 | +-30 | 0% | 103.2 | 46.0 | 160.7 | 0% | 0% | 51% | 0 | 0 | 40 of 40 |
+| 50 | +-30 | 5% | 105.8 | 50.8 | 160.0 | 5.6% | 4.3% | 49% | 5.7% | 0 | 40 of 40 |
+| 75 | +-30 | 10% | 153.5 | 95.0 | 209.5 | 10.8% | 10.7% | 49% | 11.1% | 0 | 40 of 40 |
+| 125 | +-30 | 10% | 253.8 | 196.6 | 308.9 | 9.9% | 11.7% | 47% | 10.1% | 0 | 40 of 40 |
+
+The round trip comes out at twice the delay plus about 4 ms (a timer hands each packet over, to the
+millisecond). With jitter wider than the gap between packets, a sixth to a half of them arrive out
+of order: the receiver must go by the tick in the packet, never by arrival order.
+
+### How many packets in a row must be lost before an input is missed
+
+Every packet carries the newest intent and the N before it, so a packet that is lost is made up
+for by the next one that is not. Lose exactly k packets in a row (loopback, scripted):
+
+| packets lost in a row | 120 packets/s, 1 tick each: N = 0 | N = 2 | N = 4 | N = 8 | 60 packets/s, 2 ticks each: N = 2 | N = 4 | N = 8 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 1 | 1 | 0 | 0 | 0 | 1 | 0 | 0 |
+| 2 | 2 | 0 | 0 | 0 | 3 | 1 | 0 |
+| 3 | 3 | 1 | 0 | 0 | 5 | 3 | 0 |
+| 4 | 4 | 2 | 0 | 0 | 7 | 5 | 1 |
+| 5 | 5 | 3 | 1 | 0 | 9 | 7 | 3 |
+| 8 | 8 | 6 | 4 | 0 | 15 | 13 | 9 |
+| 9 | 9 | 7 | 5 | 1 | 17 | 15 | 11 |
+| 10 | 10 | 8 | 6 | 2 | 19 | 17 | 13 |
+
+At one tick a packet an input is missed only when **N + 1 packets in a row** are lost. At two
+ticks a packet the history is spent twice as fast: N = 8 survives three in a row and the fourth
+costs one input, and N = 2 does not survive even one. N = 8 is 67 ms of ticks either way: eight
+packets in a row at 120 a second (67 ms with nothing arriving), three in a row at 60 (50 ms). (At
+60 packets a second N = 0 would leave out every other tick with nothing lost at all; the least
+that works there is N = 1.)
+
+### How many inputs are missed at each loss level
+
+Over the loopback through the shim, 2,000,000 ticks a row (4.6 hours of play), each packet lost
+on its own draw:
+
+| packets lost | 120 packets/s: N = 0 | N = 2 | N = 4 | N = 8 | 60 packets/s: N = 2 | N = 4 | N = 8 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 2% | 2.01% | 0.0011% (21) | 0 | 0 | 1.03% | 0.018% (362) | 0 |
+| 5% | 5.01% | 0.014% (271) | 0.0001% (2) | 0 | 2.63% | 0.14% | 0.0008% (16) |
+| 10% | 10.01% | 0.10% (2060) | 0.0008% (16) | 0 | 5.51% | 0.56% | 0.0058% (115) |
+
+At 120 packets a second this is `loss^(N + 1)` to the digit (0.1% is 10% cubed). The same shim on a
+**real data channel**, one 60 s run at each rate, every loss level drawn eight times over for each
+packet received (57,000 ticks judged a row):
+
+| packets lost | 120 packets/s: N = 0 | N = 2 | N = 4 | N = 8 | 60 packets/s: N = 2 | N = 4 | N = 8 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 0% | 0 | 0 | 0 | 0 | 0 | 0 | 0 |
+| 2% | 1.95% | 0 | 0 | 0 | 1.00% | 0.019% (11) | 0 |
+| 5% | 4.89% | 0.0053% (3) | 0 | 0 | 2.48% | 0.098% (56) | 0 |
+| 10% | 10.02% | 0.12% (66) | 0.0053% (3) | 0 | 5.36% | 0.52% | 0.011% (6) |
+
+Real loss comes in runs, and then the count of packets matters less than the length of time the
+history spans. The same 5% and 10%, in bursts of three packets on average:
+
+| packets lost | 120 packets/s: N = 0 | N = 2 | N = 4 | N = 8 | 60 packets/s: N = 2 | N = 4 | N = 8 |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| 5%, bursts of 3 | 5.00% | 2.21% | 0.98% | 0.19% | 4.15% | 2.76% | 1.23% |
+| 10%, bursts of 3 | 10.01% | 4.44% | 1.98% | 0.40% | 8.33% | 5.54% | 2.45% |
+
+And 5% lost in outages of a mean length, with longer histories (500,000 ticks a row):
+
+| packets/s | mean outage | N = 8 (67 ms of history, 110 B) | N = 16 (133 ms, 198 B) | N = 32 (267 ms, 374 B) |
+| --- | --- | --- | --- | --- |
+| 120 | 25 ms | 0.21% | 0.011% | 0 |
+| 120 | 50 ms | 1.21% | 0.28% | 0.022% |
+| 120 | 100 ms | 2.53% | 1.29% | 0.33% |
+| 60 | 25 ms | 0.12% | 0.0004% | 0 |
+| 60 | 50 ms | 1.31% | 0.29% | 0.017% |
+| 60 | 100 ms | 2.58% | 1.23% | 0.30% |
+
+The send rate barely moves these: what matters is whether the history is longer than the outage.
+
+An input the redundancy saves arrives late, by a packet's gap for each packet lost before it. From
+an input being made to the host having it, 50 ms one way, 120 packets a second (ms, loopback):
+
+| jitter | loss | N = 2: median | p99 | p99.9 | max | N = 8: median | p99 | p99.9 | max |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| none | 0% | 50 | 50 | 50 | 50 | 50 | 50 | 50 | 50 |
+| none | 5% | 50 | 58 | 67 | 67 | 50 | 58 | 67 | 83 |
+| none | 10% | 50 | 58 | 67 | 67 | 50 | 67 | 75 | 100 |
+| +-10 ms | 0% | 49 | 59 | 60 | 60 | 49 | 59 | 60 | 60 |
+| +-10 ms | 5% | 50 | 63 | 68 | 77 | 50 | 63 | 68 | 85 |
+| +-10 ms | 10% | 50 | 66 | 75 | 77 | 50 | 66 | 75 | 96 |
+| +-30 ms | 0% | 40 | 74 | 79 | 80 | 40 | 69 | 76 | 80 |
+| +-30 ms | 5% | 41 | 76 | 85 | 97 | 41 | 71 | 78 | 95 |
+| +-30 ms | 10% | 42 | 79 | 90 | 97 | 42 | 73 | 81 | 103 |
+
+So a host that wants 99.9% of inputs in hand when it steps a tick has to run the guest's inputs
+about `delay + jitter + two or three packet gaps` behind: 75 ms at 50 +-10 ms and 10% loss. The
+other delays (25, 75, 125 ms) shift every number by the difference and change nothing else. With
+jitter the redundancy also helps with no loss at all: a later packet that travelled faster brings
+the input sooner (p99 69 against 74 ms).
+
+### 7b. A relay on the real path
+
+The shim cannot show what the browser itself does when packets go missing, because the browser
+never knows. So the runner can also stand between the two browsers ([`lib/relay.mjs`](lib/relay.mjs)):
+it rewrites each side's candidate as it relays the handshake, so each browser sends its UDP to a
+socket of the runner, which passes it on late, or not at all. This loses and delays everything:
+the browsers' acknowledgements, retransmissions and keep-alives too. 20 s a row, N = 8, ten
+reliable events a second from the host, the transport skipping a datagram when more than 1200
+bytes are waiting. Trips are one way, median / p95 / max in ms.
+
+| relay adds each way | input / snapshot Hz | round trip median | input trip | input packets skipped | inputs missed, N = 2 | N = 8 | snapshots skipped | snapshot trip | reliable event trip |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| nothing | 120 / 60 | 1 | 1 / 2 / 10 | 0% | 0 | 0 | 0% | 1 / 1 / 11 | 1 / 3 / 9 |
+| 25 +-10 ms, 2% loss | 120 / 60 | 51 | 25 / 34 / 114 | 0% | 0.04% (1) | 0 | 0% | 26 / 34 / 113 | 25 / 35 / 137 |
+| 50 +-10 ms, 2% | 120 / 60 | 100 | 51 / 59 / 95 | 0% | 0 | 0 | 0% | 50 / 59 / 101 | 53 / 61 / 216 |
+| 50 +-30 ms, 5% | 120 / 60 | 101 | 51 / 78 / 86 | 0% | 0.04% (1) | 0 | 0% | 51 / 77 / 83 | 51 / 106 / 333 |
+| 50 +-30 ms, 10% | 120 / 60 | 103 | 55 / 167 / 1053 | 31% | 30% | 26% | 0% | 50 / 76 / 79 | 50 / 185 / 920 |
+| 50 +-30 ms, 10% | 60 / 30 | 101 | 53 / 78 / 82 | 0% | 4.7% | 0 | 0% | 52 / 77 / 81 | 59 / 234 / 510 |
+| 75 +-30 ms, 10% | 120 / 60 | 158 | 82 / 544 / 1472 | 48% | 49% | 44% | 30% | 81 / 184 / 912 | 101 / 762 / 1373 |
+| 75 +-30 ms, 10% | 60 / 30 | 154 | 79 / 241 / 1208 | 13% | 16% | 10% | 0.8% | 76 / 102 / 267 | 92 / 332 / 638 |
+| 125 ms, no jitter, no loss | 120 / 60 | 251 | 126 / 127 / 137 | 0% | 0 | 0 | 0% | 126 / 127 / 136 | 126 / 127 / 130 |
+| 125 +-30 ms, no loss | 120 / 60 | 257 | 126 / 154 / 157 | 0% | 0 | 0 | 18% | 140 / 197 / 261 | 139 / 191 / 235 |
+| 125 ms, no jitter, 5% | 120 / 60 | 271 | 126 / 326 / 1707 | 23% | 21% | 16% | 48% | 147 / 290 / 591 | 186 / 450 / 657 |
+| 125 +-30 ms, 5% | 120 / 60 | 272 | 129 / 343 / 1102 | 38% | 35% | 29% | 33% | 148 / 230 / 409 | 145 / 371 / 510 |
+| 125 +-30 ms, 5% | 60 / 30 | 251 | 124 / 151 / 155 | 0% | 2.3% | 0 | 6% | 127 / 153 / 561 | 139 / 493 / 1091 |
+| 125 +-30 ms, 10% | 120 / 60 | 273 | 141 / 538 / 2358 | 63% | 63% | 55% | 47% | 154 / 268 / 1055 | 192 / 769 / 1062 |
+| 125 +-30 ms, 10% | 60 / 30 | 264 | 137 / 531 / 1307 | 28% | 30% | 23% | 15% | 128 / 169 / 758 | 258 / 1361 / 1923 |
+
+In the rows for 50 +-30 ms at 10% and for 125 +-30 ms at 5% and 60 / 30, the relay's jitter kept
+packets in order; in the others it reordered them. It made no difference: 125 +-30 ms with no loss
+gave the same row both ways.
+
+The same two worst paths with **no backlog limit** (every packet handed to the channel):
+
+| relay adds each way | input / snapshot Hz | round trip median | input trip | snapshot trip | inputs missed, N = 8 |
+| --- | --- | --- | --- | --- | --- |
+| 75 +-30 ms, 10% | 120 / 60 | 314 | 127 / 2475 / 2796 | 84 / 233 / 1277 | 0.6% |
+| 125 +-30 ms, 10% | 120 / 60 | 7990 | 1104 / 1620 / 1753 | 5056 / 12121 / 12633 | 1.3% (and half the snapshots had not arrived when the run ended) |
+
+What the relay shows that the shim does not:
+
+- **Up to 5% loss at a 100 ms round trip, the real path behaves as the shim says.** Nothing is
+  skipped, no input is missed at N = 8, and the lost packets are simply gone.
+- **Past that, the channel cannot keep up with the game, and it queues.** The unreliable channel
+  does not resend, but the browser's congestion control still slows it down whenever packets are
+  lost, and then it sends less than it is given. With no limit the surplus waits in the browser:
+  snapshots arrived 5 s old and inputs over a second old. With the limit the surplus is thrown away
+  instead, so what arrives is fresh, but a third to two thirds of input packets were skipped and N =
+  8 no longer covered the gaps. Loss is the cause: 125 ms of plain delay, and jitter with or
+  without reordering, starved nothing on their own (jitter alone made the host skip a sixth of its
+  snapshots, harmlessly).
+- **Sending less fixes it up to a point.** At 60 inputs and 30 snapshots a second, 10% loss at a
+  100 ms round trip and 5% at 250 ms lost no input at N = 8. At 10% and a 250 ms round trip nothing
+  tried fitted: that link is below what this transport can carry at any rate tried.
+- **A reliable event can be very late.** Its median trip is the path's delay, but with 5% loss one
+  in twenty took 100 to 500 ms, and with 10% the slowest took 1 to 2 s, because a lost event waits
+  for a retransmission and everything behind it waits too. A guest must not need the contact event
+  to arrive before the snapshot that shows the ball's new flight.
+- Connecting took about 0.2 s at 25 ms each way, 0.5 s at 50 ms and 0.9 s at 125 ms (four to five
+  round trips), and up to 2.5 s when 10% of the handshake's packets were lost.
+
+These rows are single 20 s runs of a random process, and the same row run twice differs by ten
+points or more once the channel is starved. Read them for where the cliff is, not for the digits.
+
+## 8. The host's tab in the background
+
+The host page ran three loops at 120 Hz, each sending a 16-byte packet a tick: a main-thread timer;
+a Worker's timer that wakes the main thread, which sends; and a Worker that owns a channel and
+sends by itself. The guest counted what arrived of each.
+
+What was tried, and what it took to hide a tab at all:
+
+| way of hiding the host's tab | did the page become hidden |
+| --- | --- |
+| headless shell under Playwright, another page brought to the front | no: `visibilityState` stays `visible`, every loop keeps 120 Hz |
+| headless shell under Playwright, `Page.setWebLifecycleState` `frozen` over the DevTools protocol | no: no `freeze` event, every loop keeps 120 Hz |
+| Chromium with a window (xvfb) under Playwright, a second tab in front, with and without Playwright's three no-throttle flags | no: still `visible`. Playwright switches on focus emulation for every page it drives, and turning it off from a second DevTools session did not undo it |
+| Chromium with a window (xvfb) under Playwright, window minimised (`Browser.setWindowBounds`) | no: there is no window manager under xvfb and the window stays `normal` |
+| **Chromium with a window (xvfb) started by hand and driven over the raw DevTools protocol, a second tab opened in front** | **yes: `visibilitychange` to `hidden`, and back to `visible` when the host's tab is activated again** |
+
+The last one is a real background tab of a real Chromium with its default settings (none of
+Playwright's flags, no emulation), and it is what the numbers below come from
+([`lib/cdp.mjs`](lib/cdp.mjs)). Rate, and the longest gap in the window:
+
+| 120 Hz asked of each | in front | hidden, first 10 s | hidden, 10 to 40 s | in front again |
+| --- | --- | --- | --- | --- |
+| host: main-thread timer loop | 120.0 Hz, 10 ms | **1.0 Hz, 1000 ms** | **1.0 Hz, 1000 ms** | 120.0 Hz, 13 ms |
+| host: Worker timer loop, in the Worker | 120.0 Hz, 12 ms | 120.0 Hz, 11 ms | 120.0 Hz, 13 ms | 120.0 Hz, 11 ms |
+| host: the Worker's ticks reaching the main thread | 120.0 Hz, 12 ms | 120.0 Hz, 11 ms | 120.0 Hz, 16 ms | 120.0 Hz, 11 ms |
+| host: `requestAnimationFrame` | 51 Hz, 54 ms | **0** | **0** | 51 Hz, 35 ms |
+| guest: packets the host sent from its main-thread loop | 120.0 Hz, 13 ms | **1.0 Hz, 1000 ms** | **1.0 Hz, 1000 ms** | 119.9 Hz, 13 ms |
+| guest: packets the host's main thread sent on a Worker tick | 120.0 Hz, 16 ms | 120.0 Hz, 16 ms | 120.0 Hz, 21 ms | 120.0 Hz, 12 ms |
+| guest: packets a Worker of the host sent on its own channel | 120.0 Hz, 16 ms | 120.0 Hz, 16 ms | 120.0 Hz, 18 ms | 120.0 Hz, 12 ms |
+
+And hidden for 400 s, to look for the harder throttling Chromium applies to a tab hidden for five
+minutes:
+
+| 120 Hz asked of each | hidden, first minute | minute 2 | minute 3 | minute 4 | minute 5 | minute 6 | in front again |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| host: main-thread timer loop | 1.0 Hz | 1.0 Hz | 1.0 Hz | 1.0 Hz | 1.0 Hz | 1.0 Hz | 120.1 Hz |
+| host: Worker timer loop, in the Worker | 120.0 Hz, 22 ms | 119.9 Hz, 33 ms | 119.9 Hz, 29 ms | 120.0 Hz, 19 ms | 120.0 Hz, 14 ms | 120.0 Hz, 25 ms | 119.9 Hz, 9 ms |
+| host: `requestAnimationFrame` | 0 | 0 | 0 | 0 | 0 | 0 | 51 Hz |
+| guest: packets the host's main thread sent on a Worker tick | 120.0 Hz, 27 ms | 119.9 Hz, 33 ms | 119.9 Hz, 66 ms | 120.0 Hz, 28 ms | 120.0 Hz, 14 ms | 120.0 Hz, 33 ms | 119.9 Hz, 13 ms |
+| guest: packets a Worker of the host sent on its own channel | 120.0 Hz, 24 ms | 119.9 Hz, 37 ms | 120.0 Hz, 64 ms | 120.0 Hz, 27 ms | 120.0 Hz, 20 ms | 120.0 Hz, 32 ms | 119.9 Hz, 13 ms |
+
+So, in desktop Chromium:
+
+- A hidden tab's **main-thread timers fire once a second** and **`requestAnimationFrame` stops**.
+  A host that steps the simulation from either stops the game for every guest when its player
+  looks at another tab.
+- A **Worker's timer is not throttled**, the main thread still runs when the Worker posts to it,
+  and **the data channel keeps flowing** at the full 120 packets a second, from the main thread
+  and from a Worker that owns its channel alike. Nothing changed at five minutes: the main thread
+  stayed at one timer a second and the Worker at 120 Hz.
+- So the host's clock belongs in a Worker. The cheap form keeps the simulation on the main thread
+  and lets a Worker's tick wake it. The thorough form runs the simulation and the channel in the
+  Worker, which also takes the sends off a main thread that is busy drawing (section 2). The game
+  will still stop *drawing* while hidden, which is as it should be.
+
+What this does not cover: xvfb has no window manager, so a minimised or covered *window* (as
+opposed to a tab behind another tab) could not be made; nor a laptop on battery with Energy Saver
+on, a tab that Memory Saver discards, Firefox, Safari, or any phone. A phone is the case that
+matters most and is expected to be the worst: a mobile browser that goes to the background, or a
+phone that locks, usually stops the whole page, Workers included.
+
+### What to test on a real device, and how
+
+```bash
+node run.mjs serve     # prints two addresses; PORT=8787 by default
+```
+
+Open the first address on the device that will host and the second on another device on the same
+network (they find each other through a small mailbox in the runner; add `&stun=stun:host:port` to
+both for a STUN server of your own when the two are not on one network). Each page shows a line of
+counts for each of the last 20 seconds. Then, on the host device:
+
+1. Switch to another tab for a minute. Read the guest: its three rows should stay near 120 (in
+   desktop Chromium the first row drops to 1). Note any row that drops.
+2. Minimise the window, then cover it fully with another window, a minute each.
+3. Leave the tab hidden for ten minutes.
+4. On a phone as the host: switch to another app, and lock the screen, 30 s each. Note whether the
+   guest's rows go to 0, whether the link shows `closed`, and whether the rows come back by
+   themselves when the phone returns.
+5. On a laptop: the same as 1 on battery with the browser's energy saver on.
+6. Repeat 1 in Firefox and Safari. The third row will say "not possible here" where a data channel
+   cannot be handed to a Worker.
+
+Write down the browser, its version, the device, and the three rows for each case.
 
 ## 9. The `Transport` interface
 
@@ -505,4 +775,36 @@ What the spike suggests the real one keeps:
   Worker-side variant. If the host's simulation moves to a Worker (section 8), the transport's
   sending half moves with it; the interface does not change.
 
-SECTION10
+## 10. What could not be tested here
+
+Everything below needs real devices, other browsers or a real network.
+
+- **NAT traversal.** No STUN server was used and none was needed: both browsers were on one
+  machine. Whether two homes can connect directly (and how often they cannot: symmetric and
+  carrier-grade NAT) is untested, and so is how long gathering and connecting take with STUN.
+- **TURN relay.** The fallback when a direct path fails: its latency, its bandwidth cost, and TURN
+  over TCP or TLS, which puts the unreliable channel on a reliable pipe and brings head-of-line
+  blocking back.
+- **The signalling service.** The runner relayed the handshake. A real service, its latency and
+  what happens when it is unreachable are the plan's.
+- **mDNS candidates between devices.** They resolved between two processes on one machine. On a
+  home network they usually resolve between devices; on guest and office networks often not.
+- **Other browsers.** Only Chromium 158 ran. Firefox, desktop Safari, and above all **mobile
+  Safari** (every browser on an iPhone is WebKit) differ in the SCTP implementation and its
+  congestion control, the DTLS version (22 bytes a packet here, about 37 with DTLS 1.2),
+  `maxMessageSize`, timer rules, and whether a data channel can be handed to a Worker.
+- **Real background tabs.** One case was measured for real (a desktop Chromium tab behind another
+  tab, section 8). Minimised and covered windows, energy and memory savers, other browsers and
+  every phone case are in the by-hand list there.
+- **Real networks.** Wi-Fi's bursts of loss and jitter, cellular, paths with an MTU under 1200
+  bytes, IPv6, and queues that bloat under load. The shim and the relay lose packets by a dice
+  roll; real loss is correlated with load and with time. The 10% rows of section 7 are a warning
+  about the shape of the cliff, not a prediction of where a given link sits.
+- **More than one guest.** One link was measured and multiplied by five. Five peer connections in
+  one host page, with five encodes and sends a tick beside the game's rendering, were not run.
+- **Long sessions.** Clock drift between host and guest over an hour, a network change mid-session
+  (Wi-Fi to cellular, an ICE restart), and the consent checks that close an idle link.
+- **The real game's main thread.** The 8 ms busy loop of section 2 stands in for rendering. Garbage
+  collection pauses and a frame that takes 30 ms were not modelled.
+- **`tc netem`.** Not available in this container (section 7). The relay is the nearest thing; it
+  runs in Node with millisecond timers and does not shape bandwidth.

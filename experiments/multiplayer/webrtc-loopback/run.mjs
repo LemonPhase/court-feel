@@ -402,6 +402,7 @@ async function wireExperiment() {
   ];
   const rows = [];
   const raw = [];
+  let dtls = '';
   for (const run of runs) {
     const pair = await connectedPair(site.url);
     // no pings and no events here: the only traffic is the game's own packets, each with its 8-byte send stamp
@@ -413,6 +414,7 @@ async function wireExperiment() {
     await pair.close();
     const g = wireOf(r.guest, durationMs);
     const h = wireOf(r.host, durationMs);
+    dtls = r.host.after.dtls;
     raw.push({ ...run, guest: g, host: h });
     const cell = (hz, bytes, w) =>
       hz
@@ -426,7 +428,7 @@ async function wireExperiment() {
   console.log('Each packet also carried the 8-byte send stamp of this spike, which a game would not send.\n');
   const side = ['packets/s', 'bytes around each packet', 'kbit/s'];
   console.log(table(['guest sends', ...side, 'host sends', ...side, 'link total kbit/s'], rows));
-  console.log(`\nreliable contact event: ${CONTACT_BYTES} B`);
+  console.log(`\nDTLS version and cipher: ${dtls}. Reliable contact event: ${CONTACT_BYTES} B`);
   console.log(`raw: ${save('wire.json', raw)}`);
   site.close();
 }
@@ -964,16 +966,29 @@ async function relayExperiment() {
     [worse, 1200, 60, 30],
     [worse, 1200, 60, 20],
   ];
+  // RELAY_SET=factors: delay, loss and reordering one at a time, to see which of them starves the channel
+  const far = { delayMs: 125, jitterMs: 0, loss: 0 };
+  const factors = [
+    [far, 1200, 120, 60],
+    [{ ...far, loss: 0.05 }, 1200, 120, 60],
+    [{ ...far, loss: 0.1 }, 1200, 120, 60],
+    [{ ...far, jitterMs: 30 }, 1200, 120, 60],
+    [{ ...far, jitterMs: 30, ordered: true }, 1200, 120, 60],
+    [{ ...far, jitterMs: 30, loss: 0.05, ordered: true }, 1200, 120, 60],
+    [{ ...far, jitterMs: 30, loss: 0.05, ordered: true }, 1200, 60, 30],
+    [{ ...far, jitterMs: 30, loss: 0.1, ordered: true }, 1200, 120, 60],
+    [{ ...far, jitterMs: 30, loss: 0.1, ordered: true }, 1200, 60, 30],
+    [{ delayMs: 50, jitterMs: 30, loss: 0.1, ordered: true }, 1200, 120, 60],
+    [{ delayMs: 50, jitterMs: 30, loss: 0.1, ordered: true }, 1200, 60, 30],
+  ];
+  const factorSet = process.env.RELAY_SET === 'factors';
   const rows = [];
   const raw = [];
-  for (const [i, [cfg, backlogLimit, inputHz, stateHz]] of runs.entries()) {
+  for (const [i, [cfg, backlogLimit, inputHz, stateHz]] of (factorSet ? factors : runs).entries()) {
     const relay = await createRelay();
     relay.set(cfg && { ...cfg, seed: 10 + i });
-    const name = [
-      cfg ? `${cfg.delayMs} +-${cfg.jitterMs}, ${pct(cfg.loss, 0)}` : 'nothing added',
-      `${inputHz} / ${stateHz}`,
-      backlogLimit ?? 'none',
-    ];
+    const path = cfg ? `${cfg.delayMs} +-${cfg.jitterMs}${cfg.ordered ? ' in order' : ''}, ${pct(cfg.loss, 0)}` : 'nothing added';
+    const name = [path, `${inputHz} / ${stateHz}`, backlogLimit ?? 'none'];
     // the candidates must carry real addresses for the relay to stand in for them
     const pair = await openPair(site.url, { launch: { args: [MDNS_OFF] }, rewrite: relay.rewrite });
     let link;
@@ -1046,7 +1061,7 @@ async function relayExperiment() {
       rows,
     ),
   );
-  console.log(`raw: ${save('relay.json', raw)}`);
+  console.log(`raw: ${save(factorSet ? 'relay-factors.json' : 'relay.json', raw)}`);
   site.close();
 }
 

@@ -58,6 +58,8 @@ async function wireStats(): Promise<{
   bytesSent: number;
   bytesReceived: number;
   stunRttMs: number | null;
+  /** the DTLS version (as the browser reports it, in hex) and cipher of the link */
+  dtls: string;
   local: string;
   remote: string;
   channels: Record<string, { messagesSent: number; bytesSent: number; messagesReceived: number; bytesReceived: number }>;
@@ -87,6 +89,7 @@ async function wireStats(): Promise<{
     bytesSent: transport.bytesSent as number,
     bytesReceived: transport.bytesReceived as number,
     stunRttMs: typeof pair.currentRoundTripTime === 'number' ? pair.currentRoundTripTime * 1000 : null,
+    dtls: `${transport.tlsVersion} ${transport.dtlsCipher}`,
     local: describe(pair.localCandidateId),
     remote: describe(pair.remoteCandidateId),
     channels,

@@ -16,6 +16,8 @@ export async function createRelay() {
   const impair = { host: null, guest: null };
   const counts = { host: { seen: 0, dropped: 0 }, guest: { seen: 0, dropped: 0 } };
   let closed = false;
+  /** when the last packet to each side is due to be passed on (for `ordered`) */
+  const last = { host: 0, guest: 0 };
 
   const forward = (to) => (packet) => {
     const dest = real[to];
@@ -26,16 +28,21 @@ export async function createRelay() {
     counts[to].seen++;
     const imp = impair[to];
     if (!imp) return pass();
-    const due = imp.schedule(0);
-    if (due === null) counts[to].dropped++;
-    else setTimeout(pass, due);
+    let wait = imp.schedule(0);
+    if (wait === null) return void counts[to].dropped++;
+    if (imp.cfg.ordered) {
+      // jitter that does not reorder: a packet is never passed on before the one that came before it
+      const now = performance.now();
+      wait = last[to] = Math.max(last[to], now + wait) - now;
+    }
+    setTimeout(pass, wait);
   };
   sockets.host.on('message', forward('host'));
   sockets.guest.on('message', forward('guest'));
 
   return {
     counts,
-    /** delay, jitter and loss each way from now on (null: pass everything at once) */
+    /** delay, jitter and loss each way from now on (null: pass everything at once). `ordered`: the jitter keeps packets in order */
     set(cfg) {
       impair.host = cfg && new Impairment({ ...cfg, seed: (cfg.seed ?? 1) * 2 });
       impair.guest = cfg && new Impairment({ ...cfg, seed: (cfg.seed ?? 1) * 2 + 1 });
