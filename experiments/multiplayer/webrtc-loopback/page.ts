@@ -357,6 +357,7 @@ function fakeSnapshot(tick: number, ackTick: number): Snapshot {
 export interface TrafficOptions {
   /** what this side sends: the guest's input packets or the host's snapshots */
   send: 'input' | 'snapshot';
+  /** 0: send nothing, only receive */
   hz: number;
   durationMs: number;
   driver: Driver;
@@ -424,7 +425,7 @@ async function traffic(o: TrafficOptions) {
         );
       }, 1000 / o.eventHz)
     : 0;
-  const stop = startTicker(o.driver, o.hz, () => {
+  const stop = (o.hz > 0 ? startTicker : () => async () => [])(o.driver, o.hz, () => {
     let bytes: Uint8Array;
     if (o.send === 'input') {
       for (let k = 0; k < step; k++) {
