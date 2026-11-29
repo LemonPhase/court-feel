@@ -361,14 +361,14 @@ export const CONTACT = {
    * down at a setter's hands. The setter does not wait for it at the forehead: the arms go up and
    * it is played as it comes within `setReachUp` m above the hands point, before it gets to the
    * tape. By eye: closer than about a ball and a half, the head and hands would be at the net.
-   * `setReachUp` is the arms near straight, from the body's proportions (game/proportions.ts): the
-   * wrists straight above the shoulders are at 1.15 of standing height and the ball sits about
-   * 0.12 m above cocked wrists, so H + 0.40, 0.23 m above the hands point for a 1.90 m setter;
-   * 0.2 leaves the elbows a little bend. A setter only sets this high on a tight ball: every other
-   * ball is played at the forehead, as a coach teaches.
+   * `setReachUp` is as high as the arms put the fingers on the ball, near straight: measured on the
+   * drawn body (tests/aiSetterHands.test.ts), 84 tight passes met at 0.2 m had the fingertips up
+   * to 4.6 cm short of it (the arms at full stretch), at 0.17 none more than 2.2 cm off. A setter
+   * only sets this high on a tight ball: every other ball is played at the forehead, as a coach
+   * teaches.
    */
   setTight: 0.3,
-  setReachUp: 0.2,
+  setReachUp: 0.17,
   /**
    * A button pressed with no ball near is not a rep: an action that never met the ball counts as
    * an attempt only if the ball came this close to where it would have met it (m, about one step and a reach)

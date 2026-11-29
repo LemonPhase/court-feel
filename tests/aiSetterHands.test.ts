@@ -69,11 +69,16 @@ describe('an AI setter sets the ball off its hands', () => {
   });
 
   it('a tight pass is met with the arms up, before it gets to the net', () => {
-    // (it would come down to the hands 0.1 m off the net)
-    const r = aiSet({ to: { x: SETTER_SPOT.x - HANDS_FWD, z: 0.1 } });
-    expect(r.at.y - r.handsY).toBeGreaterThan(0.1);
-    expect(r.at.y - r.handsY).toBeLessThan(CONTACT.setReachUp + 0.06);
-    expect(r.at.z).toBeGreaterThan(BALL.radius);
-    expect(r.fingersOff).toBeLessThan(0.04);
+    // (passes that would come down to the hands 0.05 to 0.25 m off the net, along it either side of the setter)
+    for (const z of [0.05, 0.15, 0.25]) {
+      for (const dx of [-0.3, 0.3]) {
+        const r = aiSet({ to: { x: SETTER_SPOT.x - HANDS_FWD + dx, z } });
+        const at = `${z} m off the net, ${dx} m along it`;
+        expect(r.at.y - r.handsY, at).toBeGreaterThan(0.1);
+        expect(r.at.y - r.handsY, at).toBeLessThan(CONTACT.setReachUp + 0.06);
+        expect(r.at.z, at).toBeGreaterThan(BALL.radius);
+        expect(r.fingersOff, at).toBeLessThan(0.04);
+      }
+    }
   });
 });
