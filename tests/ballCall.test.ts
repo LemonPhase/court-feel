@@ -1,3 +1,4 @@
+import { AI } from '../src/config';
 import { describe, expect, it } from 'vitest';
 import { Athlete } from '../src/game/athlete';
 import { Simulation } from '../src/game/simulation';
@@ -124,6 +125,81 @@ describe("a ball off a block the libero gets to is the libero's (Mini Rally)", (
       expect(us.liberoCall).toBeNull();
     });
   }
+});
+
+describe("a tip of theirs the libero gets to is the libero's (Mini Rally)", () => {
+  // their outside (on our right) tips over our block into the middle, short of the 3 m line: a slow
+  // ball, over 1 s in the air. Our middle and opposite are up in the block, you (the outside) just
+  // off the net on the left, the libero at its base spot, left back
+  const tip = (at: V3) => {
+    const t = offTheirBlock(at, 1);
+    t.me.place(-3.1, 0.8, 0);
+    const L = t.us.players.get('L')!;
+    L.place(-3.5, 5.8, 0);
+    upAtTheNet(t.us.players.get('MB')!, 2.3, 0.6);
+    upAtTheNet(t.us.players.get('OPP')!, 3.2, 0.6);
+    const from = { x: 4, y: 3.1, z: -0.7 };
+    const v = { x: 0, y: 0, z: 0 };
+    solveApex(from, at, 3.6, { x: 0, y: 0, z: 0 }, v);
+    t.sim.ball.launch(from, v);
+    const touch = { athlete: t.them.players.get('OH1')!, kind: 'tip' as const, t: t.sim.simTime, side: -1 as const };
+    t.sim.ball.lastTouch = touch;
+    const pred = t.sim.ball.ensurePrediction(t.sim.env, t.sim.simTime);
+    // where it comes down to platform height, and when
+    const down = pred.descendThrough(0.75, t.sim.simTime) - t.sim.simTime;
+    // and when it is as low as a defender still digs it on its feet
+    const low = pred.descendThrough(AI.pick.digLow, t.sim.simTime) - t.sim.simTime;
+    const P = { x: 0, y: 0, z: 0 };
+    pred.posAt(down, P);
+    t.us.step();
+    /** both teams decide and the simulation steps until somebody plays the tip (or it is down) */
+    const play = () => {
+      for (let i = 0; i < 4 * 120; i++) {
+        t.us.step();
+        t.them.step();
+        t.sim.step(1 / 120);
+        const lt = t.sim.ball.lastTouch;
+        if (lt && lt !== touch) return lt.athlete;
+        if (!t.sim.ball.active || t.sim.ball.pos.y < 0.15) return null;
+      }
+      return null;
+    };
+    return { ...t, L, touch, down, low, P, play };
+  };
+
+  it('one it digs low on its feet, at platform height before it gets there: the libero takes it and calls you off it', () => {
+    const { us, me, L, touch, down, P, play } = tip({ x: 0, y: 0.3, z: 3 });
+    // you get there first, and the libero's platform is not there by the time the ball is at platform
+    // height, but it is before the ball is at the floor (a defender digs a slow ball low)
+    expect(us.reachTime(me, P)).toBeLessThan(us.reachTime(L, P));
+    expect(us.reachTime(L, P, 1, AI.digReach)).toBeGreaterThan(down);
+    expect(us.receiver).toBe(L);
+    expect(us.liberoCall).toBe(touch);
+    expect(play()).toBe(L);
+    expect(L.state).not.toBe('dive');
+  });
+
+  for (const at of [
+    { x: 0, y: 0.3, z: 2.5 },
+    { x: 0.5, y: 0.3, z: 3 },
+    { x: 0.5, y: 0.3, z: 2.5 },
+  ]) {
+    it(`one at (${at.x}, ${at.z}) nobody gets a platform under on their feet, you nearer: the libero calls it and dives for it`, () => {
+      const { us, L, touch, low, P, play } = tip(at);
+      // nobody, the libero included, gets a platform there on their feet before it is that low
+      for (const a of us.players.values()) expect(us.reachTime(a, P, 1, a === L ? AI.digReach : 0), a.role).toBeGreaterThan(low);
+      expect(us.receiver).toBe(L);
+      expect(us.liberoCall).toBe(touch);
+      expect(play()).toBe(L);
+      expect(L.state).toBe('dive');
+    });
+  }
+
+  it('one too far for the libero even with a dive is not its ball', () => {
+    const { us, L } = tip({ x: 1, y: 0.3, z: 2.5 });
+    expect(us.receiver).not.toBe(L);
+    expect(us.liberoCall).toBeNull();
+  });
 });
 
 describe('their first ball is theirs (Mini Rally)', () => {

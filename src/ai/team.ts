@@ -1503,6 +1503,14 @@ export class TeamAI {
         // (a ball down too soon to call: the libero's feet must get there, its arms do not reach past anyone)
         const time = comingToUs && tDown > 0 ? tDown - now : 0;
         const reach = claim && time >= AI.pick.mine ? AI.digReach : 0;
+        // (a ball that slow nobody else is under in time is dug low, and dived for by a side that
+        // dives: the libero has until it is `AI.pick.digLow` off the floor, and reaches
+        // `AI.pick.diveReach` m further. It never digs low or dives in front of a team-mate under it)
+        const under = reach > 0 && [...this.players.values()].some((a) => a !== L && a !== exclude && this.reachTime(a, p) <= tDown - now);
+        const tLow = reach > 0 && !under ? pred.descendThrough(AI.pick.digLow, now) : -1;
+        const budget = tLow > now ? tLow - now : tDown - now;
+        const dives = tLow > now && AI.dive.minDist <= reach + AI.pick.diveReach;
+        const claimReach = dives ? reach + AI.pick.diveReach : reach;
         const free = !serve && !!lt && lt.side !== this.side && FREE_KINDS.has(lt.kind);
         // between the user and an AI libero, any ball the libero gets to is the libero's: called
         // early, never taken off the user late
@@ -1518,13 +1526,13 @@ export class TeamAI {
           this.receiver !== L &&
           comingToUs &&
           tDown > 0 &&
-          this.liberoGets(p, tDown - now, exclude, null, margin, reach);
+          this.liberoGets(p, budget, exclude, null, margin, claimReach);
         if (this.receiver && this.receiverFor === lt && !strayed && !takeOver) {
           setJob(this.receiver, 'receive');
         } else if (comingToUs && tDown > 0 && (inBounds || mustPlay)) {
           const was = this.receiverFor === lt ? this.receiver : null;
-          let r = this.pickReceiver(p, serve, exclude, null, claim ? tDown - now : undefined, margin, tDown - now, reach);
-          if (r?.isUser && L && !L.isUser && seam(r) && this.liberoGets(p, tDown - now, exclude, null, margin, reach)) r = L;
+          let r = this.pickReceiver(p, serve, exclude, null, claim ? budget : undefined, margin, tDown - now, claimReach);
+          if (r?.isUser && L && !L.isUser && seam(r) && this.liberoGets(p, budget, exclude, null, margin, claimReach)) r = L;
           // the libero calls it: a free ball, a ball it takes off whoever was sent, or one a team-mate gets to first.
           // A ball down sooner than `AI.pick.mine` is not called off an AI team-mate (no time to
           // shout), but one you were told was yours always is: never taken off you without a word
