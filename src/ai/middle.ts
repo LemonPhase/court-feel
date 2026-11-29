@@ -164,7 +164,7 @@ export class MiddleBlocker implements Brain {
    * What their setter sees of this middle on the pass `lt`: committed on the quick (standing in to
    * jump with their middle) or leaning to a pin, or nothing (`read`) before it has guessed on it.
    */
-  shows(lt: unknown): Guess {
+  shows(lt: Touch | null): Guess {
     return this.guessFor === lt ? this.guess : 'read';
   }
 

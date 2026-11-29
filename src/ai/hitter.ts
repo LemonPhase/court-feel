@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { BALL, CONTACT, COURT, PLAYER, TIMING, type AiTuning } from '../config';
 import { clamp, yawFromDir } from '../core/mathx';
 import type { Athlete } from '../game/athlete';
+import type { Touch } from '../game/ballEntity';
 import type { AiHost, Brain } from '../game/brains';
 import { attackHeight, quickSpot, type AttackLane } from '../game/plays';
 import { bendFor, isInsideRun, planApproach, planQuick, planToPoint, riseTime, runDir, type ApproachPlan } from '../game/approach';
@@ -54,11 +55,11 @@ export class HitterBrain implements Brain {
   backRow = false;
 
   /** the set this hitter is sending back over with the hands instead of hitting it (`AI.outOfSystemFree`) */
-  setOver: unknown = null;
+  setOver: Touch | null = null;
   /** the set this hitter saw it can't get to (decided once a set) */
   private outOfReach: unknown = null;
   /** the set it decided on whether to send over as a free ball (`AI.outOfSystemFree`) */
-  private freeFor: unknown = null;
+  private freeFor: Touch | null = null;
 
   /** how far from the net this hitter's take-off must stay (0: a front-row hitter, anywhere) */
   private get behind(): number {

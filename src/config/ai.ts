@@ -1056,6 +1056,7 @@ export const LEVELS: Record<LevelId, Level> = {
       dig: {
         reactionTime: 0.26,
         defence: { react: 0.38, reactSd: 0.08, readErr: 1.6, hitReact: 0.36, hitReactSd: 0.07, offOff: 1.2 },
+        // a Rec player never dives: no ball is ever 99 m away (not a typo for 0.99)
         dive: { minDist: 99, anyway: 0 },
         digSkill: 0.35,
         passPressure: 1.5,

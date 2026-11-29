@@ -171,7 +171,7 @@ export class TeamPlayer implements Brain {
   private pressT = -1;
   private err = 0;
   /** the high ball this hitter sets back over with the hands (out of system: `AI.outOfSystemFree`) */
-  setOverFor: unknown = null;
+  setOverFor: Touch | null = null;
   /** this ball, out of reach, is dived for anyway (decided once a ball) */
   private anyway = false;
   private anywayFor: unknown = null;
@@ -1217,7 +1217,7 @@ export class TeamAI {
    * lowest block getting up to `isolate` more (bodies only: a blocker's skill is not something anyone
    * sees). Their middle is read only when it is an AI player: you are never read for a guess.
    */
-  private lookAcross(pass: unknown, options: { slot: Slot; a: Athlete; lane: PositionId; w: number }[]): void {
+  private lookAcross(pass: Touch | null, options: { slot: Slot; a: Athlete; lane: PositionId; w: number }[]): void {
     const them = this.opponents;
     if (!them || !options.length) return;
     const S = this.ai.setterSees;
