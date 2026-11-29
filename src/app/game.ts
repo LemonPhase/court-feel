@@ -602,7 +602,7 @@ export class Game implements AiHost {
     this.arena.setNetHeight(netTop);
     this.applyVenue();
     this.applyVenueToBallAndSound();
-    this.ball.version++;
+    this.ball.worldChanged();
     // the mirror's size and the quality level's choices belong to the arena that was thrown away
     this.applyQuality();
   }
@@ -635,7 +635,7 @@ export class Game implements AiHost {
     this.arena.setNetHeight(s.womenNet ? COURT.netHeightWomen : COURT.netHeightMen);
     this.rig.netTop = this.arena.netTop;
     this.env.netTop = this.arena.netTop;
-    this.ball.version++;
+    this.ball.worldChanged();
     this.ball.showMarker = s.landingMarker;
     this.rig.blockers = this.arena.cameraBlockers;
     if (!this.inMenu) this.rig.setMode(s.firstPerson ? 'fp' : 'tp');
@@ -1189,7 +1189,7 @@ export class Game implements AiHost {
     this.ballView.update(realDt, this.simTime, this.env);
     this.fx.update(animDt);
     this.rig.ballPos = this.ball.active ? this.ball.rpos : null;
-    if (this.ball.active && this.debug.visible) this.gizmos.updatePath(this.ball.ensurePrediction(this.env, this.simTime), this.simTime);
+    if (this.ball.active && this.debug.visible) this.gizmos.updatePath(this.ball.ensurePrediction(this.env), this.simTime);
     const me = this.me;
     const f = this.follow;
     f.root.copy(me.rpos);

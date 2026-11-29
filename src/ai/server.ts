@@ -91,7 +91,7 @@ export class ServerBrain implements Brain {
           // run in under the toss and meet it at the top of the jump (as a hitter meets a set)
           stop(a, face);
           if (!this.plan) {
-            this.plan = planApproach(a, g.ball.ensurePrediction(g.env, now), now, face, face);
+            this.plan = planApproach(a, g.ball.ensurePrediction(g.env), now, face, face);
             if (!this.plan) this.jump = false;
             else this.phase = 'approach';
           }

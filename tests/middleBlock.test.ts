@@ -95,7 +95,7 @@ function net(opts: { seed?: number; guess?: Guess | null; theirMiddleX?: number;
     setter.place(to.x, to.z);
     s.send({ from, to, apex: 4.1 }, { athlete: passer, kind: 'pass', side: THEM });
     const hands = setter.height + 0.17 + 0.45;
-    const tS = ball.ensurePrediction(sim.env, sim.simTime).descendThrough(hands, sim.simTime);
+    const tS = ball.ensurePrediction(sim.env).descendThrough(hands, sim.simTime);
     if (opts.quick) quickAt = tS;
     // to the setter's hands
     while (!(ball.vel.y < 0 && ball.pos.y < hands)) tick();
@@ -118,7 +118,7 @@ function net(opts: { seed?: number; guess?: Guess | null; theirMiddleX?: number;
       // (the height their pin hitter would meet it at: that hitter is not on the court)
       const y = attackHeight(new Athlete(to === 'outside' ? 'OH' : 'OPP', THEM));
       s.send({ from, to: { x: lane.x, y, z: lane.z }, apex: y + lane.apexAbove + (outOfSystem ? AI.outOfSystemApex : 0) }, by);
-      tc = ball.ensurePrediction(sim.env, sim.simTime).descendThrough(y, sim.simTime);
+      tc = ball.ensurePrediction(sim.env).descendThrough(y, sim.simTime);
       attackX = lane.x;
       wing?.place(lane.x + Math.sign(lane.x) * AI.defence.shade, 0.45, 0);
     }

@@ -76,7 +76,7 @@ function net(seed = 1, midX: number | null = null) {
     else solveApex(from, target, MEET + (shape.apexAbove ?? 1.45), NO_SPIN, v);
     sim.ball.launch(from, v, NO_SPIN, 0, sim.simTime);
     sim.ball.lastTouch = { athlete: setter, kind: 'set', t: sim.simTime, side: THEM };
-    const pred = sim.ball.ensurePrediction(sim.env, sim.simTime);
+    const pred = sim.ball.ensurePrediction(sim.env);
     let tc = pred.descendThrough(MEET, sim.simTime);
     if (tc < 0) tc = pred.apex().t;
     const at = new Map<Athlete, { state: string; x: number; reach: number; hands: number }>();
@@ -88,7 +88,7 @@ function net(seed = 1, midX: number | null = null) {
     const presses = midPresses(onTime, sim.simTime);
     while (sim.simTime < tc + 0.3) {
       sim.simTime += DT;
-      sim.ball.step(DT, sim.env);
+      sim.ball.step(DT, sim.env, sim.simTime);
       if (presses.length && sim.simTime >= presses[0] && mid.canJump()) {
         presses.shift();
         mid.jumpPress();
@@ -126,6 +126,8 @@ function net(seed = 1, midX: number | null = null) {
     sim.ball.lastTouch = { athlete: setter, kind: 'pass', t: sim.simTime, side: THEM };
     for (let t = 0; t < 3; t += DT) {
       sim.simTime += DT;
+      // (the ball goes with the clock, as in the game's step: the next set's flight is dated from it)
+      sim.ball.step(DT, sim.env, sim.simTime);
       mid.step(DT, sim.simTime);
       for (const w of wings) {
         w.brain.step(DT, sim);
@@ -147,7 +149,7 @@ function net(seed = 1, midX: number | null = null) {
     sim.ball.lastTouch = { athlete: h, kind, t: sim.simTime, side: THEM };
     for (let i = 0; i < 3; i++) {
       sim.simTime += DT;
-      sim.ball.step(DT, sim.env);
+      sim.ball.step(DT, sim.env, sim.simTime);
       scout.watch(sim, 1);
       for (const w of wings) w.brain.step(DT, sim);
     }

@@ -127,7 +127,7 @@ function touchOf(g: AiHost, setter: Athlete): { t: number; at: { x: number; y: n
   // a setter going up for it meets the ball higher and sooner
   const c = g.contact.setCatch(setter);
   if (c && c.feetY > 0) return { t: c.t, at: { x: c.at.x, y: c.at.y, z: c.at.z } };
-  const pred = g.ball.ensurePrediction(g.env, g.simTime);
+  const pred = g.ball.ensurePrediction(g.env);
   const t = pred.descendThrough(setterTouchY(setter), g.simTime);
   if (t < 0) return null;
   const at = { x: 0, y: 0, z: 0 };

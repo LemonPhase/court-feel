@@ -69,7 +69,7 @@ function rep(o: { jump?: boolean; space?: number; to?: { x: number; z: number };
   const spot = cs.setSpot(a, { x: 0, y: 0, z: 0 })!;
   a.place(spot.x, spot.z, Math.PI / 2);
   a.cmd.faceYaw = Math.PI / 2;
-  const tFloor = ball.ensurePrediction(sim.env, sim.simTime).descendThrough(a.height + 0.17, 0);
+  const tFloor = ball.ensurePrediction(sim.env).descendThrough(a.height + 0.17, 0);
   let pressed = false;
   let feetAtCatch = -1;
   let vyAtCatch = 0;
@@ -183,7 +183,7 @@ describe('the jump set: the setter meets the pass at the top of a small jump', (
   });
   it('there has to be time to get up: once the moment to plant has gone, the setter stays down', () => {
     const { sim, ball, a } = stage();
-    const flight = ball.ensurePrediction(sim.env, sim.simTime);
+    const flight = ball.ensurePrediction(sim.env);
     const plan = planSetJump(a, flight, 0)!;
     expect(plan.catchT - plan.pressT).toBeCloseTo(setHop(a).lead, 6);
     expect(plan.hop.H).toBe(setHop(a).H);
@@ -230,7 +230,7 @@ describe('running into a jump set', () => {
     const { s, sim, ball, cs, a, settings } = stage();
     settings.autoJumpSet = true;
     a.jumpSets = true;
-    const plan = planSetJump(a, ball.ensurePrediction(sim.env, sim.simTime), sim.simTime)!;
+    const plan = planSetJump(a, ball.ensurePrediction(sim.env), sim.simTime)!;
     // the pass flies until the next step is the moment to plant
     s.run(5, () => sim.simTime + DT >= plan.pressT - DT / 2);
     a.vel.set(-speed, 0, 0);
@@ -280,7 +280,7 @@ describe("a pass into the net that drops back on our side is still the setter's"
   const NET_BALL = { x: 1.0, y: 2.3, z: 0.1 };
   it('it hits the net and comes down on our side', () => {
     const { sim, ball } = stage({ aim: NET_BALL });
-    const flight = ball.ensurePrediction(sim.env, sim.simTime);
+    const flight = ball.ensurePrediction(sim.env);
     expect(flight.events.some((e) => e.kind === 'net')).toBe(true);
     expect(flight.land.z).toBeGreaterThan(0);
   });
@@ -315,7 +315,7 @@ describe("a pass into the net that drops back on our side is still the setter's"
   });
   it('a pass that goes over the net is theirs: no spot, and the right button blocks', () => {
     const { sim, ball, cs, a } = stage({ aim: { x: 1.0, y: 2.45, z: -0.4 } });
-    expect(ball.ensurePrediction(sim.env, sim.simTime).land.z).toBeLessThan(0);
+    expect(ball.ensurePrediction(sim.env).land.z).toBeLessThan(0);
     expect(cs.setSpot(a, { x: 0, y: 0, z: 0 })).toBeNull();
     expect(cs.wantsSet(a)).toBe(false);
   });

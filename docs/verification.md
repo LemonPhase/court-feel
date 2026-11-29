@@ -135,6 +135,15 @@ Ask these in order and stop at the first yes.
   athlete's pose, the floor markers. The four lessons are taken the same way
   with scripted hands, down to what a lesson stores in the browser. The same
   start has to give the same play.
+- **Nobody's look changes the play** (`tests/predictionReads.test.ts`). The
+  repeat check plays the same start twice with the same frames between the same
+  steps, so it cannot see a play that depends on which steps a drawn frame falls
+  between: a headless run, a replay from a log of hands and another machine do
+  not share those. This test plays the Mini Rally with nobody looking and again
+  with the reads the app's frame loop makes between steps, and has a brain ask
+  where a spun serve and a float are going after somebody else asked first: the
+  touches, the points and the answer have to be the same. Where the ball is
+  going is dated from the ball, not from the clock of whoever asks.
 - **The trace comparison** (`npm run trace:compare`), on every pull request: the
   same job goes on to play every drill on the branch and on the commit it goes
   into, and compares the two the same way. Only a `feat` or a `fix` may differ:

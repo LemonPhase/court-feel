@@ -161,7 +161,7 @@ export class MiddleBlocker implements Brain {
   /** will their setter take the pass near their spot (a quick is on)? */
   private passGood(g: AiHost): boolean {
     const now = g.simTime;
-    const pred = g.ball.ensurePrediction(g.env, now);
+    const pred = g.ball.ensurePrediction(g.env);
     const t = pred.descendThrough(2.6, now);
     if (t < 0) return false;
     pred.posAt(t, this.b);
@@ -216,7 +216,7 @@ export class MiddleBlocker implements Brain {
   /** when and where their hitter meets the set (`tc`, `attackX`), re-read as it flies: false while it can't tell */
   private attack(g: AiHost): boolean {
     const now = g.simTime;
-    const pred = g.ball.ensurePrediction(g.env, now);
+    const pred = g.ball.ensurePrediction(g.env);
     // the hitter meets a set around 3.2 m on its way down; a quick never gets that high on the
     // way down, it is hit at the top of its arc
     let tc = pred.descendThrough(3.25, now);

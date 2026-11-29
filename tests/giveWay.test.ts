@@ -124,7 +124,7 @@ describe('the split step (Mini Rally)', () => {
     sim.ball.launch(from, v);
     sim.ball.lastTouch = { athlete: null, kind: 'set', t: 0, side: -1 };
     team.step();
-    const tc = sim.ball.ensurePrediction(sim.env, 0).descendThrough(3.25, 0);
+    const tc = sim.ball.ensurePrediction(sim.env).descendThrough(3.25, 0);
     for (const slot of SLOTS) {
       const a = team.players.get(slot)!;
       if (team.frontRow().includes(a)) expect(a.splitT, slot).toBeLessThan(0);

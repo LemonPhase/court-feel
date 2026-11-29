@@ -225,7 +225,7 @@ export class BlockerBrain implements Brain {
    */
   private attackAt(g: AiHost): { tc: number; quick: boolean } {
     const now = g.simTime;
-    const pred = g.ball.ensurePrediction(g.env, now);
+    const pred = g.ball.ensurePrediction(g.env);
     let tc = pred.descendThrough(3.25, now);
     let quick = false;
     if (tc < 0) {
