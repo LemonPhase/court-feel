@@ -161,8 +161,6 @@ export class TeamPlayer implements Brain {
   private err = 0;
   /** the high ball this hitter sets back over with the hands (out of system: `AI.outOfSystemFree`) */
   setOverFor: unknown = null;
-  /** left between two ("yours!"): this player starts for the ball only now (`AI.pick.leave`) */
-  holdUntil = -1;
   /** this ball, out of reach, is dived for anyway (decided once a ball) */
   private anyway = false;
   private anywayFor: unknown = null;
@@ -387,11 +385,6 @@ export class TeamPlayer implements Brain {
     const read = covering ? this.coverRead : this.hitRead;
     if (lt) read.look(lt, lt.t, g.rng);
     if (!read.seen(now)) {
-      stop(a, netYaw(a.side));
-      return;
-    }
-    // left between two ("mine!", "yours!"): this one goes late
-    if (now < this.holdUntil) {
       stop(a, netYaw(a.side));
       return;
     }
@@ -1620,15 +1613,6 @@ export class TeamAI {
             ((!!was && was !== L) || this.liberoCalls(p, serve, free, exclude))
           )
             this.liberoCall = lt;
-          // two AI players at a seam ball and nobody calling it: now and then both leave it, and the one
-          // who takes it goes late (`AI.pick.leave`; a libero calls it, and a ball is never left to you)
-          if (r && !r.isUser && this.receiverFor !== lt && this.ai.pick.leave > 0 && this.liberoCall !== lt) {
-            const lane = serve ? this.ai.pick.lane : 1;
-            const two = this.pickReceiver(p, serve, r, exclude);
-            const near = !!two && !two.isUser && Math.abs(this.reachTime(two, p, lane) - this.reachTime(r, p, lane)) <= this.ai.pick.seam;
-            const b = this.brains.get(r);
-            if (near && b && this.g.rng.next() < this.ai.pick.leave) b.holdUntil = now + this.ai.pick.hesitate;
-          }
           this.receiver = r;
           this.receiverFor = lt;
           this.receiverAt = { x: p.x, z: p.z };

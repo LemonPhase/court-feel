@@ -199,19 +199,7 @@ export const AI = {
    * and not the passer's two metres to the side of it (MatusGib, 2026-11-15: "it is right in front
    * of them").
    */
-  pick: {
-    seam: 0.15,
-    setter: 0.2,
-    shuffle: 1.5,
-    libero: 0.1,
-    liberoDig: 0,
-    mine: 0.8,
-    call: 0.4,
-    dive: 0.5,
-    lane: 0.3,
-    leave: 0,
-    hesitate: 0.45,
-  },
+  pick: { seam: 0.15, setter: 0.2, shuffle: 1.5, libero: 0.1, liberoDig: 0, mine: 0.8, call: 0.4, dive: 0.5, lane: 0.3 },
   /**
    * An AI free ball over (a third ball nobody can attack) goes where it is hard to play: deep to a
    * back corner (`deep` m off the net, `side` m off the middle) or short, just over the net (`short`
@@ -891,11 +879,10 @@ export const AI = {
    * hitter keeps `away` of their weight); and it isolates a hitter on a lower block: a hitter whose
    * reach over the blocker in front of them is better than the others' gets up to `isolate` more
    * weight (`edge` m better: all of it), one worse up to `isolate` less. Bodies only: it never sees a
-   * blocker's skill. A seam ball between two AI players is left by both `pick.leave` of the time
-   * ("mine!", "yours!"): the one who takes it goes `pick.hesitate` s late. Out of system an AI hitter
-   * sets the high ball back over with the hands `outOfSystemFree` of the time instead of swinging.
-   * Our hitter is covered off our set `cover.share` of the time. An AI dig of an attack is as good
-   * as `digSkill` (a serve or a free ball: `defenderSkill`).
+   * blocker's skill. Out of system an AI hitter sets the high ball back over with the hands
+   * `outOfSystemFree` of the time instead of swinging. Our hitter is covered off our set
+   * `cover.share` of the time. An AI dig of an attack is as good as `digSkill` (a serve or a free
+   * ball: `defenderSkill`).
    */
   body: { jump: 1, power: 1 },
   footSpeed: 1,
