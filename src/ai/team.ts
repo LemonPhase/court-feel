@@ -1142,13 +1142,20 @@ export class TeamAI {
     if (f) return { target: { x: f.contact.x, y: f.contact.y, z: f.contact.z }, apex: f.contact.y, hitter: pick.a, time: f.t - g.simTime };
     // the user's quick behind the setter (the opposite's back 1) meets them at the top of the jump, as the middle's does
     if (pick.a === user && this.userPlay && isQuick(this.userPlay) && !outOfSystem && pick.lane !== 'MB') return this.quickFor(pick.a);
-    // the user's call (a go, a 3 ball, a fast back...) instead of the lane's default tempo
-    const call = pick.a === user && this.userPlay && this.userPlay.inFront === undefined ? this.userPlay.lane : null;
-    const lane = call ?? laneFor(pick.lane, s);
+    // the user's call (a go, a 3 ball, a fast back...) instead of the lane's default tempo.
+    // Off a bad pass a pin hitter's call is off: "HIGH!" is a high ball to the pin, where the hitter
+    // has the whole approach and the whole net, not to the 3, the 2, the X or the back 2 they asked
+    // for (with no tempo an inside ball runs them into the middle blocker). A back-row call keeps
+    // its x: the pipe goes up high behind the 3 m line (PIPE_HIGH_Z, below) wherever it was called.
+    const pin = pick.lane === 'OH' || pick.lane === 'OPP';
+    const play = pick.a === user && !(outOfSystem && pin) ? this.userPlay : null;
+    const call = play && play.inFront === undefined ? play.lane : null;
+    const base = laneFor(pick.lane, s);
+    const lane = call ?? base;
     const y = attackHeight(pick.a);
     // off a bad pass the setter can only put up a high ball
     const apexBoost = outOfSystem ? AI.outOfSystemApex : 0;
-    const apexAbove = outOfSystem && call ? Math.max(call.apexAbove, laneFor(pick.lane, s).apexAbove) : lane.apexAbove;
+    const apexAbove = outOfSystem ? Math.max(lane.apexAbove, base.apexAbove) : lane.apexAbove;
     // a back-row set off a bad pass stays well behind the 3 m line (in front of where its hitter waits)
     const z = outOfSystem && pick.lane === 'L' ? PIPE_HIGH_Z * s : lane.z;
     return { target: { x: lane.x, y, z }, apex: y + apexAbove + apexBoost, hitter: pick.a };

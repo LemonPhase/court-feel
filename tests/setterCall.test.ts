@@ -120,6 +120,37 @@ describe("the setter's call on the pass (Mini Rally)", () => {
     }
   });
 
+  it('a pin hitter who called an inside set gets the high ball out of system at the pin, the inside set in system', () => {
+    for (const [pos, short] of [
+      ['OH', '3'],
+      ['OH', '2'],
+      ['OPP', 'Back 2'],
+      ['OPP', 'X'],
+    ] as const) {
+      const inside = SET_PLAYS[pos]!.find((p) => p.short === short)!;
+      const pin = laneFor(pos, 1);
+      for (const [z, out] of [
+        [SETTER_TARGET.z, false],
+        [SETTER_SPOT.z + 2.6, true],
+      ] as const) {
+        const { sim, team, me, pass, flight } = homeTeam(pos);
+        team.userPlay = inside;
+        team.userSetBias = 1;
+        pass(SETTER_TARGET.x, z);
+        flight();
+        expect(team.read!.call).toBe(out ? 'out' : 'in');
+        const setter = team.players.get('S')!;
+        setter.place(SETTER_SPOT.x, SETTER_SPOT.z, 0);
+        const set = team.callSet(sim, setter);
+        expect(set.hitter).toBe(me);
+        const at = out ? pin : inside.lane;
+        expect(set.target.x).toBeCloseTo(at.x, 6);
+        expect(set.target.z).toBeCloseTo(at.z, 6);
+        if (out) expect(set.apex - attackHeight(me)).toBeGreaterThanOrEqual(pin.apexAbove + AI.outOfSystemApex - 1e-6);
+      }
+    }
+  });
+
   it('the setter running down a bad pass does not change the call that was made', () => {
     const { sim, team, pass, flight } = homeTeam('OPP');
     team.userPlay = SET_PLAYS.OPP!.find((p) => p.short === 'Fast')!;
