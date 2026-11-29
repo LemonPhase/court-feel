@@ -28,6 +28,23 @@ describe('B: the notice the host has of a contact', () => {
     expect(recorded.lines).toEqual(bare.lines);
   });
 
+  // Found while building the instrument, and kept as a check because a shared session has to know it:
+  // the ball's prediction is computed for whoever asks first after a touch, dated from the clock as
+  // that asker sees it (`BallEntity.ensurePrediction`). A brain asks inside a step, after the clock
+  // has moved on; the frame loop asks between steps (`Game.fixedStep` and `Game.advance` read the
+  // player's cue there). With only the reads the app makes of the player's athlete, made when it
+  // makes them (./lib/record.ts, `readAsTheApp`), the same game plays other touches than it does
+  // with nobody reading. The instrument therefore reads with the clock one step on.
+  it('the reads the app’s frame loop makes of the player’s cue change the play', () => {
+    const bare = playRallies({ seed: 3, seconds: 90, bare: true });
+    const read = playRallies({ seed: 3, seconds: 90, readAsTheAppDoes: true });
+    expect(read.lines).not.toEqual(bare.lines);
+    const first = read.lines.findIndex((line, i) => line !== bare.lines[i]);
+    console.info(
+      `first touch that differs: #${first + 1} of ${bare.lines.length}: "${bare.lines[first]}" with nobody reading, "${read.lines[first]}" with the app's reads`,
+    );
+  });
+
   it('measures the rallies and the seat', () => {
     const all: Notice[] = [];
     let rallies = 0;

@@ -38,12 +38,13 @@ const need = (): WebRtcLink => {
   return link;
 };
 
-function start(opts: { host: boolean; send?: (msg: string) => void }): void {
+function start(opts: { host: boolean; send?: (msg: string) => void; iceServers?: RTCIceServer[] }): void {
   startedAt = performance.now();
   marks = [];
   link = openWebRtc({
     host: opts.host,
     send: opts.send ?? ((m) => void window.sendSignal!(m)),
+    iceServers: opts.iceServers,
     mark: (step) => marks.push([step, +(performance.now() - startedAt).toFixed(2)]),
   });
 }
@@ -625,7 +626,7 @@ function lastSeconds(times: number[], now: number, seconds: number): string {
   return counts.map((c) => String(c).padStart(4)).join('');
 }
 
-async function byHand(room: string, host: boolean): Promise<void> {
+async function byHand(room: string, host: boolean, iceServers: RTCIceServer[]): Promise<void> {
   const status = document.getElementById('status')!;
   const me = host ? 'host' : 'guest';
   const other = host ? 'guest' : 'host';
@@ -633,14 +634,14 @@ async function byHand(room: string, host: boolean): Promise<void> {
   status.textContent = `${me} in room ${room}: waiting for the ${other}`;
   // the host starts once the guest has said it is there, so its offer is not posted into an empty room
   if (!host) {
-    start({ host, send: (m) => void post(m) });
+    start({ host, send: (m) => void post(m), iceServers });
     void post('"hello"');
   }
   void (async () => {
     for (;;) {
       const res = await fetch(`/mailbox?room=${room}&me=${me}`);
       for (const msg of (await res.json()) as string[]) {
-        if (msg === '"hello"') start({ host, send: (m) => void post(m) });
+        if (msg === '"hello"') start({ host, send: (m) => void post(m), iceServers });
         else await link?.receive(msg);
       }
     }
@@ -726,4 +727,6 @@ const spike = {
 window.spike = spike;
 
 const query = new URLSearchParams(location.search);
-if (query.has('room')) void byHand(query.get('room')!, query.get('role') === 'host');
+// &stun=stun:host:port adds a STUN server of your own, for two devices that are not on one network
+if (query.has('room'))
+  void byHand(query.get('room')!, query.get('role') === 'host', query.has('stun') ? [{ urls: query.get('stun')! }] : []);

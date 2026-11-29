@@ -1,5 +1,6 @@
 // The runner of the WebRTC loopback spike: `node run.mjs <experiment>`. RESULTS.md says what each
 // one measures. Raw samples are written outside the repository (SPIKE_OUT, default the temp folder).
+import os from 'node:os';
 import process from 'node:process';
 import { chromium } from 'playwright';
 import { launchPlain } from './lib/cdp.mjs';
@@ -431,20 +432,45 @@ async function wireExperiment() {
 }
 
 /**
- * What a packet costs on the wire, from what `wire` measured in this Chromium: 52 bytes around each
- * message (28 of SCTP, 22 of DTLS 1.3, and the message padded to 4 bytes makes up the rest), 28 of
- * IPv4 and UDP, and a 16-byte acknowledgement riding on every second packet that goes back.
+ * What a packet costs on the wire, from what `wire` measured in this Chromium: 50 bytes around each
+ * message (28 of SCTP, 22 of DTLS 1.3) once the message is padded to 4 bytes, and 28 of IPv4 and UDP.
+ * Acknowledging what comes back costs 16 bytes for each packet received while this side sends at
+ * least as often (the acknowledgement rides on a packet that was going anyway), and otherwise a
+ * 78-byte packet of its own for every two received.
  */
 const AROUND = 50 + IP_UDP;
-const ACK_SHARE = 8;
 const pad4 = (n) => Math.ceil(n / 4) * 4;
 const wireBytes = (payload) => pad4(payload) + AROUND;
-/** kbit/s of one direction: its own packets, and its share of acknowledging what comes back at `backHz` */
-const kbit = (payload, hz, backHz = 0) => ((wireBytes(payload) * hz + ACK_SHARE * backHz) * 8) / 1000;
+/** kbit/s of one direction: its own packets, and acknowledging what comes back at `backHz` */
+const kbit = (payload, hz, backHz = 0) => ((wireBytes(payload) * hz + (backHz <= hz ? 16 : 39) * backHz) * 8) / 1000;
 
 async function sizesExperiment() {
   const c = await import('./codec.ts');
   const rates = [30, 60, 120];
+  // the model against what `wire` measured, with the 8-byte stamp those packets carried: [input Hz, N, snapshot Hz, measured up, measured down]
+  const measured = [
+    [60, 8, 30, 98.7, 134.3],
+    [60, 8, 60, 102.6, 238.9],
+    [120, 8, 60, 197.5, 273.3],
+    [120, 8, 120, 209.9, 482.7],
+    [60, 2, 60, 70.1, 238.7],
+  ];
+  console.log('The model against the measurement (kbit/s, packets with the 8-byte stamp)\n');
+  console.log(
+    table(
+      ['input Hz', 'N', 'snapshot Hz', 'up: model', 'measured', 'down: model', 'measured'],
+      measured.map(([inHz, n, stateHz, up, down]) => [
+        inHz,
+        n,
+        stateHz,
+        f(kbit(c.inputBytes(n) + 8, inHz, stateHz), 1),
+        up,
+        f(kbit(c.snapshotBytes(12, 3) + 8, stateHz, inHz), 1),
+        down,
+      ]),
+    ),
+  );
+  console.log('');
   const packets = [
     ...[0, 2, 4, 8].map((n) => [`input, N = ${n}`, c.inputBytes(n)]),
     ['snapshot, 12 athletes, none acting', c.snapshotBytes(12, 0)],
@@ -1025,6 +1051,25 @@ async function relayExperiment() {
 }
 
 // ---------------------------------------------------------------------------------------------
+// by hand, on real devices
+
+/** serve the page to the local network and wait: RESULTS.md says what to open and what to look for */
+async function serveByHand() {
+  const site = await serve({ port: +(process.env.PORT ?? 8787), host: '0.0.0.0' });
+  const addresses = Object.values(os.networkInterfaces())
+    .flat()
+    .filter((a) => a.family === 'IPv4' && !a.internal)
+    .map((a) => a.address);
+  console.log('Open on the device that hosts, then on the other (same network):');
+  for (const address of addresses.length ? addresses : ['127.0.0.1']) {
+    console.log(`  http://${address}:${site.port}/?room=a&role=host`);
+    console.log(`  http://${address}:${site.port}/?room=a&role=guest`);
+  }
+  console.log('Put the host tab in the background and read the guest. Ctrl+C to stop.');
+  await new Promise(() => {});
+}
+
+// ---------------------------------------------------------------------------------------------
 
 const experiments = {
   connect: connectExperiment,
@@ -1036,6 +1081,7 @@ const experiments = {
   impair: impairExperiment,
   relay: relayExperiment,
   background: backgroundExperiment,
+  serve: serveByHand,
 };
 
 const name = process.argv[2];

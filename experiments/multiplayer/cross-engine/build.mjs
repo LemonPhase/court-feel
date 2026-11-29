@@ -22,7 +22,7 @@ const common = {
   bundle: true,
   format: 'iife',
   // es2015 has no `**`: esbuild writes `a ** b` as Math.pow(a, b), which is the same operation in the
-  // language, so the portable bundle's replacement of Math.pow reaches the three `** 2` in the simulation too
+  // language, so the portable bundle's replacement of Math.pow reaches the `** 2` in the simulation too
   target: 'es2015',
   platform: 'neutral',
   mainFields: ['module', 'main'],

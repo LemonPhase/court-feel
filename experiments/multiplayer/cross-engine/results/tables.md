@@ -19,6 +19,24 @@
 
 A tick is 1/120 s. "first ball difference" is the first tick at which any bit of the ball differs; "first other difference" the same for the athletes, the clock and the dice. An event is a touch (who, what, the grade), a call, a bounce or net touch, or a float breaking. Distances are the ball's, between the two engines, in millimetres, and are taken up to the first touch or call that is not the same one on the same tick (the whole run when there is none). A rally is on from its serve to the call that ends it; after the call the ball is dead and rolls about until the next serve.
 
+### Overview
+
+| engine | against | scenarios bit for bit the same | Mini Rally runs (of 12) with a touch or call on another tick | Mini Rally runs that became another rally (other touches, other points) | touches the same on the same tick | max mm at a touch, until then | max mm while a rally is on, until then | identical starts: max mm over a 3 s flight, bounces included | floats: draws differ / a break flips |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| node18 | node22 | all | 0 | 0 | 1626 of 1626 | 0 | 0 | 0 | 0 / 0 of 102 |
+| node20 | node22 | all | 0 | 0 | 1626 of 1626 | 0 | 0 | 0 | 0 / 0 of 102 |
+| node24 | node22 | all | 0 | 0 | 1626 of 1626 | 0 | 0 | 0 | 0 / 0 of 102 |
+| node25 | node22 | all | 0 | 0 | 1626 of 1626 | 0 | 0 | 0 | 0 / 0 of 102 |
+| node26 | node22 | all | 0 | 0 | 1626 of 1626 | 0 | 0 | 0 | 0 / 0 of 102 |
+| deno | node22 | 8 of 33 | 0 | 0 | 1626 of 1626 | 2.4 | 2.5 | 2.5e-9 | 96 / 0 of 102 |
+| chromium | node22 | 8 of 33 | 0 | 0 | 1626 of 1626 | 2.4 | 2.5 | 2.5e-9 | 96 / 0 of 102 |
+| bun | node22 | 2 of 33 | 1 | 1 | 1531 of 1626 | 11 | 12 | 2.5e-9 | 93 / 0 of 98 |
+| spidermonkey | node22 | 1 of 33 | 2 | 1 | 1530 of 1626 | 13 | 13 | 3.6e-12 | 53 / 0 of 98 |
+| deno | chromium | all | 0 | 0 | 1626 of 1626 | 0 | 0 | 0 | 0 / 0 of 102 |
+| bun | chromium | 3 of 33 | 1 | 1 | 1531 of 1626 | 11 | 12 | 3.6e-12 | 10 / 0 of 98 |
+| spidermonkey | chromium | 1 of 33 | 2 | 1 | 1530 of 1626 | 13 | 13 | 2.5e-9 | 91 / 0 of 98 |
+| spidermonkey | bun | 1 of 33 | 1 | 0 | 1635 of 1636 | 3.4 | 3.4 | 2.5e-9 | 95 / 0 of 103 |
+
 ### node18 (Node 18.20.8, V8 10.2.154.26-node.39) against node22 (Node 22.23.5, V8 12.4.254.21-node.57)
 
 Bit for bit the same in every scenario: 422640 ticks, 1626 touches, 247 points, 102 floats.
@@ -69,6 +87,8 @@ Within a rally, the ball's distance between the two engines at the 1st touch (th
 | rallies that got this far | 235 | 229 | 210 | 208 | 149 | 90 | 84 | 77 | 64 | 52 | 47 | 32 | 26 | 23 | 20 | 15 | 14 | 9 | 5 | 5 | 3 | 3 | 3 | 2 | 2 |
 | median mm | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 2.8e-14 | 4.4e-13 | 8.9e-13 | 5.5e-12 | 1.1e-11 | 1.1e-11 | 3.4e-11 | 3.3e-11 | 9.8e-5 | 2.3e-4 | 0.030 | 0.0063 | 0.0030 | 5.3e-4 | 0.0021 |
 | max mm | 1.1e-6 | 8.5e-7 | 1.3e-7 | 9.5e-6 | 1.4e-4 | 0.0021 | 0.21 | 0.096 | 2.4 | 0.35 | 0.016 | 0.0010 | 0.0093 | 0.019 | 2.4 | 2.2 | 0.0019 | 0.019 | 0.017 | 0.099 | 0.13 | 0.082 | 0.030 | 5.3e-4 | 0.0021 |
+
+From one touch of a rally to the next (313 pairs of touches where the ball was apart at both): the distance is multiplied by 1.0 at the median, by 2.0 on (geometric) average, and by 111 or more at one touch in ten.
 
 | separate launches | launches | differ at all | first bounce on another tick | max mm before the first bounce or net touch | max mm in the whole 3 to 4 s, bounces included |
 | --- | --- | --- | --- | --- | --- |
@@ -126,6 +146,8 @@ Within a rally, the ball's distance between the two engines at the 1st touch (th
 | median mm | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 0 | 2.8e-14 | 4.4e-13 | 8.9e-13 | 5.5e-12 | 1.1e-11 | 1.1e-11 | 3.4e-11 | 3.3e-11 | 9.8e-5 | 2.3e-4 | 0.030 | 0.0063 | 0.0030 | 5.3e-4 | 0.0021 |
 | max mm | 1.1e-6 | 8.5e-7 | 1.3e-7 | 9.5e-6 | 1.4e-4 | 0.0021 | 0.21 | 0.096 | 2.4 | 0.35 | 0.016 | 0.0010 | 0.0093 | 0.019 | 2.4 | 2.2 | 0.0019 | 0.019 | 0.017 | 0.099 | 0.13 | 0.082 | 0.030 | 5.3e-4 | 0.0021 |
 
+From one touch of a rally to the next (313 pairs of touches where the ball was apart at both): the distance is multiplied by 1.0 at the median, by 2.0 on (geometric) average, and by 111 or more at one touch in ten.
+
 | separate launches | launches | differ at all | first bounce on another tick | max mm before the first bounce or net touch | max mm in the whole 3 to 4 s, bounces included |
 | --- | --- | --- | --- | --- | --- |
 | flights-from-identical-starts | 40 | 1 | 0 | 2.0e-10 | 2.5e-9 |
@@ -181,6 +203,8 @@ Within a rally, the ball's distance between the two engines at the 1st touch (th
 | rallies that got this far | 219 | 213 | 196 | 194 | 137 | 85 | 80 | 73 | 61 | 51 | 46 | 31 | 25 | 23 | 19 | 14 | 13 | 9 | 5 | 5 | 3 | 3 | 3 | 2 | 2 |
 | median mm | 0 | 1.7e-13 | 1.6e-12 | 1.4e-12 | 2.1e-12 | 1.7e-11 | 7.2e-11 | 7.4e-11 | 3.6e-10 | 4.3e-9 | 2.9e-8 | 1.2e-7 | 4.2e-7 | 4.4e-5 | 2.4e-5 | 1.6e-6 | 9.9e-6 | 8.2e-8 | 1.2e-5 | 0.0036 | 0.18 | 0.096 | 0.0043 | 0.0087 | 0.018 |
 | max mm | 4.9e-5 | 1.6e-4 | 4.6e-5 | 0.0034 | 0.0026 | 0.0028 | 0.11 | 0.045 | 2.4 | 1.4 | 0.27 | 0.37 | 0.64 | 11 | 2.2 | 2.0 | 0.62 | 0.53 | 0.0097 | 0.14 | 0.47 | 0.11 | 0.46 | 0.0087 | 0.018 |
+
+From one touch of a rally to the next (850 pairs of touches where the ball was apart at both): the distance is multiplied by 1.0 at the median, by 2.8 on (geometric) average, and by 111 or more at one touch in ten.
 
 | separate launches | launches | differ at all | first bounce on another tick | max mm before the first bounce or net touch | max mm in the whole 3 to 4 s, bounces included |
 | --- | --- | --- | --- | --- | --- |
@@ -250,6 +274,8 @@ Within a rally, the ball's distance between the two engines at the 1st touch (th
 | rallies that got this far | 213 | 207 | 189 | 187 | 131 | 82 | 77 | 70 | 58 | 49 | 44 | 30 | 25 | 23 | 19 | 14 | 13 | 9 | 5 | 5 | 3 | 3 | 3 | 2 | 2 |
 | median mm | 0 | 2.2e-13 | 1.8e-12 | 1.8e-12 | 2.7e-12 | 2.2e-11 | 7.3e-11 | 1.2e-10 | 1.9e-10 | 9.0e-10 | 1.1e-8 | 7.3e-8 | 1.2e-6 | 5.6e-5 | 3.6e-5 | 4.2e-6 | 2.8e-6 | 6.8e-8 | 6.7e-6 | 0.0011 | 0.40 | 0.083 | 0.39 | 0.0076 | 0.015 |
 | max mm | 6.2e-5 | 2.6e-4 | 2.2e-6 | 1.8e-4 | 3.3e-4 | 0.0019 | 0.073 | 0.029 | 1.5 | 0.23 | 0.14 | 0.42 | 0.71 | 13 | 1.2 | 1.1 | 0.77 | 0.67 | 0.019 | 2.5 | 3.2 | 2.1 | 2.5 | 0.0076 | 0.015 |
+
+From one touch of a rally to the next (859 pairs of touches where the ball was apart at both): the distance is multiplied by 1.0 at the median, by 2.8 on (geometric) average, and by 111 or more at one touch in ten.
 
 | separate launches | launches | differ at all | first bounce on another tick | max mm before the first bounce or net touch | max mm in the whole 3 to 4 s, bounces included |
 | --- | --- | --- | --- | --- | --- |
@@ -324,6 +350,8 @@ Within a rally, the ball's distance between the two engines at the 1st touch (th
 | median mm | 0 | 3.6e-14 | 1.3e-12 | 1.3e-12 | 1.8e-12 | 1.5e-11 | 7.4e-11 | 6.7e-11 | 1.4e-10 | 8.9e-10 | 2.9e-8 | 1.2e-7 | 4.2e-7 | 4.4e-5 | 3.4e-5 | 1.6e-6 | 1.5e-5 | 8.2e-8 | 8.6e-5 | 0.0034 | 0.051 | 0.033 | 0.0012 | 0.0082 | 0.017 |
 | max mm | 4.9e-5 | 1.6e-4 | 4.6e-5 | 0.0034 | 0.0026 | 0.0025 | 0.11 | 0.052 | 0.057 | 1.3 | 0.26 | 0.37 | 0.64 | 11 | 0.21 | 0.19 | 0.62 | 0.53 | 0.027 | 0.039 | 0.44 | 0.090 | 0.43 | 0.0082 | 0.017 |
 
+From one touch of a rally to the next (835 pairs of touches where the ball was apart at both): the distance is multiplied by 1.0 at the median, by 2.9 on (geometric) average, and by 111 or more at one touch in ten.
+
 | separate launches | launches | differ at all | first bounce on another tick | max mm before the first bounce or net touch | max mm in the whole 3 to 4 s, bounces included |
 | --- | --- | --- | --- | --- | --- |
 | flights-from-identical-starts | 40 | 24 | 0 | 0 | 3.6e-12 |
@@ -391,6 +419,8 @@ Within a rally, the ball's distance between the two engines at the 1st touch (th
 | rallies that got this far | 213 | 207 | 189 | 187 | 131 | 82 | 77 | 70 | 58 | 49 | 44 | 30 | 25 | 23 | 19 | 14 | 13 | 9 | 5 | 5 | 3 | 3 | 3 | 2 | 2 |
 | median mm | 0 | 4.4e-13 | 1.8e-12 | 1.8e-12 | 2.8e-12 | 2.2e-11 | 7.4e-11 | 1.2e-10 | 1.9e-10 | 8.9e-10 | 1.3e-8 | 7.3e-8 | 1.3e-6 | 1.7e-4 | 8.6e-5 | 4.4e-6 | 1.0e-5 | 6.8e-8 | 1.0e-4 | 0.0029 | 0.37 | 0.077 | 0.36 | 0.0071 | 0.014 |
 | max mm | 6.2e-5 | 2.6e-4 | 2.2e-6 | 1.8e-4 | 3.8e-4 | 0.0021 | 0.083 | 0.019 | 0.86 | 0.14 | 0.14 | 0.42 | 0.71 | 13 | 1.2 | 1.1 | 0.77 | 0.67 | 0.019 | 2.6 | 3.3 | 2.1 | 2.5 | 0.0071 | 0.014 |
+
+From one touch of a rally to the next (859 pairs of touches where the ball was apart at both): the distance is multiplied by 1.0 at the median, by 2.8 on (geometric) average, and by 111 or more at one touch in ten.
 
 | separate launches | launches | differ at all | first bounce on another tick | max mm before the first bounce or net touch | max mm in the whole 3 to 4 s, bounces included |
 | --- | --- | --- | --- | --- | --- |
@@ -460,6 +490,8 @@ Within a rally, the ball's distance between the two engines at the 1st touch (th
 | rallies that got this far | 228 | 222 | 203 | 201 | 140 | 89 | 83 | 74 | 61 | 52 | 46 | 32 | 27 | 25 | 21 | 16 | 15 | 10 | 5 | 5 | 3 | 3 | 3 | 2 | 2 |
 | median mm | 0 | 0 | 4.4e-13 | 1.0e-12 | 8.9e-13 | 3.6e-12 | 2.2e-11 | 3.8e-11 | 9.8e-11 | 2.0e-9 | 6.7e-9 | 5.7e-9 | 1.8e-7 | 1.3e-5 | 1.3e-5 | 3.7e-6 | 1.4e-5 | 2.4e-8 | 1.5e-5 | 5.0e-4 | 0.065 | 0.013 | 0.064 | 0.0011 | 0.0044 |
 | max mm | 1.2e-5 | 1.0e-4 | 8.2e-7 | 1.1e-4 | 7.4e-4 | 0.0047 | 0.18 | 0.046 | 0.80 | 0.11 | 0.088 | 0.23 | 0.19 | 1.4 | 1.3 | 0.95 | 0.16 | 0.14 | 0.020 | 2.6 | 3.4 | 2.2 | 2.5 | 0.0011 | 0.0044 |
+
+From one touch of a rally to the next (748 pairs of touches where the ball was apart at both): the distance is multiplied by 1.0 at the median, by 2.8 on (geometric) average, and by 126 or more at one touch in ten.
 
 | separate launches | launches | differ at all | first bounce on another tick | max mm before the first bounce or net touch | max mm in the whole 3 to 4 s, bounces included |
 | --- | --- | --- | --- | --- | --- |
@@ -571,6 +603,20 @@ Against bun (Bun 1.4.5, JavaScriptCore (WebKit d6375c72affe0f70222cdcb45012b10f0
 ## Simulation, portable Math (stretch)
 
 A tick is 1/120 s. "first ball difference" is the first tick at which any bit of the ball differs; "first other difference" the same for the athletes, the clock and the dice. An event is a touch (who, what, the grade), a call, a bounce or net touch, or a float breaking. Distances are the ball's, between the two engines, in millimetres, and are taken up to the first touch or call that is not the same one on the same tick (the whole run when there is none). A rally is on from its serve to the call that ends it; after the call the ball is dead and rolls about until the next serve.
+
+### Overview
+
+| engine | against | scenarios bit for bit the same | Mini Rally runs (of 12) with a touch or call on another tick | Mini Rally runs that became another rally (other touches, other points) | touches the same on the same tick | max mm at a touch, until then | max mm while a rally is on, until then | identical starts: max mm over a 3 s flight, bounces included | floats: draws differ / a break flips |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| node18 | node22 | all | 0 | 0 | 1636 of 1636 | 0 | 0 | 0 | 0 / 0 of 103 |
+| node20 | node22 | all | 0 | 0 | 1636 of 1636 | 0 | 0 | 0 | 0 / 0 of 103 |
+| node24 | node22 | all | 0 | 0 | 1636 of 1636 | 0 | 0 | 0 | 0 / 0 of 103 |
+| node25 | node22 | all | 0 | 0 | 1636 of 1636 | 0 | 0 | 0 | 0 / 0 of 103 |
+| node26 | node22 | all | 0 | 0 | 1636 of 1636 | 0 | 0 | 0 | 0 / 0 of 103 |
+| deno | node22 | all | 0 | 0 | 1636 of 1636 | 0 | 0 | 0 | 0 / 0 of 103 |
+| chromium | node22 | all | 0 | 0 | 1636 of 1636 | 0 | 0 | 0 | 0 / 0 of 103 |
+| bun | node22 | all | 0 | 0 | 1636 of 1636 | 0 | 0 | 0 | 0 / 0 of 103 |
+| spidermonkey | node22 | all | 0 | 0 | 1636 of 1636 | 0 | 0 | 0 | 0 / 0 of 103 |
 
 ### node18 (Node 18.20.8, V8 10.2.154.26-node.39) against node22 (Node 22.23.5, V8 12.4.254.21-node.57)
 

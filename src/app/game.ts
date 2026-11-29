@@ -39,7 +39,7 @@ import { BallView } from '../world/ballView';
 import { Simulation } from '../game/simulation';
 import { DebugGizmos } from '../fx/debugGizmos';
 import { SceneMarkers } from '../fx/drillMarkers';
-import type { BallEnv } from '../physics/ball';
+import { copyBall, makeBall, stepBall, type BallEnv } from '../physics/ball';
 import { AthleteView } from '../character/athleteView';
 import { makeKit } from '../character/kits';
 import type { Kit } from '../character/rig';
@@ -139,6 +139,20 @@ export class Game implements AiHost {
   everyone: 'off' | 'set' | 'stop' | 'all' = 'off';
   /** PROTOTYPE: the sim time until which someone else's set counts as loading in their hands */
   private othersLoadUntil = -1;
+  /**
+   * PROTOTYPE, multiplayer research (`?late=<ms>` on the link). Off (0), nothing changes. With it,
+   * a touch by anyone but the player is drawn that many milliseconds late: the ball is drawn
+   * flying on as if untouched, then jumps to where it really is. It is what a guest whose machine
+   * runs ahead of the host would see of other people's touches at that much delay (round trip plus
+   * buffer). Only the picture is late: the real ball, and what the player's own touch is timed
+   * against, are untouched. To be thrown away (experiments/multiplayer/README.md).
+   */
+  lateMs = 0;
+  /** PROTOTYPE: the ball as it was before this step, and the untouched ball that is drawn while a touch is still unseen */
+  private ballBefore = makeBall();
+  private unseen = makeBall();
+  private unseenPrev = makeBall();
+  private unseenUntil = -1;
 
   /**
    * Your set loading in your hands, for the load tone: 0 at the catch, 1 at the top of the bar
@@ -1122,6 +1136,27 @@ export class Game implements AiHost {
     if (this.tutorial.active && !this.fx.replaying) this.tutorial.frame(realDt);
   }
 
+  /** PROTOTYPE: keep the untouched ball flying while someone else's touch is still unseen (`lateMs`) */
+  private stepUnseen(dt: number, touchBefore: typeof this.ball.lastTouch): void {
+    const touch = this.ball.lastTouch;
+    if (touch !== touchBefore && touch) {
+      const was = this.ballBefore.p;
+      const now = this.ball.state.p;
+      // the player's own touch is seen at once, and so is a new ball put in play (it did not fly here)
+      const newBall = this.ballBefore.rest || Math.hypot(now.x - was.x, now.y - was.y, now.z - was.z) > 1;
+      if (touch.athlete === this.me || !this.ball.active || newBall) this.unseenUntil = -1;
+      else {
+        // a second touch before the first is seen: the picture stays on the path it was on
+        if (this.simTime >= this.unseenUntil) copyBall(this.ballBefore, this.unseen);
+        this.unseenUntil = this.simTime + this.lateMs / 1000;
+      }
+    }
+    if (!this.ball.active) this.unseenUntil = -1;
+    if (this.simTime >= this.unseenUntil) return;
+    copyBall(this.unseen, this.unseenPrev);
+    stepBall(this.unseen, dt, this.env);
+  }
+
   /** PROTOTYPE: the set someone else is about to play or has just pushed, as the pace reads a player's own */
   private othersSet(): PaceFacts['set'] {
     if (this.inMenu) return null;
@@ -1149,7 +1184,10 @@ export class Game implements AiHost {
   }
 
   fixedStep(dt: number): void {
+    const touchBefore = this.ball.lastTouch;
+    if (this.lateMs > 0) copyBall(this.ball.state, this.ballBefore);
     this.sim.step(dt);
+    if (this.lateMs > 0) this.stepUnseen(dt, touchBefore);
     this.fx.trackAttempt();
     this.fx.checkReplay();
     this.fx.cueReplay();
@@ -1197,6 +1235,12 @@ export class Game implements AiHost {
     const alpha = this.accum / (1 / SIM.hz);
     for (const a of this.athletes) a.interpolate(alpha);
     this.ball.interpolate(alpha, this.hitStop > 0);
+    // PROTOTYPE: someone else's touch not seen yet: the ball is drawn on the path it was on
+    if (this.lateMs > 0 && this.simTime < this.unseenUntil) {
+      const a = this.unseenPrev.p;
+      const b = this.unseen.p;
+      this.ball.rpos.set(lerp(a.x, b.x, alpha), lerp(a.y, b.y, alpha), lerp(a.z, b.z, alpha));
+    }
     this.ballView.sync();
     // the net's mesh goes with a ball that is in it
     this.arena.netPress(this.ball.active ? this.ball.rpos : null);

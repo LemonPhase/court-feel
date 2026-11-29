@@ -159,6 +159,7 @@
           "engine": "node18",
           "identical": true,
           "totals": { "ticks": 422640, "touches": 1626, "points": 247, "floats": 102 },
+          "touchGrowth": null,
           "rallyTouches": [
             { "touch": 1, "rallies": 235, "medianMm": 0, "maxMm": 0 },
             { "touch": 2, "rallies": 229, "medianMm": 0, "maxMm": 0 },
@@ -245,6 +246,7 @@
           "engine": "node20",
           "identical": true,
           "totals": { "ticks": 422640, "touches": 1626, "points": 247, "floats": 102 },
+          "touchGrowth": null,
           "rallyTouches": [
             { "touch": 1, "rallies": 235, "medianMm": 0, "maxMm": 0 },
             { "touch": 2, "rallies": 229, "medianMm": 0, "maxMm": 0 },
@@ -331,6 +333,7 @@
           "engine": "node24",
           "identical": true,
           "totals": { "ticks": 422640, "touches": 1626, "points": 247, "floats": 102 },
+          "touchGrowth": null,
           "rallyTouches": [
             { "touch": 1, "rallies": 235, "medianMm": 0, "maxMm": 0 },
             { "touch": 2, "rallies": 229, "medianMm": 0, "maxMm": 0 },
@@ -425,6 +428,7 @@
           "engine": "node25",
           "identical": true,
           "totals": { "ticks": 422640, "touches": 1626, "points": 247, "floats": 102 },
+          "touchGrowth": null,
           "rallyTouches": [
             { "touch": 1, "rallies": 235, "medianMm": 0, "maxMm": 0 },
             { "touch": 2, "rallies": 229, "medianMm": 0, "maxMm": 0 },
@@ -519,6 +523,7 @@
           "engine": "node26",
           "identical": true,
           "totals": { "ticks": 422640, "touches": 1626, "points": 247, "floats": 102 },
+          "touchGrowth": null,
           "rallyTouches": [
             { "touch": 1, "rallies": 235, "medianMm": 0, "maxMm": 0 },
             { "touch": 2, "rallies": 229, "medianMm": 0, "maxMm": 0 },
@@ -613,6 +618,12 @@
           "engine": "deno",
           "identical": false,
           "totals": { "ticks": 422640, "touches": 1626, "points": 247, "floats": 102 },
+          "touchGrowth": {
+            "touches": 313,
+            "median": 0.9958521764217447,
+            "ninetieth": 111.06377393143246,
+            "geometricMean": 2.0294248921835494
+          },
           "rallyTouches": [
             { "touch": 1, "rallies": 235, "medianMm": 0, "maxMm": 0.0000011199837392054153 },
             { "touch": 2, "rallies": 229, "medianMm": 0, "maxMm": 8.483375331943647e-7 },
@@ -1905,6 +1916,12 @@
           "engine": "chromium",
           "identical": false,
           "totals": { "ticks": 422640, "touches": 1626, "points": 247, "floats": 102 },
+          "touchGrowth": {
+            "touches": 313,
+            "median": 0.9958521764217447,
+            "ninetieth": 111.06377393143246,
+            "geometricMean": 2.0294248921835494
+          },
           "rallyTouches": [
             { "touch": 1, "rallies": 235, "medianMm": 0, "maxMm": 0.0000011199837392054153 },
             { "touch": 2, "rallies": 229, "medianMm": 0, "maxMm": 8.483375331943647e-7 },
@@ -3197,6 +3214,7 @@
           "engine": "bun",
           "identical": false,
           "totals": { "ticks": 422640, "touches": 1626, "points": 247, "floats": 102 },
+          "touchGrowth": { "touches": 850, "median": 1, "ninetieth": 111.31145321633495, "geometricMean": 2.840625942148432 },
           "rallyTouches": [
             { "touch": 1, "rallies": 219, "medianMm": 0, "maxMm": 0.00004925959064298279 },
             { "touch": 2, "rallies": 213, "medianMm": 1.6653345369377348e-13, "maxMm": 0.00015584499886561246 },
@@ -4491,6 +4509,12 @@
           "engine": "spidermonkey",
           "identical": false,
           "totals": { "ticks": 422640, "touches": 1626, "points": 247, "floats": 102 },
+          "touchGrowth": {
+            "touches": 859,
+            "median": 1.0049843922870374,
+            "ninetieth": 110.98689207874861,
+            "geometricMean": 2.7999442636527743
+          },
           "rallyTouches": [
             { "touch": 1, "rallies": 213, "medianMm": 0, "maxMm": 0.00006162531088337203 },
             { "touch": 2, "rallies": 207, "medianMm": 2.220446049250313e-13, "maxMm": 0.000256518275927488 },
@@ -5721,6 +5745,7 @@
           "engine": "deno",
           "identical": true,
           "totals": { "ticks": 422640, "touches": 1626, "points": 247, "floats": 102 },
+          "touchGrowth": null,
           "rallyTouches": [
             { "touch": 1, "rallies": 235, "medianMm": 0, "maxMm": 0 },
             { "touch": 2, "rallies": 229, "medianMm": 0, "maxMm": 0 },
@@ -5807,6 +5832,12 @@
           "engine": "bun",
           "identical": false,
           "totals": { "ticks": 422640, "touches": 1626, "points": 247, "floats": 102 },
+          "touchGrowth": {
+            "touches": 835,
+            "median": 1.0158761294295815,
+            "ninetieth": 111.0973416189682,
+            "geometricMean": 2.873905382372161
+          },
           "rallyTouches": [
             { "touch": 1, "rallies": 219, "medianMm": 0, "maxMm": 0.00004925959064298279 },
             { "touch": 2, "rallies": 213, "medianMm": 3.5561831257524545e-14, "maxMm": 0.00015584504310077905 },
@@ -7069,6 +7100,12 @@
           "engine": "spidermonkey",
           "identical": false,
           "totals": { "ticks": 422640, "touches": 1626, "points": 247, "floats": 102 },
+          "touchGrowth": {
+            "touches": 859,
+            "median": 1.0109893409496522,
+            "ninetieth": 110.98689207874861,
+            "geometricMean": 2.8118731975576226
+          },
           "rallyTouches": [
             { "touch": 1, "rallies": 213, "medianMm": 0, "maxMm": 0.00006162531088337203 },
             { "touch": 2, "rallies": 207, "medianMm": 4.440892098500626e-13, "maxMm": 0.00025651832016273016 },
@@ -8355,6 +8392,12 @@
           "engine": "spidermonkey",
           "identical": false,
           "totals": { "ticks": 422640, "touches": 1636, "points": 247, "floats": 103 },
+          "touchGrowth": {
+            "touches": 748,
+            "median": 1.000125472344524,
+            "ninetieth": 125.70060535753609,
+            "geometricMean": 2.8305375367323844
+          },
           "rallyTouches": [
             { "touch": 1, "rallies": 228, "medianMm": 0, "maxMm": 0.000012365720240401576 },
             { "touch": 2, "rallies": 222, "medianMm": 0, "maxMm": 0.00010067327710366219 },
@@ -9773,6 +9816,7 @@
           "engine": "node18",
           "identical": true,
           "totals": { "ticks": 422640, "touches": 1636, "points": 247, "floats": 103 },
+          "touchGrowth": null,
           "rallyTouches": [
             { "touch": 1, "rallies": 234, "medianMm": 0, "maxMm": 0 },
             { "touch": 2, "rallies": 228, "medianMm": 0, "maxMm": 0 },
@@ -9859,6 +9903,7 @@
           "engine": "node20",
           "identical": true,
           "totals": { "ticks": 422640, "touches": 1636, "points": 247, "floats": 103 },
+          "touchGrowth": null,
           "rallyTouches": [
             { "touch": 1, "rallies": 234, "medianMm": 0, "maxMm": 0 },
             { "touch": 2, "rallies": 228, "medianMm": 0, "maxMm": 0 },
@@ -9945,6 +9990,7 @@
           "engine": "node24",
           "identical": true,
           "totals": { "ticks": 422640, "touches": 1636, "points": 247, "floats": 103 },
+          "touchGrowth": null,
           "rallyTouches": [
             { "touch": 1, "rallies": 234, "medianMm": 0, "maxMm": 0 },
             { "touch": 2, "rallies": 228, "medianMm": 0, "maxMm": 0 },
@@ -10031,6 +10077,7 @@
           "engine": "node25",
           "identical": true,
           "totals": { "ticks": 422640, "touches": 1636, "points": 247, "floats": 103 },
+          "touchGrowth": null,
           "rallyTouches": [
             { "touch": 1, "rallies": 234, "medianMm": 0, "maxMm": 0 },
             { "touch": 2, "rallies": 228, "medianMm": 0, "maxMm": 0 },
@@ -10117,6 +10164,7 @@
           "engine": "node26",
           "identical": true,
           "totals": { "ticks": 422640, "touches": 1636, "points": 247, "floats": 103 },
+          "touchGrowth": null,
           "rallyTouches": [
             { "touch": 1, "rallies": 234, "medianMm": 0, "maxMm": 0 },
             { "touch": 2, "rallies": 228, "medianMm": 0, "maxMm": 0 },
@@ -10203,6 +10251,7 @@
           "engine": "deno",
           "identical": true,
           "totals": { "ticks": 422640, "touches": 1636, "points": 247, "floats": 103 },
+          "touchGrowth": null,
           "rallyTouches": [
             { "touch": 1, "rallies": 234, "medianMm": 0, "maxMm": 0 },
             { "touch": 2, "rallies": 228, "medianMm": 0, "maxMm": 0 },
@@ -10289,6 +10338,7 @@
           "engine": "chromium",
           "identical": true,
           "totals": { "ticks": 422640, "touches": 1636, "points": 247, "floats": 103 },
+          "touchGrowth": null,
           "rallyTouches": [
             { "touch": 1, "rallies": 234, "medianMm": 0, "maxMm": 0 },
             { "touch": 2, "rallies": 228, "medianMm": 0, "maxMm": 0 },
@@ -10375,6 +10425,7 @@
           "engine": "bun",
           "identical": true,
           "totals": { "ticks": 422640, "touches": 1636, "points": 247, "floats": 103 },
+          "touchGrowth": null,
           "rallyTouches": [
             { "touch": 1, "rallies": 234, "medianMm": 0, "maxMm": 0 },
             { "touch": 2, "rallies": 228, "medianMm": 0, "maxMm": 0 },
@@ -10461,6 +10512,7 @@
           "engine": "spidermonkey",
           "identical": true,
           "totals": { "ticks": 422640, "touches": 1636, "points": 247, "floats": 103 },
+          "touchGrowth": null,
           "rallyTouches": [
             { "touch": 1, "rallies": 234, "medianMm": 0, "maxMm": 0 },
             { "touch": 2, "rallies": 228, "medianMm": 0, "maxMm": 0 },

@@ -141,8 +141,9 @@ export interface RecorderOptions {
   /** also read what the frame loop's slow-mo would be told of every athlete (the costly part) */
   paceFacts?: boolean;
   /**
-   * Read them as `Game.fixedStep` reads the player's cue, with the clock where the step left it
-   * (see `paceFacts` below). Only to show that the read then changes the play.
+   * In place of the above, make only the reads the app's frame loop makes of the player's athlete
+   * (seat 0's), when it makes them, with the clock where the step left it (`readAsTheApp` below).
+   * Nothing is kept of them: this is only to show that those reads change the play.
    */
   readAsTheAppDoes?: boolean;
 }
@@ -360,7 +361,20 @@ export function recorder(sim: Simulation, o: RecorderOptions) {
         if (r.kind === 'swing' && r.plannedTick < 0 && r.act.contactT > 0) r.plannedTick = Math.ceil((r.act.contactT - 1e-6) * HZ - 1e-9);
       }
     }
-    if (o.paceFacts) paceFacts(t);
+    if (o.readAsTheAppDoes) readAsTheApp(t);
+    else if (o.paceFacts) paceFacts(t);
+  };
+
+  /**
+   * The reads `Game` makes of the player's athlete between steps, as it makes them: the timing cue
+   * after every step while the player is planting or off the floor (`Game.fixedStep`), and the set
+   * coming to them once a frame, two steps at 60 frames a second (`Game.advance`). The clock is
+   * left where the step left it, as it is in the app.
+   */
+  const readAsTheApp = (t: number): void => {
+    const me = athletes[0].a;
+    if (me.state === 'air' || me.state === 'load') sim.contact.ideal(me, sim.simTime, 0.9, cache);
+    if (t % 2 === 0) sim.contact.setPreview(me);
   };
 
   /**
@@ -373,7 +387,7 @@ export function recorder(sim: Simulation, o: RecorderOptions) {
    */
   const paceFacts = (t: number): void => {
     const real = sim.simTime;
-    if (!o.readAsTheAppDoes) sim.simTime = real + DT;
+    sim.simTime = real + DT;
     try {
       for (const rec of athletes) {
         const a = rec.a;

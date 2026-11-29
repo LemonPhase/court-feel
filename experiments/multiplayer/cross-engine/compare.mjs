@@ -3,7 +3,7 @@
 //
 //   results/summary.json        every number, per bundle, engine and scenario
 //   results/tables.md           the same as tables
-//   results/contacts-<bundle>.tsv   the ball's distance from the reference's at every touch (pairs that differ only)
+//   results/contacts-<bundle>.tsv   the ball's distance at every touch, for four pairs of engines (when they differ at all)
 import { Buffer } from 'node:buffer';
 import fs from 'node:fs';
 import path from 'node:path';
@@ -243,6 +243,9 @@ const BROWSER_PAIRS = [
   ['bun', 'spidermonkey'],
 ];
 
+/** the pairs whose every touch is listed in results/contacts-<bundle>.tsv, when they differ at all */
+const LISTED = [[REF, 'chromium'], ...BROWSER_PAIRS.filter(([, b]) => b !== 'deno')];
+
 const summary = { reference: REF, hz: HZ, engines: {}, bundles: {} };
 for (const engine of engines) summary.engines[engine] = read(engine, 'native', 'engine.json');
 for (const variant of variants) {
@@ -267,8 +270,8 @@ for (const variant of variants) {
     const scenarios = ref.scenarios.map((r, i) => compareScenario(r, other.scenarios[i]));
     const identical = scenarios.every((s) => s.identical);
     for (const s of scenarios) {
-      // a pair that is the same bit for bit has nothing to list, and Deno's V8 answers as Chromium's does
-      if (!identical && engine !== 'deno' && refName !== 'deno') {
+      // listed for the pairs RESULTS.md reads from: old V8 against new, and the three browser engines against each other
+      if (!identical && LISTED.some(([a, b]) => a === refName && b === engine)) {
         for (const t of s.touchList)
           contactRows.push([refName, engine, s.scenario, t.tick, t.what, t.mm.toPrecision(4), t.sameTouch].join('\t'));
       }
