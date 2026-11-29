@@ -663,6 +663,10 @@ export const AI = {
    * Playability (bent on purpose, below Pro only): with the user up in the block, an AI hitter
    * misreads the user's hands `userBlockMisread` of the time and aims as if they weren't there, so
    * the user gets more balls into the block. Off at Pro; the lower levels turn it up (`LEVELS`).
+   * It was 0.3 in every mode, the drills too. Keeping it for the drills was turned down: Pro is the
+   * real thing (issue #137), and the Block Drill, which plays `AI`, gives the user no fewer blocks
+   * without it (its perfect block bot as the middle, one fixed-seed run of about 570 reps, before
+   * and after: stuffs 11.0% and 15.8%, soft blocks 8.4% and 5.3%, kills 72.7% both).
    */
   userBlockMisread: 0,
   /** the hitter takes the best spot even if the quickest defender gets there up to this much (s) in time: the hardest ball to dig */
@@ -891,7 +895,13 @@ export const AI = {
    * How a level makes an AI team play the user's attack: an AI defender who gets to the user's hard
    * spike (over 14 m/s) shanks it at least `userSpikeShank` of the time, however well timed. At Pro
    * (this value) it is the same as anyone's: no shank floor. The lower levels turn it up, where real
-   * defenders do shank more (issue #137: the top level is the real thing).
+   * defenders do shank more (issue #137: the top level is the real thing). It was
+   * `CONTACT.userSpikeShank`, 0.6 in every mode, because against the strong AI defence the user's
+   * kills were too hard to come by; at Pro that bend is turned down, and the lower levels are where
+   * a decent hit of yours is meant to score. Only the Mini Rally has an AI defender who digs your
+   * spike (the Spike Drill has nobody behind the block), so no drill changes with it: the Spike
+   * Drill's perfect autopilot, 200 reps for each of OH and OPP with no block, one and two, played
+   * the same rep for rep with it and without it.
    */
   userSpikeShank: 0,
   /**

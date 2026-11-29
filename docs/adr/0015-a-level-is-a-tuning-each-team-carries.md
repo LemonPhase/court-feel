@@ -51,7 +51,25 @@ test, and two seats or two matches (#18) cannot hold two levels at once.
   more than at Pro, hardly hits out, kills far less, sets a ball it cannot hit
   back over, and most attacks are in system). When an AI change moves an
   outcome, the card shows which level moved, and the facet to re-tune is the
-  one that owns the cause, never the outcome.
+  one that owns the cause, never the outcome. The card fails when a level is
+  clearly easier than the one below it: your team's share of the points or
+  your own attack's kills higher by more than two standard errors of the gap.
+  Neighbouring levels are a few points apart on four seeds, so a strict order
+  would fail on the dice. Your own attack's line takes your team-mates' level
+  too: at Club your setter's slower, higher balls give their block time to
+  close (with your setter held at Pro, 8 seeds, your kills read 59% at Club
+  and 48% at National).
+- A brain takes some numbers from `athlete.ai` as it is made and reads the
+  rest as it plays, so the tuning is set before the brains are made
+  (`TeamAI.add`). A player who plays at another level than their team (the
+  card's Pro stand-in) is added with that tuning, never handed it later.
+- Pro has none of the bends toward you that every mode had before
+  (`AI.userSpikeShank`, `AI.userBlockMisread`), and the drills play Pro. The
+  shank floor reached only the Mini Rally, where an AI defender digs your
+  spike, so no drill changed with it. The misread did reach the Block Drill,
+  which gave the user more stuffs without it, not fewer. The bends of the
+  AI's hands against your attack (`userFirm`, `userTurnIn`, `userWidth`) stay
+  at every level.
 
 ## When the AI changes
 
