@@ -53,7 +53,7 @@ function aiSet(o: { jumps?: boolean; to?: { x: number; z: number } } = {}) {
   });
   if (!set) throw new Error('no set');
   const at = a.action!.contactPoint.clone();
-  return { a, at, handsY: a.pos.y + a.height + HANDS_UP, fingersOff: fingersOff(at) };
+  return { a, at, feetY: a.pos.y, handsY: a.pos.y + a.height + HANDS_UP, fingersOff: fingersOff(at) };
 }
 
 describe('an AI setter sets the ball off its hands', () => {
@@ -76,6 +76,19 @@ describe('an AI setter sets the ball off its hands', () => {
         const at = `${z} m off the net, ${dx} m along it`;
         expect(r.at.y - r.handsY, at).toBeGreaterThan(0.1);
         expect(r.at.y - r.handsY, at).toBeLessThan(CONTACT.setReachUp + 0.06);
+        expect(r.at.z, at).toBeGreaterThan(BALL.radius);
+        expect(r.fingersOff, at).toBeLessThan(0.04);
+      }
+    }
+  });
+
+  it('a tight pass in a jump set is met at the top of the hop, at the hands: the jump already takes it higher, the arms do not go up as well', () => {
+    for (const z of [0.05, 0.15, 0.25]) {
+      for (const dx of [-0.3, 0.3]) {
+        const r = aiSet({ jumps: true, to: { x: SETTER_SPOT.x - HANDS_FWD + dx, z } });
+        const at = `${z} m off the net, ${dx} m along it`;
+        expect(r.feetY, at).toBeGreaterThan(0.1);
+        expect(Math.abs(r.at.y - r.handsY), at).toBeLessThan(0.08);
         expect(r.at.z, at).toBeGreaterThan(BALL.radius);
         expect(r.fingersOff, at).toBeLessThan(0.04);
       }

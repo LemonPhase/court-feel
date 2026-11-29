@@ -106,9 +106,15 @@ export class SetterBrain implements Brain {
       return;
     }
     pred.posAt(tc, this.p);
+    // in system the setter goes up for it: the feet go to where the hop takes off from, and the
+    // body jumps when its moment comes (if the hop gets the hands there: setJump.ts)
+    const jump = this.jumps && !this.bump && a.state === 'ground' ? planSetJump(a, pred, g.simTime, AI_TOUCH) : null;
     // a tight pass would be at the net by the time it is down at the hands: the arms go up and it
-    // is played higher, before it gets to the tape
-    this.tight = !this.bump && this.p.z * a.side < CONTACT.setTight;
+    // is played higher, before it gets to the tape. Read from the floor only: a set jump already
+    // meets it higher (and sooner, further off the net), so the arms do not go up on top of the hop
+    // (that was the ball half a metre over the standing hands, and the arms at full stretch)
+    const hopping = jump !== null || (a.state !== 'ground' && a.airIntent === 'set');
+    this.tight = !this.bump && !hopping && this.p.z * a.side < CONTACT.setTight;
     const tu = this.tight ? pred.descendThrough(contactH + CONTACT.setReachUp, g.simTime) : -1;
     // (the hands go up there to meet it: the animator)
     a.reachUp = tu > 0 ? CONTACT.setReachUp : 0;
@@ -119,9 +125,6 @@ export class SetterBrain implements Brain {
     // stand so the ball drops onto the hands (or the platform)
     let sx = this.p.x - fx * reach;
     let sz = this.p.z - fz * reach;
-    // in system the setter goes up for it: the feet go to where the hop takes off from, and the
-    // body jumps when its moment comes (if the hop gets the hands there: setJump.ts)
-    const jump = this.jumps && !this.bump && a.state === 'ground' ? planSetJump(a, pred, g.simTime, AI_TOUCH) : null;
     if (jump) {
       const off = takeoffSpot(a, jump, this.spot);
       sx = off.x;
