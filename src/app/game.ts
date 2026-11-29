@@ -61,7 +61,7 @@ import { createMode } from '../game/modes/registry';
 import { makeRingTexture } from '../world/textures';
 import type { UserActions } from '../game/userActions';
 import { lessonStore } from './lessonStore';
-import { Pace } from './pace';
+import { Pace, slowTarget, type PaceFacts } from './pace';
 import { pixelRatioFor, QualityGovernor } from './quality';
 import { BlockBot, isBotQuality, ServeBot, SpikeBot, TouchBot, type BotQuality } from './bot';
 import { Effects } from '../fx/effects';
@@ -128,6 +128,17 @@ export class Game implements AiHost {
   private setPrev: SetPreview | null = null;
   /** the set coming to you, before you are under it: the bar shows early when the ball is yours to set */
   private setComing: SetPreview | null = null;
+  /**
+   * PROTOTYPE, multiplayer research (`?everyone=set|stop|all` on the link). Off, nothing changes.
+   * With it, every athlete on court moves the clock as the player's own touch does today (`set`:
+   * the set slow-mo, `stop`: the hit-stop, `all`: both), so one player can feel what a shared
+   * slow-mo and a shared hit-stop are like when the touch is not theirs. An AI's set is one touch,
+   * so the time a player's ball would spend loading is held after it. To be thrown away once the
+   * question is answered (experiments/multiplayer/README.md).
+   */
+  everyone: 'off' | 'set' | 'stop' | 'all' = 'off';
+  /** PROTOTYPE: the sim time until which someone else's set counts as loading in their hands */
+  private othersLoadUntil = -1;
 
   /**
    * Your set loading in your hands, for the load tone: 0 at the catch, 1 at the top of the bar
@@ -248,7 +259,10 @@ export class Game implements AiHost {
       aimTargetFor: (a, out) => this.aimTargetFor(a, out),
       touched: (ev) => this.showTouch(ev),
       contact: (ev) => this.events.emit('contact', ev),
-      aiContact: (athlete, kind, speed) => this.events.emit('aiContact', { athlete, kind, speed }),
+      aiContact: (athlete, kind, speed) => {
+        if (kind === 'set') this.othersLoadUntil = this.simTime + TIMING.setLoad;
+        this.events.emit('aiContact', { athlete, kind, speed });
+      },
       ballEvent: (e) => this.events.emit('ballEvent', e),
       floatBreak: (strength) => this.events.emit('floatBreak', { strength }),
       outcome: (o) => this.events.emit('outcome', o),
@@ -1071,14 +1085,18 @@ export class Game implements AiHost {
     this.setComing = sp;
     // a moment the lesson's ball waits at is never simulated past: `stopAt`
     const stopAt = this.tutorial.stopAt();
-    const simDt = this.pace.simSeconds(realDt, {
+    const mine: PaceFacts = {
       // choosing a play: the game waits for you (it runs, slowly), unless the drill says not to
       wheelOpen: this.wheel.open && (this.mode?.wheelSlows?.() ?? true),
       swing: dip ? { until: this.idealCache.t - this.simTime, inReach: this.idealCache.d < this.contact.reach(this.me) + 0.4 } : null,
       set:
         this.setPrev && this.settings.setSlowmo ? { until: this.setPrev.tIdeal - this.simTime, absorbing: this.setPrev.absorbing } : null,
       lesson: { scale: this.tutorial.timeScale(), snap: this.tutorial.snapScale() },
-    });
+    };
+    // PROTOTYPE: someone else's set slows the clock too, when it asks for more than the player's own facts do
+    const theirs = this.everyone === 'set' || this.everyone === 'all' ? this.othersSet() : null;
+    const shared = theirs ? { ...mine, set: theirs } : mine;
+    const simDt = this.pace.simSeconds(realDt, slowTarget(shared) < slowTarget(mine) ? shared : mine);
     this.accum += simDt;
     const ts = performance.now();
     let n = 0;
@@ -1102,6 +1120,18 @@ export class Game implements AiHost {
     this.stepsThisFrame = n;
     if (n) this.stepMs = (performance.now() - ts) / n;
     if (this.tutorial.active && !this.fx.replaying) this.tutorial.frame(realDt);
+  }
+
+  /** PROTOTYPE: the set someone else is about to play or has just pushed, as the pace reads a player's own */
+  private othersSet(): PaceFacts['set'] {
+    if (this.inMenu) return null;
+    if (this.simTime < this.othersLoadUntil) return { until: 0, absorbing: true };
+    for (const a of this.athletes) {
+      if (a === this.me || a.action?.kind !== 'set' || a.action.resolved) continue;
+      const c = this.contact.setCatch(a);
+      if (c) return { until: c.t - this.simTime, absorbing: false };
+    }
+    return null;
   }
 
   /** when the ball the user is jumping at is best met (sim time), or -1 with nothing to reach */

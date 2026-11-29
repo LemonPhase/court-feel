@@ -319,6 +319,9 @@ app.addEventListener('mousedown', () => {
 // and &lesson=float|jumpFloat|jump the lesson for that serve instead
 enterMenu();
 const q = new URLSearchParams(location.search);
+// PROTOTYPE, multiplayer research: ?everyone=set|stop|all makes every athlete's touch move the clock (Game.everyone)
+const everyone = q.get('everyone');
+if (everyone === 'set' || everyone === 'stop' || everyone === 'all') game.everyone = everyone;
 if (q.get('tutorial') !== null) {
   const n = Number(q.get('tutorial'));
   const cam = q.get('cam');

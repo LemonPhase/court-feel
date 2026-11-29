@@ -59,6 +59,8 @@ export interface EffectsHost {
   readonly modeId: ModeId;
   readonly inMenu: boolean;
   readonly paused: boolean;
+  /** PROTOTYPE, multiplayer research: whose touches move the clock (`Game.everyone`) */
+  readonly everyone: 'off' | 'set' | 'stop' | 'all';
   /** seconds the frame loop holds the play still after a clean hit: the effects ask, the loop spends it */
   hitStop: number;
   crowd(amount: number, cheer?: boolean): void;
@@ -339,6 +341,11 @@ export class Effects {
         this.playEvent({ t: g.simTime, kind: 'spike', data }, false);
         this.replay.addEvent(g.simTime, 'spike', data);
         this.pendingImpact = { q, perfect: e.perfect, user, speed: e.speed };
+        // PROTOTYPE: someone else's Perfect holds the play still too, with none of the player's own punch
+        if (e.perfect && !user && (g.everyone === 'stop' || g.everyone === 'all')) {
+          g.hitStop = (FX.hitStopPerfect + FX.hitStopPower * AudioEngine.powerFromSpeed(e.speed)) * FX.intensity;
+          g.ball.holdDrawn(p.x, p.y, p.z);
+        }
         if (user || this.near(p, 8)) {
           if (e.perfect && user) {
             // the harder it was hit, the longer the freeze and the bigger the punch
@@ -382,7 +389,7 @@ export class Effects {
         });
         if (user || this.near(p, 6)) {
           g.rig.addTrauma(FX.shakeBlock * (stuff ? 1 : 0.5) * (user ? 1 : 0.4));
-          if (user && stuff) {
+          if ((user || g.everyone === 'stop' || g.everyone === 'all') && stuff) {
             g.hitStop = FX.hitStopBlock;
             g.ball.holdDrawn(p.x, p.y, p.z);
           }
