@@ -92,19 +92,13 @@ export async function serve({ isolated = false, port = 0, host = '127.0.0.1' } =
   return { url: `http://127.0.0.1:${server.address().port}/`, port: server.address().port, close: () => server.close() };
 }
 
-/** Playwright starts Chromium with these, which switch off what a background tab is normally put through */
-export const NO_THROTTLE_FLAGS = [
-  '--disable-background-timer-throttling',
-  '--disable-backgrounding-occluded-windows',
-  '--disable-renderer-backgrounding',
-];
-
 /**
  * A host page and a guest page. `separate`: each in a browser process of its own (two launches),
  * otherwise two contexts of one browser. `launch` is passed to `chromium.launch`. `browsers`: use
- * these (one or two) and leave them running.
+ * these (one or two) and leave them running. `rewrite(from, message)`: change a handshake message
+ * on its way to the other page, or return null to drop it.
  */
-export async function openPair(url, { separate = true, launch = {}, browsers = null } = {}) {
+export async function openPair(url, { separate = true, launch = {}, browsers = null, rewrite = null } = {}) {
   const own = !browsers;
   if (own) {
     browsers = [await chromium.launch(launch)];
@@ -123,8 +117,12 @@ export async function openPair(url, { separate = true, launch = {}, browsers = n
   }
   const [host, guest] = pages;
   // the handshake's messages go from one page through this process to the other
-  await host.exposeFunction('sendSignal', (m) => guest.evaluate((msg) => window.spike.signal(msg), m).catch(() => {}));
-  await guest.exposeFunction('sendSignal', (m) => host.evaluate((msg) => window.spike.signal(msg), m).catch(() => {}));
+  const pass = (from, to) => (m) => {
+    const out = rewrite ? rewrite(from, m) : m;
+    return out === null ? undefined : to.evaluate((msg) => window.spike.signal(msg), out).catch(() => {});
+  };
+  await host.exposeFunction('sendSignal', pass('host', guest));
+  await guest.exposeFunction('sendSignal', pass('guest', host));
   /** closes the browsers too when this call launched them */
   const close = () => Promise.all(own ? browsers.map((b) => b.close()) : contexts.map((c) => c.close()));
   return { host, guest, browsers, version: browsers[0].version(), close };

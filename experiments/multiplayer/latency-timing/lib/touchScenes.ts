@@ -42,6 +42,8 @@ export interface TouchResult {
   land: { x: number; z: number } | null;
   /** the judge's call, if it made one */
   call: string;
+  /** where the touch sent the ball, as the contact system reports it (a pass's or a set's target with its error; null for none) */
+  target: { x: number; z: number } | null;
   contactTick: number;
   rec: ContactRec | null;
   recording: Recording;
@@ -133,6 +135,7 @@ function result(st: Stage, extra: Record<string, number | string> = {}): TouchRe
     speed: c && !c.miss ? c.speed : 0,
     land: st.floors.length ? { x: st.floors[0].x, z: st.floors[0].z } : null,
     call: out ? `${out.kind}${out.netTouch ? ' (net)' : ''} ${out.side === 1 ? 'own side' : 'their side'}` : 'no call',
+    target: ev && c && !c.miss ? { x: ev.target.x, z: ev.target.z } : null,
     contactTick: c?.tick ?? -1,
     rec: c,
     recording: rec,
@@ -315,8 +318,13 @@ function setScene(level: SetLevel, style: 'on time' | 'hands early', model: 'sam
  * An outside hitter runs in from 6 m, plants (the jump button held for a full load), winds up for
  * 0.4 s (full power) and lets go a swing's time before the ball is at the hand. The set is built
  * for that run: it comes down through the hand at the top of the jump.
+ *
+ * Late by d, two readings. `all late`: every edit d later, the run and the jump too, as on a
+ * machine that shows the player their own athlete only as the host has it. `arm late`: the body is
+ * on time and only the attack button is late (a player who has learnt to start the run early, or a
+ * machine that moves their athlete at once and sends the swing).
  */
-function spikeScene(): TouchScene {
+function spikeScene(model: 'all late' | 'arm late'): TouchScene {
   const RUN = 24;
   const JUMP = RUN + 84;
   const HOLD = 0.4;
@@ -387,14 +395,21 @@ function spikeScene(): TouchScene {
     return cal;
   };
   return {
-    id: 'spike',
+    id: model === 'all late' ? 'spike' : 'spike-arm',
     label: 'Approach, jump and spike (full wind-up)',
     hands: 'runs in for 0.7 s, plants with a full load, attack button down 0.4 s, up a swing’s time before the ball is at the hand',
-    late: 'the run, the jump, the press and the release are all delivered d later against the same set',
+    late:
+      model === 'all late'
+        ? 'the run, the jump, the press and the release are all delivered d later against the same set'
+        : 'the run and the jump on time; the attack button’s press and release d later',
     run(d, seed) {
       const k = calibrate();
-      const edits: HandEdit[] = [...body, { tick: k.press, press: 'attack' }, { tick: k.release, release: 'attack' }];
-      return result(go(edits, () => d, k.set, seed));
+      const edits: HandEdit[] = [
+        ...body,
+        { tick: k.press, press: 'attack', group: 'arm' },
+        { tick: k.release, release: 'attack', group: 'arm' },
+      ];
+      return result(go(edits, model === 'all late' ? () => d : (e) => (e.group === 'arm' ? d : 0), k.set, seed));
     },
   };
 }
@@ -552,7 +567,8 @@ export const TOUCH_SCENES: TouchScene[] = [
   setScene('easy', 'on time', 'same hands'),
   setScene('normal', 'on time', 'watched bar'),
   setScene('hard', 'on time', 'watched bar'),
-  spikeScene(),
+  spikeScene('all late'),
+  spikeScene('arm late'),
   blockScene(),
   serveScene('watched toss'),
   serveScene('same hands'),

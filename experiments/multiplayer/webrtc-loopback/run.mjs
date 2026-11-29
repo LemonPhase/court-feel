@@ -2,7 +2,10 @@
 // one measures. Raw samples are written outside the repository (SPIKE_OUT, default the temp folder).
 import process from 'node:process';
 import { chromium } from 'playwright';
+import { launchPlain } from './lib/cdp.mjs';
+import { createRelay } from './lib/relay.mjs';
 import { connect, connectedPair, openPair, outDir, save, serve } from './lib/harness.mjs';
+import { Arrivals, REDUNDANCIES, simulate } from './lib/redundancy.mjs';
 import { f, gaps, pct, summary, table } from './lib/stats.mjs';
 
 /** an address as a kind, so no machine's addresses end up in a report */
@@ -427,9 +430,613 @@ async function wireExperiment() {
   site.close();
 }
 
+/**
+ * What a packet costs on the wire, from what `wire` measured in this Chromium: 52 bytes around each
+ * message (28 of SCTP, 22 of DTLS 1.3, and the message padded to 4 bytes makes up the rest), 28 of
+ * IPv4 and UDP, and a 16-byte acknowledgement riding on every second packet that goes back.
+ */
+const AROUND = 50 + IP_UDP;
+const ACK_SHARE = 8;
+const pad4 = (n) => Math.ceil(n / 4) * 4;
+const wireBytes = (payload) => pad4(payload) + AROUND;
+/** kbit/s of one direction: its own packets, and its share of acknowledging what comes back at `backHz` */
+const kbit = (payload, hz, backHz = 0) => ((wireBytes(payload) * hz + ACK_SHARE * backHz) * 8) / 1000;
+
+async function sizesExperiment() {
+  const c = await import('./codec.ts');
+  const rates = [30, 60, 120];
+  const packets = [
+    ...[0, 2, 4, 8].map((n) => [`input, N = ${n}`, c.inputBytes(n)]),
+    ['snapshot, 12 athletes, none acting', c.snapshotBytes(12, 0)],
+    ['snapshot, 12 athletes, 3 acting', c.snapshotBytes(12, 3)],
+    ['snapshot, 12 athletes, all acting', c.snapshotBytes(12, 12)],
+    ['contact event (reliable)', c.CONTACT_BYTES],
+  ];
+  console.log('Bytes a packet, and kbit/s of one stream of them over IPv4 (nothing coming back)\n');
+  console.log(
+    table(
+      ['packet', 'bytes', 'on the wire', ...rates.map((r) => `${r} Hz`)],
+      packets.map(([name, bytes]) => [name, bytes, wireBytes(bytes), ...rates.map((r) => f(kbit(bytes, r), 1))]),
+    ),
+  );
+
+  const snap = c.snapshotBytes(12, 3);
+  const sessions = [
+    [30, 8, 30],
+    [60, 2, 30],
+    [60, 8, 30],
+    [60, 2, 60],
+    [60, 4, 60],
+    [60, 8, 60],
+    [120, 4, 60],
+    [120, 8, 60],
+    [120, 8, 120],
+  ];
+  console.log('\nA session, kbit/s over IPv4. Six players: one host and five guests, so five links at the host.\n');
+  console.log(
+    table(
+      [
+        'input Hz',
+        'N',
+        'snapshot Hz',
+        'guest to host, a link',
+        'host to guest, a link',
+        'a link, both ways',
+        'host sends, 6 players',
+        'host receives, 6 players',
+        'host total, 6 players',
+      ],
+      sessions.map(([inHz, n, stateHz]) => {
+        const up = kbit(c.inputBytes(n), inHz, stateHz);
+        const down = kbit(snap, stateHz, inHz);
+        return [inHz, n, stateHz, f(up, 0), f(down, 0), f(up + down, 0), f(down * 5, 0), f(up * 5, 0), f((up + down) * 5, 0)];
+      }),
+    ),
+  );
+}
+
+// ---------------------------------------------------------------------------------------------
+// 2c. the limits: message size, the size that still fits one packet, and a backed-up channel
+
+async function limitsExperiment() {
+  const site = await serve();
+  const raw = {};
+
+  // ---- how big one message may be
+  let pair = await connectedPair(site.url);
+  raw.info = await pair.host.evaluate(() => window.spike.limitsInfo());
+  console.log(
+    `RTCSctpTransport: maxMessageSize ${raw.info.maxMessageSize}, maxChannels ${raw.info.maxChannels}, state ${raw.info.sctpState}\n`,
+  );
+  const sizes = [1024, 16384, 65536, 262144, 262145, 1048576];
+  const sizeRows = [];
+  raw.sizes = [];
+  for (const reliable of [false, true]) {
+    await pair.guest.evaluate(() => window.spike.collectSizes());
+    const sent = await pair.host.evaluate(([r, list]) => window.spike.sendSizes(r, list), [reliable, sizes]);
+    const got = (await pair.guest.evaluate(() => window.spike.collectedSizes())).map((g) => g.size);
+    raw.sizes.push({ reliable, sent, got });
+    for (const m of sent)
+      sizeRows.push([reliable ? 'reliable' : 'unreliable', m.size, m.error ?? 'accepted', got.includes(m.size) ? 'yes' : 'no', m.state]);
+    if (sent.some((m) => m.state !== 'open')) {
+      await pair.close();
+      pair = await connectedPair(site.url);
+    }
+  }
+  console.log(table(['channel', 'message bytes', 'send()', 'arrived', 'channel after'], sizeRows));
+
+  // ---- the largest datagram that is still one packet
+  raw.fit = [];
+  for (const size of [1000, 1100, 1150, 1160, 1170, 1180, 1190, 1200, 1250, 1300, 2400]) {
+    raw.fit.push(await pair.host.evaluate(([sz, n]) => window.spike.packetsFor(sz, n), [size, 100]));
+  }
+  console.log('\nPackets for 100 unreliable datagrams of a size, sent 5 ms apart\n');
+  console.log(
+    table(
+      ['datagram bytes', 'packets sent', 'packets per datagram', 'wire bytes per datagram, before IP/UDP'],
+      raw.fit.map((r) => [r.size, r.packets, f(r.packets / r.count, 2), f(r.bytes / r.count, 0)]),
+    ),
+  );
+  await pair.close();
+
+  // ---- a sender that does not wait: 32 MB at once on each channel, then 1 MB at once
+  raw.flood = [];
+  const floodRows = [];
+  for (const [reliable, size, count] of [
+    [false, 1024, 1000],
+    [false, 1024, 32000],
+    [true, 1024, 32000],
+  ]) {
+    pair = await connectedPair(site.url);
+    await pair.guest.evaluate(() => window.spike.collectSizes());
+    const r = await pair.host.evaluate(([rel, sz, n]) => window.spike.flood(rel, sz, n), [reliable, size, count]);
+    await new Promise((res) => setTimeout(res, 1000));
+    const got = (await pair.guest.evaluate(() => window.spike.collectedSizes())).length;
+    raw.flood.push({ ...r, reliable, got });
+    floodRows.push([
+      reliable ? 'reliable' : 'unreliable',
+      `${count} x ${size} B`,
+      r.error ? `threw at message ${r.errorAt}: ${r.error}` : 'accepted all',
+      f(r.peak / 1048576, 2),
+      f(r.loopMs, 0),
+      f(r.drainMs, 0),
+      `${got} (${pct(got / (r.error ? r.errorAt : count), 1)})`,
+      r.stateEnd,
+    ]);
+    await pair.close();
+  }
+  console.log('\nSending in a loop without waiting\n');
+  console.log(
+    table(
+      [
+        'channel',
+        'sent',
+        'send()',
+        'peak bufferedAmount, MiB',
+        'loop ms',
+        'drained after ms',
+        'arrived (of those accepted)',
+        'channel after',
+      ],
+      floodRows,
+    ),
+  );
+  console.log(`raw: ${save('limits.json', raw)}`);
+  site.close();
+}
+
+// ---------------------------------------------------------------------------------------------
+// 4. impairment: what loss costs in missed inputs, for each amount of redundancy
+
+const DELAYS = [25, 50, 75, 125];
+const JITTERS = [10, 30];
+const LOSSES = [0, 0.02, 0.05, 0.1];
+/** a packet every two ticks that carries one intent leaves every other tick out, lost packets or not */
+const HALF = 'every other tick';
+/** a share of ticks as a percentage with its count, or the count alone when it is small */
+const share = (r) => (r.missedCount === 0 ? '0' : `${pct(r.missed, r.missed < 0.001 ? 4 : 2)} (${r.missedCount})`);
+
+async function impairExperiment() {
+  const quick = !!process.env.IMPAIR_QUICK;
+  const durationMs = quick ? 5000 : 60000;
+  const raw = {};
+
+  // ---- a run of k packets lost in a row
+  for (const ticksPerPacket of [1, 2]) {
+    const rows = [];
+    for (let k = 1; k <= 10; k++) {
+      const r = simulate({ cfg: { delayMs: 0, jitterMs: 0, loss: 0 }, ticks: 2000, ticksPerPacket, drop: (p) => p >= 200 && p < 200 + k });
+      rows.push([k, ...r.map((x, n) => (REDUNDANCIES[n] < ticksPerPacket - 1 ? HALF : x.missedCount))]);
+    }
+    console.log(
+      `\nInputs the host never gets when k packets in a row are lost, ${120 / ticksPerPacket} packets a second (${ticksPerPacket} tick${ticksPerPacket > 1 ? 's' : ''} a packet), over the loopback\n`,
+    );
+    console.log(table(['k', ...REDUNDANCIES.map((n) => `N = ${n}`)], rows));
+  }
+
+  // ---- random loss over the loopback, for hours of play
+  const ticks = quick ? 100000 : 2000000;
+  const models = [
+    { name: '2%', loss: 0.02 },
+    { name: '5%', loss: 0.05 },
+    { name: '10%', loss: 0.1 },
+    { name: '5% in bursts of 3 on average', loss: 0.05, burst: 3 },
+    { name: '10% in bursts of 3 on average', loss: 0.1, burst: 3 },
+  ];
+  raw.loopback = [];
+  for (const ticksPerPacket of [1, 2]) {
+    const rows = [];
+    for (const [i, m] of models.entries()) {
+      const r = simulate({ cfg: { delayMs: 50, jitterMs: 10, loss: m.loss, burst: m.burst, seed: 100 + i }, ticks, ticksPerPacket });
+      raw.loopback.push({ ...m, ticksPerPacket, r });
+      // every packet lost on its own draw, one tick a packet: an intent is missed when all 1 + N packets that carry it are lost
+      const theory = !m.burst && ticksPerPacket === 1 ? REDUNDANCIES.map((n) => pct(m.loss ** (n + 1), 6)).join(' / ') : '-';
+      rows.push([m.name, ...r.map((x, n) => (REDUNDANCIES[n] < ticksPerPacket - 1 ? HALF : share(x))), theory]);
+    }
+    console.log(
+      `\nInputs the host never gets, ${ticks} ticks (${f(ticks / 120 / 3600, 1)} h of play) over the loopback, ${120 / ticksPerPacket} packets a second\n`,
+    );
+    console.log(table(['packets lost', ...REDUNDANCIES.map((n) => `N = ${n}`), 'loss^(1+N) for each N'], rows));
+  }
+
+  // ---- outages are a length of time, not a number of packets: what a longer history buys
+  const longer = [8, 16, 32];
+  const outageTicks = quick ? 50000 : 500000;
+  const outageRows = [];
+  raw.outages = [];
+  for (const hz of [120, 60]) {
+    for (const outageMs of [25, 50, 100]) {
+      const cfg = { delayMs: 50, jitterMs: 10, loss: 0.05, burst: (outageMs / 1000) * hz, seed: 300 + outageMs };
+      const r = simulate({ cfg, ticks: outageTicks, ticksPerPacket: 120 / hz, redundancies: longer });
+      raw.outages.push({ hz, outageMs, r });
+      outageRows.push([hz, outageMs, ...r.map(share)]);
+    }
+  }
+  console.log(
+    `\nInputs the host never gets when 5% of packets are lost in outages of a mean length, ${outageTicks} ticks over the loopback\n`,
+  );
+  console.log(
+    table(['packets/s', 'mean outage ms', ...longer.map((n) => `N = ${n} (${f((n * 1000) / 120, 0)} ms of history)`)], outageRows),
+  );
+
+  // ---- how long an input takes to reach the host: the redundancy saves it, a packet or more later
+  const waitTicks = quick ? 50000 : 500000;
+  const waitRows = [];
+  raw.waits = [];
+  for (const jitterMs of [0, ...JITTERS]) {
+    for (const loss of LOSSES) {
+      const r = simulate({ cfg: { delayMs: 50, jitterMs, loss, seed: 7 }, ticks: waitTicks });
+      raw.waits.push({ jitterMs, loss, r });
+      const cells = (x) => [f(x.p50, 0), f(x.p99, 0), f(x.p999, 0), f(x.max, 0)];
+      waitRows.push([`+-${jitterMs}`, pct(loss, 0), ...cells(r[1]), ...cells(r[3])]);
+    }
+  }
+  console.log(
+    `\nFrom an input being made to the host having it (ms), 50 ms one way, 120 packets a second, ${waitTicks} ticks over the loopback\n`,
+  );
+  console.log(table(['jitter ms', 'loss', 'N = 2: median', 'p99', 'p99.9', 'max', 'N = 8: median', 'p99', 'p99.9', 'max'], waitRows));
+
+  // ---- the same shim on a real data channel: every impairment drawn side by side for each packet of one run
+  const site = await serve();
+  const shadow = [];
+  for (const delayMs of DELAYS)
+    for (const jitterMs of JITTERS) for (const loss of LOSSES) shadow.push({ delayMs, jitterMs, loss, seed: 1000 + shadow.length });
+  raw.real = [];
+  for (const hz of [120, 60]) {
+    const ticksPerPacket = 120 / hz;
+    const pair = await connectedPair(site.url);
+    const r = await runTraffic(pair, { hz, durationMs, redundancy: 8, ticksPerPacket }, { hz: 0, durationMs, shadow });
+    await pair.close();
+    const sentTicks = r.guest.sent.times.length * ticksPerPacket;
+    const rows = [];
+    for (const loss of LOSSES) {
+      // the eight shims with this loss (four delays, two jitters) are eight independent draws over the same packets
+      const total = REDUNDANCIES.map(() => ({ missedCount: 0, ticks: 0 }));
+      let dropped = 0;
+      shadow.forEach((cfg, i) => {
+        if (cfg.loss !== loss) return;
+        const arrivals = new Arrivals(sentTicks);
+        r.host.shadow[i].forEach((due, k) => (due === null ? dropped++ : arrivals.packet(r.host.got.tick[k], r.host.got.count[k], due)));
+        arrivals.result(null).forEach((x, n) => {
+          total[n].missedCount += x.missedCount;
+          total[n].ticks += x.ticks;
+        });
+      });
+      const cells = total.map((x, n) => (REDUNDANCIES[n] < ticksPerPacket - 1 ? HALF : share({ ...x, missed: x.missedCount / x.ticks })));
+      rows.push([pct(loss, 0), total[0].ticks, dropped, ...cells]);
+      raw.real.push({ hz, loss, total, dropped });
+    }
+    console.log(
+      `\nInputs the host never gets, over a real data channel for ${durationMs / 1000} s at ${hz} packets a second (${r.host.got.tick.length} of ${r.guest.sent.times.length} packets arrived before the shim)\n`,
+    );
+    console.log(table(['loss', 'ticks judged', 'packets the shim dropped', ...REDUNDANCIES.map((n) => `N = ${n}`)], rows));
+  }
+
+  // ---- the shim live on both pages: is what it was asked for what the link then shows
+  const liveMs = quick ? 3000 : 10000;
+  const live = [
+    ...DELAYS.map((delayMs) => ({ delayMs, jitterMs: 10, loss: 0.02 })),
+    { delayMs: 50, jitterMs: 30, loss: 0 },
+    { delayMs: 50, jitterMs: 30, loss: 0.05 },
+    { delayMs: 75, jitterMs: 30, loss: 0.1 },
+    { delayMs: 125, jitterMs: 30, loss: 0.1 },
+  ];
+  const liveRows = [];
+  raw.live = [];
+  for (const [i, cfg] of live.entries()) {
+    const pair = await connectedPair(site.url);
+    const impair = { ...cfg, seed: 50 + i };
+    const r = await runTraffic(
+      pair,
+      { hz: 120, durationMs: liveMs, redundancy: 8, pingHz: 20, impair },
+      { hz: 60, durationMs: liveMs, pingHz: 20, eventHz: 4, impair: { ...impair, seed: 80 + i } },
+    );
+    await pair.close();
+    const up = direction(r.guest, r.host);
+    const down = direction(r.host, r.guest);
+    const rtt = summary([...r.guest.pings.rtt, ...r.host.pings.rtt]);
+    const arrivals = new Arrivals(r.guest.sent.times.length);
+    r.host.got.tick.forEach((tick, k) => arrivals.packet(tick, r.host.got.count[k], r.host.got.at[k]));
+    const missed = arrivals.result(null);
+    raw.live.push({ cfg, up, down, rtt, missed });
+    liveRows.push([
+      cfg.delayMs,
+      `+-${cfg.jitterMs}`,
+      pct(cfg.loss, 0),
+      f(rtt.mean, 1),
+      f(rtt.min, 1),
+      f(rtt.max, 1),
+      pct(up.lost / up.sent, 1),
+      pct(down.lost / down.sent, 1),
+      pct(up.reordered / up.received, 1),
+      ...missed.map(share),
+      `${r.guest.events.got.length}/${r.host.events.sent}`,
+    ]);
+  }
+  console.log(`\nThe shim live on both pages of a real link, ${liveMs / 1000} s each: inputs at 120 Hz up, snapshots at 60 Hz down\n`);
+  console.log(
+    table(
+      [
+        'delay ms',
+        'jitter ms',
+        'loss asked',
+        'round trip mean',
+        'min',
+        'max',
+        'inputs lost',
+        'snapshots lost',
+        'inputs out of order',
+        ...REDUNDANCIES.map((n) => `missed, N = ${n}`),
+        'events',
+      ],
+      liveRows,
+    ),
+  );
+  console.log(`raw: ${save('impair.json', raw)}`);
+  site.close();
+}
+
+// ---------------------------------------------------------------------------------------------
+// 5. the host's tab in the background
+
+const wait = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/** ticks a second and the longest gap (ms) of a list of times within a window */
+function inWindow(times, from, to) {
+  const inside = times.filter((t) => t >= from && t < to);
+  if (inside.length < 2) return `${inside.length} in ${f((to - from) / 1000, 0)} s`;
+  const longest = Math.max(inside[0] - from, ...gaps(inside), to - inside[inside.length - 1]);
+  return `${f((inside.length / (to - from)) * 1000, 1)} Hz, gap ${f(longest, 0)} ms`;
+}
+
+/** the setups: each gives the host's page as something that evaluates an expression, a way to hide it, and a way back */
+const BACKGROUNDS = {
+  // Playwright's own pages: they stay "visible" whatever is done to them (kept to show that it was tried)
+  async playwright(site, how) {
+    const pair = await openPair(site.url);
+    const host = pair.host;
+    let back;
+    return {
+      guest: pair.guest,
+      evaluate: (expression) => host.evaluate(expression),
+      async hide() {
+        if (how === 'tab') {
+          const other = await host.context().newPage();
+          await other.bringToFront();
+          back = async () => {
+            await host.bringToFront();
+            await other.close();
+          };
+        } else {
+          const cdp = await host.context().newCDPSession(host);
+          await cdp.send('Page.setWebLifecycleState', { state: 'frozen' });
+          back = () => cdp.send('Page.setWebLifecycleState', { state: 'active' });
+        }
+      },
+      show: () => back(),
+      connect: () => connect(pair),
+      close: () => pair.close(),
+    };
+  },
+  // a Chromium started by hand, with a window: opening a second tab puts the host's tab in the background for real
+  async plain(site) {
+    const browser = await launchPlain();
+    const tab = await browser.newTab(site.url);
+    const guestBrowser = await chromium.launch();
+    const guest = await guestBrowser.newPage();
+    await guest.goto(site.url);
+    await tab.bind('signalOut', (m) => guest.evaluate((msg) => window.spike.signal(msg), m).catch(() => {}));
+    await tab.evaluate('window.sendSignal = (m) => Promise.resolve(window.signalOut(m))');
+    await guest.exposeFunction('sendSignal', (m) => tab.evaluate(`window.spike.signal(${JSON.stringify(m)})`).catch(() => {}));
+    let other;
+    return {
+      guest,
+      evaluate: (expression) => tab.evaluate(expression),
+      async hide() {
+        other = await browser.newTab('about:blank');
+      },
+      async show() {
+        await tab.activate();
+        await other.close();
+      },
+      async connect() {
+        await guest.evaluate(() => window.spike.start({ host: false }));
+        await tab.evaluate('window.spike.start({ host: true })');
+        await Promise.all([tab.evaluate('window.spike.opened()'), guest.evaluate(() => window.spike.opened())]);
+      },
+      close: () => Promise.all([browser.close(), guestBrowser.close()]),
+    };
+  },
+};
+
+async function backgroundExperiment() {
+  const beforeMs = 8000;
+  const hiddenMs = +(process.env.BG_HIDDEN_MS ?? 40000);
+  const site = await serve();
+  const variants = [
+    ['headless shell under Playwright, another page brought to the front', () => BACKGROUNDS.playwright(site, 'tab')],
+    ['headless shell under Playwright, Page.setWebLifecycleState frozen', () => BACKGROUNDS.playwright(site, 'frozen')],
+  ];
+  if (process.env.DISPLAY)
+    variants.push([
+      'Chromium with a window, started by hand, a second tab opened in front of the host',
+      () => BACKGROUNDS.plain(site),
+      true,
+    ]);
+  else console.log('no display: run under xvfb-run to add the windowed browser, the only setup here that hides a tab for real\n');
+  const raw = [];
+  for (const [name, open, real] of variants) {
+    if (process.env.BG_ONLY === 'real' && !real) continue;
+    const v = await open();
+    await v.connect();
+    await v.guest.evaluate(() => window.spike.recordStreams());
+    const started = await v.evaluate('window.spike.bgStart({ hz: 120 })');
+    await wait(beforeMs);
+    const t1 = Date.now();
+    await v.hide();
+    const hiddenAt = Date.now();
+    // while hidden, ask nothing of the host's page: a call into it would wake it
+    await wait(hiddenMs);
+    const t2 = Date.now();
+    await v.show();
+    await wait(beforeMs);
+    const t3 = Date.now();
+    const host = await v.evaluate('window.spike.bgStop()');
+    const got = await v.guest.evaluate(() => window.spike.streams());
+    await v.close();
+    const states = host.events.map(([t, what]) => `${what} at ${f((t - t1) / 1000, 1)} s`).join(', ');
+    console.log(`\n${name}`);
+    console.log(`The page's own record, in seconds from the hiding: ${states}. Worker-owned channel: ${started.owned}\n`);
+    const streams = [
+      ['host: main-thread timer loop', host.main],
+      ['host: worker timer loop, in the worker', host.worker],
+      ["host: the worker's ticks reaching the main thread", host.viaWorker],
+      ['host: requestAnimationFrame', host.raf],
+      ['guest: packets the host sent from its main-thread loop', got[0x21]?.at ?? []],
+      ["guest: packets the host's main thread sent on a worker tick", got[0x22]?.at ?? []],
+      ['guest: packets a worker of the host sent on its own channel', got[0x23]?.at ?? []],
+    ];
+    // skip the second around each switch
+    const windows = [
+      ['in front', t1 - beforeMs + 1000, t1],
+      ['hidden, first 10 s', hiddenAt + 1000, Math.min(hiddenAt + 11000, t2)],
+    ];
+    if (hiddenMs > 90000) {
+      windows.push(['hidden, 10 s to 60 s', hiddenAt + 11000, hiddenAt + 60000]);
+      for (let m = 1; hiddenAt + (m + 1) * 60000 <= t2; m++)
+        windows.push([`hidden, minute ${m + 1}`, hiddenAt + m * 60000, hiddenAt + (m + 1) * 60000]);
+    } else windows.push(['hidden, the rest', hiddenAt + 11000, t2]);
+    windows.push(['in front again', t2 + 1000, t3]);
+    const cells = ([label, times]) => [label, ...windows.map(([, from, to]) => inWindow(times, from, to))];
+    console.log(table(['120 Hz asked of each', ...windows.map((w) => w[0])], streams.map(cells)));
+    raw.push({ name, t1, hiddenAt, t2, t3, events: host.events, counts: Object.fromEntries(streams.map(([n, t]) => [n, t.length])) });
+  }
+  console.log(`raw: ${save(hiddenMs > 90000 ? 'background-long.json' : 'background.json', raw)}`);
+  site.close();
+}
+
+// ---------------------------------------------------------------------------------------------
+// 4b. impairment on the real path: a UDP relay between the browsers, as `tc netem` is not to be had here
+
+async function relayExperiment() {
+  const durationMs = +(process.env.RELAY_MS ?? 20000);
+  const site = await serve();
+  const bad = { delayMs: 75, jitterMs: 30, loss: 0.1 };
+  const worse = { delayMs: 125, jitterMs: 30, loss: 0.1 };
+  // [what the relay adds each way, the transport's backlog limit in bytes (null: none), input packets a second, snapshots a second]
+  const runs = [
+    [null, 1200, 120, 60],
+    [{ delayMs: 25, jitterMs: 10, loss: 0.02 }, 1200, 120, 60],
+    [{ delayMs: 50, jitterMs: 10, loss: 0.02 }, 1200, 120, 60],
+    [{ delayMs: 50, jitterMs: 30, loss: 0.05 }, 1200, 120, 60],
+    [{ delayMs: 125, jitterMs: 30, loss: 0.05 }, 1200, 120, 60],
+    [bad, null, 120, 60],
+    [bad, 1200, 120, 60],
+    [bad, 1200, 60, 30],
+    [worse, null, 120, 60],
+    [worse, 1200, 120, 60],
+    [worse, 1200, 60, 30],
+    [worse, 1200, 60, 20],
+  ];
+  const rows = [];
+  const raw = [];
+  for (const [i, [cfg, backlogLimit, inputHz, stateHz]] of runs.entries()) {
+    const relay = await createRelay();
+    relay.set(cfg && { ...cfg, seed: 10 + i });
+    const name = [
+      cfg ? `${cfg.delayMs} +-${cfg.jitterMs}, ${pct(cfg.loss, 0)}` : 'nothing added',
+      `${inputHz} / ${stateHz}`,
+      backlogLimit ?? 'none',
+    ];
+    // the candidates must carry real addresses for the relay to stand in for them
+    const pair = await openPair(site.url, { launch: { args: [MDNS_OFF] }, rewrite: relay.rewrite });
+    let link;
+    try {
+      link = await connect(pair, 30000);
+    } catch (e) {
+      rows.push([...name, `no (${e.message})`]);
+      await pair.close();
+      relay.close();
+      continue;
+    }
+    const common = { durationMs, pingHz: 20, backlogLimit, settleMs: 4000 };
+    const ticksPerPacket = 120 / inputHz;
+    const r = await runTraffic(pair, { hz: inputHz, redundancy: 8, ticksPerPacket, ...common }, { hz: stateHz, eventHz: 10, ...common });
+    await pair.close();
+    relay.close();
+    const up = direction(r.guest, r.host);
+    const down = direction(r.host, r.guest);
+    const rtt = summary([...r.guest.pings.rtt, ...r.host.pings.rtt]);
+    // every tick the guest made counts, whether its packet was sent or skipped
+    const arrivals = new Arrivals(r.guest.sent.times.length * ticksPerPacket);
+    r.host.got.tick.forEach((tick, k) => arrivals.packet(tick, r.host.got.count[k], r.host.got.at[k]));
+    const missed = arrivals.result(null);
+    // an event's trip: the guest's clock when it came, less the host's clock when it left, brought over to the guest's
+    const offset = clockOffset(r.guest.pings);
+    const trips = summary(r.guest.events.at.map((at, k) => at - (r.host.events.sentAt[r.guest.events.got[k]] - offset)));
+    const inOrder = r.guest.events.got.every((t, k) => t === k);
+    raw.push({ cfg, backlogLimit, inputHz, stateHz, connectMs: link.host.ms, up, down, rtt, missed, trips, relay: relay.counts });
+    rows.push([
+      ...name,
+      f(link.host.ms, 0),
+      f(rtt.p50, 0),
+      f(rtt.max, 0),
+      `${f(up.latency.p50, 0)} / ${f(up.latency.p95, 0)} / ${f(up.latency.max, 0)}`,
+      pct(up.failed / (up.sent + up.failed), 1),
+      pct(up.lost / up.sent, 1),
+      share(missed[1]),
+      share(missed[3]),
+      `${f(down.latency.p50, 0)} / ${f(down.latency.p95, 0)} / ${f(down.latency.max, 0)}`,
+      pct(down.failed / (down.sent + down.failed), 1),
+      pct(down.lost / down.sent, 1),
+      `${r.guest.events.got.length}/${r.host.events.sent}${inOrder ? '' : ' OUT OF ORDER'}`,
+      `${f(trips.p50, 0)} / ${f(trips.p95, 0)} / ${f(trips.max, 0)}`,
+    ]);
+  }
+  console.log(
+    `Impairment by a UDP relay on the path, ${durationMs / 1000} s each: inputs (N = 8) up, snapshots down, 10 reliable events a second down.`,
+  );
+  console.log('Trips are one way in ms: median / p95 / max.\n');
+  console.log(
+    table(
+      [
+        'relay adds each way: delay ms, jitter, loss',
+        'input / snapshot Hz',
+        'backlog limit, bytes',
+        'connect ms',
+        'round trip median',
+        'max',
+        'input trip',
+        'inputs skipped',
+        'inputs lost on the way',
+        'missed, N = 2',
+        'missed, N = 8',
+        'snapshot trip',
+        'snapshots skipped',
+        'snapshots lost on the way',
+        'events arrived',
+        'event trip',
+      ],
+      rows,
+    ),
+  );
+  console.log(`raw: ${save('relay.json', raw)}`);
+  site.close();
+}
+
 // ---------------------------------------------------------------------------------------------
 
-const experiments = { connect: connectExperiment, cadence: cadenceExperiment, traffic: trafficExperiment, wire: wireExperiment };
+const experiments = {
+  connect: connectExperiment,
+  cadence: cadenceExperiment,
+  traffic: trafficExperiment,
+  wire: wireExperiment,
+  sizes: sizesExperiment,
+  limits: limitsExperiment,
+  impair: impairExperiment,
+  relay: relayExperiment,
+  background: backgroundExperiment,
+};
 
 const name = process.argv[2];
 if (!experiments[name]) {

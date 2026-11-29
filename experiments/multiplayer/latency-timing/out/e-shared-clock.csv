@@ -1,0 +1,46 @@
+clock,people,slowed,longer,episodesARally,stopsARally
+(i) Set slow-mo only (today’s default),1: the setter,0.1311,0.0648,0.90,0.00
+(i) Set slow-mo only (today’s default),1: an outside hitter,0.0017,0.0007,0.02,0.00
+(i) Set slow-mo only (today’s default),1: the middle,0.0137,0.0033,0.21,0.00
+(i) Set slow-mo only (today’s default),1: the opposite,0.0005,0.0002,0.01,0.00
+(i) Set slow-mo only (today’s default),1: the libero,0.0119,0.0049,0.09,0.00
+(i) Set slow-mo only (today’s default),"2: setter and outside, one side",0.1326,0.0654,0.91,0.00
+(i) Set slow-mo only (today’s default),"4: setter and outside, both sides",0.2415,0.1259,1.79,0.00
+(i) Set slow-mo only (today’s default),6: one whole side,0.1899,0.0871,1.56,0.00
+(i) Set slow-mo only (today’s default),12: everyone,0.3426,0.1687,3.07,0.00
+(ii) Set slow-mo and the spike slow-mo assist,1: the setter,0.1360,0.0674,0.90,0.00
+(ii) Set slow-mo and the spike slow-mo assist,1: an outside hitter,0.0670,0.0182,0.92,0.00
+(ii) Set slow-mo and the spike slow-mo assist,1: the middle,0.0669,0.0134,1.31,0.00
+(ii) Set slow-mo and the spike slow-mo assist,1: the opposite,0.0345,0.0083,0.54,0.00
+(ii) Set slow-mo and the spike slow-mo assist,1: the libero,0.0119,0.0049,0.09,0.00
+(ii) Set slow-mo and the spike slow-mo assist,"2: setter and outside, one side",0.1953,0.0852,1.81,0.00
+(ii) Set slow-mo and the spike slow-mo assist,"4: setter and outside, both sides",0.3413,0.1602,3.42,0.00
+(ii) Set slow-mo and the spike slow-mo assist,6: one whole side,0.3072,0.1276,3.41,0.00
+(ii) Set slow-mo and the spike slow-mo assist,12: everyone,0.5010,0.2431,5.90,0.00
+"(iii) Hit-stop only, 20% of people’s swings Perfect",1: the setter,0.0000,0.0000,0.00,0.00
+"(iii) Hit-stop only, 20% of people’s swings Perfect",1: an outside hitter,0.0013,0.0013,0.00,0.14
+"(iii) Hit-stop only, 20% of people’s swings Perfect",1: the middle,0.0009,0.0009,0.00,0.14
+"(iii) Hit-stop only, 20% of people’s swings Perfect",1: the opposite,0.0004,0.0004,0.00,0.04
+"(iii) Hit-stop only, 20% of people’s swings Perfect",1: the libero,0.0000,0.0000,0.00,0.00
+"(iii) Hit-stop only, 20% of people’s swings Perfect","2: setter and outside, one side",0.0013,0.0013,0.00,0.14
+"(iii) Hit-stop only, 20% of people’s swings Perfect","4: setter and outside, both sides",0.0019,0.0019,0.00,0.20
+"(iii) Hit-stop only, 20% of people’s swings Perfect",6: one whole side,0.0035,0.0035,0.00,0.43
+"(iii) Hit-stop only, 20% of people’s swings Perfect",12: everyone,0.0064,0.0065,0.00,0.80
+"(iii) Hit-stop only, 50% of people’s swings Perfect",1: the setter,0.0000,0.0000,0.00,0.00
+"(iii) Hit-stop only, 50% of people’s swings Perfect",1: an outside hitter,0.0023,0.0023,0.00,0.24
+"(iii) Hit-stop only, 50% of people’s swings Perfect",1: the middle,0.0012,0.0012,0.00,0.20
+"(iii) Hit-stop only, 50% of people’s swings Perfect",1: the opposite,0.0008,0.0008,0.00,0.09
+"(iii) Hit-stop only, 50% of people’s swings Perfect",1: the libero,0.0000,0.0000,0.00,0.00
+"(iii) Hit-stop only, 50% of people’s swings Perfect","2: setter and outside, one side",0.0022,0.0023,0.00,0.24
+"(iii) Hit-stop only, 50% of people’s swings Perfect","4: setter and outside, both sides",0.0043,0.0044,0.00,0.47
+"(iii) Hit-stop only, 50% of people’s swings Perfect",6: one whole side,0.0069,0.0070,0.00,0.81
+"(iii) Hit-stop only, 50% of people’s swings Perfect",12: everyone,0.0141,0.0143,0.00,1.64
+"All three together, 50% Perfect",1: the setter,0.1360,0.0674,0.90,0.00
+"All three together, 50% Perfect",1: an outside hitter,0.0670,0.0201,0.91,0.24
+"All three together, 50% Perfect",1: the middle,0.0670,0.0145,1.31,0.20
+"All three together, 50% Perfect",1: the opposite,0.0346,0.0090,0.54,0.09
+"All three together, 50% Perfect",1: the libero,0.0119,0.0049,0.09,0.00
+"All three together, 50% Perfect","2: setter and outside, one side",0.1951,0.0870,1.81,0.24
+"All three together, 50% Perfect","4: setter and outside, both sides",0.3404,0.1637,3.42,0.47
+"All three together, 50% Perfect",6: one whole side,0.3060,0.1332,3.41,0.81
+"All three together, 50% Perfect",12: everyone,0.5019,0.2559,5.90,1.64

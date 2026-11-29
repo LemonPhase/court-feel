@@ -148,8 +148,8 @@ function fixedFlights(): RunRecord {
   rec.segment = 3 * HZ;
   for (let n = 0; n < 40; n++) {
     const from = { x: ((n * 7) % 9) - 4, y: 2 + (n % 5) / 4, z: 9 - (n % 7) };
-    // towards the net and over it, 8 to 27 m/s
-    const v = { x: ((n * 11) % 13) / 4 - 1.5, y: 1 + ((n * 5) % 9) / 2, z: -(7 + ((n * 13) % 20)) };
+    // towards the net and mostly over it, 7 to 21 m/s, up first: one to two seconds in the air
+    const v = { x: ((n * 11) % 13) / 4 - 1.5, y: 4 + ((n * 5) % 9) / 2, z: -(6 + ((n * 13) % 14)) };
     const float = n % 3 === 0;
     const w = float ? { x: 0, y: 0, z: 0 } : { x: ((n * 37) % 121) - 60, y: ((n * 53) % 81) - 40, z: ((n * 29) % 61) - 30 };
     s.sim.ball.launch(from, v, w, float ? 0.5 + (n % 5) / 8 : 0, s.sim.simTime, float ? n * 24.75 + 0.125 : 0);

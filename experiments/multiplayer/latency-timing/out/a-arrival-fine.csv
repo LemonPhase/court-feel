@@ -1,0 +1,373 @@
+scene,delayMs,grade,note,errMs,call
+pass,0,Perfect,,2,under-net their side
+pass,8,Perfect,,10,under-net their side
+pass,17,Perfect,,18,under-net their side
+pass,25,Perfect,,27,under-net their side
+pass,33,Perfect,,35,under-net their side
+pass,42,Perfect,,43,under-net their side
+pass,50,Perfect,,52,under-net their side
+pass,58,Perfect,,60,under-net their side
+pass,67,Perfect,,68,under-net their side
+pass,75,Perfect,,77,under-net their side
+pass,83,Perfect,,85,under-net their side
+pass,92,Perfect,,93,under-net their side
+pass,100,Good,,102,in own side
+pass,108,Good,,110,in own side
+pass,117,Good,,118,in own side
+pass,125,Good,,127,in own side
+pass,133,Good,,135,in own side
+pass,142,Good,,143,in own side
+pass,150,Good,,152,in own side
+pass,158,Good,,160,in own side
+pass,167,Good,,168,in own side
+pass,175,Good,,177,in own side
+pass,183,Good,,185,in own side
+pass,192,Good,,193,in own side
+pass,200,Late,Platform late,202,in own side
+pass,208,Late,Platform late,210,in own side
+pass,217,Late,Platform late,218,in own side
+pass,225,Late,Platform late,227,in own side
+pass,233,Late,Platform late,235,in own side
+pass,242,Late,Platform late,243,in own side
+pass,250,Late,Platform late,252,in own side
+dig,0,Perfect,,-3,in own side
+dig,8,Perfect,,5,in own side
+dig,17,Perfect,,13,in own side
+dig,25,Perfect,,22,in own side
+dig,33,Perfect,,30,in own side
+dig,42,Perfect,,38,in own side
+dig,50,Perfect,,47,in own side
+dig,58,Perfect,,55,in own side
+dig,67,Perfect,,63,in own side
+dig,75,Late,,72,in own side
+dig,83,Late,,80,in own side
+dig,92,Late,Platform late,88,in own side
+dig,100,Late,Platform late,97,in own side
+dig,108,Late,Platform late,105,in own side
+dig,117,Late,Platform late,113,in own side
+dig,125,Late,Platform late,122,in own side
+dig,133,Late,Platform late,113,in own side
+dig,142,Late,Side dig,113,in own side
+dig,150,Late,Side dig,113,in own side
+dig,158,Late,Side dig,113,in own side
+dig,167,none,,,no call
+dig,175,none,,,no call
+dig,183,none,,,no call
+dig,192,none,,,no call
+dig,200,none,,,no call
+dig,208,none,,,no call
+dig,217,none,,,no call
+dig,225,none,,,no call
+dig,233,none,,,no call
+dig,242,none,,,no call
+dig,250,none,,,no call
+set-easy-early-bar,0,Perfect,Green · Outside,0,out own side
+set-easy-early-bar,8,Perfect,Green · Outside,8,out own side
+set-easy-early-bar,17,Perfect,Green · Outside,17,out own side
+set-easy-early-bar,25,Perfect,Green · Outside,25,out own side
+set-easy-early-bar,33,Perfect,Green · Outside,33,out own side
+set-easy-early-bar,42,Perfect,Green · Outside,42,out own side
+set-easy-early-bar,50,Perfect,Green · Outside,50,out own side
+set-easy-early-bar,58,Perfect,Green · Outside,58,out own side
+set-easy-early-bar,67,Good,+67 ms · Outside,67,out own side
+set-easy-early-bar,75,Good,+75 ms · Outside,75,out own side
+set-easy-early-bar,83,Good,+83 ms · Outside,83,out own side
+set-easy-early-bar,92,Good,+92 ms · Outside,92,out own side
+set-easy-early-bar,100,Good,+100 ms · Outside,100,out own side
+set-easy-early-bar,108,Good,+108 ms · Outside,108,out own side
+set-easy-early-bar,117,Good,+117 ms · Outside,117,out own side
+set-easy-early-bar,125,Late,+125 ms · Outside,125,out own side
+set-easy-early-bar,133,Miss,LIFT · held too long,133,no call
+set-easy-early-bar,142,Miss,LIFT · held too long,133,no call
+set-easy-early-bar,150,Miss,LIFT · held too long,133,no call
+set-easy-early-bar,158,Miss,LIFT · held too long,133,no call
+set-easy-early-bar,167,Miss,LIFT · held too long,133,no call
+set-easy-early-bar,175,Miss,LIFT · held too long,133,no call
+set-easy-early-bar,183,Miss,LIFT · held too long,133,no call
+set-easy-early-bar,192,Miss,LIFT · held too long,133,no call
+set-easy-early-bar,200,Miss,LIFT · held too long,133,no call
+set-easy-early-bar,208,Miss,LIFT · held too long,133,no call
+set-easy-early-bar,217,Miss,LIFT · held too long,133,no call
+set-easy-early-bar,225,Miss,LIFT · held too long,133,no call
+set-easy-early-bar,233,Miss,LIFT · held too long,133,no call
+set-easy-early-bar,242,Miss,LIFT · held too long,133,no call
+set-easy-early-bar,250,Miss,LIFT · held too long,133,no call
+set-easy-ontime-bar,0,Perfect,Green · Outside,0,out own side
+set-easy-ontime-bar,8,Perfect,Green · Outside,8,out own side
+set-easy-ontime-bar,17,Perfect,Green · Outside,17,out own side
+set-easy-ontime-bar,25,Perfect,Green · Outside,25,out own side
+set-easy-ontime-bar,33,Perfect,Green · Outside,33,out own side
+set-easy-ontime-bar,42,Perfect,Green · Outside,42,out own side
+set-easy-ontime-bar,50,Good,+50 ms · Outside · off the hands,50,out own side
+set-easy-ontime-bar,58,Good,+58 ms · Outside · off the hands,58,out own side
+set-easy-ontime-bar,67,none,,,no call
+set-easy-ontime-bar,75,none,,,no call
+set-easy-ontime-bar,83,none,,,no call
+set-easy-ontime-bar,92,none,,,no call
+set-easy-ontime-bar,100,none,,,no call
+set-easy-ontime-bar,108,none,,,no call
+set-easy-ontime-bar,117,none,,,no call
+set-easy-ontime-bar,125,none,,,no call
+set-easy-ontime-bar,133,none,,,no call
+set-easy-ontime-bar,142,none,,,no call
+set-easy-ontime-bar,150,none,,,no call
+set-easy-ontime-bar,158,none,,,no call
+set-easy-ontime-bar,167,none,,,no call
+set-easy-ontime-bar,175,none,,,no call
+set-easy-ontime-bar,183,none,,,no call
+set-easy-ontime-bar,192,none,,,no call
+set-easy-ontime-bar,200,none,,,no call
+set-easy-ontime-bar,208,none,,,no call
+set-easy-ontime-bar,217,none,,,no call
+set-easy-ontime-bar,225,none,,,no call
+set-easy-ontime-bar,233,none,,,no call
+set-easy-ontime-bar,242,none,,,no call
+set-easy-ontime-bar,250,none,,,no call
+set-easy-ontime-same,0,Perfect,Green · Outside,0,out own side
+set-easy-ontime-same,8,Perfect,Green · Outside,0,out own side
+set-easy-ontime-same,17,Perfect,Green · Outside,-8,out own side
+set-easy-ontime-same,25,Perfect,Green · Outside,-8,out own side
+set-easy-ontime-same,33,Perfect,Green · Outside,-8,out own side
+set-easy-ontime-same,42,Perfect,Green · Outside,-8,out own side
+set-easy-ontime-same,50,Perfect,Green · Outside,-8,out own side
+set-easy-ontime-same,58,Perfect,Green · Outside,-8,out own side
+set-easy-ontime-same,67,none,,,no call
+set-easy-ontime-same,75,none,,,no call
+set-easy-ontime-same,83,none,,,no call
+set-easy-ontime-same,92,none,,,no call
+set-easy-ontime-same,100,none,,,no call
+set-easy-ontime-same,108,none,,,no call
+set-easy-ontime-same,117,none,,,no call
+set-easy-ontime-same,125,none,,,no call
+set-easy-ontime-same,133,none,,,no call
+set-easy-ontime-same,142,none,,,no call
+set-easy-ontime-same,150,none,,,no call
+set-easy-ontime-same,158,none,,,no call
+set-easy-ontime-same,167,none,,,no call
+set-easy-ontime-same,175,none,,,no call
+set-easy-ontime-same,183,none,,,no call
+set-easy-ontime-same,192,none,,,no call
+set-easy-ontime-same,200,none,,,no call
+set-easy-ontime-same,208,none,,,no call
+set-easy-ontime-same,217,none,,,no call
+set-easy-ontime-same,225,none,,,no call
+set-easy-ontime-same,233,none,,,no call
+set-easy-ontime-same,242,none,,,no call
+set-easy-ontime-same,250,none,,,no call
+set-normal-ontime-bar,0,Perfect,Green · Outside,0,out own side
+set-normal-ontime-bar,8,Perfect,Green · Outside,8,out own side
+set-normal-ontime-bar,17,Perfect,Green · Outside,17,out own side
+set-normal-ontime-bar,25,Perfect,Green · Outside,25,out own side
+set-normal-ontime-bar,33,Perfect,Green · Outside,33,out own side
+set-normal-ontime-bar,42,Good,+42 ms · Outside · off the hands,42,out own side
+set-normal-ontime-bar,50,Good,+50 ms · Outside · off the hands,50,out own side
+set-normal-ontime-bar,58,Good,+58 ms · Outside · off the hands,58,out own side
+set-normal-ontime-bar,67,none,,,no call
+set-normal-ontime-bar,75,none,,,no call
+set-normal-ontime-bar,83,none,,,no call
+set-normal-ontime-bar,92,none,,,no call
+set-normal-ontime-bar,100,none,,,no call
+set-normal-ontime-bar,108,none,,,no call
+set-normal-ontime-bar,117,none,,,no call
+set-normal-ontime-bar,125,none,,,no call
+set-normal-ontime-bar,133,none,,,no call
+set-normal-ontime-bar,142,none,,,no call
+set-normal-ontime-bar,150,none,,,no call
+set-normal-ontime-bar,158,none,,,no call
+set-normal-ontime-bar,167,none,,,no call
+set-normal-ontime-bar,175,none,,,no call
+set-normal-ontime-bar,183,none,,,no call
+set-normal-ontime-bar,192,none,,,no call
+set-normal-ontime-bar,200,none,,,no call
+set-normal-ontime-bar,208,none,,,no call
+set-normal-ontime-bar,217,none,,,no call
+set-normal-ontime-bar,225,none,,,no call
+set-normal-ontime-bar,233,none,,,no call
+set-normal-ontime-bar,242,none,,,no call
+set-normal-ontime-bar,250,none,,,no call
+set-hard-ontime-bar,0,Perfect,Green · Outside,0,out own side
+set-hard-ontime-bar,8,Perfect,Green · Outside,8,out own side
+set-hard-ontime-bar,17,Perfect,Green · Outside,17,out own side
+set-hard-ontime-bar,25,Good,+25 ms · Outside · off the hands,25,out own side
+set-hard-ontime-bar,33,Good,+33 ms · Outside · off the hands,33,out own side
+set-hard-ontime-bar,42,Late,+42 ms · Outside · off the hands,42,out own side
+set-hard-ontime-bar,50,Late,+50 ms · Outside · caught late · off the hands,50,out own side
+set-hard-ontime-bar,58,Late,+58 ms · Outside · caught late · off the hands,58,out own side
+set-hard-ontime-bar,67,none,,,no call
+set-hard-ontime-bar,75,none,,,no call
+set-hard-ontime-bar,83,none,,,no call
+set-hard-ontime-bar,92,none,,,no call
+set-hard-ontime-bar,100,none,,,no call
+set-hard-ontime-bar,108,none,,,no call
+set-hard-ontime-bar,117,none,,,no call
+set-hard-ontime-bar,125,none,,,no call
+set-hard-ontime-bar,133,none,,,no call
+set-hard-ontime-bar,142,none,,,no call
+set-hard-ontime-bar,150,none,,,no call
+set-hard-ontime-bar,158,none,,,no call
+set-hard-ontime-bar,167,none,,,no call
+set-hard-ontime-bar,175,none,,,no call
+set-hard-ontime-bar,183,none,,,no call
+set-hard-ontime-bar,192,none,,,no call
+set-hard-ontime-bar,200,none,,,no call
+set-hard-ontime-bar,208,none,,,no call
+set-hard-ontime-bar,217,none,,,no call
+set-hard-ontime-bar,225,none,,,no call
+set-hard-ontime-bar,233,none,,,no call
+set-hard-ontime-bar,242,none,,,no call
+set-hard-ontime-bar,250,none,,,no call
+spike,0,Perfect,,-7,in their side
+spike,8,Perfect,,1,in their side
+spike,17,Perfect,,1,in their side
+spike,25,Perfect,,9,in their side
+spike,33,Perfect,,18,in their side
+spike,42,Perfect,,26,in their side
+spike,50,Perfect,,34,in their side
+spike,58,Perfect,,43,in their side
+spike,67,Perfect,,51,in their side
+spike,75,Perfect,,59,in their side
+spike,83,Perfect,,68,in their side
+spike,92,Good,,73,in their side
+spike,100,Good,,73,in their side
+spike,108,Good,,82,out (net) their side
+spike,117,Good,,90,out (net) their side
+spike,125,Good,,98,in (net) their side
+spike,133,Late,Reaching,107,in (net) own side
+spike,142,Late,Swing late,115,in (net) own side
+spike,150,Late,Swing late,115,in (net) own side
+spike,158,Late,Swing late,123,in (net) own side
+spike,167,Miss,Swung late,132,no call
+spike,175,Miss,Swung late,140,no call
+spike,183,Miss,Swung late,148,no call
+spike,192,Miss,Swung late,148,no call
+spike,200,Miss,Swung late,157,no call
+spike,208,Miss,Swung late,165,no call
+spike,217,Miss,Swung late,173,no call
+spike,225,Miss,Swung late,182,no call
+spike,233,Miss,Swung late,182,no call
+spike,242,Miss,Swung late,190,no call
+spike,250,Miss,Swung late,198,no call
+spike-arm,0,Perfect,,-7,in their side
+spike-arm,8,Perfect,,1,in their side
+spike-arm,17,Perfect,,9,in their side
+spike-arm,25,Perfect,,18,in their side
+spike-arm,33,Perfect,,26,in their side
+spike-arm,42,Perfect,,34,in their side
+spike-arm,50,Perfect,,43,in their side
+spike-arm,58,Perfect,,51,in their side
+spike-arm,67,Perfect,,59,in their side
+spike-arm,75,Perfect,,68,in their side
+spike-arm,83,Good,,73,in their side
+spike-arm,92,Good,,82,in their side
+spike-arm,100,Good,,90,in their side
+spike-arm,108,Good,,98,out (net) their side
+spike-arm,117,Good,,107,out (net) their side
+spike-arm,125,Late,Swing late,115,in (net) own side
+spike-arm,133,Late,Swing late,123,in (net) own side
+spike-arm,142,Late,Swing late,132,in (net) own side
+spike-arm,150,Late,Swing late,140,in (net) own side
+spike-arm,158,Late,Swing late,148,in (net) own side
+spike-arm,167,Miss,Swung late,157,no call
+spike-arm,175,Miss,Swung late,165,no call
+spike-arm,183,Miss,Swung late,173,no call
+spike-arm,192,Miss,Swung late,182,no call
+spike-arm,200,Miss,Swung late,190,no call
+spike-arm,208,Miss,Swung late,198,no call
+spike-arm,217,Miss,Swung late,207,no call
+spike-arm,225,Miss,Swung late,215,no call
+spike-arm,233,Miss,Swung late,223,no call
+spike-arm,242,Miss,Swung late,232,no call
+spike-arm,250,Miss,Swung late,240,no call
+block,0,Perfect,Stuff!,,in their side
+block,8,Perfect,Stuff!,,in their side
+block,17,Perfect,Stuff!,,in their side
+block,25,Perfect,Stuff!,,in their side
+block,33,Perfect,Stuff!,,in their side
+block,42,Perfect,Stuff!,,in their side
+block,50,Perfect,Stuff!,,in their side
+block,58,Perfect,Stuff!,,in their side
+block,67,Perfect,Stuff!,,in their side
+block,75,Perfect,Stuff!,,in their side
+block,83,Perfect,Stuff!,,in their side
+block,92,Perfect,Stuff!,,in their side
+block,100,Perfect,Stuff!,,in their side
+block,108,Perfect,Stuff!,,in their side
+block,117,Perfect,Stuff!,,in their side
+block,125,Perfect,Stuff!,,in their side
+block,133,Perfect,Stuff!,,in their side
+block,142,Good,Stuff!,,in their side
+block,150,Good,Stuff!,,in their side
+block,158,Good,Stuff!,,in their side
+block,167,Good,Stuff!,,in their side
+block,175,Good,Off the block,,in their side
+block,183,Good,Off the block,,in their side
+block,192,Good,Off the block,,in their side
+block,200,Good,Off the block,,in their side
+block,208,Good,Soft block,,in own side
+block,217,Good,Soft block,,in own side
+block,225,Good,Soft block,,in own side
+block,233,Good,Soft block,,in own side
+block,242,Good,Soft block,,in own side
+block,250,Late,Jumped late,,out own side
+serve-toss,0,Perfect,,-7,in their side
+serve-toss,8,Perfect,,1,in their side
+serve-toss,17,Perfect,,9,in their side
+serve-toss,25,Perfect,,18,in their side
+serve-toss,33,Perfect,,26,in their side
+serve-toss,42,Perfect,,34,in their side
+serve-toss,50,Perfect,,43,in their side
+serve-toss,58,Perfect,,51,in their side
+serve-toss,67,Perfect,,59,in their side
+serve-toss,75,Perfect,,68,in their side
+serve-toss,83,Good,,73,in their side
+serve-toss,92,Good,,82,in their side
+serve-toss,100,Good,,90,in their side
+serve-toss,108,Good,,98,in their side
+serve-toss,117,Good,,107,in their side
+serve-toss,125,Late,Swing late,115,in their side
+serve-toss,133,Late,Swing late,123,in their side
+serve-toss,142,Late,Swing late,132,in their side
+serve-toss,150,Late,Swing late,140,in their side
+serve-toss,158,Late,Swing late,148,in their side
+serve-toss,167,Late,Swing late,157,in their side
+serve-toss,175,Late,Swing late,165,in their side
+serve-toss,183,Late,Swing late,173,in their side
+serve-toss,192,Miss,Swung late,182,no call
+serve-toss,200,Miss,Swung late,190,no call
+serve-toss,208,Miss,Swung late,198,no call
+serve-toss,217,Miss,Swung late,207,no call
+serve-toss,225,Miss,Swung late,215,no call
+serve-toss,233,Miss,Swung late,223,no call
+serve-toss,242,Miss,Swung late,232,no call
+serve-toss,250,Miss,Swung late,240,no call
+serve-same,0,Perfect,,-7,in their side
+serve-same,8,Perfect,,-7,in their side
+serve-same,17,Perfect,,-7,in their side
+serve-same,25,Perfect,,-7,in their side
+serve-same,33,Perfect,,-7,in their side
+serve-same,42,Perfect,,-7,in their side
+serve-same,50,Perfect,,-7,in their side
+serve-same,58,Perfect,,-7,in their side
+serve-same,67,Perfect,,-7,in their side
+serve-same,75,Perfect,,-7,in their side
+serve-same,83,Perfect,,-7,in their side
+serve-same,92,Perfect,,-7,in their side
+serve-same,100,Perfect,,-7,in their side
+serve-same,108,Perfect,,-7,in their side
+serve-same,117,Perfect,,-7,in their side
+serve-same,125,Perfect,,-7,in their side
+serve-same,133,Perfect,,-7,in their side
+serve-same,142,Perfect,,-7,in their side
+serve-same,150,Perfect,,-7,in their side
+serve-same,158,Perfect,,-7,in their side
+serve-same,167,Perfect,,-7,in their side
+serve-same,175,Perfect,,-7,in their side
+serve-same,183,Perfect,,-7,in their side
+serve-same,192,Perfect,,-7,in their side
+serve-same,200,Perfect,,-7,in their side
+serve-same,208,Perfect,,-7,in their side
+serve-same,217,Perfect,,-7,in their side
+serve-same,225,Perfect,,-7,in their side
+serve-same,233,Perfect,,-7,in their side
+serve-same,242,Perfect,,-7,in their side
+serve-same,250,Perfect,,-7,in their side

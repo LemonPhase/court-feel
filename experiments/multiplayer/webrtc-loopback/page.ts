@@ -372,6 +372,10 @@ export interface TrafficOptions {
   shadow?: ImpairConfig[];
   /** impair this side's receiving for real */
   impair?: ImpairConfig | null;
+  /** `WebRtcTransport.backlogLimit` for this run (bytes; null: no limit) */
+  backlogLimit?: number | null;
+  /** how long to keep listening after the last send (ms, default 500) */
+  settleMs?: number;
 }
 
 /**
@@ -387,11 +391,14 @@ async function traffic(o: TrafficOptions) {
   const got = { tick: [] as number[], count: [] as number[], sent: [] as number[], at: [] as number[], bytes: 0 };
   const shadow = (o.shadow ?? []).map((cfg) => ({ imp: new Impairment(cfg), due: [] as (number | null)[] }));
   const pings = { rtt: [] as number[], offset: [] as number[] };
-  const events = { sent: 0, got: [] as number[], bytes: 0 };
+  const events = { sent: 0, sentAt: [] as number[], got: [] as number[], at: [] as number[], bytes: 0 };
   let peerTick = 0;
   let tick = 0;
   const history: Intent[] = [];
 
+  const backlogLimit = t.backlogLimit;
+  if (o.backlogLimit !== undefined) t.backlogLimit = o.backlogLimit ?? Infinity;
+  const skippedBefore = t.skipped;
   t.impair(o.impair ?? null);
   t.onDatagram = (bytes) => {
     const v = new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength);
@@ -407,6 +414,7 @@ async function traffic(o: TrafficOptions) {
   };
   t.onEvent = (bytes) => {
     events.got.push(new DataView(bytes.buffer, bytes.byteOffset, bytes.byteLength).getUint32(1, true));
+    events.at.push(t.arrivedAt);
     events.bytes += bytes.byteLength;
   };
   // the far clock against this one, as NTP does it: its reading when it answered, less the middle of the round trip
@@ -420,6 +428,7 @@ async function traffic(o: TrafficOptions) {
   const eventer = o.eventHz
     ? setInterval(() => {
         const s = fakeSnapshot(tick, 0);
+        events.sentAt.push(performance.now());
         t.sendEvent(
           encodeContact({ tick: events.sent++, athlete: 3, kind: 'swing', grade: 'Good', ball: { ...s.ball, kt: 0, seed: 421.5 } }),
         );
@@ -447,9 +456,10 @@ async function traffic(o: TrafficOptions) {
   clearInterval(pinger);
   clearInterval(eventer);
   // let the last packets land (an impaired link holds them a while)
-  await sleep(500 + 2 * ((o.impair?.delayMs ?? 0) + (o.impair?.jitterMs ?? 0)));
+  await sleep((o.settleMs ?? 500) + 2 * ((o.impair?.delayMs ?? 0) + (o.impair?.jitterMs ?? 0)));
   const after = await wireStats();
   t.impair(null);
+  t.backlogLimit = backlogLimit;
   return {
     sent,
     got,
@@ -458,7 +468,7 @@ async function traffic(o: TrafficOptions) {
     events,
     before,
     after,
-    skipped: t.skipped,
+    skipped: t.skipped - skippedBefore,
     smoothedRttMs: t.rttMs,
   };
 }

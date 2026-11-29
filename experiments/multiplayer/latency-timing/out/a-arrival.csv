@@ -1,0 +1,157 @@
+scene,delayMs,grade,note,errMs,speed,lands,landShift,targetShift,call,seededPerfect,seededPlayable,seededLost,seededShank
+pass,0,Perfect,,1.7,9.31,"1.1, -0.0",0.00,0.00,under-net their side,1,1,0,0
+pass,8,Perfect,,10.0,9.31,"1.1, -0.0",0.00,0.00,under-net their side,1,1,0,0
+pass,17,Perfect,,18.3,9.31,"1.1, -0.0",0.00,0.00,under-net their side,1,1,0,0
+pass,25,Perfect,,26.7,9.31,"1.1, -0.0",0.00,0.00,under-net their side,1,1,0,0
+pass,33,Perfect,,35.0,9.31,"1.1, -0.0",0.00,0.00,under-net their side,1,1,0,0
+pass,42,Perfect,,43.3,9.31,"1.1, -0.0",0.00,0.00,under-net their side,1,1,0,0
+pass,50,Perfect,,51.7,9.31,"1.1, -0.0",0.00,0.00,under-net their side,1,1,0,0
+pass,67,Perfect,,68.3,9.31,"1.1, -0.0",0.00,0.00,under-net their side,1,1,0,0
+pass,83,Perfect,,85.0,9.31,"1.1, -0.0",0.00,0.00,under-net their side,1,1,0,0
+pass,100,Good,,101.7,9.53,"0.8, 0.0",0.32,0.25,in own side,0,1,0,0
+pass,125,Good,,126.7,9.53,"0.8, 0.0",0.32,0.25,in own side,0,1,0,0
+pass,150,Good,,151.7,9.53,"0.8, 0.0",0.32,0.25,in own side,0,1,0,0
+pass,200,Late,Platform late,201.7,9.52,"0.1, 0.0",0.99,0.82,in own side,0,0,0,0
+dig,0,Perfect,,-3.3,9.19,"0.9, 0.1",0.00,0.00,in own side,1,1,0,0
+dig,8,Perfect,,5.0,9.19,"0.9, 0.1",0.00,0.00,in own side,1,1,0,0
+dig,17,Perfect,,13.3,9.19,"0.9, 0.1",0.00,0.00,in own side,1,1,0,0
+dig,25,Perfect,,21.7,9.19,"0.9, 0.1",0.00,0.00,in own side,1,1,0,0
+dig,33,Perfect,,30.0,9.19,"0.9, 0.1",0.00,0.00,in own side,1,1,0,0
+dig,42,Perfect,,38.3,9.19,"0.9, 0.1",0.00,0.00,in own side,1,1,0,0
+dig,50,Perfect,,46.7,9.19,"0.9, 0.1",0.00,0.00,in own side,1,1,0,0
+dig,67,Perfect,,63.3,9.19,"0.9, 0.1",0.00,0.00,in own side,1,1,0,0
+dig,83,Late,,80.0,9.54,"-2.3, 0.1",3.17,2.67,in own side,0,0,0,0.2
+dig,100,Late,Platform late,96.7,9.54,"-2.3, 0.1",3.17,2.67,in own side,0,0,0,0.2
+dig,125,Late,Platform late,121.7,9.54,"-2.3, 0.1",3.17,2.67,in own side,0,0,0,0.2
+dig,150,Late,Side dig,113.3,10.31,"-3.7, 0.0",4.58,3.84,in own side,0,0,0,0.2
+dig,200,none,,–,0.00,"0.4, 6.2",6.12,–,no call,0,0,1,0
+set-easy-early-bar,0,Perfect,Green · Outside,-0.0,8.72,"-5.5, 1.0",0.00,0.00,out own side,1,1,0,0
+set-easy-early-bar,8,Perfect,Green · Outside,8.3,8.73,"-5.5, 1.0",0.00,0.00,out own side,1,1,0,0
+set-easy-early-bar,17,Perfect,Green · Outside,16.7,8.74,"-5.4, 1.0",0.01,0.00,out own side,1,1,0,0
+set-easy-early-bar,25,Perfect,Green · Outside,25.0,8.74,"-5.4, 1.0",0.01,0.00,out own side,1,1,0,0
+set-easy-early-bar,33,Perfect,Green · Outside,33.3,8.75,"-5.5, 1.0",0.00,0.00,out own side,1,1,0,0
+set-easy-early-bar,42,Perfect,Green · Outside,41.7,8.76,"-5.5, 1.0",0.00,0.00,out own side,1,1,0,0
+set-easy-early-bar,50,Perfect,Green · Outside,50.0,8.76,"-5.4, 1.0",0.00,0.00,out own side,1,1,0,0
+set-easy-early-bar,67,Good,+67 ms · Outside,66.7,8.78,"-5.4, 1.0",0.01,0.00,out own side,0,1,0,0
+set-easy-early-bar,83,Good,+83 ms · Outside,83.3,8.79,"-5.5, 1.0",0.00,0.00,out own side,0,1,0,0
+set-easy-early-bar,100,Good,+100 ms · Outside,100.0,8.80,"-5.4, 1.0",0.01,0.00,out own side,0,1,0,0
+set-easy-early-bar,125,Late,+125 ms · Outside,125.0,8.85,"-6.1, 1.0",0.66,0.43,out own side,0,0,0,0
+set-easy-early-bar,150,Miss,LIFT · held too long,133.3,0.00,"1.0, 0.7",6.42,–,no call,0,0,1,0
+set-easy-early-bar,200,Miss,LIFT · held too long,133.3,0.00,"1.0, 0.7",6.42,–,no call,0,0,1,0
+set-easy-ontime-bar,0,Perfect,Green · Outside,-0.0,8.72,"-5.5, 1.0",0.00,0.00,out own side,1,1,0,0
+set-easy-ontime-bar,8,Perfect,Green · Outside,8.3,8.81,"-5.4, 1.0",0.01,0.00,out own side,1,1,0,0
+set-easy-ontime-bar,17,Perfect,Green · Outside,16.7,8.97,"-5.4, 1.0",0.03,0.00,out own side,1,1,0,0
+set-easy-ontime-bar,25,Perfect,Green · Outside,25.0,9.06,"-5.4, 1.0",0.03,0.00,out own side,1,1,0,0
+set-easy-ontime-bar,33,Perfect,Green · Outside,33.3,9.14,"-5.4, 1.0",0.04,0.00,out own side,1,1,0,0
+set-easy-ontime-bar,42,Perfect,Green · Outside,41.7,9.23,"-5.4, 1.0",0.05,0.00,out own side,1,1,0,0
+set-easy-ontime-bar,50,Good,+50 ms · Outside · off the hands,50.0,9.32,"-5.4, 1.0",0.06,0.00,out own side,0,1,0,0
+set-easy-ontime-bar,67,none,,–,0.00,"1.2, 0.0",6.76,–,no call,0,0,1,0
+set-easy-ontime-bar,83,none,,–,0.00,"1.2, 0.0",6.76,–,no call,0,0,1,0
+set-easy-ontime-bar,100,none,,–,0.00,"1.2, 0.0",6.76,–,no call,0,0,1,0
+set-easy-ontime-bar,125,none,,–,0.00,"1.2, 0.0",6.76,–,no call,0,0,1,0
+set-easy-ontime-bar,150,none,,–,0.00,"1.2, 0.0",6.76,–,no call,0,0,1,0
+set-easy-ontime-bar,200,none,,–,0.00,"1.2, 0.0",6.76,–,no call,0,0,1,0
+set-easy-ontime-same,0,Perfect,Green · Outside,-0.0,8.72,"-5.5, 1.0",0.00,0.00,out own side,1,1,0,0
+set-easy-ontime-same,8,Perfect,Green · Outside,-0.0,8.80,"-5.4, 1.0",0.01,0.00,out own side,1,1,0,0
+set-easy-ontime-same,17,Perfect,Green · Outside,-8.3,8.95,"-5.4, 1.0",0.03,0.00,out own side,1,1,0,0
+set-easy-ontime-same,25,Perfect,Green · Outside,-8.3,9.03,"-5.4, 1.0",0.03,0.00,out own side,1,1,0,0
+set-easy-ontime-same,33,Perfect,Green · Outside,-8.3,9.11,"-5.4, 1.0",0.04,0.00,out own side,1,1,0,0
+set-easy-ontime-same,42,Perfect,Green · Outside,-8.3,9.19,"-5.4, 1.0",0.05,0.00,out own side,1,1,0,0
+set-easy-ontime-same,50,Perfect,Green · Outside,-8.3,9.27,"-5.4, 1.0",0.06,0.00,out own side,1,1,0,0
+set-easy-ontime-same,67,none,,–,0.00,"1.2, 0.0",6.76,–,no call,0,0,1,0
+set-easy-ontime-same,83,none,,–,0.00,"1.2, 0.0",6.76,–,no call,0,0,1,0
+set-easy-ontime-same,100,none,,–,0.00,"1.2, 0.0",6.76,–,no call,0,0,1,0
+set-easy-ontime-same,125,none,,–,0.00,"1.2, 0.0",6.76,–,no call,0,0,1,0
+set-easy-ontime-same,150,none,,–,0.00,"1.2, 0.0",6.76,–,no call,0,0,1,0
+set-easy-ontime-same,200,none,,–,0.00,"1.2, 0.0",6.76,–,no call,0,0,1,0
+set-normal-ontime-bar,0,Perfect,Green · Outside,-0.0,8.72,"-5.5, 1.0",0.00,0.00,out own side,1,1,0,0
+set-normal-ontime-bar,8,Perfect,Green · Outside,8.3,8.81,"-5.4, 1.0",0.01,0.00,out own side,1,1,0,0
+set-normal-ontime-bar,17,Perfect,Green · Outside,16.7,8.97,"-5.4, 1.0",0.03,0.00,out own side,1,1,0,0
+set-normal-ontime-bar,25,Perfect,Green · Outside,25.0,9.06,"-5.4, 1.0",0.03,0.00,out own side,1,1,0,0
+set-normal-ontime-bar,33,Perfect,Green · Outside,33.3,9.14,"-5.4, 1.0",0.04,0.00,out own side,1,1,0,0
+set-normal-ontime-bar,42,Good,+42 ms · Outside · off the hands,41.7,9.23,"-5.4, 1.0",0.05,0.00,out own side,0,1,0,0
+set-normal-ontime-bar,50,Good,+50 ms · Outside · off the hands,50.0,9.32,"-5.4, 1.0",0.06,0.00,out own side,0,1,0,0
+set-normal-ontime-bar,67,none,,–,0.00,"1.2, 0.0",6.76,–,no call,0,0,1,0
+set-normal-ontime-bar,83,none,,–,0.00,"1.2, 0.0",6.76,–,no call,0,0,1,0
+set-normal-ontime-bar,100,none,,–,0.00,"1.2, 0.0",6.76,–,no call,0,0,1,0
+set-normal-ontime-bar,125,none,,–,0.00,"1.2, 0.0",6.76,–,no call,0,0,1,0
+set-normal-ontime-bar,150,none,,–,0.00,"1.2, 0.0",6.76,–,no call,0,0,1,0
+set-normal-ontime-bar,200,none,,–,0.00,"1.2, 0.0",6.76,–,no call,0,0,1,0
+set-hard-ontime-bar,0,Perfect,Green · Outside,-0.0,8.72,"-5.5, 1.0",0.00,0.00,out own side,1,1,0,0
+set-hard-ontime-bar,8,Perfect,Green · Outside,8.3,8.81,"-5.4, 1.0",0.01,0.00,out own side,1,1,0,0
+set-hard-ontime-bar,17,Perfect,Green · Outside,16.7,8.97,"-5.4, 1.0",0.03,0.00,out own side,1,1,0,0
+set-hard-ontime-bar,25,Good,+25 ms · Outside · off the hands,25.0,9.06,"-5.4, 1.0",0.03,0.00,out own side,0,1,0,0
+set-hard-ontime-bar,33,Good,+33 ms · Outside · off the hands,33.3,9.14,"-5.4, 1.0",0.04,0.00,out own side,0,1,0,0
+set-hard-ontime-bar,42,Late,+42 ms · Outside · off the hands,41.7,9.25,"-6.2, 1.1",0.73,0.49,out own side,0,0,0,0
+set-hard-ontime-bar,50,Late,+50 ms · Outside · caught late · off the hands,50.0,9.41,"-6.8, 1.1",1.37,0.87,out own side,0,0,0,0
+set-hard-ontime-bar,67,none,,–,0.00,"1.2, 0.0",6.76,–,no call,0,0,1,0
+set-hard-ontime-bar,83,none,,–,0.00,"1.2, 0.0",6.76,–,no call,0,0,1,0
+set-hard-ontime-bar,100,none,,–,0.00,"1.2, 0.0",6.76,–,no call,0,0,1,0
+set-hard-ontime-bar,125,none,,–,0.00,"1.2, 0.0",6.76,–,no call,0,0,1,0
+set-hard-ontime-bar,150,none,,–,0.00,"1.2, 0.0",6.76,–,no call,0,0,1,0
+set-hard-ontime-bar,200,none,,–,0.00,"1.2, 0.0",6.76,–,no call,0,0,1,0
+spike,0,Perfect,,-7.5,29.92,"0.0, -6.0",0.00,0.00,in their side,1,1,0,0
+spike,8,Perfect,,0.8,29.92,"0.0, -6.0",0.00,0.00,in their side,1,1,0,0
+spike,17,Perfect,,0.8,29.92,"0.0, -6.0",0.00,0.00,in their side,1,1,0,0
+spike,25,Perfect,,9.2,29.92,"0.0, -6.0",0.00,0.00,in their side,1,1,0,0
+spike,33,Perfect,,17.5,29.92,"0.0, -6.0",0.00,0.00,in their side,1,1,0,0
+spike,42,Perfect,,25.8,29.92,"0.0, -6.0",0.00,0.00,in their side,1,1,0,0
+spike,50,Perfect,,34.2,29.91,"0.0, -6.0",0.00,0.00,in their side,1,1,0,0
+spike,67,Perfect,,50.8,29.90,"0.0, -6.0",0.00,0.00,in their side,1,1,0,0
+spike,83,Perfect,,67.5,29.90,"0.0, -6.0",0.00,0.00,in their side,1,1,0,0
+spike,100,Good,,73.3,25.92,"0.0, -6.0",0.01,0.00,in their side,0,0.9,0,0
+spike,125,Good,,98.3,25.92,"2.7, -2.8",4.24,0.00,in (net) their side,0,0.7,0,0
+spike,150,Late,Swing late,115.0,16.29,"-1.5, 0.5",6.76,1.80,in (net) own side,0,0,0,0
+spike,200,Miss,Swung late,156.7,0.00,"-4.4, 1.5",8.71,–,no call,0,0,1,0
+spike-arm,0,Perfect,,-7.5,29.92,"0.0, -6.0",0.00,0.00,in their side,1,1,0,0
+spike-arm,8,Perfect,,0.8,29.92,"0.0, -6.0",0.00,0.00,in their side,1,1,0,0
+spike-arm,17,Perfect,,9.2,29.92,"0.0, -6.0",0.00,0.00,in their side,1,1,0,0
+spike-arm,25,Perfect,,17.5,29.92,"0.0, -6.0",0.00,0.00,in their side,1,1,0,0
+spike-arm,33,Perfect,,25.8,29.92,"0.0, -6.0",0.00,0.00,in their side,1,1,0,0
+spike-arm,42,Perfect,,34.2,29.92,"0.0, -6.0",0.00,0.00,in their side,1,1,0,0
+spike-arm,50,Perfect,,42.5,29.92,"0.0, -6.0",0.00,0.00,in their side,1,1,0,0
+spike-arm,67,Perfect,,59.2,29.91,"0.0, -6.0",0.00,0.00,in their side,1,1,0,0
+spike-arm,83,Good,,73.3,25.90,"0.0, -6.0",0.02,0.00,in their side,0,1,0,0
+spike-arm,100,Good,,90.0,25.87,"0.0, -6.0",0.03,0.00,in their side,0,0.9,0,0
+spike-arm,125,Late,Swing late,115.0,18.87,"-1.5, 0.4",6.63,1.80,in (net) own side,0,0,0,0
+spike-arm,150,Late,Swing late,140.0,16.18,"-1.6, 0.5",6.75,1.80,in (net) own side,0,0,0,0
+spike-arm,200,Miss,Swung late,190.0,0.00,"-4.4, 1.5",8.71,–,no call,0,0,1,0
+block,0,Perfect,Stuff!,–,10.46,"-0.3, -1.9",0.00,0.00,in their side,1,1,0,0
+block,8,Perfect,Stuff!,–,10.42,"-0.3, -1.9",0.00,0.00,in their side,1,1,0,0
+block,17,Perfect,Stuff!,–,10.38,"-0.3, -1.9",0.01,0.00,in their side,1,1,0,0
+block,25,Perfect,Stuff!,–,10.34,"-0.3, -1.9",0.00,0.00,in their side,1,1,0,0
+block,33,Perfect,Stuff!,–,10.30,"-0.3, -1.9",0.00,0.00,in their side,1,1,0,0
+block,42,Perfect,Stuff!,–,10.26,"-0.3, -1.9",0.01,0.00,in their side,1,1,0,0
+block,50,Perfect,Stuff!,–,10.22,"-0.3, -1.9",0.02,0.00,in their side,1,1,0,0
+block,67,Perfect,Stuff!,–,10.15,"-0.3, -2.0",0.03,0.00,in their side,1,1,0,0
+block,83,Perfect,Stuff!,–,10.07,"-0.3, -2.0",0.06,0.00,in their side,1,1,0,0
+block,100,Perfect,Stuff!,–,9.35,"-0.9, -1.7",0.68,0.00,in their side,1,1,0,0
+block,125,Perfect,Stuff!,–,9.92,"-0.3, -2.1",0.17,0.00,in their side,1,1,0,0
+block,150,Good,Stuff!,–,9.30,"-0.6, -2.1",0.33,0.00,in their side,0,1,0,0
+block,200,Good,Off the block,–,5.02,"1.7, -1.0",2.25,0.00,in their side,0,1,0,0
+serve-toss,0,Perfect,,-7.5,17.21,"0.3, -7.6",0.00,0.00,in their side,1,1,0,0
+serve-toss,8,Perfect,,0.8,17.21,"0.3, -7.6",0.00,0.00,in their side,1,1,0,0
+serve-toss,17,Perfect,,9.2,17.21,"0.3, -7.6",0.00,0.00,in their side,1,1,0,0
+serve-toss,25,Perfect,,17.5,17.21,"0.3, -7.6",0.00,0.00,in their side,1,1,0,0
+serve-toss,33,Perfect,,25.8,17.21,"0.3, -7.6",0.00,0.00,in their side,1,1,0,0
+serve-toss,42,Perfect,,34.2,17.21,"0.3, -7.6",0.00,0.00,in their side,1,1,0,0
+serve-toss,50,Perfect,,42.5,17.21,"0.3, -7.6",0.00,0.00,in their side,1,1,0,0
+serve-toss,67,Perfect,,59.2,17.21,"0.3, -7.6",0.01,0.00,in their side,1,1,0,0
+serve-toss,83,Good,,73.3,15.94,"0.1, -6.8",0.88,0.80,in their side,0,1,0,0
+serve-toss,100,Good,,90.0,15.94,"0.1, -6.8",0.88,0.80,in their side,0,1,0,0
+serve-toss,125,Late,Swing late,115.0,14.03,"0.0, -4.9",2.76,2.60,in their side,0,1,0,0
+serve-toss,150,Late,Swing late,140.0,14.03,"0.0, -4.9",2.76,2.60,in their side,0,1,0,0
+serve-toss,200,Miss,Swung late,190.0,0.00,"0.2, 9.5",17.16,–,no call,0,0,1,0
+serve-same,0,Perfect,,-7.5,17.21,"0.3, -7.6",0.00,0.00,in their side,1,1,0,0
+serve-same,8,Perfect,,-7.5,17.21,"0.3, -7.6",0.00,0.00,in their side,1,1,0,0
+serve-same,17,Perfect,,-7.5,17.21,"0.3, -7.6",0.00,0.00,in their side,1,1,0,0
+serve-same,25,Perfect,,-7.5,17.21,"0.3, -7.6",0.00,0.00,in their side,1,1,0,0
+serve-same,33,Perfect,,-7.5,17.21,"0.3, -7.6",0.00,0.00,in their side,1,1,0,0
+serve-same,42,Perfect,,-7.5,17.21,"0.3, -7.6",0.00,0.00,in their side,1,1,0,0
+serve-same,50,Perfect,,-7.5,17.21,"0.3, -7.6",0.00,0.00,in their side,1,1,0,0
+serve-same,67,Perfect,,-7.5,17.21,"0.3, -7.6",0.00,0.00,in their side,1,1,0,0
+serve-same,83,Perfect,,-7.5,17.21,"0.3, -7.6",0.00,0.00,in their side,1,1,0,0
+serve-same,100,Perfect,,-7.5,17.21,"0.3, -7.6",0.00,0.00,in their side,1,1,0,0
+serve-same,125,Perfect,,-7.5,17.21,"0.3, -7.6",0.00,0.00,in their side,1,1,0,0
+serve-same,150,Perfect,,-7.5,17.21,"0.3, -7.6",0.00,0.00,in their side,1,1,0,0
+serve-same,200,Perfect,,-7.5,17.21,"0.3, -7.6",0.00,0.00,in their side,1,1,0,0

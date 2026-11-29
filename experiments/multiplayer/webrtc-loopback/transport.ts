@@ -28,8 +28,6 @@ export interface Transport {
 
 /** a datagram this size or smaller rides in one packet whatever the path (the 1200-byte floor WebRTC assumes, less its headers) */
 export const MAX_DATAGRAM_BYTES = 1100;
-/** an unreliable send is skipped while this much is still queued (bytes): about a quarter second of snapshots */
-const BACKLOG_LIMIT = 16384;
 
 const PING = 0xfe;
 const PONG = 0xff;
@@ -165,6 +163,13 @@ export abstract class BaseTransport implements Transport {
 export class WebRtcTransport extends BaseTransport {
   /** datagrams not sent because the channel was backed up or threw */
   skipped = 0;
+  /**
+   * A datagram is not sent while more than this is still waiting to leave (bytes). The channel is
+   * unreliable but still congestion-controlled: on a path that loses packets the browser slows down
+   * and queues what it is given, and a queued input or snapshot is a stale one. The relay experiment
+   * measured it: with no limit, packets waited seconds. The next packet carries the news anyway.
+   */
+  backlogLimit = 1200;
 
   readonly pc: RTCPeerConnection;
   readonly unreliable: RTCDataChannel;
@@ -189,7 +194,7 @@ export class WebRtcTransport extends BaseTransport {
   }
 
   protected sendUnreliable(bytes: Uint8Array): boolean {
-    if (this.unreliable.bufferedAmount > BACKLOG_LIMIT) {
+    if (this.unreliable.bufferedAmount > this.backlogLimit) {
       this.skipped++;
       return false;
     }
