@@ -179,7 +179,24 @@ export const AI = {
    * libero does not always take the ball even though they are in time", MatusGib, 2026-11-20; 9 of
    * 200 block balls coming down in our court in 16 x 600 s of all-AI rally went to the outside, 0
    * after). It calls "MINE!" on a free ball it takes and on a ball it takes from a team-mate who gets
-   * there first. Only a ball down `mine` s or more after the libero is sent is called off an AI
+   * there first. A ball that slow that nobody else is under in time (their platform there by the
+   * time it is at platform height) is dug low: the claim counts the libero's platform there before
+   * the ball is `AI.dive.low` m off the floor (where a defender's brain runs at a falling ball), not
+   * at platform height (MatusGib, 2026-11-29: their outside's tip into the middle short of the 3 m
+   * line was "your ball", with you just off the net, "but the libero can defo get it". Measured: the
+   * libero, sent anyway, passed those tips on its feet at 0.43-0.70 m, 1.15-1.20 s after the tip;
+   * counted to 0.75 m it was 0.02-0.08 s late). It claims that ball with a dive too, `diveReach` m
+   * further than its dig on its feet (measured, sent anyway: it dived and dug tips it was 0.3-0.7 m
+   * short of on its feet, and missed those 1.0 m or more short). Most of the claim on those tips is
+   * the dive's reach: they take about 0.05 s to drop from platform height to `AI.dive.low`, so to
+   * change which tips the libero calls, tune `diveReach`. A ball a team-mate is under is claimed as
+   * before: no low dig or dive in front of them (a free ball dropping beside you stays yours).
+   * The claim, short and long, is the AI libero's only: you as the libero are sent to a ball you get
+   * to first, as any player is, and can go for any other you want. You are never told a ball is yours
+   * because the AI libero would take it: you can't dive, and the team-mate beside it would have
+   * played it (MatusGib, 2026-11-29: "as a lib you should be able to take a ball from someone else
+   * if you want to but you should not be forced to take the balls the same way the ai lib does").
+   * Only a ball down `mine` s or more after the libero is sent is called off an AI
    * team-mate, or reached for with its arms past one: a hard-driven ball goes to the libero only when
    * its feet get there in time (it takes the seam), otherwise to whoever it comes at, with no time to
    * shout (a word and a team-mate backing off: our own judgement; a 100 km/h spike to the back court
@@ -200,7 +217,18 @@ export const AI = {
    * and not the passer's two metres to the side of it (MatusGib, 2026-11-15: "it is right in front
    * of them").
    */
-  pick: { seam: 0.15, setter: 0.2, shuffle: 1.5, libero: 0.1, liberoDig: 0, mine: 0.8, call: 0.4, dive: 0.5, lane: 0.3 },
+  pick: {
+    seam: 0.15,
+    setter: 0.2,
+    shuffle: 1.5,
+    libero: 0.1,
+    liberoDig: 0,
+    mine: 0.8,
+    diveReach: 0.8,
+    call: 0.4,
+    dive: 0.5,
+    lane: 0.3,
+  },
   /**
    * An AI free ball over (a third ball nobody can attack) goes where it is hard to play: deep to a
    * back corner (`deep` m off the net, `side` m off the middle) or short, just over the net (`short`
@@ -458,6 +486,9 @@ export const AI = {
   /**
    * an AI defender runs at a ball and dives for it when the platform would need over `late` x their
    * top speed to get there in time and it is over `minDist` m away (closer, the platform swings out to it).
+   * It runs at where the ball comes down `low` m off the floor (`CONTACT.diveLow`, where a dive's
+   * hands are, and 0.1 m: our own call), and that is also as low as the libero's claim on a slow ball
+   * counts (`AI.pick`): one number, so the ball the libero calls is the one its brain runs at.
    * The dive starts when the hands would land within `fit` m of where the ball comes down low, or
    * up to `stretch` m short of it: a last-ditch dive at a ball just beyond the hands, which the
    * contact system grades by how close it really got (at the edge of the platform: a scrape, up and
@@ -489,6 +520,7 @@ export const AI = {
    * pass that went over).
    */
   dive: {
+    low: 0.35,
     late: 0.9,
     minDist: 1.0,
     fit: 0.35,
