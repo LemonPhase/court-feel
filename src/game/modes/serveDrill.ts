@@ -301,7 +301,7 @@ export class ServeDrill extends Mode {
     this.goAt = -1;
     if (this.kind === 'float') return;
     // where the feet should be at the hit, and when the run-up starts (as the Spike Drill shows for a set)
-    const plan = planApproach(g.me, g.ball.ensurePrediction(g.env, g.simTime), g.simTime, 0, 0);
+    const plan = planApproach(g.me, g.ball.ensurePrediction(g.env), g.simTime, 0, 0);
     if (!plan) return;
     this.spot = { x: plan.feet.x, z: plan.feet.z };
     this.goAt = plan.tStart;

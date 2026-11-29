@@ -76,7 +76,7 @@
       "skill": ["serve-drill"]
     },
     "rally": {
-      "unit": ["drills", "rallyWheel", "replay", "teamDefence"],
+      "unit": ["drills", "predictionReads", "rallyWheel", "replay", "teamDefence"],
       "trace": [
         "rally/OH/good",
         "rally/OPP/good",

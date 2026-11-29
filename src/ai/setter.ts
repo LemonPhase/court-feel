@@ -91,7 +91,7 @@ export class SetterBrain implements Brain {
       moveTo(a, this.base.x, this.base.z, { face: this.faceYaw });
       return;
     }
-    const pred = ball.ensurePrediction(g.env, g.simTime);
+    const pred = ball.ensurePrediction(g.env);
     const fx = -Math.sin(this.faceYaw);
     const fz = -Math.cos(this.faceYaw);
     if (this.bumpFor !== ball.lastTouch) {

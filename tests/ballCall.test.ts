@@ -101,7 +101,7 @@ describe("a ball off a block the libero gets to is the libero's (Mini Rally)", (
       ...t,
       touch: t.sim.ball.lastTouch,
       L: t.us.players.get('L')!,
-      down: t.sim.ball.ensurePrediction(t.sim.env, 0).descendThrough(0.75, 0),
+      down: t.sim.ball.ensurePrediction(t.sim.env).descendThrough(0.75, 0),
     };
   };
 
@@ -144,7 +144,7 @@ describe("a tip of theirs the libero gets to is the libero's (Mini Rally)", () =
     t.sim.ball.launch(from, v);
     const touch = { athlete: t.them.players.get('OH1')!, kind: 'tip' as const, t: t.sim.simTime, side: -1 as const };
     t.sim.ball.lastTouch = touch;
-    const pred = t.sim.ball.ensurePrediction(t.sim.env, t.sim.simTime);
+    const pred = t.sim.ball.ensurePrediction(t.sim.env);
     // where it comes down to platform height, and when
     const down = pred.descendThrough(0.75, t.sim.simTime) - t.sim.simTime;
     // and when it is as low as a defender still digs it on its feet
@@ -217,7 +217,7 @@ describe("you as the libero are sent to a ball by who gets there, not by the AI 
     const base = us.formSpot('defense', 'L');
     me.place(base.x, base.z, 0);
     us.step();
-    const down = sim.ball.ensurePrediction(sim.env, 0).descendThrough(0.75, 0);
+    const down = sim.ball.ensurePrediction(sim.env).descendThrough(0.75, 0);
     // the AI libero would take it (its platform gets there in time), but the outside gets there
     // first, by more than the seam goes the libero's way
     expect(us.reachTime(me, AT, 1, AI.digReach) + AI.pick.liberoDig).toBeLessThanOrEqual(down);
@@ -252,7 +252,7 @@ describe('their first ball is theirs (Mini Rally)', () => {
     solveApex(from, { x: -1.1, y: 2.4, z: -0.6 }, 4.4, { x: 0, y: 0, z: 0 }, v);
     sim.ball.launch(from, v);
     sim.ball.lastTouch = { athlete: L, kind: 'pass', t: sim.simTime, side: -1 };
-    const pred = sim.ball.ensurePrediction(sim.env, sim.simTime);
+    const pred = sim.ball.ensurePrediction(sim.env);
     const p = { x: 0, y: 0, z: 0 };
     pred.posAt(pred.descendThrough(0.75, sim.simTime), p);
     expect(p.z).toBeGreaterThan(0.05);

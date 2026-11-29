@@ -296,7 +296,7 @@ export class SpikeBot {
   private makePlan(): void {
     const g = this.g;
     const me = g.me;
-    const pred = g.ball.ensurePrediction(g.env, g.simTime);
+    const pred = g.ball.ensurePrediction(g.env);
     const now = g.simTime;
     const hold = PLAYER.loadMax - 0.02;
     const off = new THREE.Vector3();
@@ -430,7 +430,7 @@ export class BlockBot {
       }
       return;
     }
-    const pred = ball.ensurePrediction(g.env, now);
+    const pred = ball.ensurePrediction(g.env);
     const tc = pred.descendThrough(3.25, now);
     if (tc < 0) return;
     pred.posAt(tc, this.b);
@@ -519,7 +519,7 @@ export class TouchBot {
       this.tCatch = -1;
       return;
     }
-    const pred = ball.ensurePrediction(g.env, now);
+    const pred = ball.ensurePrediction(g.env);
     let yaw = 0;
     if (this.kind === 'set') {
       const opts = drillView(g)?.setOptions?.(me);
@@ -736,7 +736,7 @@ export class ServeBot {
           }
           break;
         }
-        this.plan = planApproach(me, g.ball.ensurePrediction(g.env, now), now, 0, 0);
+        this.plan = planApproach(me, g.ball.ensurePrediction(g.env), now, 0, 0);
         if (this.plan) this.to('approach');
         break;
       }

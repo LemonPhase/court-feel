@@ -21,7 +21,7 @@ type Phase = 'intro' | 'feed' | 'live' | 'result';
 /** 0-3 pass rating from where the ball will come down near the setter */
 export function ratePass(g: Pick<DrillHost, 'ball' | 'env' | 'simTime'>, side: 1 | -1): { rating: number; dist: number; over: boolean } {
   const R = RECEIVE_DRILL.rate;
-  const pred = g.ball.ensurePrediction(g.env, g.simTime);
+  const pred = g.ball.ensurePrediction(g.env);
   const t = pred.descendThrough(RECEIVE_DRILL.target.y, g.simTime);
   const target = { x: SETTER_TARGET.x * side, z: SETTER_TARGET.z * side };
   // (99: no distance to give, the pass never comes down on this side)

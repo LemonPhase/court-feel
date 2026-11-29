@@ -233,7 +233,7 @@ export class HitterBrain implements Brain {
           }
         }
         if (g.ball.active && this.isMySet(g) && a.state === 'ground' && this.outOfReach !== lt) {
-          const pred = g.ball.ensurePrediction(g.env, now);
+          const pred = g.ball.ensurePrediction(g.env);
           const aim = this.chooseAim(g, pred.land.x);
           // (a run inside faces where it is going: the swing goes with the run)
           const airYaw = this.insideYaw(pred.land.x, pred.land.z) ?? yawFromDir(aim.x - this.lane.x, aim.z - this.lane.z);

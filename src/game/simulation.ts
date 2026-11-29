@@ -176,7 +176,7 @@ export class Simulation implements AiHost {
       else if (act.kind === 'set' && act.resolved && this.simTime > act.contactT + 0.45) a.endAction();
       else if (act.kind === 'pass' && act.resolved && this.simTime > act.contactT + 0.4) a.endAction();
     }
-    this.ball.step(dt, this.env);
+    this.ball.step(dt, this.env, this.simTime);
     for (const e of this.ball.events) this.hooks.ballEvent(e);
     if (this.ball.broke > 0) this.hooks.floatBreak(this.ball.broke);
     const out = this.judge.step(this.ball, this.ball.events, this.env.netTop);

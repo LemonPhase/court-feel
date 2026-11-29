@@ -29,6 +29,12 @@ function team(side: 1 | -1, pos: PositionId | null) {
     if (mine) a.isUser = true;
     t.add(slot, a, mine);
   }
+  /** one step as the game orders it for a team: the clock, the ball (its flight is dated from its own step), then the team */
+  const step = () => {
+    g.simTime += DT;
+    ball.step(DT, g.env, g.simTime);
+    t.step();
+  };
   /** a new rally: we receive their serve (the ball dead until it is served) */
   const rally = () => {
     g.ballLive = false;
@@ -43,8 +49,7 @@ function team(side: 1 | -1, pos: PositionId | null) {
     ball.launch(from, out, undefined, 0, g.simTime);
     g.ballLive = true;
     ball.lastTouch = { athlete: t.players.get('L')!, kind: 'pass', t: g.simTime, side };
-    g.simTime += DT;
-    t.step();
+    step();
   };
   /** their free ball coming over to the middle of our court */
   const theirFree = () => {
@@ -54,15 +59,10 @@ function team(side: 1 | -1, pos: PositionId | null) {
     ball.launch(from, out, undefined, 0, g.simTime);
     g.ballLive = true;
     ball.lastTouch = { athlete: null, kind: 'free', t: g.simTime, side: -side as 1 | -1 };
-    g.simTime += DT;
-    t.step();
+    step();
   };
   const flight = () => {
-    for (let i = 0; i < SIM.hz * 0.6; i++) {
-      g.simTime += DT;
-      ball.step(DT, g.env);
-      t.step();
-    }
+    for (let i = 0; i < SIM.hz * 0.6; i++) step();
   };
   return { g, team: t, rally, pass, theirFree, flight };
 }

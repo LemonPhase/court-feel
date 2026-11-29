@@ -379,7 +379,7 @@ export class TeamPlayer implements Brain {
       stop(a, netYaw(a.side));
       return;
     }
-    const pred = ball.ensurePrediction(g.env, now);
+    const pred = ball.ensurePrediction(g.env);
     // overhand or platform: decided once per ball, for a ball that will still be slow when it comes down
     // to head height, somewhere the player can step to in time (a float serve is taken high, in front)
     if (this.formFor !== lt) {
@@ -602,7 +602,7 @@ export class TeamAI {
     if (!g.ball.active || !lt || lt.side !== s || this.touches !== 1 || g.ball.state.rest) return false;
     if (this.overFor === lt) return this.over;
     const now = g.simTime;
-    const pred = g.ball.ensurePrediction(g.env, now);
+    const pred = g.ball.ensurePrediction(g.env);
     const t = pred.descendThrough(setterReachY(this.players.get('S')), now);
     this.overFor = lt;
     this.over = false;
@@ -1007,7 +1007,7 @@ export class TeamAI {
     if (this.touches !== 1) return null;
     const setter = this.players.get('S');
     if (!setter || lt.athlete === setter) return null;
-    const pred = g.ball.ensurePrediction(g.env, g.simTime);
+    const pred = g.ball.ensurePrediction(g.env);
     // a setter going up for it (a jump set) meets the ball higher and sooner
     const yours = setter.isUser ? g.contact.setCatch(setter) : null;
     const jump =
@@ -1031,7 +1031,7 @@ export class TeamAI {
    */
   private setterSpotFor(setter: Athlete, g: AiHost, orLanding: boolean): Spot | null {
     const now = g.simTime;
-    const pred = g.ball.ensurePrediction(g.env, now);
+    const pred = g.ball.ensurePrediction(g.env);
     const t = pred.descendThrough(setterTouchY(setter), now);
     if (t > 0) pred.posAt(t, this.rp);
     else if (orLanding && pred.landT > now) Object.assign(this.rp, pred.land);
@@ -1311,7 +1311,7 @@ export class TeamAI {
    */
   private spareFor(a: Athlete, tDown: number, fallback: V3): number {
     const now = this.g.simTime;
-    const pred = this.g.ball.ensurePrediction(this.g.env, now);
+    const pred = this.g.ball.ensurePrediction(this.g.env);
     const tHands = pred.descendThrough(setterTouchY(a), now);
     const tAt = tHands > 0 ? tHands : tDown;
     if (tHands > 0) pred.posAt(tHands, this.qp);
@@ -1449,7 +1449,7 @@ export class TeamAI {
       this.focus = null;
       form = this.serving ? 'defense' : 'receive';
     } else {
-      const pred = ball.ensurePrediction(g.env, now);
+      const pred = ball.ensurePrediction(g.env);
       const onOurSide = ball.pos.z * this.side > 0;
       const tDown = pred.descendThrough(0.75, now);
       let comingToUs = false;
@@ -1769,7 +1769,7 @@ export class TeamAI {
     const now = g.simTime;
     if (this.attackFor !== set) {
       // where their hitter meets it: around 3.2 m on the way down, a quick at the top of its arc
-      const pred = g.ball.ensurePrediction(g.env, now);
+      const pred = g.ball.ensurePrediction(g.env);
       let tc = pred.descendThrough(3.25, now);
       if (tc < 0) tc = pred.apex().t;
       pred.posAt(tc, this.ap);
@@ -1997,7 +1997,7 @@ export class TeamAI {
     if (this.coverFor !== set) {
       this.coverFor = set;
       this.coverSpots = [];
-      const pred = g.ball.ensurePrediction(g.env, now);
+      const pred = g.ball.ensurePrediction(g.env);
       let tc = pred.descendThrough(attackHeight(h), now);
       if (tc < 0) tc = pred.apex().t;
       pred.posAt(tc, this.cp);
@@ -2064,7 +2064,7 @@ export class TeamAI {
   private splitStep(set: Touch): void {
     this.splitFor = set;
     const g = this.g;
-    const pred = g.ball.ensurePrediction(g.env, g.simTime);
+    const pred = g.ball.ensurePrediction(g.env);
     // met around 3.2 m on the way down; a quick at the top of its arc
     let tc = pred.descendThrough(3.25, g.simTime);
     if (tc < 0) tc = pred.apex().t;

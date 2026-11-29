@@ -223,7 +223,7 @@ export class ContactSystem {
   ideal(a: Athlete, from: number, horizon = TIMING.contactLookahead, out?: IdealInfo): IdealInfo | null {
     const h = this.host;
     if (!h.ball.active) return null;
-    const pred = h.ball.ensurePrediction(h.env, h.simTime);
+    const pred = h.ball.ensurePrediction(h.env);
     const res = out ?? { t: 0, d: 1e9, ball: new THREE.Vector3(), point: new THREE.Vector3() };
     res.d = 1e9;
     const dt = pred.dt;
@@ -350,7 +350,7 @@ export class ContactSystem {
       act.contactT = clamp(tStar + shift, t + TIMING.swingMin, t + TIMING.swingMax + 0.1);
     }
     // provisional contact point for the animator (refined every step)
-    h.ball.ensurePrediction(h.env, t).posAt(act.contactT, this._b);
+    h.ball.ensurePrediction(h.env).posAt(act.contactT, this._b);
     act.contactPoint.set(this._b.x, this._b.y, this._b.z);
     h.aimTargetFor(a, this._a);
     act.aim.copy(this._a).sub(act.contactPoint).normalize();
@@ -381,7 +381,7 @@ export class ContactSystem {
       }
       if (!act || act.kind !== 'swing' || act.resolved) continue;
       // keep the animator's target on the real ball path
-      const pred = h.ball.ensurePrediction(h.env, t);
+      const pred = h.ball.ensurePrediction(h.env);
       pred.posAt(act.contactT, this._b);
       act.contactPoint.set(this._b.x, this._b.y, this._b.z);
       h.aimTargetFor(a, this._a);
@@ -723,7 +723,7 @@ export class ContactSystem {
     const h = this.host;
     const now = h.simTime;
     const out = this._catch;
-    const pred = h.ball.ensurePrediction(h.env, now);
+    const pred = h.ball.ensurePrediction(h.env);
     out.jump = null;
     if (a.state === 'air' || a.state === 'load') return this.airCatch(a, now, out);
     const plan = a.jumpSets ? planSetJump(a, pred, now) : null;
@@ -747,7 +747,7 @@ export class ContactSystem {
   /** the catch of a setter planting or in the air: the jump is stepped forward with the ball until it comes down onto the hands */
   private airCatch(a: Athlete, now: number, out: SetCatch): SetCatch | null {
     const h = this.host;
-    const pred = h.ball.ensurePrediction(h.env, now);
+    const pred = h.ball.ensurePrediction(h.env);
     const dt = 1 / SIM.hz;
     const hands = a.height + HANDS_UP;
     let y = a.pos.y;

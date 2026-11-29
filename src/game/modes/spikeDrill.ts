@@ -188,7 +188,7 @@ export class SpikeDrill extends Mode {
     const lt = g.ball.lastTouch;
     const setUp = g.ball.active && lt && (lt.kind === 'set' || (this.position === 'S' && lt.kind === 'feed'));
     if (setUp) {
-      const pred = g.ball.ensurePrediction(g.env, g.simTime);
+      const pred = g.ball.ensurePrediction(g.env);
       const tc = pred.descendThrough(out.y, g.simTime);
       if (tc > 0) pred.posAt(tc, out);
     }
@@ -401,7 +401,7 @@ export class SpikeDrill extends Mode {
     const setUp = g.ball.active && lt && (early ? lt.kind === 'feed' : lt.kind === 'set' || (this.position === 'S' && lt.kind === 'feed'));
     if (setUp && lt !== this.plannedFor && me.state === 'ground') {
       this.plannedFor = lt;
-      const pred = g.ball.ensurePrediction(g.env, g.simTime);
+      const pred = g.ball.ensurePrediction(g.env);
       let plan: ApproachPlan | null = null;
       if (early) {
         const tSet = pred.descendThrough(setterTouchY(this.setter), g.simTime);
