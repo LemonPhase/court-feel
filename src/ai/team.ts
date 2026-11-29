@@ -716,9 +716,14 @@ export class TeamAI {
     this.seamRead = new BallRead({ react: ai.defence.react, reactSd: ai.defence.reactSd, err: 0 });
   }
 
-  add(slot: Slot, a: Athlete, isUser: boolean): void {
+  /**
+   * `a` plays `slot`: it takes the team's tuning (or `ai`, a player who plays at another level than
+   * its team: the level card's Pro stand-in in your slot) before its brains are made, since they
+   * read it as they are made (`Athlete.ai`).
+   */
+  add(slot: Slot, a: Athlete, isUser: boolean, ai: AiTuning = this.ai): void {
     this.players.set(slot, a);
-    a.ai = this.ai;
+    a.ai = ai;
     if (isUser) this.userSlot = slot;
     else {
       const b = new TeamPlayer(a, slot, this);

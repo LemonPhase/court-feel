@@ -74,12 +74,10 @@ const blank = (): TeamCard => ({
 export function playLevel(level: LevelId, seconds: number, seed = 2024): LevelCard {
   const game = headlessGame('rally', 'OPP', seed, { level, autoUser: true });
   const mode = game.mode as MiniRally;
-  // you: a Pro in your team's slot (the AI plays it; its brain took your team's numbers when it was made)
+  // you: a Pro in your team's slot (the AI plays it). Its brains read their numbers as they are made,
+  // so it is added again with Pro's, not handed them after
   const me = game.host.me;
-  me.ai = tuningFor('pro', 'yours');
-  const mine = mode.home.brains.get(me)!;
-  mine.hitter!.skill = me.ai.hitterSkill;
-  mine.hitter!.tipChance = me.ai.tipChance;
+  mode.home.add('OPP', me, false, tuningFor('pro', 'yours'));
   const you = { attacks: 0, kills: 0, errors: 0, stuffed: 0 };
   const teams: Record<1 | -1, TeamAI> = { 1: mode.home, [-1]: mode.away };
   const card: Record<1 | -1, TeamCard> = { 1: blank(), [-1]: blank() };

@@ -105,6 +105,10 @@ export class Athlete {
   /**
    * how this player plays when the AI plays them: its team's tuning (a level's numbers, `tuningFor`;
    * docs/adr/0015). Every AI decision about this player reads it, never `AI` itself. Pro by default.
+   * Set it before the player's brains are made (`TeamAI.add` does): they take some numbers from it
+   * as they are made (a hitter's skill and tip, a setter's accuracy, a blocker's skill, the reads'
+   * reaction times, the scout) and read the rest as they play, so a tuning changed later would only
+   * be half played. To play someone at another level, add them again (`TeamAI.add`'s `ai`).
    */
   ai: AiTuning = AI;
   /** hitting hand: +1 right, -1 left (only the user's athlete can be a lefty) */
