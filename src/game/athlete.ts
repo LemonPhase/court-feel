@@ -210,8 +210,12 @@ export class Athlete {
     this.jumpMax = this.stats.jump;
   }
 
-  /** take another athlete's body as is (forward-simulation copies must jump and reach like the real one, with the same hand) */
+  /**
+   * take another athlete's body as is (forward-simulation copies must jump and reach like the real
+   * one, with the same hand, and play at its team's tuning: `ai`)
+   */
   copyBody(from: Athlete): void {
+    this.ai = from.ai;
     this.stats = from.stats;
     this.height = from.height;
     this.standReach = from.standReach;
