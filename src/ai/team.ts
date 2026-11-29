@@ -103,6 +103,17 @@ export type Job = 'base' | 'receive' | 'set' | 'attack' | 'block' | 'cover' | 's
 type SetJob = (a: Athlete | undefined, job: Job, spot?: Spot, run?: boolean, due?: number) => void;
 
 /**
+ * A ball a defender on `side` digs (as well as `AI.digSkill`) rather than passes (`AI.defenderSkill`):
+ * the other team's attack, and any ball off a block. Off their block it is our attack coming back
+ * (a cover); off our own it is their attack deflected into our court, still their hit, read off the
+ * hands as a dig is (it was passed, as well as a serve, until PR #165's review).
+ */
+export function digsIt(lt: Pick<Touch, 'side' | 'kind'> | null | undefined, side: 1 | -1): boolean {
+  if (lt?.kind === 'block') return true;
+  return lt?.side !== side && (lt?.kind === 'spike' || lt?.kind === 'tip');
+}
+
+/**
  * How hard to go (0-1 of a shuffle's top speed) to be set `d` m away in `left` s (`AI.pace`): the
  * pace that arrives `early` s before the moment, never under `min`. 1: no moment to pace to, or a
  * shuffle would be late (go as fast as it takes).
@@ -528,9 +539,8 @@ export class TeamPlayer implements Brain {
     // sprint whenever a shuffle would not get there with the platform ready in time
     const d = moveTo(a, sx, sz, { face: dist < 1.1 ? face : undefined, arrive: 0.35, sprintDist: 1e9 });
     a.cmd.sprint = dist > 0.9 && needSpeed > a.stats.shuffleSpeed * 0.75;
-    // (their attack is dug as well as `digSkill`; a serve or a free ball is passed as well as `skill`)
-    const attack = lt?.side !== a.side && (lt?.kind === 'spike' || lt?.kind === 'tip' || lt?.kind === 'block');
-    const skill = attack ? this.digSkill : this.skill;
+    // (their attack and a ball off a block are dug as well as `digSkill`; a serve or a free ball is passed as well as `skill`)
+    const skill = digsIt(lt, a.side) ? this.digSkill : this.skill;
     if (this.pressT < 0) this.err = g.rng.gauss() * (0.03 + (1 - skill) * 0.12) * (1 + this.ai.passPressure * fast) - (d > 0.8 ? 0.1 : 0);
     if (!busy && !(act?.kind === 'pass' && !act.resolved) && now >= tArr - lead + this.err && onFoot) {
       const p = a.startAction('pass', now);

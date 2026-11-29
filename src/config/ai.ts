@@ -881,8 +881,8 @@ export const AI = {
    * weight (`edge` m better: all of it), one worse up to `isolate` less. Bodies only: it never sees a
    * blocker's skill. Out of system an AI hitter sets the high ball back over with the hands
    * `outOfSystemFree` of the time instead of swinging. Our hitter is covered off our set
-   * `cover.share` of the time. An AI dig of an attack is as good as `digSkill` (a serve or a free
-   * ball: `defenderSkill`).
+   * `cover.share` of the time. An AI dig of an attack, or of a ball off either block, is as good as
+   * `digSkill` (a serve or a free ball: `defenderSkill`).
    */
   body: { jump: 1, power: 1 },
   footSpeed: 1,
