@@ -123,7 +123,9 @@ describe("the setter's call on the pass (Mini Rally)", () => {
   it('a pin hitter who called an inside set gets the high ball out of system at the pin, the inside set in system', () => {
     for (const [pos, short] of [
       ['OH', '3'],
+      ['OH', '2'],
       ['OPP', 'Back 2'],
+      ['OPP', 'X'],
     ] as const) {
       const inside = SET_PLAYS[pos]!.find((p) => p.short === short)!;
       const pin = laneFor(pos, 1);
