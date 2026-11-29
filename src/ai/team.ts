@@ -1144,7 +1144,8 @@ export class TeamAI {
     if (pick.a === user && this.userPlay && isQuick(this.userPlay) && !outOfSystem && pick.lane !== 'MB') return this.quickFor(pick.a);
     // the user's call (a go, a 3 ball, a fast back...) instead of the lane's default tempo
     const call = pick.a === user && this.userPlay && this.userPlay.inFront === undefined ? this.userPlay.lane : null;
-    const lane = call ?? laneFor(pick.lane, s);
+    // (off a bad pass a pin hitter's call is off: the high ball goes to the pin, not to the 3 or the back 2 they asked for)
+    const lane = call && !(outOfSystem && pick.lane !== 'L') ? call : laneFor(pick.lane, s);
     const y = attackHeight(pick.a);
     // off a bad pass the setter can only put up a high ball
     const apexBoost = outOfSystem ? AI.outOfSystemApex : 0;
