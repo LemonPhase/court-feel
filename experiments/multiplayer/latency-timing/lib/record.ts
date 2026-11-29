@@ -140,6 +140,11 @@ export interface RecorderOptions {
   maxTicks: number;
   /** also read what the frame loop's slow-mo would be told of every athlete (the costly part) */
   paceFacts?: boolean;
+  /**
+   * Read them as `Game.fixedStep` reads the player's cue, with the clock where the step left it
+   * (see `paceFacts` below). Only to show that the read then changes the play.
+   */
+  readAsTheAppDoes?: boolean;
 }
 
 /**
@@ -368,7 +373,7 @@ export function recorder(sim: Simulation, o: RecorderOptions) {
    */
   const paceFacts = (t: number): void => {
     const real = sim.simTime;
-    sim.simTime = real + DT;
+    if (!o.readAsTheAppDoes) sim.simTime = real + DT;
     try {
       for (const rec of athletes) {
         const a = rec.a;

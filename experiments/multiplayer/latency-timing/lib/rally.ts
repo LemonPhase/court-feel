@@ -14,6 +14,8 @@ export interface RallyOptions {
   /** the position the unused player's athlete is given (it is played by a brain like the rest) */
   pos?: PositionId;
   paceFacts?: boolean;
+  /** read the pace facts with the clock where the step left it, as the app's frame loop reads the player's cue */
+  readAsTheAppDoes?: boolean;
   /** play with no instrument on: only the touches are listed (to check the instrument changes nothing) */
   bare?: boolean;
 }
@@ -30,7 +32,7 @@ export function playRallies(o: RallyOptions): { rec: Recording | null; lines: To
     seed: o.seed,
     autoUser: true,
     instrument: (sim) => {
-      if (!o.bare) r = recorder(sim, { maxTicks: frames * 2, paceFacts: o.paceFacts });
+      if (!o.bare) r = recorder(sim, { maxTicks: frames * 2, paceFacts: o.paceFacts, readAsTheAppDoes: o.readAsTheAppDoes });
       const rr = r as ReturnType<typeof recorder> | null;
       return {
         athlete: (a) => rr?.athlete(a),
