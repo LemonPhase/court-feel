@@ -57,6 +57,8 @@ export class SetterBrain implements Brain {
 
   reset(): void {
     this.athlete.endAction();
+    this.athlete.reachUp = 0;
+    this.minD = Infinity;
   }
 
   /** where the ball centre sits when the setter touches it */
@@ -70,7 +72,11 @@ export class SetterBrain implements Brain {
   step(_dt: number, g: AiHost): void {
     const a = this.athlete;
     const ball = g.ball;
-    if (!this.enabled) return;
+    if (!this.enabled) {
+      // (a brain switched off, as a drill does, leaves no arms up for a ball it will not play)
+      a.reachUp = 0;
+      return;
+    }
     const mine = ball.active && ball.lastTouch?.athlete !== a && this.shouldPlay(g);
     // the action the last ball was played with (hands, or forearms for a bump set)
     const lastKind = this.bump ? 'pass' : 'set';
@@ -148,8 +154,9 @@ export class SetterBrain implements Brain {
     else this.handsPoint(this.v);
     const bp = ball.pos;
     const d = Math.hypot(bp.x - this.v.x, bp.y - this.v.y, bp.z - this.v.z);
-    // the hands play it where it comes nearest them, as your catch does (ContactSystem.trySet), or
-    // a tight pass as it comes down within the arms' reach above them
+    // the hands play it where it comes nearest them, much as your catch does (ContactSystem.trySet,
+    // which also takes a ball already within a few centimetres at once), or a tight pass as it
+    // comes down within the arms' reach above them
     const near = d < (this.bump ? CONTACT.passRadius : CONTACT.setRadius) && ball.vel.y < 0.5;
     const nearest = d >= this.minD || (this.tight && bp.y - this.v.y <= CONTACT.setReachUp);
     if (near && (this.bump || nearest)) this.doSet(g);
