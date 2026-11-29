@@ -1494,23 +1494,26 @@ export class TeamAI {
         // libero does not always take the ball even though they are in time", and you had to);
         // not on a ball down sooner than `AI.pick.mine` (a hard-driven one: no reaching past whoever
         // it comes at, so the libero takes it only when its feet get there in time, as on the
-        // court it takes the seam). Serve receive goes by lanes
+        // court it takes the seam). Serve receive goes by lanes. None of this is yours when you are
+        // the libero: you are sent to a ball you get to first, as anyone is, and can go for any other
+        // (you can't dive, and a ball told yours that a team-mate beside it would play is forced on you)
         const offBlock = lt?.kind === 'block';
         const L = this.players.get('L');
-        const defence = !serve && !offBlock && !!lt && lt.side !== this.side && !!L && !L.isUser;
-        const claim = offBlock || defence;
+        const aiLibero = !!L && !L.isUser;
+        const defence = !serve && !offBlock && !!lt && lt.side !== this.side;
+        const claim = aiLibero && (offBlock || defence);
         const margin = claim ? AI.pick.liberoDig : AI.pick.libero;
         // (a ball down too soon to call: the libero's feet must get there, its arms do not reach past anyone)
         const time = comingToUs && tDown > 0 ? tDown - now : 0;
         const reach = claim && time >= AI.pick.mine ? AI.digReach : 0;
-        // (a ball that slow nobody else is under in time is dug low, and dived for by a side that
-        // dives: the libero has until it is `AI.pick.digLow` off the floor, and reaches
-        // `AI.pick.diveReach` m further. It never digs low or dives in front of a team-mate under it)
+        // (`deep`: a ball that slow that nobody else is under in time the libero digs low or dives
+        // for: it has until the ball is `AI.pick.digLow` off the floor, and reaches `AI.pick.diveReach` m
+        // further. Never in front of a team-mate under it)
         const under = reach > 0 && [...this.players.values()].some((a) => a !== L && a !== exclude && this.reachTime(a, p) <= tDown - now);
         const tLow = reach > 0 && !under ? pred.descendThrough(AI.pick.digLow, now) : -1;
-        const budget = tLow > now ? tLow - now : tDown - now;
-        const dives = tLow > now && AI.dive.minDist <= reach + AI.pick.diveReach;
-        const claimReach = dives ? reach + AI.pick.diveReach : reach;
+        const deep = tLow > now;
+        const budget = deep ? tLow - now : tDown - now;
+        const claimReach = deep ? reach + AI.pick.diveReach : reach;
         const free = !serve && !!lt && lt.side !== this.side && FREE_KINDS.has(lt.kind);
         // between the user and an AI libero, any ball the libero gets to is the libero's: called
         // early, never taken off the user late

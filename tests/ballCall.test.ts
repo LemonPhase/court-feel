@@ -1,18 +1,18 @@
-import { AI } from '../src/config';
 import { describe, expect, it } from 'vitest';
+import { AI } from '../src/config';
 import { Athlete } from '../src/game/athlete';
 import { Simulation } from '../src/game/simulation';
-import { SLOT_ROLE, SLOTS, TeamAI, USER_SLOT } from '../src/ai/team';
+import { SLOT_ROLE, SLOTS, TeamAI, USER_SLOT, type Slot } from '../src/ai/team';
 import type { V3 } from '../src/physics/ball';
 import { solveApex } from '../src/physics/solve';
 import { NO_HOOKS } from './simHooks';
 
 /**
- * Our team on a real simulation, you the outside. A ball off their block (`side` -1; 1: off ours,
- * touched by our middle) drops at `at`, `apex` m above where it left the hands (low: down fast;
- * high: time to get there).
+ * Our team on a real simulation, you the outside (or `you`). A ball off their block (`side` -1; 1:
+ * off ours, touched by our middle) drops at `at`, `apex` m above where it left the hands (low: down
+ * fast; high: time to get there).
  */
-function offTheirBlock(at: V3, apex: number, side: 1 | -1 = -1) {
+function offTheirBlock(at: V3, apex: number, side: 1 | -1 = -1, you: Slot = USER_SLOT.OH) {
   const sim = new Simulation(NO_HOOKS);
   sim.ballLive = true;
   const us = new TeamAI(1, sim);
@@ -20,7 +20,7 @@ function offTheirBlock(at: V3, apex: number, side: 1 | -1 = -1) {
   us.opponents = them;
   them.opponents = us;
   for (const slot of SLOTS) {
-    const mine = slot === USER_SLOT.OH;
+    const mine = slot === you;
     const a = new Athlete(SLOT_ROLE[slot], 1);
     if (mine) {
       a.isUser = true;
@@ -196,10 +196,50 @@ describe("a tip of theirs the libero gets to is the libero's (Mini Rally)", () =
   }
 
   it('one too far for the libero even with a dive is not its ball', () => {
-    const { us, L } = tip({ x: 1, y: 0.3, z: 2.5 });
+    const { us, L, low, P } = tip({ x: 1, y: 0.3, z: 2.5 });
+    // (not its ball because its dive does not reach it before it is that low)
+    expect(us.reachTime(L, P, 1, AI.digReach + AI.pick.diveReach)).toBeGreaterThan(low);
     expect(us.receiver).not.toBe(L);
     expect(us.liberoCall).toBeNull();
   });
+});
+
+describe("you as the libero are sent to a ball by who gets there, not by the AI libero's claim (Mini Rally)", () => {
+  // the AI libero takes a ball off a block it gets its arms to, dug low or dived for, past whoever
+  // else is nearer. You can take any ball you want, but you are not told one is yours the way it is:
+  // you can't dive, and a ball the outside beside it gets to is the outside's to play unless you take it
+  it('a soft block dropping beside the outside, that your platform gets to in time, is not called yours', () => {
+    const AT = { x: -1.6, y: 0.75, z: 2.6 };
+    const { sim, us, me } = offTheirBlock(AT, 0.6, -1, USER_SLOT.L);
+    const OH = us.players.get('OH1')!;
+    OH.place(-2.2, 1.4, 0);
+    // (you at the libero's base spot: the team places only its AI players)
+    const base = us.formSpot('defense', 'L');
+    me.place(base.x, base.z, 0);
+    us.step();
+    const down = sim.ball.ensurePrediction(sim.env, 0).descendThrough(0.75, 0);
+    // the AI libero would take it (its platform gets there in time), but the outside gets there
+    // first, by more than the seam goes the libero's way
+    expect(us.reachTime(me, AT, 1, AI.digReach) + AI.pick.liberoDig).toBeLessThanOrEqual(down);
+    expect(us.reachTime(OH, AT)).toBeLessThan(us.reachTime(me, AT) - AI.pick.seam);
+    expect(us.receiver).toBe(OH);
+    expect(us.liberoCall).toBeNull();
+  });
+
+  for (const at of [
+    { x: 1, y: 0.75, z: 2 },
+    { x: 1, y: 0.75, z: 2.5 },
+  ]) {
+    it(`a slow one off their block at (${at.x}, ${at.z}), only a dive reaches from where you are, is not called yours`, () => {
+      const { us, me } = offTheirBlock(at, 1, -1, USER_SLOT.L);
+      us.players.get('OH1')!.place(-3.1, 0.8, 0);
+      me.place(-3.5, 5.8, 0);
+      upAtTheNet(us.players.get('MB')!, 2.3, 0.6);
+      upAtTheNet(us.players.get('OPP')!, 3.2, 0.6);
+      us.step();
+      expect(us.receiver).not.toBe(me);
+    });
+  }
 });
 
 describe('their first ball is theirs (Mini Rally)', () => {

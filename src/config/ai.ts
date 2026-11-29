@@ -181,14 +181,20 @@ export const AI = {
    * there first. A ball that slow that nobody else is under in time (their platform there by the
    * time it is at platform height) is dug low: the claim counts the libero's platform there before
    * the ball is `digLow` m off the floor (where a defender's brain runs at a falling ball,
-   * `CONTACT.diveLow` and a little), not at platform height (MatusGib, 2026-11-29: their outside's
-   * tip into the middle short of the 3 m line was "your ball", with you just off the net, "but the
-   * libero can defo get it". Measured: the libero, sent anyway, passed those tips on its feet at
-   * 0.43-0.70 m, 1.15-1.20 s after the tip; counted to 0.75 m it was 0.02-0.08 s late). A libero
-   * whose side dives (`AI.dive.minDist`) claims that ball with a dive too, `diveReach` m further than
-   * its dig on its feet (measured, sent anyway: it dived and dug tips it was 0.3-0.7 m short of on its
-   * feet, and missed those 1.0 m or more short). A ball a team-mate is under is claimed as before: no
-   * low dig or dive in front of them (a free ball dropping beside you stays yours).
+   * `CONTACT.diveLow` and a little), not at platform height (MatusGib, 2026-11-29: their outside's tip into the middle short of the 3 m
+   * line was "your ball", with you just off the net, "but the libero can defo get it". Measured: the
+   * libero, sent anyway, passed those tips on its feet at 0.43-0.70 m, 1.15-1.20 s after the tip;
+   * counted to 0.75 m it was 0.02-0.08 s late). It claims that ball with a dive too, `diveReach` m
+   * further than its dig on its feet (measured, sent anyway: it dived and dug tips it was 0.3-0.7 m
+   * short of on its feet, and missed those 1.0 m or more short). Most of the claim on those tips is
+   * the dive's reach: they take about 0.05 s to drop from platform height to `digLow`, so to
+   * change which tips the libero calls, tune `diveReach`. A ball a team-mate is under is claimed as
+   * before: no low dig or dive in front of them (a free ball dropping beside you stays yours).
+   * The claim, short and long, is the AI libero's only: you as the libero are sent to a ball you get
+   * to first, as any player is, and can go for any other you want. You are never told a ball is yours
+   * because the AI libero would take it: you can't dive, and the team-mate beside it would have
+   * played it (MatusGib, 2026-11-29: "as a lib you should be able to take a ball from someone else
+   * if you want to but you should not be forced to take the balls the same way the ai lib does").
    * Only a ball down `mine` s or more after the libero is sent is called off an AI
    * team-mate, or reached for with its arms past one: a hard-driven ball goes to the libero only when
    * its feet get there in time (it takes the seam), otherwise to whoever it comes at, with no time to
