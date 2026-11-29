@@ -154,9 +154,10 @@ export const AI = {
    */
   transition: { read: 0.3, softSpeed: 10, spare: 0.3, approachOff: 2.0 },
   /**
-   * An overpass: our first ball comes down to the setter's hands `overpass` m or more into their
-   * court. The setter reads it as it goes up, doesn't chase it and calls nothing; the front row
-   * waits at the net for their play on it. (A tight pass just over the tape is still played.)
+   * An overpass: our first ball comes down to the setter's arms up (`CONTACT.setReachUp`, the
+   * highest a setter plays a tight pass) `overpass` m or more into their court. The setter reads
+   * it as it goes up, doesn't chase it and calls nothing; the front row waits at the net for their
+   * play on it. (A tight pass just over the tape is still played.)
    */
   overpass: 0.25,
   /**

@@ -27,14 +27,14 @@ interface Flight {
 /**
  * How a setter touches the ball: how far (m) above the hands point it is met, and how long (s)
  * it stays in the hands. The user catches it on the hands and it loads there (the set bar); an AI
- * setter takes it as it enters the hands and sends it at once (plays.ts: setterTouchY).
+ * setter meets it on the hands too and sends it at once (plays.ts: setterTouchY).
  */
 export interface SetTouchKind {
   above: number;
   hold: number;
 }
 export const USER_TOUCH: SetTouchKind = { above: 0, hold: TIMING.setLoad };
-export const AI_TOUCH: SetTouchKind = { above: 0.45, hold: 0 };
+export const AI_TOUCH: SetTouchKind = { above: 0, hold: 0 };
 
 /** a setter's hop: its height, and where the body is at the catch (the ball is then in the hands across the top) */
 export interface SetHop {

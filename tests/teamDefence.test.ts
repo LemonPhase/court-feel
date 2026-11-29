@@ -548,13 +548,14 @@ describe('running a ball down (Mini Rally)', () => {
     Math.abs(wrapAngle((a.cmd.faceYaw ?? 99) - yawFromDir(to.x - a.pos.x, to.z - a.pos.z)));
 
   it('a backup running down a second ball faces where it is going, not the way a setter stands; under the ball it squares up to set', () => {
-    // the setter is away at the net: the libero's ball, down by the end line 2.5 m behind it
+    // the setter is away at the net: the libero's ball, down by the end line 2.4 m behind it (any
+    // further and the run under it to meet it at the hands is long enough for a backup to bump it)
     const far = homeTeam();
     far.team.place('offense');
     const oh2 = far.team.players.get('OH2')!;
     const L = far.team.players.get('L')!;
     far.team.players.get('S')!.place(4.0, 0.8, 0);
-    const to = { x: L.pos.x - 0.6, z: L.pos.z + 2.5 };
+    const to = { x: L.pos.x - 0.6, z: L.pos.z + 2.4 };
     far.touch('pass', 1, { x: oh2.pos.x, y: 0.8, z: oh2.pos.z }, { x: to.x, y: 0.75, z: to.z }, 4.6, oh2);
     far.run(0.1);
     expect(far.brain('L').job).toBe('set');
@@ -851,7 +852,7 @@ describe('a hard ball is played as well as it can be, and no better (Mini Rally)
   /**
    * The libero behind the 3 m line with a setter's brain, the ball as hard to set as `sloppy`, and
    * its call: a high ball to the outside's pin (`toUser`: the outside is you). `drop` drops the
-   * ball onto its hands and plays the step it is set in.
+   * ball onto its hands and plays on until it is set (the hands meet it where it comes nearest them).
    */
   const liberoSetting = (sloppy: number, toUser = false) => {
     const s = scene({ seed: 3 });
@@ -875,7 +876,7 @@ describe('a hard ball is played as well as it can be, and no better (Mini Rally)
     const drop = () => {
       L.place(0, 4);
       s.send({ from: { x: -0.14, y: L.height + 0.22, z: 4 }, v: { x: 0, y: -2, z: 0 } }, { athlete: passer, kind: 'pass', side: 1 });
-      s.step();
+      s.run(0.2, () => s.sim.ball.lastTouch?.athlete === L);
     };
     return { s, L, target, drop };
   };
