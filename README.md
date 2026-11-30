@@ -1319,7 +1319,8 @@ a new trace run, or a line `Unchecked: <reason>` that says why no check can hold
   when an entry names a check that is not there.
 * URL shortcuts for quick testing: `?mode=spike&pos=OH&cam=fp&bot=perfect`
   (modes: free, spike, block, receive, setter, rally; bots: perfect, good,
-  sloppy, tip; `&hand=left` plays as a lefty, `&venue=seaside` moves the court for that visit). Unknown values are ignored: an
+  sloppy, tip; `&hand=left` plays as a lefty, `&venue=seaside` moves the court for that visit, `&block=1`, `2` or `3` plays one of
+  the block versions being play-tested, `BLOCK_VERSIONS` in `src/config/skills.ts`). Unknown values are ignored: an
   unknown mode opens the menu, an unknown position falls back to OH.
   `?tutorial=0` starts the first-run lesson at the welcome (0 welcome,
   1 together, 2 slow motion, 3 full speed); add `&lesson=float`,

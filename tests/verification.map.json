@@ -580,6 +580,10 @@
     "BLOCK": {
       "unit": ["blockHands", "defenceForms", "greenBite"]
     },
+    "BLOCK_VERSIONS": {
+      "unit": ["blockHands", "settings"],
+      "manual": "A play-test: no trace or end-to-end run opens a link with block=. The unit tests hold the link and each version's hand path; which version looks and plays most like a real block is for a person to judge on the preview, then the table and the link go."
+    },
     "CONTACT": {
       "unit": ["aiSetterHands", "attempt", "defenceForms", "float", "gameplay", "menu", "playerServe", "setting"],
       "trace": ["free/OH/good"],
