@@ -222,8 +222,19 @@ export type SetTier = 'high' | 'hut' | 'quick' | 'backQuick' | 'backQuickOpp' | 
  *   it further with the arms. (Before this limit a blocker at `FEET_OFF_NET` leaned its shoulders
  *   onto the net's plane, and an arm from there could only clear the tape straight up: no press.)
  * - `pressFrom`: the press comes with the jump: none below this share of the jump's height, all of
- *   it at the top. On the way down it lets go between the two shares of `pressDown`: [`pressFrom`, 1]
- *   takes the hands back the way they came; a low pair keeps them over the net as the body comes down. A late blocker's hands are still going up, square to the net; an early one's are
+ *   it at the top. On the way down it lets go between the two shares of `pressDown`. The hands go over
+ *   the net in one move and stay there: coaches teach sliding the hands over the net, not reaching
+ *   high and then over (The Art of Coaching Volleyball, "ideal hand path"; Sportplan: "being over is
+ *   more important than being high"). Until 0.2.x the press came from 0.4 of the jump and let go the
+ *   same way: a block caught on the way up or down had its hands at or behind the net, and a ball off
+ *   them came down between the block and the net (a waterfall). Measured at the game's own attack
+ *   heights (the block sweep, your spike low into the AI's block, in line with it), balls coming down
+ *   on the blocker's side within 3.5 m of the net: a late block 4% to 1% in the middle and 5% to 2% at
+ *   the pin, an early one 5% to 0% in the middle; on time the same, and as many stuffs. Turned down,
+ *   measured the same way: the arms leaned further over (29 and 34 degrees: the hands drop with the
+ *   tilt, the ball meets the fingers, stuffs fell from 64% to 38% at 34), the shoulders leaned in
+ *   further (more waterfalls at the pin), the palms angled down at the ball (the flat hands tilt out
+ *   of its path) and the press's own speed on the hands (a late block stuffed more than one on time). A late blocker's hands are still going up, square to the net; an early one's are
  *   coming down.
  * - `tapeClear`: the arms never pass under the tape (that is a net fault and a broken arm): where
  *   an arm crosses the net's plane it is at least this far (m) over it, so a blocker whose
@@ -309,8 +320,8 @@ export const BLOCK = {
   wrist: -0.05,
   lean: 0.22,
   shoulderOff: 0.18,
-  pressFrom: 0.4,
-  pressDown: [0.4, 1] as [number, number],
+  pressFrom: 0.15,
+  pressDown: [0.05, 0.35] as [number, number],
   tapeClear: 0.05,
   face: 0.5,
   faceMax: 0.4,
@@ -341,31 +352,6 @@ export const BLOCK = {
   stuffSpeed: 8,
   ai: { firm: 0.85, turnIn: 0.7, userFirm: 0.7, userTurnIn: -0.5, userWidth: 0.75, green: 0.2 },
 };
-
-/**
- * Three ways to press a block, to play-test against today's (pull request #170): open a link with
- * `block=1`, `2` or `3` and the session's `BLOCK` takes that version's numbers (the overrides of named
- * numbers ADR 0012 describes; nothing in game code asks which is on). Coaches teach sliding the
- * hands over the net in one move, not reaching high then over (The Art of Coaching Volleyball's
- * "ideal hand path"; Sportplan: "being over is more important than being high"); today's block goes
- * up, leans over at the top and comes back the same way. All three go over early (`pressFrom`) and
- * stay over while the body comes down (`pressDown`), the arm turned forward from the shoulder:
- * - `1`: today's angle (23 degrees). The fingertips peak where today's do (3.15 m for the sweep's middle).
- * - `2`: 29 degrees, the wrists back 0.1 rad so the palms stay near upright: 18 cm over the net, 3.4 cm lower.
- * - `3`: 34 degrees, wrists back 0.15 rad: 25 cm over, 7.4 cm lower; in first person your forearms show
- *   at the top of the view looking level.
- * Measured with the block sweep (you blocking, the Perfect window, balls within the hands' width):
- * touched and stuffed, a hitter 0.8 m off the net: today 42% and 5%, 1 42% and 5%, 2 36% and 0%,
- * 3 24% and 0%; 0.4 m off the net: today 99% and 30%, 1 98% and 30%, 2 72% and 5%, 3 46% and 0%.
- * Once one is chosen, its numbers go into `BLOCK` and this table and the link go.
- */
-export const BLOCK_VERSIONS = {
-  '1': { pressFrom: 0.15, pressDown: [0.05, 0.35] as [number, number] },
-  '2': { press: 0.5, wrist: -0.1, pressFrom: 0.15, pressDown: [0.05, 0.35] as [number, number] },
-  '3': { press: 0.6, wrist: -0.15, pressFrom: 0.15, pressDown: [0.05, 0.35] as [number, number] },
-} satisfies Record<string, Partial<typeof BLOCK>>;
-export type BlockVersionId = keyof typeof BLOCK_VERSIONS;
-export const isBlockVersion = (v: string | null): v is BlockVersionId => v !== null && Object.hasOwn(BLOCK_VERSIONS, v);
 
 export const CONTACT = {
   /** sphere around the ideal contact point that still lets you hit */

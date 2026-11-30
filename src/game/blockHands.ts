@@ -70,8 +70,9 @@ function facing(a: Athlete, ctx: HandsContext, k: number): V3 {
 
 /**
  * How far into its press a blocker is (0 to 1): none until the arms are up and the jump is
- * `BLOCK.pressFrom` of the way up, all of it at the top (the shoulders' lean, the arms' angle over
- * the net and the wrists' all go with it). The drawn body leans with it.
+ * `BLOCK.pressFrom` of the way up, all of it well before the top, and held over the net coming down
+ * until `BLOCK.pressDown` (the shoulders' lean, the arms' angle over the net and the wrists' all go
+ * with it). The drawn body leans with it.
  */
 export function blockPress(a: Athlete, act: Action, t: number): number {
   if (a.state !== 'air' || a.jumpH <= 0) return 0;

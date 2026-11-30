@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { BLOCK, BLOCK_VERSIONS, COURT, CONTACT, DEFAULT_SETTINGS, type BlockVersionId } from '../src/config';
-import { useBlockVersion } from '../src/app/launch';
+import { BLOCK, COURT, CONTACT, DEFAULT_SETTINGS } from '../src/config';
 import { Athlete, FEET_OFF_NET } from '../src/game/athlete';
 import { blockPose, handPlates, handsHalfSpan } from '../src/game/blockHands';
+import { DEFAULT_SWEEP, runShot } from './blockSweep';
 import {
   between,
   blockJump,
@@ -359,7 +359,7 @@ describe('the ball comes off the hands the way it met them', () => {
   });
 });
 
-describe('the block versions to play-test (pull request #170)', () => {
+describe('the hands go over the net in one move (pull request #171)', () => {
   /** a middle 0.45 m off the net blocking through one jump: how far over the net its fingertips are (m, > 0 over) at `t` s from the peak */
   function overAt(t: number): number {
     const a = new Athlete('MB', 1);
@@ -370,49 +370,28 @@ describe('the block versions to play-test (pull request #170)', () => {
     const h = blockPose(a, act, t, { netTop: COURT.netHeightMen }).plates.find((p) => !p.arm)!;
     return -h.tip.z;
   }
-  const versions = Object.keys(BLOCK_VERSIONS) as BlockVersionId[];
-  const today = { ...BLOCK };
-  const play = (v: BlockVersionId | null, f: () => void) => {
-    try {
-      if (v) useBlockVersion(v);
-      f();
-    } finally {
-      Object.assign(BLOCK, today);
-    }
-  };
 
-  it('there are three, and each changes only numbers the block has', () => {
-    expect(versions).toEqual(['1', '2', '3']);
-    for (const v of versions) for (const k of Object.keys(BLOCK_VERSIONS[v])) expect(Object.keys(BLOCK), `${v}: ${k}`).toContain(k);
+  it("going up, the hands reach the net well before the top of the jump: over in one move, not up and then over (the coaches' double move)", () => {
+    // 0.2 s before the top, the hands were 14 cm behind the net; at the top they are over it
+    expect(overAt(-0.2)).toBeGreaterThan(-0.05);
+    expect(overAt(0)).toBeGreaterThanOrEqual(0.1);
   });
 
-  it("coming down, their hands stay over the net (over in one move, as coaches teach); today's go back the way they came", () => {
-    play(null, () => expect(overAt(0.2)).toBeLessThan(0));
-    for (const v of versions)
-      play(v, () => {
-        expect(overAt(0.2), v).toBeGreaterThan(0.08);
-        // and at the top they are at least as far over as today's
-        expect(overAt(0), v).toBeGreaterThanOrEqual(0.1);
-      });
+  it('coming down, they stay over the net until the last third of the fall, not back the way they came', () => {
+    for (const t of [0.2, 0.25, 0.3]) expect(overAt(t), `${t} s after the top`).toBeGreaterThan(0.08);
   });
 
-  it('the deeper the version, the further over the net and the lower the fingertips', () => {
-    const at = (v: BlockVersionId) => {
-      let r = { over: 0, top: 0 };
-      play(v, () => {
-        const a = new Athlete('MB', 1);
-        a.place(0, 0.45, 0);
-        const H = blockJump(a);
-        jumpAt(a, 0, 0, H);
-        const h = blockPose(a, a.startAction('block', -0.7), 0, { netTop: COURT.netHeightMen }).plates.find((p) => !p.arm)!;
-        r = { over: -h.tip.z, top: h.tip.y };
-      });
-      return r;
-    };
-    const [one, two, three] = versions.map(at);
-    expect(two.over).toBeGreaterThan(one.over + 0.05);
-    expect(three.over).toBeGreaterThan(two.over + 0.05);
-    expect(two.top).toBeLessThan(one.top);
-    expect(three.top).toBeLessThan(two.top);
+  // shots the block sweep flies at the game's own attack heights: your spike, low into the AI's block
+  // in line with it, the block caught on the way up (late) or down (early)
+  const LOW = { ...DEFAULT_SWEEP, contactYs: [3.0], contactOff: 0.6, depth: 6 };
+  it.each([
+    ['late, at the pin', { angle: 15, speed: 26, timing: -0.25, off: -0.2 }],
+    ['late, at the pin, a softer ball', { angle: 30, speed: 19, timing: -0.15, off: -0.3 }],
+    ['early, at the pin', { angle: 15, speed: 26, timing: 0.15, off: -0.3 }],
+    ['early, at the pin, a harder ball', { angle: 30, speed: 26, timing: 0.15, off: -0.3 }],
+  ])("off a block caught %s, a low ball into it comes down on the hitter's side, not between the block and the net", (_, s) => {
+    const shot = runShot({ matchup: 'user-hits', contactY: 3.0, attackX: 3.5, attack: 'outside', seed: 0, ...s }, LOW);
+    expect(shot.touched).toBe(true);
+    expect(shot.landOn).toBe('hitter');
   });
 });

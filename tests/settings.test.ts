@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS, isPositionId, SETTING_RANGES, VENUE_IDS, VENUES } from '../src/config';
-import { parseBlockVersionParam, parseLaunchParams, parseVenueParam } from '../src/app/launch';
+import { parseLaunchParams, parseVenueParam } from '../src/app/launch';
 import { defaultSettings, loadSettings, sanitizeSettings, VALIDATED_KEYS } from '../src/app/settings';
 import { isModeId } from '../src/game/modes/mode';
 
@@ -133,15 +133,6 @@ describe('loadSettings', () => {
 });
 
 describe('quick-start links', () => {
-  it("block=1, 2 or 3 picks a block version to play-test; anything else is today's block", () => {
-    expect(parseBlockVersionParam('?mode=block&pos=MB&block=2')).toBe('2');
-    expect(parseBlockVersionParam('?block=1')).toBe('1');
-    expect(parseBlockVersionParam('?block=3&cam=fp')).toBe('3');
-    expect(parseBlockVersionParam('?block=4')).toBeNull();
-    expect(parseBlockVersionParam('?block=deep')).toBeNull();
-    expect(parseBlockVersionParam('?mode=block')).toBeNull();
-  });
-
   it('parses a full link', () => {
     expect(parseLaunchParams('?mode=spike&pos=MB&cam=fp&bot=good&hand=left')).toEqual({
       mode: 'spike',

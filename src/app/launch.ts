@@ -1,14 +1,4 @@
-import {
-  BLOCK,
-  BLOCK_VERSIONS,
-  isBlockVersion,
-  isPositionId,
-  isVenueId,
-  type BlockVersionId,
-  type Hand,
-  type PositionId,
-  type VenueId,
-} from '../config';
+import { isPositionId, isVenueId, type Hand, type PositionId, type VenueId } from '../config';
 import { isBotQuality, type BotQuality } from './bot';
 import { isModeId, type ModeId } from '../game/modes/mode';
 
@@ -50,15 +40,4 @@ export function parseLaunchParams(search: string): LaunchParams | null {
 export function parseVenueParam(search: string): VenueId | null {
   const venue = new URLSearchParams(search).get('venue');
   return isVenueId(venue) ? venue : null;
-}
-
-/** `block=1`, `2` or `3` on any link plays that block version for this visit (`BLOCK_VERSIONS`, a play-test); anything else is today's block */
-export function parseBlockVersionParam(search: string): BlockVersionId | null {
-  const v = new URLSearchParams(search).get('block');
-  return isBlockVersion(v) ? v : null;
-}
-
-/** the block takes version `v`'s numbers: once, when the session starts, before anything plays */
-export function useBlockVersion(v: BlockVersionId): void {
-  Object.assign(BLOCK, BLOCK_VERSIONS[v]);
 }
