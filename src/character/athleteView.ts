@@ -1250,21 +1250,26 @@ export class AthleteView {
         pole.lerp(_b, p);
         rate = 30;
         palmFwd = p;
-        mixShape(shape, SH.firm, p);
         // the hands are where the simulation has them (src/game/blockHands.ts, docs/adr/0013): up with
         // the jump, pressed over the net at the top of it, turned to the ball's line, the outside one
         // turned in at a pin. The wrist goes to its wrist, the fingers along it, the palm its way
         const hand = act.hands?.[s < 0 ? 0 : 1];
         if (hand) {
+          // a hand as wide as the simulation's (`BLOCK.handWidth`), its thumb on the plate's inner edge:
+          // the wrist under its middle, inside the part the aim assist adds at the little finger's side.
+          // An AI's hand left open against your attack is narrower (`BLOCK.ai.userWidth`): its fingers too
+          const open = Math.min(hand.hw, BLOCK.handWidth / 2);
+          const across = hand.hw - open;
           ikWorld = _g.set(
-            hand.c.x - hand.u.x * hand.hl + a.rpos.x - a.pos.x,
-            hand.c.y - hand.u.y * hand.hl + a.rpos.y - a.pos.y,
-            hand.c.z - hand.u.z * hand.hl + a.rpos.z - a.pos.z,
+            hand.c.x - hand.u.x * hand.hl - hand.w.x * across + a.rpos.x - a.pos.x,
+            hand.c.y - hand.u.y * hand.hl - hand.w.y * across + a.rpos.y - a.pos.y,
+            hand.c.z - hand.u.z * hand.hl - hand.w.z * across + a.rpos.z - a.pos.z,
           );
           ikBlend = handBlend = p;
           _handFore.set(hand.u.x, hand.u.y, hand.u.z);
           _handPalm.set(hand.n.x, hand.n.y, hand.n.z);
-        }
+          mixShape(shape, mixShape(setShape(_blockShape, SH.firm), SH.block, open / (BLOCK.handWidth / 2)), p);
+        } else mixShape(shape, SH.firm, p);
       }
       if (passing) {
         const p = passIn;
@@ -1362,7 +1367,9 @@ export class AthleteView {
       const L = s < 0 ? 'L' : 'R';
       const clav = B[`clav${L}` as BoneName];
       // (in a set the hands are put in the world: the shoulders follow where they were last frame)
-      const elev = clamp01((lerp(arm.w.y / H, this.armUp[i], this.sm.w) - 0.05) / 0.25);
+      // (and in a block: they are the simulation's)
+      const inWorld = Math.max(this.sm.w, act && act.kind === 'block' ? handBlend : 0);
+      const elev = clamp01((lerp(arm.w.y / H, this.armUp[i], inWorld) - 0.05) / 0.25);
       clav.rotation.set(0, 0, s * elev * 0.32);
       clav.updateMatrixWorld(true);
 
@@ -1412,6 +1419,9 @@ export class AthleteView {
         const minD = 0.42;
         if (dl < minD) target.copy(this.eyePos).addScaledVector(dl > 1e-4 ? _f3.divideScalar(dl) : _f3.set(0, 0.3, 0), minD);
       }
+      // a block's hands are play (docs/adr/0013): when the simulation's are further than the drawn arm
+      // reaches, the shoulder goes to meet them, as a blocker's lifts and pushes forward to press
+      if (act && act.kind === 'block' && handBlend > 0) this.reachShoulder(clav, s, target, handBlend);
       this.bodyToWorld(arm.pole.x * s, arm.pole.y, arm.pole.z, _pole);
       const upper = B[`upperArm${L}` as BoneName];
       const lower = B[`lowerArm${L}` as BoneName];
@@ -1489,6 +1499,44 @@ export class AthleteView {
       if (clasp > 0) this.claspThumb(i, s, hitting, clasp);
       ikBlend = 1;
     }
+  }
+
+  /**
+   * Bring the shoulder towards a hand the arm cannot otherwise reach: the clavicle (the shoulder
+   * girdle) turns from its pivot at the chest towards `target`, only as far as it takes for the arm
+   * to reach it and never further than `CHARACTER.reachShoulder` (rad) on top of the shrug: a
+   * shoulder blade lifts and slides forward about that far. `w` blends it in.
+   */
+  private reachShoulder(clav: THREE.Bone, s: number, target: V, w: number): void {
+    const d = this.rig.dims;
+    const reach = d.upperArm + d.foreArm;
+    const sh = this.shoulderWorld(s, _c1);
+    if (sh.distanceTo(target) <= reach) return;
+    const pivot = clav.getWorldPosition(_c2);
+    const from = _c3.subVectors(sh, pivot);
+    const len = from.length();
+    from.divideScalar(len);
+    const to = _c4.subVectors(target, pivot).normalize();
+    const most = Math.min(from.angleTo(to), CHARACTER.reachShoulder) * w;
+    if (most <= 1e-5) return;
+    _cq1.setFromUnitVectors(from, to);
+    clav.getWorldQuaternion(_cq3);
+    const full = from.angleTo(to);
+    // the least turn that lets the arm reach (the distance falls as the shoulder turns towards it)
+    let lo = 0;
+    let hi = most;
+    const at = (ang: number) => {
+      _cq2.identity().slerp(_cq1, ang / full);
+      return _c1.copy(from).applyQuaternion(_cq2).multiplyScalar(len).add(pivot).distanceTo(target);
+    };
+    if (at(hi) <= reach)
+      for (let k = 0; k < 12; k++) {
+        const mid = (lo + hi) / 2;
+        if (at(mid) > reach) lo = mid;
+        else hi = mid;
+      }
+    _cq2.identity().slerp(_cq1, hi / full);
+    setWorldQuat(clav, _cq2.multiply(_cq3));
   }
 
   /**
@@ -2010,6 +2058,7 @@ export class AthleteView {
 type HandShape = { knuckle: number; mid: number; spread: number; cup: number; thumbOut: number; thumbCurl: number };
 const SH = CHARACTER.hand;
 const _shape: HandShape = { ...SH.relaxed };
+const _blockShape: HandShape = { ...SH.relaxed };
 
 function setShape(o: HandShape, a: HandShape): HandShape {
   o.knuckle = a.knuckle;

@@ -246,6 +246,11 @@ export const CHARACTER = {
    *  - window: a setter's hands waiting for the ball: the set's shape, a little more open.
    *  - release: a set pushed out: the fingers straight and wide open, the thumb still out ("the
    *    fingers are wide open", Volleyball Canada's high-ball setting skill sheet).
+   *  - block: a block's hands: straight, the fingers spread wide and the thumb out towards the other
+   *    hand's, so a hand is as wide as the simulation's (`BLOCK.handWidth`, thumb tip to little
+   *    fingertip) and the thumbs are its gap apart (Volleyball Canada, blocking: "hands wide open").
+   *    Drawn in the "firm" shape, a hand was half that wide and a ball's width showed between the
+   *    thumbs where the simulation's hands stop it.
    */
   hand: {
     relaxed: { knuckle: 0.35, mid: 0.5, spread: 0.05, cup: 0, thumbOut: 0, thumbCurl: 0.15 },
@@ -256,12 +261,21 @@ export const CHARACTER = {
     set: { knuckle: 0.51, mid: 0.8, spread: 0.3, cup: 0.15, thumbOut: 0.66, thumbCurl: 0.45 },
     window: { knuckle: 0.4, mid: 0.25, spread: 0.34, cup: 0.1, thumbOut: 0.6, thumbCurl: 0.6 },
     release: { knuckle: 0.12, mid: 0.12, spread: 0.36, cup: 0.04, thumbOut: 0.7, thumbCurl: 0.1 },
+    block: { knuckle: 0.02, mid: 0.04, spread: 0.65, cup: 0, thumbOut: 0.6, thumbCurl: 0 },
     rate: 18,
   },
   /** how far (rad) the trunk bends away from the hitting arm at contact, lifting the hitting shoulder */
   reachTilt: 0.36,
   /** a spiking palm meets the ball this far over the top of it (0 = square behind the line it leaves on) */
   palmOverTop: 0.3,
+  /**
+   * How far (rad) a shoulder girdle may turn beyond its shrug to bring the arm to a block's hands
+   * where the simulation has them: the shoulder blade lifts and slides forward, moving the shoulder
+   * joint up to about 7 cm. The simulation pivots its arms at a shoulder lifted to the athlete's
+   * standing reach and leaned into the press; the drawn shoulder sat lower and further back, and
+   * the drawn hands stopped 4.5 cm short of the simulation's (6.8 cm in first person).
+   */
+  reachShoulder: 0.45,
   /** a pass meets the forearms this far up from the wrists (fraction of the forearm); forearm thickness in body heights */
   platformContact: 0.42,
   forearmRadius: 0.018,

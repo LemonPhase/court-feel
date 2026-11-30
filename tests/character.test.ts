@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { BALL, CHARACTER, COURT, PLAYER, SIM } from '../src/config';
+import { BALL, BLOCK, CHARACTER, COURT, PLAYER, SIM } from '../src/config';
 import { Athlete } from '../src/game/athlete';
 import { AthleteView } from '../src/character/athleteView';
 import { FINGER_JOINT, FINGERS } from '../src/character/hand';
 import { makeKit } from '../src/character/kits';
 import { buildRig } from '../src/character/rig';
+import { blockPose } from '../src/game/blockHands';
 import { depth, handCapsules } from './hands';
 
 const DT = 1 / SIM.hz;
@@ -288,6 +289,82 @@ describe('the touch, as the arms show it', () => {
     // by then the ball is well over a metre away, and the wrists have given a few centimetres at most
     expect(ball.distanceTo(zone)).toBeGreaterThan(1);
     expect(moved).toBeLessThan(0.07);
+  });
+});
+
+describe('the block, as your body shows it', () => {
+  /**
+   * You (the drawn body, in first or third person) jumping to block from the Block Drill's spot, the
+   * simulation's hands kept on the action every step as the game keeps them; stopped at the top of
+   * the press, where the ball is met
+   */
+  function blocking(firstPerson: boolean) {
+    const a = new Athlete('MB', 1);
+    a.isUser = true;
+    a.place(0, 0.45, 0);
+    const v = new AthleteView(a, makeKit(0, false, 1));
+    v.setFirstPerson(firstPerson);
+    let t = 0;
+    const step = () => {
+      t += DT;
+      a.step(DT, t);
+      const act = a.action;
+      if (act && act.kind === 'block') {
+        const pose = blockPose(a, act, t, { netTop: COURT.netHeightMen });
+        act.hands = pose.plates.filter((p) => !p.arm);
+        act.press = pose.press;
+      }
+      a.interpolate(1);
+      v.update(DT, t);
+    };
+    for (let i = 0; i < 20; i++) step();
+    a.startAction('block', t);
+    a.jumpPress();
+    for (let i = 0; i < 9; i++) step();
+    a.jumpRelease();
+    let best = 0;
+    while (t < 3 && !(a.state === 'air' && a.vel.y < 0 && (a.action?.press ?? 0) < best)) {
+      step();
+      best = Math.max(best, a.action?.press ?? 0);
+    }
+    expect(best).toBeGreaterThan(0.95);
+    return { a, v, plates: a.action!.hands! };
+  }
+
+  it.each([
+    ['first person', true],
+    ['third person', false],
+  ])('each hand is where the simulation has it, its thumb on the inner edge and its fingers spread across it (%s)', (_, fp) => {
+    const { v, plates } = blocking(fp);
+    for (const plate of plates) {
+      // which drawn hand: the one nearer this plate
+      const L = handCapsules(v, 'L');
+      const R = handCapsules(v, 'R');
+      const at = (h: typeof L) => h.find((c) => c.name === 'palm-middle')!.b.distanceTo(new THREE.Vector3(plate.c.x, plate.c.y, plate.c.z));
+      const hand = at(L) < at(R) ? L : R;
+      const side = hand === L ? 'L' : 'R';
+      const w = new THREE.Vector3(plate.w.x, plate.w.y, plate.w.z);
+      const u = new THREE.Vector3(plate.u.x, plate.u.y, plate.u.z);
+      const c = new THREE.Vector3(plate.c.x, plate.c.y, plate.c.z);
+      // the wrist under the middle of the hand as the simulation sizes it before the aim assist spreads it
+      const wrist = c
+        .clone()
+        .addScaledVector(u, -plate.hl)
+        .addScaledVector(w, -(plate.hw - BLOCK.handWidth / 2));
+      expect(world(v.rig.bones[`hand${side}`]).distanceTo(wrist), `${side} wrist`).toBeLessThan(0.015);
+      // across the hand, from the plate's inner (thumb) edge: the drawn hand reaches it, and spreads out over it
+      const inner = c.clone().addScaledVector(w, -plate.hw);
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (const cap of hand)
+        for (const p of [cap.a, cap.b]) {
+          const x = p.clone().sub(inner).dot(w);
+          lo = Math.min(lo, x - cap.r);
+          hi = Math.max(hi, x + cap.r);
+        }
+      expect(Math.abs(lo), `${side} thumb edge off the plate's inner edge`).toBeLessThan(0.015);
+      expect(hi - lo, `${side} spread`).toBeGreaterThan(0.85 * BLOCK.handWidth);
+    }
   });
 });
 
