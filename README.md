@@ -72,7 +72,7 @@ Real frames from the game: no paint-overs, no staged cameras.
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/screenshots/stuff-block-first-person.jpg" alt="First person block: both hands pressed over the net, the opposing hitter right in front, PERFECT 57 km/h Stuff">
+      <img src="docs/screenshots/stuff-block-first-person.jpg" alt="First person block, looking up at the hitter's arm: both hands spread over the ball, thumbs close together, the opposing hitter right below, PERFECT 37 km/h Stuff">
       <b>At the net.</b> Read the set, time the jump, press over. A stuff block, seen through the blocker's eyes.
     </td>
     <td width="50%" valign="top">
