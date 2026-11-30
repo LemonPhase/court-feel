@@ -141,6 +141,8 @@ export const PLAYER = {
   plantCarry: 0.38,
   /** two players meet at this distance (m, centre to centre) when their shoulders touch: team-mates at the net (a closing middle drifting into its pin blocker) stop there */
   shoulder: 0.5,
+  /** a player's centre stops this far (m) short of the middle of the boards round the free zone: half the 0.25 m board and a bit more than half a body's width, so a player who runs at them meets them and does not go through */
+  boardRoom: 0.4,
   /** jump load (Space hold) */
   loadMin: 0.09,
   loadMax: 0.3,

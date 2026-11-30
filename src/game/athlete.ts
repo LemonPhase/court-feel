@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { BALL, COURT, PLAYER, TIMING, type Hand, type PositionId, type PositionStats } from '../config';
+import { BALL, PLAYER, TIMING, type Hand, type PositionId, type PositionStats } from '../config';
+import { BOARD_X, BOARD_Z } from '../physics/ball';
 import type { HandPlate } from '../physics/handContact';
 import { standingReach } from './proportions';
 import { bodyStats, type CustomBody } from './body';
@@ -478,8 +479,17 @@ export class Athlete {
       this.pos.z = -minZ;
       if (this.vel.z > 0) this.vel.z = 0;
     }
-    this.pos.x = clamp(this.pos.x, -COURT.arenaHalfX + 3.5, COURT.arenaHalfX - 3.5);
-    this.pos.z = clamp(this.pos.z, -COURT.arenaHalfZ + 4.5, COURT.arenaHalfZ - 4.5);
+    // the boards round the free zone stop a player as they stop the ball
+    const bx = BOARD_X - PLAYER.boardRoom;
+    const bz = BOARD_Z - PLAYER.boardRoom;
+    if (Math.abs(this.pos.x) > bx) {
+      this.pos.x = Math.sign(this.pos.x) * bx;
+      if (this.vel.x * this.pos.x > 0) this.vel.x = 0;
+    }
+    if (Math.abs(this.pos.z) > bz) {
+      this.pos.z = Math.sign(this.pos.z) * bz;
+      if (this.vel.z * this.pos.z > 0) this.vel.z = 0;
+    }
 
     // ---- gait
     const sp = this.speed;
