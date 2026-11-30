@@ -1,8 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { BLOCK, COURT, CONTACT, DEFAULT_SETTINGS } from '../src/config';
+import { BLOCK, BLOCK_VERSIONS, COURT, CONTACT, DEFAULT_SETTINGS, type BlockVersionId } from '../src/config';
+import { useBlockVersion } from '../src/app/launch';
 import { Athlete, FEET_OFF_NET } from '../src/game/athlete';
-import { handPlates, handsHalfSpan } from '../src/game/blockHands';
-import { between, blockScene, edgeOf, ghost, handsAtPeak, palm, R, spikeAt, through, type BlockerSpec, type SceneSpec } from './blockScene';
+import { blockPose, handPlates, handsHalfSpan } from '../src/game/blockHands';
+import {
+  between,
+  blockJump,
+  blockScene,
+  edgeOf,
+  ghost,
+  handsAtPeak,
+  jumpAt,
+  palm,
+  R,
+  spikeAt,
+  through,
+  type BlockerSpec,
+  type SceneSpec,
+} from './blockScene';
 
 /**
  * The block is two hands: surfaces the ball meets where they are, and comes off the way it met
@@ -341,5 +356,63 @@ describe('the ball comes off the hands the way it met them', () => {
     const share = (a: string[], k: string) => a.filter((x) => x === k).length / a.length;
     expect(share(middle, 'stuff')).toBeGreaterThan(share(edge, 'stuff'));
     expect(share(edge, 'tool')).toBeGreaterThan(share(middle, 'tool'));
+  });
+});
+
+describe('the block versions to play-test (pull request #170)', () => {
+  /** a middle 0.45 m off the net blocking through one jump: how far over the net its fingertips are (m, > 0 over) at `t` s from the peak */
+  function overAt(t: number): number {
+    const a = new Athlete('MB', 1);
+    a.place(0, 0.45, 0);
+    const H = blockJump(a);
+    const act = a.startAction('block', -0.7);
+    for (let s = -0.6; s <= t + 1e-9; s += 0.01) jumpAt(a, s, 0, H);
+    const h = blockPose(a, act, t, { netTop: COURT.netHeightMen }).plates.find((p) => !p.arm)!;
+    return -h.tip.z;
+  }
+  const versions = Object.keys(BLOCK_VERSIONS) as BlockVersionId[];
+  const today = { ...BLOCK };
+  const play = (v: BlockVersionId | null, f: () => void) => {
+    try {
+      if (v) useBlockVersion(v);
+      f();
+    } finally {
+      Object.assign(BLOCK, today);
+    }
+  };
+
+  it('there are three, and each changes only numbers the block has', () => {
+    expect(versions).toEqual(['1', '2', '3']);
+    for (const v of versions) for (const k of Object.keys(BLOCK_VERSIONS[v])) expect(Object.keys(BLOCK), `${v}: ${k}`).toContain(k);
+  });
+
+  it("coming down, their hands stay over the net (over in one move, as coaches teach); today's go back the way they came", () => {
+    play(null, () => expect(overAt(0.2)).toBeLessThan(0));
+    for (const v of versions)
+      play(v, () => {
+        expect(overAt(0.2), v).toBeGreaterThan(0.08);
+        // and at the top they are at least as far over as today's
+        expect(overAt(0), v).toBeGreaterThanOrEqual(0.1);
+      });
+  });
+
+  it('the deeper the version, the further over the net and the lower the fingertips', () => {
+    const at = (v: BlockVersionId) => {
+      let r = { over: 0, top: 0 };
+      play(v, () => {
+        const a = new Athlete('MB', 1);
+        a.place(0, 0.45, 0);
+        const H = blockJump(a);
+        jumpAt(a, 0, 0, H);
+        const h = blockPose(a, a.startAction('block', -0.7), 0, { netTop: COURT.netHeightMen }).plates.find((p) => !p.arm)!;
+        r = { over: -h.tip.z, top: h.tip.y };
+      });
+      return r;
+    };
+    const [one, two, three] = versions.map(at);
+    expect(two.over).toBeGreaterThan(one.over + 0.05);
+    expect(three.over).toBeGreaterThan(two.over + 0.05);
+    expect(two.top).toBeLessThan(one.top);
+    expect(three.top).toBeLessThan(two.top);
   });
 });

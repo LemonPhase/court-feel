@@ -1,7 +1,7 @@
 import './ui/styles.css';
 import { BUILD_ID } from './core/build';
 import { ErrorReporter, type ErrorReport } from './core/errors';
-import { parseLaunchParams, parseVenueParam } from './app/launch';
+import { parseBlockVersionParam, parseLaunchParams, parseVenueParam, useBlockVersion } from './app/launch';
 import { defaultSettings, loadSettings, saveSettings, systemPrefersReducedMotion } from './app/settings';
 import { lessonStore } from './app/lessonStore';
 import { playbookStorage } from './app/playbook';
@@ -45,6 +45,9 @@ window.addEventListener('unhandledrejection', (e) => {
 // your plays (start screen, Plays) are kept in this browser
 usePlaybookStore(playbookStorage);
 const settings = loadSettings();
+// a block version to play-test (`block=1`, `2` or `3`): before the game exists, so all of it plays that block
+const blockVersion = parseBlockVersionParam(location.search);
+if (blockVersion) useBlockVersion(blockVersion);
 const game = new Game(app, settings, parseVenueParam(location.search), saveSettings);
 window.__court = game;
 // game keys stay with the browser while a menu or the crash screen is up (Tab, Space and the arrows work on its controls)
