@@ -76,7 +76,9 @@ function facing(a: Athlete, ctx: HandsContext, k: number): V3 {
 export function blockPress(a: Athlete, act: Action, t: number): number {
   if (a.state !== 'air' || a.jumpH <= 0) return 0;
   const ext = smooth01((t - act.t0) / TIMING.blockArmTime);
-  return smooth01((clamp01(a.pos.y / a.jumpH) - BLOCK.pressFrom) / (1 - BLOCK.pressFrom)) * ext;
+  // going up the hands press from `pressFrom` of the jump's height; coming down they let go between `pressDown`'s two
+  const [from, to] = a.vel.y < 0 ? BLOCK.pressDown : [BLOCK.pressFrom, 1];
+  return smooth01((clamp01(a.pos.y / a.jumpH) - from) / (to - from)) * ext;
 }
 
 /**

@@ -222,7 +222,8 @@ export type SetTier = 'high' | 'hut' | 'quick' | 'backQuick' | 'backQuickOpp' | 
  *   it further with the arms. (Before this limit a blocker at `FEET_OFF_NET` leaned its shoulders
  *   onto the net's plane, and an arm from there could only clear the tape straight up: no press.)
  * - `pressFrom`: the press comes with the jump: none below this share of the jump's height, all of
- *   it at the top. A late blocker's hands are still going up, square to the net; an early one's are
+ *   it at the top. On the way down it lets go between the two shares of `pressDown`: [`pressFrom`, 1]
+ *   takes the hands back the way they came; a low pair keeps them over the net as the body comes down. A late blocker's hands are still going up, square to the net; an early one's are
  *   coming down.
  * - `tapeClear`: the arms never pass under the tape (that is a net fault and a broken arm): where
  *   an arm crosses the net's plane it is at least this far (m) over it, so a blocker whose
@@ -309,6 +310,7 @@ export const BLOCK = {
   lean: 0.22,
   shoulderOff: 0.18,
   pressFrom: 0.4,
+  pressDown: [0.4, 1] as [number, number],
   tapeClear: 0.05,
   face: 0.5,
   faceMax: 0.4,
