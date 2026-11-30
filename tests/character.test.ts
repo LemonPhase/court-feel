@@ -6,6 +6,7 @@ import { AthleteView } from '../src/character/athleteView';
 import { FINGER_JOINT, FINGERS } from '../src/character/hand';
 import { makeKit } from '../src/character/kits';
 import { buildRig } from '../src/character/rig';
+import { depth, handCapsules } from './hands';
 
 const DT = 1 / SIM.hz;
 
@@ -288,6 +289,102 @@ describe('the touch, as the arms show it', () => {
     expect(ball.distanceTo(zone)).toBeGreaterThan(1);
     expect(moved).toBeLessThan(0.07);
   });
+});
+
+describe('the passing platform, one hand in the other (issue #163)', () => {
+  /**
+   * An athlete forming the platform, `hand` the hitting hand: waiting for the ball (no ball near), or
+   * met by a serve at 17 m/s, flat and dropping, as the platform test above does
+   */
+  function platform(hand: 1 | -1, ball: boolean) {
+    const s = standing(5);
+    s.a.hand = hand;
+    const act = s.a.startAction('pass', s.t);
+    if (!ball) {
+      for (let i = 0; i < 30; i++) s.step();
+      return s.v;
+    }
+    const zone = new THREE.Vector3(0, s.a.height * 0.34, 5 - 0.45);
+    s.v.passZone = zone;
+    const at = new THREE.Vector3();
+    const vel = new THREE.Vector3(0, -6, 16);
+    for (let tau = 0.5; tau > 0; tau -= DT) {
+      at.set(zone.x - vel.x * tau, zone.y - vel.y * tau, zone.z - vel.z * tau);
+      s.a.ballPos = at;
+      s.a.ballVel = vel;
+      s.a.lookAt.copy(at);
+      s.step();
+    }
+    act.resolved = true;
+    act.contactT = s.t;
+    act.contactPoint.copy(zone);
+    s.step();
+    return s.v;
+  }
+  const cases = [
+    { hand: 1, ball: false },
+    { hand: 1, ball: true },
+    { hand: -1, ball: false },
+    { hand: -1, ball: true },
+  ] as const;
+  const name = (c: (typeof cases)[number]) => `${c.hand > 0 ? 'right' : 'left'}-handed, ${c.ball ? 'at the touch' : 'waiting'}`;
+
+  it.each(cases.map((c) => [name(c), c] as const))('no finger goes through the other hand (%s)', (_, c) => {
+    const v = platform(c.hand, c.ball);
+    const L = handCapsules(v, 'L');
+    const R = handCapsules(v, 'R');
+    // hands pressed together give a little: a few millimetres where a palm closes on a fist
+    let worst = -Infinity;
+    let where = '';
+    for (const x of L)
+      for (const y of R) {
+        const d = depth(x, y);
+        if (d > worst) [worst, where] = [d, `left ${x.name} in right ${y.name}`];
+      }
+    expect(worst, where).toBeLessThan(0.006);
+    // and no thumb lies in its own fingers
+    for (const hand of [L, R])
+      for (const t of hand.filter((x) => x.name.startsWith('thumb')))
+        for (const f of hand.filter((x) => /^(index|middle|ring|little)/.test(x.name)))
+          expect(depth(t, f), `${t.name} in ${f.name}`).toBeLessThan(0.006);
+  });
+
+  it.each(cases.map((c) => [name(c), c] as const))(
+    'the thumbs lie side by side, parallel and even, pointing along the platform (%s)',
+    (_, c) => {
+      const v = platform(c.hand, c.ball);
+      const L = handCapsules(v, 'L');
+      const R = handCapsules(v, 'R');
+      const tl = L.find((x) => x.name === 'thumb2')!;
+      const tr = R.find((x) => x.name === 'thumb2')!;
+      // touching, or a few millimetres apart
+      expect(depth(tl, tr)).toBeGreaterThan(-0.004);
+      // parallel
+      const dl = tl.b.clone().sub(tl.a).normalize();
+      const dr = tr.b.clone().sub(tr.a).normalize();
+      expect(dl.angleTo(dr)).toBeLessThan(0.15);
+      // the tips even (as far as the other hand's place round the fist lets them)
+      const fist = (c.hand > 0 ? R : L).find((x) => x.name === 'palm-middle')!;
+      const along = fist.b.clone().sub(fist.a).normalize();
+      expect(Math.abs(tl.b.clone().sub(tr.b).dot(along))).toBeLessThan(0.02);
+      // and along the hands, not across them
+      expect(dl.angleTo(along)).toBeLessThan(0.2);
+      expect(dr.angleTo(along)).toBeLessThan(0.2);
+    },
+  );
+
+  it.each(cases.map((c) => [name(c), c] as const))(
+    'the other hand wraps the fist: its fingers close on it, not on the air (%s)',
+    (_, c) => {
+      const v = platform(c.hand, c.ball);
+      const fist = handCapsules(v, c.hand > 0 ? 'R' : 'L');
+      const wrap = handCapsules(v, c.hand > 0 ? 'L' : 'R');
+      for (const n of ['index2', 'middle2', 'ring2']) {
+        const f = wrap.find((x) => x.name === n)!;
+        expect(Math.max(...fist.map((y) => depth(f, y))), n).toBeGreaterThan(-0.005);
+      }
+    },
+  );
 });
 
 describe('a body that is not rigid (AI players)', () => {

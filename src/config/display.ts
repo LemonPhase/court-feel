@@ -231,7 +231,15 @@ export const CHARACTER = {
    *  - onBall: laid round the ball for a spike, a set or a block touch. Solved for a ball 21 cm across
    *    under a palm 3 cm thick: the knuckles bend to bring the fingers down onto the surface, the middle
    *    joints to keep them on it.
-   *  - fist: closed, one hand in the other, for a pass.
+   *  - passFist, passWrap: a forearm pass's clasp (`pass.clasp`), the most common grip in coaching
+   *    material: one hand makes a fist turned thumb up, the other closes round it, the thumbs side by
+   *    side on top (improveyourvolley.com, "Volleyball Hands"; the Saskatchewan Volleyball Association's
+   *    forearm passing booklet: thumbs parallel, pointing at the floor). The fist is tight, the
+   *    fingertips folded back to the palm, so nothing sticks out sideways into the other hand; its thumb
+   *    lies along the top of it instead of across the fingers. The other hand's palm lies on the folded
+   *    fingers and its fingers go round the front of the fist, over the knuckles, and its thumb in
+   *    towards the fist's. Interlaced fingers are the grip coaches warn against (a hard ball on them
+   *    hurts, and they turn the forearms off flat), so the fingers never lie between each other.
    *  - set: a hand set on the ball, cupped round it from its side: the fingers spread wide up its side
    *    and back, the thumb opened away from them and curled in under it, pointing at the eyes. Solved
    *    like onBall: every fingertip and the thumb's on the ball's surface, the palm off it.
@@ -243,7 +251,8 @@ export const CHARACTER = {
     relaxed: { knuckle: 0.35, mid: 0.5, spread: 0.05, cup: 0, thumbOut: 0, thumbCurl: 0.15 },
     firm: { knuckle: 0.04, mid: 0.06, spread: 0.2, cup: 0, thumbOut: 0.2, thumbCurl: 0.05 },
     onBall: { knuckle: 0.59, mid: 0.25, spread: 0.2, cup: 0.11, thumbOut: 0.5, thumbCurl: 0.3 },
-    fist: { knuckle: 1.15, mid: 1.3, spread: 0, cup: 0, thumbOut: -0.15, thumbCurl: 0.6 },
+    passFist: { knuckle: 1.5, mid: 1.9, spread: 0, cup: 0, thumbOut: -0.4, thumbCurl: 0.1 },
+    passWrap: { knuckle: 1.1, mid: 1.0, spread: 0, cup: 0, thumbOut: -0.4, thumbCurl: 0.3 },
     set: { knuckle: 0.51, mid: 0.8, spread: 0.3, cup: 0.15, thumbOut: 0.66, thumbCurl: 0.45 },
     window: { knuckle: 0.4, mid: 0.25, spread: 0.34, cup: 0.1, thumbOut: 0.6, thumbCurl: 0.6 },
     release: { knuckle: 0.12, mid: 0.12, spread: 0.36, cup: 0.04, thumbOut: 0.7, thumbCurl: 0.1 },
@@ -473,8 +482,23 @@ export const CHARACTER = {
     /** the passing stance: how far the hips drop (body heights) and the trunk leans (rad, negative is forward) */
     crouch: 0.2,
     lean: -0.34,
-    /** each wrist's distance from the platform's centre line (body heights): together, not touching through each other */
-    wristApart: 0.013,
+    /**
+     * The two hands of the platform, one in the other (`hand.passFist`, `hand.passWrap`). The fist is
+     * the hitting hand's. `gap` (body heights) is from the fist's middle to the other hand's: the fist's
+     * folded fingers and a palm between them, so the forearms lie side by side, touching. The other
+     * hand sits `ahead` (body heights) further along the platform, so its fingers clear the front of
+     * the fist as they close round it. Both hands point along the platform, tipped `thumbsDown` (rad)
+     * under it: "thumbs pointed toward the floor" (Special Olympics volleyball coaching guide), not up,
+     * where a ball would hit a ridge.
+     */
+    clasp: {
+      gap: 0.032,
+      ahead: 0.012,
+      thumbsDown: 0.2,
+      reach: 0.99,
+      fistThumb: { in: 0.3, rise: 0.4 },
+      wrapThumb: { in: 0.7, rise: 0.7 },
+    },
   },
   /**
    * Arms and the net. Below the tape a wrist stays `wrist` (m) and the fingertips `fingers` (m) on the

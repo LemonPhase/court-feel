@@ -3,8 +3,8 @@ import { AI, BALL, BLOCK, CHARACTER, CONTACT, COURT, PLAYER, TIMING } from '../c
 import { clamp, clamp01, damp, easeOutCubic, lerp, rightFromYaw, smooth01, smoothstep, wrapAngle } from '../core/mathx';
 import type { Athlete } from '../game/athlete';
 import { HANDS_FWD, HANDS_UP } from '../game/setJump';
-import { DIGITS, FINGERS } from './hand';
-import { orientBone, twoBoneIK } from './ik';
+import { DIGITS, FINGERS, THUMB_JOINT, thumbPath } from './hand';
+import { orientBone, setWorldQuat, twoBoneIK } from './ik';
 import { buildRig, type BoneName, type Kit, type Rig } from './rig';
 import {
   newSetStyle,
@@ -237,6 +237,12 @@ export class AthleteView {
   private setStep = false;
   /** each wrist's height over its shoulder last frame (body heights): the shoulders lift with the hands */
   private armUp: [number, number] = [0, 0];
+  /**
+   * A pass clasps one hand in the other (`CHARACTER.pass.clasp`): the hitting hand's fist is placed
+   * first, and the other hand round it, from where that fist's wrist is and the way the platform points
+   */
+  private claspWrist = v3();
+  private claspFore = v3();
   /** 0..1: the two-arm swing of this jump is up, and the arms may go on to the attack, the block or the set */
   private armsUp = 1;
   /** how far (m) the hips sit back from the net so the knees stay on their own side of it */
@@ -1033,10 +1039,13 @@ export class AthleteView {
     // the set's window, once for both arms (before either shoulder shrugs)
     if (this.sm.on) this.setWindow(this.setWin);
 
-    for (let i = 0; i < 2; i++) {
+    // a forearm pass clasps the hands: the fist is posed first, so the other hand can close round it
+    const clasping = !!act && act.kind === 'pass' && act.form !== 'hands';
+    for (let j = 0; j < 2; j++) {
       // -1 left, +1 right. The keys are authored per arm (x * s mirrors them), so a lefty only swaps roles:
       // the left arm hits, the right arm tosses, points at the ball and pulls down
-      const s = i === 0 ? -1 : 1;
+      const s = clasping ? (j === 0 ? a.hand : -a.hand) : j === 0 ? -1 : 1;
+      const i = s < 0 ? 0 : 1;
       const hitting = s === a.hand;
       const arm = this.arms[i];
       const w = _w.set(0, 0, 0);
@@ -1050,6 +1059,8 @@ export class AthleteView {
       let handBlend = 0;
       // the wrist at least this far (m) from the shoulder (a set's long finish: setArm)
       let setReach = 0;
+      // how far this hand is in the passing clasp (0..1)
+      let clasp = 0;
 
       // a jump to set (the body's own hop, or yours with the ball coming to your hands): not a block's, not a spike's
       const setJump =
@@ -1244,7 +1255,10 @@ export class AthleteView {
       }
       if (act && act.kind === 'pass' && act.form !== 'hands') {
         const p = smooth01((tr - act.t0) / 0.07);
+        const C = CHARACTER.pass.clasp;
         this.key('pass', _a, _b);
+        // the fist's wrist half the clasp's width out from the platform's middle (the other hand goes round it)
+        if (hitting) _a.x += C.gap * 0.5 * H;
         // diving: the arms stretch out ahead, just off the floor
         if (st === 'dive') {
           const dp = this.diveP();
@@ -1269,7 +1283,17 @@ export class AthleteView {
           ikWorld = this.reachForBall(s, w, 0.7, 0.5, _g, 'platform', _n2);
           if (ikWorld) ikBlend = 1 - smooth01((ts - P.hold) / P.release);
         }
-        mixShape(shape, SH.fist, p);
+        if (!hitting) {
+          // the other hand closes round the fist: its palm on the fist's folded fingers, a little ahead,
+          // so its own fingers wrap the front of the fist (the fist was posed first, this frame)
+          this.bodyToWorld(s * C.gap * H, 0, 0, _g)
+            .add(this.claspWrist)
+            .addScaledVector(this.claspFore, C.ahead * H);
+          ikWorld = _g;
+          ikBlend = 1;
+        }
+        clasp = p;
+        mixShape(shape, hitting ? SH.passFist : SH.passWrap, p);
       }
       if (this.sm.on) {
         // a hand set (issue #132): the window, the ball into the hands, the push, the arms down again
@@ -1345,6 +1369,21 @@ export class AthleteView {
       this.bodyToWorld(arm.w.x * s, arm.w.y, arm.w.z, _t3);
       const target = _t4.copy(shoulder).add(_t3);
       if (ikWorld) target.lerp(ikWorld, ikBlend);
+      if (clasp > 0 && hitting) {
+        // the other hand goes round this fist, a little further on: keep the fist where that arm reaches
+        // too (a platform stretched for a ball would leave it short, its fingers in the fist)
+        const C = CHARACTER.pass.clasp;
+        const off = this.bodyToWorld(-s * C.gap * H, 0, 0, _c1).addScaledVector(this.claspFore, C.ahead * H);
+        const other = this.shoulderWorld(-s, _c2);
+        const reach = (this.rig.dims.upperArm + this.rig.dims.foreArm) * C.reach;
+        _c3.copy(target).add(off).sub(other);
+        const l = _c3.length();
+        if (l > reach)
+          target
+            .copy(other)
+            .addScaledVector(_c3, reach / l)
+            .sub(off);
+      }
       if (setReach > 0) {
         _f3.subVectors(target, shoulder);
         const l = _f3.length();
@@ -1379,6 +1418,24 @@ export class AthleteView {
         _f2.multiplyScalar(c).addScaledVector(fore, -sn);
         fore.copy(_a);
       }
+      if (clasp > 0) {
+        // clasped: both hands point the platform's way, not each along its own forearm (the arms come
+        // in from the shoulders in a V, and two hands each going on along theirs would cross). The
+        // fist turns the forearm's direction into the body's fore-and-aft plane and tips it down a
+        // little: the thumbs on top point at the floor ahead. The other hand takes the same.
+        if (hitting) {
+          this.bodyToWorld(1, 0, 0, _n1);
+          _a.copy(fore).addScaledVector(_n1, -fore.dot(_n1)).normalize();
+          _b.copy(_up).addScaledVector(_a, -_up.dot(_a)).normalize();
+          const dn = CHARACTER.pass.clasp.thumbsDown;
+          this.claspFore.copy(_a).multiplyScalar(Math.cos(dn)).addScaledVector(_b, -Math.sin(dn));
+        }
+        _handFore.copy(this.claspFore);
+        // the palms face each other across the clasp
+        this.bodyToWorld(-s, 0, 0, _handPalm);
+        _handPalm.addScaledVector(_handFore, -_handPalm.dot(_handFore)).normalize();
+        handBlend = Math.max(handBlend, clasp);
+      }
       if (handBlend > 0) {
         // on the ball: the hand takes the exact facing the contact asks for
         fore.lerp(_handFore, handBlend).normalize();
@@ -1398,6 +1455,7 @@ export class AthleteView {
       }
       // the hand's thin axis (local x) is the palm normal: +x = -palm for the right hand
       orientBone(hand, fore, _f2.multiplyScalar(-s), 1);
+      if (clasp > 0 && hitting) hand.getWorldPosition(this.claspWrist);
       // fingers: loosely curled at rest, spread and laid round the ball on it, closed for a pass.
       // They curl together at the knuckle line, then each fans out and bends at its own middle joint.
       const sh = arm.shape;
@@ -1415,8 +1473,46 @@ export class AthleteView {
       dg[FINGERS.length * 2 + 1].rotation.set(0, s * sh.thumbCurl, -s * sh.thumbCurl * 0.5);
       fingers.updateMatrixWorld(true);
       th.updateMatrixWorld(true);
+      if (clasp > 0) this.claspThumb(i, s, hitting, clasp);
       ikBlend = 1;
     }
+  }
+
+  /**
+   * A thumb in the passing clasp, laid on top of the fist beside the other one: its first bone goes
+   * in towards the other hand and up over the fist (`CHARACTER.pass.clasp`), the tip runs along the
+   * platform, so the two lie side by side and parallel. A hand shape's two thumb angles bend both
+   * joints the same way: two thumbs set from them meet at the tips in a V, or lie in the fist.
+   */
+  private claspThumb(i: number, s: number, fist: boolean, w: number): void {
+    const T = fist ? CHARACTER.pass.clasp.fistThumb : CHARACTER.pass.clasp.wrapThumb;
+    const dg = this.digits[i];
+    const th = dg[FINGERS.length * 2];
+    const tip = dg[FINGERS.length * 2 + 1];
+    const tp = thumbPath(s);
+    const f = this.claspFore;
+    // the clasp's frame: along the platform, across towards the other hand, and up over the top of it
+    const across = this.bodyToWorld(-s, 0, 0, _c1);
+    across.addScaledVector(f, -across.dot(f)).normalize();
+    const over = _c2.copy(_up).addScaledVector(f, -_up.dot(f)).normalize();
+    const want = _c3.copy(f).addScaledVector(across, Math.tan(T.in)).addScaledVector(over, Math.tan(T.rise)).normalize();
+    // each thumb bone at rest has the hand's (and then the thumb's) orientation: turn the bone's own
+    // segment from where it points at rest onto where it should
+    const seg = (a: number, b: number) => _c4.set(tp[b].p[0] - tp[a].p[0], tp[b].p[1] - tp[a].p[1], tp[b].p[2] - tp[a].p[2]).normalize();
+    const place = (bone: THREE.Bone, parentQ: THREE.Quaternion, a: number, b: number, dir: THREE.Vector3) => {
+      _cq2.copy(bone.quaternion);
+      const rest = seg(a, b).applyQuaternion(parentQ);
+      _cq1.setFromUnitVectors(rest, dir).multiply(parentQ);
+      setWorldQuat(bone, _cq1);
+      if (w < 1) {
+        bone.quaternion.slerpQuaternions(_cq2, bone.quaternion, w);
+        bone.updateMatrixWorld(true);
+      }
+    };
+    this.rig.bones[`hand${s < 0 ? 'L' : 'R'}` as BoneName].getWorldQuaternion(_cq3);
+    place(th, _cq3, 0, THUMB_JOINT, want);
+    th.getWorldQuaternion(_cq3);
+    place(tip, _cq3, THUMB_JOINT, tp.length - 1, f);
   }
 
   /**
@@ -1574,8 +1670,8 @@ export class AthleteView {
         .copy(ball)
         .addScaledVector(n, -(BALL.radius + CHARACTER.forearmRadius * this.H))
         .addScaledVector(arm, CHARACTER.platformContact * d.foreArm);
-      // side by side under the ball, wrists together (one hand in the other)
-      this.bodyToWorld(s * CHARACTER.pass.wristApart * this.H, 0, 0, _f3);
+      // side by side under the ball, wrists together (one hand in the other): the fist half the clasp out
+      this.bodyToWorld(s * CHARACTER.pass.clasp.gap * 0.5 * this.H, 0, 0, _f3);
       out.add(_f3);
     } else {
       // a palm on the ball: where on the ball it sits (from the ball's centre), and which way the fingers lie
@@ -2029,5 +2125,12 @@ function turnHand(fore0: V, palm0: V, fore1: V, palm1: V, t: number): void {
 }
 const _up = v3(0, 1, 0);
 const _q = new THREE.Quaternion();
+const _cq1 = new THREE.Quaternion();
+const _cq2 = new THREE.Quaternion();
+const _cq3 = new THREE.Quaternion();
+const _c1 = v3();
+const _c2 = v3();
+const _c3 = v3();
+const _c4 = v3();
 const _pq = new THREE.Quaternion();
 const _e = new THREE.Euler();
