@@ -385,6 +385,82 @@ describe('the passing platform, one hand in the other (issue #163)', () => {
       }
     },
   );
+  /**
+   * Step `s` on, and keep the most each step moved the hands against each other (m) and turned either
+   * hand (rad). The platform moves both hands together, to the ball and back after it, and turns
+   * them with the forearms: what the clasp does is between the two hands.
+   */
+  function jolts(s: ReturnType<typeof standing>) {
+    const B = s.v.rig.bones;
+    const wrists = [B.handL, B.handR];
+    const apart = () => world(B.handL).sub(world(B.handR));
+    const turn = () => wrists.map((b) => b.getWorldQuaternion(new THREE.Quaternion()));
+    let was = { apart: apart(), turn: turn() };
+    const j = { moved: 0, turned: 0, where: ['', ''], step: (_when: string) => {} };
+    j.step = (when: string) => {
+      s.step();
+      const now = { apart: apart(), turn: turn() };
+      const d = now.apart.distanceTo(was.apart);
+      if (d > j.moved) [j.moved, j.where[0]] = [d, when];
+      now.turn.forEach((q, i) => {
+        const r = q.angleTo(was.turn[i]);
+        if (r > j.turned) [j.turned, j.where[1]] = [r, `${wrists[i].name} ${when}`];
+      });
+      was = now;
+    };
+    return j;
+  }
+  /** 120 steps a second: one hand closes on the other over several of them, it does not jump there in one */
+  const JUMP = 0.04;
+  const TURN = 0.15;
+
+  it.each([
+    ['right-handed', 1],
+    ['left-handed', -1],
+  ] as const)('the hands come together and let go smoothly: a platform formed and dropped (%s)', (_, hand) => {
+    const s = standing(5);
+    s.a.hand = hand;
+    const j = jolts(s);
+    s.a.startAction('pass', s.t);
+    for (let i = 0; i < 0.3 / DT; i++) j.step('as the pass starts');
+    s.a.endAction();
+    for (let i = 0; i < 0.6 / DT; i++) j.step('as the pass ends');
+    expect(j.moved, j.where[0]).toBeLessThan(JUMP);
+    expect(j.turned, j.where[1]).toBeLessThan(TURN);
+  });
+
+  it.each([
+    ['right-handed, an AI', 1, 0.35],
+    ['left-handed, you', -1, 0.4],
+  ] as const)('the hands stay together through the touch and let go smoothly after it (%s)', (_, hand, end) => {
+    // the AI's pass ends 0.35 s after the touch, yours 0.4 s: both before the arms have let go
+    const s = standing(5);
+    s.a.hand = hand;
+    const j = jolts(s);
+    const act = s.a.startAction('pass', s.t);
+    const zone = new THREE.Vector3(0, s.a.height * 0.34, 5 - 0.45);
+    s.v.passZone = zone;
+    const at = new THREE.Vector3();
+    const vel = new THREE.Vector3(0, -6, 16);
+    for (let tau = 0.5; tau > 0; tau -= DT) {
+      at.set(zone.x - vel.x * tau, zone.y - vel.y * tau, zone.z - vel.z * tau);
+      s.a.ballPos = at;
+      s.a.ballVel = vel;
+      s.a.lookAt.copy(at);
+      j.step('as the pass starts');
+    }
+    act.resolved = true;
+    act.contactT = s.t;
+    act.contactPoint.copy(zone);
+    s.a.ballPos = null;
+    s.a.ballVel = null;
+    while (s.t < act.contactT + end) j.step('after the touch');
+    s.a.endAction();
+    for (let i = 0; i < 0.6 / DT; i++) j.step('as the pass ends');
+    // (the platform reaching for the ball, and an AI's arms let go of the touch spot when its pass
+    // ends, turn both hands with the forearms: that is the arms', not the clasp's)
+    expect(j.moved, j.where[0]).toBeLessThan(JUMP);
+  });
 });
 
 describe('a body that is not rigid (AI players)', () => {

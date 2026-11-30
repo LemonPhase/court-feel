@@ -489,9 +489,13 @@ export const CHARACTER = {
      * hand sits `ahead` (body heights) further along the platform, so its fingers clear the front of
      * the fist as they close round it. Both hands point along the platform, tipped `thumbsDown` (rad)
      * under it: "thumbs pointed toward the floor" (Special Olympics volleyball coaching guide), not up,
-     * where a ball would hit a ridge.
+     * where a ball would hit a ridge. The hands close into the clasp as the arms come into the pass and
+     * open as the arms let go after the touch (`hold`, `release`), never faster than all the way in
+     * or out in `time` (s): the pass's action can end before the arms have let go, and the other hand
+     * then lets go of the fist over a few frames, not in one.
      */
     clasp: {
+      time: 0.12,
       gap: 0.032,
       ahead: 0.012,
       thumbsDown: 0.2,
