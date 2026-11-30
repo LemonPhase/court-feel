@@ -29,6 +29,67 @@ const FOV_W = 17;
 const KICK_W = 24;
 
 /**
+ * Your eyes in first person, steadied. They are in your head, and the body carries the head ahead of
+ * the feet: 11 cm standing, 17 cm leaning into a pass, a metre in a dive. The lens used to stand over
+ * the feet, so whenever the trunk leaned it looked out from inside the neck and chest, and the
+ * chest, the shoulders and the inside of the sleeves were cut away (issue #163). Now it follows the
+ * head (`CAMERA.fpFollow`): a lean or a dive in full, a crouch nearly so, within a tenth of a second;
+ * the small up-and-down of the stride and of breathing is damped, so the view does not bob.
+ */
+export class SteadyEye {
+  /** where the eyes are (the camera adds `fpEyeForward` towards where you look) */
+  readonly at = new THREE.Vector3();
+  /**
+   * how far the head is ahead of the feet (`fwd`) and to their right (`side`), in the body's own frame,
+   * followed smoothly. Filtered in the body's frame, not the world's: a turn swings the head round the
+   * feet, and filtered in the world that swing lags, so turning put the lens back in the neck (10 to
+   * 16 cm behind the eyes on a half turn). The turn is followed exactly; only the lean and the sway are damped.
+   */
+  private fwd = 0;
+  private side = 0;
+  private init = false;
+
+  /** jump straight to the body's eyes next update (a new drill, a reset) */
+  reset(): void {
+    this.init = false;
+  }
+
+  /**
+   * `eyes`: where the body has its eyes (the head, posed); `feet`: the athlete's position on the
+   * floor; `yaw`: which way the body faces (as drawn); `height`: standing height; `air`: off the floor
+   * (followed faster).
+   */
+  update(eyes: THREE.Vector3, feet: THREE.Vector3, yaw: number, height: number, air: boolean, dt: number): THREE.Vector3 {
+    const F = CAMERA.fpFollow;
+    // the body's forward and right on the floor (as `dirFromYaw` and `rightFromYaw`)
+    const fx = -Math.sin(yaw);
+    const fz = -Math.cos(yaw);
+    const dx = eyes.x - feet.x;
+    const dz = eyes.z - feet.z;
+    const fwd = dx * fx + dz * fz;
+    const side = -dx * fz + dz * fx;
+    if (!this.init) {
+      this.at.copy(eyes);
+      this.fwd = fwd;
+      this.side = side;
+      this.init = true;
+      return this.at;
+    }
+    const k = 1 - Math.exp(-dt * (air ? F.air : F.ground));
+    this.fwd += (fwd - this.fwd) * k;
+    this.side += (side - this.side) * k;
+    this.at.x = feet.x + this.fwd * fx - this.side * fz;
+    this.at.z = feet.z + this.fwd * fz + this.side * fx;
+    const stand = feet.y + height * F.stand;
+    // follow crouch/landing dips fully, filter the small head sway (no motion sickness)
+    const dy = eyes.y - stand;
+    const ty = stand + (dy < -F.dip ? dy * F.dipFollow : dy * CAMERA.fpBobScale);
+    this.at.y += (ty - this.at.y) * k;
+    return this.at;
+  }
+}
+
+/**
  * First / third person camera with shared yaw+pitch so the aim direction is
  * preserved when toggling. Mouse rotation is applied directly (no smoothing);
  * only the TP pivot position is spring-smoothed.

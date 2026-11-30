@@ -35,13 +35,26 @@ export const CAMERA = {
   touchFov: 62,
   fovApproachBoost: 6,
   near: 0.04,
-  /** FP clips anything closer than this (your own shoulder beside the eye) */
-  fpNear: 0.22,
+  /**
+   * FP clips anything closer than this. The eye is in the head (`fpFollow`), so nothing of your body
+   * comes nearer than the neck, 9 cm away: the plane only has to keep the net back (`fpNetGap`). It
+   * was 22 cm while the lens stood over the feet and looked out from inside the chest (issue #163),
+   * and cut the collar, the shoulders and the chest away whenever you looked down.
+   */
+  fpNear: 0.05,
   far: 140,
   sensitivity: 0.0022,
   fpEyeForward: 0.09,
   /** FP lens never gets closer to the net plane than fpNear + this (the net stays in view at the net) */
   fpNetGap: 0.1,
+  /**
+   * How the first-person eye follows the head (`SteadyEye`): at `ground` (1/s) on the floor and `air`
+   * off it. Standing, the eyes are `stand` body heights up. A dip below that of more than `dip` (m), a
+   * crouch or a landing, is followed by `dipFollow` of it; a smaller rise or fall (the stride,
+   * breathing) by `fpBobScale` of it. At `ground` the stride's sway reaches the eye at about half its
+   * size (the head's own is 1 to 2.5 cm sideways), a lean into a pass in full within a tenth of a second.
+   */
+  fpFollow: { ground: 14, air: 40, stand: 0.935, dip: 0.05, dipFollow: 0.85 },
   fpBobScale: 0.35,
   fpPitchMin: -1.35,
   fpPitchMax: 1.35,
@@ -155,8 +168,13 @@ export const CHARACTER = {
   sideFill: 0.2,
   /** how strongly the arena reflects in skin, cloth and shoes */
   envIntensity: 0.7,
-  /** first person: your own body starts to show this far (m) from the lens and is whole from `to` (m) */
-  fpFade: { from: 0.22, to: 0.265 },
+  /**
+   * First person: your own body starts to show this far (m) from the lens and is whole from `to` (m),
+   * so an arm swept right past the eye dissolves instead of being cut open at the near plane. Kept
+   * this short: the body is one surface seen from outside, so wherever it dissolves you see through
+   * it to the floor (at 22 to 26.5 cm it took the collar and the top of the chest, issue #163).
+   */
+  fpFade: { from: 0.05, to: 0.07 },
   /**
    * Standing and waiting: the chest rises and falls `chest` (rad) at `breath` (Hz, a player between rallies
    * breathes about every two and a half seconds), and the weight shifts at `sway` (Hz): the hips `bob`
@@ -213,28 +231,51 @@ export const CHARACTER = {
    *  - onBall: laid round the ball for a spike, a set or a block touch. Solved for a ball 21 cm across
    *    under a palm 3 cm thick: the knuckles bend to bring the fingers down onto the surface, the middle
    *    joints to keep them on it.
-   *  - fist: closed, one hand in the other, for a pass.
+   *  - passFist, passWrap: a forearm pass's clasp (`pass.clasp`), the most common grip in coaching
+   *    material: one hand makes a fist turned thumb up, the other closes round it, the thumbs side by
+   *    side on top (improveyourvolley.com, "Volleyball Hands"; the Saskatchewan Volleyball Association's
+   *    forearm passing booklet: thumbs parallel, pointing at the floor). The fist is tight, the
+   *    fingertips folded back to the palm, so nothing sticks out sideways into the other hand; its thumb
+   *    lies along the top of it instead of across the fingers. The other hand's palm lies on the folded
+   *    fingers and its fingers go round the front of the fist, over the knuckles, and its thumb in
+   *    towards the fist's. Interlaced fingers are the grip coaches warn against (a hard ball on them
+   *    hurts, and they turn the forearms off flat), so the fingers never lie between each other.
    *  - set: a hand set on the ball, cupped round it from its side: the fingers spread wide up its side
    *    and back, the thumb opened away from them and curled in under it, pointing at the eyes. Solved
    *    like onBall: every fingertip and the thumb's on the ball's surface, the palm off it.
    *  - window: a setter's hands waiting for the ball: the set's shape, a little more open.
    *  - release: a set pushed out: the fingers straight and wide open, the thumb still out ("the
    *    fingers are wide open", Volleyball Canada's high-ball setting skill sheet).
+   *  - block: a block's hands: straight, the fingers spread wide and the thumb out towards the other
+   *    hand's, so a hand is as wide as the simulation's (`BLOCK.handWidth`, thumb tip to little
+   *    fingertip) and the thumbs are its gap apart (Volleyball Canada, blocking: "hands wide open").
+   *    Drawn in the "firm" shape, a hand was half that wide and a ball's width showed between the
+   *    thumbs where the simulation's hands stop it.
    */
   hand: {
     relaxed: { knuckle: 0.35, mid: 0.5, spread: 0.05, cup: 0, thumbOut: 0, thumbCurl: 0.15 },
     firm: { knuckle: 0.04, mid: 0.06, spread: 0.2, cup: 0, thumbOut: 0.2, thumbCurl: 0.05 },
     onBall: { knuckle: 0.59, mid: 0.25, spread: 0.2, cup: 0.11, thumbOut: 0.5, thumbCurl: 0.3 },
-    fist: { knuckle: 1.15, mid: 1.3, spread: 0, cup: 0, thumbOut: -0.15, thumbCurl: 0.6 },
+    passFist: { knuckle: 1.5, mid: 1.9, spread: 0, cup: 0, thumbOut: -0.4, thumbCurl: 0.1 },
+    passWrap: { knuckle: 1.1, mid: 1.0, spread: 0, cup: 0, thumbOut: -0.4, thumbCurl: 0.3 },
     set: { knuckle: 0.51, mid: 0.8, spread: 0.3, cup: 0.15, thumbOut: 0.66, thumbCurl: 0.45 },
     window: { knuckle: 0.4, mid: 0.25, spread: 0.34, cup: 0.1, thumbOut: 0.6, thumbCurl: 0.6 },
     release: { knuckle: 0.12, mid: 0.12, spread: 0.36, cup: 0.04, thumbOut: 0.7, thumbCurl: 0.1 },
+    block: { knuckle: 0.02, mid: 0.04, spread: 0.65, cup: 0, thumbOut: 0.6, thumbCurl: 0 },
     rate: 18,
   },
   /** how far (rad) the trunk bends away from the hitting arm at contact, lifting the hitting shoulder */
   reachTilt: 0.36,
   /** a spiking palm meets the ball this far over the top of it (0 = square behind the line it leaves on) */
   palmOverTop: 0.3,
+  /**
+   * How far (rad) a shoulder girdle may turn beyond its shrug to bring the arm to a block's hands
+   * where the simulation has them: the shoulder blade lifts and slides forward, moving the shoulder
+   * joint up to about 7 cm. The simulation pivots its arms at a shoulder lifted to the athlete's
+   * standing reach and leaned into the press; the drawn shoulder sat lower and further back, and
+   * the drawn hands stopped 4.5 cm short of the simulation's (6.8 cm in first person).
+   */
+  reachShoulder: 0.45,
   /** a pass meets the forearms this far up from the wrists (fraction of the forearm); forearm thickness in body heights */
   platformContact: 0.42,
   forearmRadius: 0.018,
@@ -455,8 +496,27 @@ export const CHARACTER = {
     /** the passing stance: how far the hips drop (body heights) and the trunk leans (rad, negative is forward) */
     crouch: 0.2,
     lean: -0.34,
-    /** each wrist's distance from the platform's centre line (body heights): together, not touching through each other */
-    wristApart: 0.013,
+    /**
+     * The two hands of the platform, one in the other (`hand.passFist`, `hand.passWrap`). The fist is
+     * the hitting hand's. `gap` (body heights) is from the fist's middle to the other hand's: the fist's
+     * folded fingers and a palm between them, so the forearms lie side by side, touching. The other
+     * hand sits `ahead` (body heights) further along the platform, so its fingers clear the front of
+     * the fist as they close round it. Both hands point along the platform, tipped `thumbsDown` (rad)
+     * under it: "thumbs pointed toward the floor" (Special Olympics volleyball coaching guide), not up,
+     * where a ball would hit a ridge. The hands close into the clasp as the arms come into the pass and
+     * open as the arms let go after the touch (`hold`, `release`), never faster than all the way in
+     * or out in `time` (s): the pass's action can end before the arms have let go, and the other hand
+     * then lets go of the fist over a few frames, not in one.
+     */
+    clasp: {
+      time: 0.12,
+      gap: 0.032,
+      ahead: 0.012,
+      thumbsDown: 0.2,
+      reach: 0.99,
+      fistThumb: { in: 0.3, rise: 0.4 },
+      wrapThumb: { in: 0.7, rise: 0.7 },
+    },
   },
   /**
    * Arms and the net. Below the tape a wrist stays `wrist` (m) and the fingertips `fingers` (m) on the
