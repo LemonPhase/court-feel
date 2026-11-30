@@ -127,4 +127,32 @@ describe('what you see of your own body is solid', () => {
       }
     }
   });
+
+  it('looking straight down, every line of sight into the collar ends on your neck or chest, none on the floor', () => {
+    const s = you();
+    for (const stance of ['standing', 'passing']) {
+      if (stance === 'passing') passing(s);
+      s.look(CAMERA.fpPitchMin);
+      const mesh = s.v.rig.mesh;
+      mesh.computeBoundingSphere();
+      const neck = world(s.v.rig.bones.neck);
+      const rc = new THREE.Raycaster();
+      let lines = 0;
+      const through: string[] = [];
+      for (let x = -0.6; x <= 0.6; x += 0.03)
+        for (let y = -1; y <= 0.2; y += 0.03) {
+          rc.setFromCamera(new THREE.Vector2(x, y), s.rig.camera);
+          // where the line passes the neck's height: inside the collar, round the neck
+          const t = (neck.y - rc.ray.origin.y) / rc.ray.direction.y;
+          if (t <= 0) continue;
+          const at = rc.ray.at(t, new THREE.Vector3());
+          if (Math.hypot(at.x - neck.x, at.z - neck.z) > 0.09) continue;
+          lines++;
+          const hit = rc.intersectObject(mesh, false)[0];
+          if (!hit || hit.distance > t + 0.1) through.push(`(${x.toFixed(2)}, ${y.toFixed(2)})`);
+        }
+      expect(lines, stance).toBeGreaterThan(200);
+      expect(through, stance).toEqual([]);
+    }
+  });
 });
