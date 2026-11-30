@@ -39,9 +39,14 @@ const KICK_W = 24;
 export class SteadyEye {
   /** where the eyes are (the camera adds `fpEyeForward` towards where you look) */
   readonly at = new THREE.Vector3();
-  /** how far the head is ahead of and beside the feet, followed smoothly (x, z) */
-  private leanX = 0;
-  private leanZ = 0;
+  /**
+   * how far the head is ahead of the feet (`fwd`) and to their right (`side`), in the body's own frame,
+   * followed smoothly. Filtered in the body's frame, not the world's: a turn swings the head round the
+   * feet, and filtered in the world that swing lags, so turning put the lens back in the neck (10 to
+   * 16 cm behind the eyes on a half turn). The turn is followed exactly; only the lean and the sway are damped.
+   */
+  private fwd = 0;
+  private side = 0;
   private init = false;
 
   /** jump straight to the body's eyes next update (a new drill, a reset) */
@@ -51,22 +56,30 @@ export class SteadyEye {
 
   /**
    * `eyes`: where the body has its eyes (the head, posed); `feet`: the athlete's position on the
-   * floor; `height`: standing height; `air`: off the floor (followed faster).
+   * floor; `yaw`: which way the body faces (as drawn); `height`: standing height; `air`: off the floor
+   * (followed faster).
    */
-  update(eyes: THREE.Vector3, feet: THREE.Vector3, height: number, air: boolean, dt: number): THREE.Vector3 {
+  update(eyes: THREE.Vector3, feet: THREE.Vector3, yaw: number, height: number, air: boolean, dt: number): THREE.Vector3 {
     const F = CAMERA.fpFollow;
+    // the body's forward and right on the floor (as `dirFromYaw` and `rightFromYaw`)
+    const fx = -Math.sin(yaw);
+    const fz = -Math.cos(yaw);
+    const dx = eyes.x - feet.x;
+    const dz = eyes.z - feet.z;
+    const fwd = dx * fx + dz * fz;
+    const side = -dx * fz + dz * fx;
     if (!this.init) {
       this.at.copy(eyes);
-      this.leanX = eyes.x - feet.x;
-      this.leanZ = eyes.z - feet.z;
+      this.fwd = fwd;
+      this.side = side;
       this.init = true;
       return this.at;
     }
     const k = 1 - Math.exp(-dt * (air ? F.air : F.ground));
-    this.leanX += (eyes.x - feet.x - this.leanX) * k;
-    this.leanZ += (eyes.z - feet.z - this.leanZ) * k;
-    this.at.x = feet.x + this.leanX;
-    this.at.z = feet.z + this.leanZ;
+    this.fwd += (fwd - this.fwd) * k;
+    this.side += (side - this.side) * k;
+    this.at.x = feet.x + this.fwd * fx - this.side * fz;
+    this.at.z = feet.z + this.fwd * fz + this.side * fx;
     const stand = feet.y + height * F.stand;
     // follow crouch/landing dips fully, filter the small head sway (no motion sickness)
     const dy = eyes.y - stand;

@@ -1143,7 +1143,7 @@ export class Game implements AiHost {
     const v = this.views.get(this.me);
     if (!v) return;
     const me = this.me;
-    this.steadyEye.update(v.eyePos, me.rpos, me.height, me.state === 'air', dt);
+    this.steadyEye.update(v.eyePos, me.rpos, me.ryaw, me.height, me.state === 'air', dt);
   }
 
   private follow: FollowTarget = { root: new THREE.Vector3(), eye: new THREE.Vector3(), sprint: 0, height: 1.95, side: 1 };

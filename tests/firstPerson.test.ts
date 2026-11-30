@@ -23,6 +23,7 @@ function you(z = 6) {
   const s = {
     a,
     v,
+    eye,
     rig,
     t: 0,
     step: () => {
@@ -30,7 +31,7 @@ function you(z = 6) {
       a.step(DT, s.t);
       a.interpolate(1);
       v.update(DT, s.t);
-      eye.update(v.eyePos, a.rpos, a.height, a.state === 'air', DT);
+      eye.update(v.eyePos, a.rpos, a.ryaw, a.height, a.state === 'air', DT);
       target.root.copy(a.rpos);
       target.eye.copy(eye.at);
       rig.update(DT, target);
@@ -89,6 +90,23 @@ describe('your eyes are in your head', () => {
     expect(head[1] - head[0]).toBeGreaterThan(0.02);
     expect(lens[1] - lens[0]).toBeLessThan(0.75 * (head[1] - head[0]));
   });
+
+  it.each(['standing', 'passing'])(
+    'turning round, the eye stays in the head: it does not trail behind it round the feet (%s)',
+    (stance) => {
+      const s = you();
+      if (stance === 'passing') passing(s);
+      // in first person the body turns as fast as you move the mouse: half a turn, at once
+      s.a.cmd.faceYaw = Math.PI;
+      let worst = 0;
+      for (let i = 0; i < 0.6 / DT; i++) {
+        s.step();
+        worst = Math.max(worst, Math.hypot(s.eye.at.x - s.v.eyePos.x, s.eye.at.z - s.v.eyePos.z));
+      }
+      expect(Math.abs(s.a.ryaw)).toBeGreaterThan(3);
+      expect(worst).toBeLessThan(0.02);
+    },
+  );
 });
 
 describe('what you see of your own body is solid', () => {
