@@ -25,6 +25,8 @@
 // block's shadow (`blockShadow`), hit-stop lengths (and the extra at full power), FOV punch and
 // camera kick, ball squash, shake amounts, spark count, crack life, replay timing, bloom
 
+import { COURT } from './court';
+
 export const CAMERA = {
   fov: 72,
   /**
@@ -97,7 +99,7 @@ export const ARENA = {
   /** the stands: a lower tier behind the boards, a walkway, an upper tier on a balcony (metres) */
   bowl: {
     /** from the edge of the free zone to the front wall of the stands */
-    setback: 2.2,
+    setback: COURT.standsSetback,
     /** rows, how deep each is, how much higher than the one in front, and the height of the front row */
     lower: { rows: 9, depth: 0.85, rise: 0.46, base: 1.05 },
     walkway: 2.4,

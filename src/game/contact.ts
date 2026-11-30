@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ASSIST, BALL, BLOCK, CONTACT, COURT, PLAYER, SERVE, SET_LEVELS, SIM, TIMING, type ServeKind, type SetLevel } from '../config';
 import { clamp, clamp01, dirFromYaw, lerp, rightFromYaw, smooth01, wrapAngle, yawFromDir } from '../core/mathx';
-import { copyBall, makeBall, R, stepBall, topspinFor, type CollisionEvent, type V3 } from '../physics/ball';
+import { BOARD_H, BOARD_X, BOARD_Z, copyBall, makeBall, R, stepBall, topspinFor, type CollisionEvent, type V3 } from '../physics/ball';
 import { bounceOffHand, meetHand, touchAt, type HandHit } from '../physics/handContact';
 import { flyUntilY, netClearance, solveApex, solveFixedTime, solveSpeedToFloor } from '../physics/solve';
 import { Athlete, FEET_OFF_NET, type Action, type Grade, type PassForm } from './athlete';
@@ -176,6 +176,11 @@ export interface SetResult {
 }
 
 /** a standard normal from a 0..1 source (Box-Muller) */
+/** on the court's side of the boards (inside the rectangle they stand on) */
+function inBoards(p: V3): boolean {
+  return Math.abs(p.x) < BOARD_X && Math.abs(p.z) < BOARD_Z;
+}
+
 function gauss(rand: () => number): number {
   const u = Math.max(1e-9, rand());
   const v = rand();
@@ -684,6 +689,10 @@ export class ContactSystem {
     const lt = h.ball.lastTouch;
     if (!h.ball.active || h.ball.state.rest) return false;
     if (lt && lt.athlete === a && h.simTime - lt.t < 0.6) return false;
+    // a ball behind the boards, below their top, is not played through them from the court's side
+    // (nor from behind them back through to the court): the player goes over them (PLAYER.hurdle)
+    const b = h.ball.pos;
+    if (b.y < BOARD_H + R && inBoards(a.pos) !== inBoards(b)) return false;
     return true;
   }
 

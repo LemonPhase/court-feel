@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { PLAYER, SIM } from '../src/config';
+import { COURT, PLAYER, SIM } from '../src/config';
 import { Athlete } from '../src/game/athlete';
 import { BOARD_X, BOARD_Z } from '../src/physics/ball';
+import { scene } from './scene';
 
 // The boards round the free zone are a wall to a player as they are to the ball: someone who runs
 // after a shanked ball stops at them. Before, a player's limit was 2.4 m past the side boards and
@@ -53,5 +54,167 @@ describe('the boards stop the players', () => {
   it('the whole free zone stays open: a serve can be taken from its far end (FIVB 12.4.3)', () => {
     expect(LIMIT_Z).toBeGreaterThan(9 + 6.5);
     expect(LIMIT_X).toBeGreaterThan(4.5 + 4);
+  });
+});
+
+// Over the boards (the hurdle): a player chasing a ball past the boards goes over them by
+// themselves, lands behind them and can come back, as on a real court. Only then: a walk, a drift,
+// or a run with no ball behind the boards still stops there.
+
+const ROOM = PLAYER.boardRoom;
+/** the front wall of the stands, as a line a player's centre stops `ROOM` short of */
+const STANDS_X = COURT.halfWidth + COURT.freeZoneSide + COURT.standsSetback;
+const STANDS_Z = COURT.halfLength + COURT.freeZoneEnd + COURT.standsSetback;
+
+/** a centre within `ROOM` of a board's middle: the body would be in the boards */
+function inBoards(x: number, z: number): boolean {
+  const ax = Math.abs(x);
+  const az = Math.abs(z);
+  return (Math.abs(ax - BOARD_X) < ROOM - 1e-9 && az < BOARD_Z + ROOM) || (Math.abs(az - BOARD_Z) < ROOM - 1e-9 && ax < BOARD_X + ROOM);
+}
+
+interface Run {
+  a: Athlete;
+  hurdled: boolean;
+  /** steps on the floor with the body in the boards */
+  inside: number;
+  path: number[];
+}
+
+/** run an athlete from (x, z) with a fixed command for `secs`, the ball's spot past the boards given (or none) */
+function run(
+  opts: { side?: 1 | -1; x: number; z: number; moveX: number; moveZ: number; sprint?: boolean; open?: { x: number; z: number } | null },
+  secs = 4,
+  then?: (a: Athlete, t: number) => void,
+): Run {
+  const a = new Athlete('OH', opts.side ?? 1);
+  a.place(opts.x, opts.z, 0);
+  a.openBoard = opts.open ?? null;
+  a.cmd = { moveX: opts.moveX, moveZ: opts.moveZ, sprint: opts.sprint ?? true, faceYaw: null };
+  const r: Run = { a, hurdled: false, inside: 0, path: [] };
+  for (let t = DT; t <= secs; t += DT) {
+    then?.(a, t);
+    a.step(DT, t);
+    if (a.state === 'hurdle') r.hurdled = true;
+    else if (inBoards(a.pos.x, a.pos.z)) r.inside++;
+    r.path.push(a.pos.x, a.pos.y, a.pos.z);
+  }
+  return r;
+}
+
+describe('over the boards, after a ball past them', () => {
+  it('a player sprinting at the end boards, with the ball coming down behind them, hurdles them and lands behind', () => {
+    for (const side of [1, -1] as const) {
+      const r = run({ side, x: 0, z: side * 12, moveX: 0, moveZ: side, open: { x: 0, z: side * 17 } });
+      expect(r.hurdled).toBe(true);
+      expect(r.a.state).not.toBe('hurdle');
+      expect(Math.abs(r.a.pos.z)).toBeGreaterThanOrEqual(BOARD_Z + ROOM - 1e-9);
+      expect(r.inside).toBe(0);
+    }
+  });
+
+  it('a player sprinting at the side boards, with the ball behind them, goes over them too', () => {
+    const r = run({ x: 5, z: 6, moveX: 1, moveZ: 0, open: { x: 10, z: 7 } });
+    expect(r.hurdled).toBe(true);
+    expect(r.a.pos.x).toBeGreaterThanOrEqual(BOARD_X + ROOM - 1e-9);
+  });
+
+  it('a ball past the other boards opens only those: a sprint at these boards stops at them', () => {
+    const r = run({ x: 5, z: 6, moveX: 1, moveZ: 0, open: { x: -10, z: 7 } });
+    expect(r.hurdled).toBe(false);
+    expect(r.a.pos.x).toBeLessThanOrEqual(BOARD_X - ROOM + 1e-9);
+  });
+
+  it('a walk at the boards stops at them, even with the ball behind them', () => {
+    const r = run({ x: 6, z: 6, moveX: 0.3, moveZ: 0, sprint: false, open: { x: 10, z: 7 } }, 6);
+    expect(r.hurdled).toBe(false);
+    expect(r.a.pos.x).toBeLessThanOrEqual(BOARD_X - ROOM + 1e-9);
+  });
+
+  it('letting go of the run just before the boards stops at them: nobody hurdles by drifting into them', () => {
+    const r = run({ x: 4, z: 6, moveX: 1, moveZ: 0, open: { x: 10, z: 7 } }, 4, (a) => {
+      if (a.pos.x > BOARD_X - ROOM - PLAYER.hurdle.takeoff - 0.6) a.cmd = { moveX: 0, moveZ: 0, sprint: false, faceYaw: null };
+    });
+    expect(r.hurdled).toBe(false);
+    expect(r.a.pos.x).toBeLessThanOrEqual(BOARD_X - ROOM + 1e-9);
+  });
+
+  it('a hurdle from a slow run still carries the player clear of the boards', () => {
+    const r = run({ x: BOARD_X - ROOM - 0.1, z: 6, moveX: 1, moveZ: 0, open: { x: 10, z: 7 } }, 2, (a, t) => {
+      if (t <= DT) a.vel.set(PLAYER.hurdle.minSpeed + 0.05, 0, 0);
+    });
+    expect(r.hurdled).toBe(true);
+    expect(r.a.pos.x).toBeGreaterThanOrEqual(BOARD_X + ROOM - 1e-9);
+    expect(r.inside).toBe(0);
+  });
+
+  it('behind the boards, a player walking back to the court goes back over them', () => {
+    const r = run({ x: BOARD_X + 0.7, z: 6, moveX: -0.4, moveZ: 0, sprint: false }, 6);
+    expect(r.hurdled).toBe(true);
+    expect(r.a.pos.x).toBeLessThanOrEqual(BOARD_X - ROOM + 1e-9);
+    expect(r.inside).toBe(0);
+  });
+
+  it('behind the boards, the stands stop a player', () => {
+    const r = run({ x: BOARD_X + 0.7, z: 6, moveX: 1, moveZ: 0, open: { x: 12, z: 7 } }, 3);
+    expect(r.a.pos.x).toBeLessThanOrEqual(STANDS_X - ROOM + 1e-9);
+    expect(r.a.pos.x).toBeGreaterThan(STANDS_X - ROOM - 0.05);
+    const e = run({ x: 0, z: BOARD_Z + 0.7, moveX: 0, moveZ: 1, open: { x: 0, z: 19 } }, 3);
+    expect(e.a.pos.z).toBeLessThanOrEqual(STANDS_Z - ROOM + 1e-9);
+  });
+
+  it('a run into a corner, with the ball past both boards, never leaves the body in the boards', () => {
+    const r = run({ x: 6, z: 12, moveX: Math.SQRT1_2, moveZ: Math.SQRT1_2, open: { x: 9.8, z: 16.8 } });
+    expect(r.hurdled).toBe(true);
+    expect(r.inside).toBe(0);
+  });
+
+  it('the same run hurdles the same way twice', () => {
+    const o = { x: 0, z: 12, moveX: 0.3, moveZ: 1, open: { x: 1, z: 17 } };
+    expect(run(o).path).toEqual(run(o).path);
+  });
+});
+
+describe('over the boards, in a rally', () => {
+  it('a shanked dig coming down behind the side boards: an AI team-mate runs after it, hurdles them and plays it from behind them', () => {
+    const sc = scene();
+    const away = sc.team(-1);
+    const digger = away.players.get('OH2')!;
+    sc.send({ from: { x: -3, y: 1.0, z: -6 }, to: { x: -10.4, y: 0.11, z: -7.5 }, apex: 6.5 }, { athlete: digger, kind: 'dig', side: -1 });
+    sc.sim.judge.arm(sc.sim.ball);
+    const hurdled = new Set<Athlete>();
+    let next: { by: Athlete; x: number } | null = null;
+    sc.run(4, () => {
+      for (const a of sc.sim.athletes) if (a.state === 'hurdle') hurdled.add(a);
+      const lt = sc.sim.ball.lastTouch;
+      if (lt?.athlete && lt.athlete !== digger) next = { by: lt.athlete, x: lt.athlete.pos.x };
+      return next !== null || sc.outcomes.length > 0;
+    });
+    expect(next).not.toBeNull();
+    const { by, x } = next!;
+    expect(hurdled.has(by)).toBe(true);
+    expect(Math.abs(x)).toBeGreaterThan(BOARD_X);
+  });
+
+  it('a ball behind the boards, below their top, is not played through them from the court side', () => {
+    const sc = scene();
+    const away = sc.team(-1);
+    const S = away.players.get('S')!;
+    // a ball dropping 0.3 m behind the side boards (and one 0.3 m in front of them), the setter stopped at the boards in front of it
+    for (const [x, through] of [
+      [BOARD_X + 0.3, true],
+      [BOARD_X - 0.3, false],
+    ] as const) {
+      S.place(-(BOARD_X - ROOM), -7, Math.PI / 2);
+      sc.send({ v: { x: 0, y: -1, z: 0 }, from: { x: -x, y: 1.2, z: -7 } }, { athlete: away.players.get('OH2')!, kind: 'dig', side: -1 });
+      const act = S.startAction('pass', sc.sim.simTime);
+      let touched = false;
+      for (let i = 0; i < 60 && !touched && sc.sim.ball.pos.y > 0.15; i++) {
+        touched = sc.sim.contact.tryPass(S, act);
+        sc.sim.ball.step(DT, sc.sim.env, sc.sim.simTime);
+      }
+      expect(touched).toBe(!through);
+      S.endAction();
+    }
   });
 });

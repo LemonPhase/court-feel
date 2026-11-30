@@ -4,6 +4,7 @@ import { approach, clamp, clamp01, damp, easeOutCubic, lerp, rightFromYaw, smoot
 import type { Athlete } from '../game/athlete';
 import { HANDS_FWD, HANDS_UP } from '../game/setJump';
 import { DIGITS, FINGERS, THUMB_JOINT, thumbPath } from './hand';
+import { ankleFloor, hurdleArm, hurdleFoot, hurdleLean, trailOut, type HurdleFoot } from './hurdleMotion';
 import { orientBone, setWorldQuat, twoBoneIK } from './ik';
 import { buildRig, type BoneName, type Kit, type Rig } from './rig';
 import {
@@ -103,6 +104,9 @@ function windupTorso(ch: number): typeof _wt {
 }
 const _ck1 = new THREE.Vector3();
 const _ck2 = new THREE.Vector3();
+
+const _hf: HurdleFoot = { lat: 0, fwd: 0, below: 0 };
+const _ha = { w: [0, 0, 0] as [number, number, number], pole: [0, 0, 0] as [number, number, number] };
 
 const ARM_KEYS = {
   ready: { w: [-0.025, -0.19, 0.17], pole: [0.8, -0.35, -0.6] },
@@ -635,6 +639,15 @@ export class AthleteView {
       chestZ = lerp(chestZ, 0, p);
       bodyRate = 30;
     }
+    // over the boards: the trunk leans into the hurdle, square to it (hurdleMotion.ts)
+    if (st === 'hurdle') {
+      spineX = hurdleLean(this.hurdleU());
+      chestX = -0.04;
+      chestY = 0;
+      hipsY = 0;
+      chestZ = 0;
+      bodyRate = 25;
+    }
     // a hand set (issue #132): upright under the ball with the knees bent, then the legs drive with the
     // arms (up on the toes for a long set); a long front set leans after the ball, a back set arches
     const sm = this.sm;
@@ -789,6 +802,27 @@ export class AthleteView {
         f.cur.lerp(_t4, damp(18, dt));
         f.pitch = lerp(f.pitch, 1.3 * p, damp(12, dt));
         f.plant.set(f.cur.x, ankleY, f.cur.z);
+        f.stepping = false;
+      }
+    } else if (st === 'hurdle') {
+      // over the boards: the lead leg reaches out over them and lands first, the trail leg comes over
+      // folded and out to the side (hurdleMotion.ts); a foot over the boards is always above them
+      const u = this.hurdleU();
+      const hipH = d.hipY - this.body.drop;
+      const legLen = d.thigh + d.shin;
+      for (let i = 0; i < 2; i++) {
+        const s = i === 0 ? -1 : 1;
+        const f = this.feet[i];
+        const lead = s === a.hurdleLead;
+        const k = hurdleFoot(u, lead, _hf);
+        this.bodyToWorld(s * k.lat * H, 0, k.fwd * H, _t3);
+        _t4.set(a.rpos.x + _t3.x, a.rpos.y + hipH - k.below * legLen, a.rpos.z + _t3.z);
+        f.cur.add(this.rootMove);
+        f.cur.lerp(_t4, damp(30, dt));
+        f.cur.y = Math.max(f.cur.y, ankleY, ankleFloor(f.cur.x, f.cur.z, ankleY));
+        // the lead foot's toes up as it reaches, down for the landing; the trail foot's pointed under it
+        f.pitch = lerp(f.pitch, lead ? lerp(-0.25, 0.2, smooth01((u - 0.6) / 0.4)) : 0.7, damp(14, dt));
+        f.plant.copy(f.cur);
         f.stepping = false;
       }
     } else if (st === 'air') {
@@ -977,6 +1011,11 @@ export class AthleteView {
         // (stretched out in a dive, the knees point at the floor)
         const dp = st === 'dive' ? this.diveP() : 0;
         this.bodyToWorld(s * 0.25, lerp(0.05, 0.3, dp), lerp(1, -0.6, dp), _pole);
+        if (st === 'hurdle' && s !== a.hurdleLead) {
+          // the trail knee turns out to the side to come over the boards
+          const o = trailOut(this.hurdleU());
+          this.bodyToWorld(s * lerp(0.25, 1, o), lerp(0.05, 0.5, o), lerp(1, 0.15, o), _pole);
+        }
         twoBoneIK(thigh, shin, foot.position, f.cur, _pole);
         // foot orientation: yaw with body (+ slight toe-out), pitch from gait/air
         const yaw = this.athlete.ryaw - s * 0.12;
@@ -1089,6 +1128,12 @@ export class AthleteView {
         _a.z = lerp(_a.z, 0.36 * H, dp);
         w.lerp(_a, dp);
         pole.lerp(_b, dp);
+      } else if (st === 'hurdle') {
+        // over the boards: the arm opposite the lead leg reaches forward with it, the other goes back
+        hurdleArm(this.hurdleU(), s !== a.hurdleLead, _ha);
+        w.set(_ha.w[0], _ha.w[1], _ha.w[2]).multiplyScalar(H);
+        pole.set(_ha.pole[0], _ha.pole[1], _ha.pole[2]);
+        rate = 20;
       } else if (st === 'ground' || st === 'land') {
         this.key('ready', w, pole);
         const g = this.gaitW;
@@ -1674,6 +1719,12 @@ export class AthleteView {
     _f2.normalize();
     w.copy(_f2).multiplyScalar(0.31 * H);
     pole.set(0.9, -0.5, -0.2);
+  }
+
+  /** 0..1 how far through a hurdle over the boards the body is: take-off to touch-down */
+  private hurdleU(): number {
+    const a = this.athlete;
+    return a.hurdleT > 0 ? clamp01(a.stateT / a.hurdleT) : 0;
   }
 
   /** 0..1 how far into a dive the body is: down onto the floor, held, then back up */

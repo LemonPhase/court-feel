@@ -1,13 +1,13 @@
 import * as THREE from 'three';
-import { BALL, PLAYER, TIMING, type Hand, type PositionId, type PositionStats } from '../config';
+import { BALL, COURT, PLAYER, SIM, TIMING, type Hand, type PositionId, type PositionStats } from '../config';
 import { BOARD_X, BOARD_Z } from '../physics/ball';
 import type { HandPlate } from '../physics/handContact';
 import { standingReach } from './proportions';
 import { bodyStats, type CustomBody } from './body';
 import type { SetTouch } from './setTiming';
-import { angleLerp, clamp, clamp01, damp, dirFromYaw, lerp, rightFromYaw, wrapAngle } from '../core/mathx';
+import { angleLerp, clamp, clamp01, damp, dirFromYaw, lerp, rightFromYaw, wrapAngle, yawFromDir } from '../core/mathx';
 
-export type AState = 'ground' | 'load' | 'air' | 'land' | 'dive';
+export type AState = 'ground' | 'load' | 'air' | 'land' | 'dive' | 'hurdle';
 export type ActionKind = 'swing' | 'windup' | 'block' | 'pass' | 'set' | 'toss' | 'serve';
 export type Grade = 'Perfect' | 'Good' | 'Early' | 'Late' | 'Miss';
 /** how a first ball is played: the platform in front, the platform out to one side, overhand, or diving */
@@ -97,6 +97,15 @@ export class Athlete {
   stateT = 0;
   /** in a dive: how long (s) into it the player is back up (`PLAYER.diveTime`, or the slide to a stop and the get-up) */
   diveUpT: number = PLAYER.diveTime;
+  /**
+   * Where the live ball is, or will come down, when that is past the boards on this athlete's half
+   * (set by the simulation every step; null: no ball past them). Only boards it is past are hurdled.
+   */
+  openBoard: { x: number; z: number } | null = null;
+  /** a hurdle under way (`PLAYER.hurdle`): the way it goes over the boards (unit, world x/z), how long (s) it is in the air, which leg leads (-1 left, +1 right) */
+  readonly hurdleDir = { x: 0, z: 0 };
+  hurdleT = 0;
+  hurdleLead: -1 | 1 = 1;
   stats: PositionStats;
   role: PositionId;
   /** court side: +1 (user team, +z) or -1 */
@@ -364,7 +373,11 @@ export class Athlete {
     const cmd = this.cmd;
 
     // ---- facing (in the air the body barely rotates: the arm aims, not the hips; a dive keeps its line)
-    if (this.state !== 'dive' && cmd.faceYaw !== null && Number.isFinite(cmd.faceYaw)) {
+    if (this.state === 'hurdle') {
+      // over the boards the body goes the way it is going, whatever it was facing
+      const want = yawFromDir(this.hurdleDir.x, this.hurdleDir.z);
+      this.yaw = wrapAngle(angleLerp(this.yaw, want, damp(PLAYER.bodyTurnRate, dt)));
+    } else if (this.state !== 'dive' && cmd.faceYaw !== null && Number.isFinite(cmd.faceYaw)) {
       let want = cmd.faceYaw;
       let rate = PLAYER.bodyTurnRate;
       if (this.state === 'air') {
@@ -462,6 +475,18 @@ export class Athlete {
         this.airNudge.set(0, 0, 0);
         this.onLand?.(this, this.landImpact);
       }
+    } else if (this.state === 'hurdle') {
+      // over the boards: a running stride, landed on the lead foot and run out of
+      this.vel.y -= Athlete.gravityAt(this.vel.y) * dt;
+      this.pos.y += this.vel.y * dt;
+      if (this.pos.y <= 0 && this.vel.y < 0) {
+        this.landImpact = -this.vel.y;
+        this.pos.y = 0;
+        this.vel.y = 0;
+        this.state = 'land';
+        this.stateT = 0;
+        this.onLand?.(this, this.landImpact);
+      }
     } else {
       this.pos.y = 0;
       this.vel.y = 0;
@@ -479,17 +504,7 @@ export class Athlete {
       this.pos.z = -minZ;
       if (this.vel.z > 0) this.vel.z = 0;
     }
-    // the boards round the free zone stop a player as they stop the ball
-    const bx = BOARD_X - PLAYER.boardRoom;
-    const bz = BOARD_Z - PLAYER.boardRoom;
-    if (Math.abs(this.pos.x) > bx) {
-      this.pos.x = Math.sign(this.pos.x) * bx;
-      if (this.vel.x * this.pos.x > 0) this.vel.x = 0;
-    }
-    if (Math.abs(this.pos.z) > bz) {
-      this.pos.z = Math.sign(this.pos.z) * bz;
-      if (this.vel.z * this.pos.z > 0) this.vel.z = 0;
-    }
+    this.keepToBoards();
 
     // ---- gait
     const sp = this.speed;
@@ -501,6 +516,117 @@ export class Athlete {
     }
     const sprintTarget = cmd.sprint && sp > 2.5 ? clamp01(sp / st.approachSpeed) : 0;
     this.sprint = lerp(this.sprint, this.state === 'air' || this.state === 'load' ? this.sprint : sprintTarget, damp(5, dt));
+  }
+
+  /**
+   * The boards round the free zone stop a player as they stop the ball, and so does the front wall of
+   * the stands behind them; a player running at the boards after a ball past them, or back to the
+   * court from behind them, goes over them instead (`PLAYER.hurdle`).
+   */
+  private keepToBoards(): void {
+    const p = this.pos;
+    const v = this.vel;
+    const room = PLAYER.boardRoom;
+    const sx = COURT.halfWidth + COURT.freeZoneSide + COURT.standsSetback - room;
+    const sz = COURT.halfLength + COURT.freeZoneEnd + COURT.standsSetback - room;
+    if (Math.abs(p.x) > sx) {
+      p.x = Math.sign(p.x) * sx;
+      if (v.x * p.x > 0) v.x = 0;
+    }
+    if (Math.abs(p.z) > sz) {
+      p.z = Math.sign(p.z) * sz;
+      if (v.z * p.z > 0) v.z = 0;
+    }
+    if (this.state === 'hurdle') return;
+    const ax = Math.abs(p.x);
+    const az = Math.abs(p.z);
+    const sgx = Math.sign(p.x) || 1;
+    const sgz = Math.sign(p.z) || 1;
+    const H = PLAYER.hurdle;
+    const ready = this.canJump();
+    if (ax <= BOARD_X && az <= BOARD_Z) {
+      // on the court's side of the boards: over them after a ball past them, at a run and still pushing
+      const lx = BOARD_X - room;
+      const lz = BOARD_Z - room;
+      const open = this.openBoard;
+      if (ready && open) {
+        if (open.x * sgx > BOARD_X && ax > lx - H.takeoff && v.x * sgx >= H.minSpeed && this.cmd.moveX * sgx >= H.push) {
+          this.startHurdle('x', sgx, BOARD_X + room - ax);
+          return;
+        }
+        if (open.z * sgz > BOARD_Z && az > lz - H.takeoff && v.z * sgz >= H.minSpeed && this.cmd.moveZ * sgz >= H.push) {
+          this.startHurdle('z', sgz, BOARD_Z + room - az);
+          return;
+        }
+      }
+      if (ax > lx) {
+        p.x = sgx * lx;
+        if (v.x * sgx > 0) v.x = 0;
+      }
+      if (az > lz) {
+        p.z = sgz * lz;
+        if (v.z * sgz > 0) v.z = 0;
+      }
+      return;
+    }
+    // behind the boards: back over them towards the court, from a walk, once the ball is not back here
+    const open = this.openBoard;
+    const behindX = ax > BOARD_X && az < BOARD_Z && !(open && open.x * sgx > BOARD_X);
+    const behindZ = az > BOARD_Z && ax < BOARD_X && !(open && open.z * sgz > BOARD_Z);
+    if (ready && behindX && ax < BOARD_X + room + H.takeoff && -v.x * sgx >= H.back && -this.cmd.moveX * sgx > 0) {
+      this.startHurdle('x', -sgx, ax - (BOARD_X - room));
+      return;
+    }
+    if (ready && behindZ && az < BOARD_Z + room + H.takeoff && -v.z * sgz >= H.back && -this.cmd.moveZ * sgz > 0) {
+      this.startHurdle('z', -sgz, az - (BOARD_Z - room));
+      return;
+    }
+    // ...and never in them: out to the nearer side of the boards' back
+    const px = BOARD_X + room - ax;
+    const pz = BOARD_Z + room - az;
+    if (px > 0 && pz > 0) {
+      if (px < pz) {
+        p.x = sgx * (BOARD_X + room);
+        if (v.x * sgx < 0) v.x = 0;
+      } else {
+        p.z = sgz * (BOARD_Z + room);
+        if (v.z * sgz < 0) v.z = 0;
+      }
+    }
+  }
+
+  /** over the boards along world `axis`, towards `dir`: carried `gap` m in the air so the body lands clear of them, and at most `PLAYER.hurdle.land` m further */
+  private startHurdle(axis: 'x' | 'z', dir: number, gap: number): void {
+    const H = PLAYER.hurdle;
+    const v = this.vel;
+    const vy = Athlete.takeoffSpeed(H.rise);
+    // how long the stride is in the air, stepped as the simulation steps it
+    const dt = 1 / SIM.hz;
+    let y = 0;
+    let w = vy;
+    let T = 0;
+    do {
+      w -= Athlete.gravityAt(w) * dt;
+      y += w * dt;
+      T += dt;
+    } while (y > 0 || w > 0);
+    const along = clamp(H.carry * (axis === 'x' ? v.x : v.z) * dir, gap / T, (gap + H.land) / T);
+    if (axis === 'x') {
+      v.x = dir * along;
+      v.z *= H.carry;
+    } else {
+      v.z = dir * along;
+      v.x *= H.carry;
+    }
+    v.y = vy;
+    this.hurdleDir.x = axis === 'x' ? dir : 0;
+    this.hurdleDir.z = axis === 'z' ? dir : 0;
+    this.hurdleT = T;
+    // the leg in the air as the other foot plants leads
+    this.hurdleLead = Math.floor(this.gaitPhase * 2) % 2 === 0 ? 1 : -1;
+    this.state = 'hurdle';
+    this.stateT = 0;
+    this.onStep?.(this, true);
   }
 
   /** compute render interpolation */

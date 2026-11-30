@@ -453,7 +453,11 @@ screen show them. Only your player uses them; AI players keep the defaults.
    Dive" only when most of the ball was under control). Nobody dives before
    they could have reacted to the touch (0.3 s), so a hard ball off the block
    that only an earlier dive would reach is not dived for. A setter too
-   late for the hands digs the ball instead. Getting it over on three is
+   late for the hands digs the ball instead. A ball shanked over the boards
+   is chased: whoever runs at the boards after it (you too) hurdles them by
+   themselves, plays it from behind them and comes back over. The boards stop
+   anyone who walks into them or has no ball behind them, and nobody plays a
+   ball through them. Getting it over on three is
    physics too: a pass is only as hard as the body can make it (less from down
    at the floor, little from a dive), and a ball hit hard at you goes partly
    the way it bounces (one already going toward the net carries on; a high ball

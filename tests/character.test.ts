@@ -6,6 +6,7 @@ import { AthleteView } from '../src/character/athleteView';
 import { FINGER_JOINT, FINGERS } from '../src/character/hand';
 import { makeKit } from '../src/character/kits';
 import { buildRig } from '../src/character/rig';
+import { BOARD_H, BOARD_X } from '../src/physics/ball';
 import { blockPose } from '../src/game/blockHands';
 import { depth, handCapsules } from './hands';
 
@@ -600,5 +601,82 @@ describe('a body that is not rigid (AI players)', () => {
       return most;
     };
     expect(peak(CHARACTER.loose.accLean)).toBeGreaterThan(peak(0) + 0.02);
+  });
+});
+
+/** a hurdle over the side boards from a sprint that starts `x0` m out (the start sets which leg leads), the view posed every step */
+function hurdleRun(x0: number, role: 'OH' | 'L' = 'OH') {
+  const a = new Athlete(role, 1);
+  a.place(x0, 6, -Math.PI / 2);
+  a.openBoard = { x: 10.2, z: 6 };
+  a.cmd = { moveX: 1, moveZ: 0, sprint: true, faceYaw: -Math.PI / 2 };
+  const v = new AthleteView(a, makeKit(0, false, 1));
+  const frames: { st: string; u: number; lead: number; feet: THREE.Vector3[]; knees: THREE.Vector3[]; hips: THREE.Vector3; yaw: number }[] =
+    [];
+  const B = v.rig.bones;
+  let t = 0;
+  while (t < 4 && !(frames.length && frames[frames.length - 1].st === 'land' && a.stateT > 0.3)) {
+    t += DT;
+    a.step(DT, t);
+    a.interpolate(1);
+    v.update(DT, t);
+    frames.push({
+      st: a.state,
+      u: a.hurdleT > 0 ? a.stateT / a.hurdleT : 0,
+      lead: a.hurdleLead,
+      feet: [world(B.footL), world(B.footR)],
+      knees: [world(B.shinL), world(B.shinR)],
+      hips: world(B.hips),
+      yaw: a.ryaw,
+    });
+  }
+  return { a, v, frames };
+}
+
+describe('over the boards, as the body shows it', () => {
+  // half the 0.25 m board: a foot or knee this near the boards' middle is over them
+  const BOARD_HALF = 0.125;
+
+  it('both soles and both knees stay above the boards the whole way over, whichever leg leads, for a hitter and a libero', () => {
+    const leads = new Set<number>();
+    for (const role of ['OH', 'L'] as const)
+      for (const x0 of [4, 4.3, 4.6, 4.9, 5.2]) {
+        const { v, frames } = hurdleRun(x0, role);
+        expect(frames.some((f) => f.st === 'hurdle')).toBe(true);
+        const ankle = v.rig.dims.ankleY;
+        for (const f of frames) {
+          if (f.st !== 'hurdle') continue;
+          leads.add(f.lead);
+          for (const p of f.feet) if (Math.abs(p.x - BOARD_X) < BOARD_HALF) expect(p.y - ankle).toBeGreaterThanOrEqual(BOARD_H);
+          for (const p of f.knees) if (Math.abs(p.x - BOARD_X) < BOARD_HALF) expect(p.y).toBeGreaterThanOrEqual(BOARD_H);
+        }
+      }
+    expect([...leads].sort()).toEqual([-1, 1]);
+  });
+
+  it('at the top of the hurdle the lead knee is up in front and the trail knee out to the side', () => {
+    const { frames } = hurdleRun(4.6);
+    const top = frames.find((f) => f.st === 'hurdle' && f.u >= 0.45)!;
+    const fwd = { x: -Math.sin(top.yaw), z: -Math.cos(top.yaw) };
+    const right = { x: Math.cos(top.yaw), z: -Math.sin(top.yaw) };
+    const leadI = top.lead < 0 ? 0 : 1;
+    const along = (p: THREE.Vector3) => (p.x - top.hips.x) * fwd.x + (p.z - top.hips.z) * fwd.z;
+    const out = (p: THREE.Vector3, s: number) => s * ((p.x - top.hips.x) * right.x + (p.z - top.hips.z) * right.z);
+    const lead = top.knees[leadI];
+    const trail = top.knees[1 - leadI];
+    // the lead knee well ahead of the hips and up near their height
+    expect(along(lead)).toBeGreaterThan(0.2);
+    expect(lead.y).toBeGreaterThan(top.hips.y - 0.25);
+    // the trail knee turned out: further to its own side than the lead knee is to its own
+    expect(out(trail, -top.lead)).toBeGreaterThan(out(lead, top.lead) + 0.1);
+  });
+
+  it('the lead foot lands first, under the body; the trail knee comes through high', () => {
+    const { frames } = hurdleRun(4.6);
+    const i = frames.findIndex((f, k) => k > 0 && f.st === 'land' && frames[k - 1].st === 'hurdle');
+    expect(i).toBeGreaterThan(0);
+    const last = frames[i - 1];
+    const leadI = last.lead < 0 ? 0 : 1;
+    expect(last.feet[1 - leadI].y - last.feet[leadI].y).toBeGreaterThan(0.1);
   });
 });
