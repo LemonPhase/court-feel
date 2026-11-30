@@ -152,7 +152,15 @@ describe('what you see of your own body is solid', () => {
       if (stance === 'passing') passing(s);
       s.look(CAMERA.fpPitchMin);
       const mesh = s.v.rig.mesh;
-      mesh.computeBoundingSphere();
+      // the posed body as it is drawn, skinned once (a ray at the skinned mesh skins all of it again)
+      const posed = mesh.geometry.clone();
+      const p = new THREE.Vector3();
+      for (let i = 0; i < posed.attributes.position.count; i++) {
+        mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld);
+        posed.attributes.position.setXYZ(i, p.x, p.y, p.z);
+      }
+      posed.computeBoundingSphere();
+      const body = new THREE.Mesh(posed, mesh.material);
       const neck = world(s.v.rig.bones.neck);
       const rc = new THREE.Raycaster();
       let lines = 0;
@@ -166,7 +174,7 @@ describe('what you see of your own body is solid', () => {
           const at = rc.ray.at(t, new THREE.Vector3());
           if (Math.hypot(at.x - neck.x, at.z - neck.z) > 0.09) continue;
           lines++;
-          const hit = rc.intersectObject(mesh, false)[0];
+          const hit = rc.intersectObject(body, false)[0];
           if (!hit || hit.distance > t + 0.1) through.push(`(${x.toFixed(2)}, ${y.toFixed(2)})`);
         }
       expect(lines, stance).toBeGreaterThan(200);
