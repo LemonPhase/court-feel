@@ -29,6 +29,54 @@ const FOV_W = 17;
 const KICK_W = 24;
 
 /**
+ * Your eyes in first person, steadied. They are in your head, and the body carries the head ahead of
+ * the feet: 11 cm standing, 17 cm leaning into a pass, a metre in a dive. The lens used to stand over
+ * the feet, so whenever the trunk leaned it looked out from inside the neck and chest, and the
+ * chest, the shoulders and the inside of the sleeves were cut away (issue #163). Now it follows the
+ * head (`CAMERA.fpFollow`): a lean or a dive in full, a crouch nearly so, within a tenth of a second;
+ * the small up-and-down of the stride and of breathing is damped, so the view does not bob.
+ */
+export class SteadyEye {
+  /** where the eyes are (the camera adds `fpEyeForward` towards where you look) */
+  readonly at = new THREE.Vector3();
+  /** how far the head is ahead of and beside the feet, followed smoothly (x, z) */
+  private leanX = 0;
+  private leanZ = 0;
+  private init = false;
+
+  /** jump straight to the body's eyes next update (a new drill, a reset) */
+  reset(): void {
+    this.init = false;
+  }
+
+  /**
+   * `eyes`: where the body has its eyes (the head, posed); `feet`: the athlete's position on the
+   * floor; `height`: standing height; `air`: off the floor (followed faster).
+   */
+  update(eyes: THREE.Vector3, feet: THREE.Vector3, height: number, air: boolean, dt: number): THREE.Vector3 {
+    const F = CAMERA.fpFollow;
+    if (!this.init) {
+      this.at.copy(eyes);
+      this.leanX = eyes.x - feet.x;
+      this.leanZ = eyes.z - feet.z;
+      this.init = true;
+      return this.at;
+    }
+    const k = 1 - Math.exp(-dt * (air ? F.air : F.ground));
+    this.leanX += (eyes.x - feet.x - this.leanX) * k;
+    this.leanZ += (eyes.z - feet.z - this.leanZ) * k;
+    this.at.x = feet.x + this.leanX;
+    this.at.z = feet.z + this.leanZ;
+    const stand = feet.y + height * F.stand;
+    // follow crouch/landing dips fully, filter the small head sway (no motion sickness)
+    const dy = eyes.y - stand;
+    const ty = stand + (dy < -F.dip ? dy * F.dipFollow : dy * CAMERA.fpBobScale);
+    this.at.y += (ty - this.at.y) * k;
+    return this.at;
+  }
+}
+
+/**
  * First / third person camera with shared yaw+pitch so the aim direction is
  * preserved when toggling. Mouse rotation is applied directly (no smoothing);
  * only the TP pivot position is spring-smoothed.

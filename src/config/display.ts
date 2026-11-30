@@ -35,13 +35,26 @@ export const CAMERA = {
   touchFov: 62,
   fovApproachBoost: 6,
   near: 0.04,
-  /** FP clips anything closer than this (your own shoulder beside the eye) */
-  fpNear: 0.22,
+  /**
+   * FP clips anything closer than this. The eye is in the head (`fpFollow`), so nothing of your body
+   * comes nearer than the neck, 9 cm away: the plane only has to keep the net back (`fpNetGap`). It
+   * was 22 cm while the lens stood over the feet and looked out from inside the chest (issue #163),
+   * and cut the collar, the shoulders and the chest away whenever you looked down.
+   */
+  fpNear: 0.05,
   far: 140,
   sensitivity: 0.0022,
   fpEyeForward: 0.09,
   /** FP lens never gets closer to the net plane than fpNear + this (the net stays in view at the net) */
   fpNetGap: 0.1,
+  /**
+   * How the first-person eye follows the head (`SteadyEye`): at `ground` (1/s) on the floor and `air`
+   * off it. Standing, the eyes are `stand` body heights up. A dip below that of more than `dip` (m), a
+   * crouch or a landing, is followed by `dipFollow` of it; a smaller rise or fall (the stride,
+   * breathing) by `fpBobScale` of it. At `ground` the stride's sway reaches the eye at about half its
+   * size (the head's own is 1 to 2.5 cm sideways), a lean into a pass in full within a tenth of a second.
+   */
+  fpFollow: { ground: 14, air: 40, stand: 0.935, dip: 0.05, dipFollow: 0.85 },
   fpBobScale: 0.35,
   fpPitchMin: -1.35,
   fpPitchMax: 1.35,
@@ -155,8 +168,13 @@ export const CHARACTER = {
   sideFill: 0.2,
   /** how strongly the arena reflects in skin, cloth and shoes */
   envIntensity: 0.7,
-  /** first person: your own body starts to show this far (m) from the lens and is whole from `to` (m) */
-  fpFade: { from: 0.22, to: 0.265 },
+  /**
+   * First person: your own body starts to show this far (m) from the lens and is whole from `to` (m),
+   * so an arm swept right past the eye dissolves instead of being cut open at the near plane. Kept
+   * this short: the body is one surface seen from outside, so wherever it dissolves you see through
+   * it to the floor (at 22 to 26.5 cm it took the collar and the top of the chest, issue #163).
+   */
+  fpFade: { from: 0.05, to: 0.07 },
   /**
    * Standing and waiting: the chest rises and falls `chest` (rad) at `breath` (Hz, a player between rallies
    * breathes about every two and a half seconds), and the weight shifts at `sway` (Hz): the hips `bob`
