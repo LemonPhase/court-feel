@@ -357,6 +357,76 @@ export const AI = {
    */
   hitterRead: { early: 0.15, late: 0.25, reach: 0.8, plant: 0.12, short: 0.02, other: 0.35 },
   /**
+   * The AI blockers' own numbers (`src/ai/blocker.ts`, `src/ai/middle.ts`), named so they can be
+   * tuned and a level can change them. Unless said otherwise each is a first guess from the first
+   * version of the AI block (before 0.2.0), never measured against a source: tune by play and the
+   * block sweep.
+   * - `jump`: a block jump is this x the standing jump (`standingJumpFrac`): a standing jump with
+   *   the arms swinging up into it. `armsTop` (s): the hands top out this long after the body.
+   * - `peakAfter` (s): an AI times its block so its hands top out this long after the hit. Nothing
+   *   says why: the hands are then still rising as the ball arrives (at the hit the pin blocker is
+   *   about at its top in the Spike Drill recordings, a middle 0.1 s short of it). Timed 0.04 s
+   *   instead, the stuffs did not change (pull request #171). `quickLate` (s): on a quick the
+   *   block goes up with the hitter and is this much later on top, a touch late more often than
+   *   not. `commitAfter` (s): a middle committed on the quick has its hands top out this long after
+   *   their middle's hand.
+   * - `handsDown` (s): the hands come down this long after the feet are back on the floor.
+   * - `attackY` (m): a set is taken to be hit as it comes down through this height (until the
+   *   hitter is read, `hitterRead`); a set that never comes down that high (a quick, a shoot) is
+   *   hit at the top of its arc, if that is over `quickApex` (m). `passY` (m): a middle reads where
+   *   their pass will be set as it comes down through this height.
+   * - `backCourt` (m): an attack further off the net than this is not blocked, and their middle
+   *   further off it is no threat for a quick; `commitNear` (m): a middle commits on their middle
+   *   only within this of the net; `wingNear` (m): a pin blocker within this of the net is at it.
+   * - `netOff` (m): how far off the net a blocker stands to block; `homeOff` (m): back home
+   *   between balls. `arrive`, `homeArrive` (m): how near its spot it stops; `sprint`,
+   *   `middleSprint` (m): from how far it runs; `turn` (m): a middle further than this from its
+   *   spot runs with its hips turned (a crossover), nearer it faces the net.
+   * - Skill (`blockerSkill`, 0-1; `s` is 1 - skill): the read of the set is `readErr[0] + s x
+   *   readErr[1]` m off (1 sd), the jump `jumpErr[0] + s x jumpErr[1]` s off; a middle reacts to
+   *   the set in `react.middle[0] + s x react.middle[1]` s, a pin blocker in `react.pin`. A
+   *   drill's middle commits to a far pin `commit[0] + skill x commit[1]` of the time and is fooled
+   *   by the quick `fooled[0] - skill x fooled[1]` of it.
+   * - `range` (m): how far from home a drill's blocker goes along the net, and `zoneSlack` (m)
+   *   further for an attack in its zone; `closeFar` (m): a drill's closing middle further than
+   *   this from the attack closes `closeBehind` m inside it.
+   * - `upNear` (m): on time, a blocker goes up within this of its spot; `lateAfter` (s), `lateNear`
+   *   (m): a middle still on its way goes up this late, if this near.
+   */
+  blocking: {
+    jump: 1.1,
+    armsTop: 0.05,
+    peakAfter: 0.12,
+    quickLate: 0.1,
+    commitAfter: 0.05,
+    handsDown: 0.15,
+    attackY: 3.25,
+    quickApex: 2.4,
+    passY: 2.6,
+    backCourt: 4.5,
+    commitNear: 2.5,
+    wingNear: 1.5,
+    netOff: 0.45,
+    homeOff: 0.5,
+    arrive: 0.3,
+    homeArrive: 0.4,
+    sprint: 1.2,
+    middleSprint: 1.0,
+    turn: 1.2,
+    readErr: [0.15, 0.7] as [number, number],
+    jumpErr: [0.02, 0.09] as [number, number],
+    react: { middle: [0.08, 0.15] as [number, number], pin: [0.12, 0.25] as [number, number] },
+    commit: [0.3, 0.4] as [number, number],
+    fooled: [0.35, 0.25] as [number, number],
+    range: 2.2,
+    zoneSlack: 0.4,
+    closeFar: 1.6,
+    closeBehind: 1.1,
+    upNear: 0.8,
+    lateAfter: 0.06,
+    lateNear: 0.9,
+  },
+  /**
    * The Mini Rally middle blocker (`src/ai/middle.ts`). It acts on a touch (their pass, their set)
    * `react` s after it (± `reactSd`, 1 sd). Its read of where the set is going is `readErr` m off
    * along the net at the setter's touch (1 sd), an error that shrinks to nothing as the ball gets to

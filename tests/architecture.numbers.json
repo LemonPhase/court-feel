@@ -1,12 +1,10 @@
 {
   "comment": "How many numbers each file in physics, the simulation, the brains and the drills holds of its own (other than 0, 1, 2 and 0.5). tests/architecture.numbers.test.ts fails when a count here and the code disagree. The counts only go down: a number leaves a file when it gets a name in its owner's file under src/config/.",
   "files": {
-    "src/ai/blocker.ts": 35,
     "src/ai/brain.ts": 4,
     "src/ai/defence.ts": 2,
     "src/ai/giveWay.ts": 6,
     "src/ai/hitter.ts": 69,
-    "src/ai/middle.ts": 18,
     "src/ai/openShot.ts": 9,
     "src/ai/read.ts": 2,
     "src/ai/server.ts": 17,
