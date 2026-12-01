@@ -22,4 +22,10 @@ export type GameEvents = {
   takeoff: { athlete: Athlete };
   /** a team-mate's call to the user (the setter's read of the pass: in system, high, help) */
   setterCall: { athlete: Athlete; call: 'in' | 'out' | 'help' };
+  /**
+   * A match: the teams have changed ends. In the simulation each team keeps its half (the home team
+   * plays on +z: the rule of the frame), so it is the hall that is turned round them: `ends` is 1
+   * as the match began and -1 turned half a turn (docs/adr/0015).
+   */
+  changeEnds: { ends: 1 | -1 };
 };

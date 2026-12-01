@@ -7,12 +7,14 @@ import type { Touch } from '../game/ballEntity';
 import type { AiHost, Brain } from '../game/brains';
 import { applyCalls, callOptions, runCalls, sideLane, syncRuns, type CallHitters } from '../game/callRuns';
 import { COMBOS, type Combo } from '../game/combos';
+import type { Slot } from '../game/rotation';
 import type { TeamPlayView } from '../game/routes';
 import { clashes, clashWith, SETTER_KEYS, SetterCalls, type SetterKey } from '../game/setterCalls';
 import { AI_TOUCH, planSetJump } from '../game/setJump';
 import {
   attackHeight,
   BACKUP_TARGET,
+  D_PLAY,
   isQuick,
   laneFor,
   PIPE_HIGH_Z,
@@ -22,6 +24,7 @@ import {
   SETTER_TARGET,
   setterReachY,
   setterTouchY,
+  type AttackLane,
   type SetPlay,
 } from '../game/plays';
 import { BlockerBrain } from './blocker';
@@ -36,8 +39,8 @@ import { BallRead } from './read';
 import { ServerBrain } from './server';
 import { SetterBrain } from './setter';
 
-/** the six team slots (no rotation: a sandbox mini rally) */
-export type Slot = 'S' | 'OH1' | 'MB' | 'OPP' | 'OH2' | 'L';
+/** the six team slots: jobs, not people (the Mini Rally has no rotation; in a match a rotation changes who holds each: `TeamAI.seatAll`) */
+export type { Slot };
 export const SLOTS: Slot[] = ['S', 'OH1', 'MB', 'OPP', 'OH2', 'L'];
 export const SLOT_ROLE: Record<Slot, PositionId> = { S: 'S', OH1: 'OH', MB: 'MB', OPP: 'OPP', OH2: 'OH', L: 'L' };
 export const USER_SLOT: Record<PositionId, Slot> = { OH: 'OH1', OPP: 'OPP', MB: 'MB', S: 'S', L: 'L' };
@@ -97,6 +100,17 @@ const FORM: Record<'receive' | 'defense' | 'offense', Record<Slot, Spot>> = {
     L: { x: -2.4, z: 6.0 },
   },
 };
+
+/** with the setter in the front row the setter and the opposite change places in defence: the setter blocks at right front, the opposite digs at right back */
+const SETTER_FRONT: Record<Slot, Slot> = { S: 'OPP', OPP: 'S', OH1: 'OH1', MB: 'MB', OH2: 'OH2', L: 'L' };
+
+/** where each job stands for a serve in a match's rotation, in the team's own frame (`x` to its right, `z` from the net) */
+export interface LineUp {
+  /** for their serve */
+  receive: Record<Slot, Spot>;
+  /** for our own, until it is hit */
+  serve: Record<Slot, Spot>;
+}
 
 export type Job = 'base' | 'receive' | 'set' | 'attack' | 'block' | 'cover' | 'serve' | 'free';
 
@@ -187,14 +201,14 @@ export class TeamPlayer implements Brain {
     this.setter.jumps = slot === 'S';
     this.setter.call = (g) => team.callSet(g, this.athlete);
     this.setter.onSet = (c) => team.onSet(c.hitter);
-    const laneRole = SLOT_LANE[slot];
-    this.hitter = laneRole ? new HitterBrain(athlete, laneFor(laneRole, s)) : null;
+    const lane = this.ownLane();
+    this.hitter = lane ? new HitterBrain(athlete, lane) : null;
     if (this.hitter) {
       this.hitter.isMySet = (g) => team.setFor === athlete && g.ball.lastTouch?.kind === 'set' && g.ball.lastTouch.side === s;
       this.hitter.blockers = () => team.opponents?.frontRow() ?? [];
       this.hitter.defenders = () => (team.opponents ? [...team.opponents.players.values()] : []);
       this.hitter.inSystem = () => team.setInSystem;
-      this.hitter.backRow = slot === 'OH2';
+      this.hitter.backRow = this.backRowHitter;
       this.baseRun();
     }
     this.blocker =
@@ -208,7 +222,7 @@ export class TeamPlayer implements Brain {
             ),
             { setTo: () => team.theirSetFor(), scout: team.scout },
           )
-        : Object.assign(new BlockerBrain(athlete, FORM.defense[slot].x * s), {
+        : Object.assign(new BlockerBrain(athlete, FORM.defense[team.seatOf(slot)].x * s), {
             wing: true,
             mate: () => team.players.get('MB') ?? null,
             setTo: () => team.theirSetFor(),
@@ -218,15 +232,28 @@ export class TeamPlayer implements Brain {
     this.server = new ServerBrain(athlete);
   }
 
+  /** this job hits from the back row: the pipe, and the opposite's D when the setter is in the front row */
+  private get backRowHitter(): boolean {
+    return this.slot === 'OH2' || (this.slot === 'OPP' && this.team.setterFront);
+  }
+
+  /** the lane this job attacks from when no play is on (null: it does not attack) */
+  private ownLane(): AttackLane | null {
+    const role = SLOT_LANE[this.slot];
+    if (!role) return null;
+    const side = this.athlete.side;
+    return this.slot === 'OPP' && this.team.setterFront ? sideLane(D_PLAY.lane, side) : laneFor(role, side);
+  }
+
   /** no play on: the hitter's own lane, and (the front row) its own read of the pass for a quick or a fast set */
   baseRun(): void {
     const h = this.hitter;
-    const role = SLOT_LANE[this.slot];
-    if (!h || !role) return;
-    h.lane = laneFor(role, this.athlete.side);
+    const lane = this.ownLane();
+    if (!h || !lane) return;
+    h.lane = lane;
     h.inFront = undefined;
     h.missedRun = false;
-    h.passToSetter = this.slot === 'OH2' ? null : (g) => this.team.passToSetter(g);
+    h.passToSetter = this.backRowHitter ? null : (g) => this.team.passToSetter(g);
   }
 
   reset(): void {
@@ -668,6 +695,18 @@ export class TeamAI {
   freeCall = false;
   /** their serve is a jump serve: read off the toss (the passers step back: `AI.sit.jumpBack`) */
   jumpServe = false;
+  /**
+   * A match's rotation (`seatAll`). The setter is in the front row: it blocks at right front, two
+   * hitters are at the net with it, and the opposite plays right back and hits the D from behind
+   * the 3 m line. False in the Mini Rally, which has no rotation.
+   */
+  setterFront = false;
+  /** the job whose player serves this rotation (null: the Mini Rally's own server) */
+  serverSlot: Slot | null = null;
+  /** where each job stands for a serve this rotation (null: the one line-up of `FORM`) */
+  lineUp: LineUp | null = null;
+  /** the ball is in play (as of this step) */
+  private live = false;
 
   constructor(
     public side: 1 | -1,
@@ -686,6 +725,27 @@ export class TeamAI {
     }
   }
 
+  /**
+   * A match's rotation: who holds each job from now on, whether the setter is in the front row,
+   * which job serves and where each stands for the serve. Every AI player gets the brain of its new
+   * job. What the team has learnt of the other side (`pinReads`, `scout`) is the team's and stays.
+   */
+  seatAll(seats: Record<Slot, Athlete>, to: { setterFront: boolean; serverSlot: Slot; lineUp: LineUp }): void {
+    this.setterFront = to.setterFront;
+    this.serverSlot = to.serverSlot;
+    this.lineUp = to.lineUp;
+    this.endPlay();
+    this.players.clear();
+    this.brains.clear();
+    this.userSlot = null;
+    for (const slot of SLOTS) this.add(slot, seats[slot], seats[slot].isUser);
+  }
+
+  /** the place a job has in defence: its own, but that the setter and the opposite change places when the setter is in the front row */
+  seatOf(slot: Slot): Slot {
+    return this.setterFront ? SETTER_FRONT[slot] : slot;
+  }
+
   /** `a`'s team-mates, and who keeps their line (the user always does) */
   mates(a: Athlete): Mate[] {
     const out: Mate[] = [];
@@ -694,17 +754,36 @@ export class TeamAI {
   }
 
   frontRow(): Athlete[] {
-    return (['OH1', 'MB', 'OPP'] as Slot[]).map((s) => this.players.get(s)!).filter(Boolean);
+    return (['OH1', 'MB', this.setterFront ? 'S' : 'OPP'] as Slot[]).map((s) => this.players.get(s)!).filter(Boolean);
   }
 
   formSpot(form: 'receive' | 'defense' | 'offense', slot: Slot): Spot {
-    const f = FORM[form][slot];
+    const f = this.teamSpot(form, slot);
     return { x: f.x * this.side, z: f.z * this.side };
+  }
+
+  /** `formSpot` in the team's own frame */
+  private teamSpot(form: 'receive' | 'defense' | 'offense', slot: Slot): Spot {
+    if (form === 'receive') return this.lineUp ? this.lineUp.receive[slot] : FORM.receive[slot];
+    if (form === 'defense') return FORM.defense[this.seatOf(slot)];
+    // a back-row opposite waits where its run at the D starts
+    if (slot === 'OPP' && this.setterFront) return { x: D_PLAY.lane.sx, z: D_PLAY.lane.sz };
+    return FORM.offense[slot];
+  }
+
+  /**
+   * Where a job stands until the serve is hit. In a match the serving team is in rotational order
+   * too (`lineUp.serve`), and goes to its own places in defence once the ball is hit.
+   */
+  startSpot(form: 'receive' | 'defense' | 'offense', slot: Slot): Spot {
+    const l = this.lineUp;
+    if (!l || !this.serving || form !== 'defense') return this.formSpot(form, slot);
+    return { x: l.serve[slot].x * this.side, z: l.serve[slot].z * this.side };
   }
 
   place(form: 'receive' | 'defense' | 'offense'): void {
     for (const [slot, a] of this.players) {
-      const p = this.formSpot(form, slot);
+      const p = this.startSpot(form, slot);
       if (!a.isUser) a.place(p.x, p.z, netYaw(this.side));
     }
     for (const b of this.brains.values()) {
@@ -759,7 +838,8 @@ export class TeamAI {
    */
   private decidePlay(on: 'free' | 'receive'): void {
     const S = this.players.get('S');
-    if (!this.playsOn || !S || S.isUser || this.play) return;
+    // (the plays are written for three hitters at the net: with the setter in the front row none is called)
+    if (!this.playsOn || !S || S.isUser || this.play || this.setterFront) return;
     if (this.playRng.next() >= AI.plays[on]) return;
     const combo = this.pickFit();
     if (!combo) return;
@@ -1148,17 +1228,19 @@ export class TeamAI {
     // has the whole approach and the whole net, not to the 3, the 2, the X or the back 2 they asked
     // for (with no tempo an inside ball runs them into the middle blocker). A back-row call keeps
     // its x: the pipe goes up high behind the 3 m line (PIPE_HIGH_Z, below) wherever it was called.
-    const pin = pick.lane === 'OH' || pick.lane === 'OPP';
+    const pin = (pick.lane === 'OH' || pick.lane === 'OPP') && !(pick.slot === 'OPP' && this.setterFront);
     const play = pick.a === user && !(outOfSystem && pin) ? this.userPlay : null;
     const call = play && play.inFront === undefined ? play.lane : null;
-    const base = laneFor(pick.lane, s);
+    // the opposite in the back row (the setter in the front row) is set the D
+    const dBall = pick.slot === 'OPP' && this.setterFront;
+    const base = dBall ? sideLane(D_PLAY.lane, s) : laneFor(pick.lane, s);
     const lane = call ?? base;
     const y = attackHeight(pick.a);
     // off a bad pass the setter can only put up a high ball
     const apexBoost = outOfSystem ? AI.outOfSystemApex : 0;
     const apexAbove = outOfSystem ? Math.max(lane.apexAbove, base.apexAbove) : lane.apexAbove;
     // a back-row set off a bad pass stays well behind the 3 m line (in front of where its hitter waits)
-    const z = outOfSystem && pick.lane === 'L' ? PIPE_HIGH_Z * s : lane.z;
+    const z = outOfSystem && (pick.lane === 'L' || dBall) ? PIPE_HIGH_Z * s : lane.z;
     return { target: { x: lane.x, y, z }, apex: y + apexAbove + apexBoost, hitter: pick.a };
   }
 
@@ -1427,6 +1509,7 @@ export class TeamAI {
     // team-mates at the net meet shoulder to shoulder, never through each other
     shoulderToShoulder([...this.players.values()]);
     const live = ball.active && !ball.state.rest && g.ballLive;
+    this.live = live;
     this.stepPlay(live);
     const lt = ball.lastTouch;
     const jobs = new Map<Athlete, { job: Job; spot: Spot; run: boolean; due: number }>();
@@ -1789,8 +1872,9 @@ export class TeamAI {
       if (!b.setRead.seen(now)) continue;
       const x = b.setRead.x(atk.x, now, atk.t) * s;
       const off = Math.abs(atk.z);
-      const spot = readSpots({ x, off, kind: attackKind(x, off), shade })[slot];
-      const back = slot === 'S' || slot === 'L' || slot === 'OH2';
+      const seat = this.seatOf(slot) as typeof slot;
+      const spot = readSpots({ x, off, kind: attackKind(x, off), shade })[seat];
+      const back = seat === 'S' || seat === 'L' || seat === 'OH2';
       if (spot) {
         b.readSpot = { x: spot.x * s, z: spot.z * s };
         setJob(a, 'base', b.readSpot, false, atk.t);
@@ -1874,18 +1958,19 @@ export class TeamAI {
    * Each player is also a little off the book spot, their own habit for the rally.
    */
   anchor(form: 'receive' | 'defense' | 'offense', slot: Slot, a: Athlete): Spot {
-    const base = this.formSpot(form, slot);
+    const base = this.live ? this.formSpot(form, slot) : this.startSpot(form, slot);
     const C = AI.sit;
     const me = this.brains.get(a);
     let x = base.x + (me?.personal.x ?? 0);
     let z = base.z + (me?.personal.z ?? 0);
     const sit = this.situation;
-    const back = slot === 'S' || slot === 'L' || slot === 'OH2';
+    const seat = this.seatOf(slot);
+    const back = seat === 'S' || seat === 'L' || seat === 'OH2';
     // their jump serve, read off the toss: the passers start deeper
     if (form === 'receive' && this.jumpServe && PASSERS.has(slot)) z += this.side * C.jumpBack;
     if (form === 'defense' && back) x += this.shadeX;
-    else if (form === 'defense' && slot !== 'MB' && sit === 'theirFirstBall') {
-      const h = this.opponents?.players.get(slot === 'OH1' ? 'OPP' : 'OH1');
+    else if (form === 'defense' && seat !== 'MB' && sit === 'theirFirstBall') {
+      const h = this.opponents?.players.get(seat === 'OH1' ? 'OPP' : 'OH1');
       if (h && Math.sign(h.pos.x) === Math.sign(base.x)) x = Math.sign(base.x) * clamp(Math.abs(h.pos.x), C.frontMin, C.frontMax);
     }
     const f = this.focus;
@@ -1939,7 +2024,7 @@ export class TeamAI {
    * has its own read: `serveTransition`. The front row leaves the net on the same read, once it is
    * back on the floor: see the transition in `step`.) A setter sent somewhere already (running with
    * the player sent to a ball they may only dive for) keeps that job. A front-row setter is
-   * blocking, not releasing (the Mini Rally has no rotation, so the setter is never front row).
+   * blocking, not releasing (only in a match: the Mini Rally has no rotation, so its setter is never front row).
    */
   private setterRelease(t: Touch, jobs: Map<Athlete, unknown>, setJob: SetJob): void {
     const S = this.players.get('S');
@@ -1972,7 +2057,7 @@ export class TeamAI {
     const x = b.setRead.x(atk.x, now, atk.t) * s;
     const off = Math.abs(atk.z);
     if (attackKind(x, off) !== 'pin') return;
-    const wing = this.players.get(x >= 0 ? 'OPP' : 'OH1');
+    const wing = this.players.get(x >= 0 ? this.seatOf('OPP') : 'OH1');
     const middle = this.players.get('MB');
     if (!wing || !middle || !wing.airborne || !middle.airborne) return;
     this.seamRead.look(set, now, g.rng);
@@ -2080,7 +2165,7 @@ export class TeamAI {
 
   /** begin a serve by this team's server */
   serve(target: THREE.Vector3, jump = false): Athlete {
-    const server = this.players.get(this.userSlot === 'OH2' ? 'OPP' : 'OH2')!;
+    const server = this.players.get(this.serverSlot ?? (this.userSlot === 'OH2' ? 'OPP' : 'OH2'))!;
     const b = this.brains.get(server)!;
     b.job = 'serve';
     b.server.serve(target, this.side * -2.5, jump ? 'jump' : 'float');

@@ -12,6 +12,10 @@
 // (Spike and Serve drills). `SET_PICK`: the ring at the spot your set goes to and the line for a
 // call that comes too late (Setter drill and Mini Rally)
 //
+// `MATCH`, `BEST_OF`: The Match: what wins a set and a match, the order the six serve in, where
+// each stands for a serve in each rotation, the server's eight seconds, and the lengths of a match
+// a player can pick
+//
 // `TUTORIAL`: The first-run lesson and the serve lessons: their speeds (together, slow motion), how
 // early cues show, how long the coach's lines stay, tries per rep, where the coach aims a serve and
 // when a float's draw cue comes
@@ -405,6 +409,119 @@ export const MINI_RALLY = {
   walkBackMax: 1.5,
 } as const;
 
+/** the lengths of a match a player can pick: one set, best of three, best of five */
+export const BEST_OF = [1, 3, 5] as const;
+export type BestOf = (typeof BEST_OF)[number];
+
+/**
+ * The Match (src/game/modes/match.ts): the Mini Rally's six against six, played as the rules play
+ * it: sets, the rotation, the libero's replacements and a change of ends. How a rally itself is
+ * played is `MINI_RALLY` and `AI`: a match changes none of it.
+ * - `set`: a set is won at `points` with `lead` clear, the deciding set at `decider` (FIVB 6.2,
+ *   6.3.2). In the deciding set the teams change ends when the first of them gets to `changeAt`
+ *   (18.2.2). Rules of the sport, not numbers to tune.
+ * - `order`: who starts at positions 1 to 6, which is the order they serve in (7.3.1). It is the
+ *   common 5-1 line-up: the setter at 1, then an outside, a middle, the opposite, the other
+ *   outside and the other middle, so the setter is opposite the opposite, and one outside and one
+ *   middle are always in the front row. Other line-ups (the middle following the setter, a 6-2)
+ *   were not built: one is enough to play a match, and this is the one most teams run.
+ * - `rows`: the front-row positions and the back-row ones, each from the team's left to its
+ *   right, so each back-row player is behind the front-row one at the same place in the list
+ *   (7.4.1, 7.4.2).
+ * - `serveClock`: the server has this long (s) after the whistle to hit the serve (12.4.4). It is
+ *   yours too when you serve: past it the point is theirs.
+ * - `cast.seed`: the kit seeds of your six team-mates, then of their seven, count up from here.
+ *   `cast.bench`: where the one of the seven who is off the court stands (m: `x` out from the
+ *   middle of the court on the benches' side, `z` from the net), in the free zone between the
+ *   attack line and the end line, where the libero goes on and off (19.3.2.7). Their own guess of
+ *   a spot: the hall draws no benches yet.
+ * - `receive`: where each job stands for their serve, for each rotation (the number of turns the
+ *   team has made, 0 to 5), in the team's own frame: `x` to the team's right, `z` from the net.
+ *   Every one is in rotational order at the serve (7.4: tests/rotation.test.ts holds that), with
+ *   the same three passing in each: the two outsides and the libero. They are the usual 5-1
+ *   serve-receive shapes from coaching diagrams, with these choices where teams differ: with the
+ *   setter at 1 (turn 0) the front row stacks left, so the outside hits from the left pin and the
+ *   opposite runs behind the setter to the right, where some teams let them hit from the wrong
+ *   pins for that one ball; and a back-row opposite stands deep, out of the passing (some teams
+ *   pass with four). Placed by reading diagrams, not measured from video: the first numbers to
+ *   look at if serve receive looks wrong in a rotation.
+ * - `serveLine`: where the serving team stands until its serve is hit, by court position (the
+ *   server is behind the end line): the front row together at the net, in order, so the switch to
+ *   their own places is a step or two.
+ * - `timing`: a set's result stays up `setBreak` s before the next set is set up.
+ * - `crowd`: for a set of yours, a set of theirs, and the match (either way).
+ * - `say` (s): how long the lines stay up: the serve you picked, your place after a rotation, the
+ *   end of a set and of the match.
+ */
+export const MATCH = {
+  set: { points: 25, decider: 15, lead: 2, changeAt: 8 },
+  order: ['S', 'OHa', 'MBa', 'OPP', 'OHb', 'MBb'],
+  rows: { front: [4, 3, 2], back: [5, 6, 1] },
+  serveClock: 8,
+  cast: { seed: 110, bench: { x: 6.9, z: 5.2 } },
+  receive: [
+    {
+      S: { x: 3.9, z: 7.2 },
+      OH1: { x: -2.9, z: 5.8 },
+      MB: { x: -3.7, z: 1.3 },
+      OPP: { x: -4.3, z: 0.9 },
+      OH2: { x: 0, z: 6.4 },
+      L: { x: 2.7, z: 6 },
+    },
+    {
+      S: { x: 1.3, z: 2.4 },
+      OH1: { x: -2.9, z: 5.6 },
+      MB: { x: 2.9, z: 1 },
+      OPP: { x: 0.9, z: 1.2 },
+      OH2: { x: 2.8, z: 6 },
+      L: { x: -0.2, z: 6.3 },
+    },
+    {
+      S: { x: -3.4, z: 1.9 },
+      OH1: { x: -2.6, z: 5.6 },
+      MB: { x: -4, z: 0.9 },
+      OPP: { x: 3.6, z: 2.8 },
+      OH2: { x: 0.2, z: 6.4 },
+      L: { x: 2.8, z: 6 },
+    },
+    {
+      S: { x: -4.3, z: 0.7 },
+      OH1: { x: -2.8, z: 5.6 },
+      MB: { x: -3.7, z: 1.3 },
+      OPP: { x: 3.6, z: 7 },
+      OH2: { x: 0, z: 6.4 },
+      L: { x: 2.7, z: 6 },
+    },
+    {
+      S: { x: 0.8, z: 0.8 },
+      OH1: { x: -2.9, z: 5.6 },
+      MB: { x: 2.4, z: 1 },
+      OPP: { x: 1.4, z: 7.2 },
+      OH2: { x: 2.8, z: 6 },
+      L: { x: -0.2, z: 6.3 },
+    },
+    {
+      S: { x: 2.6, z: 0.8 },
+      OH1: { x: -2.7, z: 5.6 },
+      MB: { x: -3.8, z: 1 },
+      OPP: { x: -3.9, z: 7 },
+      OH2: { x: 0.2, z: 6.4 },
+      L: { x: 2.8, z: 6 },
+    },
+  ],
+  serveLine: [
+    { x: 2.6, z: 6 },
+    { x: 1.5, z: 0.9 },
+    { x: 0, z: 0.9 },
+    { x: -1.5, z: 0.9 },
+    { x: -2.6, z: 6 },
+    { x: 0.3, z: 7 },
+  ],
+  timing: { setBreak: 6 },
+  crowd: { yourSet: 1.4, theirSet: 0.5, match: 1.6 },
+  say: { serve: 1.6, place: 3, set: 5, match: 8 },
+} as const;
+
 /**
  * The first-run lesson (game/tutorial.ts). Three reps of the Outside high ball, with less help
  * each time: together (the ball waits for you), slow motion (you drive, nothing waits), full
@@ -473,4 +590,6 @@ export interface DrillSettings {
   runUpGuide: boolean;
   /** the view is from the player's eyes (the Serve drill aims its first look by it) */
   firstPerson: boolean;
+  /** the Match: how many sets it is played over (one, best of three, best of five) */
+  bestOf: BestOf;
 }
