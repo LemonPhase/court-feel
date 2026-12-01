@@ -9,6 +9,8 @@ export interface RigDims {
   hipY: number;
   hipJointY: number;
   hipJointX: number;
+  /** the hips to the base of the spine */
+  spineY: number;
   spineLen: number;
   chestLen: number;
   neckLen: number;
@@ -38,6 +40,7 @@ export function dimsFor(H: number): RigDims {
     hipY: 0.55 * H,
     hipJointY: 0.53 * H,
     hipJointX: 0.05 * H,
+    spineY: 0.03 * H, // hips -> spine bone (0.58H)
     spineLen: 0.12 * H, // spine bone (0.58H) -> chest (0.70H)
     chestLen: 0.135 * H, // chest -> neck base (0.835H)
     neckLen: 0.055 * H,
@@ -62,5 +65,5 @@ export function dimsFor(H: number): RigDims {
 /** standing reach implied by the rig (shoulder + arm + a little shrug) */
 export function standingReach(H: number): number {
   const d = dimsFor(H);
-  return d.hipY + 0.03 * H + d.spineLen + d.clavY + 0.003 * H + d.upperArm + d.foreArm + d.hand * 0.85 + 0.025 * H;
+  return d.hipY + d.spineY + d.spineLen + d.clavY + 0.003 * H + d.upperArm + d.foreArm + d.hand * 0.85 + 0.025 * H;
 }
