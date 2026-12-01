@@ -9,7 +9,7 @@ import { applyCalls, callOptions, runCalls, sideLane, syncRuns, type CallHitters
 import { COMBOS, type Combo } from '../game/combos';
 import type { TeamPlayView } from '../game/routes';
 import { clashes, clashWith, SETTER_KEYS, SetterCalls, type SetterKey } from '../game/setterCalls';
-import { AI_TOUCH, planSetJump, setHop } from '../game/setJump';
+import { planSetJump, setHop } from '../game/setJump';
 import {
   attackHeight,
   BACKUP_TARGET,
@@ -34,7 +34,7 @@ import { Scout } from './scout';
 import { situationOf, type Situation } from './situation';
 import { BallRead } from './read';
 import { ServerBrain } from './server';
-import { SetterBrain, TIGHT_TOUCH } from './setter';
+import { aiSetterRead, SetterBrain, TIGHT_TOUCH } from './setter';
 
 /** the six team slots (no rotation: a sandbox mini rally) */
 export type Slot = 'S' | 'OH1' | 'MB' | 'OPP' | 'OH2' | 'L';
@@ -1027,13 +1027,12 @@ export class TeamAI {
     const setter = this.players.get('S');
     if (!setter || lt.athlete === setter) return null;
     const pred = g.ball.ensurePrediction(g.env);
-    // a setter going up for it (a jump set) meets the ball higher and sooner
+    // a setter going up for it (a jump set) meets the ball higher and sooner, and an AI setter's
+    // arms go up for a tight pass: the touch it really makes (aiSetterRead, as SetterBrain plays it)
     const yours = setter.isUser ? g.contact.setCatch(setter) : null;
-    const jump =
-      !setter.isUser && this.brains.get(setter)?.setter.jumps && setter.state === 'ground'
-        ? planSetJump(setter, pred, g.simTime, AI_TOUCH)
-        : null;
-    const t = yours && yours.feetY > 0 ? yours.t : jump ? jump.catchT : pred.descendThrough(setterTouchY(setter), g.simTime);
+    const brain = this.brains.get(setter)?.setter;
+    const ai = brain && !setter.isUser && setter.state === 'ground' ? aiSetterRead(setter, pred, g.simTime, brain.jumps) : null;
+    const t = yours && yours.feetY > 0 ? yours.t : ai ? ai.t : pred.descendThrough(setterTouchY(setter), g.simTime);
     if (t < 0) return null;
     pred.posAt(t, this.qp);
     // (the setter's own read of the pass uses the same line: a quick they may set is one the middle runs)

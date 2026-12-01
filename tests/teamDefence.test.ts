@@ -709,6 +709,30 @@ describe('the second ball (Mini Rally)', () => {
     expect(t.brain('S').job).not.toBe('set');
   });
 
+  it("the quick is timed to the setter's real touch: where and when the team reads it is where and when the set leaves, a pass at the tape too (issue #135)", () => {
+    // (a pass to the setter's spot, and one at the tape even at the top of a set jump: met there
+    // with the arms up, higher and sooner)
+    for (const z of [SETTER_SPOT.z, -0.4]) {
+      const s = scene({ seed: 3 });
+      const team = s.team(1, {});
+      s.place(team, 'offense');
+      const S = team.players.get('S')!;
+      s.send(
+        { from: { x: -1, y: 0.85, z: 6.4 }, to: { x: SETTER_SPOT.x - 0.14, y: 2.07, z }, apex: 4.4 },
+        { athlete: team.players.get('L')!, kind: 'pass', side: 1 },
+      );
+      s.step();
+      const read = team.setterTouch(s.sim)!;
+      expect(
+        s.run(3, () => s.sim.ball.lastTouch?.athlete === S),
+        `${z}`,
+      ).toBe(true);
+      const act = S.action!;
+      expect(Math.abs(read.t - act.contactT), `${z}: when`).toBeLessThan(0.03);
+      expect(Math.abs(read.at.y - act.contactPoint.y), `${z}: how high`).toBeLessThan(0.06);
+    }
+  });
+
   it('the same pass to the setter is set as usual', () => {
     const t = homeTeam();
     t.team.place('offense');
