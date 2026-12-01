@@ -1,0 +1,50 @@
+# Match
+
+A match is the Mini Rally played by the rules: sets to 25 with two clear (the deciding set to 15), over one set, best of three or best of five. Both teams rotate when they win the serve back, so the player serves when their turn comes and plays the front row and the back row. Each team has seven: the libero plays the back row for a middle, and the one who is off stands at the side. After a set the teams change ends. Everything a rally itself does is in [Mini Rally](./mini-rally.md).
+
+## Sub-features
+
+- `match-length` picks one set, best of 3 or best of 5 under Play (`saved.settings.bestOf` is `1`, `3` or `5`); the title says it (`Match · best of 3 · ...`).
+- `match-start` puts fourteen athletes in the game, six a side on the court in rotation 1 (setter at 1) and one a side at the side of the court, with the first serve decided by a toss.
+- `match-place` says where the player stands in the order in the title (`at 2, right front`) and, after a rotation, in a line (`Rotate · you are at 1, right back`).
+- `match-rotation` turns a team one place clockwise when it wins the serve back; the player at 1 serves. Until the serve is hit both teams stand in rotational order.
+- `match-your-serve` gives the player the serve when they are at 1: they are walked behind the end line, `1` `2` `3` pick the serve, `q` tosses, the left mouse button hits. Eight seconds from the whistle, one toss; `8 SECONDS`, `SERVE NOT HIT` and `FOOT FAULT` are their point.
+- `match-libero` takes the back-row middle off for the libero, and the libero off while a middle serves. A player who is off takes nothing from the stick or the buttons; the title says `off the court`.
+- `match-setter-front` has the setter block at right front for three rotations of six, with the opposite in the back row hitting the D.
+- `match-faults` calls `BACK-ROW ATTACK` (a back-row player attacking above the net after a take-off in the front zone), `BACK-ROW BLOCK` and `LIBERO ATTACK`, the player's too.
+- `match-set` ends a set with a banner (`SET 1 · YOURS · 25 : 21`), starts the next at 0 : 0 from the line-up with the other team serving, and shows `sets 1 : 0`, `SET POINT` and `MATCH POINT` on the score line.
+- `match-ends` changes ends after a set (and at 8 in the deciding set): the hall is turned half a turn round the court, the referee's stand and the player who is off change sides.
+- `match-over` ends the match with a banner (`MATCH · YOU WIN · 25 : 21 · 25 : 19`); nothing more is served, and `n` starts another.
+
+## How to get to it (user POV)
+
+- On the start screen open Play, click the Match row, choose a length and a position and start with `PLAY`, or double-click the Match row.
+- Open a quick-start link: `?mode=match&pos=S`, with `OH`, `OPP`, `MB`, `S` or `L`.
+- In the pause menu of a running match choose `Restart drill`.
+
+## Driving it with court.mjs
+
+Preconditions:
+
+- A desktop session is running and `court doctor` ends with `HEALTHY`.
+- The recipe uses the manual clock, the autopilot for the player's athlete and `eval` on the running match (test hooks). Name them in the proof.
+
+Steps:
+
+- **Pick it under Play.** Run `court open --fresh`, `court click 'role=button[name="Skip to the drills"]'`, `court click 'role=button[name="Play"]'` and `court click '.view.on .row:has(.row-t:text-is("Match"))'`. The state line shows `"section":"play"` and `"drill":"Match"`. Run `court click 'role=button[name="Best of 3"]'` and `court state`: `saved.settings.bestOf` is `3`. The Mini Rally row shows no length chips.
+- **Start by link.** Run `court open '?mode=match&pos=S&bot=good' --fresh --manual`. The state line shows `"title":"Match · one set · Setter · at 1, right back"` and a score starting `YOU 0 : 0 THEM`. Run `court eval 'g.athletes.length'`: `14`.
+- **Rotation.** Run `court step 200 --until 'g.mode.rotation(1).turns >= 1'` and `court step 3`. The title now ends `at 6, middle back`, and the message is `Rotate · you are at 6, middle back`. Run `court eval 'g.mode.server(g.mode.servingSide).role'`: the role of the player at 1 of the serving team.
+- **Your serve.** Run `court eval '(g.mode.newMatch(1), 1)'` (our serve first: the setter starts at 1) and `court step 20 --until 'window.__verify.events.some(e => e.type === "contact" && e.who === "me" && e.kind === "serve")'`. `court events` shows a `contact` by `me` with `"kind": "serve"`: the autopilot tossed with `q` and hit with the mouse button.
+- **The eight seconds.** Run `court bot off`, `court eval '(g.mode.newMatch(1), 1)'` and `court step 9.8`. The state line shows the banner `POINT THEM · 8 SECONDS` and a score of `YOU 0 : 1 THEM · their serve` (the whistle comes 1.6 s after the teams are set, and the point is theirs 8 s after it).
+- **A set and the change of ends.** Run `court bot good`, `court eval '(g.settings.bestOf = 3, g.mode.newMatch(-1), g.mode.match.away = 24, 1)'` and `court step 300 --until 'g.mode.match.sets.length >= 1'`. The state line shows a banner starting `SET 1 · THEIRS` and a score with `sets 0 : 1`. Run `court eval 'g.arena.group.rotation.y'`: `0`. Run `court step 8` and the same `eval`: `3.141592653589793`, and `court eval 'g.mode.ends'` is `-1`. Run `court shot match-ends`.
+- **Off the court.** Run `court open '?mode=match&pos=MB&bot=good' --fresh --manual`, `court eval '(g.mode.newMatch(-1), 1)'`, `court step 400 --until 'g.mode.benched(1) === g.me'` and `court step 7`. The title ends `off the court` and the message was `The libero is on for you · you go back on when you rotate to the front row`. Run `court eval 'Math.abs(g.me.pos.x) > 5.5'`: `true`, the player stands outside the sideline. Run `court shot match-off-court`.
+- **Proof.** Run `court errors`: `"count": 0`.
+
+## Gotchas
+
+- The toss for the first serve is a roll of the game's seeded dice. `g.mode.newMatch(1)` or `(-1)` calls it, and starts the match again from 0 : 0.
+- A set takes about ten minutes of game time (about 45 points at 12 s each). Set the score with `eval` (`g.mode.match.away = 24`) to reach a set's end; the HUD's own count follows at the next point.
+- As a middle the autopilot is off the court for about half the rotations and touches nothing then. As an opposite or an outside in the back row it rarely gets the pipe or the D.
+- The hall is nearly the same from both ends in the Indoor hall. To see the turn, use `&venue=seaside` (the sea is at one end) or look for the referee's stand: it is on the right of the net from the home side before the change and on the left after it.
+- Leaving the match (another drill, the start screen) turns the hall back.
+- On a touch session the serve is picked with the `SERVE` chips and tossed with `TOSS`, which show only while the serve is the player's: [Touch controls](./touch-controls.md) drives it. Tap a chip with `court touch start` and `court touch end`; `court tap` waits for a chip that is not a button and times out.
