@@ -6,7 +6,7 @@ import type { V3 } from '../physics/ball';
 import { atNet, moveTo, netYaw, stop } from './brain';
 import { attackKind, pinShade } from './defence';
 import { greenFools } from './greenBite';
-import { hitterContact, hitterSeenUp } from './read';
+import { hitterSeenUp, watchHitter } from './read';
 import { Scout } from './scout';
 
 /**
@@ -90,8 +90,10 @@ export class BlockerBrain implements Brain {
   /** a wing: this set is its own pin hitter's, inside (it follows them in), and what that costs its reaction */
   private ownInside = false;
   private surprise = 0;
-  /** where the hitter it can see meets the ball (`hitterContact`) */
+  /** where the hitter it can see meets the ball (`watchHitter`) */
   private hb: V3 = { x: 0, y: 0, z: 0 };
+  /** the hitter it watches on this set (`watchHitter`: whoever it sees go up for it, else who the set is for) */
+  private watched: Athlete | null = null;
 
   /**
    * @param lateralRange how far from home this blocker will go along the net
@@ -211,7 +213,7 @@ export class BlockerBrain implements Brain {
           const late = this.closer && now >= this.tJump + 0.06 && dx < 0.9;
           // (one caught off the net, after a transition, runs in first: it goes up late, from the
           // net, or not at all)
-          if (a.canJump() && atNet(a) && this.hitterUp(g, quick) && ((now >= this.tJump && dx < 0.8) || late)) this.goUp(now);
+          if (a.canJump() && atNet(a) && this.hitterUp(quick) && ((now >= this.tJump && dx < 0.8) || late)) this.goUp(now);
           return;
         }
       }
@@ -241,8 +243,9 @@ export class BlockerBrain implements Brain {
     }
     if (tc > 0) pred.posAt(tc, this.b);
     // the hitter it can see, once they plant or jump: where and when they meet it
-    const h = this.setTo();
-    const th = h ? hitterContact(h, pred, now, this.hb) : -1;
+    const w = watchHitter(g.athletes, this.athlete.side, g.ball.lastTouch?.athlete ?? null, this.setTo(), pred, now, this.hb);
+    this.watched = w.hitter;
+    const th = w.t;
     if (th > 0) {
       tc = th;
       this.b.x = this.hb.x;
@@ -253,12 +256,12 @@ export class BlockerBrain implements Brain {
   }
 
   /**
-   * A blocker goes up after the hitter it can see: not before it has seen them plant (a quick:
-   * with them, as it comes). One it cannot tell (nobody it can see going for the set) it blocks on
-   * its read of the set alone.
+   * A blocker goes up after the hitter it can see (`watched`, read in `attackAt` this step): not
+   * before it has seen them plant (a quick: with them, as it comes). One it cannot tell (nobody it
+   * can see going for the set) it blocks on its read of the set alone.
    */
-  private hitterUp(g: AiHost, quick: boolean): boolean {
-    const h = this.setTo();
+  private hitterUp(quick: boolean): boolean {
+    const h = this.watched;
     return !h || quick || hitterSeenUp(h);
   }
 
@@ -372,7 +375,7 @@ export class BlockerBrain implements Brain {
     // on time from wherever it got to, if near enough (after its own hitter inside, further); never
     // once the ball is hit
     const reach = this.ownInside ? AI.wing.chase : AI.wing.lateReach;
-    if (a.canJump() && atNet(a) && go && this.hitterUp(g, quick) && d <= reach && (d < 0.8 || now <= tc)) this.goUp(now);
+    if (a.canJump() && atNet(a) && go && this.hitterUp(quick) && d <= reach && (d < 0.8 || now <= tc)) this.goUp(now);
     return true;
   }
 

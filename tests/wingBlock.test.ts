@@ -52,21 +52,24 @@ function net(seed = 1, midX: number | null = null, wing = true) {
   const pin = (x: number) => {
     const h = new Athlete(x > 0 ? 'OPP' : 'OH', THEM);
     h.place(x, -3.5, Math.PI);
+    // (on the court, where our blockers can see them)
+    sim.athletes.push(h);
     return h;
   };
 
   /**
    * their set from their setter's hands to `to` (x along the net, z off it on their side), met on
    * the way down at MEET by `to.by` (when given), who jumps to meet it there: `late` s later than
-   * that (early when below 0), or not at all (`still`); `apexAbove` over it, or in `flight` s. Our middle presses for a jump at
-   * each of `midPresses(onTime)`, given when it would press to block on time
+   * that (early when below 0), or not at all (`still`); `apexAbove` over it, or in `flight` s. The
+   * set is for `to.for` (the hitter our wings see it go to), `to.by` when not given. Our middle
+   * presses for a jump at each of `midPresses(onTime)`, given when it would press to block on time
    */
   const set = (
-    to: { x: number; off: number; by?: Athlete; late?: number; still?: boolean },
+    to: { x: number; off: number; by?: Athlete; for?: Athlete; late?: number; still?: boolean },
     shape: { apexAbove?: number; flight?: number },
     midPresses: (onTime: number, setT: number) => number[] = () => [],
   ) => {
-    by = to.by ?? null;
+    by = to.for ?? to.by ?? null;
     for (const w of wings) {
       w.presses.length = 0;
       w.run.turn = 0;
@@ -627,6 +630,17 @@ describe('our blockers block the hitter, not only the set (AI.hitterRead)', () =
       const s = net(seed);
       s.set({ ...OUT, by: s.pin(4.3), still: true }, HIGH);
       expect(s.right.presses, `seed ${seed}`).toHaveLength(0);
+    }
+  });
+
+  it('the set is for one hitter, another goes up for it: our pin blocker blocks the one who jumped, after their plant', () => {
+    for (let seed = 1; seed <= 4; seed++) {
+      const s = net(seed);
+      // (you, attacking a ball their setter set for a team-mate: the team-mate stays down)
+      const r = s.set({ ...OUT, for: s.pin(4.3), by: s.pin(3.6) }, HIGH);
+      expect(s.right.presses, `seed ${seed}`).toHaveLength(1);
+      expect(s.right.presses[0], `seed ${seed}`).toBeGreaterThanOrEqual(r.hitterPress);
+      expect(r.at.get(s.right.a)!.state, `seed ${seed}`).toBe('air');
     }
   });
 

@@ -9,7 +9,7 @@ import { predictJump } from '../game/approach';
 import { atNet, moveTo, netYaw, stop } from './brain';
 import { pinShade } from './defence';
 import { decoyFor, dumpHeld, greenFools } from './greenBite';
-import { BallRead, hitterContact, hitterRelease, hitterSeenUp } from './read';
+import { BallRead, hitterRelease, hitterSeenUp, watchHitter } from './read';
 import { Scout } from './scout';
 
 /** what a middle expects before the set: nothing in particular (read it), the quick, or one of their pins */
@@ -70,6 +70,8 @@ export class MiddleBlocker implements Brain {
   private readonly b: V3 = { x: 0, y: 0, z: 0 };
   /** who their set is for, as our wings see the hitter go for it (null: it cannot tell) */
   setTo: () => Athlete | null = () => null;
+  /** the hitter it watches on this set (`watchHitter`: whoever it sees go up for it, else who the set is for) */
+  private watched: Athlete | null = null;
   /** our team's scouting of their hitters, line or cross (`AI.wing.scout`; the team keeps it, the middle only reads it) */
   scout = new Scout();
 
@@ -238,9 +240,9 @@ export class MiddleBlocker implements Brain {
     }
     if (tc > 0) pred.posAt(tc, this.b);
     // the hitter it can see, once they plant or jump: where and when they meet it
-    const h = this.setTo();
-    const th = h ? hitterContact(h, pred, now, this.b) : -1;
-    if (th > 0) tc = th;
+    const w = watchHitter(g.athletes, this.athlete.side, g.ball.lastTouch?.athlete ?? null, this.setTo(), pred, now, this.b);
+    this.watched = w.hitter;
+    if (w.t > 0) tc = w.t;
     if (tc > 0) {
       this.tc = tc;
       this.attackX = this.b.x;
@@ -248,9 +250,12 @@ export class MiddleBlocker implements Brain {
     return this.tc >= 0;
   }
 
-  /** it goes up after the hitter it can see, not before it has seen them plant (one it cannot tell: on its read of the set) */
+  /**
+   * it goes up after the hitter it can see (`watched`, read in `attack`), not before it has seen
+   * them plant (one it cannot tell: on its read of the set)
+   */
   private hitterUp(): boolean {
-    const h = this.setTo();
+    const h = this.watched;
     return !h || hitterSeenUp(h);
   }
 

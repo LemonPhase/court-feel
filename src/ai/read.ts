@@ -97,6 +97,41 @@ export function hitterContact(h: Athlete, flight: Flight, now: number, out: V3):
 }
 const _p: V3 = { x: 0, y: 0, z: 0 };
 
+/** the hitter a blocker watches, and when they meet the ball (-1: it cannot tell) */
+export interface Watched {
+  hitter: Athlete | null;
+  t: number;
+}
+
+/**
+ * The hitter a blocker on `side` watches, and where (`out`) and when they meet the ball: whoever on
+ * the other side it sees going up for it (`hitterSeenUp`, the ball coming within reach of their
+ * hand: `hitterContact`), the one the set was for (`named`) first. A set is meant for one hitter,
+ * but whoever goes up hits it: you, attacking a ball their setter set for a team-mate who stays
+ * down. Nobody going up for it: `named`, met when the blocker cannot tell (-1). The one who touched
+ * it last (`toucher`, the setter) is not a hitter of it.
+ */
+export function watchHitter(
+  athletes: readonly Athlete[],
+  side: number,
+  toucher: Athlete | null,
+  named: Athlete | null,
+  flight: Flight,
+  now: number,
+  out: V3,
+): Watched {
+  if (named) {
+    const t = hitterContact(named, flight, now, out);
+    if (t > 0) return { hitter: named, t };
+  }
+  for (const h of athletes) {
+    if (h === named || h === toucher || h.side === side || !hitterSeenUp(h)) continue;
+    const t = hitterContact(h, flight, now, out);
+    if (t > 0) return { hitter: h, t };
+  }
+  return { hitter: named, t: -1 };
+}
+
 /** a blocker watching hitter `h` has seen them go up: in the air, or `AI.hitterRead.plant` s into their plant */
 export function hitterSeenUp(h: Athlete): boolean {
   return h.state === 'air' || (h.state === 'load' && h.stateT >= AI.hitterRead.plant);
