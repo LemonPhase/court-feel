@@ -77,14 +77,28 @@ export function hurdleLean(u: number): number {
 }
 
 /** the arms (wrist from the shoulder, body heights, x out to the arm's own side): the one opposite the lead leg reaches forward, the other goes back */
-export function hurdleArm(u: number, forward: boolean, out: { w: [number, number, number]; pole: [number, number, number] }): void {
+export function hurdleArm(
+  u: number,
+  forward: boolean,
+  out: { readonly w: [number, number, number]; readonly pole: [number, number, number] },
+): void {
   const k = smooth01(u / 0.18) * (1 - 0.5 * smooth01((u - 0.75) / 0.25));
+  // written into `out`'s own arrays: the animator calls this for every arm, every frame
+  const { w, pole } = out;
   if (forward) {
-    out.w = [0.01, -0.19 + 0.16 * k, 0.17 + 0.1 * k];
-    out.pole = [0.7, -0.5, -0.6];
+    w[0] = 0.01;
+    w[1] = -0.19 + 0.16 * k;
+    w[2] = 0.17 + 0.1 * k;
+    pole[0] = 0.7;
+    pole[1] = -0.5;
+    pole[2] = -0.6;
   } else {
-    out.w = [0.05, -0.19 - 0.02 * k, 0.17 - 0.34 * k];
-    out.pole = [0.3, -0.1, 0.9];
+    w[0] = 0.05;
+    w[1] = -0.19 - 0.02 * k;
+    w[2] = 0.17 - 0.34 * k;
+    pole[0] = 0.3;
+    pole[1] = -0.1;
+    pole[2] = 0.9;
   }
 }
 

@@ -175,12 +175,12 @@ export interface SetResult {
   held: boolean;
 }
 
-/** a standard normal from a 0..1 source (Box-Muller) */
 /** on the court's side of the boards (inside the rectangle they stand on) */
 function inBoards(p: V3): boolean {
   return Math.abs(p.x) < BOARD_X && Math.abs(p.z) < BOARD_Z;
 }
 
+/** a standard normal from a 0..1 source (Box-Muller) */
 function gauss(rand: () => number): number {
   const u = Math.max(1e-9, rand());
   const v = rand();

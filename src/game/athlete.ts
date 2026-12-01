@@ -527,6 +527,8 @@ export class Athlete {
     const p = this.pos;
     const v = this.vel;
     const room = PLAYER.boardRoom;
+    // the stands' front wall: `COURT.standsSetback` from the edge of the free zone (not from the
+    // boards, which stand 0.6 m out from that edge), as the arena draws it (`ARENA.bowl.setback`)
     const sx = COURT.halfWidth + COURT.freeZoneSide + COURT.standsSetback - room;
     const sz = COURT.halfLength + COURT.freeZoneEnd + COURT.standsSetback - room;
     if (Math.abs(p.x) > sx) {
