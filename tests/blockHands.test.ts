@@ -359,6 +359,19 @@ describe('the ball comes off the hands the way it met them', () => {
   });
 });
 
+describe('no gap between the block and the tape', () => {
+  it('a spike skimming the tape straight into a pressed block meets its arms: it never goes under them onto the blocker’s floor', () => {
+    // (a middle at the top of its jump, square on; their hitter 0.7 m off the net, the ball 0.12 to
+    // 0.22 m over the tape as it crosses: anything lower hits the tape)
+    for (const y of [2.55, 2.6, 2.65]) {
+      for (const x of [-0.1, 0, 0.1]) {
+        const r = blockScene(through({ x, y: 3.3, z: -0.7 }, { x, y, z: 0 }, 26, [{ x: 0, z: 0.45, timing: 0 }]));
+        expect(r.touched, `${y} m high, ${x} m along`).toBe(true);
+      }
+    }
+  });
+});
+
 describe('the hands go over the net in one move (pull request #171)', () => {
   /** a middle 0.45 m off the net blocking through one jump: how far over the net its fingertips are (m, > 0 over) at `t` s from the peak */
   function overAt(t: number): number {

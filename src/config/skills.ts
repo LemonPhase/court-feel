@@ -19,7 +19,7 @@
 // blocker's outside hand turns in (`turnIn`, `pinTurn`), the aim assist's wider hands
 // (`assistWiden`); how the ball comes off them: the arm's mass behind the palm, the fingers, the
 // little finger's edge and a forearm (`massPalm`, `massTip`, `fingers`, `edge`, `massArm`; the
-// forearms no further apart than a ball, `forearmWidth`), the ball's restitution by impact speed
+// forearms no further apart than a ball, `forearmWidth`, and the upper arms behind them, `upperArmWidth`), the ball's restitution by impact speed
 // and what the hand keeps of it (`ballRest`, `restPalm`, `restTip`, `restArm`), the skin's grip
 // (`friction`), hands put up on the floor (`floorFirm`), one block as one touch (`chain`), two
 // hands taking a ball together (`together`); what a touch is called (`stuffSpeed`); the AI's hands
@@ -267,7 +267,19 @@ export type SetTier = 'high' | 'hut' | 'quick' | 'backQuick' | 'backQuickOpp' | 
  *   firmer than off the fingers. They run up to under the middle of each hand as it is before the
  *   aim assist spreads the fingers, so the gap between them is narrower than a ball at any assist
  *   (with the assist spreading them too, at the default a ball went between them untouched), and a
- *   ball whose line is in that gap is met by both, as between the thumbs.
+ *   ball whose line is in that gap is met by both, as between the thumbs. Behind them the upper
+ *   arms (`upperArmWidth`: about 10 cm across the biceps), from the elbows down to the shoulders:
+ *   pressed, the forearms cross the net's plane 0.3-0.5 m over the tape and the upper arms are what
+ *   is over it, so a spike skimming the tape straight into the block meets them, or both (the head is
+ *   between them), not the floor behind (coaching: "penetrate and seal", no gap between the block
+ *   and the net). Before them, a ball 0.12-0.2 m over the tape in line with a pressed middle went
+ *   under its arms untouched. Between the upper arms is the head (`head`: `width` m across, from
+ *   `above` m over the shoulder line, the base of the neck, up `height` m to the top of the skull;
+ *   anthropometry: a man's head is about 15-16 cm wide, and the body's proportions,
+ *   `proportions.ts`, put the neck's base 0.02 x height over the shoulders and the top of the head
+ *   0.185 x height over them): a ball that comes between the arms meets the block's face. Any part
+ *   of the body may block (FIVB 14.1.1: a block is the players close to the net deflecting the ball
+ *   coming from the opponent, whatever they touch it with).
  * - `ballRest`: a ball's own restitution against a rigid surface at `ballRestSpeed[0]` and
  *   `[1]` m/s: it falls as the impact gets harder (a pressurised tennis ball: 0.8 at 3 m/s to 0.6
  *   at 20 m/s, Haake / Sheffield; a volleyball at 0.3 kg/cm2 is softer and is taken a little lower).
@@ -333,6 +345,8 @@ export const BLOCK = {
   massArm: 4,
   restArm: 0.75,
   forearmWidth: 0.08,
+  upperArmWidth: 0.1,
+  head: { width: 0.16, height: 0.32, above: 0.04 },
   together: 0.06,
   fingers: 0.7,
   edge: 0.4,

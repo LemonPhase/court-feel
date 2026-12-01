@@ -18,8 +18,10 @@ import { dimsFor } from './proportions';
 export interface BlockHand extends HandPlate {
   /** how firm the hand is: the share of the arm behind it (the jump, the arms still going up, the AI's skill) */
   firm: number;
-  /** a forearm, not a hand: the ball met the block under the hands */
+  /** an arm, not a hand: the ball met the block under the hands */
   arm: boolean;
+  /** under the hands, what this arm plate is: an upper arm (shoulder to elbow) or the head between them (none: a forearm) */
+  part?: 'upper' | 'head';
   /** from this far out across the hand (0 the middle, 1 the little finger's edge) it gives like fingers (`BLOCK.edgeFrom`) */
   edgeFrom: number;
 }
@@ -187,8 +189,8 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
     const ang = faceTurn + inward;
     const nn = ang !== 0 ? turn(n, u, ang) : n;
     const ww = ang !== 0 ? turn(outward, u, ang) : outward;
-    // (each hand and each forearm its own: two of each an athlete)
-    const id = (a.id * 2 + (i > 0 ? 1 : 0)) * 2;
+    // (each hand, forearm and upper arm its own: two of each an athlete, in four ids a side)
+    const id = (a.id * 2 + (i > 0 ? 1 : 0)) * 2 * 2;
     // (against your attack an AI's outside hand is not sealed: open and not spread as wide, `BLOCK.ai`)
     const hwi = outer && vsUser ? hw * BLOCK.ai.userWidth : hw;
     out.push({
@@ -227,7 +229,62 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
       arm: true,
       edgeFrom: BLOCK.edgeFrom,
     });
+    // the upper arm, from the shoulder to the elbow: pressed, it is what is over the tape (the
+    // forearms are 0.3-0.5 m above it), so a ball skimming the tape into the block meets it, or both
+    // (and the head between them), as it meets a real block sealed on the net. It runs out from the
+    // elbow, under the hand, to the shoulder joint, as wide as the body's shoulders
+    const elbow = add(fore, dArm, -d.foreArm);
+    const shoulder = add(S, side, i * d.shoulderX);
+    const along = add(elbow, shoulder, -1);
+    const len = Math.hypot(along.x, along.y, along.z);
+    const uu = { x: along.x / len, y: along.y / len, z: along.z / len };
+    // (square to it, facing the hitter as the forearm does; across it, out)
+    const dn = nArm.x * uu.x + nArm.y * uu.y + nArm.z * uu.z;
+    const n0 = add(nArm, uu, -dn);
+    const nl = Math.hypot(n0.x, n0.y, n0.z);
+    const nu = { x: n0.x / nl, y: n0.y / nl, z: n0.z / nl };
+    const w0 = cross(uu, nu);
+    const wu = w0.x * outward.x + w0.z * outward.z >= 0 ? w0 : { x: -w0.x, y: -w0.y, z: -w0.z };
+    out.push({
+      c: add(shoulder, along, 1 / 2),
+      n: nu,
+      u: uu,
+      w: wu,
+      hl: len / 2,
+      hw: BLOCK.upperArmWidth / 2,
+      gap: 0,
+      // (past the shoulder is the body: a ball's line there is on it, not past an edge)
+      heel: d.upperArm,
+      tip: elbow,
+      v,
+      id: id + 2,
+      firm,
+      arm: true,
+      part: 'upper',
+      edgeFrom: BLOCK.edgeFrom,
+    });
   }
+  // between the upper arms, the head (and the neck under it), facing the net: a ball that comes
+  // between the arms meets it, as a real block's face does (any part of the body may block)
+  const H = BLOCK.head;
+  out.push({
+    c: add(S, UP, H.above + H.height / 2),
+    n: { x: h.x, y: 0, z: h.z },
+    u: UP,
+    w: side,
+    hl: H.height / 2,
+    hw: H.width / 2,
+    gap: 0,
+    heel: 0,
+    tip: add(S, UP, H.above + H.height),
+    v,
+    // (the id the hands and arms leave free)
+    id: (a.id * 2 + 1) * 2 * 2 - 1,
+    firm,
+    arm: true,
+    part: 'head',
+    edgeFrom: BLOCK.edgeFrom,
+  });
   return { plates: out, press };
 }
 
