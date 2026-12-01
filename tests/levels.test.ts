@@ -39,15 +39,17 @@ import { playLevel, type TeamCard } from './levelProbe';
 
 type Tree = Record<string, unknown>;
 const isTree = (v: unknown): v is Tree => !!v && typeof v === 'object' && !Array.isArray(v);
-/** every leaf of a tree as `path -> value` */
+/** every leaf of a tree as `path -> value`: a range (`[base, per unit of skill]`) is one leaf a number (`readErr.0`, `readErr.1`) */
 function leaves(t: Tree, path = '', out = new Map<string, unknown>()): Map<string, unknown> {
   for (const [k, v] of Object.entries(t)) {
     if (isTree(v)) leaves(v, `${path}${k}.`, out);
+    else if (Array.isArray(v)) v.forEach((x, i) => out.set(`${path}${k}.${i}`, x));
     else out.set(`${path}${k}`, v);
   }
   return out;
 }
-const get = (t: unknown, path: string): unknown => path.split('.').reduce<unknown>((x, k) => (isTree(x) ? x[k] : undefined), t);
+const get = (t: unknown, path: string): unknown =>
+  path.split('.').reduce<unknown>((x, k) => (isTree(x) || Array.isArray(x) ? (x as Record<string, unknown>)[k] : undefined), t);
 
 /** every number a level tunes, at any level, and the facet it is in */
 const TUNED = new Map<string, string>();
