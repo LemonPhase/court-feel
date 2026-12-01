@@ -151,8 +151,13 @@ export const AI = {
    * fast set only from at least `approachOff` m off the net: a middle who blocked gets off the net
    * first and comes in with a real approach, never a standing quick ("land, turn and get off the
    * net": USA Volleyball, blocking transition footwork).
+   *
+   * A hitter sets off on a called run or a quick only while its takeoff (a quick's: the setter's
+   * touch) is more than `setOff` s away: nearer than that it is too near the takeoff to set off on
+   * the run, and it waits for a high ball instead (its call strip says High). Tuned in play, not
+   * measured: a third of a second is about the plant alone, and nobody runs a quick from a stand.
    */
-  transition: { read: 0.3, softSpeed: 10, spare: 0.3, approachOff: 2.0 },
+  transition: { read: 0.3, softSpeed: 10, spare: 0.3, approachOff: 2.0, setOff: 0.3 },
   /**
    * Who takes a ball (serve receive, a dig, a free ball): the team-mate who gets there first. The
    * first `shuffle` m are shuffled, the rest run, so further away is never quicker. A ball in the

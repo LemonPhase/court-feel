@@ -182,7 +182,7 @@ export class HitterBrain implements Brain {
         // a called run: off the net first, then the approach
         const run = this.pendingRun;
         // (a ball that went somewhere else, or a run there is no longer time for, is dropped)
-        if (run && (!g.ball.active || run.tc - now < 0.3)) {
+        if (run && (!g.ball.active || run.tc - now < AI.transition.setOff)) {
           this.pendingRun = null;
           this.missedRun = g.ball.active;
         } else if (run && a.state === 'ground' && this.readyToRun(spot, now, run.tc - riseTime(a.jumpMax))) {
@@ -201,7 +201,7 @@ export class HitterBrain implements Brain {
         if (this.passToSetter && g.ball.active && a.state === 'ground' && lt !== this.quickFor && lt?.athlete !== a) {
           const ps = this.passToSetter(g);
           // (ps.t: its takeoff, too near now to set off on the run)
-          const gone = !!ps && ps.t - now <= 0.3;
+          const gone = !!ps && ps.t - now <= AI.transition.setOff;
           // the middle backs off the net to its approach start before the quick
           if (ps && offNet && !gone && this.readyToRun(spot, now, ps.t)) {
             this.quickFor = lt;
