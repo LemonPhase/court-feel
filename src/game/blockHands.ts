@@ -10,8 +10,9 @@ import { dimsFor } from './proportions';
  * Where a blocker's hands are (`BLOCK`): two plates on the ends of arms that pivot at the
  * shoulders. Arms straight up, the fingertips are at the standing reach; pressing, the arms lean
  * over the net and the wrists turn the palms down to the hitter's floor, with the torso leaning in.
- * The press comes with the jump (none low in it, all of it at the top), never takes an arm under
- * the tape, and costs height. The hands face the line the ball comes in on, and a pin blocker
+ * The press comes with the jump (from low in it, most of it well before the top and all of it at
+ * the top, held over the net coming down until late in the fall), never takes an arm under the
+ * tape, and costs height. The hands face the line the ball comes in on, and a pin blocker
  * turns its outside hand in. The simulation's hands: what is drawn follows them.
  */
 
@@ -72,9 +73,9 @@ function facing(a: Athlete, ctx: HandsContext, k: number): V3 {
 
 /**
  * How far into its press a blocker is (0 to 1): none until the arms are up and the jump is
- * `BLOCK.pressFrom` of the way up, all of it well before the top, and held over the net coming down
- * until `BLOCK.pressDown` (the shoulders' lean, the arms' angle over the net and the wrists' all go
- * with it). The drawn body leans with it.
+ * `BLOCK.pressFrom` of the way up, nearly all of it well before the top and all of it at the top,
+ * and held over the net coming down until `BLOCK.pressDown` (the shoulders' lean, the arms' angle
+ * over the net and the wrists' all go with it). The drawn body leans with it.
  */
 export function blockPress(a: Athlete, act: Action, t: number): number {
   if (a.state !== 'air' || a.jumpH <= 0) return 0;
