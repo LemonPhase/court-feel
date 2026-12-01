@@ -1,6 +1,6 @@
 # Start screen
 
-The start screen has four sections, switched from the top bar: Home, Train, Play and Learn. Home is one press back into the last drill, or the tutorial offer on a first visit. Train lists the five drills, Play the Mini Rally, and Learn the tutorial, a lesson for each serve and every control. In Train and Play a player picks a position and a view, then starts with the gold `PLAY` button. The game remembers the last drill, position and view for the next visit.
+The start screen has four sections, switched from the top bar: Home, Train, Play and Learn. Home is one press back into the last drill, or the tutorial offer on a first visit. Train lists the five drills, Play the two games (the Mini Rally and the Match, with the match's length), and Learn the tutorial, a lesson for each serve and every control. In Train and Play a player picks a position and a view, then starts with the gold `PLAY` button. The game remembers the last drill, position and view for the next visit.
 
 ## Sub-features
 
@@ -8,6 +8,7 @@ The start screen has four sections, switched from the top bar: Home, Train, Play
 - `start-skip` declines the lesson with `Skip to the drills` and opens Train with Outside Hitter, Spike Drill and third person.
 - `start-nav` switches between Home, Train, Play and Learn from the top bar, and from the three doors on Home.
 - `start-drill` selects one of the five drill rows in Train.
+- `start-game` selects one of the two game rows in Play (Mini Rally, Match). With the Match picked the panel shows `Match length`: `One set`, `Best of 3`, `Best of 5`, saved at once as `bestOf` (1, 3 or 5). [Match](./match.md) drives it.
 - `start-position` selects one of the five positions with the `Play as` chips, and saves it at once.
 - `start-view` chooses first or third person and saves it.
 - `start-play` starts the section's drill in the selected position and view: the `PLAY` button, the Enter key or a double-click on a row.
