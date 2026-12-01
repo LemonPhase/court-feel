@@ -331,6 +331,22 @@ export const AI = {
   hitterSkill: 0.8,
   blockerSkill: 0.5,
   /**
+   * A blocker reads the hitter, not only the set (`hitterContact`, src/ai/read.ts): from their plant
+   * or their jump it sees where the top of the jump is and when, and takes the ball to be met where
+   * it comes nearest the hand there, from `early` s before the top to `late` s after it. A ball
+   * that never comes within `reach` m of that hand is not the hitter's to hit, and the blocker goes
+   * on its read of the set. Coaching: "you cannot block the ball, you block the hitter"; jump just
+   * after the hitter on a high ball (watch the approach and the arm once the set is out). The window
+   * is a hitter's: the hand gets to the ball in the last 0.05-0.17 s of the swing
+   * (`TIMING.swingMin`/`swingMax`) and a hitter meets the ball near the top, a little either side
+   * of it when early or late on the set; `reach` is the arm at full stretch
+   * (`CONTACT.spikeReachStretch`) and about a ball's width more. A blocker already watching the
+   * hitter sees their plant `plant` s after it starts, a reaction time as the middle's to a touch
+   * (`middle.react`), and their take-off at once. Our own choice, measured in the pull request, not
+   * taken from a study.
+   */
+  hitterRead: { early: 0.15, late: 0.25, reach: 0.8, plant: 0.12 },
+  /**
    * The Mini Rally middle blocker (`src/ai/middle.ts`). It acts on a touch (their pass, their set)
    * `react` s after it (± `reactSd`, 1 sd). Its read of where the set is going is `readErr` m off
    * along the net at the setter's touch (1 sd), an error that shrinks to nothing as the ball gets to

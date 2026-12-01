@@ -344,7 +344,11 @@ screen show them. Only your player uses them; AI players keep the defaults.
 
    Press **B** to practise hitting around a block: **single** puts an opposing
    blocker in front of your lane, **double** adds their middle closing next to
-   them. They read the set and jump like the AI blockers in the rally. The
+   them. They read the set and jump like the AI blockers in the rally: they block
+   you, not the ball. The pin blocker lines up square on where you will meet the
+   ball, its read sharpening as you come in, and the middle closes hands to hands
+   on it. Neither goes up before it sees you plant: plant late and the block waits
+   for you. The
    **block shadow** is drawn in red on their floor: everything a straight ball
    from your contact point would hit into the hands, updated live as the block
    forms, so you can see the line, the cross and the seam opening up, and how
@@ -554,7 +558,10 @@ screen show them. Only your player uses them; AI players keep the defaults.
    line a few times (into their line digger's lane) and it takes the line, hit cross a
    few times and it takes the cross, so whichever shot you lean on, it takes it away.
    Its read of the set sharpens as the ball comes, as far as its skill lets it: a good
-   blocker has the ball on its hands, a poor one is sometimes a hand-width off. When
+   blocker has the ball on its hands, a poor one is sometimes a hand-width off. It
+   blocks you, not the ball: once you plant it knows where the top of your jump is and
+   lines up on where you will meet the ball there, and no blocker goes up before it
+   has seen you plant (only a middle committing on the quick goes with the hitter). When
    you come inside it (a set short of the pin, an
    inside ball) it goes in with you, along the whole net.
    It moves facing the net, in side steps or a crossover, never turning to run; closing

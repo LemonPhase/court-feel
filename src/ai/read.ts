@@ -1,4 +1,8 @@
+import { AI, PLAYER, SIM } from '../config';
 import { clamp01, type Rng } from '../core/mathx';
+import { predictJump } from '../game/approach';
+import type { Athlete } from '../game/athlete';
+import type { V3 } from '../physics/ball';
 
 export interface ReadParams {
   /** reaction time to the touch (s) and its spread (1 sd) */
@@ -54,4 +58,47 @@ export class BallRead {
     this.ref = null;
     this.at = Infinity;
   }
+}
+
+/** the ball's predicted flight, as a hitter read needs it */
+interface Flight {
+  posAt(t: number, out: V3): V3;
+}
+
+/**
+ * Where and when a blocker sees `h` meet the ball (`out`, the ball's centre; the time returned, or
+ * -1 while it cannot tell). A blocker blocks the hitter, not the set: once the hitter plants (seen
+ * `AI.hitterRead.plant` s into the plant, a planting hitter taken to hold a full plant) or is in the air, it knows
+ * where the top of their jump is and when, and the ball is met where it comes nearest the hand
+ * there, from `AI.hitterRead.early` s before the top to `late` s after it (a hitter swings at the
+ * ball, early on the way up or late on the way down). A ball that never comes within `reach` m of
+ * that hand is not theirs to hit: -1. Coaching: "you cannot block the ball, you block the hitter":
+ * watch the hitter's approach and arm once the set is out, and jump off them.
+ */
+export function hitterContact(h: Athlete, flight: Flight, now: number, out: V3): number {
+  if (!hitterSeenUp(h)) return -1;
+  const release = h.state === 'load' ? now + Math.max(0, PLAYER.loadMax - h.loadT) : now;
+  const top = predictJump(h, now, release);
+  if (!top) return -1;
+  const R = AI.hitterRead;
+  let best = Infinity;
+  let bestT = -1;
+  const step = 1 / SIM.hz;
+  for (let t = Math.max(now, top.t - R.early); t <= top.t + R.late; t += step) {
+    flight.posAt(t, _p);
+    const d = Math.hypot(_p.x - top.contact.x, _p.y - top.contact.y, _p.z - top.contact.z);
+    if (d < best) {
+      best = d;
+      bestT = t;
+    }
+  }
+  if (bestT < 0 || best > R.reach) return -1;
+  flight.posAt(bestT, out);
+  return bestT;
+}
+const _p: V3 = { x: 0, y: 0, z: 0 };
+
+/** a blocker watching hitter `h` has seen them go up: in the air, or `AI.hitterRead.plant` s into their plant */
+export function hitterSeenUp(h: Athlete): boolean {
+  return h.state === 'air' || (h.state === 'load' && h.stateT >= AI.hitterRead.plant);
 }

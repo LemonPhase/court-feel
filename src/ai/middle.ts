@@ -9,7 +9,7 @@ import { predictJump } from '../game/approach';
 import { atNet, moveTo, netYaw, stop } from './brain';
 import { pinShade } from './defence';
 import { decoyFor, dumpHeld, greenFools } from './greenBite';
-import { BallRead } from './read';
+import { BallRead, hitterContact, hitterSeenUp } from './read';
 import { Scout } from './scout';
 
 /** what a middle expects before the set: nothing in particular (read it), the quick, or one of their pins */
@@ -207,7 +207,7 @@ export class MiddleBlocker implements Brain {
     this.handsTo = spot;
     if (this.blockedFor === lt || !a.canJump() || !atNet(a)) return;
     // on time it goes up where it is meant to be; late, from wherever it got to, if that is near enough
-    if (now >= this.pressFor(this.tc + 0.12) && now <= this.tc && Math.abs(a.pos.x - spot) <= AI.middle.lateReach) {
+    if (now >= this.pressFor(this.tc + 0.12) && now <= this.tc && this.hitterUp() && Math.abs(a.pos.x - spot) <= AI.middle.lateReach) {
       this.jump(now);
       this.blockedFor = lt;
     }
@@ -224,12 +224,22 @@ export class MiddleBlocker implements Brain {
       const apex = pred.apex();
       if (apex.t > now && apex.y > 2.4) tc = apex.t;
     }
+    if (tc > 0) pred.posAt(tc, this.b);
+    // the hitter it can see, once they plant or jump: where and when they meet it
+    const h = this.setTo();
+    const th = h ? hitterContact(h, pred, now, this.b) : -1;
+    if (th > 0) tc = th;
     if (tc > 0) {
-      pred.posAt(tc, this.b);
       this.tc = tc;
       this.attackX = this.b.x;
     }
     return this.tc >= 0;
+  }
+
+  /** it goes up after the hitter it can see, not before it has seen them plant (one it cannot tell: on its read of the set) */
+  private hitterUp(): boolean {
+    const h = this.setTo();
+    return !h || hitterSeenUp(h);
   }
 
   /** where its block goes for an attack at `bx`: in front of it, or on a pin set closed on our pin blocker */

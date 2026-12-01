@@ -149,6 +149,8 @@ export class SpikeDrill extends Mode {
       brain.closeInside = sp.closeInside;
       // the setter position attacks the coach's toss straight away: that is the ball to read
       brain.readFeed = this.position === 'S';
+      // the hitter is you, whatever the set: it blocks you, not only the ball
+      brain.setTo = () => g.me;
       g.setBrain(a, brain);
       this.blockers.push({ a, brain });
     }
