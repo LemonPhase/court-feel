@@ -162,6 +162,9 @@ export class SetterBrain implements Brain {
       const read = this.bump ? null : aiSetterRead(a, pred, g.simTime, this.jumps);
       jump = read?.jump ?? null;
       this.tight = !!read?.tight;
+    } else if (a.airIntent !== 'set') {
+      // (in the air for something else, a block or an attack: no tight set read on the floor holds)
+      this.tight = false;
     }
     const hopping = jump !== null || (a.state !== 'ground' && a.airIntent === 'set');
     const lift = hopping ? setHop(a, 0).H : 0;
