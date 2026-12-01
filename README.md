@@ -1243,7 +1243,7 @@ a new trace run, or a line `Unchecked: <reason>` that says why no check can hold
   lets the pause menu or pointer lock take over from the crash screen; or
   geometries, textures or shader programs grow over the soak. Frame time, draw calls and heap are reported,
   not asserted. Screenshots and `report.json` go to `scripts/out/` (in CI:
-  the `e2e-report` artifact). The dev server uses port 5199 (`E2E_PORT`
+  the `e2e-report` artifact, kept for seven days from a run that failed). The dev server uses port 5199 (`E2E_PORT`
   changes it; `SOAK` sets the soak length in seconds and `PERF_FRAMES` the
   frames the perf numbers are taken over, 120 each; CI runs 30 of both). First time: `npx
   playwright install chromium`.
