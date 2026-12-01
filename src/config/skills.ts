@@ -278,8 +278,10 @@ export type SetTier = 'high' | 'hut' | 'quick' | 'backQuick' | 'backQuickOpp' | 
  *   anthropometry: a man's head is about 15-16 cm wide, and the body's proportions,
  *   `proportions.ts`, put the neck's base 0.02 x height over the shoulders and the top of the head
  *   0.185 x height over them): a ball that comes between the arms meets the block's face. Any part
- *   of the body may block (FIVB 14.1.1: a block is the players close to the net deflecting the ball
- *   coming from the opponent, whatever they touch it with).
+ *   of the body may block: "the ball may touch any part of the body" (FIVB 9.2.1), and a block is
+ *   still a block wherever on the body it lands, since "blocking is the action of players close to
+ *   the net to intercept the ball coming from the opponent by reaching higher than the top of the
+ *   net, regardless of the height of the ball contact" (FIVB 14.1.1).
  * - `ballRest`: a ball's own restitution against a rigid surface at `ballRestSpeed[0]` and
  *   `[1]` m/s: it falls as the impact gets harder (a pressurised tennis ball: 0.8 at 3 m/s to 0.6
  *   at 20 m/s, Haake / Sheffield; a volleyball at 0.3 kg/cm2 is softer and is taken a little lower).
