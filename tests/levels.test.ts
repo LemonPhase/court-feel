@@ -116,6 +116,13 @@ const LEVEL_ORDER: Record<string, 1 | -1 | 0> = {
   'blockHands.press': 1,
   'middle.lateReach': 1,
   'wing.scout': 1,
+  // a lower league's blockers react to the set later, misread it further and time the jump worse
+  'blocking.react.pin.0': -1,
+  'blocking.react.pin.1': -1,
+  'blocking.readErr.0': -1,
+  'blocking.readErr.1': -1,
+  'blocking.jumpErr.0': -1,
+  'blocking.jumpErr.1': -1,
   // dig
   reactionTime: -1,
   'defence.react': -1,

@@ -388,7 +388,13 @@ export const AI = {
    *   readErr[1]` m off (1 sd), the jump `jumpErr[0] + s x jumpErr[1]` s off; a middle reacts to
    *   the set in `react.middle[0] + s x react.middle[1]` s, a pin blocker in `react.pin`. A
    *   drill's middle commits to a far pin `commit[0] + skill x commit[1]` of the time and is fooled
-   *   by the quick `fooled[0] - skill x fooled[1]` of it.
+   *   by the quick `fooled[0] - skill x fooled[1]` of it. A level below Pro widens the read, the
+   *   jump and a pin blocker's reaction too (`LEVELS`): a social blocker watches the ball, not the
+   *   setter, and goes up when it feels right (Rec, at its skill: the set read about 1.1 m off, the
+   *   jump 0.16 s off, a pin blocker off 0.49 s after the set; a Pro: 0.5 m, 0.065 s, 0.25 s).
+   *   Starting values, set on the level card (`npm run levels`): with the hands the same against
+   *   anyone's attack (docs/adr/0016), this is where a lower level's block is kinder to your
+   *   attack, and to everyone's.
    * - `range` (m): how far from home a drill's blocker goes along the net, and `zoneSlack` (m)
    *   further for an attack in its zone; `closeFar` (m): a drill's closing middle further than
    *   this from the attack closes `closeBehind` m inside it.
@@ -1197,6 +1203,7 @@ export const LEVELS: Record<LevelId, Level> = {
         blockerSkill: 0.05,
         blockHands: { firm: 0.45, turnIn: 0.3, width: 0.7, press: 0.4 },
         wing: { scout: 0 },
+        blocking: { react: { pin: [0.2, 0.3] }, readErr: [0.3, 0.8], jumpErr: [0.06, 0.1] },
       },
       dig: {
         reactionTime: 0.26,
@@ -1247,6 +1254,7 @@ export const LEVELS: Record<LevelId, Level> = {
         blockerSkill: 0.3,
         blockHands: { firm: 0.65, turnIn: 0.5, width: 0.85, press: 0.7 },
         wing: { scout: 0 },
+        blocking: { react: { pin: [0.15, 0.25] }, readErr: [0.2, 0.7], jumpErr: [0.04, 0.09] },
       },
       dig: {
         reactionTime: 0.23,
@@ -1292,6 +1300,7 @@ export const LEVELS: Record<LevelId, Level> = {
         blockerSkill: 0.4,
         blockHands: { firm: 0.75, turnIn: 0.6, width: 0.92, press: 0.85 },
         wing: { scout: 0.12 },
+        blocking: { jumpErr: [0.03, 0.09] },
       },
       dig: {
         reactionTime: 0.2,
