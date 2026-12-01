@@ -6,7 +6,7 @@
     "src/ai/defence.ts": 2,
     "src/ai/giveWay.ts": 6,
     "src/ai/hitter.ts": 69,
-    "src/ai/middle.ts": 20,
+    "src/ai/middle.ts": 18,
     "src/ai/openShot.ts": 9,
     "src/ai/read.ts": 2,
     "src/ai/server.ts": 17,
