@@ -98,10 +98,11 @@ export function blockPress(a: Athlete, act: Action, t: number): number {
 
 /**
  * How far out from the middle of a block its outside edge is (m): half the gap between the thumbs
- * and a hand, as wide as the aim assist `assist` spreads it (each hand: `BLOCK.assistWiden`)
+ * and a hand, as wide as the aim assist `assist` spreads it (each hand: `BLOCK.assistWiden`), and
+ * an AI blocker's hands as wide as its tuning spreads them (`width`: `AI.blockHands.width`, 1 a Pro's)
  */
-export function handsHalfSpan(assist: number): number {
-  return BLOCK.thumbGap / 2 + BLOCK.handWidth + 2 * assist * BLOCK.assistWiden;
+export function handsHalfSpan(assist: number, width = 1): number {
+  return BLOCK.thumbGap / 2 + BLOCK.handWidth * width + 2 * assist * BLOCK.assistWiden;
 }
 
 /** the hands of a blocker `a` in its block action `act` at `t`: none until the arms are up */
@@ -118,9 +119,11 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
   const hand = d.hand;
   const air = a.state === 'air' && a.jumpH > 0;
   const ai = !a.isUser;
-  // (the same hands against anyone's attack: an AI's skill is its own, never easier on you)
-  const press = blockPress(a, act, t);
-  const firm = (air ? 1 : BLOCK.floorFirm) * ext * (ai ? BLOCK.ai.firm : 1);
+  // (an AI blocker's hands are its team's, `AI.blockHands` at its level, the same against anyone's
+  // attack: an AI's skill is its own, never easier on you; yours are your own)
+  const H = a.ai.blockHands;
+  const press = blockPress(a, act, t) * (ai ? H.press : 1);
+  const firm = (air ? 1 : BLOCK.floorFirm) * ext * (ai ? H.firm : 1);
   // the arms and the shoulders go straight over the net; only the hands turn to face the attacker
   // (pressing along that facing slid the hands sideways toward the hitter: a free reach)
   const h: V3 = { x: 0, y: 0, z: -a.side };
@@ -170,11 +173,11 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
   // net to `face`, the way that brings the palm round to it
   const faceAng = Math.acos(clamp(face.x * h.x + face.z * h.z, -1, 1));
   const faceTurn = faceAng > 0 ? (turn(n, u, faceAng).x * face.x >= turn(n, u, -faceAng).x * face.x ? faceAng : -faceAng) : 0;
-  const hw = BLOCK.handWidth / 2 + (ctx.assist ?? 0) * BLOCK.assistWiden;
+  const hw = (BLOCK.handWidth / 2) * (ai ? H.width : 1) + (ctx.assist ?? 0) * BLOCK.assistWiden;
   const off = BLOCK.thumbGap / 2 + hw;
   // the outside hand of a pin blocker turns in (a turn of the forearm, about `u`)
   const pin = smoothstep(BLOCK.pinTurn[0], BLOCK.pinTurn[1], Math.abs(handsX));
-  const turnIn = BLOCK.turnIn * pin * ext * (ai ? BLOCK.ai.turnIn : 1);
+  const turnIn = BLOCK.turnIn * pin * ext * (ai ? H.turnIn : 1);
   const out: BlockHand[] = [];
   const dArm = add(
     { x: h.x * Math.sin(BLOCK.press * press * k), y: 0, z: h.z * Math.sin(BLOCK.press * press * k) },

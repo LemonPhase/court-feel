@@ -303,7 +303,7 @@ export const AI = {
    * net, then go back to base defence. Low and watching the hands, a coverer reacts to a ball off
    * the block in `react` s (a defender reading a hit: 0.3 s), still so `hold` s after the cover ends.
    */
-  cover: { read: 0.2, net: 1.2, inside: 1.3, line: 3.0, behind: 2.5, deep: 6.3, react: 0.12, hold: 0.6 },
+  cover: { read: 0.2, net: 1.2, inside: 1.3, line: 3.0, behind: 2.5, deep: 6.3, react: 0.12, hold: 0.6, share: 1 },
   /**
    * An AI hitter's swing timing is off by this much (s, 1 sd) plus 0.06 x (1 - skill): Early sails
    * long, Late goes into the net, Good scatters the shot. Men's pros still miss: about 62% kills at
@@ -330,6 +330,8 @@ export const AI = {
   /** opponent hitter skill 0..1 */
   hitterSkill: 0.8,
   blockerSkill: 0.5,
+  /** how often an AI hitter tips a set it could swing at (it was 0.08 in the hitter's own code) */
+  tipChance: 0.08,
   /**
    * A blocker reads the hitter, not only the set (`hitterContact`, src/ai/read.ts): from their plant
    * or their jump it sees where the top of the jump is and when, and takes the ball to be met where
@@ -386,7 +388,13 @@ export const AI = {
    *   readErr[1]` m off (1 sd), the jump `jumpErr[0] + s x jumpErr[1]` s off; a middle reacts to
    *   the set in `react.middle[0] + s x react.middle[1]` s, a pin blocker in `react.pin`. A
    *   drill's middle commits to a far pin `commit[0] + skill x commit[1]` of the time and is fooled
-   *   by the quick `fooled[0] - skill x fooled[1]` of it.
+   *   by the quick `fooled[0] - skill x fooled[1]` of it. A level below Pro widens the read, the
+   *   jump and a pin blocker's reaction too (`LEVELS`): a social blocker watches the ball, not the
+   *   setter, and goes up when it feels right (Rec, at its skill: the set read about 1.1 m off, the
+   *   jump 0.16 s off, a pin blocker off 0.49 s after the set; a Pro: 0.5 m, 0.065 s, 0.25 s).
+   *   Starting values, set on the level card (`npm run levels`): with the hands the same against
+   *   anyone's attack (docs/adr/0016), this is where a lower level's block is kinder to your
+   *   attack, and to everyone's.
    * - `range` (m): how far from home a drill's blocker goes along the net, and `zoneSlack` (m)
    *   further for an attack in its zone; `closeFar` (m): a drill's closing middle further than
    *   this from the attack closes `closeBehind` m inside it.
@@ -738,7 +746,10 @@ export const AI = {
    * the line and lands in the court (FIVB rule 12.4.3); the rest are standing floats (`SERVE.float`'s toss). The player's own
    * jump serve toss is higher (`SERVE.jump`). The target is the seam between two passers,
    * deep in zone 1 or 5 (`deepIn` m inside the corner), short (`shortZ` m off the net, floats only)
-   * or at a passer, weighted `seam` / `deep` / `short` / `body`, `spread` m (1 sd) around it before
+   * or at a passer, weighted `seam` / `deep` / `short` / `body`; or at the middle of the court
+   * (`middle`: the serve of a team that only wants it in), or at the passer who has passed worst
+   * since the game began (`weakest`: as their setter's read of each pass rated it, so only what
+   * anyone watching could see; until two passes are seen it goes at a passer), `spread` m (1 sd) around it before
    * the server's own error: their swing timing is off by `floatErr` / `jumpErr` s (1 sd), never more
    * than `errMax` s (a server always gets a hand on their own toss: a mistimed serve is hit early,
    * long, or late, into the net, it is not whiffed). The jump
@@ -757,7 +768,11 @@ export const AI = {
     seam: 0.45,
     deep: 0.25,
     short: 0.1,
-    body: 0.2,
+    body: 0,
+    middle: 0,
+    weakest: 0.2,
+    /** a pass nobody could set counts this far (m) off the setter's spot when their passers are scouted */
+    worstPass: 6,
     deepIn: 1.0,
     shortZ: 3.5,
     spread: 0.6,
@@ -779,12 +794,26 @@ export const AI = {
   /** a spot is open when the quickest defender is this much (s) late; several open: one at random */
   openShotMargin: 0.05,
   openShotOut: 0.45,
+  /** in system an AI hitter looks for the open spot `openShotIn` of the time (Pro: every time) */
+  openShotIn: 1,
   /**
-   * Playability (bent on purpose): with the user up in the block, an AI hitter misreads the user's
-   * hands `userBlockMisread` of the time and aims as if they weren't there, so the user gets more
-   * balls into the block. AI blockers are read as before.
+   * A hitter who looks at the block steers away from it: a usual shot whose line crosses the net over
+   * a blocker's hands keeps `blockAvoid` of its weight (1: the block is not looked at, and the ball
+   * goes into it as often as anywhere), and a double block that did not close is hit through its
+   * seam with weight `seamShot`.
    */
-  userBlockMisread: 0.3,
+  blockAvoid: 0.15,
+  seamShot: 1.1,
+  /**
+   * Playability (bent on purpose, below Pro only): with the user up in the block, an AI hitter
+   * misreads the user's hands `userBlockMisread` of the time and aims as if they weren't there, so
+   * the user gets more balls into the block. Off at Pro; the lower levels turn it up (`LEVELS`).
+   * It was 0.3 in every mode, the drills too. Keeping it for the drills was turned down: Pro is the
+   * real thing (issue #137), and the Block Drill, which plays `AI`, gives the user no fewer blocks
+   * without it (its perfect block bot as the middle, one fixed-seed run of about 570 reps, before
+   * and after: stuffs 11.0% and 15.8%, soft blocks 8.4% and 5.3%, kills 72.7% both).
+   */
+  userBlockMisread: 0,
   /** the hitter takes the best spot even if the quickest defender gets there up to this much (s) in time: the hardest ball to dig */
   openShotStretch: 0.15,
   /**
@@ -991,4 +1020,302 @@ export const AI = {
    */
   badSetErr: 3.5,
   badSetTip: 4,
+  /**
+   * What the levels of play turn (`LEVELS`, `FACETS`, docs/adr/0012 and 0017). Here, Pro: the AI's
+   * own body is its position's (`body`: jump and spike power multipliers; `footSpeed`: running and
+   * shuffling, the AI only, never you). The team's setter jump-sets a pass in system (`jumpSet`).
+   * Before it sets, the setter looks at their middle blocker (`setterSees`): `share` of the time it
+   * sees a middle that has committed on the quick or leans to a pin, and sets away from it (that
+   * hitter keeps `away` of their weight); and it isolates a hitter on a lower block: a hitter whose
+   * reach over the blocker in front of them is better than the others' gets up to `isolate` more
+   * weight (`edge` m better: all of it), one worse up to `isolate` less. Bodies only: it never sees a
+   * blocker's skill. Out of system an AI hitter sets the high ball back over with the hands
+   * `outOfSystemFree` of the time instead of swinging. Our hitter is covered off our set
+   * `cover.share` of the time. An AI dig of an attack, or of a ball off either block, is as good as
+   * `digSkill` (a serve or a free ball: `defenderSkill`).
+   */
+  body: { jump: 1, power: 1 },
+  footSpeed: 1,
+  digSkill: 0.7,
+  /**
+   * How a level makes an AI team play the user's attack: an AI defender who gets to the user's hard
+   * spike (over 14 m/s) shanks it at least `userSpikeShank` of the time, however well timed. At Pro
+   * (this value) it is the same as anyone's: no shank floor. The lower levels turn it up, where real
+   * defenders do shank more (issue #137: the top level is the real thing). It was
+   * `CONTACT.userSpikeShank`, 0.6 in every mode, because against the strong AI defence the user's
+   * kills were too hard to come by; at Pro that bend is turned down, and the lower levels are where
+   * a decent hit of yours is meant to score. Only the Mini Rally has an AI defender who digs your
+   * spike (the Spike Drill has nobody behind the block), so no drill changes with it: the Spike
+   * Drill's perfect autopilot, 200 reps for each of OH and OPP with no block, one and two, played
+   * the same rep for rep with it and without it.
+   */
+  userSpikeShank: 0,
+  /**
+   * An AI blocker's hands (`BLOCK`; your own are always full size and firm): the AI's lower skill is
+   * how firm its hands are (`firm`: the share of the masses behind them), how far it turns the
+   * outside hand in (`turnIn`: the share of `BLOCK.turnIn`), how wide each hand is spread (`width`)
+   * and how far it presses over the net (`press`), as a share of a Pro's: a lower league's block
+   * keeps its hands closer together and on its own side of the tape (a level's, docs/adr/0017). Pro
+   * is 1 for the last two: the full hands. They are the same against anyone's attack: a block is
+   * never easier on a person (docs/adr/0016; up to 0.2.0, against your attack they were 70% as
+   * firm, the outside hand turned out and narrower, and barely set off your green set; no real
+   * blocker blocks like that, and in a game between two people it gave each one's attack different
+   * physics). These were `BLOCK.ai` (PR #144); they are the AI's, so each team carries its own.
+   */
+  blockHands: { firm: 0.85, turnIn: 0.7, width: 1, press: 1 },
+  jumpSet: true,
+  setterSees: { share: 1, away: 0.25, isolate: 0.5, edge: 0.3 },
+  outOfSystemFree: 0,
+};
+
+/** how an AI player plays: `AI` with a level's overrides written in (Pro: `AI` itself). Never written to. */
+export type AiTuning = typeof AI;
+
+/**
+ * Overrides of a config section: any of its numbers, nested sections in part. Arrays and tuples are
+ * replaced whole.
+ */
+export type Overrides<T> = {
+  [K in keyof T]?: T[K] extends readonly unknown[] ? T[K] : T[K] extends object ? Overrides<T[K]> : T[K];
+};
+
+/**
+ * The parts of a team's play a level changes, each the `AI` keys it owns (a key is in one facet at
+ * most; a key in none is the same at every level). A level overrides a facet, never a team: which
+ * team takes which facet is `YOURS_AT_PRO` (docs/adr/0017).
+ */
+export const FACETS = {
+  /** the AI's jump and spike power */
+  body: ['body'],
+  /** the serve: jump share, error, where it is aimed */
+  serve: ['serve'],
+  /** serve receive and free balls: the first ball that is not an attack */
+  pass: ['defenderSkill', 'overhand', 'pick'],
+  /** the setter: who gets the ball, the tempo, plays, the jump set, the look across the net */
+  set: ['setterAccuracy', 'setWeight', 'quickWeight', 'tempo', 'pipe', 'plays', 'jumpSet', 'setterSees'],
+  /** the hitter: the shot, the error, the tip, the open spot, the free ball off a bad pass */
+  attack: [
+    'hitterSkill',
+    'attackErr',
+    'tipChance',
+    'openShotIn',
+    'openShotOut',
+    'blockAvoid',
+    'seamShot',
+    'toolShot',
+    'rollShot',
+    'recycleShot',
+    'offSpeed',
+    'outOfSystemFree',
+    'userBlockMisread',
+  ],
+  /** the block: the middle's read and commit, the pins, how each blocker reacts, reads and times the jump, the AI's hands: how firm, how wide, how far over the net */
+  block: ['middle', 'blockerSkill', 'blockHands', 'wing', 'blocking'],
+  /** floor defence against an attack: reactions, reads, dives, the dig, cover, the user's shank */
+  dig: ['reactionTime', 'defence', 'dive', 'digSkill', 'passPressure', 'cover', 'footSpeed', 'userSpikeShank'],
+} as const satisfies Record<string, readonly (keyof AiTuning)[]>;
+export type Facet = keyof typeof FACETS;
+export const FACET_IDS = Object.keys(FACETS) as Facet[];
+/** a level's overrides of one facet: only that facet's keys */
+export type FacetOverrides<F extends Facet> = Overrides<Pick<AiTuning, (typeof FACETS)[F][number]>>;
+
+/**
+ * The facets your team plays at Pro whatever the level (2026-11-23, the user's call): your
+ * team-mates pass and dig like the best, so a point is lost on your touch, not theirs, and the
+ * points you win are yours; their attack, set, serve, block and body are the level's, like the
+ * other team's. The other team plays every facet at the level.
+ */
+export const YOURS_AT_PRO: readonly Facet[] = ['pass', 'dig'];
+
+export type LevelId = 'rec' | 'club' | 'national' | 'pro';
+export const LEVEL_IDS: readonly LevelId[] = ['rec', 'club', 'national', 'pro'];
+export const isLevelId = (v: unknown): v is LevelId => typeof v === 'string' && (LEVEL_IDS as readonly string[]).includes(v);
+
+export interface Level {
+  label: string;
+  /** one line for the menu: what this league is like */
+  note: string;
+  /** overrides of `AI` by facet; anything left out is Pro's */
+  facets: { [F in Facet]?: FacetOverrides<F> };
+}
+
+/**
+ * Levels of play (Mini Rally; issues #137 and #53, docs/adr/0012 and 0017). A level is a league:
+ * the other team plays in it, and so do your team-mates, but for their pass and dig
+ * (`YOURS_AT_PRO`). Pro is `AI` as it is; each other level is a typed set of overrides of named
+ * numbers by facet, built into each team's tuning when the rally starts (`tuningFor`). Game code
+ * reads its team's numbers and never asks the level.
+ * What a level is for (the user's calls, 2026-11-23), measured on the level card (`npm run levels`):
+ * - The lower the level, the fewer points the AI wins, and it loses them by its attack, not by its
+ *   errors: more tips and softer swings, fewer balls out or in the net (a Rec point is earned,
+ *   never given). `attackErr` rises with the level: a Pro swings harder and misses more.
+ * - Most attacks are in system at every level: both teams pass as well as Pro (no `pass` overrides).
+ * - The other team's floor defence and block get softer as the level drops, so your hit scores.
+ * - Out of system a Rec hitter often sets the ball back over with the hands (`outOfSystemFree`).
+ * What never changes: the timing windows (`TIMING`, the `CONTACT` windows, `SET_LEVELS`), the ball,
+ * the physics, your body and your assists. The AI never misses a serve at any level.
+ * - Rec: high balls to the outside, tips and soft shots that don't look at the block, serves at the
+ *   middle of the court, a small, soft, late block that never commits and hardly ever stuffs (a
+ *   decent hit of yours scores), slow diggers who don't dive and shank your hard spike, no cover.
+ * - Club: the odd quick, line or cross from the set, serves to zones 1 and 5, a middle who commits
+ *   sometimes, hitter cover; the off-blocker stays at the net, so the tip behind the block is open.
+ * - National: fast sets and the pipe, the open spot most of the time, serves at seams and corners, a
+ *   setter who sets away from a committed middle half the time, tip cover, a slow scout of your shots.
+ * - Pro: all of it; the server goes at your weakest passer, the setter isolates a hitter on a lower
+ *   block, the block scouts you within a few balls.
+ * The AI setter never dumps: the Mini Rally's setter is always in the back row (no rotations yet, #3).
+ * Starting values; nobody who plays volleyball has played them yet.
+ */
+export const LEVELS: Record<LevelId, Level> = {
+  rec: {
+    label: 'Rec',
+    note: 'A social league: high balls and tips, slow defence, few errors. Every point is yours to win.',
+    facets: {
+      body: { body: { jump: 0.72, power: 0.75 } },
+      serve: { serve: { jump: 0, floatErr: 0.1, seam: 0, deep: 0, short: 0, body: 0.3, middle: 1, weakest: 0, spread: 1.0 } },
+      set: {
+        setterAccuracy: 0.3,
+        setWeight: { outside: 3 },
+        quickWeight: { good: 0, perfect: 0 },
+        tempo: { share: 0 },
+        pipe: { inSystem: 0, outOfSystem: 0 },
+        plays: { free: 0, receive: 0 },
+        jumpSet: false,
+        setterSees: { share: 0, isolate: 0 },
+      },
+      attack: {
+        hitterSkill: 0.5,
+        attackErr: 0.02,
+        tipChance: 0.45,
+        openShotIn: 0,
+        openShotOut: 0,
+        blockAvoid: 1,
+        seamShot: 0,
+        toolShot: 0,
+        rollShot: 0,
+        recycleShot: 0,
+        offSpeed: { adjust: 0 },
+        outOfSystemFree: 0.5,
+        userBlockMisread: 0.3,
+      },
+      block: {
+        middle: { react: 0.4, reactSd: 0.08, readErr: 2.0, commit: 0, cheat: 0, lateReach: 1.2 },
+        blockerSkill: 0.05,
+        blockHands: { firm: 0.45, turnIn: 0.3, width: 0.7, press: 0.4 },
+        wing: { scout: 0 },
+        blocking: { react: { pin: [0.2, 0.3] }, readErr: [0.3, 0.8], jumpErr: [0.06, 0.1] },
+      },
+      dig: {
+        reactionTime: 0.26,
+        defence: { react: 0.38, reactSd: 0.08, readErr: 1.6, hitReact: 0.36, hitReactSd: 0.07, offOff: 1.2 },
+        // a Rec player never dives: no ball is ever 99 m away (not a typo for 0.99)
+        dive: { minDist: 99, anyway: 0 },
+        digSkill: 0.35,
+        passPressure: 1.5,
+        cover: { share: 0 },
+        footSpeed: 0.9,
+        userSpikeShank: 0.85,
+      },
+    },
+  },
+  club: {
+    label: 'Club',
+    note: 'A club side: the odd quick, a middle who is often late, hitter cover.',
+    facets: {
+      body: { body: { jump: 0.84, power: 0.82 } },
+      serve: { serve: { jump: 0.1, floatErr: 0.09, seam: 0.1, deep: 0.5, short: 0, body: 0.3, middle: 0.2, weakest: 0, spread: 0.8 } },
+      set: {
+        setterAccuracy: 0.22,
+        setWeight: { outside: 2.5 },
+        quickWeight: { good: 0.25, perfect: 0.5 },
+        tempo: { share: 0.1 },
+        pipe: { inSystem: 0.1, outOfSystem: 0 },
+        plays: { free: 0.2, receive: 0 },
+        jumpSet: false,
+        setterSees: { share: 0, isolate: 0 },
+      },
+      attack: {
+        hitterSkill: 0.65,
+        attackErr: 0.035,
+        tipChance: 0.3,
+        openShotIn: 0,
+        openShotOut: 0,
+        blockAvoid: 0.5,
+        seamShot: 0.4,
+        toolShot: 0.3,
+        rollShot: 0.15,
+        recycleShot: 0,
+        offSpeed: { adjust: 0.15 },
+        outOfSystemFree: 0.15,
+        userBlockMisread: 0.22,
+      },
+      block: {
+        middle: { react: 0.22, reactSd: 0.06, readErr: 1.3, commit: 0.05, cheat: 0.05 },
+        blockerSkill: 0.3,
+        blockHands: { firm: 0.65, turnIn: 0.5, width: 0.85, press: 0.7 },
+        wing: { scout: 0 },
+        blocking: { react: { pin: [0.15, 0.25] }, readErr: [0.2, 0.7], jumpErr: [0.04, 0.09] },
+      },
+      dig: {
+        reactionTime: 0.23,
+        defence: { react: 0.34, reactSd: 0.07, readErr: 1.3, hitReact: 0.32, hitReactSd: 0.06, offOff: 1.2 },
+        dive: { anyway: 0.25 },
+        digSkill: 0.55,
+        passPressure: 1.3,
+        footSpeed: 0.94,
+        userSpikeShank: 0.45,
+      },
+    },
+  },
+  national: {
+    label: 'National',
+    note: 'A national league: fast sets, the open spot, a block that reads.',
+    facets: {
+      body: { body: { jump: 0.93, power: 0.92 } },
+      serve: { serve: { jump: 0.4, floatErr: 0.08, seam: 0.45, deep: 0.35, short: 0.1, body: 0.1, middle: 0, weakest: 0, spread: 0.7 } },
+      set: {
+        setterAccuracy: 0.17,
+        quickWeight: { good: 0.4, perfect: 0.7 },
+        tempo: { share: 0.3 },
+        pipe: { inSystem: 0.25, outOfSystem: 0.05 },
+        plays: { free: 0.4, receive: 0.15 },
+        setterSees: { share: 0.5, isolate: 0.2 },
+      },
+      attack: {
+        hitterSkill: 0.72,
+        attackErr: 0.05,
+        tipChance: 0.15,
+        openShotIn: 0.7,
+        openShotOut: 0.25,
+        blockAvoid: 0.25,
+        seamShot: 0.8,
+        toolShot: 0.7,
+        rollShot: 0.25,
+        recycleShot: 0.4,
+        offSpeed: { adjust: 0.25 },
+        userBlockMisread: 0.12,
+      },
+      block: {
+        middle: { react: 0.16, reactSd: 0.05, readErr: 1.1, commit: 0.1, cheat: 0.05 },
+        blockerSkill: 0.4,
+        blockHands: { firm: 0.75, turnIn: 0.6, width: 0.92, press: 0.85 },
+        wing: { scout: 0.12 },
+        blocking: { jumpErr: [0.03, 0.09] },
+      },
+      dig: {
+        reactionTime: 0.2,
+        defence: { react: 0.3, reactSd: 0.06, readErr: 1.1, hitReact: 0.29, hitReactSd: 0.05 },
+        dive: { anyway: 0.6 },
+        digSkill: 0.62,
+        passPressure: 1.1,
+        footSpeed: 0.97,
+        userSpikeShank: 0.25,
+      },
+    },
+  },
+  pro: {
+    label: 'Pro',
+    note: 'The real thing: they read you, scout you and serve at your weakest passer.',
+    facets: {},
+  },
 };

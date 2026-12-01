@@ -9,7 +9,7 @@ import type { MiniRally } from '../src/game/modes/miniRally';
 import { laneFor, SETTER_SPOT, setterTouchY } from '../src/game/plays';
 import { makeBall, stepBall, type V3 } from '../src/physics/ball';
 import { SetterBrain } from '../src/ai/setter';
-import { SLOTS, type Slot } from '../src/ai/team';
+import { digsIt, SLOTS, type Slot } from '../src/ai/team';
 import { headlessGame } from './headlessGame';
 import { DT, scene, type Formation } from './scene';
 
@@ -1846,5 +1846,26 @@ describe('after the ball (Mini Rally)', () => {
     t.touch('serve', -1, { x: 0, y: 3.2, z: -9.5 }, { x: -0.6, y: 0.75, z: 5.3 }, 3.6);
     t.run(0.05);
     expect(t.team.receiver).toBe(mid);
+  });
+});
+
+describe('a dig or a pass (the level of play)', () => {
+  // On a real court a ball off your own block into your court is still their hit: the back row reads
+  // it off the hands and digs it, as it digs their spike. A serve, a free ball or a team-mate's
+  // touch is passed. Below Pro a dig is worse than a pass (`AI.digSkill`), so it matters which.
+  it('their spike, their tip and a ball off either block are dug; their serve, a free ball and our own touches are passed', () => {
+    const us = 1;
+    const them = -1;
+    expect(digsIt({ side: them, kind: 'spike' }, us)).toBe(true);
+    expect(digsIt({ side: them, kind: 'tip' }, us)).toBe(true);
+    // their block of our attack, back into our court (a cover)
+    expect(digsIt({ side: them, kind: 'block' }, us)).toBe(true);
+    // their spike off our own block, into our court
+    expect(digsIt({ side: us, kind: 'block' }, us)).toBe(true);
+    expect(digsIt({ side: them, kind: 'serve' }, us)).toBe(false);
+    expect(digsIt({ side: them, kind: 'pass' }, us)).toBe(false);
+    expect(digsIt({ side: us, kind: 'pass' }, us)).toBe(false);
+    expect(digsIt({ side: us, kind: 'set' }, us)).toBe(false);
+    expect(digsIt(null, us)).toBe(false);
   });
 });

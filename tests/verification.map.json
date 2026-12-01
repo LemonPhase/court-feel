@@ -438,6 +438,12 @@
       "skill": ["mini-rally", "pause-settings", "quick-start-links", "serve-drill", "serve-lessons", "spike-drill", "start-screen"],
       "note": "The unit test holds the left-handed player: the contact point, the toss, the plant and the wind-up mirror. Measured: with its default changed ('right' to 'left'), this is the first run of the trace to play differently."
     },
+    "level": {
+      "unit": ["levels", "settings", "setting"],
+      "trace": ["rally/OH/good"],
+      "skill": ["mini-rally", "quick-start-links", "start-screen"],
+      "note": "The Mini Rally's level of play, for both teams. The unit tests hold the levels table, each team's own tuning and the league facts from seeded all-AI rallies; `npm run levels` prints the level card. Only the Mini Rally reads it: every other drill plays the AI as Pro."
+    },
     "graphics": {
       "unit": ["quality"],
       "skill": ["pause-settings"],
@@ -694,6 +700,15 @@
       ],
       "trace": ["spike/OH/perfect"],
       "note": "Measured: with every number of the section moved by 2%, this is the first run of the trace to play differently. Others may too: the comparison explains only the first."
+    },
+    "FACETS": {
+      "unit": ["levels", "architecture.levels"],
+      "note": "Which AI numbers make up each part of the game a level tunes, and the facets your team keeps at Pro. Read only when a team gets its tuning at the start of a Mini Rally."
+    },
+    "LEVELS": {
+      "unit": ["levels", "reception"],
+      "trace": ["rally/OH/good"],
+      "note": "The default level (Club) is what the rally runs of the trace play; the other levels are held by the unit tests' league facts and the level card (`npm run levels`)."
     },
     "DEFAULT_SETTINGS": {
       "trace": ["free/OH/good"],

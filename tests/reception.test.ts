@@ -1,9 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { CONTACT, COURT, PLAYER, TIMING } from '../src/config';
+import { AI, CONTACT, COURT, PLAYER, TIMING } from '../src/config';
 import { lerp } from '../src/core/mathx';
 import type { Brain } from '../src/game/brains';
 import { serveAim } from '../src/ai/server';
+import { tuningFor } from '../src/core/level';
+import type { LevelId } from '../src/config';
 import { Rng } from '../src/core/mathx';
 import { DT, scene } from './scene';
 
@@ -14,12 +16,14 @@ const TARGET = { x: 1, y: 2.35, z: 0.9, apex: 4 };
  * the platform out `lead` s before it arrives (the ideal lead for that speed by default).
  * Returns the contact and how far from the setter's target the pass was aimed.
  */
-function receive(speed: number, opts: { lead?: number; rand?: number; moving?: number; spikeBy?: 'user' | 'ai' } = {}) {
+function receive(speed: number, opts: { lead?: number; rand?: number; moving?: number; spikeBy?: 'user' | 'ai'; level?: LevelId } = {}) {
   // fixed dice: every roll comes up `rand` (a half when not given), so the pass is graded on the timing and
   // the form alone, with the spread of the dice taken out, and a test says which side of a chance it falls
   const s = scene({ dice: { roll: opts.rand ?? 0.5 }, drill: { passTarget: () => TARGET } });
   const { sim } = s;
   const a = s.athlete('L', 1, { x: 0.5, z: 7.5 });
+  // the passer plays at the level given (Pro by default), with the tuning its team carries
+  a.ai = tuningFor(opts.level ?? 'pro', 'theirs');
   // a passer still moving is shuffling along the end line at that much of a full run, and keeps going
   const run = (opts.moving ?? 0) * a.stats.approachSpeed;
   a.vel.set(run, 0, 0);
@@ -85,20 +89,27 @@ describe('serve reception (contact)', () => {
     expect(r.e.note).not.toBe('Shanked');
   });
 
-  it("an AI defender who gets to your hard spike shanks it half the time, well timed or not (playability); an AI hitter's is dug", () => {
+  it("below Pro an AI defender who gets to your hard spike shanks it more than half the time, well timed or not (playability); an AI hitter's is dug", () => {
+    const level = 'rec';
     // (the harness's random draw is fixed: under the user-spike shank chance)
-    const rand = CONTACT.userSpikeShank * 0.6;
-    const yours = receive(24, { rand, spikeBy: 'user' });
-    const theirs = receive(24, { rand, spikeBy: 'ai' });
+    const rand = tuningFor(level, 'theirs').userSpikeShank * 0.6;
+    const yours = receive(24, { rand, spikeBy: 'user', level });
+    const theirs = receive(24, { rand, spikeBy: 'ai', level });
     expect(yours.e.note).toBe('Shanked');
     expect(theirs.e.note).not.toBe('Shanked');
     // a slow ball of yours (a roll shot, an easy swing) is played as usual
-    expect(receive(12, { rand, spikeBy: 'user' }).e.note).not.toBe('Shanked');
+    expect(receive(12, { rand, spikeBy: 'user', level }).e.note).not.toBe('Shanked');
+  });
+
+  it("at Pro your hard spike is dug like anyone else's: a well-timed platform keeps it up", () => {
+    expect(tuningFor('pro', 'theirs').userSpikeShank).toBe(0);
+    for (const rand of [0.02, 0.3, 0.6]) expect(receive(24, { rand, spikeBy: 'user' }).e.note).not.toBe('Shanked');
   });
 
   it('a shank keeps going the way the spike came, at most 100 degrees off its line, up and off the arms', () => {
+    const shank = tuningFor('rec', 'theirs').userSpikeShank;
     for (const rand of [0.02, 0.3, 0.5, 0.7, 0.98]) {
-      const r = receive(24, { rand: Math.min(rand, CONTACT.userSpikeShank * 0.99), spikeBy: 'user' });
+      const r = receive(24, { rand: Math.min(rand, shank * 0.99), spikeBy: 'user', level: 'rec' });
       expect(r.e.note).toBe('Shanked');
       // the spike came in along +z (towards our end line)
       const ang = Math.atan2(r.v.x, r.v.z);
@@ -121,7 +132,7 @@ describe('where the AI serves (Mini Rally)', () => {
     const n = 400;
     for (let i = 0; i < n; i++) {
       const jump = i % 2 === 0;
-      const p = serveAim(passers, -1, rng, jump);
+      const p = serveAim(AI, passers, -1, rng, jump);
       expect(Math.abs(p.x)).toBeLessThan(COURT.halfWidth);
       expect(p.z).toBeLessThan(0);
       expect(-p.z).toBeLessThan(COURT.halfLength);
@@ -137,9 +148,9 @@ describe('where the AI serves (Mini Rally)', () => {
     let floatShort = 0;
     for (let i = 0; i < 400; i++) {
       // short = in front of the passers, inside 4.5 m of the net, with no spread pulling it back
-      const j = serveAim(passers, -1, rng, true);
+      const j = serveAim(AI, passers, -1, rng, true);
       expect(-j.z).toBeGreaterThan(2.5 - 1e-9);
-      const f = serveAim(passers, -1, rng, false);
+      const f = serveAim(AI, passers, -1, rng, false);
       if (-f.z < 4.5) floatShort++;
     }
     expect(floatShort).toBeGreaterThan(10);

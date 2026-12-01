@@ -1,4 +1,4 @@
-import { AI, PLAYER, SIM } from '../config';
+import { PLAYER, SIM, type AiTuning } from '../config';
 import { clamp01, type Rng } from '../core/mathx';
 import { predictJump } from '../game/approach';
 import type { Athlete } from '../game/athlete';
@@ -75,11 +75,11 @@ interface Flight {
  * that hand is not theirs to hit: -1. Coaching: "you cannot block the ball, you block the hitter":
  * watch the hitter's approach and arm once the set is out, and jump off them.
  */
-export function hitterContact(h: Athlete, flight: Flight, now: number, out: V3): number {
-  if (!hitterSeenUp(h)) return -1;
-  const top = predictJump(h, now, hitterRelease(h, now));
+export function hitterContact(ai: AiTuning, h: Athlete, flight: Flight, now: number, out: V3): number {
+  if (!hitterSeenUp(ai, h)) return -1;
+  const top = predictJump(h, now, hitterRelease(ai, h, now));
   if (!top) return -1;
-  const R = AI.hitterRead;
+  const R = ai.hitterRead;
   let best = Infinity;
   let bestT = -1;
   const step = 1 / SIM.hz;
@@ -117,6 +117,7 @@ export interface Watched {
  * touched it last (`toucher`, the setter) is not a hitter of it.
  */
 export function watchHitter(
+  ai: AiTuning,
   athletes: readonly Athlete[],
   side: number,
   toucher: Athlete | null,
@@ -127,13 +128,13 @@ export function watchHitter(
   attackT: number,
 ): Watched {
   if (named) {
-    const t = hitterContact(named, flight, now, out);
+    const t = hitterContact(ai, named, flight, now, out);
     if (t > 0) return { hitter: named, t };
   }
   for (const h of athletes) {
-    if (h === named || h === toucher || h.side === side || !hitterSeenUp(h)) continue;
-    const t = hitterContact(h, flight, now, _o);
-    if (t > 0 && attackT > 0 && Math.abs(t - attackT) <= AI.hitterRead.other) {
+    if (h === named || h === toucher || h.side === side || !hitterSeenUp(ai, h)) continue;
+    const t = hitterContact(ai, h, flight, now, _o);
+    if (t > 0 && attackT > 0 && Math.abs(t - attackT) <= ai.hitterRead.other) {
       Object.assign(out, _o);
       return { hitter: h, t };
     }
@@ -142,14 +143,14 @@ export function watchHitter(
 }
 
 /** a blocker watching hitter `h` has seen them go up: in the air, or `AI.hitterRead.plant` s into their plant */
-export function hitterSeenUp(h: Athlete): boolean {
-  return h.state === 'air' || (h.state === 'load' && h.stateT >= AI.hitterRead.plant);
+export function hitterSeenUp(ai: AiTuning, h: Athlete): boolean {
+  return h.state === 'air' || (h.state === 'load' && h.stateT >= ai.hitterRead.plant);
 }
 
 /**
  * When a blocker watching hitter `h` takes them to leave the floor: now if they are not planting,
  * else `AI.hitterRead.short` s before a full plant (where a hitter releases)
  */
-export function hitterRelease(h: Athlete, now: number): number {
-  return h.state === 'load' ? now + Math.max(0, PLAYER.loadMax - AI.hitterRead.short - h.loadT) : now;
+export function hitterRelease(ai: AiTuning, h: Athlete, now: number): number {
+  return h.state === 'load' ? now + Math.max(0, PLAYER.loadMax - ai.hitterRead.short - h.loadT) : now;
 }

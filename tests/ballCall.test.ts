@@ -15,8 +15,8 @@ import { NO_HOOKS } from './simHooks';
 function offTheirBlock(at: V3, apex: number, side: 1 | -1 = -1, you: Slot = USER_SLOT.OH) {
   const sim = new Simulation(NO_HOOKS);
   sim.ballLive = true;
-  const us = new TeamAI(1, sim);
-  const them = new TeamAI(-1, sim);
+  const us = new TeamAI(1, sim, AI);
+  const them = new TeamAI(-1, sim, AI);
   us.opponents = them;
   them.opponents = us;
   for (const slot of SLOTS) {

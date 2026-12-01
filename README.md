@@ -515,10 +515,35 @@ screen show them. Only your player uses them; AI players keep the defaults.
    block's outside hand, or it swings through it hard. A
    pass of ours going over the net is read as an overpass: no set,
    no call, the front row waits at the net. One the setter can still reach at
-   the tape in a jump is set, and the middle keeps its quick. To keep it
-   playable the AI is a little kinder to you than to itself: it shanks more
-   of your hard spikes and its hitters now and then misread your block. As a
-   hitter (OH, MB, OPP) keys **1 / 2 / 3** call your set, the same calls as in the
+   the tape in a jump is set, and the middle keeps its quick. Below Pro the AI is a little
+   kinder to you than to itself, more so the lower the level: it shanks more
+   of your hard spikes and its
+   hitters now and then misread your block (at Pro it plays you as it plays
+   anyone). **Level** (on the Mini Rally panel, or `&level=` in the link):
+   the league both teams play in, Rec, Club (to start), National or Pro. Your
+   team passes and digs like a Pro side at every level (the points are yours to
+   win, not handed to the other side); everything else, its hitters and block
+   included, plays at the level, the same as theirs. Higher up the AI reacts
+   and reads sooner, jumps higher, blocks, stuffs and digs more, and dives for
+   more; its setter goes to the quick, fast sets, the pipe and plays more (a
+   Rec setter sets the outside high); its hitters hit harder, to the open
+   court, around the block and at the seams. Lower down the block is smaller,
+   softer and later (its hands are narrower and stay on its side of the tape,
+   its blockers react to the set later, misread it and mistime the jump, it
+   hardly ever stuffs), the same block against anyone's attack, and its diggers shank your hard
+   spike, so at Rec a decent hit scores. Lower down a hitter plays it safe:
+   it tips far more and hardly ever hits out, and a Rec hitter who cannot get
+   to a ball off a bad pass sets it back over with the hands. Its serves get
+   tougher (jump serves, seams, deep; a Rec server puts it in the middle).
+   Both teams pass well at every level, so most attacks come in system.
+   From National a team sees across the net: the off
+   blocker drops off the net to dig, their pin blocker learns where you hit,
+   and the setter sets away from a middle who has guessed; at Pro the setter
+   also sets the hitter in front of the lowest block, the server goes at the
+   passer who has passed worst, and the team covers its hitter every time.
+   Your own timing never changes with the level (that is the set difficulty
+   and the assists), and the AI never misses a serve at any level. As a hitter
+   (OH, MB, OPP) keys **1 / 2 / 3** call your set, the same calls as in the
    Spike Drill: press before the setter touches the ball; the call sticks
    until you change it (1 is your position's default). Fast calls (go, fast
    back) need you running as the setter touches the ball; a quick goes to
@@ -1117,7 +1142,7 @@ folder (`import { AI } from '../config'`), which is its [`index.ts`](src/config/
 | [`input.ts`](src/config/input.ts) | `TOUCH` | The input: the touch controls as it reads them |
 | [`body.ts`](src/config/body.ts) | `POSITIONS`, `BODY`, `PLAYER` | The simulation: an athlete's body, the positions, the custom body, how it moves, jumps, dives and turns |
 | [`skills.ts`](src/config/skills.ts) | `TIMING`, `SET_LEVEL_IDS`, `SET_LEVELS`, `BLOCK`, `CONTACT`, `SERVE_KINDS`, `SERVE`, `ASSIST`, `PLAYBOOK` | The simulation: the timing windows, the block's hands and how the ball comes off them, what a touch does to the ball, the serves, the plays, what assist does for the body |
-| [`ai.ts`](src/config/ai.ts) | `AI` | The brains: how the AI players read, decide and err |
+| [`ai.ts`](src/config/ai.ts) | `AI`, `FACETS`, `YOURS_AT_PRO`, `LEVEL_IDS`, `LEVELS` | The brains: how the AI players read, decide and err, as a Pro side plays (and the drills' AI); the Mini Rally's levels of play, each a set of overrides of `AI` numbers facet by facet (body, serve, pass, set, attack, block, dig), and the facets your team plays at Pro at every level (pass and dig). Each team carries its own copy (`tuningFor` in `src/core/level.ts`, docs/adr/0017) |
 | [`drills.ts`](src/config/drills.ts) | `SERVE_DRILL`, `COACH_TOSS`, `RUN_UP_GO`, `SET_PICK`, `BLOCK_DRILL`, `FREE_PLAY`, `SETTER_DRILL`, `RECEIVE_DRILL`, `SPIKE_DRILL`, `MINI_RALLY`, `TUTORIAL` | The drills: each drill's own numbers, and the lessons' |
 | [`display.ts`](src/config/display.ts) | `CAMERA`, `BALL_LOOK`, `ARENA`, `CHARACTER`, `FX`, `AUDIO` | The display: the camera, the ball, the hall, the athletes, the effects, the sound |
 | [`venues.ts`](src/config/venues.ts) | `VENUES`, `VENUE_IDS` | The display: the five venues, looks and sound, except for the open sky |
@@ -1329,9 +1354,23 @@ a new trace run, or a line `Unchecked: <reason>` that says why no check can hold
   the unit tests, trace runs and end-to-end checks that hold it, or says
   `manual` and why. The test fails when something that exists has no entry, and
   when an entry names a check that is not there.
+* Levels of play (docs/adr/0017): `tests/levels.test.ts` (part of `npm test`)
+  holds the levels table (each number in one facet, `LEVEL_ORDER`: which way
+  every tuned number goes from Rec to Pro, so a new override needs a direction),
+  each team's own tuning (your team passes and digs at Pro, nothing writes `AI`)
+  and a few league facts from seeded all-AI rallies (a Rec side tips far more,
+  hardly hits out, kills far less, and sets the ball over rather than letting
+  it drop). `tests/architecture.levels.test.ts` fails if a file reads a tuned
+  number from `AI` itself instead of the team's tuning, or a brain imports `AI`.
+  `npm run levels` prints the level card: an hour of all-AI Mini Rally a level on
+  four seeds, your slot played by a Pro stand-in, team by team (points won,
+  kills, errors, stuffs, tips, quicks, in system, digs, dives, set-overs) and
+  pooled. Run it after an AI change: if a level's card moved, re-tune the facet
+  that owns the cause.
 * URL shortcuts for quick testing: `?mode=spike&pos=OH&cam=fp&bot=perfect`
   (modes: free, spike, block, receive, setter, rally; bots: perfect, good,
-  sloppy, tip; `&hand=left` plays as a lefty, `&venue=seaside` moves the court for that visit). Unknown values are ignored: an
+  sloppy, tip; `&hand=left` plays as a lefty, `&venue=seaside` moves the court for that visit, `&level=rec` plays the Mini Rally at
+  that level: rec, club, national, pro). Unknown values are ignored: an
   unknown mode opens the menu, an unknown position falls back to OH.
   `?tutorial=0` starts the first-run lesson at the welcome (0 welcome,
   1 together, 2 slow motion, 3 full speed); add `&lesson=float`,

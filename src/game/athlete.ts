@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BALL, COURT, PLAYER, SIM, TIMING, type Hand, type PositionId, type PositionStats } from '../config';
+import { AI, BALL, COURT, PLAYER, SIM, TIMING, type AiTuning, type Hand, type PositionId, type PositionStats } from '../config';
 import { BOARD_X, BOARD_Z } from '../physics/ball';
 import type { HandPlate } from '../physics/handContact';
 import { standingReach } from './proportions';
@@ -112,6 +112,15 @@ export class Athlete {
   side: 1 | -1;
   team: 0 | 1;
   isUser = false;
+  /**
+   * how this player plays when the AI plays them: its team's tuning (a level's numbers, `tuningFor`;
+   * docs/adr/0017). Every AI decision about this player reads it, never `AI` itself. Pro by default.
+   * Set it before the player's brains are made (`TeamAI.add` does): they take some numbers from it
+   * as they are made (a hitter's skill and tip, a setter's accuracy, a blocker's skill, the reads'
+   * reaction times, the scout) and read the rest as they play, so a tuning changed later would only
+   * be half played. To play someone at another level, add them again (`TeamAI.add`'s `ai`).
+   */
+  ai: AiTuning = AI;
   /** hitting hand: +1 right, -1 left (only the user's athlete can be a lefty) */
   hand: 1 | -1 = 1;
   height: number;
@@ -183,10 +192,13 @@ export class Athlete {
   number = 0;
   time = 0;
 
-  /** `body`: a custom height / vert / spike power for this position, `hand`: the hitting hand (the user's settings) */
-  constructor(role: PositionId, side: 1 | -1, opts: { height?: number; body?: CustomBody; hand?: Hand } = {}) {
+  /**
+   * `body`: a custom height / vert / spike power for this position, `hand`: the hitting hand (the
+   * user's settings); `stats`: the whole body as given (an AI player at its level of play, `aiStats`)
+   */
+  constructor(role: PositionId, side: 1 | -1, opts: { height?: number; body?: CustomBody; hand?: Hand; stats?: PositionStats } = {}) {
     this.role = role;
-    this.stats = bodyStats(role, opts.body);
+    this.stats = opts.stats ?? bodyStats(role, opts.body);
     this.side = side;
     this.team = side === 1 ? 0 : 1;
     this.hand = handSign(opts.hand);
@@ -210,8 +222,12 @@ export class Athlete {
     this.jumpMax = this.stats.jump;
   }
 
-  /** take another athlete's body as is (forward-simulation copies must jump and reach like the real one, with the same hand) */
+  /**
+   * take another athlete's body as is (forward-simulation copies must jump and reach like the real
+   * one, with the same hand, and play at its team's tuning: `ai`)
+   */
   copyBody(from: Athlete): void {
+    this.ai = from.ai;
     this.stats = from.stats;
     this.height = from.height;
     this.standReach = from.standReach;
