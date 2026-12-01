@@ -189,7 +189,7 @@ export type SetTier = 'high' | 'hut' | 'quick' | 'backQuick' | 'backQuickOpp' | 
  * decides how much is bounced back: the heel of a pressing hand has the arm behind it, the
  * fingertips bend back. Nothing is rolled for the outcome: a stuff, a soft block, a block-out and
  * a ball recycled to the hitter's side are what the bounce does, named afterwards from where the
- * ball goes (`stuffSpeed`). Before this (until 0.2.x) the hands were a box 0.66 m wide and 0.75 m
+ * ball goes (`stuffSpeed`). Before this (up to 0.2.0) the hands were a box 0.66 m wide and 0.75 m
  * deep and the outcome was a dice table: a cross shot met hands twice as wide as a line shot,
  * balls that had cleared the fingertips were caught behind the net, and every block-out flew
  * 3-4 m past the end line whatever was hit (measured: `node scripts/block-sweep.mjs`).
@@ -225,7 +225,7 @@ export type SetTier = 'high' | 'hut' | 'quick' | 'backQuick' | 'backQuickOpp' | 
  *   it at the top. On the way down it lets go between the two shares of `pressDown`. The hands go over
  *   the net in one move and stay there: coaches teach sliding the hands over the net, not reaching
  *   high and then over (The Art of Coaching Volleyball, "ideal hand path"; Sportplan: "being over is
- *   more important than being high"). Until 0.2.x the press came from 0.4 of the jump and let go the
+ *   more important than being high"). Up to 0.2.0 the press came from 0.4 of the jump and let go the
  *   same way: a block caught on the way up or down had its hands at or behind the net, and a ball off
  *   them came down between the block and the net (a waterfall). Measured at the game's own attack
  *   heights (the block sweep, your spike low into the AI's block, in line with it), balls coming down
@@ -236,7 +236,11 @@ export type SetTier = 'high' | 'hut' | 'quick' | 'backQuick' | 'backQuickOpp' | 
  *   further (more waterfalls at the pin), the palms angled down at the ball (the flat hands tilt out
  *   of its path) and the press's own speed on the hands (a late block stuffed more than one on
  *   time). A late blocker's hands are still going over the net; an early one's are coming down,
- *   still pressed until `pressDown[1]` of the jump's height and letting go below it.
+ *   still pressed until `pressDown[1]` of the jump's height and letting go below it. Open
+ *   question (#180): the press over early is coached, but holding it this far down is not sourced
+ *   (real blockers usually pull their hands back as they land), and it costs a block caught early:
+ *   kept for now, to be settled with footage. #179: a real block reaches 30-37 cm over the net,
+ *   this one 7-11 cm.
  * - `tapeClear`: the arms never pass under the tape (that is a net fault and a broken arm): where
  *   an arm crosses the net's plane it is at least this far (m) over it, so a blocker whose
  *   shoulders are low cannot reach over, however hard it presses.
@@ -310,22 +314,17 @@ export type SetTier = 'high' | 'hut' | 'quick' | 'backQuick' | 'backQuickOpp' | 
  *   cover (recycled: about where `CONTACT.covered.easy` says a cover still controls a ball). Out on
  *   either side is a block-out; in on the blocker's side, a soft block.
  *
- * The AI blockers (playability, bent on purpose): their skill is how firm their hands are
- * (`ai.firm`) and how far they turn the outside hand in (`ai.turnIn`), at `AI.blockerSkill`. They
- * press as far as you do: pressing is a trade (over the net a falling spike is met higher, so a
- * press touches fewer high balls and stops more steep ones), and a blocker that pressed less than
- * you would touch more than you (measured: 52% of a sweep of attacks for an AI pressing three
- * quarters as far, 48% for you). Against the user's attack their hands are less firm (`ai.userFirm`
- * of it: the Spike Drill's perfect autopilot, hitting its zone straight into a closed double block,
- * was stuffed 9 times in 40 without it, 7 with it, 2 with the old dice table; its kills stayed at
- * 20-22) and they do not seal the outside hand:
- * it is left a little open, turned toward the antenna (`ai.userTurnIn` of a turn in: below 0 is
- * out), and its fingers not spread as wide (`ai.userWidth` of the width, the thumb's edge where it
- * was), the blocking fault coaches warn of, so your spike off the outer hand gets off it more
- * often: stuffed over less of the hand, off it over more (it was a separate dice roll, before the
- * hands: the defence is strong and hitting is hard enough). Off your green set their hands are not set (`ai.green`: the
- * share of a press and of their firmness): the set beat them, they are reacting, and the hitter
- * swings high off them (it was a rule: never a stuff).
+ * The AI blockers: their skill is how firm their hands are (`ai.firm`) and how far they turn the
+ * outside hand in (`ai.turnIn`), at `AI.blockerSkill`, against anyone's attack. They press as far
+ * as you do: pressing is a trade (over the net a falling spike is met higher, so a press touches
+ * fewer high balls and stops more steep ones), and a blocker that pressed less than you would
+ * touch more than you (measured: 52% of a sweep of attacks for an AI pressing three quarters as
+ * far, 48% for you). Their hands are the same against your attack as against anyone's: a block is
+ * never easier on a person (up to 0.2.0, against your attack they were 70% as firm, the outside
+ * hand turned out and narrower, and barely set off your green set; no real blocker blocks like
+ * that, and in a game between two people it gave each one's attack different physics). How hard
+ * the AI is to beat belongs to its skill, its reads and its timing (`AI.blocking`), and a level
+ * of play (#165) is where it is made easier (docs/adr/0016).
  */
 export const BLOCK = {
   handWidth: 0.18,
@@ -368,7 +367,7 @@ export const BLOCK = {
   sweepStep: 0.02,
   sweepIters: 10,
   stuffSpeed: 8,
-  ai: { firm: 0.85, turnIn: 0.7, userFirm: 0.7, userTurnIn: -0.5, userWidth: 0.75, green: 0.2 },
+  ai: { firm: 0.85, turnIn: 0.7 },
 };
 
 export const CONTACT = {

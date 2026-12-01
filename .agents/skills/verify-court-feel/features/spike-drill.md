@@ -7,7 +7,7 @@ In the Spike Drill a coach tosses to your setter, the setter sets your lane, and
 - `spike-rep` plays one rep: toss, set, your graded contact, the outcome, the score.
 - `spike-set-call` changes the next set with the keys `1` to `5`: your route, any a setter can give you (outside: High, Hut, Go, 3, 2; the middle has four, 1, Push, Shoot, Back 1; the opposite Back, Fast, Back 2, Back 1, X). A strip at the bottom shows the route and its tempo (high, medium, fast or quick).
 - `spike-route-panel` opens the route panel with `c`: your half of the court from above with every route's run and hit spot, and the list with each route's tempo. `c` again closes it; the game does not stop for it.
-- `spike-block` cycles the opposing block off, single, double with `b`.
+- `spike-block` cycles the opposing block off, single, double with `b`. The blockers block you, not only the ball (`AI.hitterRead`): once you plant they know where the top of your jump is, the pin blocker lines up square on where you meet the ball there (its misread of the set shrinking as you come in) and the middle closes hands to hands on it; neither jumps before it sees you plant, so plant late and the block waits for you.
 - `spike-replay-auto` replays a Perfect spike that hits the floor, in slow motion, and any key skips it.
 - `spike-replay-key` replays the last attempt with `r` once the ball is dead: a contact of any grade, a miss, or a set left to drop.
 - `spike-camera` switches first and third person with `v`.

@@ -33,7 +33,7 @@ export interface HandsContext {
   assist?: number;
   /** the ball as the blocker sees it come (the hands turn to where it came from when the attacker is not known) */
   ballVel?: V3 | null;
-  /** the attack being blocked: an AI blocks the user's attack and one off the user's green set differently (`BLOCK.ai`) */
+  /** the attack being blocked: the hands turn to its hitter */
   attack?: Touch | null;
 }
 
@@ -109,7 +109,7 @@ export function handPlates(a: Athlete, act: Action, t: number, ctx: HandsContext
   return blockPose(a, act, t, ctx).plates;
 }
 
-/** the hands (`handPlates`) and how far into its press the blocker is, as the hands have it (an AI beaten by your green set presses little) */
+/** the hands (`handPlates`) and how far into its press the blocker is, as the hands have it */
 export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext): { plates: BlockHand[]; press: number } {
   const ext = smooth01((t - act.t0) / TIMING.blockArmTime);
   if (ext < BLOCK.armsUp) return { plates: [], press: 0 };
@@ -117,17 +117,14 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
   const arm = d.upperArm + d.foreArm;
   const hand = d.hand;
   const air = a.state === 'air' && a.jumpH > 0;
-  const lt = ctx.attack ?? null;
   const ai = !a.isUser;
-  // an AI block beaten by the user's green set: hands up, not set
-  const beaten = ai && lt?.green === true ? BLOCK.ai.green : 1;
-  const press = blockPress(a, act, t) * beaten;
-  const vsUser = ai && lt?.athlete?.isUser === true;
-  const firm = (air ? 1 : BLOCK.floorFirm) * ext * (ai ? BLOCK.ai.firm : 1) * (vsUser ? BLOCK.ai.userFirm : 1) * beaten;
+  // (the same hands against anyone's attack: an AI's skill is its own, never easier on you)
+  const press = blockPress(a, act, t);
+  const firm = (air ? 1 : BLOCK.floorFirm) * ext * (ai ? BLOCK.ai.firm : 1);
   // the arms and the shoulders go straight over the net; only the hands turn to face the attacker
   // (pressing along that facing slid the hands sideways toward the hitter: a free reach)
   const h: V3 = { x: 0, y: 0, z: -a.side };
-  const face = facing(a, ctx, BLOCK.face * beaten);
+  const face = facing(a, ctx, BLOCK.face);
   const side: V3 = { x: -h.z, y: 0, z: h.x };
   const handsX = a.pos.x + a.reachX;
   const top = a.pos.y + a.standReach + BLOCK.reachTop - Math.abs(a.reachX) * CONTACT.blockReachDrop;
@@ -177,7 +174,7 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
   const off = BLOCK.thumbGap / 2 + hw;
   // the outside hand of a pin blocker turns in (a turn of the forearm, about `u`)
   const pin = smoothstep(BLOCK.pinTurn[0], BLOCK.pinTurn[1], Math.abs(handsX));
-  const turnIn = BLOCK.turnIn * pin * ext * (ai ? BLOCK.ai.turnIn : 1) * (vsUser ? BLOCK.ai.userTurnIn : 1) * beaten;
+  const turnIn = BLOCK.turnIn * pin * ext * (ai ? BLOCK.ai.turnIn : 1);
   const out: BlockHand[] = [];
   const dArm = add(
     { x: h.x * Math.sin(BLOCK.press * press * k), y: 0, z: h.z * Math.sin(BLOCK.press * press * k) },
@@ -205,15 +202,13 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
       i > 0
         ? { hand: plateId(a, 'rightHand'), forearm: plateId(a, 'rightForearm'), upper: plateId(a, 'rightUpperArm') }
         : { hand: plateId(a, 'leftHand'), forearm: plateId(a, 'leftForearm'), upper: plateId(a, 'leftUpperArm') };
-    // (against your attack an AI's outside hand is not sealed: open and not spread as wide, `BLOCK.ai`)
-    const hwi = outer && vsUser ? hw * BLOCK.ai.userWidth : hw;
     out.push({
-      c: add(add(wrist, u, hand / 2), outward, hwi - hw),
+      c: add(wrist, u, hand / 2),
       n: nn,
       u,
       w: ww,
       hl: hand / 2,
-      hw: hwi,
+      hw,
       gap: BLOCK.thumbGap,
       heel: d.foreArm,
       tip: add(wrist, u, hand),

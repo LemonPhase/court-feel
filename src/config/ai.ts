@@ -16,7 +16,7 @@
 // closes on the pin blocker, how late it still jumps and how far it reaches sideways) and pin
 // blockers (`wing`: how late a pin still goes up, how far out it goes at the antenna); how much
 // room team-mates give each other (`giveWay`) and when the defence split-steps (`splitStep`); who
-// the setter sets (`setWeight`) and how often the pipe (`pipe`); an overpass (`overpass`), an AI
+// the setter sets (`setWeight`) and how often the pipe (`pipe`); an AI
 // hitter misreading the user's block (`userBlockMisread`), who takes a ball (`pick`: first there
 // takes it, the seam goes to the libero or you, the setter only when nobody else is close, a second
 // ball the libero gets to is the libero's, and in defence (their attack, a tip, a free ball, a ball
@@ -151,15 +151,13 @@ export const AI = {
    * fast set only from at least `approachOff` m off the net: a middle who blocked gets off the net
    * first and comes in with a real approach, never a standing quick ("land, turn and get off the
    * net": USA Volleyball, blocking transition footwork).
+   *
+   * A hitter sets off on a called run or a quick only while its takeoff (a quick's: the setter's
+   * touch) is more than `setOff` s away: nearer than that it is too near the takeoff to set off on
+   * the run, and it waits for a high ball instead (its call strip says High). Tuned in play, not
+   * measured: a third of a second is about the plant alone, and nobody runs a quick from a stand.
    */
-  transition: { read: 0.3, softSpeed: 10, spare: 0.3, approachOff: 2.0 },
-  /**
-   * An overpass: our first ball comes down to the setter's arms up (`CONTACT.setReachUp`, the
-   * highest a setter plays a tight pass) `overpass` m or more into their court. The setter reads
-   * it as it goes up, doesn't chase it and calls nothing; the front row waits at the net for their
-   * play on it. (A tight pass just over the tape is still played.)
-   */
-  overpass: 0.25,
+  transition: { read: 0.3, softSpeed: 10, spare: 0.3, approachOff: 2.0, setOff: 0.3 },
   /**
    * Who takes a ball (serve receive, a dig, a free ball): the team-mate who gets there first. The
    * first `shuffle` m are shuffled, the rest run, so further away is never quicker. A ball in the
@@ -333,6 +331,102 @@ export const AI = {
   hitterSkill: 0.8,
   blockerSkill: 0.5,
   /**
+   * A blocker reads the hitter, not only the set (`hitterContact`, src/ai/read.ts): from their plant
+   * or their jump it sees where the top of the jump is and when, and takes the ball to be met where
+   * it comes nearest the hand there, from `early` s before the top to `late` s after it. A ball
+   * that never comes within `reach` m of that hand is not the hitter's to hit, and the blocker goes
+   * on its read of the set. Coaching: "you cannot block the ball, you block the hitter"; jump just
+   * after the hitter on a high ball (watch the approach and the arm once the set is out). The window
+   * is a hitter's: the hand gets to the ball in the last 0.05-0.17 s of the swing
+   * (`TIMING.swingMin`/`swingMax`) and a hitter meets the ball near the top, a little either side
+   * of it when early or late on the set; `reach` is the arm at full stretch
+   * (`CONTACT.spikeReachStretch`) and about a ball's width more. A blocker already watching the
+   * hitter sees their plant `plant` s after it starts, a reaction time as the middle's to a touch
+   * (`middle.react`), and their take-off at once. Our own choice, measured in the pull request, not
+   * taken from a study. A planting hitter is taken to leave the floor `short` s before a full plant
+   * (`PLAYER.loadMax`, where the jump goes on its own): where the approach planner has a hitter
+   * release (`planApproach`'s `hold`), and a quick set expects it (`quickSetFor`). One read of the
+   * plant for every blocker (`hitterSeenUp`, `hitterRelease`): a middle committed on the quick sees
+   * the same plant at the same moment as a blocker reading the set. One the set was not for is
+   * taken as the hitter (you, attacking a team-mate's set) only if they meet the ball within
+   * `other` s of when the set comes to be hit as the blocker reads it (`watchHitter`): about the
+   * spread of a hitter early or late on a set (`early` to `late`), and a little more. A middle
+   * running the quick, whose hand passes the set as it leaves the setter, is a decoy: taken for the
+   * hitter, it pulled the AI's middle up with it (all-AI Mini Rally: stuffs 11.5% to 8.9% of
+   * attacks; in 600 s their middle was taken for the hitter 125 times). Our own choice.
+   */
+  hitterRead: { early: 0.15, late: 0.25, reach: 0.8, plant: 0.12, short: 0.02, other: 0.35 },
+  /**
+   * The AI blockers' own numbers (`src/ai/blocker.ts`, `src/ai/middle.ts`), named so they can be
+   * tuned and a level can change them. Unless said otherwise each is a first guess from the first
+   * version of the AI block (before 0.2.0), never measured against a source: tune by play and the
+   * block sweep.
+   * - `jump`: a block jump is this x the standing jump (`standingJumpFrac`): a standing jump with
+   *   the arms swinging up into it. `armsTop` (s): the hands top out this long after the body.
+   * - `peakAfter` (s): an AI times its block so its hands top out this long after the hit. Nothing
+   *   says why: the hands are then still rising as the ball arrives (at the hit the pin blocker is
+   *   about at its top in the Spike Drill recordings, a middle 0.1 s short of it). Timed 0.04 s
+   *   instead, the stuffs did not change (pull request #171). `quickLate` (s): on a quick the
+   *   block goes up with the hitter and is this much later on top, a touch late more often than
+   *   not. `commitAfter` (s): a middle committed on the quick has its hands top out this long after
+   *   their middle's hand.
+   * - `handsDown` (s): the hands come down this long after the feet are back on the floor.
+   * - `attackY` (m): a set is taken to be hit as it comes down through this height (until the
+   *   hitter is read, `hitterRead`); a set that never comes down that high (a quick, a shoot) is
+   *   hit at the top of its arc, if that is over `quickApex` (m). `passY` (m): a middle reads where
+   *   their pass will be set as it comes down through this height.
+   * - `backCourt` (m): an attack further off the net than this is not blocked, and their middle
+   *   further off it is no threat for a quick; `commitNear` (m): a middle commits on their middle
+   *   only within this of the net; `wingNear` (m): a pin blocker within this of the net is at it.
+   * - `netOff` (m): how far off the net a blocker stands to block; `homeOff` (m): back home
+   *   between balls. `arrive`, `homeArrive` (m): how near its spot it stops; `sprint`,
+   *   `middleSprint` (m): from how far it runs; `turn` (m): a middle further than this from its
+   *   spot runs with its hips turned (a crossover), nearer it faces the net.
+   * - Skill (`blockerSkill`, 0-1; `s` is 1 - skill): the read of the set is `readErr[0] + s x
+   *   readErr[1]` m off (1 sd), the jump `jumpErr[0] + s x jumpErr[1]` s off; a middle reacts to
+   *   the set in `react.middle[0] + s x react.middle[1]` s, a pin blocker in `react.pin`. A
+   *   drill's middle commits to a far pin `commit[0] + skill x commit[1]` of the time and is fooled
+   *   by the quick `fooled[0] - skill x fooled[1]` of it.
+   * - `range` (m): how far from home a drill's blocker goes along the net, and `zoneSlack` (m)
+   *   further for an attack in its zone; `closeFar` (m): a drill's closing middle further than
+   *   this from the attack closes `closeBehind` m inside it.
+   * - `upNear` (m): on time, a blocker goes up within this of its spot; `lateAfter` (s), `lateNear`
+   *   (m): a middle still on its way goes up this late, if this near.
+   */
+  blocking: {
+    jump: 1.1,
+    armsTop: 0.05,
+    peakAfter: 0.12,
+    quickLate: 0.1,
+    commitAfter: 0.05,
+    handsDown: 0.15,
+    attackY: 3.25,
+    quickApex: 2.4,
+    passY: 2.6,
+    backCourt: 4.5,
+    commitNear: 2.5,
+    wingNear: 1.5,
+    netOff: 0.45,
+    homeOff: 0.5,
+    arrive: 0.3,
+    homeArrive: 0.4,
+    sprint: 1.2,
+    middleSprint: 1.0,
+    turn: 1.2,
+    readErr: [0.15, 0.7] as [number, number],
+    jumpErr: [0.02, 0.09] as [number, number],
+    react: { middle: [0.08, 0.15] as [number, number], pin: [0.12, 0.25] as [number, number] },
+    commit: [0.3, 0.4] as [number, number],
+    fooled: [0.35, 0.25] as [number, number],
+    range: 2.2,
+    zoneSlack: 0.4,
+    closeFar: 1.6,
+    closeBehind: 1.1,
+    upNear: 0.8,
+    lateAfter: 0.06,
+    lateNear: 0.9,
+  },
+  /**
    * The Mini Rally middle blocker (`src/ai/middle.ts`). It acts on a touch (their pass, their set)
    * `react` s after it (± `reactSd`, 1 sd). Its read of where the set is going is `readErr` m off
    * along the net at the setter's touch (1 sd), an error that shrinks to nothing as the ball gets to
@@ -356,8 +450,20 @@ export const AI = {
     cheat: 0.1,
     /** how far (m) a cheat leans towards the guessed pin before the set */
     cheatShift: 0.8,
-    /** lines up across from their middle, no further than this (m) from the middle of the net (a spread block: both pins in reach) */
+    /**
+     * Before the set it lines up on their middle as they come in. Within `lineUpMax` m of the middle
+     * of the net, right across from them; further out (a back 1 about 2.2 m out, a shoot about 1.4 m)
+     * it goes `follow` of the rest of the way, no further than `followMax` m from the middle: a read
+     * middle shades towards their quick hitter but stays able to close on both pins (a spread block),
+     * it does not mirror them. Committed on their middle (`commit`) it goes all the way with them:
+     * a commit blocker blocks the hitter, wherever their quick is. (Up to 0.2.0 it never went past
+     * `lineUpMax`, and was still in the middle of the net on their back 1 and shoot, even committed:
+     * a play-test, 2026-12-01.) Coaching: the middle's first job is the quick hitter; read blocking
+     * keeps it balanced, commit blocking goes with the hitter.
+     */
     lineUpMax: 0.3,
+    follow: 0.5,
+    followMax: 1.0,
     /**
      * An attack further than this (m) from the middle of the net is a pin set: the middle closes on
      * our pin blocker, `closeGap` m inside it (centre to centre). A blocker's hands stop a ball within
@@ -810,8 +916,9 @@ export const AI = {
    * the pin blockers block as on any set, so your hitter has one block to beat and bounces it
    * past them (`greenBounce`); their diggers start late (`greenSetDigDelay`). Off a pass out of
    * system a high ball to a pin fools nobody: their middle closes the block, and it is a full
-   * swing at two blockers, not always a kill. No block stuffs an attack off a green set: the
-   * blockers' hands are not set (`BLOCK.ai.green`), so whatever they touch comes off them soft.
+   * swing at two blockers, not always a kill. The blockers' hands are as set as on any ball: the
+   * green set beats the block by fooling their middle, not by softening anyone's hands (up to 0.2.0
+   * their hands were barely set off your green set, and nothing off it was ever stuffed).
    * The numbers are the browser probes' (the set bot, 96 green sets in system, 96 points).
    *
    * The drills' `BlockerBrain` middle, with nobody else going, guesses a side: on a pin set it

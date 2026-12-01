@@ -5,7 +5,7 @@ import { SetterBrain } from '../src/ai/setter';
 import { AthleteView } from '../src/character/athleteView';
 import { makeKit } from '../src/character/kits';
 import { SETTER_SPOT } from '../src/game/plays';
-import { HANDS_FWD, HANDS_UP } from '../src/game/setJump';
+import { HANDS_FWD, HANDS_UP, setHop } from '../src/game/setJump';
 import { DT, scene } from './scene';
 
 const OH_TARGET = { x: -4.05, y: 3.25, z: 0.9 };
@@ -17,6 +17,13 @@ const TIPS = ['index', 'middle', 'ring', 'little', 'thumb'].flatMap((d) => [`${d
  * every step. Returns the ball, the body and the drawn hands at the moment the set leaves.
  */
 function aiSet(o: { jumps?: boolean; to?: { x: number; z: number } } = {}) {
+  const r = aiPlay(o);
+  if (!r.set) throw new Error('no set');
+  return r;
+}
+
+/** as `aiSet`, but the setter may leave the ball (`set`: whether it was set); also where the pass is at the top of a set jump, the arms up (`topZ`) */
+function aiPlay(o: { jumps?: boolean; to?: { x: number; z: number } } = {}) {
   const s = scene({ seed: 5 });
   const a = s.athlete('S', 1, { x: SETTER_SPOT.x, z: SETTER_SPOT.z, yaw: Math.PI / 2 });
   const brain = new SetterBrain(a, SETTER_SPOT, Math.PI / 2);
@@ -30,6 +37,9 @@ function aiSet(o: { jumps?: boolean; to?: { x: number; z: number } } = {}) {
   );
   const view = new AthleteView(a, makeKit(0, false, 1));
   const ball = s.sim.ball;
+  const top = { x: 0, y: 0, z: 0 };
+  const pred = ball.ensurePrediction(s.sim.env);
+  pred.posAt(pred.descendThrough(a.height + HANDS_UP + setHop(a, 0).H + CONTACT.setReachUp, s.sim.simTime), top);
   const tip = new THREE.Vector3();
   /** the drawn fingertip nearest the ball's surface (m off it) */
   const fingersOff = (p: THREE.Vector3) => {
@@ -51,9 +61,8 @@ function aiSet(o: { jumps?: boolean; to?: { x: number; z: number } } = {}) {
     view.update(DT, s.sim.simTime);
     return ball.lastTouch?.athlete === a;
   });
-  if (!set) throw new Error('no set');
-  const at = a.action!.contactPoint.clone();
-  return { a, at, feetY: a.pos.y, handsY: a.pos.y + a.height + HANDS_UP, fingersOff: fingersOff(at) };
+  const at = set ? a.action!.contactPoint.clone() : new THREE.Vector3(NaN, NaN, NaN);
+  return { a, set, at, topZ: top.z, feetY: a.pos.y, handsY: a.pos.y + a.height + HANDS_UP, fingersOff: fingersOff(at) };
 }
 
 describe('an AI setter sets the ball off its hands', () => {
@@ -93,5 +102,33 @@ describe('an AI setter sets the ball off its hands', () => {
         expect(r.fingersOff, at).toBeLessThan(0.04);
       }
     }
+  });
+
+  it('a pass at the tape even at the top of a set jump is played up there, the arms up, before the whole ball is over (issue #135)', () => {
+    // (passes that would come down to the standing hands 0.3 and 0.4 m over the net: at the top of
+    // the hop, the arms up, a few centimetres either side of it)
+    for (const z of [-0.3, -0.4]) {
+      for (const dx of [-0.3, 0.3]) {
+        const r = aiSet({ jumps: true, to: { x: SETTER_SPOT.x - HANDS_FWD + dx, z } });
+        const at = `${z} m over the net, ${dx} m along it`;
+        expect(r.feetY, at).toBeGreaterThan(0.1);
+        expect(r.at.y - r.handsY, at).toBeGreaterThan(0.1);
+        expect(r.at.y - r.handsY, at).toBeLessThan(CONTACT.setReachUp + 0.06);
+        expect(r.at.z, at).toBeGreaterThan(-BALL.radius);
+      }
+    }
+  });
+
+  it('a pass wholly over the net at the top of a set jump is left to them (rule 11.4.1); one just short of it is set', () => {
+    // (passes that would come down to the standing hands 0.48 and 0.44 m over the net: at the top
+    // of the hop, the arms up, the whole ball just past the net, and just short of it)
+    const to = (z: number) => ({ x: SETTER_SPOT.x - HANDS_FWD, z });
+    const over = aiPlay({ jumps: true, to: to(-0.48) });
+    expect(over.topZ).toBeLessThan(-BALL.radius);
+    expect(over.set).toBe(false);
+    const short = aiPlay({ jumps: true, to: to(-0.44) });
+    expect(short.topZ).toBeGreaterThan(-BALL.radius);
+    expect(short.set).toBe(true);
+    expect(short.at.z).toBeGreaterThan(-BALL.radius);
   });
 });

@@ -1,12 +1,54 @@
 import * as THREE from 'three';
-import { AI, CONTACT, TIMING } from '../config';
+import { AI, BALL, CONTACT, TIMING } from '../config';
 import { handSetAllowed } from '../game/plays';
 import type { V3 } from '../physics/ball';
+import type { BallPredictor } from '../physics/predict';
 import { solveApex, solveFixedTime } from '../physics/solve';
 import type { Athlete } from '../game/athlete';
 import type { AiHost, Brain } from '../game/brains';
-import { AI_TOUCH, autoSetJump, planSetJump, takeoffSpot } from '../game/setJump';
+import { AI_TOUCH, autoSetJump, HANDS_UP, planSetJump, setHop, takeoffSpot, type SetJumpPlan, type SetTouchKind } from '../game/setJump';
 import { moveTo, stop } from './brain';
+
+/** an AI setter's touch on a ball at the tape in its set jump: met with the arms up, sent at once */
+export const TIGHT_TOUCH: SetTouchKind = { above: CONTACT.setReachUp, hold: 0 };
+
+/** an AI setter's read of a pass, from the floor (`aiSetterRead`) */
+export interface AiSetterRead {
+  /** the set jump it goes up in, or null: it sets from the floor */
+  jump: SetJumpPlan | null;
+  /** a tight pass: the arms go up for it */
+  tight: boolean;
+  /** when the hands meet it (sim time), or -1 when it never comes down to them */
+  t: number;
+}
+
+/**
+ * How an AI setter on the floor meets the pass now in flight: in a set jump when it jump-sets
+ * (`jumps`) and the hop gets its hands to the ball (planSetJump), and with the arms up when the
+ * pass is tight. SetterBrain plays it so, and TeamAI.setterTouch times a middle's quick to it, so
+ * the quick is run to the touch the setter really makes.
+ *
+ * A tight pass would be at the net by the time it is down at the hands: the arms go up and it is
+ * played higher, before it gets to the tape. From the floor, within `setTight` of the net. A set
+ * jump already meets it higher (and sooner, further off the net), so the arms go up on top of the
+ * hop only for a ball that would be at the tape even there, part over the net: up there it is
+ * still ours to play, a jump set or a joust (issue #135: such a ball is not an overpass). On any
+ * other ball the arms stay at the hands (going up was the ball half a metre over the standing
+ * hands, and the arms at full stretch).
+ */
+export function aiSetterRead(a: Athlete, pred: BallPredictor, now: number, jumps: boolean): AiSetterRead {
+  const handsY = a.height + HANDS_UP;
+  const th = pred.descendThrough(handsY, now);
+  if (th < 0) return { jump: null, tight: false, t: -1 };
+  let jump = jumps ? planSetJump(a, pred, now, AI_TOUCH) : null;
+  pred.posAt(jump ? jump.catchT : th, _at);
+  const tight = _at.z * a.side < (jump ? BALL.radius : CONTACT.setTight);
+  if (jump && tight) jump = planSetJump(a, pred, now, TIGHT_TOUCH);
+  const lift = jump ? setHop(a, 0).H : 0;
+  const tu = tight ? pred.descendThrough(handsY + lift + CONTACT.setReachUp, now) : -1;
+  return { jump, tight, t: tu > 0 ? tu : jump ? jump.catchT : th };
+}
+const _at: V3 = { x: 0, y: 0, z: 0 };
 
 export interface SetCall {
   /** ball centre target (on the descending branch) */
@@ -114,14 +156,19 @@ export class SetterBrain implements Brain {
     pred.posAt(tc, this.p);
     // in system the setter goes up for it: the feet go to where the hop takes off from, and the
     // body jumps when its moment comes (if the hop gets the hands there: setJump.ts)
-    const jump = this.jumps && !this.bump && a.state === 'ground' ? planSetJump(a, pred, g.simTime, AI_TOUCH) : null;
-    // a tight pass would be at the net by the time it is down at the hands: the arms go up and it
-    // is played higher, before it gets to the tape. Read from the floor only: a set jump already
-    // meets it higher (and sooner, further off the net), so the arms do not go up on top of the hop
-    // (that was the ball half a metre over the standing hands, and the arms at full stretch)
+    // (and the arms go up for a tight pass: aiSetterRead. Decided on the floor, kept in the air)
+    let jump: SetJumpPlan | null = null;
+    if (a.state === 'ground') {
+      const read = this.bump ? null : aiSetterRead(a, pred, g.simTime, this.jumps);
+      jump = read?.jump ?? null;
+      this.tight = !!read?.tight;
+    } else if (a.airIntent !== 'set') {
+      // (in the air for something else, a block or an attack: no tight set read on the floor holds)
+      this.tight = false;
+    }
     const hopping = jump !== null || (a.state !== 'ground' && a.airIntent === 'set');
-    this.tight = !this.bump && !hopping && this.p.z * a.side < CONTACT.setTight;
-    const tu = this.tight ? pred.descendThrough(contactH + CONTACT.setReachUp, g.simTime) : -1;
+    const lift = hopping ? setHop(a, 0).H : 0;
+    const tu = this.tight ? pred.descendThrough(contactH + lift + CONTACT.setReachUp, g.simTime) : -1;
     // (the hands go up there to meet it: the animator)
     a.reachUp = tu > 0 ? CONTACT.setReachUp : 0;
     if (tu > 0) {
@@ -159,7 +206,10 @@ export class SetterBrain implements Brain {
     // comes down within the arms' reach above them
     const near = d < (this.bump ? CONTACT.passRadius : CONTACT.setRadius) && ball.vel.y < 0.5;
     const nearest = d >= this.minD || (this.tight && bp.y - this.v.y <= CONTACT.setReachUp);
-    if (near && (this.bump || nearest)) this.doSet(g);
+    // (a ball wholly past the net, its centre more than its radius over, is theirs to play first:
+    // rule 11.4.1. The hands leave it, however the plan read it: they go by the ball, not the plan)
+    const over = bp.z * a.side < -BALL.radius;
+    if (near && !over && (this.bump || nearest)) this.doSet(g);
     this.minD = near ? Math.min(this.minD, d) : Infinity;
   }
 

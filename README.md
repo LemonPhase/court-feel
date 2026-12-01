@@ -344,7 +344,11 @@ screen show them. Only your player uses them; AI players keep the defaults.
 
    Press **B** to practise hitting around a block: **single** puts an opposing
    blocker in front of your lane, **double** adds their middle closing next to
-   them. They read the set and jump like the AI blockers in the rally. The
+   them. They read the set and jump like the AI blockers in the rally: they block
+   you, not the ball. The pin blocker lines up square on where you will meet the
+   ball, its read sharpening as you come in, and the middle closes hands to hands
+   on it. Neither goes up before it sees you plant: plant late and the block waits
+   for you. The
    **block shadow** is drawn in red on their floor: everything a straight ball
    from your contact point would hit into the hands, updated live as the block
    forms, so you can see the line, the cross and the seam opening up, and how
@@ -510,11 +514,11 @@ screen show them. Only your player uses them; AI players keep the defaults.
    sailing out: it tips it, rolls it to the open court or pushes it off the
    block's outside hand, or it swings through it hard. A
    pass of ours going over the net is read as an overpass: no set,
-   no call, the front row waits at the net. To keep it playable the AI is a
-   little kinder to you than to itself: it shanks more of your hard spikes,
-   your spike wipes off its block more often, and its hitters now and then
-   misread your block. As a hitter
-   (OH, MB, OPP) keys **1 / 2 / 3** call your set, the same calls as in the
+   no call, the front row waits at the net. One the setter can still reach at
+   the tape in a jump is set, and the middle keeps its quick. To keep it
+   playable the AI is a little kinder to you than to itself: it shanks more
+   of your hard spikes and its hitters now and then misread your block. As a
+   hitter (OH, MB, OPP) keys **1 / 2 / 3** call your set, the same calls as in the
    Spike Drill: press before the setter touches the ball; the call sticks
    until you change it (1 is your position's default). Fast calls (go, fast
    back) need you running as the setter touches the ball; a quick goes to
@@ -538,9 +542,11 @@ screen show them. Only your player uses them; AI players keep the defaults.
 
    The call is the decision, not a guess: the set always follows it.
 
-   **Their middle blocker reads you.** Before the set it stands near the middle of
-   the net, shading towards your middle. Now and then it guesses: it commits on your
-   quick (jumps with your middle) or cheats towards a pin; otherwise it reads the
+   **Their middle blocker reads you.** Before the set it lines up on your middle as
+   they come in: right across from them near the middle of the net, part of the way
+   towards a back 1 or a shoot (never so far that a pin is out of reach). Now and then
+   it guesses: it commits on your quick (follows your middle wherever their quick is
+   and jumps with them) or cheats towards a pin; otherwise it reads the
    setter's hands and runs to close the block on the pin blocker, hands to hands. Out
    of system the block is closed: no seam. On a fast set or after a wrong guess it is
    late: it drifts into the seam on its jump (stopping at the pin blocker's shoulder)
@@ -553,7 +559,10 @@ screen show them. Only your player uses them; AI players keep the defaults.
    line a few times (into their line digger's lane) and it takes the line, hit cross a
    few times and it takes the cross, so whichever shot you lean on, it takes it away.
    Its read of the set sharpens as the ball comes, as far as its skill lets it: a good
-   blocker has the ball on its hands, a poor one is sometimes a hand-width off. When
+   blocker has the ball on its hands, a poor one is sometimes a hand-width off. It
+   blocks you, not the ball: once you plant it knows where the top of your jump is and
+   lines up on where you will meet the ball there, and no blocker goes up before it
+   has seen you plant (only a middle committing on the quick goes with the hitter). When
    you come inside it (a set short of the pin, an
    inside ball) it goes in with you, along the whole net.
    It moves facing the net, in side steps or a crossover, never turning to run; closing
@@ -746,9 +755,9 @@ set, or steps towards a pin on a set in the middle. The pin blockers block as on
 any set, so your hitter has one block to beat, and bounces it: a full swing as
 steep as the net allows, past the block's hands, down inside or just behind
 their 3 m line. A perfect set lets them hide the shot until the hand, so the
-diggers start late, and their block is beaten: its hands go up but are not
-set (not pressed over, not braced), so it never stuffs it; whatever it touches
-comes off the hands soft. (Out of system a high ball to a pin
+diggers start late. Their hands are set as on any ball: the green set wins
+with the fooled middle and the swing past the hands, and a ball hit into the
+hands can still be stuffed. (Out of system a high ball to a pin
 is the exception: see "Calls, plays and the dump".) A **good** set (the white band) is a little off
 its spot (up to about 0.4 m): your hitter still looks for an open spot, but the
 defence reads it as usual and often there is none. **Early** and **late** pushes
@@ -867,9 +876,8 @@ A high ball to a pin off a pass out of system fools nobody, however well you set
 it: there is one place that ball can go, so their middle reads it and closes the
 block next to the pin blocker. A green one is still a perfect ball to swing at:
 your hitter takes a full, well-timed swing against two blockers, most of them
-score, some are dug, and none is stuffed (the block can touch an attack off a
-green set, but its hands are not set: it comes off them soft, never driven back
-down).
+score and some are dug. Their hands are as set as on any ball: a swing into the
+middle of a formed block can still be stuffed.
 
 **The dump** (Setter Drill, front row: G, then 5). A back-row setter may not
 attack a ball above the net, and with three hitters at the net you are back
