@@ -515,11 +515,10 @@ screen show them. Only your player uses them; AI players keep the defaults.
    block's outside hand, or it swings through it hard. A
    pass of ours going over the net is read as an overpass: no set,
    no call, the front row waits at the net. One the setter can still reach at
-   the tape in a jump is set, and the middle keeps its quick. To keep it playable the AI is a
-   little kinder to you than to itself: it shanks more of your hard spikes
-   and its hitters now and then
-   misread your block. As a hitter
-   (OH, MB, OPP) keys **1 / 2 / 3** call your set, the same calls as in the
+   the tape in a jump is set, and the middle keeps its quick. To keep it
+   playable the AI is a little kinder to you than to itself: it shanks more
+   of your hard spikes and its hitters now and then misread your block. As a
+   hitter (OH, MB, OPP) keys **1 / 2 / 3** call your set, the same calls as in the
    Spike Drill: press before the setter touches the ball; the call sticks
    until you change it (1 is your position's default). Fast calls (go, fast
    back) need you running as the setter touches the ball; a quick goes to
@@ -756,9 +755,9 @@ set, or steps towards a pin on a set in the middle. The pin blockers block as on
 any set, so your hitter has one block to beat, and bounces it: a full swing as
 steep as the net allows, past the block's hands, down inside or just behind
 their 3 m line. A perfect set lets them hide the shot until the hand, so the
-diggers start late, and their block is beaten: its hands go up but are not
-set (not pressed over, not braced), so it never stuffs it; whatever it touches
-comes off the hands soft. (Out of system a high ball to a pin
+diggers start late. Their hands are set as on any ball: the green set wins
+with the fooled middle and the swing past the hands, and a ball hit into the
+hands can still be stuffed. (Out of system a high ball to a pin
 is the exception: see "Calls, plays and the dump".) A **good** set (the white band) is a little off
 its spot (up to about 0.4 m): your hitter still looks for an open spot, but the
 defence reads it as usual and often there is none. **Early** and **late** pushes

@@ -293,7 +293,7 @@ describe('the ball comes off the hands the way it met them', () => {
     expect(n).toBeGreaterThan(20);
   });
 
-  it('what is drawn of a block is the block: the hand or forearm the ball met is one the action carries, an AI beaten by your green set too', () => {
+  it('what is drawn of a block is the block: the hand or forearm the ball met is one the action carries, against an attack off your green set too', () => {
     for (const [user, green] of [
       [true, false],
       [false, false],
