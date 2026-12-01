@@ -198,10 +198,12 @@ export class HitterBrain implements Brain {
         }
         // (a quick or a fast set starts from off the net: one still at the net after a block keeps backing off)
         const offNet = Math.abs(a.pos.z) >= AI.transition.approachOff;
-        if (this.passToSetter && offNet && g.ball.active && a.state === 'ground' && lt !== this.quickFor && lt?.athlete !== a) {
+        if (this.passToSetter && g.ball.active && a.state === 'ground' && lt !== this.quickFor && lt?.athlete !== a) {
           const ps = this.passToSetter(g);
-          // the middle backs off the net to its approach start before the quick (ps.t: its takeoff)
-          if (ps && ps.t - now > 0.3 && this.readyToRun(spot, now, ps.t)) {
+          // (ps.t: its takeoff, too near now to set off on the run)
+          const gone = !!ps && ps.t - now <= 0.3;
+          // the middle backs off the net to its approach start before the quick
+          if (ps && offNet && !gone && this.readyToRun(spot, now, ps.t)) {
             this.quickFor = lt;
             // a pin hitter runs a fast set (a go, a fast back) on some good passes: already
             // running when the setter touches it, met AI.tempo.flight after the touch
@@ -230,6 +232,14 @@ export class HitterBrain implements Brain {
               this.err = g.rng.gauss() * (AI.attackErr + (1 - this.skill) * 0.06);
               break;
             }
+            // a quick it cannot get to from here: none this ball, and the setter is told
+            if (this.lane.quick) this.missedRun = true;
+          } else if (gone && this.lane.quick) {
+            // still backing off the net after a block as the moment to set off goes by: no quick
+            // this ball, and the setter is told (yours sees their call strip say High), not left
+            // to set a middle who is late for it (issue #135)
+            this.quickFor = lt;
+            this.missedRun = true;
           }
         }
         if (g.ball.active && this.isMySet(g) && a.state === 'ground' && this.outOfReach !== lt) {

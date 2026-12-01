@@ -540,3 +540,44 @@ describe('a hitter who cannot make their called run waits for a high ball', () =
     expect(calls.isHigh('OH')).toBe(false);
   });
 });
+
+describe('a middle who cannot make the quick says so (issue #135)', () => {
+  /** your middle, `off` m off the net as your pass comes (at the net: just down from a block); the quick is on, your touch 1.1 s away */
+  const middle = (off: number) => {
+    const s = scene({ seed: 4 });
+    const lane = laneFor('MB', 1);
+    const a = s.athlete('MB', 1, { x: lane.sx, z: off, yaw: Math.PI });
+    const brain = new HitterBrain(a, lane);
+    const touchT = s.sim.simTime + 1.1;
+    brain.passToSetter = () => (s.sim.simTime < touchT ? { t: touchT, x: SETTER_TARGET.x } : null);
+    s.sim.setBrain(a, brain);
+    s.send(
+      { from: { x: -1, y: 0.85, z: 6.4 }, to: { x: SETTER_TARGET.x, y: 2.1, z: SETTER_TARGET.z }, apex: 4.4 },
+      { athlete: null, kind: 'pass', side: 1 },
+    );
+    let ran = false;
+    s.run(1.1, () => {
+      ran ||= brain.phase !== 'ready';
+      return false;
+    });
+    const calls = new SetterCalls();
+    calls.lock();
+    syncRuns(new Map([['MB', { a, brain }]]) as CallHitters, calls);
+    return { ran, missed: brain.missedRun, high: calls.isHigh('MB'), label: calls.label('MB') };
+  };
+
+  it('off the net at its start it runs the quick, and the quick stays on your call strip', () => {
+    const m = middle(laneFor('MB', 1).sz);
+    expect(m.ran).toBe(true);
+    expect(m.missed).toBe(false);
+    expect(m.high).toBe(false);
+  });
+
+  it('still at the net after a block, it cannot get off in time: no quick this ball, and your call strip says High, not a quick it is late for', () => {
+    const m = middle(0.45);
+    expect(m.ran).toBe(false);
+    expect(m.missed).toBe(true);
+    expect(m.high).toBe(true);
+    expect(m.label).toBe('High');
+  });
+});
