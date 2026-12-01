@@ -155,6 +155,14 @@ export class BlockerBrain implements Brain {
     // well, the ball on its hands; a poor blocker's read leaves them off it); elsewhere never away
     // from the ball: if that is the other way (it drifted past the ball, or misread it), for the ball
     // itself
+    if (!this.wing && this.closeInside > 0) {
+      // a drill's closing blocker in the air: its hands stretch for the seam it was running for
+      const want =
+        a.state === 'air' && a.action?.kind === 'block' && this.handsTo !== null
+          ? clamp(this.handsTo - a.pos.x, -AI.middle.reach, AI.middle.reach)
+          : 0;
+      a.reachX += (want - a.reachX) * Math.min(1, dt / AI.middle.reachTime);
+    }
     if (this.wing) {
       const mid = this.mate();
       if (mid?.state === 'load' && this.midWas !== 'load') this.midPressT = now;
@@ -212,7 +220,12 @@ export class BlockerBrain implements Brain {
           // on time and in position: go up. A middle still on the way gets its hands up
           // anyway when it is near enough to take the seam (a late, half-closed block
           // beats watching), but never from the far side of the court.
-          const late = this.closer && now >= this.tJump + 0.06 && dx < 0.9;
+          // A drill's second blocker closing on the first is such a middle too: short of its spot it
+          // still goes up late from as far as the Mini Rally's middle does (`AI.middle.lateReach`),
+          // its hands stretching for the seam (on a go it was never near enough, and stood).
+          const closing = this.closeInside > 0;
+          const late = (this.closer || closing) && now >= this.tJump + 0.06 && dx < (closing ? AI.middle.lateReach : 0.9);
+          if (closing && late) this.handsTo = this.targetX;
           // (one caught off the net, after a transition, runs in first: it goes up late, from the
           // net, or not at all)
           if (a.canJump() && atNet(a) && this.hitterUp(quick) && ((now >= this.tJump && dx < 0.8) || late)) this.goUp(now);

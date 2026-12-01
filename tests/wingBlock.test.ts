@@ -708,3 +708,74 @@ describe('whom a blocker watches when the set is for someone else (AI.hitterRead
     expect(r.w.hitter).toBe(r.other);
   });
 });
+
+describe("the Spike Drill's middle, closing on its pin blocker", () => {
+  /**
+   * The drill's second blocker (a BlockerBrain from the middle of the net, closing `closeInside`
+   * inside the attack) against a go to their outside: a fast set met at x = 4 on our right, by a
+   * hitter who jumps for it on time. Returns its jumps and where its hands are at the hit.
+   */
+  const goBall = (seed: number) => {
+    const sim = new Simulation(NO_HOOKS);
+    sim.rng.reseed(seed);
+    const a = new Athlete('MB', 1);
+    a.place(0, 0.45, 0);
+    const hitter = new Athlete('OH', THEM);
+    hitter.place(4.3, -3.5, Math.PI);
+    sim.athletes.push(hitter);
+    const brain = Object.assign(new BlockerBrain(a, 0, 4.6), { closeInside: 0.6, setTo: () => hitter });
+    const setter = new Athlete('S', THEM);
+    const from = { x: SETTER_TARGET.x * THEM, y: 2.5, z: SETTER_TARGET.z * THEM };
+    const v = { x: 0, y: 0, z: 0 };
+    solveApex(from, { x: 4.0, y: MEET, z: -0.9 }, MEET + 0.45, NO_SPIN, v);
+    sim.ball.launch(from, v, NO_SPIN, 0, sim.simTime);
+    sim.ball.lastTouch = { athlete: setter, kind: 'set', t: sim.simTime, side: THEM };
+    const pred = sim.ball.ensurePrediction(sim.env);
+    const tc = pred.descendThrough(MEET, sim.simTime);
+    const ball = pred.posAt(tc, { x: 0, y: 0, z: 0 });
+    // their hitter: up so the hand is on the ball at the hit
+    const probe = (x: number, z: number) => {
+      hitter.place(x, z, Math.PI);
+      hitter.hop(hitter.jumpMax);
+      let t = 0;
+      while (hitter.state !== 'air') hitter.step(DT, (t += DT));
+      return predictJump(hitter, sim.simTime + t)!;
+    };
+    const top0 = probe(ball.x, ball.z);
+    const jx = 2 * ball.x - top0.contact.x;
+    const jz = 2 * ball.z - top0.contact.z;
+    const top = probe(jx, jz);
+    const pressAt = tc - (top.t - sim.simTime);
+    hitter.place(4.3, -3.5, Math.PI);
+    let pressed = false;
+    const jumps: number[] = [];
+    let atHit = { air: false, hands: 0, feet: 0 };
+    while (sim.simTime < tc + 0.3) {
+      sim.simTime += DT;
+      sim.ball.step(DT, sim.env, sim.simTime);
+      if (!pressed && sim.simTime + DT / 2 >= pressAt) {
+        hitter.place(jx, jz, Math.PI);
+        hitter.hop(hitter.jumpMax);
+        pressed = true;
+      }
+      hitter.step(DT, sim.simTime);
+      const was = a.state;
+      brain.step(DT, sim);
+      a.step(DT, sim.simTime);
+      if (a.state === 'load' && was !== 'load') jumps.push(sim.simTime);
+      if (sim.simTime >= tc && sim.simTime < tc + DT) atHit = { air: a.state === 'air', hands: a.pos.x + a.reachX, feet: a.pos.x };
+    }
+    return { jumps, atHit };
+  };
+
+  it('on a go it cannot get all the way there, but it still goes up late, its hands stretching for the seam', () => {
+    for (let seed = 1; seed <= 4; seed++) {
+      const r = goBall(seed);
+      expect(r.jumps, `seed ${seed}`).toHaveLength(1);
+      expect(r.atHit.air, `seed ${seed}`).toBe(true);
+      // its hands stretch out from its body towards the ball
+      // (late: just off the floor at the hit, its hands only starting to stretch)
+      expect(r.atHit.hands - r.atHit.feet, `seed ${seed}`).toBeGreaterThan(0.05);
+    }
+  });
+});
