@@ -1562,7 +1562,10 @@ export class ContactSystem {
     let hit = first.hit;
     // met both hands (or both forearms) at once, between them: both arms behind it, pushed along both normals
     const len = Math.hypot(p1.x - p0.x, p1.y - p0.y, p1.z - p0.z);
-    const also = hits.find((o) => o !== first && o.hand.arm === first.hand.arm && (o.hit.s - first.hit.s) * len <= BLOCK.together);
+    const also = hits.find(
+      (o) =>
+        o !== first && o.hand.arm === first.hand.arm && o.hand.part === first.hand.part && (o.hit.s - first.hit.s) * len <= BLOCK.together,
+    );
     if (also) {
       // the two hands share it by how far the ball presses into each, a little into the touch (by the
       // same rule: mirror-image touches on the two thumbs push the ball straight on)
@@ -1605,17 +1608,22 @@ export class ContactSystem {
       note = 'Feet on the floor';
     }
     const rank = GRADE_RANK[grade];
-    const where = first.hand.arm
-      ? 'forearms'
-      : hit.along >= BLOCK.tipsFrom
-        ? 'fingertips'
-        : hit.across >= BLOCK.tipsFrom
-          ? "hand's edge"
-          : hit !== first.hit
-            ? 'both hands'
-            : hit.along >= BLOCK.fingers
-              ? 'fingers'
-              : 'palm';
+    const where =
+      first.hand.part === 'head'
+        ? 'head'
+        : first.hand.part === 'upper'
+          ? 'arms'
+          : first.hand.arm
+            ? 'forearms'
+            : hit.along >= BLOCK.tipsFrom
+              ? 'fingertips'
+              : hit.across >= BLOCK.tipsFrom
+                ? "hand's edge"
+                : hit !== first.hit
+                  ? 'both hands'
+                  : hit.along >= BLOCK.fingers
+                    ? 'fingers'
+                    : 'palm';
     // the ball where it met the hand, off it at its new speed
     ball.state.p.x = hit.p.x;
     ball.state.p.y = hit.p.y;

@@ -1,8 +1,23 @@
 import { describe, expect, it } from 'vitest';
-import { BLOCK, COURT, CONTACT, DEFAULT_SETTINGS } from '../src/config';
+import { BLOCK, COURT, CONTACT, DEFAULT_SETTINGS, TIMING } from '../src/config';
 import { Athlete, FEET_OFF_NET } from '../src/game/athlete';
-import { handPlates, handsHalfSpan } from '../src/game/blockHands';
-import { between, blockScene, edgeOf, ghost, handsAtPeak, palm, R, spikeAt, through, type BlockerSpec, type SceneSpec } from './blockScene';
+import { blockPose, handPlates, handsHalfSpan } from '../src/game/blockHands';
+import { DEFAULT_SWEEP, runShot } from './blockSweep';
+import {
+  between,
+  blockJump,
+  blockScene,
+  edgeOf,
+  ghost,
+  handsAtPeak,
+  jumpAt,
+  palm,
+  R,
+  spikeAt,
+  through,
+  type BlockerSpec,
+  type SceneSpec,
+} from './blockScene';
 
 /**
  * The block is two hands: surfaces the ball meets where they are, and comes off the way it met
@@ -341,5 +356,76 @@ describe('the ball comes off the hands the way it met them', () => {
     const share = (a: string[], k: string) => a.filter((x) => x === k).length / a.length;
     expect(share(middle, 'stuff')).toBeGreaterThan(share(edge, 'stuff'));
     expect(share(edge, 'tool')).toBeGreaterThan(share(middle, 'tool'));
+  });
+});
+
+describe('no gap between the block and the tape', () => {
+  it('a spike skimming the tape straight into a pressed block meets its arms: it never goes under them onto the blocker’s floor', () => {
+    // (a middle at the top of its jump, square on; their hitter 0.7 m off the net, the ball 0.12 to
+    // 0.22 m over the tape as it crosses: anything lower hits the tape)
+    for (const y of [2.55, 2.6, 2.65]) {
+      for (const x of [-0.1, 0, 0.1]) {
+        const r = blockScene(through({ x, y: 3.3, z: -0.7 }, { x, y, z: 0 }, 26, [{ x: 0, z: 0.45, timing: 0 }]));
+        expect(r.touched, `${y} m high, ${x} m along`).toBe(true);
+      }
+    }
+  });
+
+  it('the head between the arms is the blocker’s own: a taller blocker’s reaches higher over its shoulders, in the same proportion', () => {
+    /** a blocker `height` m tall with its arms up: how far over its shoulder line its head plate runs (m), from and to */
+    const head = (height: number) => {
+      const a = new Athlete('MB', 1, { height });
+      a.place(0, 0.45, 0);
+      const act = a.startAction('block', 0);
+      const plates = blockPose(a, act, TIMING.blockArmTime, { netTop: COURT.netHeightMen }).plates;
+      const upper = plates.find((p) => p.part === 'upper')!;
+      const h = plates.find((p) => p.part === 'head')!;
+      // (the upper arm runs from the elbow, its tip, to the shoulder)
+      const shoulder = 2 * upper.c.y - upper.tip.y;
+      return { from: h.tip.y - 2 * h.hl - shoulder, to: h.tip.y - shoulder };
+    };
+    const short = head(1.85);
+    const tall = head(2.05);
+    expect(tall.to).toBeGreaterThan(short.to + 0.03);
+    expect(tall.from).toBeGreaterThan(short.from);
+    expect(tall.to / 2.05).toBeCloseTo(short.to / 1.85, 9);
+    expect(tall.from / 2.05).toBeCloseTo(short.from / 1.85, 9);
+  });
+});
+
+describe('a block’s hands go over the net in one move and stay over coming down', () => {
+  /** a middle 0.45 m off the net blocking through one jump: how far over the net its fingertips are (m, > 0 over) at `t` s from the peak */
+  function overAt(t: number): number {
+    const a = new Athlete('MB', 1);
+    a.place(0, 0.45, 0);
+    const H = blockJump(a);
+    const act = a.startAction('block', -0.7);
+    for (let s = -0.6; s <= t + 1e-9; s += 0.01) jumpAt(a, s, 0, H);
+    const h = blockPose(a, act, t, { netTop: COURT.netHeightMen }).plates.find((p) => !p.arm)!;
+    return -h.tip.z;
+  }
+
+  it("going up, the hands reach the net well before the top of the jump: over in one move, not up and then over (the coaches' double move)", () => {
+    // 0.2 s before the top, the hands were 14 cm behind the net; at the top they are over it
+    expect(overAt(-0.2)).toBeGreaterThan(-0.05);
+    expect(overAt(0)).toBeGreaterThanOrEqual(0.1);
+  });
+
+  it('coming down, they stay over the net until the last third of the fall, not back the way they came', () => {
+    for (const t of [0.2, 0.25, 0.3]) expect(overAt(t), `${t} s after the top`).toBeGreaterThan(0.08);
+  });
+
+  // shots the block sweep flies at the game's own attack heights: your spike, low into the AI's block
+  // in line with it, the block caught on the way up (late) or down (early)
+  const LOW = { ...DEFAULT_SWEEP, contactYs: [3.0], contactOff: 0.6, depth: 6 };
+  it.each([
+    ['late, at the pin', { angle: 15, speed: 26, timing: -0.25, off: -0.2 }],
+    ['late, at the pin, a softer ball', { angle: 30, speed: 19, timing: -0.15, off: -0.3 }],
+    ['early, at the pin', { angle: 15, speed: 26, timing: 0.15, off: -0.3 }],
+    ['early, at the pin, a harder ball', { angle: 30, speed: 26, timing: 0.15, off: -0.3 }],
+  ])("off a block caught %s, a low ball into it comes down on the hitter's side, not between the block and the net", (_, s) => {
+    const shot = runShot({ matchup: 'user-hits', contactY: 3.0, attackX: 3.5, attack: 'outside', seed: 0, ...s }, LOW);
+    expect(shot.touched).toBe(true);
+    expect(shot.landOn).toBe('hitter');
   });
 });

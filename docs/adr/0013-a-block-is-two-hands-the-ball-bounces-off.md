@@ -1,3 +1,5 @@
+Superseded by [0015](0015-a-block-is-the-hands-arms-and-head-the-ball-bounces-off.md): the block is seven plates, the upper arms and the head too.
+
 # A block is two hands the ball bounces off
 
 The block was a box over the net and a dice table: if the ball's centre was
