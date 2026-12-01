@@ -543,9 +543,11 @@ screen show them. Only your player uses them; AI players keep the defaults.
 
    The call is the decision, not a guess: the set always follows it.
 
-   **Their middle blocker reads you.** Before the set it stands near the middle of
-   the net, shading towards your middle. Now and then it guesses: it commits on your
-   quick (jumps with your middle) or cheats towards a pin; otherwise it reads the
+   **Their middle blocker reads you.** Before the set it lines up on your middle as
+   they come in: right across from them near the middle of the net, part of the way
+   towards a back 1 or a shoot (never so far that a pin is out of reach). Now and then
+   it guesses: it commits on your quick (follows your middle wherever their quick is
+   and jumps with them) or cheats towards a pin; otherwise it reads the
    setter's hands and runs to close the block on the pin blocker, hands to hands. Out
    of system the block is closed: no seam. On a fast set or after a wrong guess it is
    late: it drifts into the seam on its jump (stopping at the pin blocker's shoulder)

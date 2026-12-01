@@ -370,8 +370,20 @@ export const AI = {
     cheat: 0.1,
     /** how far (m) a cheat leans towards the guessed pin before the set */
     cheatShift: 0.8,
-    /** lines up across from their middle, no further than this (m) from the middle of the net (a spread block: both pins in reach) */
+    /**
+     * Before the set it lines up on their middle as they come in. Within `lineUpMax` m of the middle
+     * of the net, right across from them; further out (a back 1 about 2.2 m out, a shoot about 1.4 m)
+     * it goes `follow` of the rest of the way, no further than `followMax` m from the middle: a read
+     * middle shades towards their quick hitter but stays able to close on both pins (a spread block),
+     * it does not mirror them. Committed on their middle (`commit`) it goes all the way with them:
+     * a commit blocker blocks the hitter, wherever their quick is. (Until 0.2.x it never went past
+     * `lineUpMax`, and was still in the middle of the net on their back 1 and shoot, even committed:
+     * a play-test, 2026-12-01.) Coaching: the middle's first job is the quick hitter; read blocking
+     * keeps it balanced, commit blocking goes with the hitter.
+     */
     lineUpMax: 0.3,
+    follow: 0.5,
+    followMax: 1.0,
     /**
      * An attack further than this (m) from the middle of the net is a pin set: the middle closes on
      * our pin blocker, `closeGap` m inside it (centre to centre). A blocker's hands stop a ball within

@@ -145,10 +145,22 @@ export class MiddleBlocker implements Brain {
       this.guess = this.pinnedGuess ?? (threat ? this.makeGuess(g) : 'read');
     }
     const M = AI.middle;
-    const lineX = this.inSystem && them && Math.abs(them.pos.z) < 4.5 ? clamp(them.pos.x, -M.lineUpMax, M.lineUpMax) : this.homeX;
+    const there = this.inSystem && !!them && Math.abs(them.pos.z) < 4.5;
+    // it lines up on their middle as they come in: near the middle of the net right across from them,
+    // further out (a back 1, a shoot) `follow` of the rest of the way, never past `followMax`, so both
+    // pins stay in reach. Committed on them, it goes all the way: it blocks them, wherever they go
+    const lineX = !there ? this.homeX : this.guess === 'quick' ? them!.pos.x : this.lineUp(them!.pos.x);
     const theirSide = a.side === 1 ? -1 : 1;
     const pin = this.guess === 'outside' ? laneFor('OH', theirSide).x : this.guess === 'opposite' ? laneFor('OPP', theirSide).x : 0;
     this.targetX = lineX + Math.sign(pin) * M.cheatShift;
+  }
+
+  /** where a reading middle lines up on their middle at `x` along the net (see readPass) */
+  private lineUp(x: number): number {
+    const M = AI.middle;
+    const out = Math.abs(x);
+    const near = Math.min(out, M.lineUpMax);
+    return Math.sign(x) * Math.min(near + M.follow * (out - near), M.followMax);
   }
 
   private makeGuess(g: AiHost): Guess {

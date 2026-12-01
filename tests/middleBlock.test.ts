@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AI, CONTACT, PLAYER, SET_LEVELS } from '../src/config';
 import { Rng } from '../src/core/mathx';
 import { Athlete } from '../src/game/athlete';
-import { attackHeight, laneFor, quickSpot, SETTER_SPOT, SETTER_TARGET } from '../src/game/plays';
+import { attackHeight, laneFor, quickSpot, SETTER_PLAYS, SETTER_SPOT, SETTER_TARGET } from '../src/game/plays';
 import { BallRead } from '../src/ai/read';
 import { MiddleBlocker, type Guess } from '../src/ai/middle';
 import { shoulderToShoulder } from '../src/ai/giveWay';
@@ -195,10 +195,38 @@ describe('the middle blocker (Mini Rally)', () => {
     const near = net({ guess: 'read', theirMiddleX: -0.2 });
     near.pass(true);
     expect(Math.abs(near.me.pos.x + 0.2)).toBeLessThan(0.15);
+    // further out, it goes `follow` of the rest of the way (a spread block: both pins still in reach)
     const far = net({ guess: 'read', theirMiddleX: -1.2 });
     far.pass(true);
-    expect(far.me.pos.x).toBeLessThan(-AI.middle.lineUpMax + 0.15);
-    expect(far.me.pos.x).toBeGreaterThan(-AI.middle.lineUpMax - 0.15);
+    const want = -(AI.middle.lineUpMax + AI.middle.follow * (1.2 - AI.middle.lineUpMax));
+    expect(far.me.pos.x).toBeLessThan(want + 0.15);
+    expect(far.me.pos.x).toBeGreaterThan(want - 0.15);
+  });
+
+  /** where their middle hits its `short` quick (Back 1, Shoot) off a set from their setter's target */
+  const quickAt = (short: string) => quickSpot(SETTER_TARGET.x * THEM, THEM, SETTER_PLAYS.MB.find((p) => p.short === short)!.inFront).x;
+
+  it('their middle going for a back 1 or a shoot: reading, it shades towards them, part of the way, not mirroring them', () => {
+    for (const short of ['Back 1', 'Shoot']) {
+      const x = quickAt(short);
+      const t = net({ guess: 'read', theirMiddleX: x });
+      t.pass(true);
+      const share = t.me.pos.x / x;
+      expect(share, short).toBeGreaterThan(0.35);
+      expect(share, short).toBeLessThan(0.75);
+    }
+  });
+
+  it('committed on their middle, it follows them to their back 1 or shoot and goes up in front of them', () => {
+    for (const short of ['Back 1', 'Shoot']) {
+      const x = quickAt(short);
+      const t = net({ guess: 'quick', quick: true, theirMiddleX: x });
+      t.pass(true);
+      // (on to the set, a quick to them: the commit jump is made by then)
+      t.set('quick');
+      expect(t.jumps.length, short).toBeGreaterThanOrEqual(1);
+      expect(Math.abs(t.jumps[0].x - x), short).toBeLessThan(0.3);
+    }
   });
 
   it('off a bad pass it closes the block next to the pin blocker on a high ball to either pin, in time', () => {
