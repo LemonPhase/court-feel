@@ -74,7 +74,7 @@ export class HitterBrain implements Brain {
     this.tipChance = athlete.ai.tipChance;
   }
 
-  /** how this hitter plays: its team's level (docs/adr/0015) */
+  /** how this hitter plays: its team's level (docs/adr/0017) */
   private get ai(): AiTuning {
     return this.athlete.ai;
   }
@@ -195,7 +195,7 @@ export class HitterBrain implements Brain {
         // a called run: off the net first, then the approach
         const run = this.pendingRun;
         // (a ball that went somewhere else, or a run there is no longer time for, is dropped)
-        if (run && (!g.ball.active || run.tc - now < 0.3)) {
+        if (run && (!g.ball.active || run.tc - now < this.ai.transition.setOff)) {
           this.pendingRun = null;
           this.missedRun = g.ball.active;
         } else if (run && a.state === 'ground' && this.readyToRun(spot, now, run.tc - riseTime(a.jumpMax))) {
@@ -211,10 +211,12 @@ export class HitterBrain implements Brain {
         }
         // (a quick or a fast set starts from off the net: one still at the net after a block keeps backing off)
         const offNet = Math.abs(a.pos.z) >= this.ai.transition.approachOff;
-        if (this.passToSetter && offNet && g.ball.active && a.state === 'ground' && lt !== this.quickFor && lt?.athlete !== a) {
+        if (this.passToSetter && g.ball.active && a.state === 'ground' && lt !== this.quickFor && lt?.athlete !== a) {
           const ps = this.passToSetter(g);
-          // the middle backs off the net to its approach start before the quick (ps.t: its takeoff)
-          if (ps && ps.t - now > 0.3 && this.readyToRun(spot, now, ps.t)) {
+          // (ps.t: its takeoff, too near now to set off on the run)
+          const gone = !!ps && ps.t - now <= this.ai.transition.setOff;
+          // the middle backs off the net to its approach start before the quick
+          if (ps && offNet && !gone && this.readyToRun(spot, now, ps.t)) {
             this.quickFor = lt;
             // a pin hitter runs a fast set (a go, a fast back) on some good passes: already
             // running when the setter touches it, met AI.tempo.flight after the touch
@@ -243,6 +245,14 @@ export class HitterBrain implements Brain {
               this.err = g.rng.gauss() * (this.ai.attackErr + (1 - this.skill) * 0.06);
               break;
             }
+            // a quick it cannot get to from here: none this ball, and the setter is told
+            if (this.lane.quick) this.missedRun = true;
+          } else if (gone && this.lane.quick) {
+            // still backing off the net after a block as the moment to set off goes by: no quick
+            // this ball, and the setter is told (yours sees their call strip say High), not left
+            // to set a middle who is late for it (issue #135)
+            this.quickFor = lt;
+            this.missedRun = true;
           }
         }
         // out of system a hitter who won't swing at the high ball sets it back over the net with the
@@ -254,7 +264,7 @@ export class HitterBrain implements Brain {
           if (F > 0 && !this.inSystem() && !this.userSet(g) && g.rng.next() < F) this.outOfReach = this.setOver = lt;
         }
         if (g.ball.active && this.isMySet(g) && a.state === 'ground' && this.outOfReach !== lt) {
-          const pred = g.ball.ensurePrediction(g.env, now);
+          const pred = g.ball.ensurePrediction(g.env);
           const aim = this.chooseAim(g, pred.land.x);
           // (a run inside faces where it is going: the swing goes with the run)
           const airYaw = this.insideYaw(pred.land.x, pred.land.z) ?? yawFromDir(aim.x - this.lane.x, aim.z - this.lane.z);

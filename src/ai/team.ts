@@ -9,7 +9,7 @@ import { applyCalls, callOptions, runCalls, sideLane, syncRuns, type CallHitters
 import { COMBOS, type Combo } from '../game/combos';
 import type { TeamPlayView } from '../game/routes';
 import { clashes, clashWith, SETTER_KEYS, SetterCalls, type SetterKey } from '../game/setterCalls';
-import { AI_TOUCH, planSetJump } from '../game/setJump';
+import { planSetJump, setHop } from '../game/setJump';
 import {
   attackHeight,
   BACKUP_TARGET,
@@ -20,6 +20,7 @@ import {
   SET_PLAYS,
   SETTER_SPOT,
   SETTER_TARGET,
+  setterReachY,
   setterTouchY,
   type SetPlay,
 } from '../game/plays';
@@ -33,7 +34,7 @@ import { Scout } from './scout';
 import { situationOf, type Situation } from './situation';
 import { BallRead } from './read';
 import { ServerBrain } from './server';
-import { SetterBrain } from './setter';
+import { aiSetterRead, SetterBrain, TIGHT_TOUCH } from './setter';
 
 /** the six team slots (no rotation: a sandbox mini rally) */
 export type Slot = 'S' | 'OH1' | 'MB' | 'OPP' | 'OH2' | 'L';
@@ -399,7 +400,7 @@ export class TeamPlayer implements Brain {
       stop(a, netYaw(a.side));
       return;
     }
-    const pred = ball.ensurePrediction(g.env, now);
+    const pred = ball.ensurePrediction(g.env);
     // overhand or platform: decided once per ball, for a ball that will still be slow when it comes down
     // to head height, somewhere the player can step to in time (a float serve is taken high, in front)
     const over = this.setOverFor === lt;
@@ -472,7 +473,7 @@ export class TeamPlayer implements Brain {
     const onFoot = a.state === 'ground' || a.state === 'land';
     // too far for the platform to be there in time: run at where the ball comes down low, and dive for it
     if (!hands && onFoot && !busy && dist > this.ai.dive.minDist && needSpeed > a.stats.approachSpeed * this.ai.dive.late) {
-      const tLow = pred.descendThrough(CONTACT.diveLow + 0.1, now);
+      const tLow = pred.descendThrough(this.ai.dive.low, now);
       if (tLow > now) pred.posAt(tLow, this.low);
       const dx = this.low.x - a.pos.x;
       const dz = this.low.z - a.pos.z;
@@ -548,7 +549,7 @@ export class TeamPlayer implements Brain {
       this.pressT = now;
     }
   }
-  /** how this player plays: its team's level (docs/adr/0015) */
+  /** how this player plays: its team's level (docs/adr/0017) */
   private get ai(): AiTuning {
     return this.athlete.ai;
   }
@@ -623,11 +624,17 @@ export class TeamAI {
   }
 
   /**
-   * Our first ball is going over the net (an overpass): it comes down to the setter's hands
-   * `AI.overpass` m or more into their court (closer, the setter jumps and plays it while it is
-   * still over our side). The setter reads it as it goes up and doesn't chase it; nobody calls a set. Read
-   * once per ball, while it is still to come down to the hands (a tight pass the setter is about
-   * to set would land over the net if left alone: it is no overpass).
+   * Our first ball is going over the net (an overpass): the whole ball is in their court (its
+   * centre more than its radius past the net) as it comes down to the highest our setter plays it,
+   * the arms up (setterReachY), at the top of a set jump when they go up for this one (`setJumps`)
+   * and from the floor when they don't. A ball wholly in their space is theirs to
+   * play first (our touch there is a fault, rule 11.4.1); one still on the tape can be jousted.
+   * Short of that the setter goes up and plays it on our side, a jump set or a
+   * joust at the tape, and the front row keeps its attack: a middle sent to the net for it there is
+   * late for the quick the setter then sets (issue #135). The setter reads it as it goes up and
+   * doesn't chase it; nobody calls a set. Read once per ball, while it is still to come down to the
+   * hands (a tight pass the setter is about to set would land over the net if left alone: it is no
+   * overpass).
    */
   overpass(g: AiHost): boolean {
     const lt = g.ball.lastTouch;
@@ -635,15 +642,28 @@ export class TeamAI {
     if (!g.ball.active || !lt || lt.side !== s || this.touches !== 1 || g.ball.state.rest) return false;
     if (this.overFor === lt) return this.over;
     const now = g.simTime;
-    const pred = g.ball.ensurePrediction(g.env, now);
-    const t = pred.descendThrough(setterTouchY(this.players.get('S')), now);
+    const pred = g.ball.ensurePrediction(g.env);
+    // (a setter who played the first ball leaves the second to a backup, who sets from the floor)
+    const setter = this.players.get('S');
+    const hop = setter && lt.athlete !== setter && this.setJumps(setter, g) ? setHop(setter, 0).H : 0;
+    const t = pred.descendThrough(setterReachY(setter) + hop, now);
     this.overFor = lt;
     this.over = false;
     if (t > 0) {
       pred.posAt(t, this.op);
-      this.over = this.op.z * s < -this.ai.overpass;
+      this.over = this.op.z * s < -BALL.radius;
     }
     return this.over;
+  }
+  /**
+   * Whether our setter goes up in a set jump for the pass now in flight: yours when the auto jump
+   * set takes you up for it, ours when it jump-sets and the hop gets its arms up to the ball (a
+   * pass out of system, too far along the net, or one it is too late for is set from the floor).
+   */
+  private setJumps(setter: Athlete, g: AiHost): boolean {
+    if (setter.isUser) return (g.contact.setCatch(setter)?.feetY ?? 0) > 0;
+    if (!this.brains.get(setter)?.setter.jumps) return false;
+    return planSetJump(setter, g.ball.ensurePrediction(g.env), g.simTime, TIGHT_TOUCH) !== null;
   }
   private overFor: unknown = null;
   private over = false;
@@ -704,7 +724,7 @@ export class TeamAI {
 
   /**
    * `ai`: how this team's AI players play (its level: `tuningFor`; a drill's team plays at `AI`,
-   * Pro). Every player added takes it (docs/adr/0015).
+   * Pro). Every player added takes it (docs/adr/0017).
    */
   constructor(
     public side: 1 | -1,
@@ -1053,14 +1073,13 @@ export class TeamAI {
     if (this.touches !== 1) return null;
     const setter = this.players.get('S');
     if (!setter || lt.athlete === setter) return null;
-    const pred = g.ball.ensurePrediction(g.env, g.simTime);
-    // a setter going up for it (a jump set) meets the ball higher and sooner
+    const pred = g.ball.ensurePrediction(g.env);
+    // a setter going up for it (a jump set) meets the ball higher and sooner, and an AI setter's
+    // arms go up for a tight pass: the touch it really makes (aiSetterRead, as SetterBrain plays it)
     const yours = setter.isUser ? g.contact.setCatch(setter) : null;
-    const jump =
-      !setter.isUser && this.brains.get(setter)?.setter.jumps && setter.state === 'ground'
-        ? planSetJump(setter, pred, g.simTime, AI_TOUCH)
-        : null;
-    const t = yours && yours.feetY > 0 ? yours.t : jump ? jump.catchT : pred.descendThrough(setterTouchY(setter), g.simTime);
+    const brain = this.brains.get(setter)?.setter;
+    const ai = brain && !setter.isUser && setter.state === 'ground' ? aiSetterRead(setter, pred, g.simTime, brain.jumps) : null;
+    const t = yours && yours.feetY > 0 ? yours.t : ai ? ai.t : pred.descendThrough(setterTouchY(setter), g.simTime);
     if (t < 0) return null;
     pred.posAt(t, this.qp);
     // (the setter's own read of the pass uses the same line: a quick they may set is one the middle runs)
@@ -1077,7 +1096,7 @@ export class TeamAI {
    */
   private setterSpotFor(setter: Athlete, g: AiHost, orLanding: boolean): Spot | null {
     const now = g.simTime;
-    const pred = g.ball.ensurePrediction(g.env, now);
+    const pred = g.ball.ensurePrediction(g.env);
     const t = pred.descendThrough(setterTouchY(setter), now);
     if (t > 0) pred.posAt(t, this.rp);
     else if (orLanding && pred.landT > now) Object.assign(this.rp, pred.land);
@@ -1198,13 +1217,20 @@ export class TeamAI {
     if (f) return { target: { x: f.contact.x, y: f.contact.y, z: f.contact.z }, apex: f.contact.y, hitter: pick.a, time: f.t - g.simTime };
     // the user's quick behind the setter (the opposite's back 1) meets them at the top of the jump, as the middle's does
     if (pick.a === user && this.userPlay && isQuick(this.userPlay) && !outOfSystem && pick.lane !== 'MB') return this.quickFor(pick.a);
-    // the user's call (a go, a 3 ball, a fast back...) instead of the lane's default tempo
-    const call = pick.a === user && this.userPlay && this.userPlay.inFront === undefined ? this.userPlay.lane : null;
-    const lane = call ?? laneFor(pick.lane, s);
+    // the user's call (a go, a 3 ball, a fast back...) instead of the lane's default tempo.
+    // Off a bad pass a pin hitter's call is off: "HIGH!" is a high ball to the pin, where the hitter
+    // has the whole approach and the whole net, not to the 3, the 2, the X or the back 2 they asked
+    // for (with no tempo an inside ball runs them into the middle blocker). A back-row call keeps
+    // its x: the pipe goes up high behind the 3 m line (PIPE_HIGH_Z, below) wherever it was called.
+    const pin = pick.lane === 'OH' || pick.lane === 'OPP';
+    const play = pick.a === user && !(outOfSystem && pin) ? this.userPlay : null;
+    const call = play && play.inFront === undefined ? play.lane : null;
+    const base = laneFor(pick.lane, s);
+    const lane = call ?? base;
     const y = attackHeight(pick.a);
     // off a bad pass the setter can only put up a high ball
     const apexBoost = outOfSystem ? this.ai.outOfSystemApex : 0;
-    const apexAbove = outOfSystem && call ? Math.max(call.apexAbove, laneFor(pick.lane, s).apexAbove) : lane.apexAbove;
+    const apexAbove = outOfSystem ? Math.max(lane.apexAbove, base.apexAbove) : lane.apexAbove;
     // a back-row set off a bad pass stays well behind the 3 m line (in front of where its hitter waits)
     const z = outOfSystem && pick.lane === 'L' ? PIPE_HIGH_Z * s : lane.z;
     return { target: { x: lane.x, y, z }, apex: y + apexAbove + apexBoost, hitter: pick.a };
@@ -1394,7 +1420,7 @@ export class TeamAI {
    */
   private spareFor(a: Athlete, tDown: number, fallback: V3): number {
     const now = this.g.simTime;
-    const pred = this.g.ball.ensurePrediction(this.g.env, now);
+    const pred = this.g.ball.ensurePrediction(this.g.env);
     const tHands = pred.descendThrough(setterTouchY(a), now);
     const tAt = tHands > 0 ? tHands : tDown;
     if (tHands > 0) pred.posAt(tHands, this.qp);
@@ -1532,7 +1558,7 @@ export class TeamAI {
       this.focus = null;
       form = this.serving ? 'defense' : 'receive';
     } else {
-      const pred = ball.ensurePrediction(g.env, now);
+      const pred = ball.ensurePrediction(g.env);
       const onOurSide = ball.pos.z * this.side > 0;
       const tDown = pred.descendThrough(0.75, now);
       let comingToUs = false;
@@ -1585,15 +1611,26 @@ export class TeamAI {
         // libero does not always take the ball even though they are in time", and you had to);
         // not on a ball down sooner than `AI.pick.mine` (a hard-driven one: no reaching past whoever
         // it comes at, so the libero takes it only when its feet get there in time, as on the
-        // court it takes the seam). Serve receive goes by lanes
+        // court it takes the seam). Serve receive goes by lanes. None of this is yours when you are
+        // the libero: you are sent to a ball you get to first, as anyone is, and can go for any other
+        // (you can't dive, and a ball told yours that a team-mate beside it would play is forced on you)
         const offBlock = lt?.kind === 'block';
         const L = this.players.get('L');
-        const defence = !serve && !offBlock && !!lt && lt.side !== this.side && !!L && !L.isUser;
-        const claim = offBlock || defence;
+        const aiLibero = !!L && !L.isUser;
+        const defence = !serve && !offBlock && !!lt && lt.side !== this.side;
+        const claim = aiLibero && (offBlock || defence);
         const margin = claim ? this.ai.pick.liberoDig : this.ai.pick.libero;
         // (a ball down too soon to call: the libero's feet must get there, its arms do not reach past anyone)
         const time = comingToUs && tDown > 0 ? tDown - now : 0;
         const reach = claim && time >= this.ai.pick.mine ? this.ai.digReach : 0;
+        // (`deep`: a ball that slow that nobody else is under in time the libero digs low or dives
+        // for: it has until the ball is `AI.dive.low` off the floor, and reaches `AI.pick.diveReach` m
+        // further. Never in front of a team-mate under it)
+        const under = reach > 0 && [...this.players.values()].some((a) => a !== L && a !== exclude && this.reachTime(a, p) <= tDown - now);
+        const tLow = reach > 0 && !under ? pred.descendThrough(this.ai.dive.low, now) : -1;
+        const deep = tLow > now;
+        const budget = deep ? tLow - now : tDown - now;
+        const claimReach = deep ? reach + this.ai.pick.diveReach : reach;
         const free = !serve && !!lt && lt.side !== this.side && FREE_KINDS.has(lt.kind);
         // between the user and an AI libero, any ball the libero gets to is the libero's: called
         // early, never taken off the user late
@@ -1609,13 +1646,13 @@ export class TeamAI {
           this.receiver !== L &&
           comingToUs &&
           tDown > 0 &&
-          this.liberoGets(p, tDown - now, exclude, null, margin, reach);
+          this.liberoGets(p, budget, exclude, null, margin, claimReach);
         if (this.receiver && this.receiverFor === lt && !strayed && !takeOver) {
           setJob(this.receiver, 'receive');
         } else if (comingToUs && tDown > 0 && (inBounds || mustPlay)) {
           const was = this.receiverFor === lt ? this.receiver : null;
-          let r = this.pickReceiver(p, serve, exclude, null, claim ? tDown - now : undefined, margin, tDown - now, reach);
-          if (r?.isUser && L && !L.isUser && seam(r) && this.liberoGets(p, tDown - now, exclude, null, margin, reach)) r = L;
+          let r = this.pickReceiver(p, serve, exclude, null, claim ? budget : undefined, margin, tDown - now, claimReach);
+          if (r?.isUser && L && !L.isUser && seam(r) && this.liberoGets(p, budget, exclude, null, margin, claimReach)) r = L;
           // the libero calls it: a free ball, a ball it takes off whoever was sent, or one a team-mate gets to first.
           // A ball down sooner than `AI.pick.mine` is not called off an AI team-mate (no time to
           // shout), but one you were told was yours always is: never taken off you without a word
@@ -1848,7 +1885,7 @@ export class TeamAI {
     const now = g.simTime;
     if (this.attackFor !== set) {
       // where their hitter meets it: around 3.2 m on the way down, a quick at the top of its arc
-      const pred = g.ball.ensurePrediction(g.env, now);
+      const pred = g.ball.ensurePrediction(g.env);
       let tc = pred.descendThrough(3.25, now);
       if (tc < 0) tc = pred.apex().t;
       pred.posAt(tc, this.ap);
@@ -2078,7 +2115,7 @@ export class TeamAI {
       this.coverSpots = [];
       // (a team that doesn't cover its hitter: `AI.cover.share`)
       const skip = this.ai.cover.share < 1 && g.rng.next() >= this.ai.cover.share;
-      const pred = g.ball.ensurePrediction(g.env, now);
+      const pred = g.ball.ensurePrediction(g.env);
       let tc = pred.descendThrough(attackHeight(h), now);
       if (tc < 0) tc = pred.apex().t;
       pred.posAt(tc, this.cp);
@@ -2146,7 +2183,7 @@ export class TeamAI {
   private splitStep(set: Touch): void {
     this.splitFor = set;
     const g = this.g;
-    const pred = g.ball.ensurePrediction(g.env, g.simTime);
+    const pred = g.ball.ensurePrediction(g.env);
     // met around 3.2 m on the way down; a quick at the top of its arc
     let tc = pred.descendThrough(3.25, g.simTime);
     if (tc < 0) tc = pred.apex().t;

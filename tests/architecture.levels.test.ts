@@ -3,7 +3,7 @@ import ts from 'typescript';
 import { FACETS } from '../src/config';
 import { filesUnder, read } from './architecture.scan';
 
-// A level is a tuning each team carries (docs/adr/0015): every AI player reads its team's copy,
+// A level is a tuning each team carries (docs/adr/0017): every AI player reads its team's copy,
 // `athlete.ai`, never the `AI` table itself. A brain that reads `AI.tipChance` straight plays Pro at
 // every level and nothing fails: the level just stops working for that number. These are the two
 // doors that would let that happen, shut.

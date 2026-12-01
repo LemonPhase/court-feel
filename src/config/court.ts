@@ -22,6 +22,8 @@ export const COURT = {
   /** free zone around the court that is still "floor" */
   freeZoneSide: 4,
   freeZoneEnd: 6.5,
+  /** from the edge of the free zone to the front wall of the stands (m): the hall's last 2.2 m, behind the boards. A player who hurdles the boards stops at that wall */
+  standsSetback: 2.2,
   /** arena walls (ball dies when it reaches these) */
   arenaHalfX: 15,
   arenaHalfZ: 21,

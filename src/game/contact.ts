@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { ASSIST, BALL, BLOCK, CONTACT, COURT, PLAYER, SERVE, SET_LEVELS, SIM, TIMING, type ServeKind, type SetLevel } from '../config';
 import { clamp, clamp01, dirFromYaw, lerp, rightFromYaw, smooth01, wrapAngle, yawFromDir } from '../core/mathx';
-import { copyBall, makeBall, R, stepBall, topspinFor, type CollisionEvent, type V3 } from '../physics/ball';
+import { BOARD_H, BOARD_X, BOARD_Z, copyBall, makeBall, R, stepBall, topspinFor, type CollisionEvent, type V3 } from '../physics/ball';
 import { bounceOffHand, meetHand, touchAt, type HandHit } from '../physics/handContact';
 import { flyUntilY, netClearance, solveApex, solveFixedTime, solveSpeedToFloor } from '../physics/solve';
 import { Athlete, FEET_OFF_NET, type Action, type Grade, type PassForm } from './athlete';
@@ -175,6 +175,11 @@ export interface SetResult {
   held: boolean;
 }
 
+/** on the court's side of the boards (inside the rectangle they stand on) */
+function inBoards(p: V3): boolean {
+  return Math.abs(p.x) < BOARD_X && Math.abs(p.z) < BOARD_Z;
+}
+
 /** a standard normal from a 0..1 source (Box-Muller) */
 function gauss(rand: () => number): number {
   const u = Math.max(1e-9, rand());
@@ -223,7 +228,7 @@ export class ContactSystem {
   ideal(a: Athlete, from: number, horizon = TIMING.contactLookahead, out?: IdealInfo): IdealInfo | null {
     const h = this.host;
     if (!h.ball.active) return null;
-    const pred = h.ball.ensurePrediction(h.env, h.simTime);
+    const pred = h.ball.ensurePrediction(h.env);
     const res = out ?? { t: 0, d: 1e9, ball: new THREE.Vector3(), point: new THREE.Vector3() };
     res.d = 1e9;
     const dt = pred.dt;
@@ -350,7 +355,7 @@ export class ContactSystem {
       act.contactT = clamp(tStar + shift, t + TIMING.swingMin, t + TIMING.swingMax + 0.1);
     }
     // provisional contact point for the animator (refined every step)
-    h.ball.ensurePrediction(h.env, t).posAt(act.contactT, this._b);
+    h.ball.ensurePrediction(h.env).posAt(act.contactT, this._b);
     act.contactPoint.set(this._b.x, this._b.y, this._b.z);
     h.aimTargetFor(a, this._a);
     act.aim.copy(this._a).sub(act.contactPoint).normalize();
@@ -381,7 +386,7 @@ export class ContactSystem {
       }
       if (!act || act.kind !== 'swing' || act.resolved) continue;
       // keep the animator's target on the real ball path
-      const pred = h.ball.ensurePrediction(h.env, t);
+      const pred = h.ball.ensurePrediction(h.env);
       pred.posAt(act.contactT, this._b);
       act.contactPoint.set(this._b.x, this._b.y, this._b.z);
       h.aimTargetFor(a, this._a);
@@ -684,6 +689,10 @@ export class ContactSystem {
     const lt = h.ball.lastTouch;
     if (!h.ball.active || h.ball.state.rest) return false;
     if (lt && lt.athlete === a && h.simTime - lt.t < 0.6) return false;
+    // a ball behind the boards, below their top, is not played through them from the court's side
+    // (nor from behind them back through to the court): the player goes over them (PLAYER.hurdle)
+    const b = h.ball.pos;
+    if (b.y < BOARD_H + R && inBoards(a.pos) !== inBoards(b)) return false;
     return true;
   }
 
@@ -723,7 +732,7 @@ export class ContactSystem {
     const h = this.host;
     const now = h.simTime;
     const out = this._catch;
-    const pred = h.ball.ensurePrediction(h.env, now);
+    const pred = h.ball.ensurePrediction(h.env);
     out.jump = null;
     if (a.state === 'air' || a.state === 'load') return this.airCatch(a, now, out);
     const plan = a.jumpSets ? planSetJump(a, pred, now) : null;
@@ -747,7 +756,7 @@ export class ContactSystem {
   /** the catch of a setter planting or in the air: the jump is stepped forward with the ball until it comes down onto the hands */
   private airCatch(a: Athlete, now: number, out: SetCatch): SetCatch | null {
     const h = this.host;
-    const pred = h.ball.ensurePrediction(h.env, now);
+    const pred = h.ball.ensurePrediction(h.env);
     const dt = 1 / SIM.hz;
     const hands = a.height + HANDS_UP;
     let y = a.pos.y;
@@ -1553,7 +1562,10 @@ export class ContactSystem {
     let hit = first.hit;
     // met both hands (or both forearms) at once, between them: both arms behind it, pushed along both normals
     const len = Math.hypot(p1.x - p0.x, p1.y - p0.y, p1.z - p0.z);
-    const also = hits.find((o) => o !== first && o.hand.arm === first.hand.arm && (o.hit.s - first.hit.s) * len <= BLOCK.together);
+    const also = hits.find(
+      (o) =>
+        o !== first && o.hand.arm === first.hand.arm && o.hand.part === first.hand.part && (o.hit.s - first.hit.s) * len <= BLOCK.together,
+    );
     if (also) {
       // the two hands share it by how far the ball presses into each, a little into the touch (by the
       // same rule: mirror-image touches on the two thumbs push the ball straight on)
@@ -1596,17 +1608,22 @@ export class ContactSystem {
       note = 'Feet on the floor';
     }
     const rank = GRADE_RANK[grade];
-    const where = first.hand.arm
-      ? 'forearms'
-      : hit.along >= BLOCK.tipsFrom
-        ? 'fingertips'
-        : hit.across >= BLOCK.tipsFrom
-          ? "hand's edge"
-          : hit !== first.hit
-            ? 'both hands'
-            : hit.along >= BLOCK.fingers
-              ? 'fingers'
-              : 'palm';
+    const where =
+      first.hand.part === 'head'
+        ? 'head'
+        : first.hand.part === 'upper'
+          ? 'arms'
+          : first.hand.arm
+            ? 'forearms'
+            : hit.along >= BLOCK.tipsFrom
+              ? 'fingertips'
+              : hit.across >= BLOCK.tipsFrom
+                ? "hand's edge"
+                : hit !== first.hit
+                  ? 'both hands'
+                  : hit.along >= BLOCK.fingers
+                    ? 'fingers'
+                    : 'palm';
     // the ball where it met the hand, off it at its new speed
     ball.state.p.x = hit.p.x;
     ball.state.p.y = hit.p.y;

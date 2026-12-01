@@ -79,7 +79,7 @@ export class MiniRally extends Mode {
     this.tossT = null;
     this.tossAfter = null;
     // the level of play (LEVELS): the other team plays in that league, and so do your team-mates,
-    // but for their pass and dig (YOURS_AT_PRO). Each team carries its own tuning (docs/adr/0015)
+    // but for their pass and dig (YOURS_AT_PRO). Each team carries its own tuning (docs/adr/0017)
     this.home = new TeamAI(1, g, tuningFor(g.settings.level, 'yours'));
     this.away = new TeamAI(-1, g, tuningFor(g.settings.level, 'theirs'));
     this.home.opponents = this.away;

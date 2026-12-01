@@ -6,6 +6,7 @@ import type { V3 } from '../physics/ball';
 import { atNet, moveTo, netYaw, stop } from './brain';
 import { attackKind, pinShade } from './defence';
 import { greenFools } from './greenBite';
+import { hitterSeenUp, watchHitter } from './read';
 import { Scout } from './scout';
 
 /**
@@ -90,6 +91,10 @@ export class BlockerBrain implements Brain {
   /** a wing: this set is its own pin hitter's, inside (it follows them in), and what that costs its reaction */
   private ownInside = false;
   private surprise = 0;
+  /** where the hitter it can see meets the ball (`watchHitter`) */
+  private hb: V3 = { x: 0, y: 0, z: 0 };
+  /** the hitter it watches on this set (`watchHitter`: whoever it sees go up for it, else who the set is for) */
+  private watched: Athlete | null = null;
 
   /**
    * @param lateralRange how far from home this blocker will go along the net
@@ -98,7 +103,7 @@ export class BlockerBrain implements Brain {
   constructor(
     public athlete: Athlete,
     homeX: number,
-    public lateralRange = 2.2,
+    public lateralRange: number = athlete.ai.blocking.range,
     public closer = false,
   ) {
     this.homeX = homeX;
@@ -108,7 +113,7 @@ export class BlockerBrain implements Brain {
     this.cross = athlete.ai.wing.scoutStart;
   }
 
-  /** how this blocker plays: its team's level (docs/adr/0015) */
+  /** how this blocker plays: its team's level (docs/adr/0017) */
   private get ai(): AiTuning {
     return this.athlete.ai;
   }
@@ -133,7 +138,7 @@ export class BlockerBrain implements Brain {
       g.contact.tryBlock(a, a.action);
       // hands come down once the feet are back on the floor, whatever happened to the set
       // (the ball is usually hit while we are still up, so `jumped` cannot be the gate)
-      if (a.action.held && a.state !== 'air' && a.state !== 'load' && a.stateT > 0.15) {
+      if (a.action.held && a.state !== 'air' && a.state !== 'load' && a.stateT > this.ai.blocking.handsDown) {
         a.action.held = false;
         a.action.releaseT = now;
       }
@@ -142,11 +147,11 @@ export class BlockerBrain implements Brain {
       this.setRef = lt;
       this.setT = now;
       const s = 1 - this.skill;
-      this.readErr = g.rng.gauss() * (0.15 + s * 0.7);
-      this.jumpErr = g.rng.gauss() * (0.02 + s * 0.09);
+      this.readErr = g.rng.gauss() * (this.ai.blocking.readErr[0] + s * this.ai.blocking.readErr[1]);
+      this.jumpErr = g.rng.gauss() * (this.ai.blocking.jumpErr[0] + s * this.ai.blocking.jumpErr[1]);
       // a middle frozen by the quick, or just late on the read, stays with the inside
-      this.commit = g.rng.next() < 0.3 + this.skill * 0.4;
-      this.fooled = g.rng.next() < 0.35 - this.skill * 0.25;
+      this.commit = g.rng.next() < this.ai.blocking.commit[0] + this.skill * this.ai.blocking.commit[1];
+      this.fooled = g.rng.next() < this.ai.blocking.fooled[0] - this.skill * this.ai.blocking.fooled[1];
       // a green set from the user's setter: exact, at the called tempo, nothing given away early.
       // A middle guesses wrong and commits a lane away. A pin blocker blocks it like any other set:
       // the hitter beats one block, not an empty net. (Off a pass out of system a high ball to a
@@ -159,6 +164,14 @@ export class BlockerBrain implements Brain {
     // well, the ball on its hands; a poor blocker's read leaves them off it); elsewhere never away
     // from the ball: if that is the other way (it drifted past the ball, or misread it), for the ball
     // itself
+    if (!this.wing && this.closeInside > 0) {
+      // a drill's closing blocker in the air: its hands stretch for the seam it was running for
+      const want =
+        a.state === 'air' && a.action?.kind === 'block' && this.handsTo !== null
+          ? clamp(this.handsTo - a.pos.x, -this.ai.middle.reach, this.ai.middle.reach)
+          : 0;
+      a.reachX += (want - a.reachX) * Math.min(1, dt / this.ai.middle.reachTime);
+    }
     if (this.wing) {
       const mid = this.mate();
       if (mid?.state === 'load' && this.midWas !== 'load') this.midPressT = now;
@@ -173,7 +186,8 @@ export class BlockerBrain implements Brain {
       a.reachX += (want - a.reachX) * Math.min(1, dt / this.ai.middle.reachTime);
     }
     // the middle's whole job is the read: it reacts sooner than the wings
-    const react = (this.closer ? 0.08 + (1 - this.skill) * 0.15 : 0.12 + (1 - this.skill) * 0.25) + this.surprise;
+    const RE = this.closer ? this.ai.blocking.react.middle : this.ai.blocking.react.pin;
+    const react = RE[0] + (1 - this.skill) * RE[1] + this.surprise;
     const reacting = theirSet && now - this.setT > react;
     if (theirSet && !this.jumped && !reacting) {
       stop(a, face);
@@ -186,10 +200,15 @@ export class BlockerBrain implements Brain {
         const away = Math.abs(this.b.x - this.homeX);
         // only commit to attacks in (or near) my zone: no automatic triple blocks.
         // A middle also goes with pin sets, to close the block next to the wing.
-        const inZone = away < this.lateralRange + 0.4;
+        const inZone = away < this.lateralRange + this.ai.blocking.zoneSlack;
         // a quick fools the middle now and then: hesitate and it is too late
         const fooled = quick && this.closer && this.fooled && !this.wrongGuess;
-        if (!this.wing && Math.abs(this.b.z) < 4.5 && !fooled && (inZone || (this.closer && this.commit) || this.wrongGuess)) {
+        if (
+          !this.wing &&
+          Math.abs(this.b.z) < this.ai.blocking.backCourt &&
+          !fooled &&
+          (inZone || (this.closer && this.commit) || this.wrongGuess)
+        ) {
           const reach = this.lateralRange;
           let want: number;
           if (this.wrongGuess) {
@@ -197,35 +216,51 @@ export class BlockerBrain implements Brain {
             // quick; a set in the middle (the quick, the pipe): went with a pin
             if (away > this.ai.greenBlockGuess / 2) want = this.homeX;
             else want = this.homeX + (this.b.x >= this.homeX ? -1 : 1) * this.ai.greenBlockGuess;
-          } else if (this.closer && away > 1.6) {
+          } else if (this.closer && away > this.ai.blocking.closeFar) {
             // close next to the wing blocker, who takes the line; a middle arriving on the
             // run rarely seals the seam perfectly
-            want = this.b.x - Math.sign(this.b.x) * 1.1 + this.readErr;
+            want = this.b.x - Math.sign(this.b.x) * this.ai.blocking.closeBehind + this.misread(tc, now);
           } else {
-            // take away the line a little: shade towards the sideline the hitter is near;
-            // a drill's second blocker closes a fixed distance inside instead
-            const shade = Math.sign(this.b.x) * 0.25;
+            // square on the hitter's arm, the ball met there (pinShade: a hitter it knows nothing
+            // of; coaching: the head on the ball to take the line, the inside hand on it to take
+            // the cross); a drill's second blocker closes a fixed distance inside, on the first.
+            // ("Square on" only because `AI.wing.scoutStart` is 0.5, which gives a shade of 0:
+            // retune it and the drill's block moves too.)
+            const shade = Math.sign(this.b.x) * pinShade(this.ai);
             const inside = -Math.sign(this.b.x || 1) * this.closeInside;
-            want = this.b.x + shade + inside + this.readErr;
+            want = this.b.x + shade + inside + this.misread(tc, now);
           }
           this.targetX = clamp(want, this.homeX - reach, this.homeX + reach);
-          moveTo(a, this.targetX, a.side * 0.45, { face, arrive: 0.3, sprintDist: 1.2 });
+          moveTo(a, this.targetX, a.side * this.ai.blocking.netOff, {
+            face,
+            arrive: this.ai.blocking.arrive,
+            sprintDist: this.ai.blocking.sprint,
+          });
           this.tJump = this.jumpTime(tc, quick);
           const dx = Math.abs(a.pos.x - this.targetX);
           // on time and in position: go up. A middle still on the way gets its hands up
           // anyway when it is near enough to take the seam (a late, half-closed block
           // beats watching), but never from the far side of the court.
-          const late = this.closer && now >= this.tJump + 0.06 && dx < 0.9;
+          // A drill's second blocker closing on the first is such a middle too: short of its spot it
+          // still goes up late from as far as the Mini Rally's middle does (`AI.middle.lateReach`),
+          // its hands stretching for the seam (on a go it was never near enough, and stood).
+          const closing = this.closeInside > 0;
+          const late =
+            (this.closer || closing) &&
+            now >= this.tJump + this.ai.blocking.lateAfter &&
+            dx < (closing ? this.ai.middle.lateReach : this.ai.blocking.lateNear);
+          if (closing && late) this.handsTo = this.targetX;
           // (one caught off the net, after a transition, runs in first: it goes up late, from the
           // net, or not at all)
-          if (a.canJump() && atNet(a) && ((now >= this.tJump && dx < 0.8) || late)) this.goUp(now);
+          if (a.canJump() && atNet(a) && this.hitterUp(quick) && ((now >= this.tJump && dx < this.ai.blocking.upNear) || late))
+            this.goUp(now);
           return;
         }
       }
     }
     if (!theirSet) this.jumped = false;
     if (!this.active) return;
-    if (a.state === 'ground') moveTo(a, this.homeX, a.side * 0.5, { face, arrive: 0.4 });
+    if (a.state === 'ground') moveTo(a, this.homeX, a.side * this.ai.blocking.homeOff, { face, arrive: this.ai.blocking.homeArrive });
     else stop(a, face);
   }
 
@@ -236,18 +271,50 @@ export class BlockerBrain implements Brain {
    */
   private attackAt(g: AiHost): { tc: number; quick: boolean } {
     const now = g.simTime;
-    const pred = g.ball.ensurePrediction(g.env, now);
-    let tc = pred.descendThrough(3.25, now);
+    const pred = g.ball.ensurePrediction(g.env);
+    let tc = pred.descendThrough(this.ai.blocking.attackY, now);
     let quick = false;
     if (tc < 0) {
       const apex = pred.apex();
-      if (apex.t > now && apex.y > 2.4) {
+      if (apex.t > now && apex.y > this.ai.blocking.quickApex) {
         tc = apex.t;
         quick = true;
       }
     }
     if (tc > 0) pred.posAt(tc, this.b);
+    // the hitter it can see, once they plant or jump: where and when they meet it
+    const w = watchHitter(this.ai, g.athletes, this.athlete.side, g.ball.lastTouch?.athlete ?? null, this.setTo(), pred, now, this.hb, tc);
+    this.watched = w.hitter;
+    const th = w.t;
+    if (th > 0) {
+      tc = th;
+      this.b.x = this.hb.x;
+      this.b.y = this.hb.y;
+      this.b.z = this.hb.z;
+    }
     return { tc, quick };
+  }
+
+  /**
+   * A blocker goes up after the hitter it can see (`watched`, read in `attackAt` this step): not
+   * before it has seen them plant (a quick: with them, as it comes). One it cannot tell (nobody it
+   * can see going for the set) it blocks on its read of the set alone.
+   */
+  private hitterUp(quick: boolean): boolean {
+    const h = this.watched;
+    return !h || quick || hitterSeenUp(this.ai, h);
+  }
+
+  /**
+   * How far off its line-up on the hitter it is (m along the net), for an attack met at `tc`: its
+   * misread of the set, sharpening as the ball comes (with the square of the flight left, as
+   * `BallRead`) as it watches the hitter come in, down to what its skill leaves it
+   * (`AI.wing.readFloor` × (1 − skill) of the misread it started with).
+   */
+  private misread(tc: number, now: number): number {
+    const flight = tc - this.setT;
+    const left = flight > 0 ? clamp01((tc - now) / flight) : 0;
+    return this.readErr * Math.max(left * left, this.ai.wing.readFloor * (1 - this.skill));
   }
 
   /**
@@ -287,17 +354,14 @@ export class BlockerBrain implements Brain {
     let mateX = mid && atNet(mid) ? mid.pos.x : null;
     if (this.ownInside && mateX !== null && Math.abs(mateX - this.b.x) > this.ai.wing.onBall) mateX = null;
     const spot =
-      off >= 4.5
+      off >= this.ai.blocking.backCourt
         ? null
         : this.ownInside && kind !== 'pin'
           ? (mateX ?? this.b.x) + r * this.ai.middle.closeGap
           : wingSpot(this.ai, this.b.x, off, r, mateX, this.cross);
     // on a pin set it watches its hitter and the ball: its read sharpens as the ball comes, down to
     // what its skill leaves it (AI.wing.readFloor)
-    const flight = tc - this.setT;
-    const left = flight > 0 ? clamp01((tc - now) / flight) : 0;
-    const floor = this.ai.wing.readFloor * (1 - this.skill);
-    const misread = kind === 'pin' ? this.readErr * Math.max(left * left, floor) : mateX === null ? this.readErr : 0;
+    const misread = kind === 'pin' ? this.misread(tc, now) : mateX === null ? this.readErr : 0;
     const want = spot === null ? null : clamp(spot + misread, -this.ai.wing.outMax, this.ai.wing.outMax);
     this.tJump = this.jumpTime(tc, quick);
     // an inside ball (a quick) is the middle's, unless this wing gets near enough to go up with it
@@ -333,8 +397,8 @@ export class BlockerBrain implements Brain {
     const face = cross ? yaw + clamp(wrapAngle(yawFromDir(want - a.pos.x, 0) - yaw), -h, h) : yaw;
     if (inward && a.state === 'ground' && now < this.tJump - this.setOff(d, v)) stop(a, yaw);
     else {
-      const arrive = Math.max(0.3, (a.speed * a.speed) / (2 * PLAYER.decel));
-      moveTo(a, want, a.side * 0.45, { face, arrive, sprintDist: Infinity });
+      const arrive = Math.max(this.ai.blocking.arrive, (a.speed * a.speed) / (2 * PLAYER.decel));
+      moveTo(a, want, a.side * this.ai.blocking.netOff, { face, arrive, sprintDist: Infinity });
     }
     // a block goes up together: beside our middle a wing goes up with it (its press for this ball,
     // near the wing's own time or later), waiting `wait` s for it at most, and never past the hit;
@@ -356,15 +420,15 @@ export class BlockerBrain implements Brain {
     // on time from wherever it got to, if near enough (after its own hitter inside, further); never
     // once the ball is hit
     const reach = this.ownInside ? this.ai.wing.chase : this.ai.wing.lateReach;
-    if (a.canJump() && atNet(a) && go && d <= reach && (d < 0.8 || now <= tc)) this.goUp(now);
+    if (a.canJump() && atNet(a) && go && this.hitterUp(quick) && d <= reach && (d < this.ai.blocking.upNear || now <= tc)) this.goUp(now);
     return true;
   }
 
   /** how long from the plant until a block jump's hands peak (s) */
   private rise(): number {
     const a = this.athlete;
-    const H = a.jumpMax * a.stats.standingJumpFrac * 1.1;
-    return Math.sqrt(2 * BALL.gravity * H) / BALL.gravity + 0.05;
+    const H = a.jumpMax * a.stats.standingJumpFrac * this.ai.blocking.jump;
+    return Math.sqrt(2 * BALL.gravity * H) / BALL.gravity + this.ai.blocking.armsTop;
   }
 
   /** how far a block jump planted at `v` m/s along the net carries before its hands peak (m): a drift block */
@@ -388,8 +452,8 @@ export class BlockerBrain implements Brain {
   private jumpTime(tc: number, quick: boolean): number {
     // a quick is hit the moment it is set: the block goes up with the hitter and is a
     // touch late more often than not (hands on it, rarely a stuff)
-    const lateBias = quick ? 0.1 : 0;
-    return tc + 0.12 - this.rise() - PLAYER.loadMin + this.jumpErr + lateBias;
+    const lateBias = quick ? this.ai.blocking.quickLate : 0;
+    return tc + this.ai.blocking.peakAfter - this.rise() - PLAYER.loadMin + this.jumpErr + lateBias;
   }
 
   private goUp(now: number): void {

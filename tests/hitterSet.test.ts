@@ -32,7 +32,7 @@ function stage(kind: TouchKind) {
   // fly it until a set could be looked for
   for (let i = 0; i < SIM.hz * 3; i++) {
     sim.simTime += DT;
-    sim.ball.step(DT, sim.env);
+    sim.ball.step(DT, sim.env, sim.simTime);
     const c = sim.contact.setCatch(oh);
     if (c && c.t - sim.simTime < CONTACT.setLook * 0.5) break;
   }

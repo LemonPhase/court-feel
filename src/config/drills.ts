@@ -302,8 +302,11 @@ export const RECEIVE_DRILL = {
  *   `pin` is for a left-side attacker and is mirrored for the opposite and the setter. A middle
  *   hits zone 1 or zone 5 (`middle`, 729d7bb, 2026-11-02).
  * - `block` (ce94650, 2026-11-03): key B puts up a pin blocker fronting your lane (`pin`) and then
- *   a middle closing next to them (`middle`). Each may shuffle `range` m along the net from home,
- *   and the middle closes `closeInside` m inside the attack point. They stand at z = `homeZ`, and
+ *   a middle closing next to them (`middle`). Each may shuffle `range` m along the net from home.
+ *   The pin blocker lines up square on where you meet the ball (it reads you: `AI.hitterRead`) and
+ *   the middle closes `closeInside` m inside that, hands to hands with it (`AI.middle.closeGap`,
+ *   as in the Mini Rally). (It was 0.95 m inside with the pin blocker 0.25 m outside the ball,
+ *   taking the line: the ball came at the seam.) They stand at z = `homeZ`, and
  *   one that is off is parked at `park` in their free zone (mirrored for the first). The shadow on
  *   their floor is drawn for hands reaching `handsAboveNet` m over the tape.
  * - `feed.setterApexAbove`: as the setter you attack the coach's toss, which tops out this much
@@ -348,7 +351,7 @@ export const SPIKE_DRILL = {
   },
   block: {
     pin: { range: 1.5, closeInside: 0, seed: 47 },
-    middle: { range: 4.6, closeInside: 0.95, seed: 48 },
+    middle: { range: 4.6, closeInside: 0.6, seed: 48 },
     homeZ: -0.5,
     park: { x: 6.3, z: -2.5 },
     handsAboveNet: 0.35,

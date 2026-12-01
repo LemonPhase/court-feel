@@ -31,7 +31,7 @@ import type { Touch } from '../src/game/ballEntity';
 import { headlessGame } from './headlessGame';
 import { playLevel, type TeamCard } from './levelProbe';
 
-// Levels of play (issues #137 and #53, docs/adr/0012 and 0015): a level is a league, written as
+// Levels of play (issues #137 and #53, docs/adr/0012 and 0017): a level is a league, written as
 // overrides of the AI's named numbers, grouped by facet (body, serve, pass, set, attack, block, dig).
 // Each team carries its own tuning: theirs plays the whole level, yours plays it too except for the
 // facets that stay Pro (`YOURS_AT_PRO`: your team passes and digs like a Pro side at every level, so
@@ -110,9 +110,6 @@ const LEVEL_ORDER: Record<string, 1 | -1 | 0> = {
   blockerSkill: 1,
   'blockHands.firm': 1,
   'blockHands.turnIn': 1,
-  'blockHands.userFirm': 1,
-  'blockHands.userTurnIn': 1,
-  'blockHands.userWidth': 1,
   'blockHands.width': 1,
   'blockHands.press': 1,
   'middle.lateReach': 1,
@@ -337,7 +334,7 @@ function passToOurSetter(level: LevelId) {
   const DT = 1 / SIM.hz;
   for (let i = 0; i < SIM.hz * 3; i++) {
     sim.simTime += DT;
-    ball.step(DT, sim.env);
+    ball.step(DT, sim.env, sim.simTime);
     us.step();
     if (ball.vel.y < 0 && ball.pos.y < setter.height + 0.62) break;
   }

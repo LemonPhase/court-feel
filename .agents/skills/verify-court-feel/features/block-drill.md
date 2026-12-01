@@ -1,6 +1,6 @@
 # Block Drill
 
-In the Block Drill the opponent setter sets one of three hitters and you block: read the set, shuffle along the net, put your hands up and time the jump. Your hands press over the net with the jump, and the ball comes off them the way it met them: into the palms it is stuffed back down, off the fingertips it goes up and on into your court, off the outer edge of your outside hand it glances away and out. The grade line after a touch names the timing, the speed, what the touch was (Stuff!, Soft block, Tooled, Off the block) and where it met your block (palm, both hands, fingers, fingertips, hand's edge, forearms). Each rep is scored from where the ball lands.
+In the Block Drill the opponent setter sets one of three hitters and you block: read the set, shuffle along the net, put your hands up and time the jump. Your hands press over the net with the jump, and the ball comes off them the way it met them: into the palms it is stuffed back down, off the fingertips it goes up and on into your court, off the outer edge of your outside hand it glances away and out. The grade line after a touch names the timing, the speed, what the touch was (Stuff!, Soft block, Tooled, Off the block) and where it met your block (palm, both hands, fingers, fingertips, hand's edge, forearms, arms, head). Each rep is scored from where the ball lands.
 
 ## Sub-features
 

@@ -72,7 +72,7 @@ Real frames from the game: no paint-overs, no staged cameras.
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/screenshots/stuff-block-first-person.jpg" alt="First person block: both hands pressed over the net, the opposing hitter right in front, PERFECT 57 km/h Stuff">
+      <img src="docs/screenshots/stuff-block-first-person.jpg" alt="First person block, looking up at the hitter's arm: both hands spread over the ball, thumbs close together, the opposing hitter right below, PERFECT 37 km/h Stuff">
       <b>At the net.</b> Read the set, time the jump, press over. A stuff block, seen through the blocker's eyes.
     </td>
     <td width="50%" valign="top">
@@ -344,7 +344,11 @@ screen show them. Only your player uses them; AI players keep the defaults.
 
    Press **B** to practise hitting around a block: **single** puts an opposing
    blocker in front of your lane, **double** adds their middle closing next to
-   them. They read the set and jump like the AI blockers in the rally. The
+   them. They read the set and jump like the AI blockers in the rally: they block
+   you, not the ball. The pin blocker lines up square on where you will meet the
+   ball, its read sharpening as you come in, and the middle closes hands to hands
+   on it. Neither goes up before it sees you plant: plant late and the block waits
+   for you. The
    **block shadow** is drawn in red on their floor: everything a straight ball
    from your contact point would hit into the hands, updated live as the block
    forms, so you can see the line, the cross and the seam opening up, and how
@@ -453,7 +457,11 @@ screen show them. Only your player uses them; AI players keep the defaults.
    Dive" only when most of the ball was under control). Nobody dives before
    they could have reacted to the touch (0.3 s), so a hard ball off the block
    that only an earlier dive would reach is not dived for. A setter too
-   late for the hands digs the ball instead. Getting it over on three is
+   late for the hands digs the ball instead. A ball shanked over the boards
+   is chased: whoever runs at the boards after it (you too) hurdles them by
+   themselves, plays it from behind them and comes back over. The boards stop
+   anyone who walks into them or has no ball behind them, and nobody plays a
+   ball through them. Getting it over on three is
    physics too: a pass is only as hard as the body can make it (less from down
    at the floor, little from a dive), and a ball hit hard at you goes partly
    the way it bounces (one already going toward the net carries on; a high ball
@@ -506,9 +514,10 @@ screen show them. Only your player uses them; AI players keep the defaults.
    sailing out: it tips it, rolls it to the open court or pushes it off the
    block's outside hand, or it swings through it hard. A
    pass of ours going over the net is read as an overpass: no set,
-   no call, the front row waits at the net. Below Pro the AI is a little
+   no call, the front row waits at the net. One the setter can still reach at
+   the tape in a jump is set, and the middle keeps its quick. Below Pro the AI is a little
    kinder to you than to itself, more so the lower the level: it shanks more
-   of your hard spikes, your spike wipes off its block more often, and its
+   of your hard spikes and its
    hitters now and then misread your block (at Pro it plays you as it plays
    anyone). **Level** (on the Mini Rally panel, or `&level=` in the link):
    the league both teams play in, Rec, Club (to start), National or Pro. Your
@@ -557,9 +566,11 @@ screen show them. Only your player uses them; AI players keep the defaults.
 
    The call is the decision, not a guess: the set always follows it.
 
-   **Their middle blocker reads you.** Before the set it stands near the middle of
-   the net, shading towards your middle. Now and then it guesses: it commits on your
-   quick (jumps with your middle) or cheats towards a pin; otherwise it reads the
+   **Their middle blocker reads you.** Before the set it lines up on your middle as
+   they come in: right across from them near the middle of the net, part of the way
+   towards a back 1 or a shoot (never so far that a pin is out of reach). Now and then
+   it guesses: it commits on your quick (follows your middle wherever their quick is
+   and jumps with them) or cheats towards a pin; otherwise it reads the
    setter's hands and runs to close the block on the pin blocker, hands to hands. Out
    of system the block is closed: no seam. On a fast set or after a wrong guess it is
    late: it drifts into the seam on its jump (stopping at the pin blocker's shoulder)
@@ -572,7 +583,10 @@ screen show them. Only your player uses them; AI players keep the defaults.
    line a few times (into their line digger's lane) and it takes the line, hit cross a
    few times and it takes the cross, so whichever shot you lean on, it takes it away.
    Its read of the set sharpens as the ball comes, as far as its skill lets it: a good
-   blocker has the ball on its hands, a poor one is sometimes a hand-width off. When
+   blocker has the ball on its hands, a poor one is sometimes a hand-width off. It
+   blocks you, not the ball: once you plant it knows where the top of your jump is and
+   lines up on where you will meet the ball there, and no blocker goes up before it
+   has seen you plant (only a middle committing on the quick goes with the hitter). When
    you come inside it (a set short of the pin, an
    inside ball) it goes in with you, along the whole net.
    It moves facing the net, in side steps or a crossover, never turning to run; closing
@@ -765,9 +779,9 @@ set, or steps towards a pin on a set in the middle. The pin blockers block as on
 any set, so your hitter has one block to beat, and bounces it: a full swing as
 steep as the net allows, past the block's hands, down inside or just behind
 their 3 m line. A perfect set lets them hide the shot until the hand, so the
-diggers start late, and their block is beaten: its hands go up but are not
-set (not pressed over, not braced), so it never stuffs it; whatever it touches
-comes off the hands soft. (Out of system a high ball to a pin
+diggers start late. Their hands are set as on any ball: the green set wins
+with the fooled middle and the swing past the hands, and a ball hit into the
+hands can still be stuffed. (Out of system a high ball to a pin
 is the exception: see "Calls, plays and the dump".) A **good** set (the white band) is a little off
 its spot (up to about 0.4 m): your hitter still looks for an open spot, but the
 defence reads it as usual and often there is none. **Early** and **late** pushes
@@ -886,9 +900,8 @@ A high ball to a pin off a pass out of system fools nobody, however well you set
 it: there is one place that ball can go, so their middle reads it and closes the
 block next to the pin blocker. A green one is still a perfect ball to swing at:
 your hitter takes a full, well-timed swing against two blockers, most of them
-score, some are dug, and none is stuffed (the block can touch an attack off a
-green set, but its hands are not set: it comes off them soft, never driven back
-down).
+score and some are dug. Their hands are as set as on any ball: a swing into the
+middle of a formed block can still be stuffed.
 
 **The dump** (Setter Drill, front row: G, then 5). A back-row setter may not
 attack a ball above the net, and with three hitters at the net you are back
@@ -1128,7 +1141,7 @@ folder (`import { AI } from '../config'`), which is its [`index.ts`](src/config/
 | [`input.ts`](src/config/input.ts) | `TOUCH` | The input: the touch controls as it reads them |
 | [`body.ts`](src/config/body.ts) | `POSITIONS`, `BODY`, `PLAYER` | The simulation: an athlete's body, the positions, the custom body, how it moves, jumps, dives and turns |
 | [`skills.ts`](src/config/skills.ts) | `TIMING`, `SET_LEVEL_IDS`, `SET_LEVELS`, `BLOCK`, `CONTACT`, `SERVE_KINDS`, `SERVE`, `ASSIST`, `PLAYBOOK` | The simulation: the timing windows, the block's hands and how the ball comes off them, what a touch does to the ball, the serves, the plays, what assist does for the body |
-| [`ai.ts`](src/config/ai.ts) | `AI`, `FACETS`, `YOURS_AT_PRO`, `LEVEL_IDS`, `LEVELS` | The brains: how the AI players read, decide and err, as a Pro side plays (and the drills' AI); the Mini Rally's levels of play, each a set of overrides of `AI` numbers facet by facet (body, serve, pass, set, attack, block, dig), and the facets your team plays at Pro at every level (pass and dig). Each team carries its own copy (`tuningFor` in `src/core/level.ts`, docs/adr/0015) |
+| [`ai.ts`](src/config/ai.ts) | `AI`, `FACETS`, `YOURS_AT_PRO`, `LEVEL_IDS`, `LEVELS` | The brains: how the AI players read, decide and err, as a Pro side plays (and the drills' AI); the Mini Rally's levels of play, each a set of overrides of `AI` numbers facet by facet (body, serve, pass, set, attack, block, dig), and the facets your team plays at Pro at every level (pass and dig). Each team carries its own copy (`tuningFor` in `src/core/level.ts`, docs/adr/0017) |
 | [`drills.ts`](src/config/drills.ts) | `SERVE_DRILL`, `COACH_TOSS`, `RUN_UP_GO`, `SET_PICK`, `BLOCK_DRILL`, `FREE_PLAY`, `SETTER_DRILL`, `RECEIVE_DRILL`, `SPIKE_DRILL`, `MINI_RALLY`, `TUTORIAL` | The drills: each drill's own numbers, and the lessons' |
 | [`display.ts`](src/config/display.ts) | `CAMERA`, `BALL_LOOK`, `ARENA`, `CHARACTER`, `FX`, `AUDIO` | The display: the camera, the ball, the hall, the athletes, the effects, the sound |
 | [`venues.ts`](src/config/venues.ts) | `VENUES`, `VENUE_IDS` | The display: the five venues, looks and sound, except for the open sky |
@@ -1262,7 +1275,7 @@ a new trace run, or a line `Unchecked: <reason>` that says why no check can hold
   lets the pause menu or pointer lock take over from the crash screen; or
   geometries, textures or shader programs grow over the soak. Frame time, draw calls and heap are reported,
   not asserted. Screenshots and `report.json` go to `scripts/out/` (in CI:
-  the `e2e-report` artifact). The dev server uses port 5199 (`E2E_PORT`
+  the `e2e-report` artifact, kept for seven days from a run that failed). The dev server uses port 5199 (`E2E_PORT`
   changes it; `SOAK` sets the soak length in seconds and `PERF_FRAMES` the
   frames the perf numbers are taken over, 120 each; CI runs 30 of both). First time: `npx
   playwright install chromium`.
@@ -1340,7 +1353,7 @@ a new trace run, or a line `Unchecked: <reason>` that says why no check can hold
   the unit tests, trace runs and end-to-end checks that hold it, or says
   `manual` and why. The test fails when something that exists has no entry, and
   when an entry names a check that is not there.
-* Levels of play (docs/adr/0015): `tests/levels.test.ts` (part of `npm test`)
+* Levels of play (docs/adr/0017): `tests/levels.test.ts` (part of `npm test`)
   holds the levels table (each number in one facet, `LEVEL_ORDER`: which way
   every tuned number goes from Rec to Pro, so a new override needs a direction),
   each team's own tuning (your team passes and digs at Pro, nothing writes `AI`)

@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AI, CONTACT, PLAYER, SET_LEVELS } from '../src/config';
 import { Rng } from '../src/core/mathx';
 import { Athlete } from '../src/game/athlete';
-import { attackHeight, laneFor, quickSpot, SETTER_SPOT, SETTER_TARGET } from '../src/game/plays';
+import { attackHeight, laneFor, quickSpot, SETTER_PLAYS, SETTER_SPOT, SETTER_TARGET } from '../src/game/plays';
 import { BallRead } from '../src/ai/read';
 import { MiddleBlocker, type Guess } from '../src/ai/middle';
 import { shoulderToShoulder } from '../src/ai/giveWay';
@@ -95,7 +95,7 @@ function net(opts: { seed?: number; guess?: Guess | null; theirMiddleX?: number;
     setter.place(to.x, to.z);
     s.send({ from, to, apex: 4.1 }, { athlete: passer, kind: 'pass', side: THEM });
     const hands = setter.height + 0.17 + 0.45;
-    const tS = ball.ensurePrediction(sim.env, sim.simTime).descendThrough(hands, sim.simTime);
+    const tS = ball.ensurePrediction(sim.env).descendThrough(hands, sim.simTime);
     if (opts.quick) quickAt = tS;
     // to the setter's hands
     while (!(ball.vel.y < 0 && ball.pos.y < hands)) tick();
@@ -118,7 +118,7 @@ function net(opts: { seed?: number; guess?: Guess | null; theirMiddleX?: number;
       // (the height their pin hitter would meet it at: that hitter is not on the court)
       const y = attackHeight(new Athlete(to === 'outside' ? 'OH' : 'OPP', THEM));
       s.send({ from, to: { x: lane.x, y, z: lane.z }, apex: y + lane.apexAbove + (outOfSystem ? AI.outOfSystemApex : 0) }, by);
-      tc = ball.ensurePrediction(sim.env, sim.simTime).descendThrough(y, sim.simTime);
+      tc = ball.ensurePrediction(sim.env).descendThrough(y, sim.simTime);
       attackX = lane.x;
       wing?.place(lane.x + Math.sign(lane.x) * AI.defence.shade, 0.45, 0);
     }
@@ -195,10 +195,38 @@ describe('the middle blocker (Mini Rally)', () => {
     const near = net({ guess: 'read', theirMiddleX: -0.2 });
     near.pass(true);
     expect(Math.abs(near.me.pos.x + 0.2)).toBeLessThan(0.15);
+    // further out, it goes `follow` of the rest of the way (a spread block: both pins still in reach)
     const far = net({ guess: 'read', theirMiddleX: -1.2 });
     far.pass(true);
-    expect(far.me.pos.x).toBeLessThan(-AI.middle.lineUpMax + 0.15);
-    expect(far.me.pos.x).toBeGreaterThan(-AI.middle.lineUpMax - 0.15);
+    const want = -(AI.middle.lineUpMax + AI.middle.follow * (1.2 - AI.middle.lineUpMax));
+    expect(far.me.pos.x).toBeLessThan(want + 0.15);
+    expect(far.me.pos.x).toBeGreaterThan(want - 0.15);
+  });
+
+  /** where their middle hits its `short` quick (Back 1, Shoot) off a set from their setter's target */
+  const quickAt = (short: string) => quickSpot(SETTER_TARGET.x * THEM, THEM, SETTER_PLAYS.MB.find((p) => p.short === short)!.inFront).x;
+
+  it('their middle going for a back 1 or a shoot: reading, it shades towards them, part of the way, not mirroring them', () => {
+    for (const short of ['Back 1', 'Shoot']) {
+      const x = quickAt(short);
+      const t = net({ guess: 'read', theirMiddleX: x });
+      t.pass(true);
+      const share = t.me.pos.x / x;
+      expect(share, short).toBeGreaterThan(0.35);
+      expect(share, short).toBeLessThan(0.75);
+    }
+  });
+
+  it('committed on their middle, it follows them to their back 1 or shoot and goes up in front of them', () => {
+    for (const short of ['Back 1', 'Shoot']) {
+      const x = quickAt(short);
+      const t = net({ guess: 'quick', quick: true, theirMiddleX: x });
+      t.pass(true);
+      // (on to the set, a quick to them: the commit jump is made by then)
+      t.set('quick');
+      expect(t.jumps.length, short).toBeGreaterThanOrEqual(1);
+      expect(Math.abs(t.jumps[0].x - x), short).toBeLessThan(0.3);
+    }
   });
 
   it('off a bad pass it closes the block next to the pin blocker on a high ball to either pin, in time', () => {
@@ -332,6 +360,20 @@ describe('the middle blocker (Mini Rally)', () => {
     expect(gap).toBeGreaterThan(0.25);
     expect(gap).toBeLessThanOrEqual(AI.middle.lateReach + 1e-6);
     expect((jumps[0].x - s.closeX) * Math.sign(s.attackX)).toBeLessThan(0);
+  });
+
+  it('reading, it does not go up with their middle running a decoy quick: it closes on the pin set and goes up there', () => {
+    for (let seed = 1; seed <= 4; seed++) {
+      const t = net({ seed, guess: 'read', quick: true });
+      t.pass(true);
+      const s = t.set('outside');
+      // (their middle went up as the set left the setter: a decoy)
+      expect(t.theirTakeoff(), `seed ${seed}`).toBeGreaterThan(0);
+      expect(t.jumps, `seed ${seed}`).toHaveLength(1);
+      // up for the pin set, near the pin blocker, not in front of their middle
+      expect(Math.abs(t.jumps[0].x - s.closeX), `seed ${seed}`).toBeLessThan(AI.middle.lateReach);
+      expect(t.jumps[0].peakT, `seed ${seed}`).toBeGreaterThan(s.tc - 0.3);
+    }
   });
 
   it('reading a pin when the quick comes, it still jumps, late (a last-ditch block)', () => {

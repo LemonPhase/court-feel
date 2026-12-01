@@ -1,12 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import { AI, BALL, COURT, PLAYER, SIM } from '../src/config';
 import { wrapAngle } from '../src/core/mathx';
+import { predictJump } from '../src/game/approach';
 import { Athlete } from '../src/game/athlete';
 import { LANES, SETTER_TARGET } from '../src/game/plays';
 import { Simulation } from '../src/game/simulation';
 import type { V3 } from '../src/physics/ball';
 import { solveApex, solveFixedTime } from '../src/physics/solve';
 import { BlockerBrain, wingSpot } from '../src/ai/blocker';
+import { watchHitter } from '../src/ai/read';
 import { Scout } from '../src/ai/scout';
 import { NO_HOOKS } from './simHooks';
 
@@ -24,7 +26,7 @@ const MEET = 3.25;
  * (it does not move along it, and jumps when a set's `midPresses` say). `pin(x)` is one of their pin
  * hitters, waiting at their pin; a set `by` them is theirs (the wings see who it is for).
  */
-function net(seed = 1, midX: number | null = null) {
+function net(seed = 1, midX: number | null = null, wing = true) {
   const sim = new Simulation(NO_HOOKS);
   sim.rng.reseed(seed);
   const mid = new Athlete('MB', 1);
@@ -33,41 +35,47 @@ function net(seed = 1, midX: number | null = null) {
   // our team's scouting report: the team watches every spike of theirs (as TeamAI does), the wings read it
   const scout = new Scout(AI);
   let by: Athlete | null = null;
-  const wing = (x: number) => {
+  const blocker = (x: number) => {
     const a = new Athlete(x > 0 ? 'OPP' : 'OH', 1);
     a.place(x, 0.45, 0);
-    const brain = Object.assign(new BlockerBrain(a, x), { wing: true, mate: () => mid, setTo: () => by, reads, scout });
+    const brain = Object.assign(new BlockerBrain(a, x), { wing, mate: () => mid, setTo: () => by, reads, scout });
     const presses: number[] = [];
     /**
      * how far it turned from facing the net while moving along it, its speed along the net as it
-     * planted, and the moments in the air its hands went further away from the ball
+     * planted, the moments in the air its hands went further away from the ball, and when its
+     * jump topped out (-1: it never went up)
      */
-    const run = { turn: 0, pressVx: 0, away: 0 };
+    const run = { turn: 0, pressVx: 0, away: 0, peak: -1 };
     return { a, brain, presses, run };
   };
-  const wings = [wing(3), wing(-3)];
+  const wings = [blocker(3), blocker(-3)];
   const setter = new Athlete('S', THEM);
   const pin = (x: number) => {
     const h = new Athlete(x > 0 ? 'OPP' : 'OH', THEM);
     h.place(x, -3.5, Math.PI);
+    // (on the court, where our blockers can see them)
+    sim.athletes.push(h);
     return h;
   };
 
   /**
    * their set from their setter's hands to `to` (x along the net, z off it on their side), met on
-   * the way down at MEET; `apexAbove` over it, or in `flight` s. Our middle presses for a jump at
-   * each of `midPresses(onTime)`, given when it would press to block on time
+   * the way down at MEET by `to.by` (when given), who jumps to meet it there: `late` s later than
+   * that (early when below 0), or not at all (`still`); `apexAbove` over it, or in `flight` s. The
+   * set is for `to.for` (the hitter our wings see it go to), `to.by` when not given. Our middle
+   * presses for a jump at each of `midPresses(onTime)`, given when it would press to block on time
    */
   const set = (
-    to: { x: number; off: number; by?: Athlete },
+    to: { x: number; off: number; by?: Athlete; for?: Athlete; late?: number; still?: boolean },
     shape: { apexAbove?: number; flight?: number },
     midPresses: (onTime: number, setT: number) => number[] = () => [],
   ) => {
-    by = to.by ?? null;
+    by = to.for ?? to.by ?? null;
     for (const w of wings) {
       w.presses.length = 0;
       w.run.turn = 0;
       w.run.away = 0;
+      w.run.peak = -1;
     }
     const from = { x: SETTER_TARGET.x * THEM, y: 2.5, z: SETTER_TARGET.z * THEM };
     const target = { x: to.x, y: MEET, z: to.off * THEM };
@@ -76,9 +84,11 @@ function net(seed = 1, midX: number | null = null) {
     else solveApex(from, target, MEET + (shape.apexAbove ?? 1.45), NO_SPIN, v);
     sim.ball.launch(from, v, NO_SPIN, 0, sim.simTime);
     sim.ball.lastTouch = { athlete: setter, kind: 'set', t: sim.simTime, side: THEM };
-    const pred = sim.ball.ensurePrediction(sim.env, sim.simTime);
+    const pred = sim.ball.ensurePrediction(sim.env);
     let tc = pred.descendThrough(MEET, sim.simTime);
     if (tc < 0) tc = pred.apex().t;
+    // (where the ball really is at the hit: the flight has drag, it is not quite on `to`)
+    const ball = pred.posAt(tc, { x: 0, y: 0, z: 0 });
     const at = new Map<Athlete, { state: string; x: number; reach: number; hands: number }>();
     const was = new Map<Athlete, string>();
     const startX = new Map(wings.map((w) => [w.a, w.a.pos.x]));
@@ -86,9 +96,41 @@ function net(seed = 1, midX: number | null = null) {
     const vy = Math.sqrt(2 * BALL.gravity * mid.jumpMax * mid.stats.standingJumpFrac * 1.1);
     const onTime = tc + 0.12 - (vy / BALL.gravity + 0.05) - PLAYER.loadMin;
     const presses = midPresses(onTime, sim.simTime);
+    // their hitter comes in and jumps for it, at the top as it is met (a blocker goes up after the
+    // hitter it sees: BlockerBrain)
+    const hitter = to.by ?? null;
+    const home = hitter ? { x: hitter.pos.x, z: hitter.pos.z } : null;
+    // (where and when a jump from under the ball puts their hand at the top: they take off so it
+    // is on the ball at the hit)
+    let jumpAt = { x: 0, z: 0, t: Infinity, H: 0 };
+    if (hitter) {
+      // (its top, timed from the press: seen once it is in the air, where the jump is known)
+      const probe = (H: number) => {
+        hitter.place(ball.x, ball.z, Math.PI);
+        hitter.hop(H);
+        let t = 0;
+        while (hitter.state !== 'air') hitter.step(DT, sim.simTime + (t += DT));
+        return predictJump(hitter, sim.simTime + t)!;
+      };
+      // (an attack jump: high enough to meet it there)
+      const H = hitter.jumpMax + ball.y - probe(hitter.jumpMax).contact.y;
+      const top = probe(H);
+      jumpAt = {
+        x: 2 * ball.x - top.contact.x,
+        z: 2 * ball.z - top.contact.z,
+        t: to.still ? Infinity : tc - (top.t - sim.simTime) + (to.late ?? 0),
+        H,
+      };
+      hitter.place(home!.x, home!.z, Math.PI);
+    }
     while (sim.simTime < tc + 0.3) {
       sim.simTime += DT;
-      sim.ball.step(DT, sim.env);
+      sim.ball.step(DT, sim.env, sim.simTime);
+      if (hitter && hitter.state === 'ground' && sim.simTime + DT / 2 >= jumpAt.t) {
+        hitter.place(jumpAt.x, jumpAt.z, Math.PI);
+        hitter.hop(jumpAt.H);
+      }
+      hitter?.step(DT, sim.simTime);
       if (presses.length && sim.simTime >= presses[0] && mid.canJump()) {
         presses.shift();
         mid.jumpPress();
@@ -113,19 +155,24 @@ function net(seed = 1, midX: number | null = null) {
           w.presses.push(sim.simTime);
           w.run.pressVx = w.a.vel.x;
         }
+        if (w.a.state === 'air' && w.a.vel.y <= 0 && w.run.peak < 0) w.run.peak = sim.simTime;
         if (w.a.state === 'ground' && Math.abs(w.a.vel.x) > 0.3) w.run.turn = Math.max(w.run.turn, Math.abs(wrapAngle(w.a.yaw)));
         was.set(w.a, w.a.state);
         if (sim.simTime >= tc && sim.simTime < tc + DT)
           at.set(w.a, { state: w.a.state, x: w.a.pos.x, reach: w.a.reachX, hands: w.a.pos.x + w.a.reachX });
       }
     }
-    return { tc, at, startX, onTime };
+    // (and back to where they came from, for the next set)
+    if (hitter && home) hitter.place(home.x, home.z, Math.PI);
+    return { tc, at, startX, onTime, hitterPress: jumpAt.t, ball };
   };
   /** the rally goes on (the ball passed on their side): our blockers come down and go back to their spots */
   const rest = () => {
     sim.ball.lastTouch = { athlete: setter, kind: 'pass', t: sim.simTime, side: THEM };
     for (let t = 0; t < 3; t += DT) {
       sim.simTime += DT;
+      // (the ball goes with the clock, as in the game's step: the next set's flight is dated from it)
+      sim.ball.step(DT, sim.env, sim.simTime);
       mid.step(DT, sim.simTime);
       for (const w of wings) {
         w.brain.step(DT, sim);
@@ -147,7 +194,7 @@ function net(seed = 1, midX: number | null = null) {
     sim.ball.lastTouch = { athlete: h, kind, t: sim.simTime, side: THEM };
     for (let i = 0; i < 3; i++) {
       sim.simTime += DT;
-      sim.ball.step(DT, sim.env);
+      sim.ball.step(DT, sim.env, sim.simTime);
       scout.watch(sim, 1);
       for (const w of wings) w.brain.step(DT, sim);
     }
@@ -562,5 +609,173 @@ describe('our pin blockers block their hitter, and scout where they hit (Mini Ra
     expect(good).toBeLessThan(0.05);
     expect(poor).toBeGreaterThan(AI.defence.handHalf * 0.75);
     expect(poor).toBeGreaterThan(good * 5);
+  });
+});
+
+describe('our blockers block the hitter, not only the set (AI.hitterRead)', () => {
+  // (a high ball to their outside, met at x = 4 on our right)
+  const OUT = { x: 4.0, off: 0.9 };
+  const HIGH = { apexAbove: 1.65 };
+  it('a pin blocker goes up after their hitter: a hitter late on the set, it waits for their plant (not the ball), then goes', () => {
+    for (let seed = 1; seed <= 4; seed++) {
+      const s = net(seed);
+      // their hitter plants 0.3 s later than the set asks
+      const r = s.set({ ...OUT, by: s.pin(4.3), late: 0.3 }, HIGH);
+      expect(s.right.presses, `seed ${seed}`).toHaveLength(1);
+      expect(s.right.presses[0], `seed ${seed}`).toBeGreaterThanOrEqual(r.hitterPress);
+    }
+  });
+
+  it('their hitter never goes up for the set: nor does our pin blocker (there is nobody to block)', () => {
+    for (let seed = 1; seed <= 4; seed++) {
+      const s = net(seed);
+      s.set({ ...OUT, by: s.pin(4.3), still: true }, HIGH);
+      expect(s.right.presses, `seed ${seed}`).toHaveLength(0);
+    }
+  });
+
+  it('the set is for one hitter, another goes up for it: our pin blocker blocks the one who jumped, after their plant', () => {
+    for (let seed = 1; seed <= 4; seed++) {
+      const s = net(seed);
+      // (you, attacking a ball their setter set for a team-mate: the team-mate stays down)
+      const r = s.set({ ...OUT, for: s.pin(4.3), by: s.pin(3.6) }, HIGH);
+      expect(s.right.presses, `seed ${seed}`).toHaveLength(1);
+      expect(s.right.presses[0], `seed ${seed}`).toBeGreaterThanOrEqual(r.hitterPress);
+      expect(r.at.get(s.right.a)!.state, `seed ${seed}`).toBe('air');
+    }
+  });
+
+  it("a drill's blocker fronting the hitter lines up square on them: at the hit its hands are on the ball, its misread of the set gone as the hitter came in", () => {
+    let off = 0;
+    for (let seed = 1; seed <= 30; seed++) {
+      const s = net(seed, null, false);
+      const r = s.set({ ...OUT, by: s.pin(4.3) }, HIGH);
+      const at = r.at.get(s.right.a)!;
+      expect(at.state, `seed ${seed}`).toBe('air');
+      off += Math.abs(at.hands - r.ball.x) / 30;
+    }
+    expect(off).toBeLessThan(AI.defence.handHalf / 2);
+  });
+});
+
+describe('whom a blocker watches when the set is for someone else (AI.hitterRead.other)', () => {
+  /**
+   * A high ball to their outside (met on the way down at MEET), and one of theirs, `other`, who
+   * jumps so their hand is on its flight `after` s after it leaves the setter's hands (they plant
+   * before the set if need be, as a middle running the quick does). Returns whom our blocker
+   * watches a moment before that hand meets the flight, the outside still on the floor.
+   */
+  const watched = (after: number) => {
+    const sim = new Simulation(NO_HOOKS);
+    const from = { x: SETTER_TARGET.x * THEM, y: 2.5, z: SETTER_TARGET.z * THEM };
+    const v = { x: 0, y: 0, z: 0 };
+    solveApex(from, { x: 4.0, y: MEET, z: -0.9 }, MEET + 1.65, NO_SPIN, v);
+    const setter = new Athlete('S', THEM);
+    sim.ball.launch(from, v, NO_SPIN, 0, sim.simTime);
+    sim.ball.lastTouch = { athlete: setter, kind: 'set', t: sim.simTime, side: THEM };
+    const pred = sim.ball.ensurePrediction(sim.env);
+    const attackT = pred.descendThrough(MEET, sim.simTime);
+    const there = pred.posAt(after, { x: 0, y: 0, z: 0 });
+    const outside = new Athlete('OH', THEM);
+    outside.place(4.3, -3.5, Math.PI);
+    const other = new Athlete('MB', THEM);
+    sim.athletes.push(outside, other);
+    // their jump from a press at `p`: where its hand is at the top, and when
+    const jump = (x: number, z: number, p: number) => {
+      other.place(x, z, Math.PI);
+      other.hop(other.jumpMax);
+      let t = p;
+      while (other.state !== 'air') other.step(DT, (t += DT));
+      return { top: predictJump(other, t)!, t };
+    };
+    const a = jump(there.x, there.z, 0);
+    // pressed so the hand is at the top, on the flight, `after` s into it (before the set if need be)
+    const p = after - a.top.t;
+    const b = jump(2 * there.x - a.top.contact.x, 2 * there.z - a.top.contact.z, p);
+    const now = after - 0.05;
+    for (let t = b.t; t + DT <= now;) other.step(DT, (t += DT));
+    const out = { x: 0, y: 0, z: 0 };
+    return { w: watchHitter(AI, sim.athletes, 1, setter, outside, pred, now, out, attackT), other, outside };
+  };
+
+  it('a decoy whose hand meets the set as it leaves the setter is not the hitter: the blocker keeps on the one the set is for', () => {
+    const r = watched(0.15);
+    expect(r.w.hitter).toBe(r.outside);
+  });
+
+  it('one who goes up for it as it comes to be hit is the hitter, whoever the set was for', () => {
+    const r = watched(1.2);
+    expect(r.w.hitter).toBe(r.other);
+  });
+});
+
+describe("the Spike Drill's middle, closing on its pin blocker", () => {
+  /**
+   * The drill's second blocker (a BlockerBrain from the middle of the net, closing `closeInside`
+   * inside the attack) against a go to their outside: a fast set met at x = 4 on our right, by a
+   * hitter who jumps for it on time. Returns its jumps and where its hands are at the hit.
+   */
+  const goBall = (seed: number) => {
+    const sim = new Simulation(NO_HOOKS);
+    sim.rng.reseed(seed);
+    const a = new Athlete('MB', 1);
+    a.place(0, 0.45, 0);
+    const hitter = new Athlete('OH', THEM);
+    hitter.place(4.3, -3.5, Math.PI);
+    sim.athletes.push(hitter);
+    const brain = Object.assign(new BlockerBrain(a, 0, 4.6), { closeInside: 0.6, setTo: () => hitter });
+    const setter = new Athlete('S', THEM);
+    const from = { x: SETTER_TARGET.x * THEM, y: 2.5, z: SETTER_TARGET.z * THEM };
+    const v = { x: 0, y: 0, z: 0 };
+    solveApex(from, { x: 4.0, y: MEET, z: -0.9 }, MEET + 0.45, NO_SPIN, v);
+    sim.ball.launch(from, v, NO_SPIN, 0, sim.simTime);
+    sim.ball.lastTouch = { athlete: setter, kind: 'set', t: sim.simTime, side: THEM };
+    const pred = sim.ball.ensurePrediction(sim.env);
+    const tc = pred.descendThrough(MEET, sim.simTime);
+    const ball = pred.posAt(tc, { x: 0, y: 0, z: 0 });
+    // their hitter: up so the hand is on the ball at the hit
+    const probe = (x: number, z: number) => {
+      hitter.place(x, z, Math.PI);
+      hitter.hop(hitter.jumpMax);
+      let t = 0;
+      while (hitter.state !== 'air') hitter.step(DT, (t += DT));
+      return predictJump(hitter, sim.simTime + t)!;
+    };
+    const top0 = probe(ball.x, ball.z);
+    const jx = 2 * ball.x - top0.contact.x;
+    const jz = 2 * ball.z - top0.contact.z;
+    const top = probe(jx, jz);
+    const pressAt = tc - (top.t - sim.simTime);
+    hitter.place(4.3, -3.5, Math.PI);
+    let pressed = false;
+    const jumps: number[] = [];
+    let atHit = { air: false, hands: 0, feet: 0 };
+    while (sim.simTime < tc + 0.3) {
+      sim.simTime += DT;
+      sim.ball.step(DT, sim.env, sim.simTime);
+      if (!pressed && sim.simTime + DT / 2 >= pressAt) {
+        hitter.place(jx, jz, Math.PI);
+        hitter.hop(hitter.jumpMax);
+        pressed = true;
+      }
+      hitter.step(DT, sim.simTime);
+      const was = a.state;
+      brain.step(DT, sim);
+      a.step(DT, sim.simTime);
+      if (a.state === 'load' && was !== 'load') jumps.push(sim.simTime);
+      if (sim.simTime >= tc && sim.simTime < tc + DT) atHit = { air: a.state === 'air', hands: a.pos.x + a.reachX, feet: a.pos.x };
+    }
+    return { jumps, atHit };
+  };
+
+  it('on a go it cannot get all the way there, but it still goes up late, its hands stretching for the seam', () => {
+    for (let seed = 1; seed <= 4; seed++) {
+      const r = goBall(seed);
+      expect(r.jumps, `seed ${seed}`).toHaveLength(1);
+      expect(r.atHit.air, `seed ${seed}`).toBe(true);
+      // its hands stretch out from its body towards the ball
+      // (late: just off the floor at the hit, its hands only starting to stretch)
+      expect(r.atHit.hands - r.atHit.feet, `seed ${seed}`).toBeGreaterThan(0.05);
+    }
   });
 });

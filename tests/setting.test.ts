@@ -615,7 +615,7 @@ function setRep(o: {
   const T = solveApex(from, { x: P.x, y: P.y, z: P.z }, 4.4, { x: 0, y: 0, z: 0 }, v).T;
   s.send({ from, v }, { athlete: null, kind: 'pass', side: 1 });
   const spot = cs.setSpot(a, { x: 0, y: 0, z: 0 });
-  const land = { ...ball.ensurePrediction(sim.env, sim.simTime).land };
+  const land = { ...ball.ensurePrediction(sim.env).land };
   const presses = (o.presses ?? [0]).map((p) => T + p);
   let set: ContactEvent | null = null;
   let setT = -1;

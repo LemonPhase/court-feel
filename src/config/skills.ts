@@ -19,7 +19,7 @@
 // blocker's outside hand turns in (`turnIn`, `pinTurn`), the aim assist's wider hands
 // (`assistWiden`); how the ball comes off them: the arm's mass behind the palm, the fingers, the
 // little finger's edge and a forearm (`massPalm`, `massTip`, `fingers`, `edge`, `massArm`; the
-// forearms no further apart than a ball, `forearmWidth`), the ball's restitution by impact speed
+// forearms no further apart than a ball, `forearmWidth`, and the upper arms behind them, `upperArmWidth`), the ball's restitution by impact speed
 // and what the hand keeps of it (`ballRest`, `restPalm`, `restTip`, `restArm`), the skin's grip
 // (`friction`), hands put up on the floor (`floorFirm`), one block as one touch (`chain`), two
 // hands taking a ball together (`together`); what a touch is called (`stuffSpeed`) (the AI's hands,
@@ -189,7 +189,7 @@ export type SetTier = 'high' | 'hut' | 'quick' | 'backQuick' | 'backQuickOpp' | 
  * decides how much is bounced back: the heel of a pressing hand has the arm behind it, the
  * fingertips bend back. Nothing is rolled for the outcome: a stuff, a soft block, a block-out and
  * a ball recycled to the hitter's side are what the bounce does, named afterwards from where the
- * ball goes (`stuffSpeed`). Before this (until 0.2.x) the hands were a box 0.66 m wide and 0.75 m
+ * ball goes (`stuffSpeed`). Before this (up to 0.2.0) the hands were a box 0.66 m wide and 0.75 m
  * deep and the outcome was a dice table: a cross shot met hands twice as wide as a line shot,
  * balls that had cleared the fingertips were caught behind the net, and every block-out flew
  * 3-4 m past the end line whatever was hit (measured: `node scripts/block-sweep.mjs`).
@@ -222,8 +222,25 @@ export type SetTier = 'high' | 'hut' | 'quick' | 'backQuick' | 'backQuickOpp' | 
  *   it further with the arms. (Before this limit a blocker at `FEET_OFF_NET` leaned its shoulders
  *   onto the net's plane, and an arm from there could only clear the tape straight up: no press.)
  * - `pressFrom`: the press comes with the jump: none below this share of the jump's height, all of
- *   it at the top. A late blocker's hands are still going up, square to the net; an early one's are
- *   coming down.
+ *   it at the top. On the way down it lets go between the two shares of `pressDown`. The hands go over
+ *   the net in one move and stay there: coaches teach sliding the hands over the net, not reaching
+ *   high and then over (The Art of Coaching Volleyball, "ideal hand path"; Sportplan: "being over is
+ *   more important than being high"). Up to 0.2.0 the press came from 0.4 of the jump and let go the
+ *   same way: a block caught on the way up or down had its hands at or behind the net, and a ball off
+ *   them came down between the block and the net (a waterfall). Measured at the game's own attack
+ *   heights (the block sweep, your spike low into the AI's block, in line with it), balls coming down
+ *   on the blocker's side within 3.5 m of the net: a late block 4% to 1% in the middle and 5% to 2% at
+ *   the pin, an early one 5% to 0% in the middle; on time the same, and as many stuffs. Turned down,
+ *   measured the same way: the arms leaned further over (29 and 34 degrees: the hands drop with the
+ *   tilt, the ball meets the fingers, stuffs fell from 64% to 38% at 34), the shoulders leaned in
+ *   further (more waterfalls at the pin), the palms angled down at the ball (the flat hands tilt out
+ *   of its path) and the press's own speed on the hands (a late block stuffed more than one on
+ *   time). A late blocker's hands are still going over the net; an early one's are coming down,
+ *   still pressed until `pressDown[1]` of the jump's height and letting go below it. Open
+ *   question (#180): the press over early is coached, but holding it this far down is not sourced
+ *   (real blockers usually pull their hands back as they land), and it costs a block caught early:
+ *   kept for now, to be settled with footage. #179: a real block reaches 30-37 cm over the net,
+ *   this one 7-11 cm.
  * - `tapeClear`: the arms never pass under the tape (that is a net fault and a broken arm): where
  *   an arm crosses the net's plane it is at least this far (m) over it, so a blocker whose
  *   shoulders are low cannot reach over, however hard it presses.
@@ -255,7 +272,22 @@ export type SetTier = 'high' | 'hut' | 'quick' | 'backQuick' | 'backQuickOpp' | 
  *   firmer than off the fingers. They run up to under the middle of each hand as it is before the
  *   aim assist spreads the fingers, so the gap between them is narrower than a ball at any assist
  *   (with the assist spreading them too, at the default a ball went between them untouched), and a
- *   ball whose line is in that gap is met by both, as between the thumbs.
+ *   ball whose line is in that gap is met by both, as between the thumbs. Behind them the upper
+ *   arms (`upperArmWidth`: about 10 cm across the biceps), from the elbows down to the shoulders:
+ *   pressed, the forearms cross the net's plane 0.3-0.5 m over the tape and the upper arms are what
+ *   is over it, so a spike skimming the tape straight into the block meets them, or both (the head is
+ *   between them), not the floor behind (coaching: "penetrate and seal", no gap between the block
+ *   and the net). Before them, a ball 0.12-0.2 m over the tape in line with a pressed middle went
+ *   under its arms untouched. Between the upper arms is the head (`head.width` m across: a man's
+ *   head is about 15-16 cm wide, anthropometry). How high it runs is the blocker's own, from the
+ *   body's proportions (`proportions.ts`), not a number here: from the base of the neck, 0.02 x
+ *   height over the shoulder line, to the top of the skull, the body's height, 0.185 x height over
+ *   the shoulder line, so a taller blocker's head reaches higher. A ball that comes between the arms
+ *   meets the block's face. Any part of the body may block: "the ball may touch any part of the
+ *   body" (FIVB 9.2.1), and a block is still a block wherever on the body it lands, since "blocking
+ *   is the action of players close to the net to intercept the ball coming from the opponent by
+ *   reaching higher than the top of the net, regardless of the height of the ball contact" (FIVB
+ *   14.1.1).
  * - `ballRest`: a ball's own restitution against a rigid surface at `ballRestSpeed[0]` and
  *   `[1]` m/s: it falls as the impact gets harder (a pressurised tennis ball: 0.8 at 3 m/s to 0.6
  *   at 20 m/s, Haake / Sheffield; a volleyball at 0.3 kg/cm2 is softer and is taken a little lower).
@@ -282,13 +314,15 @@ export type SetTier = 'high' | 'hut' | 'quick' | 'backQuick' | 'backQuickOpp' | 
  *   cover (recycled: about where `CONTACT.covered.easy` says a cover still controls a ball). Out on
  *   either side is a block-out; in on the blocker's side, a soft block.
  *
- * The AI blockers (playability, bent on purpose): their skill is their hands (`AI.blockHands`: how
- * firm, how far the outside hand turns in, how open it is against your attack, off your green set,
- * and below Pro how wide and how far over the net), which each team carries for its level
- * (docs/adr/0015). A Pro presses as far as you do: pressing is a trade (over the net a falling
- * spike is met higher, so a press touches fewer high balls and stops more steep ones), and a
- * blocker that pressed less than you would touch more than you (measured: 52% of a sweep of attacks
- * for an AI pressing three quarters as far, 48% for you).
+ * The AI blockers: their skill is their hands (`AI.blockHands`: how firm, how far the outside hand
+ * turns in, and below Pro how wide and how far over the net), which each team carries for its level
+ * (docs/adr/0017), against anyone's attack. A Pro presses as far as you do: pressing is a trade
+ * (over the net a falling spike is met higher, so a press touches fewer high balls and stops more
+ * steep ones), and a blocker that pressed less than you would touch more than you (measured: 52% of
+ * a sweep of attacks for an AI pressing three quarters as far, 48% for you). Their hands are the
+ * same against your attack as against anyone's: a block is never easier on a person (docs/adr/0016).
+ * How hard the AI is to beat belongs to its skill, its reads and its timing (`AI.blocking`), and a
+ * level of play is where it is made easier.
  */
 export const BLOCK = {
   handWidth: 0.18,
@@ -299,7 +333,8 @@ export const BLOCK = {
   wrist: -0.05,
   lean: 0.22,
   shoulderOff: 0.18,
-  pressFrom: 0.4,
+  pressFrom: 0.15,
+  pressDown: [0.05, 0.35] as [number, number],
   tapeClear: 0.05,
   face: 0.5,
   faceMax: 0.4,
@@ -311,6 +346,8 @@ export const BLOCK = {
   massArm: 4,
   restArm: 0.75,
   forearmWidth: 0.08,
+  upperArmWidth: 0.1,
+  head: { width: 0.16 },
   together: 0.06,
   fingers: 0.7,
   edge: 0.4,
@@ -346,6 +383,19 @@ export const CONTACT = {
   aiSwingShift: 0.04,
   passRadius: 0.55,
   setRadius: 0.48,
+  /**
+   * A tight pass: one that would be within `setTight` m of the net (or over it) by the time it is
+   * down at a setter's hands. The setter does not wait for it at the forehead: the arms go up and
+   * it is played as it comes within `setReachUp` m above the hands point, before it gets to the
+   * tape. By eye: closer than about a ball and a half, the head and hands would be at the net.
+   * `setReachUp` is as high as the arms put the fingers on the ball, near straight: measured on the
+   * drawn body (tests/aiSetterHands.test.ts), tight passes met at 0.2 m had the fingertips up to
+   * 3.9 cm off it (the arms at full stretch), at 0.17 no more than 3.4 cm, as on a ball at the
+   * forehead. The hands go up there before it comes (`Athlete.reachUp`). A setter only sets this
+   * high on a tight ball: every other ball is played at the forehead, as a coach teaches.
+   */
+  setTight: 0.3,
+  setReachUp: 0.17,
   /**
    * A button pressed with no ball near is not a rep: an action that never met the ball counts as
    * an attempt only if the ball came this close to where it would have met it (m, about one step and a reach)

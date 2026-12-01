@@ -72,7 +72,7 @@ export class Scout {
     const h = lt.athlete;
     const { pos } = g.ball;
     if (!h || attackKind(this.ai, pos.x, Math.abs(pos.z)) !== 'pin') return;
-    const pred = g.ball.ensurePrediction(g.env, g.simTime);
+    const pred = g.ball.ensurePrediction(g.env);
     if (pred.landT < 0 || Math.sign(pred.land.z) !== side) return;
     const line = Math.sign(pos.x) * pred.land.x > COURT.halfWidth - this.ai.defence.lineLane;
     const seen = this.crossOf(h);

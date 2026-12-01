@@ -1,11 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { BALL, CHARACTER, COURT, PLAYER, SIM } from '../src/config';
+import { BALL, BLOCK, CHARACTER, COURT, PLAYER, SIM } from '../src/config';
 import { Athlete } from '../src/game/athlete';
 import { AthleteView } from '../src/character/athleteView';
 import { FINGER_JOINT, FINGERS } from '../src/character/hand';
 import { makeKit } from '../src/character/kits';
 import { buildRig } from '../src/character/rig';
+import { BOARD_H, BOARD_X } from '../src/physics/ball';
+import { blockPose } from '../src/game/blockHands';
+import { depth, handCapsules } from './hands';
 
 const DT = 1 / SIM.hz;
 
@@ -290,6 +293,254 @@ describe('the touch, as the arms show it', () => {
   });
 });
 
+describe('the block, as your body shows it', () => {
+  /**
+   * You (the drawn body, in first or third person) jumping to block from the Block Drill's spot, the
+   * simulation's hands kept on the action every step as the game keeps them; stopped at the top of
+   * the press, where the ball is met
+   */
+  function blocking(firstPerson: boolean) {
+    const a = new Athlete('MB', 1);
+    a.isUser = true;
+    a.place(0, 0.45, 0);
+    const v = new AthleteView(a, makeKit(0, false, 1));
+    v.setFirstPerson(firstPerson);
+    let t = 0;
+    const step = () => {
+      t += DT;
+      a.step(DT, t);
+      const act = a.action;
+      if (act && act.kind === 'block') {
+        const pose = blockPose(a, act, t, { netTop: COURT.netHeightMen });
+        act.hands = pose.plates.filter((p) => !p.arm);
+        act.press = pose.press;
+      }
+      a.interpolate(1);
+      v.update(DT, t);
+    };
+    for (let i = 0; i < 20; i++) step();
+    a.startAction('block', t);
+    a.jumpPress();
+    for (let i = 0; i < 9; i++) step();
+    a.jumpRelease();
+    let best = 0;
+    while (t < 3 && !(a.state === 'air' && a.vel.y < 0 && (a.action?.press ?? 0) < best)) {
+      step();
+      best = Math.max(best, a.action?.press ?? 0);
+    }
+    expect(best).toBeGreaterThan(0.95);
+    return { a, v, plates: a.action!.hands! };
+  }
+
+  it.each([
+    ['first person', true],
+    ['third person', false],
+  ])('each hand is where the simulation has it, its thumb on the inner edge and its fingers spread across it (%s)', (_, fp) => {
+    const { v, plates } = blocking(fp);
+    for (const plate of plates) {
+      // which drawn hand: the one nearer this plate
+      const L = handCapsules(v, 'L');
+      const R = handCapsules(v, 'R');
+      const at = (h: typeof L) => h.find((c) => c.name === 'palm-middle')!.b.distanceTo(new THREE.Vector3(plate.c.x, plate.c.y, plate.c.z));
+      const hand = at(L) < at(R) ? L : R;
+      const side = hand === L ? 'L' : 'R';
+      const w = new THREE.Vector3(plate.w.x, plate.w.y, plate.w.z);
+      const u = new THREE.Vector3(plate.u.x, plate.u.y, plate.u.z);
+      const c = new THREE.Vector3(plate.c.x, plate.c.y, plate.c.z);
+      // the wrist under the middle of the hand as the simulation sizes it before the aim assist spreads it
+      const wrist = c
+        .clone()
+        .addScaledVector(u, -plate.hl)
+        .addScaledVector(w, -(plate.hw - BLOCK.handWidth / 2));
+      expect(world(v.rig.bones[`hand${side}`]).distanceTo(wrist), `${side} wrist`).toBeLessThan(0.015);
+      // across the hand, from the plate's inner (thumb) edge: the drawn hand reaches it, and spreads out over it
+      const inner = c.clone().addScaledVector(w, -plate.hw);
+      let lo = Infinity;
+      let hi = -Infinity;
+      for (const cap of hand)
+        for (const p of [cap.a, cap.b]) {
+          const x = p.clone().sub(inner).dot(w);
+          lo = Math.min(lo, x - cap.r);
+          hi = Math.max(hi, x + cap.r);
+        }
+      expect(Math.abs(lo), `${side} thumb edge off the plate's inner edge`).toBeLessThan(0.015);
+      expect(hi - lo, `${side} spread`).toBeGreaterThan(0.85 * BLOCK.handWidth);
+    }
+  });
+});
+
+describe('the passing platform, one hand in the other (issue #163)', () => {
+  /**
+   * An athlete forming the platform, `hand` the hitting hand: waiting for the ball (no ball near), or
+   * met by a serve at 17 m/s, flat and dropping, as the platform test above does
+   */
+  function platform(hand: 1 | -1, ball: boolean) {
+    const s = standing(5);
+    s.a.hand = hand;
+    const act = s.a.startAction('pass', s.t);
+    if (!ball) {
+      for (let i = 0; i < 30; i++) s.step();
+      return s.v;
+    }
+    const zone = new THREE.Vector3(0, s.a.height * 0.34, 5 - 0.45);
+    s.v.passZone = zone;
+    const at = new THREE.Vector3();
+    const vel = new THREE.Vector3(0, -6, 16);
+    for (let tau = 0.5; tau > 0; tau -= DT) {
+      at.set(zone.x - vel.x * tau, zone.y - vel.y * tau, zone.z - vel.z * tau);
+      s.a.ballPos = at;
+      s.a.ballVel = vel;
+      s.a.lookAt.copy(at);
+      s.step();
+    }
+    act.resolved = true;
+    act.contactT = s.t;
+    act.contactPoint.copy(zone);
+    s.step();
+    return s.v;
+  }
+  const cases = [
+    { hand: 1, ball: false },
+    { hand: 1, ball: true },
+    { hand: -1, ball: false },
+    { hand: -1, ball: true },
+  ] as const;
+  const name = (c: (typeof cases)[number]) => `${c.hand > 0 ? 'right' : 'left'}-handed, ${c.ball ? 'at the touch' : 'waiting'}`;
+
+  it.each(cases.map((c) => [name(c), c] as const))('no finger goes through the other hand (%s)', (_, c) => {
+    const v = platform(c.hand, c.ball);
+    const L = handCapsules(v, 'L');
+    const R = handCapsules(v, 'R');
+    // hands pressed together give a little: a few millimetres where a palm closes on a fist
+    let worst = -Infinity;
+    let where = '';
+    for (const x of L)
+      for (const y of R) {
+        const d = depth(x, y);
+        if (d > worst) [worst, where] = [d, `left ${x.name} in right ${y.name}`];
+      }
+    expect(worst, where).toBeLessThan(0.006);
+    // and no thumb lies in its own fingers
+    for (const hand of [L, R])
+      for (const t of hand.filter((x) => x.name.startsWith('thumb')))
+        for (const f of hand.filter((x) => /^(index|middle|ring|little)/.test(x.name)))
+          expect(depth(t, f), `${t.name} in ${f.name}`).toBeLessThan(0.006);
+  });
+
+  it.each(cases.map((c) => [name(c), c] as const))(
+    'the thumbs lie side by side, parallel and even, pointing along the platform (%s)',
+    (_, c) => {
+      const v = platform(c.hand, c.ball);
+      const L = handCapsules(v, 'L');
+      const R = handCapsules(v, 'R');
+      const tl = L.find((x) => x.name === 'thumb2')!;
+      const tr = R.find((x) => x.name === 'thumb2')!;
+      // touching, or a few millimetres apart
+      expect(depth(tl, tr)).toBeGreaterThan(-0.004);
+      // parallel
+      const dl = tl.b.clone().sub(tl.a).normalize();
+      const dr = tr.b.clone().sub(tr.a).normalize();
+      expect(dl.angleTo(dr)).toBeLessThan(0.15);
+      // the tips even (as far as the other hand's place round the fist lets them)
+      const fist = (c.hand > 0 ? R : L).find((x) => x.name === 'palm-middle')!;
+      const along = fist.b.clone().sub(fist.a).normalize();
+      expect(Math.abs(tl.b.clone().sub(tr.b).dot(along))).toBeLessThan(0.02);
+      // and along the hands, not across them
+      expect(dl.angleTo(along)).toBeLessThan(0.2);
+      expect(dr.angleTo(along)).toBeLessThan(0.2);
+    },
+  );
+
+  it.each(cases.map((c) => [name(c), c] as const))(
+    'the other hand wraps the fist: its fingers close on it, not on the air (%s)',
+    (_, c) => {
+      const v = platform(c.hand, c.ball);
+      const fist = handCapsules(v, c.hand > 0 ? 'R' : 'L');
+      const wrap = handCapsules(v, c.hand > 0 ? 'L' : 'R');
+      for (const n of ['index2', 'middle2', 'ring2']) {
+        const f = wrap.find((x) => x.name === n)!;
+        expect(Math.max(...fist.map((y) => depth(f, y))), n).toBeGreaterThan(-0.005);
+      }
+    },
+  );
+  /**
+   * Step `s` on, and keep the most each step moved the hands against each other (m) and turned either
+   * hand (rad). The platform moves both hands together, to the ball and back after it, and turns
+   * them with the forearms: what the clasp does is between the two hands.
+   */
+  function jolts(s: ReturnType<typeof standing>) {
+    const B = s.v.rig.bones;
+    const wrists = [B.handL, B.handR];
+    const apart = () => world(B.handL).sub(world(B.handR));
+    const turn = () => wrists.map((b) => b.getWorldQuaternion(new THREE.Quaternion()));
+    let was = { apart: apart(), turn: turn() };
+    const j = { moved: 0, turned: 0, where: ['', ''], step: (_when: string) => {} };
+    j.step = (when: string) => {
+      s.step();
+      const now = { apart: apart(), turn: turn() };
+      const d = now.apart.distanceTo(was.apart);
+      if (d > j.moved) [j.moved, j.where[0]] = [d, when];
+      now.turn.forEach((q, i) => {
+        const r = q.angleTo(was.turn[i]);
+        if (r > j.turned) [j.turned, j.where[1]] = [r, `${wrists[i].name} ${when}`];
+      });
+      was = now;
+    };
+    return j;
+  }
+  /** 120 steps a second: one hand closes on the other over several of them, it does not jump there in one */
+  const JUMP = 0.04;
+  const TURN = 0.15;
+
+  it.each([
+    ['right-handed', 1],
+    ['left-handed', -1],
+  ] as const)('the hands come together and let go smoothly: a platform formed and dropped (%s)', (_, hand) => {
+    const s = standing(5);
+    s.a.hand = hand;
+    const j = jolts(s);
+    s.a.startAction('pass', s.t);
+    for (let i = 0; i < 0.3 / DT; i++) j.step('as the pass starts');
+    s.a.endAction();
+    for (let i = 0; i < 0.6 / DT; i++) j.step('as the pass ends');
+    expect(j.moved, j.where[0]).toBeLessThan(JUMP);
+    expect(j.turned, j.where[1]).toBeLessThan(TURN);
+  });
+
+  it.each([
+    ['right-handed, an AI', 1, 0.35],
+    ['left-handed, you', -1, 0.4],
+  ] as const)('the hands stay together through the touch and let go smoothly after it (%s)', (_, hand, end) => {
+    // the AI's pass ends 0.35 s after the touch, yours 0.4 s: both before the arms have let go
+    const s = standing(5);
+    s.a.hand = hand;
+    const j = jolts(s);
+    const act = s.a.startAction('pass', s.t);
+    const zone = new THREE.Vector3(0, s.a.height * 0.34, 5 - 0.45);
+    s.v.passZone = zone;
+    const at = new THREE.Vector3();
+    const vel = new THREE.Vector3(0, -6, 16);
+    for (let tau = 0.5; tau > 0; tau -= DT) {
+      at.set(zone.x - vel.x * tau, zone.y - vel.y * tau, zone.z - vel.z * tau);
+      s.a.ballPos = at;
+      s.a.ballVel = vel;
+      s.a.lookAt.copy(at);
+      j.step('as the pass starts');
+    }
+    act.resolved = true;
+    act.contactT = s.t;
+    act.contactPoint.copy(zone);
+    s.a.ballPos = null;
+    s.a.ballVel = null;
+    while (s.t < act.contactT + end) j.step('after the touch');
+    s.a.endAction();
+    for (let i = 0; i < 0.6 / DT; i++) j.step('as the pass ends');
+    // (the platform reaching for the ball, and an AI's arms let go of the touch spot when its pass
+    // ends, turn both hands with the forearms: that is the arms', not the clasp's)
+    expect(j.moved, j.where[0]).toBeLessThan(JUMP);
+  });
+});
+
 describe('a body that is not rigid (AI players)', () => {
   /** an AI player standing still for `seconds`: the lowest and highest the hips got */
   const hips = (s: ReturnType<typeof standing>, seconds: number) => {
@@ -350,5 +601,82 @@ describe('a body that is not rigid (AI players)', () => {
       return most;
     };
     expect(peak(CHARACTER.loose.accLean)).toBeGreaterThan(peak(0) + 0.02);
+  });
+});
+
+/** a hurdle over the side boards from a sprint that starts `x0` m out (the start sets which leg leads), the view posed every step */
+function hurdleRun(x0: number, role: 'OH' | 'L' = 'OH') {
+  const a = new Athlete(role, 1);
+  a.place(x0, 6, -Math.PI / 2);
+  a.openBoard = { x: 10.2, z: 6 };
+  a.cmd = { moveX: 1, moveZ: 0, sprint: true, faceYaw: -Math.PI / 2 };
+  const v = new AthleteView(a, makeKit(0, false, 1));
+  const frames: { st: string; u: number; lead: number; feet: THREE.Vector3[]; knees: THREE.Vector3[]; hips: THREE.Vector3; yaw: number }[] =
+    [];
+  const B = v.rig.bones;
+  let t = 0;
+  while (t < 4 && !(frames.length && frames[frames.length - 1].st === 'land' && a.stateT > 0.3)) {
+    t += DT;
+    a.step(DT, t);
+    a.interpolate(1);
+    v.update(DT, t);
+    frames.push({
+      st: a.state,
+      u: a.hurdleT > 0 ? a.stateT / a.hurdleT : 0,
+      lead: a.hurdleLead,
+      feet: [world(B.footL), world(B.footR)],
+      knees: [world(B.shinL), world(B.shinR)],
+      hips: world(B.hips),
+      yaw: a.ryaw,
+    });
+  }
+  return { a, v, frames };
+}
+
+describe('over the boards, as the body shows it', () => {
+  // half the 0.25 m board: a foot or knee this near the boards' middle is over them
+  const BOARD_HALF = 0.125;
+
+  it('both soles and both knees stay above the boards the whole way over, whichever leg leads, for a hitter and a libero', () => {
+    const leads = new Set<number>();
+    for (const role of ['OH', 'L'] as const)
+      for (const x0 of [4, 4.3, 4.6, 4.9, 5.2]) {
+        const { v, frames } = hurdleRun(x0, role);
+        expect(frames.some((f) => f.st === 'hurdle')).toBe(true);
+        const ankle = v.rig.dims.ankleY;
+        for (const f of frames) {
+          if (f.st !== 'hurdle') continue;
+          leads.add(f.lead);
+          for (const p of f.feet) if (Math.abs(p.x - BOARD_X) < BOARD_HALF) expect(p.y - ankle).toBeGreaterThanOrEqual(BOARD_H);
+          for (const p of f.knees) if (Math.abs(p.x - BOARD_X) < BOARD_HALF) expect(p.y).toBeGreaterThanOrEqual(BOARD_H);
+        }
+      }
+    expect([...leads].sort()).toEqual([-1, 1]);
+  });
+
+  it('at the top of the hurdle the lead knee is up in front and the trail knee out to the side', () => {
+    const { frames } = hurdleRun(4.6);
+    const top = frames.find((f) => f.st === 'hurdle' && f.u >= 0.45)!;
+    const fwd = { x: -Math.sin(top.yaw), z: -Math.cos(top.yaw) };
+    const right = { x: Math.cos(top.yaw), z: -Math.sin(top.yaw) };
+    const leadI = top.lead < 0 ? 0 : 1;
+    const along = (p: THREE.Vector3) => (p.x - top.hips.x) * fwd.x + (p.z - top.hips.z) * fwd.z;
+    const out = (p: THREE.Vector3, s: number) => s * ((p.x - top.hips.x) * right.x + (p.z - top.hips.z) * right.z);
+    const lead = top.knees[leadI];
+    const trail = top.knees[1 - leadI];
+    // the lead knee well ahead of the hips and up near their height
+    expect(along(lead)).toBeGreaterThan(0.2);
+    expect(lead.y).toBeGreaterThan(top.hips.y - 0.25);
+    // the trail knee turned out: further to its own side than the lead knee is to its own
+    expect(out(trail, -top.lead)).toBeGreaterThan(out(lead, top.lead) + 0.1);
+  });
+
+  it('the lead foot lands first, under the body; the trail knee comes through high', () => {
+    const { frames } = hurdleRun(4.6);
+    const i = frames.findIndex((f, k) => k > 0 && f.st === 'land' && frames[k - 1].st === 'hurdle');
+    expect(i).toBeGreaterThan(0);
+    const last = frames[i - 1];
+    const leadI = last.lead < 0 ? 0 : 1;
+    expect(last.feet[1 - leadI].y - last.feet[leadI].y).toBeGreaterThan(0.1);
   });
 });

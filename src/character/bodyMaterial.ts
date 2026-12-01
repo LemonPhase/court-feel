@@ -7,8 +7,9 @@ import { CHARACTER } from '../config';
  *  - a decal atlas laid over the vertex colours (face, jersey number),
  *  - a soft rim from above, which lifts the figure off the dark stands,
  *  - fill light from the sides of the hall on upright surfaces (faces),
- *  - for your own body in first person, a dissolve close to the lens (`nearFade`): the lens clips an
- *    arm that passes it, and a clean cut would show the inside of the sleeve.
+ *  - for your own body in first person, a dissolve right at the lens (`nearFade`): the lens clips an
+ *    arm that sweeps past it, and a clean cut would show the inside of the sleeve. Only right at it:
+ *    where the body dissolves, you see through it.
  */
 export interface BodyMaterial extends THREE.MeshStandardMaterial {
   /** distance from the lens (m) where the surface starts to show, and where it is whole; (0, 0) = no dissolve */

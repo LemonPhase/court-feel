@@ -120,7 +120,7 @@ export class BallView {
       (this.shadow.material as THREE.MeshBasicMaterial).opacity = lerp(0.62, 0.16, clamp01(h / 9));
     }
     // landing marker
-    const pred = ball.ensurePrediction(env, simT);
+    const pred = ball.ensurePrediction(env);
     const inFlight = show && !ball.state.rest && pred.landT > simT + 0.05 && ball.rpos.y > R + 0.2;
     const m = this.marker;
     const mat = m.material as THREE.MeshBasicMaterial;

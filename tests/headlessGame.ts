@@ -150,12 +150,16 @@ export function headlessGame(id: ModeId, pos: PositionId, seed = 2024, opts: { l
      * Play one frame as the game does: the seat plays the player's hands first (and walks them back
      * between reps), then the simulation steps twice (120 Hz under 60 fps) and the drill's frame
      * runs. `hands`: this frame's intent (the game keeps a copy). With none the seat plays what it
-     * holds.
+     * holds. `afterStep` is called after each of the two steps, where the app's frame loop looks at
+     * the play between steps (`Game.fixedStep`: the player's timing cue).
      */
-    frame(hands?: Intent): void {
+    frame(hands?: Intent, afterStep?: () => void): void {
       if (hands) seat.hear(1 / 60, copyIntent(hands));
       else seat.frame(1 / 60);
-      s.step(2);
+      for (let i = 0; i < 2; i++) {
+        s.step();
+        afterStep?.();
+      }
       mode.frame(1 / 60);
       // a button goes down once and comes up once (a command key nobody took waits, as it does in `Input`)
       seat.intent.pressed.length = 0;

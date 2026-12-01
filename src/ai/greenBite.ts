@@ -29,7 +29,7 @@ export function dumpHeld(g: AiHost, lt: Touch | null | undefined): boolean {
  * Does the user's green set `lt` fool their block? Not a high ball to a pin off a pass out of
  * system: with the setter off the net there is one place that ball can go, so their middle reads
  * it and closes the block as on any set. The hitter still has your perfect set to swing at: a
- * full, well-timed swing that the block can touch but not stuff (CONTACT: a green attack).
+ * full, well-timed swing (CONTACT: a green attack), into hands as set as on any ball.
  */
 export function greenFools(ai: AiTuning, g: AiHost, lt: Touch | null | undefined): boolean {
   if (!userGreen(g, lt)) return false;

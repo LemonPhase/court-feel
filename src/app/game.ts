@@ -1,6 +1,5 @@
 import * as THREE from 'three';
 import {
-  CAMERA,
   CHARACTER,
   COURT,
   FX,
@@ -22,7 +21,7 @@ import { Emitter } from '../core/events';
 import type { GameEvents } from '../game/gameEvents';
 import { Input } from '../core/input';
 import { angleLerp, clamp01, damp, lerp, Rng } from '../core/mathx';
-import { CameraRig, type FollowTarget } from '../camera/cameraRig';
+import { CameraRig, SteadyEye, type FollowTarget } from '../camera/cameraRig';
 import { BODY_LIGHT } from '../character/bodyMaterial';
 import { Arena } from '../world/arena';
 import { setVenue, VENUE, VENUE_ID } from '../world/venue';
@@ -477,7 +476,7 @@ export class Game implements AiHost {
     if (snapped) this.hud.dip();
     this.rig.yaw = yaw;
     this.rig.snap();
-    this.eyeInit = false;
+    this.steadyEye.reset();
   }
 
   /** change the user's position stats (height, jump, etc; your custom body for that position from the settings) */
@@ -518,7 +517,7 @@ export class Game implements AiHost {
     v.rig.mesh.layers.enable(REFLECT_LAYER);
     this.views.set(a, v);
     this.scene.add(v.root);
-    this.eyeInit = false;
+    this.steadyEye.reset();
     // the replay buffer recorded the old model: start it afresh
     this.fx.onModeStart();
   }
@@ -602,7 +601,7 @@ export class Game implements AiHost {
     this.arena.setNetHeight(netTop);
     this.applyVenue();
     this.applyVenueToBallAndSound();
-    this.ball.version++;
+    this.ball.worldChanged();
     // the mirror's size and the quality level's choices belong to the arena that was thrown away
     this.applyQuality();
   }
@@ -635,7 +634,7 @@ export class Game implements AiHost {
     this.arena.setNetHeight(s.womenNet ? COURT.netHeightWomen : COURT.netHeightMen);
     this.rig.netTop = this.arena.netTop;
     this.env.netTop = this.arena.netTop;
-    this.ball.version++;
+    this.ball.worldChanged();
     this.ball.showMarker = s.landingMarker;
     this.rig.blockers = this.arena.cameraBlockers;
     if (!this.inMenu) this.rig.setMode(s.firstPerson ? 'fp' : 'tp');
@@ -1137,26 +1136,14 @@ export class Game implements AiHost {
     return `ball ${this.ball.active ? '' : '(idle) '}p ${b.p.x.toFixed(2)},${b.p.y.toFixed(2)},${b.p.z.toFixed(2)} v ${b.v.x.toFixed(1)},${b.v.y.toFixed(1)},${b.v.z.toFixed(1)} |v| ${sp.toFixed(1)} m/s (${(sp * 3.6).toFixed(0)} km/h) spin ${(w / (2 * Math.PI)).toFixed(1)} rps`;
   }
 
-  /** stabilised first-person eye: follows the head height (crouch, jump) without sway */
-  private eye = new THREE.Vector3();
-  private eyeInit = false;
+  /** stabilised first-person eye: in the head, which leans, crouches and jumps with the body, without its sway */
+  private readonly steadyEye = new SteadyEye();
+  private readonly eye = this.steadyEye.at;
   private updateEye(dt: number): void {
     const v = this.views.get(this.me);
     if (!v) return;
     const me = this.me;
-    if (!this.eyeInit) {
-      this.eye.copy(v.eyePos);
-      this.eyeInit = true;
-      return;
-    }
-    this.eye.x = me.rpos.x;
-    this.eye.z = me.rpos.z;
-    const k = 1 - Math.exp(-dt * (me.state === 'air' ? 40 : 14));
-    const stand = me.rpos.y + me.height * 0.935;
-    // follow crouch/landing dips fully, filter the small head sway (no motion sickness)
-    const dy = v.eyePos.y - stand;
-    const ty = stand + (dy < -0.05 ? dy * 0.85 : dy * CAMERA.fpBobScale);
-    this.eye.y += (ty - this.eye.y) * k;
+    this.steadyEye.update(v.eyePos, me.rpos, me.ryaw, me.height, me.state === 'air', dt);
   }
 
   private follow: FollowTarget = { root: new THREE.Vector3(), eye: new THREE.Vector3(), sprint: 0, height: 1.95, side: 1 };
@@ -1189,7 +1176,7 @@ export class Game implements AiHost {
     this.ballView.update(realDt, this.simTime, this.env);
     this.fx.update(animDt);
     this.rig.ballPos = this.ball.active ? this.ball.rpos : null;
-    if (this.ball.active && this.debug.visible) this.gizmos.updatePath(this.ball.ensurePrediction(this.env, this.simTime), this.simTime);
+    if (this.ball.active && this.debug.visible) this.gizmos.updatePath(this.ball.ensurePrediction(this.env), this.simTime);
     const me = this.me;
     const f = this.follow;
     f.root.copy(me.rpos);

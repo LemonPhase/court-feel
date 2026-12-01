@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { ASSIST, COURT, type SetLevel } from '../config';
+import { ASSIST, COURT, PLAYER, type SetLevel } from '../config';
 import { Rng } from '../core/mathx';
-import type { BallEnv, CollisionEvent } from '../physics/ball';
+import { BOARD_X, BOARD_Z, type BallEnv, type CollisionEvent } from '../physics/ball';
 import type { Athlete } from './athlete';
 import { BallEntity, type TouchKind } from './ballEntity';
 import type { AiHost, Brain } from './brains';
@@ -152,6 +152,27 @@ export class Simulation implements AiHost {
     this.hooks.aiContact(a, kind, speed);
   }
 
+  /** where the live ball is, or comes down, past the boards: open to the athletes on that half, who may hurdle them after it (`Athlete.openBoard`) */
+  private readonly boardSpot = { x: 0, z: 0 };
+  private openBoards(): void {
+    const b = this.ball;
+    let open = false;
+    // (only a player near the boards, or behind them, can use it: nobody else asks for the flight)
+    const reach = PLAYER.boardRoom + PLAYER.hurdle.takeoff;
+    const near = this.athletes.some((a) => Math.abs(a.pos.x) > BOARD_X - reach || Math.abs(a.pos.z) > BOARD_Z - reach);
+    if (near && this.judge.armed && b.active) {
+      const past = (x: number, z: number) => Math.abs(x) > BOARD_X || Math.abs(z) > BOARD_Z;
+      const pred = b.ensurePrediction(this.env);
+      const at = pred.landT > 0 && past(pred.land.x, pred.land.z) ? pred.land : past(b.pos.x, b.pos.z) ? b.pos : null;
+      if (at) {
+        this.boardSpot.x = at.x;
+        this.boardSpot.z = at.z;
+        open = true;
+      }
+    }
+    for (const a of this.athletes) a.openBoard = open && this.boardSpot.z * a.side > 0 ? this.boardSpot : null;
+  }
+
   /** one fixed step: brains, each player's seat (the auto jump set), athletes, the players' actions, contacts, the ball, the judge, the drill, in that order */
   step(dt: number): void {
     this.simTime += dt;
@@ -160,6 +181,7 @@ export class Simulation implements AiHost {
     for (const seat of this.seats) seat.beforeStep();
     // assist magnet for a player's mid-air drift
     for (const seat of this.seats) this.contact.magnet(seat.athlete);
+    this.openBoards();
     for (const a of this.athletes) a.step(dt, this.simTime);
     // each player's held actions (a pass, a set, a block waiting on its moment)
     for (const seat of this.seats) seat.actions.step(dt);
@@ -176,7 +198,7 @@ export class Simulation implements AiHost {
       else if (act.kind === 'set' && act.resolved && this.simTime > act.contactT + 0.45) a.endAction();
       else if (act.kind === 'pass' && act.resolved && this.simTime > act.contactT + 0.4) a.endAction();
     }
-    this.ball.step(dt, this.env);
+    this.ball.step(dt, this.env, this.simTime);
     for (const e of this.ball.events) this.hooks.ballEvent(e);
     if (this.ball.broke > 0) this.hooks.floatBreak(this.ball.broke);
     const out = this.judge.step(this.ball, this.ball.events, this.env.netTop);

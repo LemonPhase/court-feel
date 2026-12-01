@@ -1,7 +1,7 @@
 import { AI, FACET_IDS, LEVELS, YOURS_AT_PRO, type AiTuning, type Facet, type LevelId } from '../config';
 
 /**
- * The level of play as a team carries it (docs/adr/0012 and 0015, `LEVELS`): a copy of `AI` with the
+ * The level of play as a team carries it (docs/adr/0012 and 0017, `LEVELS`): a copy of `AI` with the
  * level's overrides written in, facet by facet. Your team takes every facet but `YOURS_AT_PRO` from
  * the level; the other team takes all of them. `AI` is never written: it is Pro, and every drill
  * plays at it.

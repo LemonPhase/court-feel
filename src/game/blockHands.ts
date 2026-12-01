@@ -10,16 +10,19 @@ import { dimsFor } from './proportions';
  * Where a blocker's hands are (`BLOCK`): two plates on the ends of arms that pivot at the
  * shoulders. Arms straight up, the fingertips are at the standing reach; pressing, the arms lean
  * over the net and the wrists turn the palms down to the hitter's floor, with the torso leaning in.
- * The press comes with the jump (none low in it, all of it at the top), never takes an arm under
- * the tape, and costs height. The hands face the line the ball comes in on, and a pin blocker
+ * The press comes with the jump (from low in it, most of it well before the top and all of it at
+ * the top, held over the net coming down until late in the fall), never takes an arm under the
+ * tape, and costs height. The hands face the line the ball comes in on, and a pin blocker
  * turns its outside hand in. The simulation's hands: what is drawn follows them.
  */
 
 export interface BlockHand extends HandPlate {
   /** how firm the hand is: the share of the arm behind it (the jump, the arms still going up, the AI's skill) */
   firm: number;
-  /** a forearm, not a hand: the ball met the block under the hands */
+  /** an arm, not a hand: the ball met the block under the hands */
   arm: boolean;
+  /** under the hands, what this arm plate is: an upper arm (shoulder to elbow) or the head between them (none: a forearm) */
+  part?: 'upper' | 'head';
   /** from this far out across the hand (0 the middle, 1 the little finger's edge) it gives like fingers (`BLOCK.edgeFrom`) */
   edgeFrom: number;
 }
@@ -30,11 +33,22 @@ export interface HandsContext {
   assist?: number;
   /** the ball as the blocker sees it come (the hands turn to where it came from when the attacker is not known) */
   ballVel?: V3 | null;
-  /** the attack being blocked: an AI blocks the user's attack and one off the user's green set differently (`AI.blockHands`) */
+  /** the attack being blocked: the hands turn to its hitter */
   attack?: Touch | null;
 }
 
 const UP: V3 = { x: 0, y: 1, z: 0 };
+
+/**
+ * The slots in a blocker's run of plate ids, in order: each plate has its own id, and a new plate
+ * takes a new name here. The run is the same length for every athlete (`PLATE_STRIDE`), so no two
+ * athletes' ids meet. (The last slot is free: the next plate can take it.)
+ */
+const PLATE_SLOTS = ['leftHand', 'leftForearm', 'leftUpperArm', 'head', 'rightHand', 'rightForearm', 'rightUpperArm', 'free'] as const;
+const PLATE_STRIDE = PLATE_SLOTS.length;
+/** the id of athlete `a`'s plate in `slot` */
+const plateId = (a: Athlete, slot: (typeof PLATE_SLOTS)[number]): number => a.id * PLATE_STRIDE + PLATE_SLOTS.indexOf(slot);
+
 const add = (a: V3, b: V3, k: number): V3 => ({ x: a.x + b.x * k, y: a.y + b.y * k, z: a.z + b.z * k });
 const cross = (a: V3, b: V3): V3 => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x });
 /** `a` turned by `ang` about the unit axis `k` (which `a` is square to) */
@@ -70,13 +84,16 @@ function facing(a: Athlete, ctx: HandsContext, k: number): V3 {
 
 /**
  * How far into its press a blocker is (0 to 1): none until the arms are up and the jump is
- * `BLOCK.pressFrom` of the way up, all of it at the top (the shoulders' lean, the arms' angle over
- * the net and the wrists' all go with it). The drawn body leans with it.
+ * `BLOCK.pressFrom` of the way up, nearly all of it well before the top and all of it at the top,
+ * and held over the net coming down until `BLOCK.pressDown` (the shoulders' lean, the arms' angle
+ * over the net and the wrists' all go with it). The drawn body leans with it.
  */
 export function blockPress(a: Athlete, act: Action, t: number): number {
   if (a.state !== 'air' || a.jumpH <= 0) return 0;
   const ext = smooth01((t - act.t0) / TIMING.blockArmTime);
-  return smooth01((clamp01(a.pos.y / a.jumpH) - BLOCK.pressFrom) / (1 - BLOCK.pressFrom)) * ext;
+  // going up the hands press from `pressFrom` of the jump's height; coming down they let go between `pressDown`'s two
+  const [from, to] = a.vel.y < 0 ? BLOCK.pressDown : [BLOCK.pressFrom, 1];
+  return smooth01((clamp01(a.pos.y / a.jumpH) - from) / (to - from)) * ext;
 }
 
 /**
@@ -93,7 +110,7 @@ export function handPlates(a: Athlete, act: Action, t: number, ctx: HandsContext
   return blockPose(a, act, t, ctx).plates;
 }
 
-/** the hands (`handPlates`) and how far into its press the blocker is, as the hands have it (an AI beaten by your green set presses little) */
+/** the hands (`handPlates`) and how far into its press the blocker is, as the hands have it */
 export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext): { plates: BlockHand[]; press: number } {
   const ext = smooth01((t - act.t0) / TIMING.blockArmTime);
   if (ext < BLOCK.armsUp) return { plates: [], press: 0 };
@@ -101,19 +118,16 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
   const arm = d.upperArm + d.foreArm;
   const hand = d.hand;
   const air = a.state === 'air' && a.jumpH > 0;
-  const lt = ctx.attack ?? null;
   const ai = !a.isUser;
-  // (an AI blocker's hands are its team's: `AI.blockHands`, at its level; yours are your own)
+  // (an AI blocker's hands are its team's, `AI.blockHands` at its level, the same against anyone's
+  // attack: an AI's skill is its own, never easier on you; yours are your own)
   const H = a.ai.blockHands;
-  // an AI block beaten by the user's green set: hands up, not set
-  const beaten = ai && lt?.green === true ? H.green : 1;
-  const press = blockPress(a, act, t) * beaten * (ai ? H.press : 1);
-  const vsUser = ai && lt?.athlete?.isUser === true;
-  const firm = (air ? 1 : BLOCK.floorFirm) * ext * (ai ? H.firm : 1) * (vsUser ? H.userFirm : 1) * beaten;
+  const press = blockPress(a, act, t) * (ai ? H.press : 1);
+  const firm = (air ? 1 : BLOCK.floorFirm) * ext * (ai ? H.firm : 1);
   // the arms and the shoulders go straight over the net; only the hands turn to face the attacker
   // (pressing along that facing slid the hands sideways toward the hitter: a free reach)
   const h: V3 = { x: 0, y: 0, z: -a.side };
-  const face = facing(a, ctx, BLOCK.face * beaten);
+  const face = facing(a, ctx, BLOCK.face);
   const side: V3 = { x: -h.z, y: 0, z: h.x };
   const handsX = a.pos.x + a.reachX;
   const top = a.pos.y + a.standReach + BLOCK.reachTop - Math.abs(a.reachX) * CONTACT.blockReachDrop;
@@ -163,7 +177,7 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
   const off = BLOCK.thumbGap / 2 + hw;
   // the outside hand of a pin blocker turns in (a turn of the forearm, about `u`)
   const pin = smoothstep(BLOCK.pinTurn[0], BLOCK.pinTurn[1], Math.abs(handsX));
-  const turnIn = BLOCK.turnIn * pin * ext * (ai ? H.turnIn : 1) * (vsUser ? H.userTurnIn : 1) * beaten;
+  const turnIn = BLOCK.turnIn * pin * ext * (ai ? H.turnIn : 1);
   const out: BlockHand[] = [];
   const dArm = add(
     { x: h.x * Math.sin(BLOCK.press * press * k), y: 0, z: h.z * Math.sin(BLOCK.press * press * k) },
@@ -187,22 +201,22 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
     const ang = faceTurn + inward;
     const nn = ang !== 0 ? turn(n, u, ang) : n;
     const ww = ang !== 0 ? turn(outward, u, ang) : outward;
-    // (each hand and each forearm its own: two of each an athlete)
-    const id = (a.id * 2 + (i > 0 ? 1 : 0)) * 2;
-    // (against your attack an AI's outside hand is not sealed: open and not spread as wide, `AI.blockHands`)
-    const hwi = outer && vsUser ? hw * H.userWidth : hw;
+    const ids =
+      i > 0
+        ? { hand: plateId(a, 'rightHand'), forearm: plateId(a, 'rightForearm'), upper: plateId(a, 'rightUpperArm') }
+        : { hand: plateId(a, 'leftHand'), forearm: plateId(a, 'leftForearm'), upper: plateId(a, 'leftUpperArm') };
     out.push({
-      c: add(add(wrist, u, hand / 2), outward, hwi - hw),
+      c: add(wrist, u, hand / 2),
       n: nn,
       u,
       w: ww,
       hl: hand / 2,
-      hw: hwi,
+      hw,
       gap: BLOCK.thumbGap,
       heel: d.foreArm,
       tip: add(wrist, u, hand),
       v,
-      id,
+      id: ids.hand,
       firm,
       arm: false,
       edgeFrom: BLOCK.edgeFrom,
@@ -222,12 +236,69 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
       heel: d.upperArm,
       tip: fore,
       v,
-      id: id + 1,
+      id: ids.forearm,
       firm,
       arm: true,
       edgeFrom: BLOCK.edgeFrom,
     });
+    // the upper arm, from the shoulder to the elbow: pressed, it is what is over the tape (the
+    // forearms are 0.3-0.5 m above it), so a ball skimming the tape into the block meets it, or both
+    // (and the head between them), as it meets a real block sealed on the net. It runs out from the
+    // elbow, under the hand, to the shoulder joint, as wide as the body's shoulders
+    const elbow = add(fore, dArm, -d.foreArm);
+    const shoulder = add(S, side, i * d.shoulderX);
+    const along = add(elbow, shoulder, -1);
+    const len = Math.hypot(along.x, along.y, along.z);
+    const uu = { x: along.x / len, y: along.y / len, z: along.z / len };
+    // (square to it, facing the hitter as the forearm does; across it, out)
+    const dn = nArm.x * uu.x + nArm.y * uu.y + nArm.z * uu.z;
+    const n0 = add(nArm, uu, -dn);
+    const nl = Math.hypot(n0.x, n0.y, n0.z);
+    const nu = { x: n0.x / nl, y: n0.y / nl, z: n0.z / nl };
+    const w0 = cross(uu, nu);
+    const wu = w0.x * outward.x + w0.z * outward.z >= 0 ? w0 : { x: -w0.x, y: -w0.y, z: -w0.z };
+    out.push({
+      c: add(shoulder, along, 1 / 2),
+      n: nu,
+      u: uu,
+      w: wu,
+      hl: len / 2,
+      hw: BLOCK.upperArmWidth / 2,
+      gap: 0,
+      // (past the shoulder is the body: a ball's line there is on it, not past an edge)
+      heel: d.upperArm,
+      tip: elbow,
+      v,
+      id: ids.upper,
+      firm,
+      arm: true,
+      part: 'upper',
+      edgeFrom: BLOCK.edgeFrom,
+    });
   }
+  // between the upper arms, the head (and the neck under it), facing the net: a ball that comes
+  // between the arms meets it, as a real block's face does (any part of the body may block). It runs
+  // from the base of the neck to the top of the skull, as the body's proportions have them: the
+  // neck's base over the shoulder line, and the top of the head the body's height over its feet
+  const neck = d.chestLen - d.clavY;
+  const crown = d.H - (d.hipY + d.spineY + d.spineLen + d.clavY);
+  out.push({
+    c: add(S, UP, (neck + crown) / 2),
+    n: { x: h.x, y: 0, z: h.z },
+    u: UP,
+    w: side,
+    hl: (crown - neck) / 2,
+    hw: BLOCK.head.width / 2,
+    gap: 0,
+    heel: 0,
+    tip: add(S, UP, crown),
+    v,
+    id: plateId(a, 'head'),
+    firm,
+    arm: true,
+    part: 'head',
+    edgeFrom: BLOCK.edgeFrom,
+  });
   return { plates: out, press };
 }
 

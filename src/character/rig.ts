@@ -117,7 +117,7 @@ export function buildRig(H: number, kit: Kit): Rig {
     return bn;
   };
   const hips = mk('hips', null, 0, d.hipY, 0);
-  const spine = mk('spine', hips, 0, 0.03 * H, 0);
+  const spine = mk('spine', hips, 0, d.spineY, 0);
   const chest = mk('chest', spine, 0, d.spineLen, 0);
   const neck = mk('neck', chest, 0, d.chestLen, 0.008 * H);
   mk('head', neck, 0, d.headLen, -0.004 * H);

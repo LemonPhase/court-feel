@@ -400,7 +400,7 @@ describe('the ball off the block', () => {
     expect(hard.v.y).toBeLessThan(soft.v.y - 2);
   });
 
-  it("your spike off the outside of an AI block's hands gets off it more often than an AI hitter's: stuffed less, off it more (playability)", () => {
+  it("an AI block's hands are the same against your spike as against an AI hitter's: across its outside hand, the same stuffs and the same balls off it", () => {
     // an AI blocker at the pin; across its outside hand and past it, a ball at each spot
     const tally = (user: boolean) => {
       const n = { stuffed: 0, off: 0 };
@@ -414,8 +414,8 @@ describe('the ball off the block', () => {
     };
     const yours = tally(true);
     const theirs = tally(false);
-    expect(yours.stuffed).toBeLessThan(theirs.stuffed);
-    expect(yours.off).toBeGreaterThan(theirs.off);
+    expect(yours.stuffed).toBeGreaterThan(0);
+    expect(yours).toEqual(theirs);
   });
 
   /** a ball off their block coming down onto our coverer's platform at (0, 5.55): `T` s from `from` */

@@ -43,8 +43,8 @@ export class BallEntity {
   private q = new THREE.Quaternion();
   private prevQ = new THREE.Quaternion();
   readonly predictor = new BallPredictor(1 / SIM.hz, Math.max(SIM.predictHorizon, SIM.predictHorizonOpenSky));
-  /** bumped whenever someone changes the velocity (prediction invalidated) */
-  version = 0;
+  /** bumped whenever the flight changes or a float is looked at again (`look`): the prediction is worked out again */
+  private version = 0;
   private predictedVersion = -1;
   readonly events: CollisionEvent[] = [];
   lastTouch: Touch | null = null;
@@ -107,7 +107,7 @@ export class BallEntity {
     this.breaking = 0;
     copyBall(s, this.prev);
     this.prevQ.copy(this.q);
-    this.version++;
+    this.look();
     this.active = true;
     this.lastLaunchT = t;
   }
@@ -130,7 +130,7 @@ export class BallEntity {
     s.rest = false;
     this.floatRead.reset();
     this.breaking = 0;
-    this.version++;
+    this.look();
     this.lastLaunchT = t;
   }
 
@@ -147,39 +147,81 @@ export class BallEntity {
   }
 
   /**
-   * Make sure the prediction reflects the current state. For a float it is a read, not the
-   * truth: the path the ball was on `BALL.float.read` s ago (or at the hit, if that is more
-   * recent) with no push to come, looked at again every `BALL.float.readSteps` steps.
+   * The simulation time of the ball as it stands: the time of the step that last moved it. After a
+   * whole step everything is at the clock's time: the athletes have moved to it, the ball has
+   * flown to it, and a ball that came down did so in that step. The flight is dated from here.
+   *
+   * A brain or a contact inside the next step looks at this same ball with the clock already one
+   * step on (`Simulation.step` moves the clock, then the brains, the athletes and the contacts
+   * play, and the ball flies last). Turned down: dating the ball from that clock, the time of the
+   * step that plays it. A swing would then be timed on exactly the ball its contact resolves
+   * against, but the ball on screen, the landing marker and the judge's call would all run a step
+   * behind the flight, and a ball a drill feeds would start its flight a step after it was fed.
    */
-  ensurePrediction(env: BallEnv, t: number): BallPredictor {
+  private stateT = 0;
+  /** the ball the flight is worked out from, and the time it is the ball of: fixed by `look`, whenever somebody asks */
+  private seen: BallState = makeBall();
+  private seenT = 0;
+
+  /**
+   * The flight changed (a touch, a launch), or a float is looked at again: what can be seen of it
+   * from now on is fixed here. It is the ball as it stands, or for a float a read and not the
+   * truth: the ball `BALL.float.read` s ago (or at the hit, if that is more recent), with no push
+   * to come. The flight itself is worked out when somebody first asks (`ensurePrediction`), from
+   * what was seen here, so it is the same whoever asks, and whenever.
+   */
+  private look(): void {
+    if (this.floating) {
+      const read = this.floatRead.from(this.state);
+      copyBall(read.state, this.seen);
+      this.seenT = this.stateT - read.age;
+    } else {
+      copyBall(this.state, this.seen);
+      this.seenT = this.stateT;
+    }
+    this.version++;
+  }
+
+  /** the world the ball flies in changed (the net's height, a roof or none): its flight is worked out again from where it is */
+  worldChanged(): void {
+    this.look();
+  }
+
+  /**
+   * Where the ball is going, until somebody touches it: worked out the first time it is asked for
+   * after the flight changed, and dated from the ball (`stateT`), never from the clock of whoever
+   * asks. A brain asks inside a step and the frame loop between two, a step apart on the clock for
+   * the same ball: dated from the asker, the play went the way of whoever happened to ask first
+   * (tests/predictionReads.test.ts).
+   */
+  ensurePrediction(env: BallEnv): BallPredictor {
     if (this.predictedVersion !== this.version) {
-      if (this.floating) {
-        const read = this.floatRead.from(this.state);
-        this.predictor.compute(read.state, env, t - read.age);
-      } else this.predictor.compute(this.state, env, t);
+      this.predictor.compute(this.seen, env, this.seenT);
       this.predictedVersion = this.version;
     }
     return this.predictor;
   }
 
-  step(dt: number, env: BallEnv): void {
+  /** one step, to the simulation time `t` (the clock already moved on) */
+  step(dt: number, env: BallEnv, t: number): void {
     copyBall(this.state, this.prev);
     this.prevQ.copy(this.q);
     this.events.length = 0;
+    this.stateT = t;
     if (!this.active) {
       // out of play the net and the antennae still settle
       stepNet(this.state, dt);
       return;
     }
-    if (this.floating) {
-      // remember where it was heading, and look again now and then
-      this.floatRead.keep(this.state);
-      if (++this.readAge >= BALL.float.readSteps) {
-        this.readAge = 0;
-        this.version++;
-      }
-    }
+    // a float: remember where it was heading
+    const floated = this.floating;
+    if (floated) this.floatRead.keep(this.state);
     stepBall(this.state, dt, env, this.events);
+    // and look at it again now and then
+    if (floated && ++this.readAge >= BALL.float.readSteps) {
+      this.readAge = 0;
+      this.look();
+    }
     // a float has just broken (it was flying true a step ago): the effects mark it
     const breaking = floatBreaking(this.state);
     this.broke = breaking > 0 && this.breaking === 0 ? breaking : 0;

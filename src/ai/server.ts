@@ -33,7 +33,7 @@ export class ServerBrain implements Brain {
 
   constructor(public athlete: Athlete) {}
 
-  /** how this server serves: its team's level (docs/adr/0015) */
+  /** how this server serves: its team's level (docs/adr/0017) */
   private get ai(): AiTuning {
     return this.athlete.ai;
   }
@@ -96,7 +96,7 @@ export class ServerBrain implements Brain {
           // run in under the toss and meet it at the top of the jump (as a hitter meets a set)
           stop(a, face);
           if (!this.plan) {
-            this.plan = planApproach(a, g.ball.ensurePrediction(g.env, now), now, face, face);
+            this.plan = planApproach(a, g.ball.ensurePrediction(g.env), now, face, face);
             if (!this.plan) this.jump = false;
             else this.phase = 'approach';
           }

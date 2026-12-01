@@ -163,7 +163,7 @@ export class BlockDrill extends Mode {
   private feedToSetter(g: AiHost): { t: number; x: number } | null {
     const lt = g.ball.lastTouch;
     if (!g.ball.active || lt?.kind !== 'feed' || lt.side !== -1) return null;
-    const pred = g.ball.ensurePrediction(g.env, g.simTime);
+    const pred = g.ball.ensurePrediction(g.env);
     const t = pred.descendThrough(setterTouchY(this.setter), g.simTime);
     if (t < 0) return null;
     const p = { x: 0, y: 0, z: 0 };

@@ -1,4 +1,4 @@
-import { AI, COURT, PLAYER, type PositionId, type SetTier } from '../config';
+import { AI, CONTACT, COURT, PLAYER, type PositionId, type SetTier } from '../config';
 import { clamp } from '../core/mathx';
 import type { V3 } from '../physics/ball';
 import { predictJump } from './approach';
@@ -83,13 +83,22 @@ export const QUICK = {
 };
 
 /**
- * Ball-centre height where the setter touches a dropping pass. AI setters
- * take it as it enters their hands (CONTACT.setRadius above the hands point);
- * a user's set resolves at the closest approach, right at the hands.
+ * Ball-centre height where the setter touches a dropping pass: at the hands, above the forehead.
+ * An AI setter plays it where it comes nearest the hands (SetterBrain); a user's set resolves at
+ * the closest approach too, just as it reaches the hands.
  */
 export function setterTouchY(setter: Athlete | null | undefined): number {
-  const hands = (setter ? setter.height : 1.9) + 0.17;
-  return setter?.isUser ? hands + 0.05 : hands + 0.45;
+  return setter?.isUser ? handsY(setter) + 0.05 : handsY(setter);
+}
+
+/** the highest a setter plays a ball: a tight pass, met with the arms up (CONTACT.setReachUp) */
+export function setterReachY(setter: Athlete | null | undefined): number {
+  return handsY(setter) + CONTACT.setReachUp;
+}
+
+/** a standing setter's hands point: ball-centre height above the forehead */
+function handsY(setter: Athlete | null | undefined): number {
+  return (setter ? setter.height : 1.9) + 0.17;
 }
 
 /**

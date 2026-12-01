@@ -315,9 +315,10 @@ export function sculptBody(d: RigDims, kit: Kit, idx: (n: BoneName) => number, w
         mk([0.526, 0.0965, 0.0635, 0.0695, hemIn], { uv: undefined }),
         mk(rows[0], { crease: true }),
         ...rows.slice(1).map((r) => mk(r)),
-        // collar: rolled over, then down inside to the neck
+        // collar: rolled over, then down inside the neck. The lip ends narrower than the neck, so
+        // looking down from your own eyes there is no slit between them (issue #163)
         mk(top, { crease: true, color: shade(trim, 0.6), uv: undefined }),
-        mk([0.857, 0.0318, 0.0288, 0.0316, shade(trim, 0.6), 0.33], { uv: undefined }),
+        mk([0.846, 0.025, 0.023, 0.025, shade(trim, 0.6), 0.33], { uv: undefined }),
       ],
       32,
       { crisp: true },

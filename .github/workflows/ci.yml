@@ -5,8 +5,8 @@
 # Three jobs run in parallel:
 #   check - typecheck, lint, formatting, unit tests, production build (about a minute)
 #   e2e   - the game in headless Chromium: every drill played by the autopilots, touch
-#           controls, robustness probes and a resource soak (scripts/e2e.mjs). Screenshots
-#           and report.json are uploaded as the "e2e-report" artifact.
+#           controls, robustness probes and a resource soak (scripts/e2e.mjs). When it fails,
+#           screenshots and report.json are uploaded as the "e2e-report" artifact.
 #   trace - every drill played twice by a seeded autopilot on the manual clock: both runs give
 #           the same play, drawn and shown the same, and so do the runs played with a person's
 #           keys (the rules an autopilot never reaches). Every drill gives the same play again
@@ -131,12 +131,13 @@ jobs:
           SOAK: '30'
           PERF_FRAMES: '30'
       - name: Upload screenshots and report
-        if: always()
+        # only from a run that failed: kept from every run, they filled the account's Actions storage
+        if: failure()
         uses: actions/upload-artifact@v4
         with:
           name: e2e-report
           path: scripts/out/
-          retention-days: 14
+          retention-days: 7
           if-no-files-found: ignore
 
   trace:

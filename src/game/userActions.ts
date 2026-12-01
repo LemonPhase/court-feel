@@ -104,6 +104,7 @@ export class UserActions {
   private pass(): boolean {
     const g = this.g;
     const me = g.me;
+    // (a hurdle over the boards is not refused: the ball may be played in the air over them, PLAYER.hurdle)
     if (me.state === 'air' || me.state === 'load') return false;
     if (me.action && me.action.kind === 'pass' && !me.action.resolved) return true;
     me.startAction('pass', g.simTime);

@@ -3,7 +3,7 @@ import { LEVEL_IDS } from '../src/config';
 import { cardLine, playLevel, poolCards, type LevelCard } from './levelProbe';
 
 /**
- * The level card (`npm run levels`; docs/adr/0015): seeded all-AI Mini Rallies at every level, team
+ * The level card (`npm run levels`; docs/adr/0017): seeded all-AI Mini Rallies at every level, team
  * by team. Not part of `npm test` (it plays an hour of rallies a level, about two minutes to run):
  * run it after an AI change and before re-tuning a level, and compare it with the facts in
  * `tests/levels.test.ts`. One seed is 30 to 40 points, too few to tune on: read the pooled line.

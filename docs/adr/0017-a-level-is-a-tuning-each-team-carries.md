@@ -67,9 +67,11 @@ test, and two seats or two matches (#18) cannot hold two levels at once.
   (`AI.userSpikeShank`, `AI.userBlockMisread`), and the drills play Pro. The
   shank floor reached only the Mini Rally, where an AI defender digs your
   spike, so no drill changed with it. The misread did reach the Block Drill,
-  which gave the user more stuffs without it, not fewer. The bends of the
-  AI's hands against your attack (`userFirm`, `userTurnIn`, `userWidth`) stay
-  at every level.
+  which gave the user more stuffs without it, not fewer. The AI's hands are
+  the same against your attack as against anyone's at every level
+  ([0016](0016-the-ai-is-kinder-to-a-person-through-its-skill-never-its-body.md)):
+  a lower level's block is easier to beat by its skill, its reads and its
+  timing (`AI.blocking`), and its smaller, softer hands, for everyone.
 
 ## When the AI changes
 
