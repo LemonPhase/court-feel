@@ -236,7 +236,11 @@ export type SetTier = 'high' | 'hut' | 'quick' | 'backQuick' | 'backQuickOpp' | 
  *   further (more waterfalls at the pin), the palms angled down at the ball (the flat hands tilt out
  *   of its path) and the press's own speed on the hands (a late block stuffed more than one on
  *   time). A late blocker's hands are still going over the net; an early one's are coming down,
- *   still pressed until `pressDown[1]` of the jump's height and letting go below it.
+ *   still pressed until `pressDown[1]` of the jump's height and letting go below it. Open
+ *   question (#180): the press over early is coached, but holding it this far down is not sourced
+ *   (real blockers usually pull their hands back as they land), and it costs a block caught early:
+ *   kept for now, to be settled with footage. #179: a real block reaches 30-37 cm over the net,
+ *   this one 7-11 cm.
  * - `tapeClear`: the arms never pass under the tape (that is a net fault and a broken arm): where
  *   an arm crosses the net's plane it is at least this far (m) over it, so a blocker whose
  *   shoulders are low cannot reach over, however hard it presses.
