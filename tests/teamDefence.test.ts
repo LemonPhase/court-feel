@@ -683,6 +683,20 @@ describe('the second ball (Mini Rally)', () => {
     for (const slot of ['OH1', 'MB', 'OPP'] as const) expect(t.brain(slot).job).toBe('block');
   });
 
+  it('a pass the setter can still play at the tape in a jump set is no overpass: the setter goes up for it and the middle keeps its quick (issue #135)', () => {
+    const t = homeTeam();
+    t.team.place('offense');
+    const L = t.team.players.get('L')!;
+    // it would come down to the standing hands 0.4 m over the net: at the top of a set jump, the
+    // arms up, it is still on the tape
+    t.touch('pass', 1, { x: -1, y: 0.85, z: 6.4 }, { x: SETTER_SPOT.x - 0.14, y: 2.07, z: -0.4 }, 4.4, L);
+    t.run(AI.setterRead + 0.2);
+    expect(t.team.overpass(t.s.sim)).toBe(false);
+    expect(t.brain('S').job).toBe('set');
+    expect(t.brain('MB').job).not.toBe('block');
+    expect(t.brain('MB').hitter!.phase).toBe('approach');
+  });
+
   it('the same pass to the setter is set as usual', () => {
     const t = homeTeam();
     t.team.place('offense');

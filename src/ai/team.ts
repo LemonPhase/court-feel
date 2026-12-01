@@ -9,7 +9,7 @@ import { applyCalls, callOptions, runCalls, sideLane, syncRuns, type CallHitters
 import { COMBOS, type Combo } from '../game/combos';
 import type { TeamPlayView } from '../game/routes';
 import { clashes, clashWith, SETTER_KEYS, SetterCalls, type SetterKey } from '../game/setterCalls';
-import { AI_TOUCH, planSetJump } from '../game/setJump';
+import { AI_TOUCH, planSetJump, setHop } from '../game/setJump';
 import {
   attackHeight,
   BACKUP_TARGET,
@@ -590,11 +590,16 @@ export class TeamAI {
   }
 
   /**
-   * Our first ball is going over the net (an overpass): it comes down to the setter's arms up
-   * (setterReachY) `AI.overpass` m or more into their court (closer, the setter jumps and plays
-   * it while it is still over our side). The setter reads it as it goes up and doesn't chase it; nobody calls a set. Read
-   * once per ball, while it is still to come down to the hands (a tight pass the setter is about
-   * to set would land over the net if left alone: it is no overpass).
+   * Our first ball is going over the net (an overpass): the whole ball is in their court (its
+   * centre more than its radius past the net) as it comes down to the highest our setter plays it,
+   * the arms up (setterReachY) at the top of a set jump. A ball wholly in their space is theirs to
+   * play first (our touch there is a fault, rule 11.4.1); one still on the tape can be jousted.
+   * Short of that the setter goes up and plays it on our side, a jump set or a
+   * joust at the tape, and the front row keeps its attack: a middle sent to the net for it there is
+   * late for the quick the setter then sets (issue #135). The setter reads it as it goes up and
+   * doesn't chase it; nobody calls a set. Read once per ball, while it is still to come down to the
+   * hands (a tight pass the setter is about to set would land over the net if left alone: it is no
+   * overpass).
    */
   overpass(g: AiHost): boolean {
     const lt = g.ball.lastTouch;
@@ -603,12 +608,15 @@ export class TeamAI {
     if (this.overFor === lt) return this.over;
     const now = g.simTime;
     const pred = g.ball.ensurePrediction(g.env);
-    const t = pred.descendThrough(setterReachY(this.players.get('S')), now);
+    // (a setter who played the first ball leaves the second to a backup, who sets from the floor)
+    const setter = this.players.get('S');
+    const hop = setter && lt.athlete !== setter ? setHop(setter, 0).H : 0;
+    const t = pred.descendThrough(setterReachY(setter) + hop, now);
     this.overFor = lt;
     this.over = false;
     if (t > 0) {
       pred.posAt(t, this.op);
-      this.over = this.op.z * s < -AI.overpass;
+      this.over = this.op.z * s < -BALL.radius;
     }
     return this.over;
   }

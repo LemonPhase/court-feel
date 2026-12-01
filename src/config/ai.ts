@@ -16,7 +16,7 @@
 // closes on the pin blocker, how late it still jumps and how far it reaches sideways) and pin
 // blockers (`wing`: how late a pin still goes up, how far out it goes at the antenna); how much
 // room team-mates give each other (`giveWay`) and when the defence split-steps (`splitStep`); who
-// the setter sets (`setWeight`) and how often the pipe (`pipe`); an overpass (`overpass`), an AI
+// the setter sets (`setWeight`) and how often the pipe (`pipe`); an AI
 // hitter misreading the user's block (`userBlockMisread`), who takes a ball (`pick`: first there
 // takes it, the seam goes to the libero or you, the setter only when nobody else is close, a second
 // ball the libero gets to is the libero's, and in defence (their attack, a tip, a free ball, a ball
@@ -153,13 +153,6 @@ export const AI = {
    * net": USA Volleyball, blocking transition footwork).
    */
   transition: { read: 0.3, softSpeed: 10, spare: 0.3, approachOff: 2.0 },
-  /**
-   * An overpass: our first ball comes down to the setter's arms up (`CONTACT.setReachUp`, the
-   * highest a setter plays a tight pass) `overpass` m or more into their court. The setter reads
-   * it as it goes up, doesn't chase it and calls nothing; the front row waits at the net for their
-   * play on it. (A tight pass just over the tape is still played.)
-   */
-  overpass: 0.25,
   /**
    * Who takes a ball (serve receive, a dig, a free ball): the team-mate who gets there first. The
    * first `shuffle` m are shuffled, the rest run, so further away is never quicker. A ball in the

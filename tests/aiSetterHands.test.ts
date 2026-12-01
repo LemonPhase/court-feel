@@ -94,4 +94,19 @@ describe('an AI setter sets the ball off its hands', () => {
       }
     }
   });
+
+  it('a pass at the tape even at the top of a set jump is played up there, the arms up, before the whole ball is over (issue #135)', () => {
+    // (passes that would come down to the standing hands 0.3 and 0.4 m over the net: at the top of
+    // the hop, the arms up, a few centimetres either side of it)
+    for (const z of [-0.3, -0.4]) {
+      for (const dx of [-0.3, 0.3]) {
+        const r = aiSet({ jumps: true, to: { x: SETTER_SPOT.x - HANDS_FWD + dx, z } });
+        const at = `${z} m over the net, ${dx} m along it`;
+        expect(r.feetY, at).toBeGreaterThan(0.1);
+        expect(r.at.y - r.handsY, at).toBeGreaterThan(0.1);
+        expect(r.at.y - r.handsY, at).toBeLessThan(CONTACT.setReachUp + 0.06);
+        expect(r.at.z, at).toBeGreaterThan(-BALL.radius);
+      }
+    }
+  });
 });

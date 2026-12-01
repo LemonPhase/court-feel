@@ -510,7 +510,8 @@ screen show them. Only your player uses them; AI players keep the defaults.
    sailing out: it tips it, rolls it to the open court or pushes it off the
    block's outside hand, or it swings through it hard. A
    pass of ours going over the net is read as an overpass: no set,
-   no call, the front row waits at the net. To keep it playable the AI is a
+   no call, the front row waits at the net. One the setter can still reach at
+   the tape in a jump is set, and the middle keeps its quick. To keep it playable the AI is a
    little kinder to you than to itself: it shanks more of your hard spikes,
    your spike wipes off its block more often, and its hitters now and then
    misread your block. As a hitter
