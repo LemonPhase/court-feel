@@ -343,9 +343,13 @@ export const AI = {
    * (`CONTACT.spikeReachStretch`) and about a ball's width more. A blocker already watching the
    * hitter sees their plant `plant` s after it starts, a reaction time as the middle's to a touch
    * (`middle.react`), and their take-off at once. Our own choice, measured in the pull request, not
-   * taken from a study.
+   * taken from a study. A planting hitter is taken to leave the floor `short` s before a full plant
+   * (`PLAYER.loadMax`, where the jump goes on its own): where the approach planner has a hitter
+   * release (`planApproach`'s `hold`), and a quick set expects it (`quickSetFor`). One read of the
+   * plant for every blocker (`hitterSeenUp`, `hitterRelease`): a middle committed on the quick sees
+   * the same plant at the same moment as a blocker reading the set.
    */
-  hitterRead: { early: 0.15, late: 0.25, reach: 0.8, plant: 0.12 },
+  hitterRead: { early: 0.15, late: 0.25, reach: 0.8, plant: 0.12, short: 0.02 },
   /**
    * The Mini Rally middle blocker (`src/ai/middle.ts`). It acts on a touch (their pass, their set)
    * `react` s after it (± `reactSd`, 1 sd). Its read of where the set is going is `readErr` m off

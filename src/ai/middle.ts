@@ -9,7 +9,7 @@ import { predictJump } from '../game/approach';
 import { atNet, moveTo, netYaw, stop } from './brain';
 import { pinShade } from './defence';
 import { decoyFor, dumpHeld, greenFools } from './greenBite';
-import { BallRead, hitterContact, hitterSeenUp } from './read';
+import { BallRead, hitterContact, hitterRelease, hitterSeenUp } from './read';
 import { Scout } from './scout';
 
 /** what a middle expects before the set: nothing in particular (read it), the quick, or one of their pins */
@@ -187,11 +187,11 @@ export class MiddleBlocker implements Brain {
     const now = g.simTime;
     const them = this.theirMiddle();
     if (this.committedFor === this.guessFor || !them || !a.canJump() || !atNet(a) || Math.abs(them.pos.z) > 2.5) return;
-    // it sees the plant a reaction time after it starts, the take-off at once
-    if (!(them.state === 'air' || (them.state === 'load' && them.stateT >= AI.middle.react))) return;
+    // it sees the plant a reaction time after it starts, the take-off at once: the plant as any
+    // blocker reads it (hitterSeenUp)
+    if (!hitterSeenUp(them)) return;
     // their hands meet the ball at the top of the jump (a planting hitter is taken to hold a full plant)
-    const release = them.state === 'load' ? now + Math.max(0, PLAYER.loadMax - 0.02 - them.loadT) : now;
-    const top = predictJump(them, now, release);
+    const top = predictJump(them, now, hitterRelease(them, now));
     if (!top || now < this.pressFor(top.t + 0.05)) return;
     this.handsTo = them.pos.x;
     this.jump(now);
@@ -353,8 +353,7 @@ export class MiddleBlocker implements Brain {
   /** when to press to go up with `who` (hands at the top as theirs are), once they plant or are in the air (else never) */
   private pressWith(who: Athlete | null, now: number): number {
     if (!who || !(who.state === 'air' || who.state === 'load')) return Infinity;
-    const release = who.state === 'load' ? now + Math.max(0, PLAYER.loadMax - 0.02 - who.loadT) : now;
-    const top = predictJump(who, now, release);
+    const top = predictJump(who, now, hitterRelease(who, now));
     return top ? this.pressFor(top.t + 0.05) : Infinity;
   }
 

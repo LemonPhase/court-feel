@@ -77,8 +77,7 @@ interface Flight {
  */
 export function hitterContact(h: Athlete, flight: Flight, now: number, out: V3): number {
   if (!hitterSeenUp(h)) return -1;
-  const release = h.state === 'load' ? now + Math.max(0, PLAYER.loadMax - h.loadT) : now;
-  const top = predictJump(h, now, release);
+  const top = predictJump(h, now, hitterRelease(h, now));
   if (!top) return -1;
   const R = AI.hitterRead;
   let best = Infinity;
@@ -101,4 +100,12 @@ const _p: V3 = { x: 0, y: 0, z: 0 };
 /** a blocker watching hitter `h` has seen them go up: in the air, or `AI.hitterRead.plant` s into their plant */
 export function hitterSeenUp(h: Athlete): boolean {
   return h.state === 'air' || (h.state === 'load' && h.stateT >= AI.hitterRead.plant);
+}
+
+/**
+ * When a blocker watching hitter `h` takes them to leave the floor: now if they are not planting,
+ * else `AI.hitterRead.short` s before a full plant (where a hitter releases)
+ */
+export function hitterRelease(h: Athlete, now: number): number {
+  return h.state === 'load' ? now + Math.max(0, PLAYER.loadMax - AI.hitterRead.short - h.loadT) : now;
 }
