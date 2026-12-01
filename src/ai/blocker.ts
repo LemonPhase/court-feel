@@ -198,7 +198,9 @@ export class BlockerBrain implements Brain {
           } else {
             // square on the hitter's arm, the ball met there (pinShade: a hitter it knows nothing
             // of; coaching: the head on the ball to take the line, the inside hand on it to take
-            // the cross); a drill's second blocker closes a fixed distance inside, on the first
+            // the cross); a drill's second blocker closes a fixed distance inside, on the first.
+            // ("Square on" only because `AI.wing.scoutStart` is 0.5, which gives a shade of 0:
+            // retune it and the drill's block moves too.)
             const shade = Math.sign(this.b.x) * pinShade();
             const inside = -Math.sign(this.b.x || 1) * this.closeInside;
             want = this.b.x + shade + inside + this.misread(tc, now);
