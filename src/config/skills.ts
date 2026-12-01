@@ -274,15 +274,16 @@ export type SetTier = 'high' | 'hut' | 'quick' | 'backQuick' | 'backQuickOpp' | 
  *   is over it, so a spike skimming the tape straight into the block meets them, or both (the head is
  *   between them), not the floor behind (coaching: "penetrate and seal", no gap between the block
  *   and the net). Before them, a ball 0.12-0.2 m over the tape in line with a pressed middle went
- *   under its arms untouched. Between the upper arms is the head (`head`: `width` m across, from
- *   `above` m over the shoulder line, the base of the neck, up `height` m to the top of the skull;
- *   anthropometry: a man's head is about 15-16 cm wide, and the body's proportions,
- *   `proportions.ts`, put the neck's base 0.02 x height over the shoulders and the top of the head
- *   0.185 x height over them): a ball that comes between the arms meets the block's face. Any part
- *   of the body may block: "the ball may touch any part of the body" (FIVB 9.2.1), and a block is
- *   still a block wherever on the body it lands, since "blocking is the action of players close to
- *   the net to intercept the ball coming from the opponent by reaching higher than the top of the
- *   net, regardless of the height of the ball contact" (FIVB 14.1.1).
+ *   under its arms untouched. Between the upper arms is the head (`head.width` m across: a man's
+ *   head is about 15-16 cm wide, anthropometry). How high it runs is the blocker's own, from the
+ *   body's proportions (`proportions.ts`), not a number here: from the base of the neck, 0.02 x
+ *   height over the shoulder line, to the top of the skull, the body's height, 0.185 x height over
+ *   the shoulder line, so a taller blocker's head reaches higher. A ball that comes between the arms
+ *   meets the block's face. Any part of the body may block: "the ball may touch any part of the
+ *   body" (FIVB 9.2.1), and a block is still a block wherever on the body it lands, since "blocking
+ *   is the action of players close to the net to intercept the ball coming from the opponent by
+ *   reaching higher than the top of the net, regardless of the height of the ball contact" (FIVB
+ *   14.1.1).
  * - `ballRest`: a ball's own restitution against a rigid surface at `ballRestSpeed[0]` and
  *   `[1]` m/s: it falls as the impact gets harder (a pressurised tennis ball: 0.8 at 3 m/s to 0.6
  *   at 20 m/s, Haake / Sheffield; a volleyball at 0.3 kg/cm2 is softer and is taken a little lower).
@@ -349,7 +350,7 @@ export const BLOCK = {
   restArm: 0.75,
   forearmWidth: 0.08,
   upperArmWidth: 0.1,
-  head: { width: 0.16, height: 0.32, above: 0.04 },
+  head: { width: 0.16 },
   together: 0.06,
   fingers: 0.7,
   edge: 0.4,

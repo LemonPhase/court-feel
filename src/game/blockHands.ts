@@ -279,18 +279,21 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
     });
   }
   // between the upper arms, the head (and the neck under it), facing the net: a ball that comes
-  // between the arms meets it, as a real block's face does (any part of the body may block)
-  const H = BLOCK.head;
+  // between the arms meets it, as a real block's face does (any part of the body may block). It runs
+  // from the base of the neck to the top of the skull, as the body's proportions have them: the
+  // neck's base over the shoulder line, and the top of the head the body's height over its feet
+  const neck = d.chestLen - d.clavY;
+  const crown = d.H - (d.hipY + d.spineY + d.spineLen + d.clavY);
   out.push({
-    c: add(S, UP, H.above + H.height / 2),
+    c: add(S, UP, (neck + crown) / 2),
     n: { x: h.x, y: 0, z: h.z },
     u: UP,
     w: side,
-    hl: H.height / 2,
-    hw: H.width / 2,
+    hl: (crown - neck) / 2,
+    hw: BLOCK.head.width / 2,
     gap: 0,
     heel: 0,
-    tip: add(S, UP, H.above + H.height),
+    tip: add(S, UP, crown),
     v,
     id: plateId(a, 'head'),
     firm,

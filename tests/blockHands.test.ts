@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BLOCK, COURT, CONTACT, DEFAULT_SETTINGS } from '../src/config';
+import { BLOCK, COURT, CONTACT, DEFAULT_SETTINGS, TIMING } from '../src/config';
 import { Athlete, FEET_OFF_NET } from '../src/game/athlete';
 import { blockPose, handPlates, handsHalfSpan } from '../src/game/blockHands';
 import { DEFAULT_SWEEP, runShot } from './blockSweep';
@@ -369,6 +369,27 @@ describe('no gap between the block and the tape', () => {
         expect(r.touched, `${y} m high, ${x} m along`).toBe(true);
       }
     }
+  });
+
+  it('the head between the arms is the blocker’s own: a taller blocker’s reaches higher over its shoulders, in the same proportion', () => {
+    /** a blocker `height` m tall with its arms up: how far over its shoulder line its head plate runs (m), from and to */
+    const head = (height: number) => {
+      const a = new Athlete('MB', 1, { height });
+      a.place(0, 0.45, 0);
+      const act = a.startAction('block', 0);
+      const plates = blockPose(a, act, TIMING.blockArmTime, { netTop: COURT.netHeightMen }).plates;
+      const upper = plates.find((p) => p.part === 'upper')!;
+      const h = plates.find((p) => p.part === 'head')!;
+      // (the upper arm runs from the elbow, its tip, to the shoulder)
+      const shoulder = 2 * upper.c.y - upper.tip.y;
+      return { from: h.tip.y - 2 * h.hl - shoulder, to: h.tip.y - shoulder };
+    };
+    const short = head(1.85);
+    const tall = head(2.05);
+    expect(tall.to).toBeGreaterThan(short.to + 0.03);
+    expect(tall.from).toBeGreaterThan(short.from);
+    expect(tall.to / 2.05).toBeCloseTo(short.to / 1.85, 9);
+    expect(tall.from / 2.05).toBeCloseTo(short.from / 1.85, 9);
   });
 });
 
