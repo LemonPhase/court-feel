@@ -34,7 +34,7 @@ import { Scout } from './scout';
 import { situationOf, type Situation } from './situation';
 import { BallRead } from './read';
 import { ServerBrain } from './server';
-import { SetterBrain } from './setter';
+import { SetterBrain, TIGHT_TOUCH } from './setter';
 
 /** the six team slots (no rotation: a sandbox mini rally) */
 export type Slot = 'S' | 'OH1' | 'MB' | 'OPP' | 'OH2' | 'L';
@@ -592,7 +592,8 @@ export class TeamAI {
   /**
    * Our first ball is going over the net (an overpass): the whole ball is in their court (its
    * centre more than its radius past the net) as it comes down to the highest our setter plays it,
-   * the arms up (setterReachY) at the top of a set jump. A ball wholly in their space is theirs to
+   * the arms up (setterReachY), at the top of a set jump when they go up for this one (`setJumps`)
+   * and from the floor when they don't. A ball wholly in their space is theirs to
    * play first (our touch there is a fault, rule 11.4.1); one still on the tape can be jousted.
    * Short of that the setter goes up and plays it on our side, a jump set or a
    * joust at the tape, and the front row keeps its attack: a middle sent to the net for it there is
@@ -610,7 +611,7 @@ export class TeamAI {
     const pred = g.ball.ensurePrediction(g.env);
     // (a setter who played the first ball leaves the second to a backup, who sets from the floor)
     const setter = this.players.get('S');
-    const hop = setter && lt.athlete !== setter ? setHop(setter, 0).H : 0;
+    const hop = setter && lt.athlete !== setter && this.setJumps(setter, g) ? setHop(setter, 0).H : 0;
     const t = pred.descendThrough(setterReachY(setter) + hop, now);
     this.overFor = lt;
     this.over = false;
@@ -619,6 +620,16 @@ export class TeamAI {
       this.over = this.op.z * s < -BALL.radius;
     }
     return this.over;
+  }
+  /**
+   * Whether our setter goes up in a set jump for the pass now in flight: yours when the auto jump
+   * set takes you up for it, ours when it jump-sets and the hop gets its arms up to the ball (a
+   * pass out of system, too far along the net, or one it is too late for is set from the floor).
+   */
+  private setJumps(setter: Athlete, g: AiHost): boolean {
+    if (setter.isUser) return (g.contact.setCatch(setter)?.feetY ?? 0) > 0;
+    if (!this.brains.get(setter)?.setter.jumps) return false;
+    return planSetJump(setter, g.ball.ensurePrediction(g.env), g.simTime, TIGHT_TOUCH) !== null;
   }
   private overFor: unknown = null;
   private over = false;

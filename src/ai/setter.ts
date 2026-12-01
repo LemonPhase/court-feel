@@ -9,7 +9,7 @@ import { AI_TOUCH, autoSetJump, planSetJump, setHop, takeoffSpot, type SetTouchK
 import { moveTo, stop } from './brain';
 
 /** an AI setter's touch on a ball at the tape in its set jump: met with the arms up, sent at once */
-const TIGHT_TOUCH: SetTouchKind = { above: CONTACT.setReachUp, hold: 0 };
+export const TIGHT_TOUCH: SetTouchKind = { above: CONTACT.setReachUp, hold: 0 };
 
 export interface SetCall {
   /** ball centre target (on the descending branch) */

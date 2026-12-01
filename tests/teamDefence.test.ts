@@ -697,6 +697,18 @@ describe('the second ball (Mini Rally)', () => {
     expect(t.brain('MB').hitter!.phase).toBe('approach');
   });
 
+  it('a tight pass far along the net, where the setter cannot jump-set it, is judged at the standing arms: wholly over there, it is an overpass', () => {
+    const t = homeTeam();
+    t.team.place('offense');
+    const L = t.team.players.get('L')!;
+    // the same pass as above, 2 m along the net from the setter's spot (out of system: no set jump).
+    // Played from the floor, the arms up, the whole ball is over by then
+    t.touch('pass', 1, { x: -1, y: 0.85, z: 6.4 }, { x: SETTER_SPOT.x - 2.0, y: 2.07, z: -0.4 }, 4.4, L);
+    t.run(AI.setterRead + 0.2);
+    expect(t.team.overpass(t.s.sim)).toBe(true);
+    expect(t.brain('S').job).not.toBe('set');
+  });
+
   it('the same pass to the setter is set as usual', () => {
     const t = homeTeam();
     t.team.place('offense');
@@ -1703,12 +1715,13 @@ describe('a set the hitter cannot get to (Mini Rally)', () => {
 describe('a ball at the net (Mini Rally)', () => {
   /**
    * Their dig drops just on our side of the net. Their setter can still play it (it comes down on
-   * the tape: 0.1 m over at their setter's hands, 0.7 m into our court by the time it is low), or
-   * it is a real overpass (0.65 m over at their setter's hands, 1.5 m into our court).
+   * the tape in front of their setter's spot: on it at the top of their set jump, the arms up, 0.7 m
+   * into our court by the time it is low), or it is a real overpass (2.6 m along the net from their
+   * setter's spot, set from the floor: 0.8 m over at their arms up, 1.5 m into our court).
    */
   const tightPass = (over: boolean) => {
     const t = homeTeam({ away: {} });
-    const to = over ? { x: 1.5, y: 0.75, z: 1.5 } : { x: 1.5, y: 0.75, z: 0.7 };
+    const to = over ? { x: 1.5, y: 0.75, z: 1.5 } : { x: -1.0, y: 0.75, z: 0.7 };
     t.touch('dig', -1, { x: 0, y: 0.8, z: -6 }, to, over ? 5.0 : 6.0, t.away!.players.get('L')!);
     t.run(0.6);
     expect(t.away!.overpass(t.s.sim)).toBe(over);
