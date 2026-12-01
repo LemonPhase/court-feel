@@ -54,6 +54,7 @@ Keep implementation details out of the map. Name only user paths, stable handles
 - [Serve lessons](./serve-lessons.md) covers Learn's lesson for each serve: entering it, the together ball for the standing float and the jump serve, the toss ring's white mark, the end dialog and the tick under Learn.
 - [Mini Rally](./mini-rally.md) covers the 6 v 6 rally: the serve, your route and the AI setters' plays, the point and the score, and re-serving.
 - [Serve Receive / Dig](./receive-drill.md) covers a serve by hand on the manual clock, the ace, and the dead ball: no grade and no pass rating for a ball that has already landed.
+- [Match](./match.md) covers a match: picking its length, the rotation and your place in it, your own serve, the libero's replacements, the back-row faults, the end of a set and the change of ends.
 - [Touch controls](./touch-controls.md) covers the phone layout: the stick, the hold buttons, aiming, the top-row buttons and the setting that turns them on.
 
 ## Not mapped yet

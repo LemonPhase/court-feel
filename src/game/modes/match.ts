@@ -58,7 +58,7 @@ class Off implements Brain {
  * blocking, the libero attacking, a foot fault, the server's eight seconds) and the score.
  *
  * Changing ends: in the simulation the home team stays on +z (the rule of the frame: AGENTS.md),
- * and the hall is turned round the court (`changeEnds`, docs/adr/0015). What is not called: the
+ * and the hall is turned round the court (`changeEnds`, docs/adr/0017). What is not called: the
  * order at the serve (the game stands everyone in it, you too), and a net touch by a player (no
  * mode calls it yet).
  */

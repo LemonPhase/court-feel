@@ -68,7 +68,7 @@ export class Arena {
   private refStand: THREE.Group | null = null;
 
   /**
-   * A match's change of ends (docs/adr/0015). In the simulation each team keeps its half, so the
+   * A match's change of ends (docs/adr/0017). In the simulation each team keeps its half, so the
    * hall is turned half a turn round the court's centre instead: `ends` 1 is how it is built, -1
    * turned. To a player on the court that is the other end of the hall, exactly.
    *

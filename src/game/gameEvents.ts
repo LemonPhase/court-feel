@@ -25,7 +25,7 @@ export type GameEvents = {
   /**
    * A match: the teams have changed ends. In the simulation each team keeps its half (the home team
    * plays on +z: the rule of the frame), so it is the hall that is turned round them: `ends` is 1
-   * as the match began and -1 turned half a turn (docs/adr/0015).
+   * as the match began and -1 turned half a turn (docs/adr/0017).
    */
   changeEnds: { ends: 1 | -1 };
 };
