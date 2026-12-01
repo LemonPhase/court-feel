@@ -916,8 +916,9 @@ export const AI = {
    * the pin blockers block as on any set, so your hitter has one block to beat and bounces it
    * past them (`greenBounce`); their diggers start late (`greenSetDigDelay`). Off a pass out of
    * system a high ball to a pin fools nobody: their middle closes the block, and it is a full
-   * swing at two blockers, not always a kill. No block stuffs an attack off a green set: the
-   * blockers' hands are not set (`BLOCK.ai.green`), so whatever they touch comes off them soft.
+   * swing at two blockers, not always a kill. The blockers' hands are as set as on any ball: the
+   * green set beats the block by fooling their middle, not by softening anyone's hands (until 0.2.x
+   * their hands were barely set off your green set, and nothing off it was ever stuffed).
    * The numbers are the browser probes' (the set bot, 96 green sets in system, 96 points).
    *
    * The drills' `BlockerBrain` middle, with nobody else going, guesses a side: on a pin set it

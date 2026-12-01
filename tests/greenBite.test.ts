@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { AI, BALL, BLOCK, CONTACT, COURT, SIM, TIMING } from '../src/config';
+import { AI, BALL, CONTACT, COURT, SIM, TIMING } from '../src/config';
 import { bendFor, planToPoint, runDir, simulateApproach } from '../src/game/approach';
 import { decoyFor, greenFools, userGreen } from '../src/ai/greenBite';
 import { HitterBrain } from '../src/ai/hitter';
@@ -407,7 +407,7 @@ describe('out of system: a high ball to a pin fools nobody', () => {
     const v = s.sim.ball.vel;
     return { touched, note: act.note, vz: v.z, speed: Math.hypot(v.x, v.y, v.z) };
   }
-  it('a block can touch an attack off your green set, not stuff it: its hands are not set, and it comes off them soft', () => {
+  it('their hands are as set against an attack off your green set as against any: a hard spike into the middle of them is stuffed either way', () => {
     const usual = block(false);
     expect(usual.touched).toBe(true);
     expect(usual.note).toBe('Stuff!');
@@ -415,15 +415,16 @@ describe('out of system: a high ball to a pin fools nobody', () => {
     expect(usual.vz).toBeGreaterThan(0);
     const green = block(true);
     expect(green.touched).toBe(true);
-    expect(green.note).not.toBe('Stuff!');
-    // (into their court, or back to ours too slowly to be a stuff: our cover's ball)
-    expect(green.vz < 0 || green.speed < BLOCK.stuffSpeed).toBe(true);
+    expect(green.note).toBe(usual.note);
+    expect(green.vz).toBeCloseTo(usual.vz, 6);
   });
 
-  it('a late block on an attack off your green set can touch it, and does not stuff it either', () => {
+  it('a late block on an attack off your green set plays as a late block on any set', () => {
+    const usual = block(false, true);
     const green = block(true, true);
-    expect(green.touched).toBe(true);
-    expect(green.note).not.toBe('Stuff!');
+    expect(green.touched).toBe(usual.touched);
+    expect(green.note).toBe(usual.note);
+    expect(green.vz).toBeCloseTo(usual.vz, 6);
   });
 });
 

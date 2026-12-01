@@ -516,8 +516,8 @@ screen show them. Only your player uses them; AI players keep the defaults.
    pass of ours going over the net is read as an overpass: no set,
    no call, the front row waits at the net. One the setter can still reach at
    the tape in a jump is set, and the middle keeps its quick. To keep it playable the AI is a
-   little kinder to you than to itself: it shanks more of your hard spikes,
-   your spike wipes off its block more often, and its hitters now and then
+   little kinder to you than to itself: it shanks more of your hard spikes
+   and its hitters now and then
    misread your block. As a hitter
    (OH, MB, OPP) keys **1 / 2 / 3** call your set, the same calls as in the
    Spike Drill: press before the setter touches the ball; the call sticks
@@ -877,9 +877,8 @@ A high ball to a pin off a pass out of system fools nobody, however well you set
 it: there is one place that ball can go, so their middle reads it and closes the
 block next to the pin blocker. A green one is still a perfect ball to swing at:
 your hitter takes a full, well-timed swing against two blockers, most of them
-score, some are dug, and none is stuffed (the block can touch an attack off a
-green set, but its hands are not set: it comes off them soft, never driven back
-down).
+score and some are dug. Their hands are as set as on any ball: a swing into the
+middle of a formed block can still be stuffed.
 
 **The dump** (Setter Drill, front row: G, then 5). A back-row setter may not
 attack a ball above the net, and with three hitters at the net you are back

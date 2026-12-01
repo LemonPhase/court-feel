@@ -310,22 +310,17 @@ export type SetTier = 'high' | 'hut' | 'quick' | 'backQuick' | 'backQuickOpp' | 
  *   cover (recycled: about where `CONTACT.covered.easy` says a cover still controls a ball). Out on
  *   either side is a block-out; in on the blocker's side, a soft block.
  *
- * The AI blockers (playability, bent on purpose): their skill is how firm their hands are
- * (`ai.firm`) and how far they turn the outside hand in (`ai.turnIn`), at `AI.blockerSkill`. They
- * press as far as you do: pressing is a trade (over the net a falling spike is met higher, so a
- * press touches fewer high balls and stops more steep ones), and a blocker that pressed less than
- * you would touch more than you (measured: 52% of a sweep of attacks for an AI pressing three
- * quarters as far, 48% for you). Against the user's attack their hands are less firm (`ai.userFirm`
- * of it: the Spike Drill's perfect autopilot, hitting its zone straight into a closed double block,
- * was stuffed 9 times in 40 without it, 7 with it, 2 with the old dice table; its kills stayed at
- * 20-22) and they do not seal the outside hand:
- * it is left a little open, turned toward the antenna (`ai.userTurnIn` of a turn in: below 0 is
- * out), and its fingers not spread as wide (`ai.userWidth` of the width, the thumb's edge where it
- * was), the blocking fault coaches warn of, so your spike off the outer hand gets off it more
- * often: stuffed over less of the hand, off it over more (it was a separate dice roll, before the
- * hands: the defence is strong and hitting is hard enough). Off your green set their hands are not set (`ai.green`: the
- * share of a press and of their firmness): the set beat them, they are reacting, and the hitter
- * swings high off them (it was a rule: never a stuff).
+ * The AI blockers: their skill is how firm their hands are (`ai.firm`) and how far they turn the
+ * outside hand in (`ai.turnIn`), at `AI.blockerSkill`, against anyone's attack. They press as far
+ * as you do: pressing is a trade (over the net a falling spike is met higher, so a press touches
+ * fewer high balls and stops more steep ones), and a blocker that pressed less than you would
+ * touch more than you (measured: 52% of a sweep of attacks for an AI pressing three quarters as
+ * far, 48% for you). Their hands are the same against your attack as against anyone's: a block is
+ * never easier on a person (until 0.2.x, against your attack they were 70% as firm, the outside
+ * hand turned out and narrower, and barely set off your green set; no real blocker blocks like
+ * that, and in a game between two people it gave each one's attack different physics). How hard
+ * the AI is to beat belongs to its skill, its reads and its timing (`AI.blocking`), and a level
+ * of play (#165) is where it is made easier.
  */
 export const BLOCK = {
   handWidth: 0.18,
@@ -368,7 +363,7 @@ export const BLOCK = {
   sweepStep: 0.02,
   sweepIters: 10,
   stuffSpeed: 8,
-  ai: { firm: 0.85, turnIn: 0.7, userFirm: 0.7, userTurnIn: -0.5, userWidth: 0.75, green: 0.2 },
+  ai: { firm: 0.85, turnIn: 0.7 },
 };
 
 export const CONTACT = {
