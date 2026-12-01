@@ -372,7 +372,7 @@ describe('no gap between the block and the tape', () => {
   });
 });
 
-describe('the hands go over the net in one move (pull request #171)', () => {
+describe('a block’s hands go over the net in one move and stay over coming down', () => {
   /** a middle 0.45 m off the net blocking through one jump: how far over the net its fingertips are (m, > 0 over) at `t` s from the peak */
   function overAt(t: number): number {
     const a = new Athlete('MB', 1);
