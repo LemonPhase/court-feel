@@ -86,6 +86,8 @@ function net(seed = 1, midX: number | null = null, wing = true) {
     const pred = sim.ball.ensurePrediction(sim.env);
     let tc = pred.descendThrough(MEET, sim.simTime);
     if (tc < 0) tc = pred.apex().t;
+    // (where the ball really is at the hit: the flight has drag, it is not quite on `to`)
+    const ball = pred.posAt(tc, { x: 0, y: 0, z: 0 });
     const at = new Map<Athlete, { state: string; x: number; reach: number; hands: number }>();
     const was = new Map<Athlete, string>();
     const startX = new Map(wings.map((w) => [w.a, w.a.pos.x]));
@@ -101,8 +103,6 @@ function net(seed = 1, midX: number | null = null, wing = true) {
     // is on the ball at the hit)
     let jumpAt = { x: 0, z: 0, t: Infinity, H: 0 };
     if (hitter) {
-      // (where the ball really is then: the flight has drag, it is not quite on `to`)
-      const ball = pred.posAt(tc, { x: 0, y: 0, z: 0 });
       // (its top, timed from the press: seen once it is in the air, where the jump is known)
       const probe = (H: number) => {
         hitter.place(ball.x, ball.z, Math.PI);
@@ -163,7 +163,7 @@ function net(seed = 1, midX: number | null = null, wing = true) {
     }
     // (and back to where they came from, for the next set)
     if (hitter && home) hitter.place(home.x, home.z, Math.PI);
-    return { tc, at, startX, onTime, hitterPress: jumpAt.t };
+    return { tc, at, startX, onTime, hitterPress: jumpAt.t, ball };
   };
   /** the rally goes on (the ball passed on their side): our blockers come down and go back to their spots */
   const rest = () => {
@@ -651,7 +651,7 @@ describe('our blockers block the hitter, not only the set (AI.hitterRead)', () =
       const r = s.set({ ...OUT, by: s.pin(4.3) }, HIGH);
       const at = r.at.get(s.right.a)!;
       expect(at.state, `seed ${seed}`).toBe('air');
-      off += Math.abs(at.hands - OUT.x) / 30;
+      off += Math.abs(at.hands - r.ball.x) / 30;
     }
     expect(off).toBeLessThan(AI.defence.handHalf / 2);
   });
