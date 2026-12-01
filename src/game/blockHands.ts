@@ -38,6 +38,17 @@ export interface HandsContext {
 }
 
 const UP: V3 = { x: 0, y: 1, z: 0 };
+
+/**
+ * The slots in a blocker's run of plate ids, in order: each plate has its own id, and a new plate
+ * takes a new name here. The run is the same length for every athlete (`PLATE_STRIDE`), so no two
+ * athletes' ids meet. (The last slot is free: the next plate can take it.)
+ */
+const PLATE_SLOTS = ['leftHand', 'leftForearm', 'leftUpperArm', 'head', 'rightHand', 'rightForearm', 'rightUpperArm', 'free'] as const;
+const PLATE_STRIDE = PLATE_SLOTS.length;
+/** the id of athlete `a`'s plate in `slot` */
+const plateId = (a: Athlete, slot: (typeof PLATE_SLOTS)[number]): number => a.id * PLATE_STRIDE + PLATE_SLOTS.indexOf(slot);
+
 const add = (a: V3, b: V3, k: number): V3 => ({ x: a.x + b.x * k, y: a.y + b.y * k, z: a.z + b.z * k });
 const cross = (a: V3, b: V3): V3 => ({ x: a.y * b.z - a.z * b.y, y: a.z * b.x - a.x * b.z, z: a.x * b.y - a.y * b.x });
 /** `a` turned by `ang` about the unit axis `k` (which `a` is square to) */
@@ -190,8 +201,10 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
     const ang = faceTurn + inward;
     const nn = ang !== 0 ? turn(n, u, ang) : n;
     const ww = ang !== 0 ? turn(outward, u, ang) : outward;
-    // (each hand, forearm and upper arm its own: two of each an athlete, in four ids a side)
-    const id = (a.id * 2 + (i > 0 ? 1 : 0)) * 2 * 2;
+    const ids =
+      i > 0
+        ? { hand: plateId(a, 'rightHand'), forearm: plateId(a, 'rightForearm'), upper: plateId(a, 'rightUpperArm') }
+        : { hand: plateId(a, 'leftHand'), forearm: plateId(a, 'leftForearm'), upper: plateId(a, 'leftUpperArm') };
     // (against your attack an AI's outside hand is not sealed: open and not spread as wide, `BLOCK.ai`)
     const hwi = outer && vsUser ? hw * BLOCK.ai.userWidth : hw;
     out.push({
@@ -205,7 +218,7 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
       heel: d.foreArm,
       tip: add(wrist, u, hand),
       v,
-      id,
+      id: ids.hand,
       firm,
       arm: false,
       edgeFrom: BLOCK.edgeFrom,
@@ -225,7 +238,7 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
       heel: d.upperArm,
       tip: fore,
       v,
-      id: id + 1,
+      id: ids.forearm,
       firm,
       arm: true,
       edgeFrom: BLOCK.edgeFrom,
@@ -258,7 +271,7 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
       heel: d.upperArm,
       tip: elbow,
       v,
-      id: id + 2,
+      id: ids.upper,
       firm,
       arm: true,
       part: 'upper',
@@ -279,8 +292,7 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
     heel: 0,
     tip: add(S, UP, H.above + H.height),
     v,
-    // (the id the hands and arms leave free)
-    id: (a.id * 2 + 1) * 2 * 2 - 1,
+    id: plateId(a, 'head'),
     firm,
     arm: true,
     part: 'head',
