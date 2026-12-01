@@ -6,10 +6,10 @@ import { solveApex, solveFixedTime } from '../physics/solve';
 import type { Athlete } from '../game/athlete';
 import type { AiHost, Brain } from '../game/brains';
 import { AI_TOUCH, autoSetJump, planSetJump, setHop, takeoffSpot, type SetTouchKind } from '../game/setJump';
+import { moveTo, stop } from './brain';
 
 /** an AI setter's touch on a ball at the tape in its set jump: met with the arms up, sent at once */
 const TIGHT_TOUCH: SetTouchKind = { above: CONTACT.setReachUp, hold: 0 };
-import { moveTo, stop } from './brain';
 
 export interface SetCall {
   /** ball centre target (on the descending branch) */
