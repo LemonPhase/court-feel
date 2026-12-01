@@ -156,6 +156,9 @@ export const PLAYER = {
    * 1.6 m between the boards and the stands (a player takes the hurdle short, as on a court with the
    * first row behind it, rather than flying into the seats from a full sprint). In the air
    * the feet stay `footClear` m over the boards' top (the animation; tests/character.test.ts).
+   * The arms stay free through it: a pass held or pressed in the hurdle plays the ball in the air
+   * over the boards, as a player chasing a shank into the stands often plays it mid-leap rather than
+   * waiting to land (the owner's call on #174). Only a jump (`air`, `load`) refuses a pass.
    */
   hurdle: { takeoff: 0.6, minSpeed: 2.5, push: 0.5, back: 0.5, rise: 0.5, carry: 0.8, land: 0.4, footClear: 0.06 },
   /** jump load (Space hold) */

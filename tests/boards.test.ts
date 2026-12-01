@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { COURT, PLAYER, SIM } from '../src/config';
 import { Athlete } from '../src/game/athlete';
@@ -139,6 +140,24 @@ describe('over the boards, after a ball past them', () => {
     expect(r.a.pos.x).toBeLessThanOrEqual(BOARD_X - ROOM + 1e-9);
   });
 
+  it('letting go of a full sprint a stride before the boards stops at them too: the run alone does not carry anyone over', () => {
+    for (const lead of [0.05, 0.2]) {
+      const r = run({ x: 4, z: 6, moveX: 1, moveZ: 0, open: { x: 10, z: 7 } }, 4, (a) => {
+        if (a.pos.x > BOARD_X - ROOM - PLAYER.hurdle.takeoff - lead) a.cmd = { moveX: 0, moveZ: 0, sprint: false, faceYaw: null };
+      });
+      expect(r.hurdled).toBe(false);
+      expect(r.a.pos.x).toBeLessThanOrEqual(BOARD_X - ROOM + 1e-9);
+    }
+  });
+
+  it('from a standstill at the boards, pushing at them with the ball behind them, nobody hurdles: it takes a run-up', () => {
+    const r = run({ x: BOARD_X - ROOM, z: 6, moveX: 1, moveZ: 0, open: { x: 10, z: 7 } }, 2);
+    expect(r.hurdled).toBe(false);
+    expect(r.a.pos.x).toBeLessThanOrEqual(BOARD_X - ROOM + 1e-9);
+  });
+
+  // (the slowest run that hurdles already carries the body clear by itself: the floor on the carry,
+  // `gap / T` in `startHurdle`, is what lands a walk back over the boards clear of them, below)
   it('a hurdle from a slow run still carries the player clear of the boards', () => {
     const r = run({ x: BOARD_X - ROOM - 0.1, z: 6, moveX: 1, moveZ: 0, open: { x: 10, z: 7 } }, 2, (a, t) => {
       if (t <= DT) a.vel.set(PLAYER.hurdle.minSpeed + 0.05, 0, 0);
@@ -152,6 +171,13 @@ describe('over the boards, after a ball past them', () => {
     const r = run({ x: BOARD_X + 0.7, z: 6, moveX: -0.4, moveZ: 0, sprint: false }, 6);
     expect(r.hurdled).toBe(true);
     expect(r.a.pos.x).toBeLessThanOrEqual(BOARD_X - ROOM + 1e-9);
+    expect(r.inside).toBe(0);
+  });
+
+  it('behind the boards, a player does not go back over them while the ball is still back there', () => {
+    const r = run({ x: BOARD_X + 0.7, z: 6, moveX: -0.4, moveZ: 0, sprint: false, open: { x: BOARD_X + 0.9, z: 6.5 } }, 3);
+    expect(r.hurdled).toBe(false);
+    expect(r.a.pos.x).toBeGreaterThanOrEqual(BOARD_X + ROOM - 1e-9);
     expect(r.inside).toBe(0);
   });
 
@@ -216,5 +242,55 @@ describe('over the boards, in a rally', () => {
       expect(touched).toBe(!through);
       S.endAction();
     }
+  });
+
+  it('nor from behind them: a player behind the boards does not play a low ball on the court side through them', () => {
+    const sc = scene();
+    const away = sc.team(-1);
+    const S = away.players.get('S')!;
+    // the mirror of the one above: the setter behind the side boards, facing the court, the ball
+    // dropping 0.3 m in front of the boards (and one 0.3 m behind them, on the setter's side)
+    for (const [x, through] of [
+      [BOARD_X - 0.3, true],
+      [BOARD_X + 0.3, false],
+    ] as const) {
+      S.place(-(BOARD_X + ROOM), -7, -Math.PI / 2);
+      sc.send({ v: { x: 0, y: -1, z: 0 }, from: { x: -x, y: 1.2, z: -7 } }, { athlete: away.players.get('OH2')!, kind: 'dig', side: -1 });
+      const act = S.startAction('pass', sc.sim.simTime);
+      let touched = false;
+      for (let i = 0; i < 60 && !touched && sc.sim.ball.pos.y > 0.15; i++) {
+        touched = sc.sim.contact.tryPass(S, act);
+        sc.sim.ball.step(DT, sc.sim.env, sc.sim.simTime);
+      }
+      expect(touched).toBe(!through);
+      S.endAction();
+    }
+  });
+
+  it('a pass held through the hurdle plays the ball in the air over the boards, without waiting to land', () => {
+    const sc = scene();
+    const digger = sc.athlete('OH', -1, { x: -3, z: -6 });
+    const a = sc.athlete('OH', -1, { x: -(BOARD_X - ROOM - 1.5), z: -7, yaw: Math.PI / 2 });
+    a.cmd = { moveX: -1, moveZ: 0, sprint: true, faceYaw: null };
+    a.vel.set(-6, 0, 0);
+    // a shank coming down well behind the side boards opens them: the runner goes over
+    sc.send(
+      { from: { x: -4, y: 1.0, z: -7 }, to: { x: -(BOARD_X + 1.2), y: 0.11, z: -7 }, apex: 6 },
+      { athlete: digger, kind: 'dig', side: -1 },
+    );
+    sc.sim.judge.arm(sc.sim.ball);
+    expect(sc.run(1.5, () => a.state === 'hurdle')).toBe(true);
+    // just after take-off, the ball drops onto the platform from a little above it
+    sc.step();
+    const P = sc.sim.contact.platformPoint(a, new THREE.Vector3());
+    sc.send({ v: { x: 0, y: -1, z: 0 }, from: { x: P.x, y: P.y + 0.15, z: P.z } }, { athlete: digger, kind: 'dig', side: -1 });
+    const act = a.startAction('pass', sc.sim.simTime);
+    let touchedIn: string | null = null;
+    for (let i = 0; i < 30 && touchedIn === null && a.state === 'hurdle'; i++) {
+      if (sc.sim.contact.tryPass(a, act)) touchedIn = a.state;
+      else sc.step();
+    }
+    expect(touchedIn).toBe('hurdle');
+    expect(a.pos.y).toBeGreaterThan(0);
   });
 });
