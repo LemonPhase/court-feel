@@ -456,7 +456,7 @@ export const AI = {
      * it goes `follow` of the rest of the way, no further than `followMax` m from the middle: a read
      * middle shades towards their quick hitter but stays able to close on both pins (a spread block),
      * it does not mirror them. Committed on their middle (`commit`) it goes all the way with them:
-     * a commit blocker blocks the hitter, wherever their quick is. (Until 0.2.x it never went past
+     * a commit blocker blocks the hitter, wherever their quick is. (Up to 0.2.0 it never went past
      * `lineUpMax`, and was still in the middle of the net on their back 1 and shoot, even committed:
      * a play-test, 2026-12-01.) Coaching: the middle's first job is the quick hitter; read blocking
      * keeps it balanced, commit blocking goes with the hitter.
@@ -917,7 +917,7 @@ export const AI = {
    * past them (`greenBounce`); their diggers start late (`greenSetDigDelay`). Off a pass out of
    * system a high ball to a pin fools nobody: their middle closes the block, and it is a full
    * swing at two blockers, not always a kill. The blockers' hands are as set as on any ball: the
-   * green set beats the block by fooling their middle, not by softening anyone's hands (until 0.2.x
+   * green set beats the block by fooling their middle, not by softening anyone's hands (up to 0.2.0
    * their hands were barely set off your green set, and nothing off it was ever stuffed).
    * The numbers are the browser probes' (the set bot, 96 green sets in system, 96 points).
    *

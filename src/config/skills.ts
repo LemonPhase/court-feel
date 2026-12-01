@@ -189,7 +189,7 @@ export type SetTier = 'high' | 'hut' | 'quick' | 'backQuick' | 'backQuickOpp' | 
  * decides how much is bounced back: the heel of a pressing hand has the arm behind it, the
  * fingertips bend back. Nothing is rolled for the outcome: a stuff, a soft block, a block-out and
  * a ball recycled to the hitter's side are what the bounce does, named afterwards from where the
- * ball goes (`stuffSpeed`). Before this (until 0.2.x) the hands were a box 0.66 m wide and 0.75 m
+ * ball goes (`stuffSpeed`). Before this (up to 0.2.0) the hands were a box 0.66 m wide and 0.75 m
  * deep and the outcome was a dice table: a cross shot met hands twice as wide as a line shot,
  * balls that had cleared the fingertips were caught behind the net, and every block-out flew
  * 3-4 m past the end line whatever was hit (measured: `node scripts/block-sweep.mjs`).
@@ -225,7 +225,7 @@ export type SetTier = 'high' | 'hut' | 'quick' | 'backQuick' | 'backQuickOpp' | 
  *   it at the top. On the way down it lets go between the two shares of `pressDown`. The hands go over
  *   the net in one move and stay there: coaches teach sliding the hands over the net, not reaching
  *   high and then over (The Art of Coaching Volleyball, "ideal hand path"; Sportplan: "being over is
- *   more important than being high"). Until 0.2.x the press came from 0.4 of the jump and let go the
+ *   more important than being high"). Up to 0.2.0 the press came from 0.4 of the jump and let go the
  *   same way: a block caught on the way up or down had its hands at or behind the net, and a ball off
  *   them came down between the block and the net (a waterfall). Measured at the game's own attack
  *   heights (the block sweep, your spike low into the AI's block, in line with it), balls coming down
@@ -320,7 +320,7 @@ export type SetTier = 'high' | 'hut' | 'quick' | 'backQuick' | 'backQuickOpp' | 
  * fewer high balls and stops more steep ones), and a blocker that pressed less than you would
  * touch more than you (measured: 52% of a sweep of attacks for an AI pressing three quarters as
  * far, 48% for you). Their hands are the same against your attack as against anyone's: a block is
- * never easier on a person (until 0.2.x, against your attack they were 70% as firm, the outside
+ * never easier on a person (up to 0.2.0, against your attack they were 70% as firm, the outside
  * hand turned out and narrower, and barely set off your green set; no real blocker blocks like
  * that, and in a game between two people it gave each one's attack different physics). How hard
  * the AI is to beat belongs to its skill, its reads and its timing (`AI.blocking`), and a level
