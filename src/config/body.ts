@@ -143,6 +143,24 @@ export const PLAYER = {
   shoulder: 0.5,
   /** a player's centre stops this far (m) short of the middle of the boards round the free zone: half the 0.25 m board and a bit more than half a body's width, so a player who runs at them meets them and does not go through */
   boardRoom: 0.4,
+  /**
+   * Over the boards (`Athlete` state `hurdle`): a player running at the boards while the live ball is
+   * past them, or will come down past them, on their half (`Athlete.openBoard`) hurdles them by
+   * themselves, as a player chasing a shanked ball into the stands does. They take off within
+   * `takeoff` m of where the boards would stop them, running at them at `minSpeed` m/s or more and
+   * still pushing that way (`push` of a full move): a walk, a drift, or letting go stops at the boards.
+   * Coming back to the court is always open, from `back` m/s (a walk back between points).
+   * The hips go up `rise` m (the 0.9 m boards are cleared with the knees up, not by jumping 0.9 m: a
+   * running hurdle lifts the hips 0.3-0.5 m: a volleyball player, no hurdler, takes the higher end), and the run keeps `carry` of its speed through it: at
+   * least enough to land clear of the boards, and no more than lands `land` m past that, in the
+   * 1.6 m between the boards and the stands (a player takes the hurdle short, as on a court with the
+   * first row behind it, rather than flying into the seats from a full sprint). In the air
+   * the feet stay `footClear` m over the boards' top (the animation; tests/character.test.ts).
+   * The arms stay free through it: a pass held or pressed in the hurdle plays the ball in the air
+   * over the boards, as a player chasing a shank into the stands often plays it mid-leap rather than
+   * waiting to land (the owner's call on #174). Only a jump (`air`, `load`) refuses a pass.
+   */
+  hurdle: { takeoff: 0.6, minSpeed: 2.5, push: 0.5, back: 0.5, rise: 0.5, carry: 0.8, land: 0.4, footClear: 0.06 },
   /** jump load (Space hold) */
   loadMin: 0.09,
   loadMax: 0.3,
