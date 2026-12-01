@@ -170,7 +170,10 @@ export class SetterBrain implements Brain {
     // comes down within the arms' reach above them
     const near = d < (this.bump ? CONTACT.passRadius : CONTACT.setRadius) && ball.vel.y < 0.5;
     const nearest = d >= this.minD || (this.tight && bp.y - this.v.y <= CONTACT.setReachUp);
-    if (near && (this.bump || nearest)) this.doSet(g);
+    // (a ball wholly past the net, its centre more than its radius over, is theirs to play first:
+    // rule 11.4.1. The hands leave it, however the plan read it: they go by the ball, not the plan)
+    const over = bp.z * a.side < -BALL.radius;
+    if (near && !over && (this.bump || nearest)) this.doSet(g);
     this.minD = near ? Math.min(this.minD, d) : Infinity;
   }
 
