@@ -240,7 +240,7 @@ export class MiddleBlocker implements Brain {
     }
     if (tc > 0) pred.posAt(tc, this.b);
     // the hitter it can see, once they plant or jump: where and when they meet it
-    const w = watchHitter(g.athletes, this.athlete.side, g.ball.lastTouch?.athlete ?? null, this.setTo(), pred, now, this.b);
+    const w = watchHitter(g.athletes, this.athlete.side, g.ball.lastTouch?.athlete ?? null, this.setTo(), pred, now, this.b, tc);
     this.watched = w.hitter;
     if (w.t > 0) tc = w.t;
     if (tc > 0) {

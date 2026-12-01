@@ -362,6 +362,20 @@ describe('the middle blocker (Mini Rally)', () => {
     expect((jumps[0].x - s.closeX) * Math.sign(s.attackX)).toBeLessThan(0);
   });
 
+  it('reading, it does not go up with their middle running a decoy quick: it closes on the pin set and goes up there', () => {
+    for (let seed = 1; seed <= 4; seed++) {
+      const t = net({ seed, guess: 'read', quick: true });
+      t.pass(true);
+      const s = t.set('outside');
+      // (their middle went up as the set left the setter: a decoy)
+      expect(t.theirTakeoff(), `seed ${seed}`).toBeGreaterThan(0);
+      expect(t.jumps, `seed ${seed}`).toHaveLength(1);
+      // up for the pin set, near the pin blocker, not in front of their middle
+      expect(Math.abs(t.jumps[0].x - s.closeX), `seed ${seed}`).toBeLessThan(AI.middle.lateReach);
+      expect(t.jumps[0].peakT, `seed ${seed}`).toBeGreaterThan(s.tc - 0.3);
+    }
+  });
+
   it('reading a pin when the quick comes, it still jumps, late (a last-ditch block)', () => {
     const { jumps, pass, set } = net({ guess: 'outside', quick: true });
     pass(true);

@@ -245,7 +245,7 @@ export class BlockerBrain implements Brain {
     }
     if (tc > 0) pred.posAt(tc, this.b);
     // the hitter it can see, once they plant or jump: where and when they meet it
-    const w = watchHitter(g.athletes, this.athlete.side, g.ball.lastTouch?.athlete ?? null, this.setTo(), pred, now, this.hb);
+    const w = watchHitter(g.athletes, this.athlete.side, g.ball.lastTouch?.athlete ?? null, this.setTo(), pred, now, this.hb, tc);
     this.watched = w.hitter;
     const th = w.t;
     if (th > 0) {

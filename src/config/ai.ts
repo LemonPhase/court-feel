@@ -347,9 +347,15 @@ export const AI = {
    * (`PLAYER.loadMax`, where the jump goes on its own): where the approach planner has a hitter
    * release (`planApproach`'s `hold`), and a quick set expects it (`quickSetFor`). One read of the
    * plant for every blocker (`hitterSeenUp`, `hitterRelease`): a middle committed on the quick sees
-   * the same plant at the same moment as a blocker reading the set.
+   * the same plant at the same moment as a blocker reading the set. One the set was not for is
+   * taken as the hitter (you, attacking a team-mate's set) only if they meet the ball within
+   * `other` s of when the set comes to be hit as the blocker reads it (`watchHitter`): about the
+   * spread of a hitter early or late on a set (`early` to `late`), and a little more. A middle
+   * running the quick, whose hand passes the set as it leaves the setter, is a decoy: taken for the
+   * hitter, it pulled the AI's middle up with it (all-AI Mini Rally: stuffs 11.5% to 8.9% of
+   * attacks; in 600 s their middle was taken for the hitter 125 times). Our own choice.
    */
-  hitterRead: { early: 0.15, late: 0.25, reach: 0.8, plant: 0.12, short: 0.02 },
+  hitterRead: { early: 0.15, late: 0.25, reach: 0.8, plant: 0.12, short: 0.02, other: 0.35 },
   /**
    * The Mini Rally middle blocker (`src/ai/middle.ts`). It acts on a touch (their pass, their set)
    * `react` s after it (± `reactSd`, 1 sd). Its read of where the set is going is `readErr` m off
