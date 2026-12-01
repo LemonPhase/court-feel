@@ -89,6 +89,14 @@
       "e2e": ["rally_MB", "rally_L", "keys"],
       "skill": ["mini-rally"],
       "note": "The \"keys\" phase of the end-to-end run plays a libero who is not back on their spot in time."
+    },
+    "match": {
+      "unit": ["drills", "match", "matchScore", "rotation"],
+      "trace": ["match/OH/good", "match/OPP/good", "match/MB/good", "match/S/good", "match/L/good"],
+      "e2e": ["match_OH", "match_S", "drills"],
+      "skill": ["match"],
+      "manual": "No check plays a set through to 25 by rallies: the unit tests award the points to reach a set's end, and the end-to-end run starts from set point. No check plays the deciding set's change of ends at 8 in the app, or a serve by a person's own hands in a match (the autopilot tosses and hits through the same keys). A person plays one set as an outside: serves when the title says \"at 1\", plays the back row after it, sees the libero come on for the middle, and after the set stands at the other end of the hall.",
+      "note": "matchScore holds the score by the rules (25 with two clear, 15 in the deciding set, the toss, the change of ends) and rotation the order (who serves, who is in the front row, the libero's replacements, the order at the serve in every formation). match plays the drill: the seating in every rotation, your serve and its eight seconds, the back row's faults, a set's end. The \"drills\" phase of the end-to-end run has the autopilot serve, ends a set and checks that the hall is turned and turned back."
     }
   },
   "drillAs": {
@@ -244,6 +252,33 @@
       "trace": ["rally/L/good", "keys/rally/L/runs off and keeps jumping when walked back"],
       "e2e": ["rally_L", "keys"],
       "note": "Read from a recording of the trace (main at 8b4c78e), the player's own athlete touches the ball 4 times in rally/L/good (3 passes, 1 dig). It never touches it in keys/rally/L/runs off and keeps jumping when walked back: those play what the game does for a person between touches (the walk back, the last steps onto a set with the hands off), not the ball."
+    },
+    "match/OH": {
+      "unit": ["match"],
+      "trace": ["match/OH/good"],
+      "e2e": ["match_OH"],
+      "note": "Read from a recording of the trace (this branch, at the commit that added the Match), the player's own athlete touches the ball 2 times in match/OH/good (1 spike, 1 serve); one more swing finds no ball."
+    },
+    "match/OPP": {
+      "unit": ["match"],
+      "manual": "No check plays the Match as an opposite with the ball in its hand. The trace has a run of it, match/OPP/good, and in its 60 s the player's own athlete swings four times and never touches the ball (read from a recording of the trace (this branch, at the commit that added the Match)), so the run shows only that the match is played with the player in the order. A person plays as opposite until the setter is in the front row: sees their routes become the D, and that a take-off inside the 3 m line there is called."
+    },
+    "match/MB": {
+      "unit": ["match"],
+      "trace": ["match/MB/good"],
+      "manual": "No check has the player off the court as a middle: in the trace run's 60 s the middle is in the front row throughout. A person plays as a middle through a rotation to the back row: serves at 1, comes off for the libero when the serve is lost (the title says \"off the court\", the stick does nothing), and is back on at 4.",
+      "note": "Read from a recording of the trace (this branch, at the commit that added the Match), the player's own athlete touches the ball 4 times in match/MB/good (4 spikes)."
+    },
+    "match/S": {
+      "unit": ["match"],
+      "trace": ["match/S/good"],
+      "e2e": ["match_S", "drills"],
+      "note": "Read from a recording of the trace (this branch, at the commit that added the Match), the player's own athlete touches the ball 3 times in match/S/good (3 sets). The unit tests play your serve and its eight seconds as the setter, who starts at 1; the \"drills\" phase of the end-to-end run has the autopilot serve as the setter."
+    },
+    "match/L": {
+      "unit": ["match"],
+      "trace": ["match/L/good"],
+      "note": "Read from a recording of the trace (this branch, at the commit that added the Match), the player's own athlete touches the ball 2 times in match/L/good (1 pass, 1 dig). The unit tests hold that the libero is off the court while a middle serves and back on when the serve is lost."
     }
   },
   "serve": {
@@ -454,6 +489,13 @@
       "unit": ["quality"],
       "skill": ["pause-settings"],
       "note": "The unit test holds the governor behind Auto and that a level the player fixed turns it off. What each level is held by is under \"graphics\". The trace played the same with the level fixed at Low: nothing it compares is drawn."
+    },
+    "bestOf": {
+      "unit": ["match"],
+      "e2e": ["drills"],
+      "skill": ["match"],
+      "manual": "Every run of the trace plays the default, one set. The end-to-end run plays the first set of a best of three; no check plays a best of five or a deciding set in the app. A person picks Best of 3 under Play, and sees \"best of 3\" in the title and the sets on the score line.",
+      "note": "The unit tests hold that the match is as long as the length picked, and, in matchScore, what each length means: how many sets win it and which set is the deciding one."
     }
   },
   "graphics": {
@@ -722,6 +764,11 @@
     },
     "SETTING_RANGES": {
       "manual": "The ends of each slider. The unit test holds only that every default lies inside its range (settings), which a 20% change to every range did not break, and the trace played the same: a person drags each slider to both ends."
+    },
+    "MATCH": {
+      "unit": ["matchScore", "rotation", "match"],
+      "trace": ["match/OH/good"],
+      "note": "Not measured by moving the numbers, as the first fill was: the rules' numbers are stated outright by matchScore (25, 15, two clear, 8) and rotation (the order), and rotation holds every serve-receive formation and the serving line-up to the order at the serve. The trace run named plays the formations; a formation that is in order but in a wrong place for the play is a person's to see."
     }
   }
 }

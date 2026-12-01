@@ -141,6 +141,9 @@ export function headlessGame(id: ModeId, pos: PositionId, seed = 2024) {
     get userReturning() {
       return seat.walking;
     },
+    benchUser: (off) => {
+      seat.off = off;
+    },
     wheelOpen: false,
     tutorial: NO_LESSON,
     events: { emit: () => {} },

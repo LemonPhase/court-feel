@@ -11,7 +11,7 @@ import type { Tutorial } from '../tutorial';
 import { drillBall } from '../attempt';
 import type { DrillMarkers } from './markers';
 
-export type ModeId = 'free' | 'spike' | 'block' | 'receive' | 'setter' | 'serve' | 'rally';
+export type ModeId = 'free' | 'spike' | 'block' | 'receive' | 'setter' | 'serve' | 'rally' | 'match';
 
 export const MODE_INFO: Record<ModeId, { title: string; blurb: string }> = {
   free: { title: 'Free Play', blurb: 'A ball machine feeds you. Practise anything: spike, pass, block, set.' },
@@ -24,6 +24,7 @@ export const MODE_INFO: Record<ModeId, { title: string; blurb: string }> = {
     blurb: 'Standing float, jump float or jump serve at a team in serve receive. Rated by the pass you force.',
   },
   rally: { title: 'Mini Rally', blurb: 'Six-a-side rallies in your chosen position. Win the point.' },
+  match: { title: 'Match', blurb: 'Sets to 25 with real rotations: you serve, play front row and back row, and change ends.' },
 };
 
 /** a mode id from outside the type system (URL, storage): own keys of MODE_INFO only */
@@ -94,6 +95,12 @@ export interface DrillHost extends AiHost {
   returnUser(x: number, z: number, yaw: number, maxT?: number): void;
   /** a drill should hold its next feed while this is true */
   readonly userReturning: boolean;
+  /**
+   * The player's athlete is off the court (a match: the libero is on for them, or they are the
+   * libero and a middle is serving). Their stick and buttons do nothing until they are back on;
+   * they still look where they like.
+   */
+  benchUser(off: boolean): void;
   /** the play wheel is open: a drill holds its next ball */
   readonly wheelOpen: boolean;
   readonly tutorial: Pick<
@@ -202,6 +209,12 @@ export abstract class Mode {
   /** what the user's attack is heading for: the approach assist runs them along the perfect run to it (null: no attack of theirs) */
   userAttack?(): import('../approachAssist').AttackTarget | null;
   canServe?(a: Athlete): boolean;
+  /** a match: the serve is the player's to toss now (the touch controls show TOSS and the serves to pick) */
+  userServing?(): boolean;
+  /** a match: the serve coming, or the one in the air, is the player's own (an autopilot serves it as it does in the Serve Drill) */
+  serveIsMine?(): boolean;
+  /** a game with an end has come to it (a match that is over: N starts another) */
+  finished?(): boolean;
   /** redraw the title and the score line (the first-run lesson shortens them, and has just ended) */
   refreshHud?(): void;
   /** the approach for the set in the air: where the feet go and when (the first-run lesson reads it) */

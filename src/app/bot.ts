@@ -32,6 +32,7 @@ interface DrillView {
   earlyFor?: unknown;
   setOptions?(a: Athlete): { target: V3; key?: SetterKey }[];
   canServe?(a: Athlete): boolean;
+  serveIsMine?(): boolean;
 }
 const drillView = (g: Game): DrillView | null => g.mode as unknown as DrillView | null;
 
@@ -785,5 +786,33 @@ export class ServeBot {
   /** override the keyboard movement mapping */
   steer(intent: Intent): void {
     steerExactly(intent, this.mx, this.mz, this.sprint);
+  }
+}
+
+/**
+ * Autopilot for a match: the autopilot of your position plays the rallies, as in the Mini Rally,
+ * and the Serve Drill's serves when your turn comes round.
+ */
+export class MatchBot {
+  private readonly server: ServeBot;
+
+  constructor(
+    private g: Game,
+    private readonly rally: SpikeBot | TouchBot,
+    quality: BotQuality = 'perfect',
+  ) {
+    this.server = new ServeBot(g, quality);
+  }
+
+  private get now(): SpikeBot | TouchBot | ServeBot {
+    return drillView(this.g)?.serveIsMine?.() ? this.server : this.rally;
+  }
+
+  step(dt: number): void {
+    this.now.step(dt);
+  }
+
+  steer(intent: Intent): void {
+    this.now.steer(intent);
   }
 }

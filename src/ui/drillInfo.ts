@@ -155,7 +155,7 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
     short: 'Open rallies. Play as long as you like.',
     about:
       'Six against six, you in your position. The AI receives, sets (often to you), attacks, blocks and digs. "Your ball!" and a green landing marker tell you when it is yours.',
-    scored: 'when you stop. The score runs; there is no set to win yet.',
+    scored: 'when you stop. The score runs with no set to win: for sets, play a Match.',
     keys: [
       { k: 'E', a: 'Pass or dig when it is your ball. Twice quickly: dive.' },
       { k: 'Shift + W  Left mouse', a: 'Approach when the set is yours, hold to wind up, release to swing' },
@@ -179,19 +179,44 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
       { k: 'HELP', a: "Top left: a team-mate takes the second ball when you can't get to it", who: ['S', 'L'] },
     ],
   },
+  match: {
+    tag: 'Sets to 25',
+    short: 'A full match: sets, rotations, your serve.',
+    about:
+      'The Mini Rally by the rules: both teams rotate, so you serve when your turn comes and play front row and back row. A middle comes off for the libero, and the teams change ends after a set.',
+    scored: 'a set at 25 with two clear (the deciding set at 15), over one set, best of three or best of five.',
+    keys: [
+      { k: '1 2 3  Q  Left mouse', a: 'Your serve, when it is your turn: pick it, hold Q to toss, swing. You have 8 seconds' },
+      { k: 'E', a: 'Pass or dig when it is your ball' },
+      { k: 'Shift + W  Left mouse', a: 'Approach and swing. In the back row, take off behind the 3 m line' },
+      { k: 'Space  Right mouse', a: 'Jump; block at the net (front row only), set off it' },
+      { k: '1 to 5  C', a: 'Call your route: the pipe or the D when you are in the back row', hitters: true },
+      {
+        k: '1 to 5  C  H',
+        a: 'You set: pick the hitter, the play wheel, help. In the front row 5 is your dump and the opposite hits the D',
+        who: ['S'],
+      },
+    ],
+    touch: [
+      STICK_RUN,
+      { k: 'TOSS  1 2 3', a: 'Your serve, when it is your turn: pick it, hold TOSS, then HIT' },
+      { k: 'PASS', a: 'Hold when it is your ball' },
+      { k: 'JUMP  HIT', a: 'As in the Spike Drill. In the back row, take off behind the 3 m line' },
+      { k: 'BLOCK', a: 'Hold: hands up and jump (front row only), or set' },
+      { k: 'HIGH  GO …', a: 'Top left: call your route (the pipe or the D in the back row)', hitters: true },
+      { k: 'OH  MB  OPP', a: 'Top left: tap the hitter you set. In the front row DUMP is yours', who: ['S', 'L'] },
+      { k: 'HELP', a: "Top left: a team-mate takes the second ball when you can't get to it", who: ['S', 'L'] },
+    ],
+  },
 };
 
 /** Train: one skill at a time, in the order of a rally's hardest part first */
 export const TRAIN_MODES: readonly ModeId[] = ['spike', 'block', 'receive', 'setter', 'serve', 'free'];
 /** Play: the games */
-export const PLAY_MODES: readonly ModeId[] = ['rally'];
+export const PLAY_MODES: readonly ModeId[] = ['rally', 'match'];
 
-/** game lengths that are not built yet: shown under Play so the place for them is visible */
-export const COMING_FORMATS: readonly { title: string; short: string }[] = [
-  { title: 'One set', short: 'A single set, played to the end.' },
-  { title: 'Best of 3', short: 'First to two sets.' },
-  { title: 'Best of 5', short: 'First to three sets. The full match.' },
-];
+/** the lengths of a match, in the order of `BEST_OF` (one set, best of three, best of five) */
+export const MATCH_LENGTHS: readonly string[] = ['One set', 'Best of 3', 'Best of 5'];
 
 /** your setter's calls in a rally (the bubble over their head) */
 export const SETTER_CALLS: readonly { word: string; out: boolean; means: string }[] = [
@@ -238,7 +263,7 @@ export const ALL_CONTROLS: { kb: KeyGroup[]; touch: KeyGroup[] } = {
         { k: 'V', a: 'First / third person' },
         {
           k: 'R',
-          a: 'Replay your last attempt, misses included. Hold: the whole point (Mini Rally). In a replay: change the view (S: slow-mo off and on)',
+          a: 'Replay your last attempt, misses included. Hold: the whole point (Mini Rally, Match). In a replay: change the view (S: slow-mo off and on)',
         },
         { k: 'N', a: 'Reset the rep' },
         { k: 'Esc', a: 'Pause' },
@@ -248,16 +273,16 @@ export const ALL_CONTROLS: { kb: KeyGroup[]; touch: KeyGroup[] } = {
     {
       title: 'In a drill',
       rows: [
-        { k: '1 to 5', a: 'Call your route (Spike Drill, Mini Rally; hitters)' },
-        { k: 'C', a: 'Your routes: where each one runs and is hit (Spike Drill, Mini Rally; hitters)' },
-        { k: '1 to 4', a: 'Pick a hitter when you set; again: their next set (Setter Drill, Mini Rally)' },
+        { k: '1 to 5', a: 'Call your route (Spike Drill, Mini Rally, Match; hitters)' },
+        { k: 'C', a: 'Your routes: where each one runs and is hit (Spike Drill, Mini Rally, Match; hitters)' },
+        { k: '1 to 4', a: 'Pick a hitter when you set; again: their next set (Setter Drill, Mini Rally, Match)' },
         {
           k: 'C',
-          a: 'The play wheel when you set: hold, move to a play, let go (Setter Drill, Mini Rally). Plays in the top bar makes your own',
+          a: 'The play wheel when you set: hold, move to a play, let go (Setter Drill, Mini Rally, Match). Plays in the top bar makes your own',
         },
-        { k: 'G   5', a: 'Front row, and your dump there (Setter Drill)' },
-        { k: 'H', a: "Help: you can't get to the second ball (Mini Rally; called for you on one you can't reach)" },
-        { k: '1  2  3', a: 'Standing float, jump float, jump serve (Serve Drill)' },
+        { k: 'G   5', a: 'Front row, and your dump there (Setter Drill; in a Match the rotation puts you there)' },
+        { k: 'H', a: "Help: you can't get to the second ball (Mini Rally, Match; called for you on one you can't reach)" },
+        { k: '1  2  3', a: 'Standing float, jump float, jump serve (Serve Drill; your serve in a Match)' },
         { k: 'B', a: 'Opposing block: off, single, double (Spike Drill)' },
         { k: '1 to 4', a: 'Feed type (Free Play)' },
         { k: 'F   T', a: 'Feed a ball, auto feed (Free Play)' },
@@ -293,22 +318,25 @@ export const ALL_CONTROLS: { kb: KeyGroup[]; touch: KeyGroup[] } = {
         { k: 'Top right', a: 'Pause, the score (● by the side that serves), reset the rep, REPLAY (camera: pause menu, View)' },
         {
           k: 'REPLAY',
-          a: 'Your last attempt. Hold: the whole point (Mini Rally). In a replay it reads CAM: change the view; tap the court to skip',
+          a: 'Your last attempt. Hold: the whole point (Mini Rally, Match). In a replay it reads CAM: change the view; tap the court to skip',
         },
-        { k: 'TOSS', a: 'Serve toss: hold longer for a higher toss (Serve Drill, Free Play)' },
+        { k: 'TOSS', a: 'Serve toss: hold longer for a higher toss (Serve Drill, Free Play; your serve in a Match)' },
       ],
     },
     {
       title: 'In a drill',
       rows: [
-        { k: 'HIGH  GO …', a: 'Top left: tap a route to call it; ROUTES: drag to scroll, tap a route (Spike Drill, Mini Rally; hitters)' },
+        {
+          k: 'HIGH  GO …',
+          a: 'Top left: tap a route to call it; ROUTES: drag to scroll, tap a route (Spike Drill, Mini Rally, Match; hitters)',
+        },
         {
           k: 'OH  MB  OPP',
-          a: 'Top left: tap a hitter when you set, again for their next set; underlined = on (Setter Drill, Mini Rally)',
+          a: 'Top left: tap a hitter when you set, again for their next set; underlined = on (Setter Drill, Mini Rally, Match)',
         },
-        { k: 'PLAY', a: 'Top left: hold, slide onto a play and let go; or tap, then a play (Setter Drill, Mini Rally)' },
+        { k: 'PLAY', a: 'Top left: hold, slide onto a play and let go; or tap, then a play (Setter Drill, Mini Rally, Match)' },
         { k: 'ROW  DUMP', a: 'Top left: front row, and your dump there (Setter Drill)' },
-        { k: 'HELP', a: "Top left: you can't get to the second ball (Mini Rally)" },
+        { k: 'HELP', a: "Top left: you can't get to the second ball (Mini Rally, Match)" },
         { k: 'SERVE', a: 'Top left: standing float, jump float, jump serve (Serve Drill)' },
         { k: 'VS BLOCK', a: 'Top left: opposing block (Spike Drill)' },
         { k: 'FEED  AUTO', a: 'Top left: feed types, feed a ball, auto feed (Free Play)' },

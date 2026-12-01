@@ -61,6 +61,39 @@ export class Arena {
   private skyTex: THREE.Texture | null = null;
   /** objects the TP camera must not pass through (net + posts) */
   readonly cameraBlockers: THREE.Box3[] = [];
+  /** which way round the hall stands (`setEnds`) */
+  private ends: 1 | -1 = 1;
+  /** the sky and the stars: drawn about the lens, whatever the group does */
+  private skyParts: (THREE.Mesh | THREE.Points)[] = [];
+  private refStand: THREE.Group | null = null;
+
+  /**
+   * A match's change of ends (docs/adr/0015). In the simulation each team keeps its half, so the
+   * hall is turned half a turn round the court's centre instead: `ends` 1 is how it is built, -1
+   * turned. To a player on the court that is the other end of the hall, exactly.
+   *
+   * Everything that stands in the hall is in `group` and turns with it: the stands and the crowd,
+   * the boards, the lights and their shadows. Three things need more:
+   * - the net, the posts and the antennae are the same from both ends, and their shaders read the
+   *   court's own coordinates (`netPress`, the net's top, the antennae): `netGroup` is turned back,
+   *   so it does not move, and only the referee's stand in it changes sides;
+   * - the sky and the stars are drawn about the lens and take no turn from the group: their
+   *   geometry is turned;
+   * - the light the surfaces mirror (`scene.environment`) is the scene's: it is turned there.
+   */
+  setEnds(ends: 1 | -1): void {
+    if (ends === this.ends) return;
+    this.ends = ends;
+    const turn = ends === 1 ? 0 : Math.PI;
+    this.group.rotation.y = turn;
+    this.netGroup.rotation.y = -turn;
+    if (this.refStand) {
+      this.refStand.position.x = (COURT.postX + COURT.refStand.at) * ends;
+      this.refStand.rotation.y = turn;
+    }
+    for (const o of this.skyParts) o.geometry.rotateY(Math.PI);
+    this.scene.environmentRotation.y = turn;
+  }
 
   constructor(
     private renderer: THREE.WebGLRenderer,
@@ -72,8 +105,9 @@ export class Arena {
     scene.fog = new THREE.Fog(VENUE.fog.color, VENUE.fog.near, VENUE.fog.far);
     if (VENUE.sky) {
       this.skyTex = makeSkyTexture(VENUE.sky);
-      this.group.add(makeSkyDome(this.skyTex));
-      if (VENUE.sky.stars > 0) this.group.add(makeStars(VENUE.sky, renderer));
+      this.skyParts = [makeSkyDome(this.skyTex)];
+      if (VENUE.sky.stars > 0) this.skyParts.push(makeStars(VENUE.sky, renderer));
+      this.group.add(...this.skyParts);
     }
     this.buildFloor();
     this.buildLines();
@@ -382,7 +416,9 @@ export class Arena {
     pad.position.set(-0.3, deckY + 0.42, 0);
     pad.castShadow = true;
     ref.add(deck, pad);
-    ref.position.set(COURT.postX + COURT.refStand.at, 0, 0);
+    ref.position.set((COURT.postX + COURT.refStand.at) * this.ends, 0, 0);
+    ref.rotation.y = this.ends === 1 ? 0 : Math.PI;
+    this.refStand = ref;
     this.netGroup.add(ref);
     this.group.add(this.netGroup);
     this.netGroup.traverse((o) => o.layers.enable(REFLECT_LAYER));

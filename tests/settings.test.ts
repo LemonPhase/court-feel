@@ -74,6 +74,13 @@ describe('stored settings are validated', () => {
     for (const g of ['ultra', 3, null, 'Auto']) expect(sanitizeSettings({ graphics: g }).graphics).toBe('auto');
   });
 
+  it('a match is one set long until the player picks best of three or five; no other length is kept', () => {
+    expect(DEFAULT_SETTINGS.bestOf).toBe(1);
+    expect(sanitizeSettings({ bestOf: 3 }).bestOf).toBe(3);
+    expect(sanitizeSettings({ bestOf: 5 }).bestOf).toBe(5);
+    for (const n of [0, 2, 4, 7, '3', null]) expect(sanitizeSettings({ bestOf: n }).bestOf).toBe(1);
+  });
+
   it('the key hint line starts off, also for a player whose saved settings had it on', () => {
     expect(DEFAULT_SETTINGS.keyHints).toBe(false);
     // saved before 2026-11-22, when the hints were on for everyone
