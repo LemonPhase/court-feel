@@ -527,9 +527,10 @@ screen show them. Only your player uses them; AI players keep the defaults.
    and reads sooner, jumps higher, blocks, stuffs and digs more, and dives for
    more; its setter goes to the quick, fast sets, the pipe and plays more (a
    Rec setter sets the outside high); its hitters hit harder, to the open
-   court, around the block and at the seams. Lower down the block is smaller
-   and softer (its hands are narrower and stay on its side of the tape, its
-   middle is late, it hardly ever stuffs) and its diggers shank your hard
+   court, around the block and at the seams. Lower down the block is smaller,
+   softer and later (its hands are narrower and stay on its side of the tape,
+   its blockers react to the set later, misread it and mistime the jump, it
+   hardly ever stuffs), the same block against anyone's attack, and its diggers shank your hard
    spike, so at Rec a decent hit scores. Lower down a hitter plays it safe:
    it tips far more and hardly ever hits out, and a Rec hitter who cannot get
    to a ball off a bad pass sets it back over with the hands. Its serves get
