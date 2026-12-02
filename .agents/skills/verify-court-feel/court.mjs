@@ -209,12 +209,39 @@ function parseArgs(argv) {
  *    back. Those are dropped here; `look` sends the relative movement a real mouse would.
  * 2. When the app publishes the game (window.__court), record contacts, outcomes and setter calls
  *    (read-only listeners), and start on the manual clock if `open --manual` asked for it.
+ * 3. Count the requests for the pointer that the browser has not answered yet. A resume plays only
+ *    once the browser hands the pointer over, so a command's state is read after that answer.
+ * 4. After the user's Esc, Chrome gives the pointer back only to a user gesture (a click, a tap, a key
+ *    other than Esc) made in the last 5 seconds. Headless Chromium gives it to any request once `esc`
+ *    has released it, so such a request is refused here with Chrome's own error.
  */
 const INIT_SCRIPT = `(() => {
   window.addEventListener('mousemove', (e) => {
     if (e.isTrusted && document.pointerLockElement) e.stopImmediatePropagation();
   }, true);
-  const rec = (window.__verify = { events: [] });
+  const rec = (window.__verify = { events: [], lockPending: 0, userEsc: false });
+  let gestureAt = -1e9;
+  for (const type of ['mousedown', 'pointerup', 'touchend', 'keydown'])
+    window.addEventListener(type, (e) => {
+      if (e.isTrusted && !(type === 'keydown' && ['Escape', 'Shift', 'Control', 'Alt', 'Meta'].includes(e.key))) gestureAt = performance.now();
+    }, true);
+  document.addEventListener('pointerlockchange', () => {
+    if (document.pointerLockElement) rec.userEsc = false;
+  });
+  const askForPointer = Element.prototype.requestPointerLock;
+  if (askForPointer) Element.prototype.requestPointerLock = function (...a) {
+    if (rec.userEsc && performance.now() - gestureAt > 5000) {
+      document.dispatchEvent(new Event('pointerlockerror'));
+      return Promise.reject(new DOMException('A user gesture is required to request Pointer Lock.', 'NotAllowedError'));
+    }
+    const p = askForPointer.apply(this, a);
+    if (p && typeof p.then === 'function') {
+      rec.lockPending++;
+      const answered = () => { rec.lockPending--; };
+      p.then(answered, answered);
+    }
+    return p;
+  };
   let game;
   Object.defineProperty(window, '__court', {
     configurable: true,
@@ -302,13 +329,16 @@ function snapshot() {
         ? 'settings'
         : disp('.pause')
           ? 'paused'
-          : disp('.menu')
-            ? welcomeUp
-              ? 'welcome'
-              : 'start'
-            : g.fx.replaying
-              ? 'replay'
-              : 'play';
+          : // the pause menu closed with Esc: the drill is still paused, and the court asks for a click
+            disp('.click-play')
+            ? 'click-to-play'
+            : disp('.menu')
+              ? welcomeUp
+                ? 'welcome'
+                : 'start'
+              : g.fx.replaying
+                ? 'replay'
+                : 'play';
   const out = { screen, url: location.pathname + location.search, build: txt('.build') };
   if (crash) out.crash = { title: txt('#crash-title'), body: txt('#crash-body'), details: q('.crash-details')?.value ?? null };
   if (q('.ctx-lost')) out.contextLost = true;
@@ -552,6 +582,14 @@ async function supervisor() {
     });
 
     const snap = () => page.evaluate(snapshot);
+    // The browser's answer to a request for the pointer (RESUME, Esc in the pause menu, PLAY) arrives a
+    // moment after the click or key that asked: read the state after it, as a person's eyes do.
+    const pointerAnswered = () =>
+      page.evaluate(async () => {
+        const t0 = performance.now();
+        while (window.__verify?.lockPending > 0 && performance.now() - t0 < 3000) await new Promise((r) => setTimeout(r, 10));
+        await new Promise((r) => setTimeout(r, 0));
+      });
     const inPage = (js) => `(() => { const g = window.__court; return (${js}); })()`;
     const needGame = async () => {
       if (!(await page.evaluate(() => !!window.__court && !document.querySelector('.crash'))))
@@ -747,6 +785,8 @@ async function supervisor() {
         const locked = await page.evaluate(() => {
           if (!document.pointerLockElement) return false;
           document.exitPointerLock();
+          // from here the pointer goes back only to a user gesture, as in Chrome (the page's init script refuses the rest)
+          window.__verify.userEsc = true;
           return true;
         });
         if (!locked) await page.keyboard.press('Escape');
@@ -898,6 +938,7 @@ async function supervisor() {
       if (!QUIET.has(cmd)) {
         let full = null;
         try {
+          await withTimeout(pointerAnswered(), 10000, 'the page did not answer within 10 s').catch(() => {});
           full = await withTimeout(snap(), 30000, 'the page did not answer within 30 s');
           const d = digest(full);
           const key = JSON.stringify({ ...d, simTime: 0 });
