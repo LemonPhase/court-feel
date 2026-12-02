@@ -696,6 +696,14 @@ export class ContactSystem {
     return true;
   }
 
+  /** the ball is on the floor by the end of this step (the contact system is asked before the ball moves) */
+  private landsThisStep(): boolean {
+    const h = this.host;
+    const landT = h.ball.ensurePrediction(h.env).landT;
+    // (its landing is timed in whole steps from an earlier one: within half a step of now is now)
+    return landT > 0 && landT < h.simTime + 0.5 / SIM.hz;
+  }
+
   /** platform centre for a pass / dig */
   platformPoint(a: Athlete, out: THREE.Vector3): THREE.Vector3 {
     const f = dirFromYaw(a.yaw, _f);
@@ -844,8 +852,13 @@ export class ContactSystem {
       return false;
     }
     // resolve at the closest approach (or when it is basically centred), not on first entry
-    // into the reach sphere: the touch happens where the ball is nearest the platform or hands
-    if (d < act.minD - 1e-4 && d > 0.08) {
+    // into the reach sphere: the touch happens where the ball is nearest the platform or hands.
+    // A dive's arms are along the floor (`CONTACT.diveLow` off it), so a ball inside their reach
+    // that lands this step lands on them: it is met now. Waiting for it to come nearer was waiting
+    // for the floor, and the dive then dug a ball that was already down, a step late. (A standing
+    // platform is not on the floor: a ball that drops short of it has dropped.)
+    const lands = diving && this.landsThisStep();
+    if (d < act.minD - 1e-4 && d > 0.08 && !lands) {
       act.minD = d;
       return false;
     }
