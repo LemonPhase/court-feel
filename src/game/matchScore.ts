@@ -39,7 +39,11 @@ export class MatchScore {
   /** the deciding set's change of ends has been made */
   private turned = false;
 
-  /** `toss`: the coin, for the first serve of the first set and of a deciding set (FIVB 7.1) */
+  /**
+   * `toss`: the coin, for the first serve of the first set and of a deciding set (FIVB 12.1.1).
+   * The rules toss for the side too before a deciding set (7.1); here the teams change ends as
+   * after any other set, which is one of the two results that toss can give.
+   */
   constructor(
     readonly bestOf: BestOf,
     private readonly toss: () => Side,
