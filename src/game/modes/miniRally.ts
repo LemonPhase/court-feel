@@ -464,7 +464,7 @@ export class MiniRally extends Mode {
     const who = read ? this.setterName(read.setter) : 'SETTER';
     if (read?.call === 'out') return `${who}: HIGH · out of system · ${me.role === 'MB' ? 'no quick this time' : 'wait for the high ball'}`;
     if (read?.call === 'help') return `${who}: HELP · they can't get to it · no set this time`;
-    if ((me.role === 'MB' || (this.play && isQuick(this.play))) && this.home.passToSetter(g))
+    if ((this.userQuicks || (this.play && isQuick(this.play))) && this.home.passToSetter(g))
       return `QUICK · ${read ? 'in system · ' : ''}run in now · ${kbd('Space')} as the setter touches it · hold/release ${kbd('LMB')}`;
     const play = this.play;
     const fast = play && play.inFront === undefined && needsGoodPass(play);
@@ -475,7 +475,17 @@ export class MiniRally extends Mode {
       : this.userSetter
         ? ` · ${kbd('1')}-${kbd('4')} pick a hitter, again: their next set${this.phase === 'prepare' ? ` · ${kbd('C')} plays` : ''}`
         : '';
-    if (Math.abs(me.pos.z) < MINI_RALLY.netHint) return `${kbd('RMB')} hands + ${kbd('Space')} block · ${kbd('V')} camera${calls}`;
+    return this.restHint(calls);
+  }
+
+  /** you are a middle: the quick off a pass in system is yours to run */
+  protected get userQuicks(): boolean {
+    return this.g.me.role === 'MB';
+  }
+
+  /** the line when nothing more particular is on: at the net the blocker's, anywhere else the keys */
+  protected restHint(calls: string): string {
+    if (Math.abs(this.g.me.pos.z) < MINI_RALLY.netHint) return `${kbd('RMB')} hands + ${kbd('Space')} block · ${kbd('V')} camera${calls}`;
     return `${kbd('WASD')} move · ${kbd('E')} pass · ${kbd('LMB')} attack · ${kbd('RMB')} block/set · ${kbd('V')} camera${calls}`;
   }
 

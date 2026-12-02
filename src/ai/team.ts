@@ -110,6 +110,8 @@ export interface LineUp {
   receive: Record<Slot, Spot>;
   /** for our own, until it is hit */
   serve: Record<Slot, Spot>;
+  /** how far (m) nearer the net, or further from it, an AI player keeps than the user when the line-up has them so (`MATCH.keepOrder`) */
+  keep: number;
 }
 
 export type Job = 'base' | 'receive' | 'set' | 'attack' | 'block' | 'cover' | 'serve' | 'free';
@@ -1939,6 +1941,25 @@ export class TeamAI {
     }
   }
 
+  /**
+   * A match, until the serve is hit: an AI player stays on its own side of the user, nearer the net
+   * or further from it as the line-up has the two, wherever the user has stopped. So a passer who
+   * steps back for a jump serve never ends up behind a user who did not, and a setter waiting
+   * behind a user who did step back steps back with them. `z` and the result are metres from the
+   * net. A user who serves is behind the end line and outside the order.
+   */
+  private inOrderWithUser(form: 'receive' | 'defense' | 'offense', slot: Slot, z: number): number {
+    const u = this.user;
+    const us = this.userSlot;
+    const l = this.lineUp;
+    if (!u || !us || !l || us === slot || (this.serving && us === this.serverSlot)) return z;
+    const mine = this.startSpot(form, slot).z * this.side;
+    const theirs = this.startSpot(form, us).z * this.side;
+    const at = u.pos.z * this.side;
+    if (mine < theirs) return Math.min(z, at - l.keep);
+    return mine > theirs ? Math.max(z, at + l.keep) : z;
+  }
+
   /** the setter has called our first ball out of system (or HELP): the set will be a high ball */
   outOfSystem(g: AiHost): boolean {
     const r = this.read;
@@ -1961,13 +1982,21 @@ export class TeamAI {
     const base = this.live ? this.formSpot(form, slot) : this.startSpot(form, slot);
     const C = AI.sit;
     const me = this.brains.get(a);
-    let x = base.x + (me?.personal.x ?? 0);
-    let z = base.z + (me?.personal.z ?? 0);
+    // a match, until the serve is hit: everyone stands on their own spot of the line-up, so the team
+    // is in rotational order as it is hit (FIVB 7.4). A habit of a step either way would put two
+    // players who stand a step apart there the wrong way round
+    const inOrder = !this.live && !!this.lineUp;
+    let x = base.x + (inOrder ? 0 : (me?.personal.x ?? 0));
+    let z = base.z + (inOrder ? 0 : (me?.personal.z ?? 0));
     const sit = this.situation;
     const seat = this.seatOf(slot);
     const back = seat === 'S' || seat === 'L' || seat === 'OH2';
     // their jump serve, read off the toss: the passers start deeper
-    if (form === 'receive' && this.jumpServe && PASSERS.has(slot)) z += this.side * C.jumpBack;
+    // (in a match everyone standing off the net steps back with them: a setter or an opposite
+    // waiting behind a passer stays behind them)
+    const stepsBack = this.lineUp ? Math.abs(base.z) > COURT.attackLine : PASSERS.has(slot);
+    if (form === 'receive' && this.jumpServe && stepsBack) z += this.side * C.jumpBack;
+    if (inOrder) z = this.side * this.inOrderWithUser(form, slot, z * this.side);
     if (form === 'defense' && back) x += this.shadeX;
     else if (form === 'defense' && seat !== 'MB' && sit === 'theirFirstBall') {
       const h = this.opponents?.players.get(seat === 'OH1' ? 'OPP' : 'OH1');

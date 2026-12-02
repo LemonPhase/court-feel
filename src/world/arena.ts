@@ -88,7 +88,7 @@ export class Arena {
     this.group.rotation.y = turn;
     this.netGroup.rotation.y = -turn;
     if (this.refStand) {
-      this.refStand.position.x = (COURT.postX + 0.6) * ends;
+      this.refStand.position.x = Math.abs(this.refStand.position.x) * ends;
       this.refStand.rotation.y = turn;
     }
     for (const o of this.skyParts) o.geometry.rotateY(Math.PI);

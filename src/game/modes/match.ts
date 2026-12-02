@@ -65,7 +65,11 @@ class Off implements Brain {
 export class Match extends MiniRally {
   override readonly id: ModeId = 'match';
   match!: MatchScore;
-  /** which way round the hall is: 1 as the match began, -1 once the teams have changed ends an odd number of times */
+  /**
+   * Which way round the hall is: 1 as it is built, -1 turned half a turn (the teams have changed
+   * ends an odd number of times). A new match starts at the ends the last one finished at, as two
+   * teams playing again would; leaving the Match turns the hall back.
+   */
   ends: Side = 1;
   private squads = new Map<Side, Squad>();
   /** what the last point did to the match */
@@ -206,7 +210,7 @@ export class Match extends MiniRally {
       q.team.seatAll(seats, {
         setterFront: q.rot.setterFront,
         serverSlot: q.rot.serverSlot,
-        lineUp: { receive: MATCH.receive[q.rot.turns], serve },
+        lineUp: { receive: MATCH.receive[q.rot.turns], serve, keep: MATCH.keepOrder },
       });
       const a = q.who[off];
       if (a.isUser) continue;
@@ -302,6 +306,25 @@ export class Match extends MiniRally {
     return this.userServes ? this.serveStart() : super.userSpot(form);
   }
 
+  /** the quick is the front-row middle's: a middle who served and plays the back row for that rally does not run it */
+  protected override get userQuicks(): boolean {
+    return super.userQuicks && !this.backRow(this.g.me);
+  }
+
+  /**
+   * In the back row nobody is told to block, and the attack is from behind the 3 m line: at the net
+   * the Mini Rally's line would name a fault (a back-row block, an attack from the front zone).
+   */
+  protected override restHint(calls: string): string {
+    const me = this.g.me;
+    if (!this.backRow(me)) return super.restHint(calls);
+    const play =
+      me.role === 'L'
+        ? `${kbd('E')} pass · ${kbd('RMB')} set · no attack above the net`
+        : `${kbd('E')} pass · ${kbd('LMB')} attack from behind the 3 m line · ${kbd('RMB')} set`;
+    return `Back row · ${kbd('WASD')} move · ${play} · ${kbd('V')} camera${calls}`;
+  }
+
   /** who is setting for us, by what they are (a middle who served holds the libero's place for that rally) */
   protected override setterName(a: Athlete): string {
     if (a === this.home.players.get('S')) return 'SETTER';
@@ -337,9 +360,8 @@ export class Match extends MiniRally {
       super.serveLate();
       return;
     }
-    const ball = this.g.ball;
-    // (a toss still in the air is let come down)
-    if (this.t <= MATCH.serveClock || (this.tossAfter === null && ball.active && !ball.state.rest)) return;
+    // the eight seconds are for the hit, not the toss: a ball still in the air when they are up is too late
+    if (this.t <= MATCH.serveClock) return;
     this.reason = '8 SECONDS';
     this.endPoint(-1);
   }
@@ -383,6 +405,9 @@ export class Match extends MiniRally {
 
   override onContact(ev: ContactEvent): void {
     super.onContact(ev);
+    // a swing that found no ball is no touch (it is reported as a spike graded Miss, at where the
+    // hand was): nothing is called on it, and a libero's set it missed is still the ball in the air
+    if (ev.grade === 'Miss') return;
     const a = ev.athlete;
     const fault = this.phase === 'live' ? this.faultOf(ev) : null;
     // a libero's overhand set from the front zone: the attack off it may not be above the net (FIVB 19.3.1.4)

@@ -437,14 +437,20 @@ export type BestOf = (typeof BEST_OF)[number];
  *   a spot: the hall draws no benches yet.
  * - `receive`: where each job stands for their serve, for each rotation (the number of turns the
  *   team has made, 0 to 5), in the team's own frame: `x` to the team's right, `z` from the net.
- *   Every one is in rotational order at the serve (7.4: tests/rotation.test.ts holds that), with
- *   the same three passing in each: the two outsides and the libero. They are the usual 5-1
- *   serve-receive shapes from coaching diagrams, with these choices where teams differ: with the
+ *   Every one is in rotational order at the serve (7.4: tests/rotation.test.ts holds that, and
+ *   tests/match.test.ts that the players are still in it as the serve is hit), with at least
+ *   0.7 m between two who must not change sides, and nobody past 4.2 m from the middle, where
+ *   the coordinator stops them. The same three pass in each: the two outsides and the libero.
+ *   They are the usual 5-1 serve-receive shapes from coaching diagrams, with these choices where teams differ: with the
  *   setter at 1 (turn 0) the front row stacks left, so the outside hits from the left pin and the
  *   opposite runs behind the setter to the right, where some teams let them hit from the wrong
  *   pins for that one ball; and a back-row opposite stands deep, out of the passing (some teams
  *   pass with four). Placed by reading diagrams, not measured from video: the first numbers to
  *   look at if serve receive looks wrong in a rotation.
+ * - `keepOrder`: until the serve is hit an AI team-mate who is in front of you in the line-up
+ *   stays at least this far (m) nearer the net than you, and one behind you this far further from
+ *   it, wherever you have stopped: when a passer steps back for a jump serve and you do not, they
+ *   stop short of you. A step of a foot's length; their own number, not measured.
  * - `serveLine`: where the serving team stands until its serve is hit, by court position (the
  *   server is behind the end line): the front row together at the net, in order, so the switch to
  *   their own places is a step or two.
@@ -458,13 +464,14 @@ export const MATCH = {
   order: ['S', 'OHa', 'MBa', 'OPP', 'OHb', 'MBb'],
   rows: { front: [4, 3, 2], back: [5, 6, 1] },
   serveClock: 8,
+  keepOrder: 0.3,
   cast: { seed: 110, bench: { x: 6.9, z: 5.2 } },
   receive: [
     {
       S: { x: 3.9, z: 7.2 },
-      OH1: { x: -2.9, z: 5.8 },
-      MB: { x: -3.7, z: 1.3 },
-      OPP: { x: -4.3, z: 0.9 },
+      OH1: { x: -2.5, z: 5.8 },
+      MB: { x: -3.2, z: 1.3 },
+      OPP: { x: -4.2, z: 0.9 },
       OH2: { x: 0, z: 6.4 },
       L: { x: 2.7, z: 6 },
     },
@@ -485,9 +492,9 @@ export const MATCH = {
       L: { x: 2.8, z: 6 },
     },
     {
-      S: { x: -4.3, z: 0.7 },
-      OH1: { x: -2.8, z: 5.6 },
-      MB: { x: -3.7, z: 1.3 },
+      S: { x: -4.2, z: 0.7 },
+      OH1: { x: -2.5, z: 5.6 },
+      MB: { x: -3.2, z: 1.3 },
       OPP: { x: 3.6, z: 7 },
       OH2: { x: 0, z: 6.4 },
       L: { x: 2.7, z: 6 },
