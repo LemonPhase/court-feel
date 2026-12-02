@@ -227,7 +227,7 @@ export class ContactSystem {
   /** search the next `horizon` seconds for the moment the ball is closest to the athlete's ideal point */
   ideal(a: Athlete, from: number, horizon = TIMING.contactLookahead, out?: IdealInfo): IdealInfo | null {
     const h = this.host;
-    if (!h.ball.active) return null;
+    if (!h.ball.inPlay) return null;
     const pred = h.ball.ensurePrediction(h.env);
     const res = out ?? { t: 0, d: 1e9, ball: new THREE.Vector3(), point: new THREE.Vector3() };
     res.d = 1e9;
@@ -314,7 +314,7 @@ export class ContactSystem {
       act.idealD = 1e9;
     }
     // only where the prediction is real: in the air, or standing under your own serve toss
-    if (!h.ball.active || !(a.state === 'air' || (a.state === 'ground' && this.serving === a))) return;
+    if (!h.ball.inPlay || !(a.state === 'air' || (a.state === 'ground' && this.serving === a))) return;
     const info = this.ideal(a, h.simTime, 0.4, this._wi);
     if (info && info.d < act.idealD) {
       act.idealD = info.d;
@@ -368,7 +368,7 @@ export class ContactSystem {
     const t = h.simTime;
     // a toss that came down unhit, or a ball somebody else has played since: nobody is serving any more
     const lt = h.ball.lastTouch;
-    if (this.serving && (!h.ball.active || lt?.athlete !== this.serving || lt.kind !== 'feed' || h.ball.pos.y <= R + 0.02))
+    if (this.serving && (!h.ball.inPlay || lt?.athlete !== this.serving || lt.kind !== 'feed' || h.ball.pos.y <= R + 0.02))
       this.serving = null;
     for (const a of athletes) {
       const act = a.action;
@@ -401,7 +401,7 @@ export class ContactSystem {
     const set = a.airIntent === 'set';
     const assist = set ? this.setAssist(a) : h.aimAssist(a);
     a.airNudge.set(0, 0, 0);
-    if (assist <= 0 || a.state !== 'air' || !h.ball.active) return;
+    if (assist <= 0 || a.state !== 'air' || !h.ball.inPlay) return;
     if (a.action && a.action.resolved) return;
     const max = ASSIST.airMagnet * assist;
     if (set) {
@@ -429,6 +429,13 @@ export class ContactSystem {
     const ball = h.ball;
     const bp = ball.pos;
     a.idealContact(this._p);
+    // a ball out of play (`BallEntity.dead`): the arm goes through the air and nothing is told of
+    // it. A MISS is for a ball that was there to hit
+    if (ball.dead) {
+      act.miss = true;
+      act.contactPoint.copy(this._p);
+      return;
+    }
     const dc = Math.hypot(bp.x - this._p.x, bp.y - this._p.y, bp.z - this._p.z);
     const reach = this.reach(a);
     const stretch = CONTACT.spikeReachStretch + h.aimAssist(a) * ASSIST.reachBonus;
@@ -687,7 +694,7 @@ export class ContactSystem {
   private ballIncoming(a: Athlete): boolean {
     const h = this.host;
     const lt = h.ball.lastTouch;
-    if (!h.ball.active || h.ball.state.rest) return false;
+    if (!h.ball.inPlay || h.ball.state.rest) return false;
     if (lt && lt.athlete === a && h.simTime - lt.t < 0.6) return false;
     // a ball behind the boards, below their top, is not played through them from the court's side
     // (nor from behind them back through to the court): the player goes over them (PLAYER.hurdle)
@@ -740,6 +747,8 @@ export class ContactSystem {
     const h = this.host;
     const now = h.simTime;
     const out = this._catch;
+    // a ball out of play is nobody's to set: no cue for it, and no jump (the Auto jump set reads this)
+    if (h.ball.dead) return null;
     const pred = h.ball.ensurePrediction(h.env);
     out.jump = null;
     if (a.state === 'air' || a.state === 'load') return this.airCatch(a, now, out);
@@ -1493,7 +1502,7 @@ export class ContactSystem {
    */
   setSpot(a: Athlete, out: V3): V3 | null {
     const h = this.host;
-    if (!h.ball.active || h.ball.state.rest) return null;
+    if (!h.ball.inPlay || h.ball.state.rest) return null;
     const c = this.setCatch(a);
     if (!c || c.at.z * a.side <= 0) return null;
     // the hands are in front of the feet (handsPoint)
@@ -1542,7 +1551,7 @@ export class ContactSystem {
   tryBlock(a: Athlete, act: Action): boolean {
     const h = this.host;
     const ball = h.ball;
-    if (!ball.active || ball.state.rest || act.resolved) return false;
+    if (!ball.inPlay || ball.state.rest || act.resolved) return false;
     const lt = ball.lastTouch;
     if (!lt || lt.athlete === a) return false;
     const t = h.simTime;

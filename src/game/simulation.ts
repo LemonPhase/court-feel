@@ -203,6 +203,8 @@ export class Simulation implements AiHost {
     if (this.ball.broke > 0) this.hooks.floatBreak(this.ball.broke);
     const out = this.judge.step(this.ball, this.ball.events, this.env.netTop);
     if (out) {
+      // called: the ball is out of play from here, in the air or on the floor (`BallEntity.dead`)
+      this.ball.callDead(this.simTime);
       this.hooks.outcome(out);
       this.drill?.onOutcome(out);
     }
