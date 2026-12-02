@@ -162,8 +162,9 @@ The start screen has four sections:
 Pick a drill and click **PLAY** (or press Enter); the game captures the mouse
 (pointer lock). **Esc** pauses: the pause menu shows the keys of the drill you
 are in, the view, sensitivity and volume, and opens the settings. Esc again
-closes the menu, and a click on the court plays on (**Click to play**: the
-browser hands the mouse back to a click, not to Esc). **Athlete** and
+closes the menu. Straight after a click (in a rally) play carries on;
+otherwise the court shows **Click to play** and a click plays on, because the
+browser hands the mouse back to a click, not to Esc. **Athlete** and
 **Settings** are at the top right of every section.
 
 On a first visit Home offers the lesson: **Start the tutorial**, or

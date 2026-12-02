@@ -37,8 +37,9 @@ export interface PauseScreen {
  *
  * The browser gives the mouse to a click and not to Esc. Esc in play is taken by the browser, which
  * releases the mouse. After that a request needs a user gesture, and Esc is never one (measured in
- * Chromium: "A user gesture is required to request Pointer Lock"). So Esc in the pause menu cannot
- * resume by itself. It closes the menu, and the court asks for the click that takes the mouse:
+ * Chromium: "A user gesture is required to request Pointer Lock"). So Esc in the pause menu resumes
+ * by itself only while an earlier click still counts as the gesture (5 s: the last swing of a
+ * rally). Otherwise it closes the menu, and the court asks for the click that takes the mouse:
  * Click to play, with the drill still paused. Esc there brings the menu back.
  *
  * Turned down: resuming on Esc with the mouse free until the first click. The rally would run while
@@ -48,6 +49,8 @@ export class PauseFlow {
   /** a resume waiting for the browser's answer, and what asked for it */
   private asked: ResumeBy | null = null;
   private retry: ReturnType<typeof setTimeout> | null = null;
+  /** Esc went down in the pause menu and has not come up yet */
+  private closing = false;
 
   constructor(
     private readonly game: PauseGame,
@@ -58,6 +61,8 @@ export class PauseFlow {
   /** stop the drill and put the pause menu up */
   pause(): void {
     this.forget();
+    // an Esc whose release never arrived (the window lost the focus) must not close this menu
+    this.closing = false;
     this.game.paused = true;
     this.menu.showClickToPlay(false);
     this.menu.showPause(true);
@@ -73,10 +78,23 @@ export class PauseFlow {
     this.input.requestLock();
   }
 
-  /** Esc with the mouse free: pause, close the pause menu, or come back to it from Click to play */
-  escape(): void {
-    if (this.menu.pauseVisible) this.resume('key');
-    else this.pause();
+  /** Esc going down with the mouse free: pause, or come back to the pause menu from Click to play */
+  escDown(): void {
+    // closing the menu waits for the key to come up (see escUp)
+    this.closing = this.menu.pauseVisible;
+    if (!this.closing) this.pause();
+  }
+
+  /**
+   * Esc coming up closes the pause menu it went down in. Not on the way down: in a rally the last
+   * click still counts as the user gesture (for 5 s), so the browser would hand the mouse over while
+   * the key is down, then take the key coming up as the player's Esc and release the mouse again
+   * about 100 ms later. That was the other blink: the menu gone, a moment of play, the menu back.
+   */
+  escUp(): void {
+    const closing = this.closing;
+    this.closing = false;
+    if (closing && this.menu.pauseVisible && !this.menu.settingsVisible) this.resume('key');
   }
 
   /** the browser handed the mouse over */

@@ -7,7 +7,10 @@ import { lockBrowser, type Answer } from './lockBrowser';
  * Chromium with real key presses: Esc in play releases the pointer and the page sees only
  * pointerlockchange. After that a request for the pointer is granted to a click (or Enter, or
  * Space) and refused to Esc ("A user gesture is required to request Pointer Lock": Esc is never a
- * user gesture), and any request in the 1.25 s after the release is refused.
+ * user gesture), and any request in the 1.25 s after the release is refused. A click counts as the
+ * gesture for 5 s, so in a rally, where the last swing was a moment ago, a request made on Esc is
+ * granted. And while the page holds the pointer the browser takes Esc going down and Esc coming
+ * up alike: a pointer handed over while the key is down is taken away again when it comes up.
  */
 
 /** the menu's two paused screens, with everything a player would see change written down in order */
@@ -42,7 +45,19 @@ async function playing(answer: () => Answer) {
   expect(b.input.pointerLocked).toBe(true);
   /** the player's Esc in play: the browser takes the key and releases the pointer */
   const escInPlay = () => b.setLock(false);
-  return { ...b, game, menu, flow, escInPlay };
+  /**
+   * One press of Esc, down and up. While the page holds the pointer the browser takes either half
+   * for itself and releases the pointer; otherwise the page gets the key.
+   */
+  const esc = async () => {
+    for (const half of ['down', 'up'] as const) {
+      if (b.input.pointerLocked) b.setLock(false);
+      else if (half === 'down') flow.escDown();
+      else flow.escUp();
+      await settle();
+    }
+  };
+  return { ...b, game, menu, flow, escInPlay, esc };
 }
 
 /** let the browser's answer arrive (a promise, then the request again without unadjustedMovement) */
@@ -69,8 +84,7 @@ describe('Esc in the pause menu', () => {
     vi.advanceTimersByTime(PAST_COOLDOWN_MS);
     // Esc again: the browser refuses the pointer to a key
     answer = 'refuse';
-    g.flow.escape();
-    await settle();
+    await g.esc();
     vi.advanceTimersByTime(PAST_COOLDOWN_MS);
     await settle();
     // the menu went away and did not come back (it used to: down, then up again 2 ms later)
@@ -86,8 +100,7 @@ describe('Esc in the pause menu', () => {
     g.escInPlay();
     vi.advanceTimersByTime(PAST_COOLDOWN_MS);
     answer = 'refuse';
-    g.flow.escape();
-    await settle();
+    await g.esc();
     expect(g.menu.clickToPlayVisible).toBe(true);
     // the click is a user gesture: the browser gives it the pointer
     answer = 'grant';
@@ -104,28 +117,57 @@ describe('Esc in the pause menu', () => {
     g.escInPlay();
     vi.advanceTimersByTime(PAST_COOLDOWN_MS);
     answer = 'refuse';
-    g.flow.escape();
-    await settle();
-    g.flow.escape();
-    await settle();
+    await g.esc();
+    await g.esc();
     expect(g.menu.seen).toEqual(['menu up', 'menu down', 'click to play up', 'click to play down', 'menu up']);
     expect(g.game.paused).toBe(true);
     // and Esc there closes it again
-    g.flow.escape();
-    await settle();
+    await g.esc();
     expect(g.menu.pauseVisible).toBe(false);
     expect(g.menu.clickToPlayVisible).toBe(true);
   });
 
-  it('resumes at once where the browser gives a key the mouse (a click in the seconds before)', async () => {
+  it('resumes in a rally, where the last click still counts as the gesture: the mouse is asked for as the key comes up', async () => {
     const g = await playing(() => 'grant');
     g.escInPlay();
     vi.advanceTimersByTime(PAST_COOLDOWN_MS);
-    g.flow.escape();
-    await settle();
+    await g.esc();
+    // asked for as the key went down, the browser took the mouse back as it came up: the menu blinked
+    expect(g.menu.seen).toEqual(['menu up', 'menu down']);
     expect(g.game.paused).toBe(false);
     expect(g.input.pointerLocked).toBe(true);
-    expect(g.menu.seen).toEqual(['menu up', 'menu down']);
+  });
+
+  it('an Esc that never came up (the window lost the focus) does not close the next pause', async () => {
+    const g = await playing(() => 'grant');
+    g.escInPlay();
+    vi.advanceTimersByTime(PAST_COOLDOWN_MS);
+    g.flow.escDown();
+    // the release is lost, and RESUME is clicked
+    g.flow.resume('pointer');
+    await settle();
+    expect(g.game.paused).toBe(false);
+    // the next Esc in play: the browser takes it going down, and the page gets it coming up
+    g.escInPlay();
+    g.flow.escUp();
+    await settle();
+    expect(g.game.paused).toBe(true);
+    expect(g.menu.pauseVisible).toBe(true);
+  });
+
+  it('pauses on the way down when the game holds no mouse (drag-look, a drill opened by link)', async () => {
+    const b = lockBrowser(() => 'refuse');
+    const game = { inMenu: false, paused: false, stopped: false };
+    const menu = screen();
+    const flow = new PauseFlow(game, b.input, menu);
+    flow.escDown();
+    expect(game.paused).toBe(true);
+    expect(menu.seen).toEqual(['menu up']);
+    // the same press coming up does not close the menu it opened
+    flow.escUp();
+    await settle();
+    expect(game.paused).toBe(true);
+    expect(menu.seen).toEqual(['menu up']);
   });
 
   it('pressed twice quickly, the second Esc leaves Click to play up and the menu does not flicker', async () => {
@@ -135,8 +177,7 @@ describe('Esc in the pause menu', () => {
     // inside the 1.25 s in which the browser refuses every request
     vi.advanceTimersByTime(600);
     answer = 'refuse';
-    g.flow.escape();
-    await settle();
+    await g.esc();
     // the game asks once more when the browser's refusal is over: a key is refused then too
     vi.advanceTimersByTime(PAST_COOLDOWN_MS);
     await settle();
@@ -150,10 +191,9 @@ describe('Esc in the pause menu', () => {
     g.escInPlay();
     vi.advanceTimersByTime(400);
     answer = 'refuse';
-    g.flow.escape();
-    await settle();
+    await g.esc();
     vi.advanceTimersByTime(300);
-    g.flow.escape();
+    await g.esc();
     expect(g.menu.pauseVisible).toBe(true);
     vi.advanceTimersByTime(PAST_COOLDOWN_MS);
     await settle();
@@ -200,7 +240,8 @@ describe('RESUME', () => {
     const flow = new PauseFlow(game, b.input, menu);
     b.input.onLockRefused = (fallback) => flow.lockRefused(fallback);
     flow.pause();
-    flow.escape();
+    flow.escDown();
+    flow.escUp();
     await settle();
     expect(b.input.dragLook).toBe(true);
     expect(game.paused).toBe(false);

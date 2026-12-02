@@ -275,8 +275,11 @@ window.addEventListener('keydown', (e) => {
     game.fx.endReplay();
     return;
   }
-  // pause, close the pause menu (the browser gives Esc no mouse: the court then asks for a click), or come back to it
-  flow.escape();
+  // pause, or come back to the pause menu from Click to play. Closing the pause menu waits for the key to come up.
+  flow.escDown();
+});
+window.addEventListener('keyup', (e) => {
+  if (e.code === 'Escape' && !game.inMenu && !game.stopped) flow.escUp();
 });
 window.addEventListener('pointerdown', () => game.fx.audio.unlock(), { once: false });
 window.addEventListener('keydown', () => game.fx.audio.unlock());
