@@ -2,9 +2,11 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { BALL, CONTACT, COURT, PLAYER, SIM } from '../src/config';
 import { yawFromDir } from '../src/core/mathx';
+import { SetterBrain } from '../src/ai/setter';
 import type { Athlete } from '../src/game/athlete';
 import type { Brain } from '../src/game/brains';
 import { idleIntent, type Intent, type UserAction } from '../src/game/intent';
+import { SETTER_SPOT } from '../src/game/plays';
 import type { Seat } from '../src/game/seat';
 import { headlessGame } from './headlessGame';
 import { DT, scene, type Scene } from './scene';
@@ -277,6 +279,34 @@ describe('after the whistle', () => {
   it('the hands set nothing once the rally is called', () => {
     const { s, me } = setIt(true);
     expect(graded(s, me)).toEqual([]);
+    expect(s.sim.ball.lastTouch?.kind).toBe('pass');
+  });
+
+  /** a pass comes down onto an AI setter's hands: it sets it itself, without the contact system (`SetterBrain`) */
+  function aiSetsIt(whistle: boolean) {
+    const set: string[] = [];
+    const s = scene({ seed: 5, hooks: { aiContact: (_a, kind) => set.push(kind) } });
+    const { sim } = s;
+    const a = s.athlete('S', 1, { x: SETTER_SPOT.x, z: SETTER_SPOT.z, yaw: Math.PI / 2 });
+    const brain = new SetterBrain(a, SETTER_SPOT, Math.PI / 2);
+    brain.call = () => ({ target: new THREE.Vector3(-4, 3.2, 1), apex: 4.85, hitter: null });
+    sim.setBrain(a, brain);
+    const P = sim.contact.handsPoint(a, new THREE.Vector3());
+    s.send({ from: { x: -1, y: 0.85, z: 6.4 }, to: { x: P.x, y: P.y, z: P.z }, apex: 4.4 }, { athlete: null, kind: 'pass', side: 1 });
+    if (whistle) sim.ball.callDead(sim.simTime);
+    s.run(3);
+    return { s, set };
+  }
+
+  it('an AI setter sets a pass in play (the control)', () => {
+    const { s, set } = aiSetsIt(false);
+    expect(set).toEqual(['set']);
+    expect(s.sim.ball.lastTouch?.kind).toBe('set');
+  });
+
+  it('an AI setter sets nothing once the rally is called', () => {
+    const { s, set } = aiSetsIt(true);
+    expect(set).toEqual([]);
     expect(s.sim.ball.lastTouch?.kind).toBe('pass');
   });
 
