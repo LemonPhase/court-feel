@@ -72,6 +72,7 @@ Read-only. Run it first, and again whenever a result looks off. It exits 0 when 
 | `set <selector> <value>` | Set a slider (Settings, Athlete, the pause menu's quick settings). |
 | `tap <selector>`, `touch <start\|move\|end> <id> ...` | Touch session only. |
 | `clock <manual\|real>`, `step <sec> [--until <js>]`, `wait <js>` | Time. See below. |
+| `idle <seconds>` | Real time passes with no input, on either clock. A click stops counting as the browser's user gesture after 5 seconds. |
 | `state`, `events`, `errors`, `shot <name>`, `eval <js>` | Observation. |
 | `bot <perfect\|good\|sloppy\|tip\|off>` | Autopilot. A test hook. See below. |
 

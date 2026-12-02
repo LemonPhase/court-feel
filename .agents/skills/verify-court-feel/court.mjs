@@ -68,6 +68,7 @@ Time
   clock <manual|real>         manual: the game only advances with step (repeatable, machine-independent)
   step <seconds> [--until <js>]   advance the manual clock; with --until stop as soon as <js> is true
   wait <js> [--timeout ms]    real clock: wait until <js> is true (default 30000 ms)
+  idle <seconds>              let real time pass with no input, on either clock (a click stops counting as a user gesture after 5)
 
 Observation
   state                       screen, HUD text, menu section and selection, open sheet, game state,
@@ -214,23 +215,38 @@ function parseArgs(argv) {
  * 4. After the user's Esc, Chrome gives the pointer back only to a user gesture (a click, a tap, a key
  *    other than Esc) made in the last 5 seconds. Headless Chromium gives it to any request once `esc`
  *    has released it, so such a request is refused here with Chrome's own error.
+ * 5. While the page holds the pointer Chrome takes Esc coming up as well as going down, and releases
+ *    the pointer. Headless Chromium hands the key to the page, so a pointer handed over between
+ *    `keydown Escape` and `keyup Escape` is released here, as it is for a player holding the key.
  */
 const INIT_SCRIPT = `(() => {
   window.addEventListener('mousemove', (e) => {
     if (e.isTrusted && document.pointerLockElement) e.stopImmediatePropagation();
   }, true);
   const rec = (window.__verify = { events: [], lockPending: 0, userEsc: false });
-  let gestureAt = -1e9;
+  // when the last user gesture was made (performance.now): a recipe can wait for it to stop counting
+  rec.gestureAt = -1e9;
   for (const type of ['mousedown', 'pointerup', 'touchend', 'keydown'])
     window.addEventListener(type, (e) => {
-      if (e.isTrusted && !(type === 'keydown' && ['Escape', 'Shift', 'Control', 'Alt', 'Meta'].includes(e.key))) gestureAt = performance.now();
+      if (e.isTrusted && !(type === 'keydown' && ['Escape', 'Shift', 'Control', 'Alt', 'Meta'].includes(e.key))) rec.gestureAt = performance.now();
     }, true);
   document.addEventListener('pointerlockchange', () => {
     if (document.pointerLockElement) rec.userEsc = false;
   });
+  // only a pointer handed over while Esc was down: Esc pressed with the pointer held is the esc command's job
+  let escWentDownFree = false;
+  window.addEventListener('keydown', (e) => {
+    if (e.isTrusted && e.key === 'Escape' && !e.repeat) escWentDownFree = !document.pointerLockElement;
+  }, true);
+  window.addEventListener('keyup', (e) => {
+    if (!e.isTrusted || e.key !== 'Escape' || !document.pointerLockElement || !escWentDownFree) return;
+    e.stopImmediatePropagation();
+    document.exitPointerLock();
+    rec.userEsc = true;
+  }, true);
   const askForPointer = Element.prototype.requestPointerLock;
   if (askForPointer) Element.prototype.requestPointerLock = function (...a) {
-    if (rec.userEsc && performance.now() - gestureAt > 5000) {
+    if (rec.userEsc && performance.now() - rec.gestureAt > 5000) {
       document.dispatchEvent(new Event('pointerlockerror'));
       return Promise.reject(new DOMException('A user gesture is required to request Pointer Lock.', 'NotAllowedError'));
     }
@@ -835,6 +851,12 @@ async function supervisor() {
         if (r.reached === false)
           throw Object.assign(new Error(`--until was still false after ${r.steppedSeconds} s: ${flags.until}`), { result: r });
         return r;
+      },
+      async idle([sec]) {
+        const n = Number(sec);
+        if (!(n > 0 && n <= 30)) throw new Error('usage: idle <seconds> (up to 30)');
+        await sleep(n * 1000);
+        return { idleSeconds: n };
       },
       async wait([js], flags) {
         if (!js) throw new Error('usage: wait <js> [--timeout ms]');
