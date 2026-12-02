@@ -204,6 +204,8 @@ export class Menu {
   private settingsOpener: HTMLElement | null = null;
 
   private resumeBtn!: HTMLButtonElement;
+  /** Click to play: the pause menu closed with Esc, the drill still paused (PauseFlow says why) */
+  private clickToPlay!: HTMLButtonElement;
   private quitBtn!: HTMLElement;
   private skipTutorialBtn!: HTMLButtonElement;
   private pauseTitle!: HTMLElement;
@@ -250,7 +252,8 @@ export class Menu {
 
     // ------------------------------------------------------------ pause
     this.pause = this.buildPause();
-    parent.append(this.pause);
+    this.clickToPlay = this.buildClickToPlay();
+    parent.append(this.pause, this.clickToPlay);
 
     // ------------------------------------------------------------ settings / athlete
     this.sheet = h('div', 'sheet');
@@ -893,6 +896,18 @@ export class Menu {
     return pause;
   }
 
+  /**
+   * The whole screen is the button, so a click anywhere on the court takes the mouse. It is a button
+   * so that Enter and Space press it too: the browser gives the mouse to those keys, and not to Esc.
+   */
+  private buildClickToPlay(): HTMLButtonElement {
+    const b = h('button', 'click-play', '<span class="play-btn">CLICK TO PLAY</span><span class="click-play-s"><kbd>ESC</kbd>Menu</span>');
+    b.type = 'button';
+    b.setAttribute('aria-label', 'Click to play');
+    b.onclick = () => this.cb.resume();
+    return b;
+  }
+
   /** the pause menu's right side: the keys of the drill being played, and the settings changed most mid-game */
   private drawPauseSide(): void {
     const playing = this.cb.playing();
@@ -1048,6 +1063,17 @@ export class Menu {
 
   get pauseVisible(): boolean {
     return this.pause.style.display !== 'none';
+  }
+
+  /** the court in view with the drill still paused, asking for the click that takes the mouse */
+  showClickToPlay(v: boolean): void {
+    const was = this.clickToPlayVisible;
+    this.clickToPlay.style.display = v ? 'flex' : 'none';
+    if (v && !was) this.clickToPlay.focus({ preventScroll: true });
+  }
+
+  get clickToPlayVisible(): boolean {
+    return this.clickToPlay.style.display === 'flex';
   }
 
   /** a sheet (Settings or Athlete) is open over the start screen or the pause menu */
