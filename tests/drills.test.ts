@@ -20,6 +20,9 @@ const DRILLS: [ModeId, PositionId][] = [
   ['rally', 'OH'],
   ['rally', 'S'],
   ['rally', 'L'],
+  ['match', 'OH'],
+  ['match', 'S'],
+  ['match', 'L'],
 ];
 
 /** play a drill for `seconds` and return what happened, checking the invariants at every step */

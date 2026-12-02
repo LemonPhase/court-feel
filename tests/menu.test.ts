@@ -17,6 +17,7 @@ describe('menu: where each mode lives', () => {
 
   it('the six-a-side rally is a game, and the single-skill drills are under Train', () => {
     expect(PLAY_MODES).toContain('rally');
+    expect(PLAY_MODES).toContain('match');
     for (const id of ['spike', 'block', 'receive', 'setter', 'serve', 'free'] as ModeId[]) expect(TRAIN_MODES).toContain(id);
   });
 

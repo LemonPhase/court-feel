@@ -126,6 +126,13 @@ export class Seat {
    * a drill that reads `walking` every step sees the arrival on the frame it happens.
    */
   frame(dt: number): void {
+    if (this.off) {
+      // off the court: the stick and the buttons do nothing (the look is theirs, and the walk to the side is the game's)
+      const i = this.controller.intent;
+      i.moveX = i.moveZ = 0;
+      i.sprint = i.steering = false;
+      i.pressed.length = 0;
+    }
     this.controller.frame(dt);
     this.assistSetStep();
     // the lesson's together rep: the coach holds the player's line (what they hold decides whether time runs)
@@ -164,6 +171,12 @@ export class Seat {
     this.controller.clear();
     this.host.placed?.(yaw, snapped);
   }
+
+  /**
+   * The player is off the court (a match: the libero is on for them). Their athlete stands where
+   * the drill walks it and takes nothing from their hands until they are back on.
+   */
+  off = false;
 
   /** jog the athlete back to a spot between reps (no teleport, no cut): `PLAYER.walkBack` */
   walkTo(x: number, z: number, yaw: number, maxT = PLAYER.walkBack.maxT): void {
