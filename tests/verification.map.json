@@ -257,28 +257,28 @@
       "unit": ["match"],
       "trace": ["match/OH/good"],
       "e2e": ["match_OH"],
-      "note": "Read from a recording of the trace (this branch, at the commit that added the Match), the player's own athlete touches the ball 2 times in match/OH/good (1 spike, 1 serve); one more swing finds no ball."
+      "note": "Read from a recording of the trace (this branch, after the review's fixes), the player's own athlete touches the ball once in match/OH/good (1 spike); one more swing finds no ball. The run does not reach the player's serve: the end-to-end run's \"drills\" phase has the autopilot serve."
     },
     "match/OPP": {
       "unit": ["match"],
-      "manual": "No check plays the Match as an opposite with the ball in its hand. The trace has a run of it, match/OPP/good, and in its 60 s the player's own athlete swings four times and never touches the ball (read from a recording of the trace (this branch, at the commit that added the Match)), so the run shows only that the match is played with the player in the order. A person plays as opposite until the setter is in the front row: sees their routes become the D, and that a take-off inside the 3 m line there is called."
+      "manual": "No check plays the Match as an opposite with the ball in its hand. The trace has a run of it, match/OPP/good, and in its 60 s the player's own athlete swings four times and never touches the ball (read from a recording of the trace (this branch, after the review's fixes)), so the run shows only that the match is played with the player in the order. A person plays as opposite until the setter is in the front row: sees their routes become the D, and that a take-off inside the 3 m line there is called."
     },
     "match/MB": {
       "unit": ["match"],
       "trace": ["match/MB/good"],
       "manual": "No check has the player off the court as a middle: in the trace run's 60 s the middle is in the front row throughout. A person plays as a middle through a rotation to the back row: serves at 1, comes off for the libero when the serve is lost (the title says \"off the court\", the stick does nothing), and is back on at 4.",
-      "note": "Read from a recording of the trace (this branch, at the commit that added the Match), the player's own athlete touches the ball 4 times in match/MB/good (4 spikes)."
+      "note": "Read from a recording of the trace (this branch, after the review's fixes), the player's own athlete touches the ball 2 times in match/MB/good (2 spikes)."
     },
     "match/S": {
       "unit": ["match"],
       "trace": ["match/S/good"],
       "e2e": ["match_S", "drills"],
-      "note": "Read from a recording of the trace (this branch, at the commit that added the Match), the player's own athlete touches the ball 3 times in match/S/good (3 sets). The unit tests play your serve and its eight seconds as the setter, who starts at 1; the \"drills\" phase of the end-to-end run has the autopilot serve as the setter."
+      "note": "Read from a recording of the trace (this branch, after the review's fixes), the player's own athlete touches the ball 3 times in match/S/good (3 sets). The unit tests play your serve and its eight seconds as the setter, who starts at 1; the \"drills\" phase of the end-to-end run has the autopilot serve as the setter."
     },
     "match/L": {
       "unit": ["match"],
       "trace": ["match/L/good"],
-      "note": "Read from a recording of the trace (this branch, at the commit that added the Match), the player's own athlete touches the ball 2 times in match/L/good (1 pass, 1 dig). The unit tests hold that the libero is off the court while a middle serves and back on when the serve is lost."
+      "note": "Read from a recording of the trace (this branch, after the review's fixes), the player's own athlete touches the ball 2 times in match/L/good (1 pass, 1 dig). The unit tests hold that the libero is off the court while a middle serves and back on when the serve is lost."
     }
   },
   "serve": {
