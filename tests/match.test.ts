@@ -186,6 +186,18 @@ describe('the match: your serve', () => {
     g.run(0.2);
     expect(g.match.canServe(g.host.me)).toBe(false);
   });
+
+  it('a toss that comes down unhit is their point as it touches the floor, not when the eight seconds are up', () => {
+    const g = start('S', { serve: 1 });
+    g.run(4, () => g.match.canServe(g.host.me) && !g.seat.walking && g.host.me.state === 'ground');
+    expect(g.sim.contact.serveToss(g.host.me, 'float')).toBe(true);
+    const tossed = g.sim.simTime;
+    expect(g.run(MATCH.serveClock, () => g.match.scoreAway === 1)).toBe(true);
+    // a standing float's toss is back on the floor in under two seconds
+    expect(g.sim.simTime - tossed).toBeLessThan(2);
+    expect(g.said.some((s) => s.includes('TOSS NOT HIT'))).toBe(true);
+    expect(g.match.servingSide).toBe(-1);
+  });
 });
 
 describe('the match: faults of the back row', () => {

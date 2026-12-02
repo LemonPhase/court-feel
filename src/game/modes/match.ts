@@ -420,9 +420,11 @@ export class Match extends MiniRally {
     // the whistle waits until you are behind the line with the ball
     if (this.phase === 'prepare' && this.userServes && g.userReturning) this.t = 0;
     super.step(dt);
-    // your toss came down and was not hit: there is no second one (FIVB 12.4.2)
-    if (this.phase === 'serve' && this.userServes && this.tossAfter === null && (!g.ball.active || g.ball.state.rest)) {
-      this.reason = 'SERVE NOT HIT';
+    // your toss came down unhit: there is no second one (FIVB 12.4.2), and it is their point as the
+    // ball touches the floor, as the Serve Drill calls it. (It waited for the ball to come to rest,
+    // seconds later, or for the eight seconds: play-test, 2026-12-02.)
+    if (this.phase === 'serve' && this.userServes && this.tossAfter === null && g.ball.events.some((e) => e.kind === 'floor')) {
+      this.reason = 'TOSS NOT HIT';
       this.endPoint(-1);
     }
   }

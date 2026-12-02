@@ -682,9 +682,10 @@ screen show them. Only your player uses them; AI players keep the defaults.
      front row together at the net. Then everyone goes to their own job.
    * **Your serve.** When you rotate to 1 the serve is yours: you are walked
      behind the end line, **1 / 2 / 3** pick the serve and **Q** tosses it, as
-     in the Serve Drill. You have 8 seconds from the whistle and one toss; a
-     serve not hit in time, a toss that drops, a foot on the line or a serve
-     into the net or out is their point.
+     in the Serve Drill. You have 8 seconds from the whistle and one toss: once
+     the ball is up it has to be hit, and a toss that comes down unhit is their
+     point as it touches the floor (**TOSS NOT HIT**). So is a serve not hit in
+     time, a foot on the line, or a serve into the net or out.
    * **Front row and back row.** With the setter in the back row three hitters
      are at the net. With the setter in the front row (three rotations of six)
      the setter blocks at right front, two hitters are at the net and the
