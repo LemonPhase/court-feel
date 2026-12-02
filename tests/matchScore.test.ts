@@ -138,7 +138,7 @@ describe('the serve', () => {
     expect(m.point(-1).sideOut).toBe(false);
   });
 
-  it('is tossed for before the first set, and the next set starts with the team that did not serve first in the last (FIVB 7.1, 13.1.2)', () => {
+  it('is tossed for before the first set, and the next set starts with the team that did not serve first in the last (FIVB 12.1.1, 12.1.2)', () => {
     const m = match(5, -1);
     expect(m.serving).toBe(-1);
     playSet(m, 25, 20);
@@ -147,7 +147,7 @@ describe('the serve', () => {
     expect(m.serving).toBe(-1);
   });
 
-  it('is tossed for again before the deciding set (FIVB 7.1)', () => {
+  it('is tossed for again before the deciding set (FIVB 12.1.1)', () => {
     const m = match(3, 1, 1);
     playSet(m, 25, 20);
     expect(m.serving).toBe(-1);
@@ -158,7 +158,7 @@ describe('the serve', () => {
 });
 
 describe('changing ends', () => {
-  it('after every set but the last (FIVB 18.2.1)', () => {
+  it('after every set but the last (FIVB 18.2.1; before a deciding set the rules toss for the side, and the game always changes: one of the two results)', () => {
     const m = match(3);
     expect(playSet(m, 25, 20).changeEnds).toBe(true);
     expect(playSet(m, 20, 25).changeEnds).toBe(true);

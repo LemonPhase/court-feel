@@ -122,7 +122,7 @@ export class Rotation {
  * The order at the serve (FIVB 7.4): each front-row player nearer the net than the back-row player
  * behind them, and each player on their own side of the ones beside them in their row. `spots` are
  * in the team's frame (`x` to its right, `z` from the net), by court position. `serving`: the
- * server is free of it (7.4.3). The first two places found out of order (the one that should be in
+ * server is free of it (7.4). The first two places found out of order (the one that should be in
  * front or to the left first), or null.
  */
 export function outOfOrder(spots: Record<CourtPos, Spot>, serving = false): [CourtPos, CourtPos] | null {
