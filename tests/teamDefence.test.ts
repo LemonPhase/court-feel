@@ -94,6 +94,22 @@ function lineHitter(t: ReturnType<typeof homeTeam>) {
 }
 
 /** their setter sets their outside high (our right) */
+/**
+ * Their hitter on its way in: running at the net faster than `AI.freeRead.run`, so the set is
+ * attacked and not read as a free ball (#133). The hitter in these tests has no brain of its own:
+ * it is kept on the run, its last steps never reaching the net, whenever the set comes down.
+ */
+function approaching(t: ReturnType<typeof homeTeam>) {
+  const h = t.theirs;
+  if (h.airborne) return;
+  const lane = laneFor('OH', -1);
+  if (Math.abs(h.pos.z) < Math.abs(lane.z) + 1) h.pos.z = lane.sz;
+  h.vel.z = -(AI.freeRead.run + 1) * h.side;
+}
+
+/** the height of a pass's contact: where the ball meets the forearms (m) */
+const BALL_AT_PASS = 1.0;
+
 function setOutside(t: ReturnType<typeof homeTeam>) {
   const lane = laneFor('OH', -1);
   t.touch('set', -1, { x: -SETTER_SPOT.x, y: 2.6, z: -SETTER_SPOT.z }, { x: lane.x, y: 3.25, z: lane.z }, 3.25 + lane.apexAbove);
@@ -382,6 +398,107 @@ describe('who takes the ball (Mini Rally)', () => {
   });
 });
 
+describe('the body follows the ball (Mini Rally)', () => {
+  const offBall = (a: Athlete, b: { x: number; z: number }) => Math.abs(wrapAngle(a.yaw - yawFromDir(b.x - a.pos.x, b.z - a.pos.z)));
+
+  it('on their serve the setter goes to its spot watching the serve, and meets the pass facing the passer, never backing up blind', () => {
+    const t = homeTeam();
+    t.place('receive');
+    t.touch('serve', -1, { x: 0, y: 2.8, z: -10 }, { x: -2.0, y: 0.75, z: 6.5 }, 4.0);
+    const S = t.team.players.get('S')!;
+    let atPass = NaN;
+    let backwards = 0;
+    t.run(1.6, () => {
+      const b = t.ball.pos;
+      // (more than 110° between the way it goes and the way it faces, at a run: backpedalling)
+      if (S.speed > 1.2 && Math.abs(wrapAngle(yawFromDir(S.vel.x, S.vel.z) - S.yaw)) > (110 * Math.PI) / 180) backwards++;
+      if (Number.isNaN(atPass) && b.y < BALL_AT_PASS && t.ball.vel.y < 0) atPass = offBall(S, b);
+    });
+    expect(backwards).toBe(0);
+    // more or less towards the ball as it is passed (before: about 2.1 rad, its back to it)
+    expect(atPass).toBeLessThan(1.2);
+    // and it goes flat out, to be at the target before the pass: it is not its ball
+    expect(t.brain('S').run).toBe(true);
+  });
+
+  it('a player watching the ball turns its body at a relaxed pace: a ball flying across does not whip it round', () => {
+    const t = homeTeam();
+    t.place('offense');
+    const oh2 = t.team.players.get('OH2')!;
+    // our pass shanked flat across our court, from the back-row outside to our right sideline
+    t.touch('pass', 1, { x: oh2.pos.x, y: 0.8, z: oh2.pos.z }, { x: 4.6, y: 0.75, z: 2.5 }, 2.4, oh2);
+    // the body of each player who stands and watches it (before anyone is sent after it), step to step
+    const last = new Map<Athlete, number>();
+    let most = 0;
+    t.run(0.6, () => {
+      for (const [a, b] of t.team.brains) {
+        if (b.job !== 'base' || a === oh2 || !a.grounded || a.speed > 0.3) {
+          last.delete(a);
+          continue;
+        }
+        const was = last.get(a);
+        if (was !== undefined) most = Math.max(most, Math.abs(wrapAngle(a.yaw - was)) / DT);
+        last.set(a, a.yaw);
+      }
+    });
+    expect(most).toBeGreaterThan(0);
+    // about a relaxed turn, `AI.watch.rate` (the body settling onto a turn under way adds a little;
+    // before: about 34 rad/s, whipped round as the ball left the arms)
+    expect(most).toBeLessThan(1.5 * AI.watch.rate);
+  });
+
+  it("a defender squares to the ball's way in: against a cross-court spike its body turns to the hitter, not the net", () => {
+    const t = homeTeam();
+    t.place('defense');
+    // their outside on their left (our right as we look), hitting across to our right back
+    t.spike({ x: 4.0, y: 3.25, z: -0.9 }, { x: -3.0, y: 0.75, z: 6.0 }, 22);
+    t.run(0.3);
+    const r = t.team.receiver!;
+    expect(r).not.toBeNull();
+    const v = t.ball.vel;
+    const wayIn = yawFromDir(-v.x, -v.z);
+    // turned from the net towards where the ball comes from, at most `AI.watch.turn`
+    expect(Math.abs(wrapAngle(r.cmd.faceYaw! - wayIn))).toBeLessThan(0.15 + Math.max(0, Math.abs(wayIn) - AI.watch.turn));
+    expect(Math.abs(r.cmd.faceYaw!)).toBeGreaterThan(0.3);
+  });
+
+  it('the libero calls the setter off a ball ("MINE!"): the setter pulls up, and once it has heard the call goes straight to the net', () => {
+    const t = homeTeam();
+    t.team.place('defense');
+    const S = t.team.players.get('S')!;
+    const L = t.team.players.get('L')!;
+    // their tip drops in front of the setter (right back); the libero is away in the far corner
+    L.place(-3.8, 8.6, 0);
+    const to = { x: S.pos.x - 0.8, z: S.pos.z - 1.5 };
+    t.touch('tip', -1, { x: 1.5, y: 3.0, z: -0.5 }, { x: to.x, y: 0.75, z: to.z }, 4.2);
+    // the setter has read it and is on its way to it
+    t.run(D.hitReact + 3 * D.hitReactSd + 0.05);
+    expect(t.team.receiver).toBe(S);
+    expect(t.brain('S').job).toBe('receive');
+    // the libero, coming across, gets there first and calls it
+    L.place(to.x - 0.4, to.z + 0.2, 0);
+    t.run(0.02);
+    expect(t.team.receiver).toBe(L);
+    expect(t.team.liberoCall).toBe(t.ball.lastTouch);
+    const target = t.team.formSpot('offense', 'S');
+    // until it has heard the call it pulls up where it is: no further at the ball, not yet to the net
+    // (before: sent to the net the moment the libero chose to take it, before a word was said)
+    let looked = 0;
+    t.run(AI.hear - 0.04, () => {
+      looked++;
+      const b = t.brain('S');
+      expect(b.job).not.toBe('receive');
+      expect(Math.hypot(b.spot.x - target.x, b.spot.z - target.z)).toBeGreaterThan(2);
+      expect(Math.hypot(b.spot.x - S.pos.x, b.spot.z - S.pos.z)).toBeLessThan(0.3);
+    });
+    expect(looked).toBeGreaterThan(0);
+    // then straight to the net
+    t.run(0.1);
+    expect(t.brain('S').spot).toEqual(target);
+    expect(t.brain('S').run).toBe(true);
+  });
+});
+
 describe('moving with the play: the situations (Mini Rally)', () => {
   const BACK = ['S', 'L', 'OH2'] as const;
   const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);
@@ -560,7 +677,8 @@ describe('running a ball down (Mini Rally)', () => {
     far.run(0.1);
     expect(far.brain('L').job).toBe('set');
     expect(turned(L, to)).toBeLessThan(0.5);
-    // the same ball coming down right by it: it stands as a setter does, side on to the net
+    // the same ball coming down right by it: it opens to the ball as it comes, then stands as a
+    // setter does, side on to the net, `AI.setterOpen.square` s before it plays it
     const near = homeTeam();
     near.team.place('offense');
     const l2 = near.team.players.get('L')!;
@@ -569,7 +687,22 @@ describe('running a ball down (Mini Rally)', () => {
     near.touch('pass', 1, { x: o2.pos.x, y: 0.8, z: o2.pos.z }, { x: l2.pos.x + 0.2, y: 0.75, z: l2.pos.z + 0.3 }, 4.6, o2);
     near.run(0.1);
     expect(near.brain('L').job).toBe('set');
-    expect(l2.cmd.faceYaw).toBeCloseTo(Math.PI / 2, 5);
+    const side = Math.PI / 2;
+    const look = yawFromDir(near.ball.pos.x - l2.pos.x, near.ball.pos.z - l2.pos.z);
+    // early: turned from side on at least half way round to the ball
+    expect(Math.abs(wrapAngle(l2.cmd.faceYaw! - look))).toBeLessThan(0.5 * Math.abs(wrapAngle(side - look)));
+    const faces: { t: number; yaw: number }[] = [];
+    let touchAt = Infinity;
+    near.run(2.0, () => {
+      const now = near.s.sim.simTime;
+      faces.push({ t: now, yaw: l2.cmd.faceYaw! });
+      // (nobody touches the ball here: its touch is where it comes down to the hands)
+      if (touchAt === Infinity && near.ball.vel.y < 0 && near.ball.pos.y <= l2.height + 0.17) touchAt = now;
+    });
+    expect(touchAt).toBeLessThan(Infinity);
+    const square = faces.filter((f) => f.t < touchAt && f.t > touchAt - AI.setterOpen.square + 0.02);
+    expect(square.length).toBeGreaterThan(0);
+    for (const f of square) expect(Math.abs(wrapAngle(f.yaw - side))).toBeLessThan(0.05);
   });
 
   it('a coverer sent running for a ball off the block is up and running, not low; the ones still watching stay low', () => {
@@ -723,13 +856,20 @@ describe('the second ball (Mini Rally)', () => {
       );
       s.step();
       const read = team.setterTouch(s.sim)!;
+      let fall = 0;
       expect(
-        s.run(3, () => s.sim.ball.lastTouch?.athlete === S),
+        s.run(3, () => {
+          if (s.sim.ball.lastTouch?.athlete === S) return true;
+          fall = -s.sim.ball.state.v.y;
+          return false;
+        }),
         `${z}`,
       ).toBe(true);
       const act = S.action!;
       expect(Math.abs(read.t - act.contactT), `${z}: when`).toBeLessThan(0.03);
-      expect(Math.abs(read.at.y - act.contactPoint.y), `${z}: how high`).toBeLessThan(0.06);
+      // (a touch is found on a simulation step: it may come a step after the read's moment, the
+      // ball that much lower)
+      expect(Math.abs(read.at.y - act.contactPoint.y), `${z}: how high`).toBeLessThan(0.06 + fall * DT);
     }
   });
 
@@ -1074,6 +1214,45 @@ describe('early transition (Mini Rally)', () => {
     expect(t.brain('S').spot).not.toEqual(t.team.formSpot('offense', 'S'));
   });
 
+  it('their set comes down far off the net (out of system): nobody can hit it hard, so we call FREE and walk off the net (#133)', () => {
+    const t = homeTeam();
+    t.touch('dig', -1, { x: 0, y: 0.8, z: -6 }, { x: 1, y: 2.4, z: -2 }, 4.5);
+    t.run(0.2);
+    // a set that comes down 6 m off their net, behind their own 3 m line
+    t.touch('set', -1, { x: 1, y: 1.0, z: -2 }, { x: 0.5, y: 0.8, z: -6.0 }, 5.0);
+    t.run(AI.transition.read + 0.05);
+    expect(t.team.freeCall).toBe(true);
+    expect(t.team.situation).toBe('theirFree');
+    // there is time: the front row walks off the net, nobody sprints
+    let sprinted = false;
+    t.run(0.8, () => {
+      for (const slot of ['OH1', 'MB', 'OPP'] as const) {
+        expect(t.brain(slot).job, slot).toBe('attack');
+        sprinted ||= t.team.players.get(slot)!.cmd.sprint;
+      }
+    });
+    expect(sprinted).toBe(false);
+  });
+
+  it('their set with nobody running in to hit it: called FREE as it comes down to hitting height, not before (#133)', () => {
+    const t = theirSecond('set');
+    let calledAt = -1;
+    t.run(2.0, () => {
+      if (calledAt < 0 && t.team.freeCall) calledAt = t.s.sim.simTime;
+    });
+    expect(calledAt).toBeGreaterThan(0);
+    // not on the set itself: a set is an attack until nobody comes for it
+    expect(calledAt - (t.ball.lastTouch?.t ?? 0)).toBeGreaterThan(AI.transition.read + 0.2);
+  });
+
+  it('the same set with their hitter running in: an attack, and we stay at the net (#133)', () => {
+    const t = theirSecond('set');
+    t.run(2.0, () => {
+      approaching(t);
+      expect(t.team.freeCall).toBe(false);
+    });
+  });
+
   it('a bumped second ball one of theirs goes up to hit after all: we stay in defence', () => {
     // (their outside is a player: under the ball as it is bumped up, they press jump and go up for it)
     const t = theirSecond('pass', { away: { you: 'OH1' } });
@@ -1361,6 +1540,7 @@ describe('the middle back reads our block as it goes up (Mini Rally)', () => {
     let up = -1;
     setOutside(t);
     const hold = () => {
+      approaching(t);
       if (t.s.sim.simTime < upAt) return;
       if (up < 0) up = t.s.sim.simTime;
       for (const [a, x, r] of [
@@ -1376,19 +1556,55 @@ describe('the middle back reads our block as it goes up (Mini Rally)', () => {
     return { t, pinX, hold, upAt: () => up };
   }
 
-  it('a late middle leaves a seam: the middle back steps up onto it before their hitter swings, a reaction time after the block goes up', () => {
+  it('a late middle leaves a seam: the middle back steps up and into it before their hitter swings', () => {
     const { t, pinX, hold, upAt } = blockUp(3.5 - 1.2);
     const OH2 = t.brain('OH2');
-    t.run(0.6 + D.react - 3 * D.reactSd - 0.02, hold);
+    const mb = t.team.players.get('OH2')!;
+    t.run(0.55, hold);
+    // the deep read, before the block goes up
+    const deep = { ...OH2.spot };
+    const atk = (t.team as unknown as { attack: { x: number; z: number } }).attack;
+    // the seam ball's line: from their hitter through the middle of the gap at the net
+    const seam = (pinX + 3.5 - 1.2) / 2;
+    const offLine = (p: { x: number; z: number }) =>
+      Math.abs((p.x - atk.x) * -atk.z - (p.z - atk.z) * (seam - atk.x)) / Math.hypot(seam - atk.x, atk.z);
+    let nearest = offLine(deep);
+    t.run(0.55, () => {
+      hold();
+      nearest = Math.min(nearest, offLine(OH2.spot));
+      // never sent further ahead than it shuffles, eyes on their hitter
+      expect(Math.hypot(OH2.spot.x - mb.pos.x, OH2.spot.z - mb.pos.z)).toBeLessThanOrEqual(AI.chase.turn + 1e-6);
+      expect(OH2.spot.z).toBeGreaterThanOrEqual(D.seamMin - 1e-9);
+      expect(Math.abs(OH2.spot.x)).toBeLessThanOrEqual(COURT.halfWidth - D.sideIn + 1e-9);
+    });
     expect(upAt()).toBeGreaterThan(0);
-    expect(OH2.spot.z).toBeCloseTo(D.middleBack, 1);
-    t.run(0.5, hold);
     // still their set in the air: the step up comes before the hit
     expect(t.ball.lastTouch?.kind).toBe('set');
-    expect(OH2.spot.z).toBeCloseTo(D.middleBackSeam, 1);
-    // on the line from their hitter through the seam: cross of the pin blocker (within the middle back's range)
-    expect(OH2.spot.x).toBeLessThan(pinX);
-    expect(Math.abs(OH2.spot.x)).toBeLessThanOrEqual(D.middleBackMaxX + 1e-9);
+    // it sees the seam as the block goes up, half a second before the hit, and heads up and in
+    // towards the seam ball's line, as far as it shuffles in that
+    expect(deep.z).toBeCloseTo(D.middleBack, 1);
+    expect(nearest).toBeLessThan(offLine(deep) - 1);
+    expect(mb.pos.z).toBeLessThan(D.middleBack - 0.3);
+    // and by the hit it has stopped (a split step, not a run through the hit)
+    expect(OH2.spot).toEqual({ x: mb.pos.x, z: mb.pos.z });
+  });
+
+  it('a middle still far from the pin as their set goes up: the middle back reads the seam from its run, before any block goes up', () => {
+    const t = homeTeam();
+    const mid = t.team.players.get('MB')!;
+    setOutside(t);
+    // our middle caught at the far side of the court: it cannot close the block by the hit
+    const hold = () => {
+      approaching(t);
+      mid.pos.x = -1.5;
+      mid.vel.x = 0;
+    };
+    const OH2 = t.brain('OH2');
+    t.run(0.6, hold);
+    expect(t.ball.lastTouch?.kind).toBe('set');
+    expect(mid.airborne).toBe(false);
+    expect(OH2.spot.z).toBeLessThan(D.middleBack - 1);
+    expect(OH2.spot.z).toBeGreaterThanOrEqual(D.seamMin - 1e-9);
   });
 
   it('a closed block: the middle back stays deep through the attack', () => {
@@ -1445,7 +1661,16 @@ describe('the setter releases on every ball that is not its own (Mini Rally)', (
     t.touch('dig', -1, { x: 1, y: 0.8, z: -5 }, { x: 0.3, y: 0.75, z: 7.6 }, 6.0);
     releases(t, D.hitReact + 3 * D.hitReactSd + 0.05);
     const target = t.team.formSpot('offense', 'S');
-    t.run(1.0, () => expect(t.brain('S').spot).toEqual(target));
+    const S = t.team.players.get('S')!;
+    let atPass = Infinity;
+    t.run(1.6, () => {
+      expect(t.brain('S').spot).toEqual(target);
+      // (nobody touches the ball in these tests: our pass is where it comes down to the passer's hands)
+      if (atPass === Infinity && t.ball.pos.y < BALL_AT_PASS && t.ball.vel.y < 0)
+        atPass = Math.hypot(S.pos.x - target.x, S.pos.z - target.z);
+    });
+    // there by our pass
+    expect(atPass).toBeLessThan(0.6);
   });
 
   it('a front row that has left the net for an easy ball never turns back to it half way', () => {

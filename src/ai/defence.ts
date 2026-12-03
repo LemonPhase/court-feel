@@ -87,16 +87,28 @@ export function readSpots(a: Attack): ReadSpots {
 }
 
 /**
- * Where the middle back steps up to when our block actually leaves a seam: the seam's line at
- * `middleBackSeam` (a ball through a seam is a hard, straight ball that lands shorter than a deep
- * cross shot over a closed block — MatusGib, 2026-11-10). `a` is the attack and `pinX` / `midX` the
- * two blockers' actual x at the net, all in the defending team's frame. Null when the block is closed
- * (the middle back stays deep, cross, as `readSpots` placed it).
+ * Where the middle back goes when our block leaves a seam: onto the seam's line (a ball through a
+ * seam is a hard, straight ball that lands shorter than a deep cross shot over a closed block —
+ * MatusGib, 2026-11-10), at the point of it nearest `from` (where the middle back is), so it comes
+ * up and into the gap (MatusGib, 2026-12-03), no shallower than `seamMin` and no deeper than
+ * `middleBack`, and `sideIn` inside the sideline. Off a pin the line runs across the court: one that
+ * has left it by `seamMin` (a sharp seam ball, the cross digger's) gets the middle back to `seamMin`
+ * at that sideline, as far into the gap as it goes. `a` is the attack and `pinX` /
+ * `midX` the two blockers' hands at the net, all in the defending team's frame. Null when the block
+ * is closed (the middle back stays deep, cross, as `readSpots` placed it).
  */
-export function seamSpot(a: Attack, pinX: number, midX: number): Spot | null {
+export function seamSpot(a: Attack, pinX: number, midX: number, from: Spot): Spot | null {
   const D = AI.defence;
   if (Math.abs(pinX - midX) - 2 * D.handHalf <= 0) return null;
-  const along = (xNet: number, depth: number) => a.x + (xNet - a.x) * ((a.off + depth) / Math.max(0.3, a.off));
   const seam = (pinX + midX) / 2;
-  return { x: clamp(along(seam, D.middleBackSeam), -D.middleBackMaxX, D.middleBackMaxX), z: D.middleBackSeam };
+  // the line from the contact (a.x, -off) through the seam (seam, 0): x = a.x + k (z + off)
+  const k = (seam - a.x) / Math.max(0.3, a.off);
+  // the depth on it nearest `from`
+  const z0 = (from.z + k * (from.x - a.x) - k * k * a.off) / (1 + k * k);
+  // where it leaves the court (sideIn inside the sideline), and the band it is kept in
+  const W = COURT.halfWidth - D.sideIn;
+  const edge = k !== 0 ? (Math.sign(k) * W - a.x) / k - a.off : Infinity;
+  const zMax = Math.min(D.middleBack, Math.max(D.seamMin, edge));
+  const z = clamp(z0, D.seamMin, zMax);
+  return { x: clamp(a.x + k * (z + a.off), -W, W), z };
 }

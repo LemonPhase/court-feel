@@ -36,6 +36,12 @@ export class HitterBrain implements Brain {
   private err = 0;
   /** stay at the ready spot instead of the approach start (e.g. while defending) */
   holdSpot: { x: number; z: number } | null = null;
+  /** where the body faces while it waits (the team turns it to watch the play: `AI.watch.hitter`); null: the net */
+  readyFace: number | null = null;
+  /** how hard it goes to its ready spot (0-1 of a shuffle: walked to on a moment, `AI.pace`); 1: as before */
+  readyPace = 1;
+  /** a run that pulled up short of the jump: the set went to someone else (`AI.decoy`) */
+  pulledUp = false;
   /**
    * Quick and fast-set hitters: while a pass is on its way to our setter, when and where
    * the setter will touch it (null otherwise). The middle runs on the pass and
@@ -74,6 +80,7 @@ export class HitterBrain implements Brain {
     this.pendingRun = null;
     this.missedRun = false;
     this.tempo = false;
+    this.pulledUp = false;
     this.settle();
   }
 
@@ -162,6 +169,17 @@ export class HitterBrain implements Brain {
     return Math.hypot(a.pos.x - spot.x, a.pos.z - spot.z) < AI.transitionReady || tTakeoff - now < AI.transitionLatest;
   }
 
+  /**
+   * At its plant: has this hitter seen the set go to someone else? Our set is out (the last touch),
+   * not to it, and it left the setter's hands at least `AI.decoy.read` s ago. Before that (the
+   * setter still has the ball, or it has only just let it go) the hitter can't tell: it jumps.
+   */
+  private decoy(g: AiHost): boolean {
+    const lt = g.ball.lastTouch;
+    if (!lt || lt.kind !== 'set' || lt.side !== this.athlete.side) return false;
+    return !this.isMySet(g) && g.simTime - lt.t >= AI.decoy.read;
+  }
+
   /** the user's set this ball came from, if it is one (ContactSystem.lastSetResult) */
   private userSet(g: AiHost): SetResult | null {
     const r = g.contact.lastSetResult;
@@ -177,7 +195,14 @@ export class HitterBrain implements Brain {
     switch (this.phase) {
       case 'ready': {
         const spot = this.holdSpot ?? { x: this.lane.sx, z: this.lane.sz };
-        moveTo(a, spot.x, spot.z, { face, arrive: 0.5 });
+        // (walked to on a moment there is time for; else a run, and the footwork never runs it backwards)
+        const pace = this.readyPace;
+        moveTo(a, spot.x, spot.z, {
+          face: this.readyFace ?? face,
+          arrive: 0.5,
+          urgency: pace,
+          sprintDist: pace < 1 ? Infinity : undefined,
+        });
         const lt = g.ball.lastTouch;
         // a called run: off the net first, then the approach
         const run = this.pendingRun;
@@ -273,6 +298,14 @@ export class HitterBrain implements Brain {
         } else stop(a);
         a.cmd.faceYaw = p.runYaw;
         if (now >= p.tPress - 1e-6) {
+          // a decoy: the set went to someone else, and it saw that before its plant. The whole
+          // approach, and no jump (a first-tempo hitter is already up by then: it jumps)
+          if (this.decoy(g)) {
+            stop(a, p.runYaw);
+            this.pulledUp = true;
+            this.phase = 'recover';
+            break;
+          }
           a.jumpPress();
           this.phase = 'load';
         }
@@ -333,7 +366,13 @@ export class HitterBrain implements Brain {
       }
       case 'recover': {
         stop(a, face);
-        if (a.state === 'ground' && a.stateT > 0.35) {
+        if (this.pulledUp && a.state === 'ground' && a.speed < AI.decoy.still) {
+          // pulled up, and stopped: on with the play
+          this.pulledUp = false;
+          this.phase = 'ready';
+          this.plan = null;
+          this.settle();
+        } else if (!this.pulledUp && a.state === 'ground' && a.stateT > 0.35) {
           if (a.action?.kind === 'swing' && a.action.resolved) a.endAction();
           this.phase = 'ready';
           this.plan = null;

@@ -57,6 +57,8 @@ interface FootState {
   dur: number;
   cur: V; // world, current target (ankle)
   pitch: number;
+  /** how high (m) the step under way lifts the foot */
+  lift: number;
 }
 
 /** where in a hand set the body is this frame (one for the trunk, the legs and both arms) */
@@ -169,6 +171,12 @@ export class AthleteView {
   private digits: [THREE.Bone[], THREE.Bone[]];
   private gaitPhase = 0;
   private gaitW = 0;
+  /** where in a side step's pair the feet are (0..1), and how far the legs are into side-stepping (`CHARACTER.shuffle`) */
+  private shufflePhase = 0;
+  private shuffleW = 0;
+  /** time since the last small step on the spot, and the foot that takes the next one (`CHARACTER.rhythm`) */
+  private rhythmT = 0;
+  private rhythmFoot = 0;
   /** how far into the low covering stance the body is (eased from Athlete.low) */
   private lowW = 0;
   /** how far into the ready stance the body is (eased from Athlete.alert), and what loosens it (`CHARACTER.loose`) */
@@ -286,7 +294,7 @@ export class AthleteView {
       shape: { ...CHARACTER.hand.relaxed },
     });
     this.arms = [mkArm(), mkArm()];
-    const mkFoot = (): FootState => ({ plant: v3(), stepping: false, from: v3(), to: v3(), t: 0, dur: 0.16, cur: v3(), pitch: 0 });
+    const mkFoot = (): FootState => ({ plant: v3(), stepping: false, from: v3(), to: v3(), t: 0, dur: 0.16, cur: v3(), pitch: 0, lift: 0 });
     this.feet = [mkFoot(), mkFoot()];
     const digitsOf = (L: 'L' | 'R') => DIGITS.flatMap((d) => [this.rig.bones[`${d}${L}`], this.rig.bones[`${d}Tip${L}`]]);
     this.digits = [digitsOf('L'), digitsOf('R')];
@@ -476,7 +484,8 @@ export class AthleteView {
       const fwdLean = clamp(vLocal.z / 5, -0.6, 1);
       spineX = lerp(-0.22, -0.12 - 0.22 * fwdLean - 0.1 * sprint, g);
       chestX = lerp(-0.06, -0.04, g);
-      const twist = Math.sin(this.gaitPhase * Math.PI * 2) * 0.16 * g * clamp01(speed / 4);
+      // (a side step doesn't twist the hips: the legs open and close square to the body)
+      const twist = Math.sin(this.gaitPhase * Math.PI * 2) * 0.16 * g * clamp01(speed / 4) * (1 - this.shuffleW);
       hipsY = twist;
       chestY = -twist * 1.4;
       chestZ = clamp(-vLocal.x / 12, -0.12, 0.12) * g;
@@ -912,6 +921,21 @@ export class AthleteView {
       const ml = Math.hypot(vLocal.x, vLocal.z) || 1;
       const dirLat = vLocal.x / ml;
       const dirFwd = vLocal.z / ml;
+      // a move across the body is a side step: lead foot out, trail foot in, never crossing
+      const SH = CHARACTER.shuffle;
+      const shuffleOn = smoothstep(SH.from, SH.full, Math.abs(dirLat)) * (1 - a.sprint);
+      this.shuffleW = lerp(this.shuffleW, shuffleOn, damp(SH.rate, dt));
+      const Cs = clamp(speed / SH.hz, SH.min * H, SH.max * H);
+      this.shufflePhase = (this.shufflePhase + (speed * dt) / Cs) % 1;
+      const shW = Math.max(SH.width * H, Cs / 4 + SH.gap * H);
+      const leadS = dirLat < 0 ? -1 : 1;
+      // stepping on the spot, waiting for the ball (not you, not in a set's stance or a cover's crouch)
+      const Rh = CHARACTER.rhythm;
+      const Lo = CHARACTER.loose;
+      const rhythmOn = !a.isUser && this.readyW > 0.5 && this.lowW < 0.5 && this.setStance < 0.5 && !this.setStep;
+      this.rhythmT = rhythmOn ? this.rhythmT + dt : 0;
+      // (`a.id * 2.3`: the same per-player tempo as the ready bounce)
+      const rhythmEvery = 1 / (2 * Rh.hz * (1 + Lo.tempo * Math.sin(a.id * 2.3)));
       for (let k = 0; k < 2; k++) {
         // (stepping into a set, the right foot goes first: "right foot forward"; the left closes after)
         const i = this.setStep ? 1 - k : k;
@@ -928,13 +952,26 @@ export class AthleteView {
             f.to.copy(desired);
             f.t = 0;
             f.dur = clamp(0.1 + dist * 0.2, 0.12, 0.22);
+            f.lift = 0.045 * H;
+          } else if (!f.stepping && !other.stepping && i === this.rhythmFoot && this.rhythmT >= rhythmEvery) {
+            // a small step on the spot: up and down again, a touch forward or back of the stance
+            this.rhythmT = 0;
+            this.rhythmFoot = 1 - i;
+            f.stepping = true;
+            f.from.copy(f.plant);
+            const back = (Math.floor(tr * Rh.hz) + i) % 2 === 0 ? 1 : -1;
+            this.bodyToWorld(0, 0, back * Rh.reach * H, f.to).add(desired);
+            f.t = 0;
+            f.dur = Rh.dur;
+            f.lift = Rh.lift * H;
           }
           if (f.stepping) {
-            f.to.lerp(desired, damp(10, dt));
+            // (a step on the spot keeps its own small offset; any other step follows the stance)
+            if (f.lift > Rh.lift * H) f.to.lerp(desired, damp(10, dt));
             f.t += dt;
             const p = smooth01(f.t / f.dur);
             f.cur.lerpVectors(f.from, f.to, p);
-            f.cur.y = ankleY + Math.sin(Math.PI * p) * 0.045 * H + this.hop;
+            f.cur.y = ankleY + Math.sin(Math.PI * p) * f.lift + this.hop;
             if (p >= 1) {
               f.stepping = false;
               f.plant.copy(f.to);
@@ -965,16 +1002,34 @@ export class AthleteView {
             pitch = lerp(0.55, -0.15, u);
           }
           const baseLat = s * lerp(0.1, 0.075, clamp01(speed / 4)) * H;
-          const lat = baseLat + dirLat * along;
-          const fwd = dirFwd * along + 0.02 * H;
+          let lat = baseLat + dirLat * along;
+          let fwd = dirFwd * along + 0.02 * H;
+          const sw = this.shuffleW;
+          if (sw > 0) {
+            // the side step: the lead foot moves in the first half of the pair, the trail foot in the
+            // second; the body goes on steadily, so each foot's way from the body is its step less the
+            // body's travel. The offsets put each foot's average at its own side of the stance.
+            const u = this.shufflePhase;
+            const lead = s === leadS;
+            const v = lead ? 2 * u : 2 * u - 1;
+            const moved = lead ? (u < 0.5 ? smooth01(v) : 1) : u < 0.5 ? 0 : smooth01(v);
+            const way = Cs * (moved - u) + (lead ? -Cs / 4 : Cs / 4);
+            const shLat = s * shW + dirLat * way;
+            const shFwd = dirFwd * way + 0.02 * H;
+            lat = lerp(lat, shLat, sw);
+            fwd = lerp(fwd, shFwd, sw);
+            const shLift = v > 0 && v < 1 ? Math.sin(Math.PI * v) * SH.lift * H : 0;
+            lift = lerp(lift, shLift, sw);
+            pitch = lerp(pitch, 0, sw);
+          }
           this.bodyToWorld(lat, 0, fwd, _t3);
           _t4.set(a.rpos.x + _t3.x, ankleY + lift + this.hop, a.rpos.z + _t3.z);
           f.cur.lerp(_t4, damp(lerp(12, 40, g), dt));
           f.pitch = lerp(f.pitch, pitch * clamp01(speed / 2.5), damp(15, dt));
           f.plant.set(f.cur.x, ankleY, f.cur.z);
           f.stepping = false;
-          // footstep event when a foot enters stance
-          const stepIdx = Math.floor((this.gaitPhase * 2) % 2);
+          // footstep event when a foot enters stance (a side step's pair has its own rhythm)
+          const stepIdx = Math.floor(((this.shuffleW > 0.5 ? this.shufflePhase : this.gaitPhase) * 2) % 2);
           if (i === 0 && stepIdx !== this.stepToggle) {
             this.stepToggle = stepIdx;
             this.onFootstep?.(a, speed);

@@ -7,7 +7,8 @@ import { solveApex, solveFixedTime } from '../physics/solve';
 import type { Athlete } from '../game/athlete';
 import type { AiHost, Brain } from '../game/brains';
 import { AI_TOUCH, autoSetJump, HANDS_UP, planSetJump, setHop, takeoffSpot, type SetJumpPlan, type SetTouchKind } from '../game/setJump';
-import { moveTo, stop } from './brain';
+import { easeYaw, moveTo, stop } from './brain';
+import { angleLerp, smooth01, yawFromDir } from '../core/mathx';
 
 /** an AI setter's touch on a ball at the tape in its set jump: met with the arms up, sent at once */
 export const TIGHT_TOUCH: SetTouchKind = { above: CONTACT.setReachUp, hold: 0 };
@@ -111,7 +112,7 @@ export class SetterBrain implements Brain {
     return out.set(at.x + fx * 0.14, at.y + a.height + 0.17, at.z + fz * 0.14);
   }
 
-  step(_dt: number, g: AiHost): void {
+  step(dt: number, g: AiHost): void {
     const a = this.athlete;
     const ball = g.ball;
     if (!this.enabled) {
@@ -179,18 +180,38 @@ export class SetterBrain implements Brain {
     let sx = this.p.x - fx * reach;
     let sz = this.p.z - fz * reach;
     if (jump) {
-      const off = takeoffSpot(a, jump, this.spot);
+      // (planned facing its set: it is square to it before it leaves the floor, `openTo`)
+      const off = takeoffSpot(a, jump, this.spot, this.faceYaw);
       sx = off.x;
       sz = off.z;
-      if (autoSetJump(a, jump, g.simTime)) a.airIntent = 'set';
+      if (autoSetJump(a, jump, g.simTime, this.faceYaw)) a.airIntent = 'set';
     }
-    // (far from it they turn and run at it; they square up to set as they get there)
+    // (far from it they turn and run at it; nearer, they open to the ball and square up to set as it comes)
     const far = Math.hypot(sx - a.pos.x, sz - a.pos.z) > AI.chase.turn;
-    moveTo(a, sx, sz, { face: far ? undefined : this.faceYaw, arrive: 0.35, sprintDist: 1.5 });
+    moveTo(a, sx, sz, { face: far ? undefined : this.openTo(g, tc, dt), arrive: 0.35, sprintDist: 1.5 });
     const until = tc - g.simTime;
     const kindNow = this.bump ? 'pass' : 'set';
     if (until < (this.bump ? TIMING.passLead : 0.4) && (!a.action || a.action.kind !== kindNow)) a.startAction(kindNow, g.simTime);
     this.touch(g, fx, fz, contactH, reach);
+  }
+
+  /**
+   * Where the setter faces while a ball to set is coming (`AI.setterOpen`): open to the ball (the
+   * pass coming off the passer's arms), `bias` of the way round to its set, until `open` s before
+   * the touch; from then it turns steadily to be square to its set `square` s before it. A bump set
+   * is played facing the set throughout. No faster than the body turns when it only watches
+   * (`AI.watch.rate`), unless the touch is near: then square, whatever it takes.
+   */
+  private openTo(g: AiHost, tc: number, dt: number): number {
+    const a = this.athlete;
+    if (this.bump) return this.faceYaw;
+    const O = AI.setterOpen;
+    const left = tc - g.simTime;
+    const ball = g.ball.pos;
+    const look = yawFromDir(ball.x - a.pos.x, ball.z - a.pos.z);
+    const w = O.bias + (1 - O.bias) * smooth01((O.open - left) / (O.open - O.square));
+    const want = angleLerp(look, this.faceYaw, w);
+    return left <= O.square ? want : easeYaw(a.cmd.faceYaw ?? a.yaw, want, AI.watch.rate, dt);
   }
 
   /** contact when the ball reaches the hands (or the platform) */

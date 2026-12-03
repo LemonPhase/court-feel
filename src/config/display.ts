@@ -215,6 +215,27 @@ export const CHARACTER = {
     placed: 15,
   },
   /**
+   * The side step (shuffle), for a move across the body: the lead foot steps out, the trail foot
+   * closes to it, and the feet never cross (the run's legs swing past each other; a side step's
+   * don't). It takes over as the way of travel goes from `from` to `full` of the way sideways
+   * (the share of the speed across the body), and never in a sprint. Each step pair covers what
+   * the speed needs at `hz` pairs a second, between `min` and `max` body heights; the stance is at
+   * least `width` body heights each side of the middle, and wider when the stride needs it so the
+   * closing foot stops `gap` body heights short of the other. The feet stay low: `lift` body
+   * heights. `rate` (1/s) is how fast the legs change from one way of moving to the other.
+   * Coaching: a lateral move of a step or two is a side step with the chest to the ball (see
+   * `AI.footwork`); cosmetic only, decision record 0008.
+   */
+  shuffle: { from: 0.55, full: 0.85, hz: 3, min: 0.2, max: 0.5, width: 0.13, gap: 0.08, lift: 0.025, rate: 10 },
+  /**
+   * Nobody waits flat-footed with a ball in play: an AI player standing in the ready stance takes
+   * small steps on the spot, one foot then the other, a pair about `hz` times a second (each at
+   * their own tempo, `loose.tempo`), each foot `reach` body heights forward or back of where it
+   * stands and `lift` body heights off the floor, over `dur` (s). Not your own body (your eyes
+   * ride on it), nor in a set's stance or a cover's crouch. Cosmetic only, decision record 0008.
+   */
+  rhythm: { hz: 1.4, reach: 0.012, lift: 0.018, dur: 0.14 },
+  /**
    * The two-arm swing of a jump. On the plant the arms go back behind the hips: `backStanding` (rad from
    * hanging straight down) for a standing jump, up to `backRun` after a run-up of `fullRun` (m/s) or more,
    * within `backTime` (s). From `upStart` (s) after the plant began they swing down past the hips and up in
