@@ -19,6 +19,7 @@
 import { createRequire } from 'node:module';
 import { spawn } from 'node:child_process';
 import fs from 'node:fs';
+import net from 'node:net';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -27,7 +28,21 @@ const { chromium } = require('playwright');
 const root = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const out = path.join(root, 'scripts', 'out');
 fs.mkdirSync(out, { recursive: true });
-const PORT = Number(process.env.E2E_PORT ?? 5199);
+/**
+ * The port the game is served on: E2E_PORT when it is set, otherwise one the machine has free. It was
+ * always 5199, and a second run on the same machine (another checkout, another agent) then could not
+ * start its server: one of them ended up stopping the other's to get the port.
+ */
+const freePort = () =>
+  new Promise((res, rej) => {
+    const s = net.createServer();
+    s.once('error', rej);
+    s.listen(0, '127.0.0.1', () => {
+      const { port } = s.address();
+      s.close(() => res(port));
+    });
+  });
+const PORT = process.env.E2E_PORT ? Number(process.env.E2E_PORT) : await freePort();
 const soakSeconds = Number(process.env.SOAK ?? 120);
 const perfFrames = Number(process.env.PERF_FRAMES ?? 120);
 
@@ -43,6 +58,12 @@ const stopServer = () => {
 process.on('exit', stopServer);
 await new Promise((res, rej) => {
   const t = setTimeout(() => rej(new Error('vite did not start')), 30000);
+  // a server that stops before it is up says why at once (a port in use, most of all), not after 30 s of silence
+  let said = '';
+  server.stderr.on('data', (d) => (said += d));
+  server.on('exit', (code) =>
+    rej(new Error(`vite stopped before it was up (exit ${code}) on port ${PORT}: ${said.trim() || 'it said nothing'}`)),
+  );
   server.stdout.on('data', (d) => {
     if (String(d).includes('Local')) {
       clearTimeout(t);
