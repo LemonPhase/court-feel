@@ -6,7 +6,7 @@ In the Block Drill the opponent setter sets one of three hitters and you block: 
 
 - `block-rep` plays one rep: their set, their attack, your block (or none), the outcome and the score.
 - `block-touch` grades a block touch (Perfect, Good, Early, Late) and says what it was and where it met the hands, in the grade line.
-- `block-shape` shapes your block while you block: `1` left, `2` right, `3` a wide Y, `4` hidden, the same key again for the plain block (on touch: hold BLOCK and slide left, right, up or down). Read it from `g.me.blockShape`, and how far the hands have got from `g.me.shapeTravel`.
+- `block-shape` shapes your block while you block: `1` left, `2` right, `3` a wide Y, `4` hidden, the same key again for the plain block (on touch: hold BLOCK and slide left, right, up or down, from where the finger is when the block goes up; a resting thumb on the diagonal keeps the shape it has). Read it from `g.me.blockShape`, and how far the hands have got from `g.me.shapeTravel`.
 - `block-score` scores a rep: a stuff that lands on their side (`STUFF BLOCK!` +150 off a Perfect jump, `BLOCK POINT` +100), a touch that stays in play (`SOFT BLOCK · TOUCH` +60), a ball off your hands and out (`TOOLED` +20), their error with no touch (`HITTER ERROR` +10), a kill (`KILLED`), no touch at all (`NO TOUCH`).
 - `block-replay` replays the last rep with `r` once the ball is dead.
 

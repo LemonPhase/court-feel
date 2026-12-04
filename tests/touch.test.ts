@@ -300,7 +300,11 @@ describe('touch pad: hold buttons', () => {
     pad.move(1, b.x - far, b.y);
     // not in a block yet (the press is waiting): nothing is shaped, and no set call is picked
     expect(frame()).toEqual([]);
+    pad.move(1, b.x, b.y);
+    frame();
     on = null;
+    frame();
+    pad.move(1, b.x - far, b.y);
     frame();
     expect(on).toBe('Digit1');
     pad.move(1, b.x + far, b.y + 5);
@@ -325,6 +329,36 @@ describe('touch pad: hold buttons', () => {
     pad.end(1);
     frame();
     expect(on).toBe('Digit1');
+  });
+
+  it('a slide made before the block does not shape it: the block starts plain, and slides from where the finger is', () => {
+    let on: string | null | undefined = undefined;
+    const { input, pad } = rig({ blockKey: () => on });
+    const b = BUTTONS.block;
+    const far = TOUCH.blockSlide[0] + 4;
+    const frame = () => {
+      pad.frame();
+      const keys = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].filter((k) => input.consumePress(k));
+      for (const k of keys) on = on === k ? null : k;
+      return keys;
+    };
+    // the thumb drifts as it presses BLOCK for the jump (as a key pressed before the block is not a shape for it)
+    pad.begin(1, b.x, b.y, 0);
+    pad.move(1, b.x - far, b.y - 3);
+    frame();
+    on = null;
+    for (let i = 0; i < 5; i++) expect(frame()).toEqual([]);
+    expect(on).toBe(null);
+    // from where it is, a slide shapes the block
+    pad.move(1, b.x - 2 * far, b.y - 3);
+    frame();
+    expect(on).toBe('Digit1');
+    // a block that ends and starts again under the same finger starts plain too
+    on = undefined;
+    frame();
+    on = null;
+    expect(frame()).toEqual([]);
+    expect(on).toBe(null);
   });
 
   it('a thumb resting on the diagonal keeps the shape it has: it changes only once the slide is clearly the other way', () => {

@@ -115,6 +115,8 @@ export interface PadPointer {
   sets: boolean;
   /** a hands-up press that blocks: the way the finger has slid on it */
   slid: keyof typeof SLIDE_KEYS | null;
+  /** where the finger was when its block went up (the slide is measured from there), null out of a block */
+  slideFrom: { x: number; y: number } | null;
   t0: number;
 }
 
@@ -163,6 +165,7 @@ export class TouchPad {
       rolled: false,
       sets: false,
       slid: null,
+      slideFrom: null,
       t0: now,
     };
     if (button) {
@@ -259,12 +262,24 @@ export class TouchPad {
     this.clearStick();
   }
 
-  /** a finger held on BLOCK shapes the block by the way it slides; back where it started, the plain block */
+  /**
+   * A finger held on BLOCK shapes the block by the way it slides from where it was when the block
+   * went up; back there, the plain block. A slide made before the block (a thumb drifting as it
+   * presses for the jump) is not a shape for it, as a key pressed before the block is not.
+   */
   private slide(p: PadPointer): void {
     const on = this.ctx.blockKey();
-    if (on === undefined) return;
-    const dx = p.x - p.x0;
-    const dy = p.y - p.y0;
+    if (on === undefined) {
+      p.slideFrom = null;
+      p.slid = null;
+      return;
+    }
+    if (!p.slideFrom) {
+      p.slideFrom = { x: p.x, y: p.y };
+      return;
+    }
+    const dx = p.x - p.slideFrom.x;
+    const dy = p.y - p.slideFrom.y;
     const near = Math.hypot(dx, dy) < TOUCH.blockSlide[p.slid ? 1 : 0];
     // a slide across keeps its way until the finger is clearly further along the other one
     const across = p.slid === 'left' || p.slid === 'right';
