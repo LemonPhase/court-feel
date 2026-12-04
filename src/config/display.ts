@@ -15,7 +15,8 @@
 // (`jumpSwing`), how early hands go to where the ball will be (`meet`), the passing stance and what
 // the platform does after the touch (`pass`), hand shapes (`hand`: how the fingers curl and spread
 // loose, flat, on the ball and closed), where a palm meets the ball, how far arms, head, knees and
-// toes keep from the net (`netClear`), idle breathing, and what keeps an AI player's body from
+// toes keep from the net (`netClear`), a block's lean to a side and its hands coming down
+// (`blockPose`), idle breathing, and what keeps an AI player's body from
 // being rigid (`loose`: the ready stance and bounce with a ball in play, the lean into a push-off
 // or a stop, the chest coming round after the hips)
 //
@@ -278,6 +279,15 @@ export const CHARACTER = {
    * the drawn hands stopped 4.5 cm short of the simulation's (6.8 cm in first person).
    */
   reachShoulder: 0.55,
+  /**
+   * A block reaching to a side (the simulation's lean, `sideLean` in src/game/blockHands.ts): `hips`
+   * of the lean bends at the hips and the rest at the chest, so the whole upper body goes over with
+   * straight arms. `follow` (1/s): how fast the drawn lean follows the simulation's, which is eased
+   * already, so fast that the head goes with the hands. `letGoOut` (body heights): letting go of a
+   * block, the hands come down this far outside the shoulders halfway down (straight down past a
+   * shoulder, a folded elbow went into the net). All three were set by eye on rendered blocks.
+   */
+  blockPose: { hips: 0.6, follow: 90, letGoOut: 0.12 },
   /** a pass meets the forearms this far up from the wrists (fraction of the forearm); forearm thickness in body heights */
   platformContact: 0.42,
   forearmRadius: 0.018,

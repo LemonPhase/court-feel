@@ -699,8 +699,8 @@ export class AthleteView {
       hipsY = lerp(hipsY, 0, p);
       // a reach to the side: the whole upper body leans into it, from the hips
       const tilt = sideLean(a);
-      hipsZ = lerp(hipsZ, -0.6 * tilt, p);
-      chestZ = lerp(chestZ, -0.4 * tilt, p);
+      hipsZ = lerp(hipsZ, -CHARACTER.blockPose.hips * tilt, p);
+      chestZ = lerp(chestZ, -(1 - CHARACTER.blockPose.hips) * tilt, p);
       if (st !== 'air' && st !== 'load') drop = lerp(drop, 0.05 * H, p);
       bodyRate = 25;
     }
@@ -712,8 +712,9 @@ export class AthleteView {
     bd.hipsY = lerp(bd.hipsY, hipsY, k);
     bd.hipsX = lerp(bd.hipsX, hipsX, k);
     // (the side lean of a block is the simulation's, already eased: the head goes with the hands)
-    bd.hipsZ = lerp(bd.hipsZ, hipsZ, blockAct ? damp(90, dt) : k);
-    bd.chestZ = lerp(bd.chestZ, chestZ, blockAct ? damp(90, dt) : k);
+    const sideK = blockAct ? damp(CHARACTER.blockPose.follow, dt) : k;
+    bd.hipsZ = lerp(bd.hipsZ, hipsZ, sideK);
+    bd.chestZ = lerp(bd.chestZ, chestZ, sideK);
     this.setLift = lerp(this.setLift, lift, k);
     this.setHipsFwd = lerp(this.setHipsFwd, hipsFwd, k);
 
@@ -1302,7 +1303,7 @@ export class AthleteView {
         _a.x += _a.y * Math.sin(sideLean(a)) * s;
         w.lerp(_a, p);
         // letting go, the hands come down outside the shoulders (straight down past one, a folded elbow went into the net)
-        if (!act.held) w.x += 0.12 * H * Math.sin(Math.PI * p);
+        if (!act.held) w.x += CHARACTER.blockPose.letGoOut * H * Math.sin(Math.PI * p);
         pole.lerp(_b, p);
         rate = 30;
         palmFwd = p;
