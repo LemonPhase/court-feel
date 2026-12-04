@@ -59,6 +59,49 @@ export async function pullRequest({ title, bodyFile } = {}) {
   }
 }
 
+/**
+ * The subject of every commit of the pull request, oldest first, or null when they cannot be read.
+ * In CI the checkout holds only the merge and its two parents, so GitHub is asked (the first 250:
+ * it lists no more). Elsewhere git is: what this branch has that `base` does not.
+ */
+export async function commitSubjects({ number, base = 'origin/main' } = {}) {
+  if (process.env.GITHUB_ACTIONS && number !== undefined) {
+    try {
+      const subjects = [];
+      for (let page = 1; page <= 3; page++) {
+        const response = await fetch(
+          `${process.env.GITHUB_API_URL ?? 'https://api.github.com'}/repos/${process.env.GITHUB_REPOSITORY}/pulls/${number}/commits?per_page=100&page=${page}`,
+          {
+            headers: {
+              accept: 'application/vnd.github+json',
+              ...(process.env.GITHUB_TOKEN ? { authorization: `Bearer ${process.env.GITHUB_TOKEN}` } : {}),
+            },
+            signal: AbortSignal.timeout(20000),
+          },
+        );
+        if (!response.ok) throw new Error(`HTTP ${response.status}`);
+        const commits = await response.json();
+        subjects.push(...commits.map((c) => c.commit.message.split('\n')[0]));
+        if (commits.length < 100) break;
+      }
+      return subjects;
+    } catch {
+      return null;
+    }
+  }
+  try {
+    return execFileSync('git', ['log', '--reverse', '--format=%s', `${base}..HEAD`], {
+      cwd: root,
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    })
+      .split('\n')
+      .filter(Boolean);
+  } catch {
+    return null;
+  }
+}
+
 /** takes `--name value` out of a list of arguments and gives the value */
 export function flag(args, name) {
   const at = args.indexOf(name);
