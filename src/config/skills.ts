@@ -242,16 +242,19 @@ export type SetTier = 'high' | 'hut' | 'quick' | 'backQuick' | 'backQuickOpp' | 
  *   kept for now, to be settled with footage. #179: a real block reaches 30-37 cm over the net,
  *   this one 7-11 cm.
  * - `push`: as the ball gets to the hands they push, `angle` rad further over the net and down in `time`
- *   s, so a block is not a wall held still. It starts `lead` s before the ball is at the hands, so they
- *   meet it moving (about 0.3 m/s) and still at full height. An estimate: no source gives the size of the
+ *   s, so a block is not a wall held still. It starts `lead` s before the ball is at the front of the
+ *   hands (the point of them nearest it), so they meet it moving (0.3 to 0.5 m/s) and still at full
+ *   height. `lead` is more than one step (`SIM.hz`): less, and where the steps fell would decide whether
+ *   the hands had started at all. An estimate: no source gives the size of the
  *   push. It leaves the play as it was: in 22680 attacks of the block sweep (timings 0.1 s either side of
  *   on time), 1463 stuffs and 407 balls dropping on the blocker's side (waterfalls), 1465 and 396 without
  *   it. Nearly all of those meet only the fingertips. Turned down: pushing over the top of the jump, or
  *   from their hitter's contact. The hands were lower by the time the ball came, and more met the tips.
  * - `flap`: when the block is over, the wrists flap down with the fingers (`angle` rad in `time` s). Not
  *   before: wrists are solid while the ball is there, and never slap at it (USA Volleyball, "10 keys to
- *   middle blocking"). It is over once the ball was touched or went by, or, when none came, below `from`
- *   of the jump's height on the way down. The hands are straight again for the landing (from `back` of
+ *   middle blocking"). It is over once the ball was touched (by this blocker or a team-mate) or went by,
+ *   or, when none came, below `from` of the jump's height on the way down. Not while their pass or
+ *   set is still on their side: a blocker coming down early keeps firm hands for the attack to come. The hands are straight again for the landing (from `back` of
  *   the jump's height down). An estimate, like the push.
  * - `tapeClear`: the arms never pass under the tape (that is a net fault and a broken arm): where
  *   an arm crosses the net's plane it is at least this far (m) over it, so a blocker whose

@@ -1571,13 +1571,27 @@ export class ContactSystem {
     if (a.state !== 'air') return;
     const { ball } = this.host;
     const lt = ball.lastTouch;
-    const coming = ball.active && !!lt && lt.side !== a.side && (lt.kind === 'spike' || lt.kind === 'tip') && ball.vel.z * a.side > 0;
+    const attack = !!lt && lt.side !== a.side && (lt.kind === 'spike' || lt.kind === 'tip');
+    // a team-mate's touch of the same attack, which our hands can still meet on its way through (as `tryBlock` has it)
+    const chain = !!lt && lt.kind === 'block' && lt.side === a.side && lt.athlete !== a;
+    const coming = ball.active && (attack || (chain && t - lt.t <= BLOCK.chain)) && ball.vel.z * a.side > 0;
+    // their pass or their set still on their side: their attack is still to come, and a blocker coming
+    // down early keeps firm hands for it (only once it has had its chance is the block over)
+    const waiting = ball.active && !!lt && lt.side !== a.side && !attack && ball.pos.z * a.side < 0;
     const over =
       (act.resolved && act.contactT > a.takeoffT) ||
-      (coming ? (ball.pos.z - a.pos.z) * a.side > 0 : a.vel.y < 0 && a.pos.y < BLOCK.flap.from * a.jumpH);
+      (coming
+        ? (ball.pos.z - a.pos.z) * a.side > 0
+        : // (a team-mate touched it, and it is not coming on to us: the block is over for both)
+          chain || (!waiting && a.vel.y < 0 && a.pos.y < BLOCK.flap.from * a.jumpH));
     if (act.overT <= a.takeoffT && over) act.overT = t;
-    // (how long until the ball is at the hands)
-    const due = (((act.hands?.[0]?.c.z ?? 0) - ball.pos.z) * a.side - R) / Math.abs(ball.vel.z);
+    // how long until the ball meets the front of the hands, the point of them nearest it (the fingertips
+    // over the net): measured to the hands' middle, a step could carry the ball onto the fingers first
+    // and the push would start with the touch, the hands still
+    let front = Infinity;
+    for (const p of [...(act.hands ?? []), ...(act.arms ?? [])])
+      front = Math.min(front, p.c.z * a.side - p.hl * Math.abs(p.u.z) - p.hw * Math.abs(p.w.z) - (BLOCK.thickness / 2) * Math.abs(p.n.z));
+    const due = (front - ball.pos.z * a.side - R) / Math.abs(ball.vel.z);
     if (act.pushT <= a.takeoffT && (over || (coming && due < BLOCK.push.lead))) act.pushT = t;
   }
 
