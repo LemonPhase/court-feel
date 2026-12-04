@@ -118,6 +118,14 @@ export function blockPress(a: Athlete, act: Action, t: number): number {
 }
 
 /**
+ * How far a press leans the shoulders over the net's way (m): never closer to the net than
+ * `BLOCK.shoulderOff`, so a blocker already at the net leans less and reaches over with the arms
+ */
+export function shoulderLean(a: Athlete, press: number): number {
+  return Math.min(BLOCK.lean * press, Math.max(0, a.pos.z * a.side - BLOCK.shoulderOff));
+}
+
+/**
  * How far out from the middle of a block its outside edge is (m): half the gap between the thumbs
  * and a hand, as wide as the aim assist `assist` spreads it (each hand: `BLOCK.assistWiden`)
  */
@@ -222,10 +230,7 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
   const side: V3 = { x: -h.z, y: 0, z: h.x };
   const handsX = a.pos.x + a.reachX;
   const top = a.pos.y + a.standReach + BLOCK.reachTop;
-  // the shoulders lean in with the press, but never closer to the net than `BLOCK.shoulderOff`: a
-  // blocker already at the net leans less and reaches over with the arms
-  const room = Math.max(0, a.pos.z * a.side - BLOCK.shoulderOff);
-  const S = add({ x: a.pos.x, y: top - arm - hand, z: a.pos.z }, h, Math.min(BLOCK.lean * press, room));
+  const S = add({ x: a.pos.x, y: top - arm - hand, z: a.pos.z }, h, shoulderLean(a, press));
   const clear = ctx.netTop + BLOCK.tapeClear;
   // everything over the hips leans into a reach to the side: a direction, and a point of the body
   const tilt = sideLean(a);

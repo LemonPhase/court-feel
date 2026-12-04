@@ -531,6 +531,31 @@ export const CHARACTER = {
     },
   },
   /**
+   * A block is the whole body (src/character/blockForm.ts): pressing, the chest goes over the net, the
+   * hips go back and the legs swing in toward it. Only what is drawn: the hands are the simulation's
+   * (`BLOCK`). "Pike the hips, shrug the shoulders" just before contact (Volleyball Toolbox); the feet
+   * kick forward "as a counter-movement" to the upper body (VolleyballXL). No source gives the angles:
+   * these are by eye, from side-on photos of blocks.
+   * - `back` (m): how far the hips go behind the feet's line. The chest leans as far as that takes to
+   *   keep the shoulders where the simulation has them.
+   * - `legs` (rad): how far the straight legs swing in, or as far as the toes have room to the net.
+   * - `split`: the lean's shares at the hips, the lower back and the chest.
+   * - `run` (m/s along the net): from the first to the second, a blocker on the move keeps only
+   *   `running` of the hips and the legs. It still reaches with the upper body.
+   * - `shrug` (m): how much of the height a leaning chest loses the lifted shoulders make up; the hips
+   *   rise by the rest.
+   * - `rate` (1/s): how fast the body follows the press, and lets go of it when the block ends.
+   */
+  blockForm: {
+    back: 0.12,
+    legs: 0.6,
+    split: [0.5, 0.3, 0.2] as [number, number, number],
+    run: [0.5, 2.5] as [number, number],
+    running: 0.3,
+    shrug: 0.035,
+    rate: [60, 12] as [number, number],
+  },
+  /**
    * Arms and the net. Below the tape a wrist stays `wrist` (m) and the fingertips `fingers` (m) on the
    * athlete's own side. From `above` (m) over the tape a hand may reach across, `reachPerHeight` metres
    * for each metre of height. Nothing applies further than `pastPost` (m) outside the net's ends.

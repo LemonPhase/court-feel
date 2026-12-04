@@ -3,6 +3,7 @@ import { AI, BALL, BLOCK, CHARACTER, CONTACT, COURT, PLAYER, TIMING } from '../c
 import { approach, clamp, clamp01, damp, easeOutCubic, lerp, rightFromYaw, smooth01, smoothstep, wrapAngle } from '../core/mathx';
 import type { Athlete } from '../game/athlete';
 import { blockFacing, sideLean } from '../game/blockHands';
+import { blockForm } from './blockForm';
 import { HANDS_FWD, HANDS_UP } from '../game/setJump';
 import { DIGITS, FINGERS, THUMB_JOINT, thumbPath } from './hand';
 import { ankleFloor, hurdleArm, hurdleFoot, hurdleLean, trailOut, type HurdleFoot } from './hurdleMotion';
@@ -237,6 +238,8 @@ export class AthleteView {
   /** the heels up off the floor on a long set (m), the hips forward under a push (m), the right foot ahead (0..1) */
   private setLift = 0;
   private setHipsFwd = 0;
+  /** a block's fold as drawn (blockForm.ts), and how far into the press it is */
+  private form = { back: 0, up: 0, lean: 0, legs: 0, press: 0 };
   private setStance = 0;
   /** a foot may still step into the setting stance */
   private setStep = false;
@@ -687,16 +690,15 @@ export class AthleteView {
     this.setStance = sm.on ? 1 : 0;
     this.setStep = sm.on && !sm.released && !sm.absorbing && sm.tArr > CHARACTER.set.stepBy;
     const blockAct = act && act.kind === 'block' ? act : null;
+    const press = blockAct && st === 'air' ? (blockAct.press ?? 0) : 0;
     if (blockAct) {
       const p = smooth01((tr - blockAct.t0) / 0.12);
-      // in the air the torso leans in with the press, as the simulation's shoulders do (BLOCK.lean)
-      const torso = this.rig.dims.spineLen + this.rig.dims.clavY;
-      const lean = Math.asin(Math.min(1, (BLOCK.lean * (blockAct.press ?? 0)) / torso));
-      spineX = lerp(spineX, st === 'air' ? -0.06 - lean : -0.08, p);
+      spineX = lerp(spineX, st === 'air' ? 0 : -0.08, p);
       chestX = lerp(chestX, 0.0, p);
-      // the shoulders turn square to the net over the feet
-      chestY = lerp(chestY, wrapAngle(blockFacing(a, a.ryaw).yaw - a.ryaw), p);
-      hipsY = lerp(hipsY, 0, p);
+      // the shoulders turn square to the net over the feet, and the hips with them as the body folds over it
+      const square = wrapAngle(blockFacing(a, a.ryaw).yaw - a.ryaw);
+      chestY = lerp(chestY, square * (1 - press), p);
+      hipsY = lerp(hipsY, square * press, p);
       // a reach to the side: the whole upper body leans into it, from the hips
       const tilt = sideLean(a);
       hipsZ = lerp(hipsZ, -CHARACTER.blockPose.hips * tilt, p);
@@ -704,6 +706,16 @@ export class AthleteView {
       if (st !== 'air' && st !== 'load') drop = lerp(drop, 0.05 * H, p);
       bodyRate = 25;
     }
+    // in the air the whole body goes with the press: chest over the net, hips back, legs in
+    const BF = CHARACTER.blockForm;
+    const form = this.form;
+    const fold = blockForm(a, press);
+    const fk = damp(blockAct ? BF.rate[0] : BF.rate[1], dt);
+    form.back = lerp(form.back, fold.back, fk);
+    form.up = lerp(form.up, fold.up, fk);
+    form.lean = lerp(form.lean, fold.lean, fk);
+    form.legs = lerp(form.legs, fold.legs, fk);
+    form.press = lerp(form.press, press, fk);
     const k = damp(bodyRate, dt);
     bd.drop = lerp(bd.drop, drop, k);
     bd.spineX = lerp(bd.spineX, spineX, k);
@@ -721,7 +733,7 @@ export class AthleteView {
     // apply torso
     const d = rig.dims;
     // (forward is -z in the body's own frame)
-    B.hips.position.set(0, d.hipY - bd.drop, -this.setHipsFwd);
+    B.hips.position.set(form.back * Math.sin(bd.hipsY), d.hipY - bd.drop + form.up, form.back * Math.cos(bd.hipsY) - this.setHipsFwd);
     // at the net the hips sit back so the knees stay on their own side (the amount is found in updateLegs)
     this.netSitApplied = 0;
     if (this.netSit > 1e-4) {
@@ -730,17 +742,18 @@ export class AthleteView {
       B.hips.position.z += Math.cos(a.ryaw) * sd;
       this.netSitApplied = this.netSit;
     }
-    B.hips.rotation.set(bd.hipsX, bd.hipsY, bd.hipsZ);
+    // (turned, then leaning to a side, then folded: a block's fold is toward the net whichever way the feet are)
+    B.hips.rotation.set(bd.hipsX - form.lean * BF.split[0], bd.hipsY, bd.hipsZ, 'YZX');
     // at the net the lean is limited: a head below the tape stays on its own side
-    let lean = bd.spineX;
+    let lean = bd.spineX - form.lean * BF.split[1];
     if (lean < 0 && a.rpos.y + CHARACTER.netClear.headHeight * H < this.netTop + CHARACTER.netClear.above) {
-      const room = a.rpos.z * a.side - CHARACTER.netClear.head;
+      const room = a.rpos.z * a.side - CHARACTER.netClear.head + form.back;
       const lever = CHARACTER.netClear.headLever * H;
       if (room < lever && Math.abs(a.rpos.x) < COURT.netHalfLength + CHARACTER.netClear.pastPost)
         lean = Math.max(lean, -Math.asin(clamp01(room / lever)));
     }
     B.spine.rotation.set(lean * 0.55, bd.chestY * 0.4, bd.chestZ * 0.5);
-    B.chest.rotation.set(lean * 0.45 + bd.chestX, bd.chestY * 0.6, bd.chestZ * 0.5);
+    B.chest.rotation.set(lean * 0.45 + bd.chestX - form.lean * BF.split[2], bd.chestY * 0.6, bd.chestZ * 0.5);
     B.neck.rotation.set(0, 0, 0);
     B.head.rotation.set(0, 0, 0);
     for (const n of [
@@ -877,6 +890,18 @@ export class AthleteView {
         fwd = lerp(fwd, (s === hs ? 0.1 : 0.14) * H, pike * 0.8);
         up = lerp(up, d.ankleY + 0.012 * H, reachDown);
         fwd = lerp(fwd, (s === hs ? 0.015 : 0.04) * H, reachDown);
+        // blocking: straight legs, swung in toward the net from the hips (as far as the toes have room)
+        const fm = this.form;
+        const blocking = fm.press * (1 - reachDown);
+        if (blocking > 1e-3) {
+          const leg = (d.thigh + d.shin) * 0.985;
+          const room = a.rpos.z * a.side - (d.footLen - d.heel) - CHARACTER.netClear.toes + fm.back;
+          const swing = Math.min(fm.legs, Math.asin(clamp01(room / leg)));
+          const ahead = leg * Math.sin(swing) - fm.back;
+          up = lerp(up, hipH + fm.up - (d.hipY - d.hipJointY) - leg * Math.cos(swing), blocking);
+          fwd = lerp(fwd, ahead * Math.cos(this.body.hipsY), blocking);
+          lat -= ahead * Math.sin(this.body.hipsY) * blocking;
+        }
         this.bodyToWorld(lat, 0, fwd, _t3);
         const target = _t4.set(a.rpos.x + _t3.x, a.rpos.y + up, a.rpos.z + _t3.z);
         // the feet travel with the body and ease towards their pose from there (easing in the world
@@ -2115,7 +2140,7 @@ export class AthleteView {
     this.worldToBody(_f2, _f2);
     // account for the chest twist
     const yaw = wrapAngle(Math.atan2(-_f2.x, _f2.z) - this.body.chestY - this.body.hipsY);
-    const pitch = Math.atan2(_f2.y, Math.hypot(_f2.x, _f2.z)) - (this.body.spineX + this.body.chestX);
+    const pitch = Math.atan2(_f2.y, Math.hypot(_f2.x, _f2.z)) - (this.body.spineX + this.body.chestX - this.form.lean);
     // (after a back set the head stays up and forward: setters do not turn to watch it go)
     const sm = this.sm;
     const turn = sm.on && sm.released ? lerp(1.2, CHARACTER.set.headTurn, sm.push.back * sm.w) : 1.2;

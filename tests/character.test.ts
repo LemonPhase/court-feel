@@ -5,7 +5,7 @@ import { Athlete } from '../src/game/athlete';
 import { AthleteView } from '../src/character/athleteView';
 import { FINGER_JOINT, FINGERS } from '../src/character/hand';
 import { makeKit } from '../src/character/kits';
-import { buildRig } from '../src/character/rig';
+import { buildRig, type BoneName } from '../src/character/rig';
 import { BOARD_H, BOARD_X } from '../src/physics/ball';
 import { blockPose } from '../src/game/blockHands';
 import { depth, handCapsules } from './hands';
@@ -299,10 +299,11 @@ describe('the block, as your body shows it', () => {
    * simulation's hands kept on the action every step as the game keeps them; stopped at the top of
    * the press, where the ball is met
    */
-  function blocking(firstPerson: boolean) {
+  function blocking(firstPerson: boolean, z = 0.45, yaw = 0) {
     const a = new Athlete('MB', 1);
     a.isUser = true;
-    a.place(0, 0.45, 0);
+    a.place(0, z, yaw);
+    a.lookAt.set(0, 3, -3);
     const v = new AthleteView(a, makeKit(0, false, 1));
     v.setFirstPerson(firstPerson);
     let t = 0;
@@ -329,7 +330,7 @@ describe('the block, as your body shows it', () => {
       best = Math.max(best, a.action?.press ?? 0);
     }
     expect(best).toBeGreaterThan(0.95);
-    return { a, v, plates: a.action!.hands! };
+    return { a, v, plates: a.action!.hands!, step };
   }
 
   it.each([
@@ -366,6 +367,51 @@ describe('the block, as your body shows it', () => {
       expect(Math.abs(lo), `${side} thumb edge off the plate's inner edge`).toBeLessThan(0.015);
       expect(hi - lo, `${side} spread`).toBeGreaterThan(0.85 * BLOCK.handWidth);
     }
+  });
+
+  /** how far a part of the drawn body is from the net's plane (m, on its own side) */
+  const off = (v: AthleteView, bone: BoneName) => world(v.rig.bones[bone]).z;
+
+  it('pressing, the body is a "<" from the side: the chest and the feet nearer the net than the hips', () => {
+    const { v } = blocking(false);
+    for (const bone of ['upperArmL', 'upperArmR', 'footL', 'footR'] as const)
+      expect(off(v, 'hips') - off(v, bone), bone).toBeGreaterThan(0.25);
+    // the legs are straight
+    for (const s of ['L', 'R'] as const) {
+      const [hip, knee, ankle] = [`thigh${s}`, `shin${s}`, `foot${s}`].map((b) => world(v.rig.bones[b as BoneName]));
+      expect(knee.clone().sub(hip).angleTo(ankle.clone().sub(knee)), `${s} knee`).toBeLessThan(0.35);
+    }
+    // and the head is between the arms, not out in front of them
+    expect(Math.abs(off(v, 'head') - off(v, 'upperArmL'))).toBeLessThan(0.08);
+  });
+
+  it('the eyes are on the hitter, not on the floor, however far the chest leans', () => {
+    const { a, v } = blocking(false);
+    const head = v.rig.bones.head;
+    const looking = new THREE.Vector3(0, 0, -1).applyQuaternion(head.getWorldQuaternion(new THREE.Quaternion()));
+    expect(looking.angleTo(a.lookAt.clone().sub(world(head)))).toBeLessThan(0.15);
+  });
+
+  it('feet a little off square to the net, the body still folds toward the net and not past it', () => {
+    const { v } = blocking(false, 0.45, 0.5);
+    expect(off(v, 'hips') - off(v, 'upperArmL')).toBeGreaterThan(0.2);
+    expect(Math.abs(world(v.rig.bones.head).x - world(v.rig.bones.hips).x)).toBeLessThan(0.1);
+  });
+
+  it.each([0.25, 0.45, 0.8])('blocking %s m off the net, no part of the body goes through it', (z) => {
+    const { a, v, step } = blocking(false, z);
+    for (let i = 0; i < 400 && a.state !== 'ground'; i++) {
+      for (const bone of ['hips', 'spine', 'chest', 'neck', 'head', 'shinL', 'shinR', 'footL', 'footR'] as const)
+        expect(off(v, bone), `${bone}, ${a.pos.y.toFixed(2)} m up`).toBeGreaterThan(0.09);
+      step();
+    }
+  });
+
+  it('lands on its feet: the legs are back under the hips before they meet the floor', () => {
+    const { a, v, step } = blocking(false);
+    while (a.state === 'air') step();
+    expect(Math.abs(off(v, 'hips') - off(v, 'footL'))).toBeLessThan(0.15);
+    expect(world(v.rig.bones.footL).y).toBeLessThan(0.2);
   });
 });
 
