@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest';
 import ts from 'typescript';
 import { filesUnder, layerOf, read } from './architecture.scan';
 
-// All input goes through `Input` (AGENTS.md): keys, mouse, touch and the autopilots share that
+// All input goes through `Input`: keys, mouse, touch and the autopilots share that
 // path, so timing windows are identical everywhere. A second listener for a gameplay key is a side
 // door: it works on a keyboard and is silently missing for touch, for an autopilot and for a
 // recording. This is the list of the files that may listen to the player at all, and why.

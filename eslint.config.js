@@ -67,7 +67,7 @@ export default defineConfig([
           selector:
             'MemberExpression[property.name=/^(skip|skipIf|runIf|only|todo|fails)$/]:matches([object.name=/^(it|test|describe|suite)$/], [object.object.name=/^(it|test|describe|suite)$/])',
           message:
-            'A test is never skipped, narrowed or marked as failing to get CI green. Fix the code, or take the test out in a pull request of its own for the owner to approve (AGENTS.md).',
+            'A test is never skipped, narrowed or marked as failing to get CI green. Fix the code, or take the test out in a pull request of its own for the owner to approve.',
         },
         {
           selector: 'CallExpression[callee.name=/^(xit|xtest|xdescribe|fit|fdescribe)$/]',
