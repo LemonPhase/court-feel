@@ -9,8 +9,8 @@
 //     in it than the template's comment;
 //   - it touches the play: a changed test that fails on the base branch's code, or a change to the
 //     trace's runs, or a line `Unchecked: <reason>` under "What no check holds";
-//   - it touches only what is shown and heard: a changed test, end-to-end check or
-//     verify-court-feel feature file (or a trace run), or the same line.
+//   - it touches only what is shown and heard: a changed test or end-to-end check (or a trace
+//     run), or the same line.
 // Any other title is asked nothing here.
 
 // What a title's type is, and how a failure says to run the run again, are the same for every rule
@@ -85,7 +85,6 @@ export const CHECKS = {
   test: ['tests/*.test.ts'],
   trace: ['scripts/trace.mjs#RUNS', 'scripts/trace.mjs#LESSONS', 'scripts/trace.mjs#KEY_RUNS'],
   e2e: ['scripts/e2e.mjs'],
-  feature: ['.agents/skills/verify-court-feel/features/'],
 };
 
 /** the files that are judged by section: a changed one is given to the gate as `path#SECTION` */
@@ -275,7 +274,7 @@ export function decide({ title, paths, removed = [], redOnBase = [], body, runId
     // red: it fails there, cannot run there or does not end there (scripts/red-on-base.mjs says which)
     if (red.length) verdict.heldBy.push(`${listed(red)} ${red.length > 1 ? 'are' : 'is'} red on the base branch's code`);
   } else {
-    const checks = [...tests, ...present.filter((path) => isCheck('e2e', path) || isCheck('feature', path))];
+    const checks = [...tests, ...present.filter((path) => isCheck('e2e', path))];
     if (checks.length) verdict.heldBy.push(`a check changed with it: ${listed(checks)}`);
   }
   if (runs.length) verdict.heldBy.push(`the trace's runs changed: ${listed(runs)}`);
@@ -302,9 +301,7 @@ export function decide({ title, paths, removed = [], redOnBase = [], body, runId
   } else {
     const what = `This ${type} changes what the player sees and hears (${listed(shown)}) and brings no check.`;
     verdict.failures.push(
-      stray
-        ? `${what} ${moveIt} ${rerun}`
-        : `${what} ${ways(`add or change a test in tests/, a check in ${where('e2e')} or a feature file in ${where('feature')}`)}`,
+      stray ? `${what} ${moveIt} ${rerun}` : `${what} ${ways(`add or change a test in tests/ or a check in ${where('e2e')}`)}`,
     );
   }
   return verdict;

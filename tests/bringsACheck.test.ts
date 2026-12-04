@@ -256,9 +256,8 @@ describe('a feat or a fix that touches the play brings a check that is red on th
     expect(failures[0]).toMatch(/move it under "## What no check holds"/);
   });
 
-  it('an end-to-end check or a feature file alone does not hold a change to the play', () => {
+  it('an end-to-end check alone does not hold a change to the play', () => {
     expect(feat([PLAY, 'scripts/e2e.mjs']).failures).toHaveLength(1);
-    expect(feat([PLAY, '.agents/skills/verify-court-feel/features/spike-drill.md']).failures).toHaveLength(1);
   });
 
   it('a deleted file of the play is a change to the play', () => {
@@ -294,7 +293,6 @@ describe('a feat or a fix that touches only what is shown and heard brings a che
     expect(failures[0]).toMatch(/src\/ui\/hud\.ts/);
     expect(failures[0]).toMatch(/a test in tests\//);
     expect(failures[0]).toMatch(/scripts\/e2e\.mjs/);
-    expect(failures[0]).toMatch(/\.agents\/skills\/verify-court-feel\/features\//);
     expect(failures[0]).toMatch(/Unchecked: <why no check can hold it>/);
   });
 
@@ -302,9 +300,8 @@ describe('a feat or a fix that touches only what is shown and heard brings a che
     expect(feat([SHOWN, 'tests/menu.test.ts'], { redOnBase: [] }).failures).toEqual([]);
   });
 
-  it('passes with a changed end-to-end check, a changed feature file or a changed trace run', () => {
+  it('passes with a changed end-to-end check or a changed trace run', () => {
     expect(feat([SHOWN, 'scripts/e2e.mjs']).failures).toEqual([]);
-    expect(feat([SHOWN, '.agents/skills/verify-court-feel/features/pause-settings.md']).failures).toEqual([]);
     expect(feat([SHOWN, 'scripts/trace.mjs#RUNS']).failures).toEqual([]);
   });
 

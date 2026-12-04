@@ -1,7 +1,7 @@
 {
   "about": [
     "What holds each thing a player can choose, and each section of config. tests/verification.map.test.ts fails when something that exists is missing here, when a check named here does not exist, and when an entry names no check and gives no reason.",
-    "An entry says: \"unit\", unit test files by name (gameplay is tests/gameplay.test.ts); \"trace\", runs of the trace by the name it prints (scripts/trace.mjs); \"e2e\", a drill run of the end-to-end run (serve_OH_call2) or one of its phases (drills, keys, touch, probes, soak, perf, screenshots); \"skill\", verify-court-feel feature files, which are recipes run by hand and not checks; \"manual\", what no check holds and what a person looks for; \"note\", anything a reader should know about the checks named.",
+    "An entry says: \"unit\", unit test files by name (gameplay is tests/gameplay.test.ts); \"trace\", runs of the trace by the name it prints (scripts/trace.mjs); \"e2e\", a drill run of the end-to-end run (serve_OH_call2) or one of its phases (drills, keys, touch, probes, soak, perf, screenshots); \"manual\", what no check holds and what a person looks for; \"note\", anything a reader should know about the checks named.",
     "Name a check when it would notice the thing going wrong, not when it only passes it by. An entry can name checks and still say \"manual\": the checks hold part of it.",
     "For a drill, the checks named are the ones that play it: their names say so. For a drill played as a position, a trace run is named only beside a count: how often the player's own athlete touches the ball in it, read from a recording. A run in which it never does is no check of the pair by itself (the Mini Rally as an opposite has such a run, and says \"manual\"). The unit tests named for a pair play the drill's own half, in most of them with the player standing still.",
     "For a section of config, the first fill was measured on main at 298c73e (2026-11-26): the unit tests named went red when every number of the section moved by 20%, and the trace run named is the first one the comparison showed to differ when they moved by 2%. More runs may differ: the comparison explains only the first.",
@@ -41,7 +41,6 @@
         "spike_OPP_call3",
         "keys"
       ],
-      "skill": ["spike-drill"],
       "note": "The \"keys\" phase of the end-to-end run plays the walk back between reps: not back in time, and the stick taken."
     },
     "block": {
@@ -72,8 +71,7 @@
     "serve": {
       "unit": ["drills", "outWide", "playerServe"],
       "trace": ["serve/OH/good", "keys/serve/OH/busy keys"],
-      "e2e": ["serve_OH", "serve_OH_call2", "serve_OH_call3"],
-      "skill": ["serve-drill"]
+      "e2e": ["serve_OH", "serve_OH_call2", "serve_OH_call3"]
     },
     "rally": {
       "unit": ["drills", "predictionReads", "rallyWheel", "replay", "teamDefence"],
@@ -87,7 +85,6 @@
         "keys/rally/L/runs off and keeps jumping when walked back"
       ],
       "e2e": ["rally_MB", "rally_L", "keys"],
-      "skill": ["mini-rally"],
       "note": "The \"keys\" phase of the end-to-end run plays a libero who is not back on their spot in time."
     }
   },
@@ -251,21 +248,18 @@
       "unit": ["float", "playerServe"],
       "trace": ["serve/OH/good", "lesson/float", "keys/lesson/float"],
       "e2e": ["serve_OH"],
-      "skill": ["serve-drill", "serve-lessons"],
       "note": "The trace's Serve Drill run serves the float only: its autopilot never picks another serve."
     },
     "jumpFloat": {
       "unit": ["playerServe"],
       "trace": ["lesson/jumpFloat", "keys/lesson/jumpFloat/the rep started again"],
       "e2e": ["serve_OH_call2"],
-      "skill": ["serve-drill", "serve-lessons"],
       "manual": "In the trace it is served only in its lesson, by scripted hands that are not good ones. How the serve feels with a real toss, run and swing is a person's."
     },
     "jump": {
       "unit": ["playerServe"],
       "trace": ["lesson/jump", "keys/lesson/jump/the rep started again"],
       "e2e": ["serve_OH_call3"],
-      "skill": ["serve-drill", "serve-lessons"],
       "manual": "In the trace it is served only in its lesson, by scripted hands that are not good ones. How the serve feels with a real toss, run and swing is a person's."
     }
   },
@@ -278,31 +272,26 @@
     },
     "float": {
       "unit": ["serveLesson"],
-      "trace": ["lesson/float", "keys/lesson/float"],
-      "skill": ["serve-lessons"]
+      "trace": ["lesson/float", "keys/lesson/float"]
     },
     "jumpFloat": {
       "unit": ["serveLesson"],
       "trace": ["lesson/jumpFloat", "keys/lesson/jumpFloat/the rep started again"],
-      "skill": ["serve-lessons"],
       "note": "The scripted hands get to the last rep of this lesson, not to its end."
     },
     "jump": {
       "unit": ["serveLesson"],
       "trace": ["lesson/jump", "keys/lesson/jump/the rep started again"],
-      "skill": ["serve-lessons"],
       "note": "The scripted hands get to the last rep of this lesson, not to its end."
     }
   },
   "setting": {
     "sensitivity": {
       "trace": ["keys/spike/OH/runs off, keeps jumping and looks away when walked back"],
-      "skill": ["pause-settings", "touch-controls"],
       "note": "Measured: with its default changed (1.0 to (1.0) * 0.6), this is the first run of the trace to play differently."
     },
     "fov": {
       "trace": ["free/OH/good"],
-      "skill": ["pause-settings"],
       "note": "Measured: with its default changed (CAMERA.fov to (CAMERA.fov) * 0.6), this is the first run of the trace that is drawn or shown differently (the play is the same)."
     },
     "touchFov": {
@@ -314,7 +303,6 @@
     "womenNet": {
       "unit": ["physics"],
       "trace": ["spike/OPP/sloppy"],
-      "skill": ["pause-settings"],
       "manual": "No run plays on the women's net: every run is on the men's. A person switches it, looks at the net and hits a ball that clears 2.24 m and not 2.43 m.",
       "note": "The unit test holds what the lower net lets over, with the height handed to the ball. Measured: with its default changed (false to true), this is the first run of the trace to play differently."
     },
@@ -386,24 +374,20 @@
     "replays": {
       "unit": ["attempt", "replay"],
       "e2e": ["screenshots"],
-      "skill": ["pause-settings", "spike-drill"],
       "manual": "A replay watched to its end, and how it looks: the trace switches replays off in every run, and the end-to-end run only sees that a Perfect spike starts one.",
       "note": "The unit tests hold the recorder and what R replays."
     },
     "shake": {
       "unit": ["gameplay"],
       "trace": ["free/OH/good"],
-      "skill": ["pause-settings"],
       "note": "Measured: with its default changed (1.0 to (1.0) * 0.6), this is the first run of the trace that is drawn or shown differently (the play is the same)."
     },
     "volume": {
-      "skill": ["pause-settings"],
       "manual": "Sound: nothing in CI can hear it. Its stored value is validated (settings). A person listens at 0, at the default and at 1."
     },
     "firstPerson": {
       "unit": ["intent"],
       "e2e": ["screenshots"],
-      "skill": ["pause-settings", "spike-drill", "start-screen"],
       "manual": "What first person looks like, and aiming with the view: the end-to-end run takes screenshots of it and compares them with nothing.",
       "note": "The trace sets third person in every run. The end-to-end run spikes in first person, and the unit test holds that the view a player has chosen reaches the simulation with their hands."
     },
@@ -414,7 +398,6 @@
       "unit": ["touch"],
       "trace": ["free/OH/good"],
       "e2e": ["touch"],
-      "skill": ["quick-start-links", "touch-controls"],
       "manual": "A real phone: thumbs, heat, frame rate. The end-to-end run sends synthetic touches to an emulated screen.",
       "note": "Measured: with its default changed ('auto' to 'on'), this is the first run of the trace that is drawn or shown differently (the play is the same)."
     },
@@ -423,24 +406,20 @@
     },
     "bodies": {
       "unit": ["gameplay"],
-      "skill": ["pause-settings"],
       "manual": "A custom body in a drill: no run of the trace or of the end-to-end run plays with one. A person sets a height and a jump in the Athlete sheet and sees the athlete and its reach change.",
       "note": "The unit test holds what a custom body does: the jump, the reach, the spike power, and that stored values are clamped. A changed default could not be measured against the trace: a stored body replaces the default whole."
     },
     "venue": {
       "trace": ["lesson/jump"],
-      "skill": ["pause-settings", "quick-start-links", "start-screen"],
       "note": "What each venue is held by is under \"venue\". Measured: with its default changed ('hall' to 'seaside'), this is the first run of the trace that is drawn or shown differently (the play is the same)."
     },
     "hand": {
       "unit": ["gameplay"],
       "trace": ["free/OH/good"],
-      "skill": ["mini-rally", "pause-settings", "quick-start-links", "serve-drill", "serve-lessons", "spike-drill", "start-screen"],
       "note": "The unit test holds the left-handed player: the contact point, the toss, the plant and the wind-up mirror. Measured: with its default changed ('right' to 'left'), this is the first run of the trace to play differently."
     },
     "graphics": {
       "unit": ["quality"],
-      "skill": ["pause-settings"],
       "note": "The unit test holds the governor behind Auto and that a level the player fixed turns it off. What each level is held by is under \"graphics\". The trace played the same with the level fixed at Low: nothing it compares is drawn."
     }
   },
@@ -476,22 +455,18 @@
     },
     "games": {
       "unit": ["settings"],
-      "skill": ["quick-start-links", "start-screen"],
       "manual": "No run plays here. The unit test holds only which venues have an open sky and which a silent crowd. A person looks at how it is drawn and lit and listens to its crowd."
     },
     "seaside": {
       "unit": ["settings"],
-      "skill": ["quick-start-links", "start-screen"],
       "manual": "No run plays here. The unit test holds only which venues have an open sky and which a silent crowd. A person looks at how it is drawn and lit and listens to its crowd; under an open sky the ball is predicted further, which no run plays either."
     },
     "afterhours": {
       "unit": ["settings"],
-      "skill": ["quick-start-links", "start-screen"],
       "manual": "No run plays here. The unit test holds only which venues have an open sky and which a silent crowd. A person looks at how it is drawn and lit and listens to its crowd."
     },
     "rooftop": {
       "unit": ["settings"],
-      "skill": ["quick-start-links", "start-screen"],
       "manual": "No run plays here. The unit test holds only which venues have an open sky and which a silent crowd. A person looks at how it is drawn and lit and listens to its crowd; under an open sky the ball is predicted further, which no run plays either."
     }
   },
