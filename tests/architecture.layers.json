@@ -1,5 +1,5 @@
 {
-  "comment": "The layers of docs/adr/0010, lowest first, and what each may import besides itself. One table for the architecture test (tests/architecture.scan.ts) and for the editor's lint rule (eslint.config.js). The folder names are today's: when a file moves, only `folders` changes. The first matching folder wins.",
+  "comment": "The layers, lowest first, and what each may import besides itself. One table for the architecture test (tests/architecture.scan.ts) and for the editor's lint rule (eslint.config.js). The folder names are today's: when a file moves, only `folders` changes. The first matching folder wins.",
   "mayImport": {
     "config": [],
     "core": ["config"],

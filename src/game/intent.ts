@@ -7,7 +7,7 @@ export type UserAction = 'jump' | 'attack' | 'block' | 'pass' | 'set' | 'toss';
  * What one player asks of their athlete for one frame: where to go, where they look, and the
  * buttons that went down, came up and are held. It is everything the simulation takes from a
  * player's hands, and it is plain data, so it can be logged, played back, or sent from another
- * machine (docs/adr/0011). The simulation never reads a key or a camera: it is handed this.
+ * machine. The simulation never reads a key or a camera: it is handed this.
  */
 export interface Intent {
   /** the direction to move, on the floor, in the court's frame (length 0..1) */
@@ -80,7 +80,7 @@ export const copyIntent = (i: Intent): Intent => ({
  * The keys that are commands to the game, not to the athlete: 1 to 9 (a drill's calls: the set, the
  * serve, the feed, the play), B (their block), G (the setter's second row), H (ask for help), N
  * (the next rep), F and T (Free Play's feed). The play wheel and the lesson's "any key" are not
- * here: they are this machine's only, and a shared session has neither (docs/adr/0011).
+ * here: they are this machine's only, and a shared session has neither.
  */
 export const COMMAND_KEYS: readonly string[] = [
   ...Array.from({ length: 9 }, (_, i) => `Digit${i + 1}`),

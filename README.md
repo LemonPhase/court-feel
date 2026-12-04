@@ -1095,8 +1095,7 @@ venue for that visit without changing the saved one.
   </tr>
 </table>
 
-Two things are true to the place rather than the same everywhere
-([decision record 0009](docs/adr/0009-a-venue-is-looks-and-sound-except-for-the-open-sky.md)):
+Two things are true to the place rather than the same everywhere:
 
 * **Outdoors there is no ceiling.** Under a roof a ball that reaches 12.5 m is
   out. At the seaside and on the rooftop it keeps flying and is judged where it
@@ -1190,8 +1189,7 @@ cannot pass by loosening its own checks.
 ## Project layout
 
 Every import points down this list: a file may import from the lines above its
-own and never from the ones below ([decision record 0010](docs/adr/0010-the-simulation-runs-on-its-own.md),
-held by `tests/architecture.test.ts`). The simulation is everything down to the
+own and never from the ones below (held by `tests/architecture.test.ts`). The simulation is everything down to the
 drills. It has no renderer and no DOM, and it takes nothing from a player but
 their intent, so it can be built and stepped in a unit test.
 
@@ -1217,7 +1215,7 @@ src/app/               the one place that builds every part: the game shell and 
 src/main.ts            the page: menus, pause, errors
 tests/                 unit tests, the architecture rules (tests/architecture.*) and their lists
 scripts/               e2e, the trace comparison, the checks that judge a pull request by its base branch
-docs/                  decision records (docs/adr), the README screenshots (real frames from the game)
+docs/                  the README screenshots (real frames from the game)
 .github/               CI, issue forms (feel report, bug, idea) and the pull request template
 ```
 

@@ -581,7 +581,7 @@ export class Game implements AiHost {
     BODY_LIGHT.rim.value = CHARACTER.rim * VENUE.body.rim;
     BODY_LIGHT.side.value = CHARACTER.sideFill * VENUE.body.side;
     this.post.setGrade(VENUE.grade);
-    // the one thing a venue changes about play (docs/adr/0009): outdoors nothing stops the ball overhead
+    // the one thing a venue changes about play: outdoors nothing stops the ball overhead
     this.env.ceiling = VENUE.openSky ? null : COURT.ceiling;
   }
 

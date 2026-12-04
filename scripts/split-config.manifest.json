@@ -67,7 +67,7 @@
     },
     {
       "file": "venues.ts",
-      "title": "The five venues: looks and sound, except for the open sky (docs/adr/0009). Owner: the display.",
+      "title": "The five venues: looks and sound, except for the open sky. Owner: the display.",
       "names": ["VenueId", "VenueSpec", "HALL_BOARDS", "VENUES", "VENUE_IDS", "isVenueId"]
     },
     {

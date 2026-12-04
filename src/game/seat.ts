@@ -37,7 +37,7 @@ export interface SeatSim {
   /**
    * The drill being played: it says when the next ball is the player's to set. It answers for one
    * player, as the drills have one: with a second seat it has to be asked about an athlete
-   * (docs/adr/0011, not built).
+   * (not built).
    */
   readonly drill: { userSetsNext?(): boolean } | null;
 }
@@ -47,7 +47,7 @@ export interface SeatSim {
  * turns their intent into what that athlete does, and the actions they are holding (a pass, a
  * set, a block waiting on its moment). It is handed an `Intent` a frame and takes nothing else
  * from the player, so it does not matter whose hands they are: this machine's keys, a recording,
- * or a player on another machine (docs/adr/0011). Seat 0 is this machine's player.
+ * or a player on another machine. Seat 0 is this machine's player.
  *
  * What the game does for a player is here too, written for this seat's athlete and this seat's
  * intent: the last steps onto a set and the walk back between reps (`frame`, once a frame), and

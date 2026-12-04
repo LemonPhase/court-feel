@@ -184,7 +184,7 @@ export const CHARACTER = {
    */
   idle: { breath: 0.4, chest: 0.014, sway: 0.23, bob: 0.004, lean: 0.012 },
   /**
-   * A body that isn't rigid (AI players; cosmetic only, decision record 0008: nothing here is read
+   * A body that isn't rigid (AI players; cosmetic only: nothing here is read
    * back by the play. Your own body is left alone: in first person your eyes ride on it).
    * - With a ball in play nobody stands flat-footed: a player standing still sits `readyDrop` (body
    *   heights) lower with the chest `readyLean` rad further over the knees, and bounces on the balls
@@ -292,7 +292,7 @@ export const CHARACTER = {
    * the release: the hands up early in a window above the forehead, wrists cocked back, thumbs and index
    * fingers making a triangle; the ball sinks into the hands and the wrists and elbows give; then the
    * legs, arms and wrists extend together towards the target: up and back with an arched back for a back
-   * set, short and sharp for a quick. Cosmetic only (decision record 0008): nothing here moves the ball.
+   * set, short and sharp for a quick. Cosmetic only: nothing here moves the ball.
    * The numbers are from coaching material and from watching setters frame by frame, by eye, not measured.
    */
   set: {

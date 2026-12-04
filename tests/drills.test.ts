@@ -6,7 +6,7 @@ import { headlessGame } from './headlessGame';
 import { brokenInvariants } from './invariants';
 
 // Every drill, with nobody watching: a real simulation and a real drill in Node, with no renderer,
-// no DOM, no HUD and no camera (docs/adr/0010). The player stands still, so this is the drill's own
+// no DOM, no HUD and no camera. The player stands still, so this is the drill's own
 // half of the play: it sets up its cast, feeds its balls, hears its touches and keeps its score.
 
 const DRILLS: [ModeId, PositionId][] = [

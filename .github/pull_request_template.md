@@ -30,6 +30,6 @@ If a change to the play, or to what is shown and heard, comes with no check at a
 ## Checklist
 
 - [ ] README (and the start screen and in-game hints) updated if controls, modes, settings or config sections changed
-- [ ] The reason for a call someone would argue about again is in a doc comment next to the code, or in `docs/adr/` if it has no place there
+- [ ] The reason for a call someone would argue about again is in a doc comment next to the code
 - [ ] Screenshots or a clip for anything visible, and `docs/screenshots/` retaken if one of those moments changed
 - [ ] CREDITS.md updated if an asset or library was added

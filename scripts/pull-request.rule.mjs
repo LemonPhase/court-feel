@@ -24,7 +24,7 @@ export const TYPE_MEANS = {
   perf: 'the same behaviour, running faster or smoother',
   refactor: 'code reshaped, with nothing changed for the player',
   test: 'unit tests or the end-to-end run only',
-  docs: 'the README, AGENTS.md, decision records, screenshots',
+  docs: 'the README, AGENTS.md, screenshots',
   ci: 'the GitHub workflows',
   chore: 'tooling, dependencies, agent files and other housework',
 };

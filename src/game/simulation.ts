@@ -63,7 +63,7 @@ export interface SimDrill {
 /**
  * The simulation: the athletes, the players' seats, the ball, the clock, the random stream, the
  * brains, the contact system and the judge, and the one step that moves them all. It has no renderer and no DOM, so it
- * can be built and stepped in a unit test (docs/adr/0010). `Game` holds one and draws it.
+ * can be built and stepped in a unit test. `Game` holds one and draws it.
  */
 export class Simulation implements AiHost {
   athletes: Athlete[] = [];

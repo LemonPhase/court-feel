@@ -54,7 +54,7 @@ export const SERVE_DRILL = {
 
 /**
  * Every drill has a section of its own here, as the Serve drill has above, so a drill's feel is
- * tuned in this file and a difficulty can override it by name (docs/adr/0012). Where a drill has
+ * tuned in this file and a difficulty can override it by name. Where a drill has
  * them, the keys come in this order:
  * - `cast`: who is on court. `seed` is the look of each athlete's kit (`addAthlete`), and a spot
  *   is in metres on the court (the net is z = 0, the home team plays on +z).

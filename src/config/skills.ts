@@ -324,7 +324,7 @@ export type SetTier = 'high' | 'hut' | 'quick' | 'backQuick' | 'backQuickOpp' | 
  * hand turned out and narrower, and barely set off your green set; no real blocker blocks like
  * that, and in a game between two people it gave each one's attack different physics). How hard
  * the AI is to beat belongs to its skill, its reads and its timing (`AI.blocking`), and a level
- * of play (#165) is where it is made easier (docs/adr/0016).
+ * of play (#165) is where it is made easier.
  */
 export const BLOCK = {
   handWidth: 0.18,
