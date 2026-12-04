@@ -548,6 +548,8 @@ export const CHARACTER = {
    * - `shrug` (m): how much of the height a leaning chest loses the lifted shoulders make up; the hips
    *   rise by the rest.
    * - `rate` (1/s): how fast the body follows the press, and lets go of it when the block ends.
+   * - `straight`: how far from the hip the ankle is in the swung-in legs, a share of the leg's full
+   *   length: held straight, a hair short of locked. By eye.
    */
   blockForm: {
     back: 0.07,
@@ -560,6 +562,7 @@ export const CHARACTER = {
     running: 0.3,
     shrug: 0.035,
     rate: [60, 12] as [number, number],
+    straight: 0.985,
   },
   /**
    * Arms and the net. Below the tape a wrist stays `wrist` (m) and the fingertips `fingers` (m) on the

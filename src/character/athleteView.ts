@@ -240,6 +240,8 @@ export class AthleteView {
   private setHipsFwd = 0;
   /** a block's fold as drawn (blockForm.ts), and how far into the press it is */
   private form = { back: 0, up: 0, lean: 0, legs: 0, press: 0 };
+  /** how far forward the trunk is pitched as drawn, from the hips to the chest (rad, < 0 forward): the head takes it off to keep its eyes where they look */
+  private trunkPitch = 0;
   private setStance = 0;
   /** a foot may still step into the setting stance */
   private setStep = false;
@@ -742,9 +744,13 @@ export class AthleteView {
       B.hips.position.z += Math.cos(a.ryaw) * sd;
       this.netSitApplied = this.netSit;
     }
-    // (turned, then leaning to a side, then folded: a block's fold is toward the net whichever way the feet are)
+    // (turned, then leaning to a side, then folded: a block's fold is toward the net whichever way the feet are.
+    // A dive's pitch goes the same way: it only differs from the order before while the hips still turn into it)
     B.hips.rotation.set(bd.hipsX - form.lean * BF.split[0], bd.hipsY, bd.hipsZ, 'YZX');
-    // at the net the lean is limited: a head below the tape stays on its own side
+    // at the net the lean is limited: a head below the tape stays on its own side. (Only the lower
+    // back's share of a block's lean is limited here: the hips' and the chest's are not. What keeps a
+    // blocker's body off the net is upstream, the shoulders never leaning closer than `BLOCK.shoulderOff`
+    // to it (`shoulderLean`); loosen that and this does not catch it.)
     let lean = bd.spineX - form.lean * BF.split[1];
     if (lean < 0 && a.rpos.y + CHARACTER.netClear.headHeight * H < this.netTop + CHARACTER.netClear.above) {
       const room = a.rpos.z * a.side - CHARACTER.netClear.head + form.back;
@@ -754,6 +760,7 @@ export class AthleteView {
     }
     B.spine.rotation.set(lean * 0.55, bd.chestY * 0.4, bd.chestZ * 0.5);
     B.chest.rotation.set(lean * 0.45 + bd.chestX - form.lean * BF.split[2], bd.chestY * 0.6, bd.chestZ * 0.5);
+    this.trunkPitch = lean + bd.chestX - form.lean * (BF.split[0] + BF.split[2]);
     B.neck.rotation.set(0, 0, 0);
     B.head.rotation.set(0, 0, 0);
     for (const n of [
@@ -893,8 +900,8 @@ export class AthleteView {
         // blocking: straight legs, swung in toward the net from the hips (as far as the toes have room)
         const fm = this.form;
         const blocking = fm.press * (1 - reachDown);
-        if (blocking > 1e-3) {
-          const leg = (d.thigh + d.shin) * 0.985;
+        if (blocking > 0) {
+          const leg = (d.thigh + d.shin) * CHARACTER.blockForm.straight;
           const room = a.rpos.z * a.side - (d.footLen - d.heel) - CHARACTER.netClear.toes + fm.back;
           const swing = Math.min(fm.legs, Math.asin(clamp01(room / leg)));
           const ahead = leg * Math.sin(swing) - fm.back;
@@ -2141,7 +2148,8 @@ export class AthleteView {
     this.worldToBody(_f2, _f2);
     // account for the chest twist
     const yaw = wrapAngle(Math.atan2(-_f2.x, _f2.z) - this.body.chestY - this.body.hipsY);
-    const pitch = Math.atan2(_f2.y, Math.hypot(_f2.x, _f2.z)) - (this.body.spineX + this.body.chestX - this.form.lean);
+    // (and the trunk's pitch as drawn: at the net its lean is limited, and the head must not take off more than there is)
+    const pitch = Math.atan2(_f2.y, Math.hypot(_f2.x, _f2.z)) - this.trunkPitch;
     // (after a back set the head stays up and forward: setters do not turn to watch it go)
     const sm = this.sm;
     const turn = sm.on && sm.released ? lerp(1.2, CHARACTER.set.headTurn, sm.push.back * sm.w) : 1.2;
