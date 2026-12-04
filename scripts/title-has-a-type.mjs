@@ -1,7 +1,7 @@
 // A pull request's title starts with its type, and so does the subject of each of its commits:
 // `node scripts/title-has-a-type.mjs [--title "<title>"] [--base <branch>]`.
 //
-// CI runs this on every pull request (docs/verification.md). The checks that treat one kind of
+// CI runs this on every pull request. The checks that treat one kind of
 // change differently from another read the kind off the title: a feat or a fix brings a check
 // (scripts/brings-a-check.mjs), and every other type has to play like the branch it goes into
 // (scripts/same-play-as-base.mjs). A title with no type would be asked nothing by the first and
@@ -18,7 +18,7 @@ if (!pr) {
   process.exit(2);
 }
 
-console.log("A pull request's title starts with its type (docs/verification.md).");
+console.log("A pull request's title starts with its type.");
 console.log(`  the pull request: ${pr.title}   (${pr.from})`);
 const { type, failures } = titled({ title: pr.title, number: pr.number, runId: process.env.GITHUB_RUN_ID });
 // Each commit is one concern, and its subject says which kind. When the commits

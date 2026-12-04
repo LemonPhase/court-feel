@@ -1,4 +1,4 @@
-// A change to the play brings a check, or says why not: the rule itself (docs/verification.md).
+// A change to the play brings a check, or says why not: the rule itself.
 //
 // Pure: no git, no network, no file is read. scripts/brings-a-check.mjs asks git and GitHub what a
 // pull request is, and this file decides. So the decision can be tested case by case
