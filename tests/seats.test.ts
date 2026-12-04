@@ -7,7 +7,7 @@ import { solveApex } from '../src/physics/solve';
 import { brokenInvariants } from './invariants';
 import { NO_HOOKS } from './simHooks';
 
-// Two players in one game (docs/adr/0011, the first milestone), at the level it has to hold first:
+// Two players in one game (the first milestone), at the level it has to hold first:
 // one simulation, two seats, each handed its own player's intent every frame. No keys, no camera,
 // no browser: an intent is all a seat takes, wherever it comes from.
 

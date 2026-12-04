@@ -1,4 +1,4 @@
-// What still breaks the layering of docs/adr/0010, by name. tests/architecture.test.ts fails when
+// What still breaks the layering (tests/architecture.layers.json), by name. tests/architecture.test.ts fails when
 // the code and these lists disagree, in either direction: a new entry has to be written here on
 // purpose, and a fixed one has to be taken out.
 //

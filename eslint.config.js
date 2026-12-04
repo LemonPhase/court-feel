@@ -5,7 +5,7 @@ import globals from 'globals';
 import tseslint from 'typescript-eslint';
 import fs from 'node:fs';
 
-// ---- the layer rule, in the editor (docs/adr/0010)
+// ---- the layer rule, in the editor
 // The same table as the architecture test (tests/architecture.layers.json). The test is the
 // authority: it also follows imports this rule cannot see. This is the early warning, a red line
 // under the import while it is being typed.
@@ -33,7 +33,7 @@ const layerRules = Object.keys(layers.mayImport).map((layer) => {
   const patterns = banned.flatMap(([folder, to]) =>
     leadsInto(folder).map((regex) => ({
       regex,
-      message: `${layer} may not import ${to}: every import points down (docs/adr/0010, tests/architecture.layers.json).`,
+      message: `${layer} may not import ${to}: every import points down (tests/architecture.layers.json).`,
     })),
   );
   // physics is pure: no package at all

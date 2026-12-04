@@ -1,5 +1,5 @@
 // Reads the source tree for tests/architecture.test.ts: which layer a file is in, what it imports,
-// and whether it touches the DOM or builds scene objects. See docs/adr/0010.
+// and whether it touches the DOM or builds scene objects.
 import fs from 'node:fs';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';

@@ -61,14 +61,7 @@ describe('the tiers: which files are the play, and which are what is shown and h
   });
 
   it('tests, scripts, docs and the agent files are neither', () => {
-    for (const path of [
-      'tests/block.test.ts',
-      'scripts/e2e.mjs',
-      'docs/adr/README.md',
-      '.github/workflows/ci.yml',
-      'README.md',
-      'package.json',
-    ])
+    for (const path of ['tests/block.test.ts', 'scripts/e2e.mjs', 'docs/notes.md', '.github/workflows/ci.yml', 'README.md', 'package.json'])
       expect(tierOf(path), path).toBe(null);
   });
 
@@ -321,7 +314,7 @@ describe('a feat or a fix that touches only what is shown and heard brings a che
 
 describe('a feat or a fix that touches neither tier is asked for no check', () => {
   it('passes on tests, scripts, docs and the autopilots alone', () => {
-    const verdict = feat(['tests/block.test.ts', 'scripts/shot.mjs', 'docs/adr/0012.md', 'src/app/bot.ts']);
+    const verdict = feat(['tests/block.test.ts', 'scripts/shot.mjs', 'docs/notes.md', 'src/app/bot.ts']);
     expect(verdict.tier).toBe(null);
     expect(verdict.failures).toEqual([]);
   });
