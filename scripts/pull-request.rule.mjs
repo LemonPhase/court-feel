@@ -4,10 +4,12 @@
 // scripts/same-play-as-base.mjs ask GitHub for the title and the trace tool for the comparison,
 // and this file decides, so the decisions can be tested case by case (tests/pullRequest.test.ts).
 //
-// Two rules:
+// Three rules:
 //   - A title starts with a known type (AGENTS.md, Git): `type: what changes` or
 //     `type(area): what changes`. Every check that treats one kind of change differently from
 //     another reads the type off the title, so a title with none is asked nothing by all of them.
+//   - Every commit's subject starts with one too: each commit is one concern, and its type says
+//     which. A subject git writes by itself (a merge, a revert) is left alone.
 //   - Every pull request is compared with the branch it goes into (`npm run trace:compare`), and
 //     only a feat or a fix may play differently. Every other type says of itself that nothing
 //     changes for the player, and has to print `same play`.
@@ -72,6 +74,28 @@ export function titled({ title, number, runId }) {
       `The title "${title}" does not start with a type. ` +
         `Start it with one of ${either(TYPES)} (AGENTS.md, Git, says which is which), as in ${edit(number, retitled(title))}, ` +
         `${rerunAfter(runId, 'a title')}.`,
+    ],
+  };
+}
+
+/** a subject git writes by itself */
+const WRITTEN_BY_GIT = /^(Merge |Revert "|fixup! |squash! )/;
+
+/**
+ * The commit check: `failures` is empty when every commit's subject starts with a known type, as
+ * the title does. `subjects`: the first line of each commit of the pull request, oldest first.
+ * `base`: the branch it goes into, for the command that rewords them.
+ */
+export function commitsTitled({ subjects, base = 'origin/main' }) {
+  const untyped = subjects.filter((subject) => !WRITTEN_BY_GIT.test(subject) && !typeOf(subject));
+  if (untyped.length === 0) return { failures: [] };
+  return {
+    untyped,
+    failures: [
+      `${untyped.length === 1 ? 'One commit has a subject' : `${untyped.length} commits have subjects`} that ${untyped.length === 1 ? 'does' : 'do'} not start with a type: ` +
+        `${untyped.map((subject) => `"${subject}"`).join(', ')}. ` +
+        `Start each with one of ${either(TYPES)}, as in "${retitled(untyped[0])}": \`git rebase -i ${base}\` and "reword", ` +
+        `then push with \`--force-with-lease\`: that runs this again.`,
     ],
   };
 }
