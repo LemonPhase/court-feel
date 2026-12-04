@@ -204,8 +204,8 @@ export class Menu {
   private settingsOpener: HTMLElement | null = null;
 
   private resumeBtn!: HTMLButtonElement;
-  /** Click to play: the pause menu closed with Esc, the drill still paused (PauseFlow says why) */
-  private clickToPlay!: HTMLButtonElement;
+  /** the count back into play, over the court (PauseFlow runs it) */
+  private readonly count = h('div', 'count-in');
   private quitBtn!: HTMLElement;
   private skipTutorialBtn!: HTMLButtonElement;
   private pauseTitle!: HTMLElement;
@@ -252,8 +252,7 @@ export class Menu {
 
     // ------------------------------------------------------------ pause
     this.pause = this.buildPause();
-    this.clickToPlay = this.buildClickToPlay();
-    parent.append(this.pause, this.clickToPlay);
+    parent.append(this.pause, this.count);
 
     // ------------------------------------------------------------ settings / athlete
     this.sheet = h('div', 'sheet');
@@ -896,18 +895,6 @@ export class Menu {
     return pause;
   }
 
-  /**
-   * The whole screen is the button, so a click anywhere on the court takes the mouse. It is a button
-   * so that Enter and Space press it too: the browser gives the mouse to those keys, and not to Esc.
-   */
-  private buildClickToPlay(): HTMLButtonElement {
-    const b = h('button', 'click-play', '<span class="play-btn">CLICK TO PLAY</span><span class="click-play-s"><kbd>ESC</kbd>Menu</span>');
-    b.type = 'button';
-    b.setAttribute('aria-label', 'Click to play');
-    b.onclick = () => this.cb.resume();
-    return b;
-  }
-
   /** the pause menu's right side: the keys of the drill being played, and the settings changed most mid-game */
   private drawPauseSide(): void {
     const playing = this.cb.playing();
@@ -1065,15 +1052,17 @@ export class Menu {
     return this.pause.style.display !== 'none';
   }
 
-  /** the court in view with the drill still paused, asking for the click that takes the mouse */
-  showClickToPlay(v: boolean): void {
-    const was = this.clickToPlayVisible;
-    this.clickToPlay.style.display = v ? 'flex' : 'none';
-    if (v && !was) this.clickToPlay.focus({ preventScroll: true });
-  }
-
-  get clickToPlayVisible(): boolean {
-    return this.clickToPlay.style.display === 'flex';
+  /** the count back into play: `n` big in the middle while the court fades in, null when it is over */
+  showCount(n: number | null): void {
+    if (n === null) return this.count.replaceChildren();
+    // the dim is there for the whole count, and fades over it. The number is new each time, so it pops.
+    if (!this.count.firstChild) {
+      const dim = h('div', 'count-dim');
+      dim.style.animationDuration = `${n}s`;
+      this.count.append(dim);
+    }
+    this.count.querySelector('.count-n')?.remove();
+    this.count.append(h('div', 'count-n', String(n)));
   }
 
   /** a sheet (Settings or Athlete) is open over the start screen or the pause menu */

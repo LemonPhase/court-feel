@@ -439,6 +439,11 @@ export class MiniRally extends Mode {
     return !this.g.ballLive || super.ballDead();
   }
 
+  /** a point is on: from its serve's toss until the ball is dead */
+  countsIn(): boolean {
+    return this.phase === 'live' || (this.phase === 'serve' && this.tossAfter === null);
+  }
+
   /** their server has left the floor (or swung at a float's toss): the serve is about to be struck */
   private serverStriking(): boolean {
     for (const b of this.away.brains.values())

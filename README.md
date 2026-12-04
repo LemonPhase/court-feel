@@ -161,11 +161,10 @@ The start screen has four sections:
 
 Pick a drill and click **PLAY** (or press Enter); the game captures the mouse
 (pointer lock). **Esc** pauses: the pause menu shows the keys of the drill you
-are in, the view, sensitivity and volume, and opens the settings. Esc again
-closes the menu. Straight after a click (in a rally) play carries on;
-otherwise the court shows **Click to play** and a click plays on, because the
-browser hands the mouse back to a click, not to Esc. **Athlete** and
-**Settings** are at the top right of every section.
+are in, the view, sensitivity and volume, and opens the settings. Esc again,
+or **RESUME**, plays on at once. In a live Mini Rally point it counts 3, 2, 1
+over the court first, and Esc during the count brings the menu back.
+**Athlete** and **Settings** are at the top right of every section.
 
 On a first visit Home offers the lesson: **Start the tutorial**, or
 **Skip to the drills**. (Someone who left part-way is offered the rest:
@@ -1124,7 +1123,7 @@ folder (`import { AI } from '../config'`), which is its [`index.ts`](src/config/
 | [`drills.ts`](src/config/drills.ts) | `SERVE_DRILL`, `COACH_TOSS`, `RUN_UP_GO`, `SET_PICK`, `BLOCK_DRILL`, `FREE_PLAY`, `SETTER_DRILL`, `RECEIVE_DRILL`, `SPIKE_DRILL`, `MINI_RALLY`, `TUTORIAL` | The drills: each drill's own numbers, and the lessons' |
 | [`display.ts`](src/config/display.ts) | `CAMERA`, `BALL_LOOK`, `ARENA`, `CHARACTER`, `FX`, `AUDIO` | The display: the camera, the ball, the hall, the athletes, the effects, the sound |
 | [`venues.ts`](src/config/venues.ts) | `VENUES`, `VENUE_IDS` | The display: the five venues, looks and sound, except for the open sky |
-| [`app.ts`](src/config/app.ts) | `GRAPHICS_LEVEL_IDS`, `GRAPHICS_SETTINGS`, `QUALITY`, `DEFAULT_SETTINGS`, `SETTING_RANGES`, `TOUCH_CONTROL_MODES` | The app: the graphics levels and their governor, and the player's stored settings |
+| [`app.ts`](src/config/app.ts) | `GRAPHICS_LEVEL_IDS`, `GRAPHICS_SETTINGS`, `QUALITY`, `RESUME`, `DEFAULT_SETTINGS`, `SETTING_RANGES`, `TOUCH_CONTROL_MODES` | The app: the count back into a live rally, the graphics levels and their governor, and the player's stored settings |
 
 Player-facing settings (sensitivity, FOV, invert Y, key hints, net height; under
 Assists, for hitting, passing and blocking: aim assist, spike timing collar, spike

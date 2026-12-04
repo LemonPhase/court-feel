@@ -1,13 +1,14 @@
+import { RESUME } from '../config';
 import type { Input } from '../core/input';
+import type { Mode } from '../game/modes/mode';
 
 /**
- * Chrome refuses pointer lock for ~1.25 s after the user's Esc released it (measured from the release).
- * A request made in that time is made once more when it is over.
+ * Chrome refuses pointer lock for 1.25 s after the user's Esc released it (measured from the release,
+ * and `kEffectiveUserEscapeDuration` in its source). No request is made in that time.
  */
 const LOCK_COOLDOWN_MS = 1350;
-
-/** what asked to resume: a click, a tap, Enter or Space ('pointer': the browser counts it as a user gesture), or Esc ('key': it does not) */
-export type ResumeBy = 'key' | 'pointer';
+/** an Esc the page hears this soon after the mouse was released is the press that released it */
+const SAME_PRESS_MS = 250;
 
 /** the game's flags the pause reads and sets */
 export interface PauseGame {
@@ -16,131 +17,144 @@ export interface PauseGame {
   paused: boolean;
   /** the crash screen is up: leave the mouse and the menus alone */
   stopped: boolean;
+  readonly mode: Pick<Mode, 'countsIn'> | null;
 }
 
-/** the two screens of a paused drill (the Menu in the app) */
+/** the screens of a paused drill (the Menu in the app) */
 export interface PauseScreen {
   readonly pauseVisible: boolean;
-  readonly settingsVisible: boolean;
-  readonly clickToPlayVisible: boolean;
   showPause(v: boolean): void;
-  /** the court in view, still paused, asking for the click that takes the mouse */
-  showClickToPlay(v: boolean): void;
+  /** the count back into play: the number to show, or null when it is over */
+  showCount(n: number | null): void;
 }
 
 /**
- * Pausing a drill and getting back into it. A drill plays only while the game holds the mouse
- * (pointer lock), or needs none (touch controls, drag-look where the browser has no lock): never
- * with a free mouse that does not look around. So a resume asks the browser for the mouse first,
- * and what is on screen changes only when the browser has answered. Hiding the menu before the
- * answer was the blink: a refusal put it back two milliseconds later.
+ * Pausing a drill and getting back into it. Esc in play pauses. Esc in the pause menu and RESUME do
+ * the same thing: the menu goes and the drill plays. In a live rally (`Mode.countsIn`) 3, 2, 1 counts
+ * over the court first, and Esc during the count brings the menu back.
  *
- * The browser gives the mouse to a click and not to Esc. Esc in play is taken by the browser, which
- * releases the mouse. After that a request needs a user gesture, and Esc is never one (measured in
- * Chromium: "A user gesture is required to request Pointer Lock"). So Esc in the pause menu resumes
- * by itself only while an earlier click still counts as the gesture (5 s: the last swing of a
- * rally). Otherwise it closes the menu, and the court asks for the click that takes the mouse:
- * Click to play, with the drill still paused. Esc there brings the menu back.
+ * What the player sees never waits for the browser, because the browser's answer depends on things
+ * they cannot see. Chrome refuses the mouse (pointer lock) for 1.25 s after Esc, and after that gives
+ * it only to a click or a key made in the last 5 s: Esc is never one. So the menu goes at
+ * once and the mouse is asked for behind it. While the browser has not given it, the free mouse steers
+ * (`Input.freeLook`), and the next key or click takes it.
  *
- * Turned down: resuming on Esc with the mouse free until the first click. The rally would run while
- * the mouse did not steer, and that first click would also swing.
+ * Turned down: resuming only once the browser has handed the mouse over. Esc then resumed in a rally
+ * and asked for a click anywhere else, and RESUME straight after Esc did nothing for a second.
  */
 export class PauseFlow {
-  /** a resume waiting for the browser's answer, and what asked for it */
-  private asked: ResumeBy | null = null;
+  /** the count's next second (null: not counting) */
+  private count: ReturnType<typeof setTimeout> | null = null;
+  /** the browser is refusing every request: the one to make when it stops */
   private retry: ReturnType<typeof setTimeout> | null = null;
   /** Esc went down in the pause menu and has not come up yet */
-  private closing = false;
+  private escHeld = false;
+  private escUpAt = -1e9;
 
   constructor(
     private readonly game: PauseGame,
-    private readonly input: Pick<Input, 'touch' | 'pointerLocked' | 'lockLostAt' | 'requestLock' | 'clearEdges'>,
+    private readonly input: Pick<
+      Input,
+      'touch' | 'pointerLocked' | 'dragLook' | 'freeLook' | 'lockLostAt' | 'requestLock' | 'exitLock' | 'clearEdges'
+    >,
     private readonly menu: PauseScreen,
   ) {}
 
+  /** counting back into play (the drill is still paused) */
+  get counting(): boolean {
+    return this.count !== null;
+  }
+
   /** stop the drill and put the pause menu up */
   pause(): void {
-    this.forget();
-    // an Esc whose release never arrived (the window lost the focus) must not close this menu
-    this.closing = false;
+    this.leave();
     this.game.paused = true;
-    this.menu.showClickToPlay(false);
     this.menu.showPause(true);
   }
 
-  /** back into the drill, once the browser hands the mouse over */
-  resume(by: ResumeBy = 'pointer'): void {
+  /** back into the drill, at once: it plays, or a live rally's count starts */
+  resume(): void {
     if (this.game.stopped) return;
-    this.forget();
-    // touch controls hold no mouse, and a mouse already held needs no asking
-    if (this.input.touch || this.input.pointerLocked) return this.play();
-    this.asked = by;
-    this.input.requestLock();
+    this.leave();
+    this.menu.showPause(false);
+    this.takeMouse();
+    if (this.game.paused && this.game.mode?.countsIn()) this.countFrom(RESUME.countFrom);
+    else this.play();
   }
 
-  /** Esc going down with the mouse free: pause, or come back to the pause menu from Click to play */
+  /** no drill to count into any more (the start screen, the end of a lesson): the mouse is the player's */
+  leave(): void {
+    if (this.count) {
+      clearTimeout(this.count);
+      this.count = null;
+      this.menu.showCount(null);
+    }
+    if (this.retry) clearTimeout(this.retry);
+    this.retry = null;
+    this.input.freeLook = false;
+  }
+
+  /** Esc going down, where the page hears it (while the game holds the mouse the browser takes it) */
   escDown(): void {
-    // closing the menu waits for the key to come up (see escUp)
-    this.closing = this.menu.pauseVisible;
-    if (!this.closing) this.pause();
+    const { pointerLocked, lockLostAt } = this.input;
+    // the press that released the mouse may reach the page as well (Firefox): it is over when the key comes up
+    if (pointerLocked || (lockLostAt > this.escUpAt && performance.now() - lockLostAt < SAME_PRESS_MS)) return;
+    if (!this.menu.pauseVisible) return this.pause();
+    this.escHeld = true;
+    this.resume();
   }
 
   /**
-   * Esc coming up closes the pause menu it went down in. Not on the way down: in a rally the last
-   * click still counts as the user gesture (for 5 s), so the browser would hand the mouse over while
-   * the key is down, then take the key coming up as the player's Esc and release the mouse again
-   * about 100 ms later. That was the other blink: the menu gone, a moment of play, the menu back.
+   * Esc coming up: now the mouse can be asked for. Not on the way down: in a rally the browser would
+   * hand it over while the key is down, then take the key coming up as the player's Esc, release the
+   * mouse and so pause again.
    */
   escUp(): void {
-    const closing = this.closing;
-    this.closing = false;
-    if (closing && this.menu.pauseVisible && !this.menu.settingsVisible) this.resume('key');
+    this.escUpAt = performance.now();
+    const held = this.escHeld;
+    this.escHeld = false;
+    if (held && this.input.freeLook) this.takeMouse();
   }
 
   /** the browser handed the mouse over */
   lockGranted(): void {
-    if (this.asked) this.play();
+    // too late: the player paused again or left, and needs the cursor
+    if (this.game.inMenu || (this.game.paused && !this.counting)) this.input.exitLock();
   }
 
   /** the browser refused the mouse. `fallback`: it has never given it here, and drag-look took over. */
   lockRefused(fallback: boolean): void {
-    const by = this.asked;
-    this.asked = null;
-    if (this.game.inMenu || this.game.stopped) return;
-    if (fallback) {
-      // no pointer lock here at all: play on, dragging to look
-      if (by) this.play();
-      return;
-    }
-    // never leave the game running with a free mouse that doesn't look around: stay paused
-    this.game.paused = true;
-    if (by === 'key' || this.menu.clickToPlayVisible) {
-      this.menu.showPause(false);
-      this.menu.showClickToPlay(true);
-    } else this.menu.showPause(true);
-    // asked right after Esc: ask once more when the browser allows it (a click still counts as the gesture then)
-    const wait = this.input.lockLostAt + LOCK_COOLDOWN_MS - performance.now();
-    if (wait <= 0) return;
-    this.retry = setTimeout(() => {
-      this.retry = null;
-      const waiting = this.menu.pauseVisible || this.menu.clickToPlayVisible;
-      if (!this.game.inMenu && this.game.paused && waiting && !this.menu.settingsVisible) this.resume(by ?? 'pointer');
-    }, wait);
+    if (fallback) this.input.freeLook = false;
+    else if (!this.game.inMenu && !this.game.stopped && (!this.game.paused || this.counting)) this.takeMouse(false);
+  }
+
+  /** steer with the free mouse, and ask the browser for it: `now`, or only if it was too soon after Esc */
+  private takeMouse(now = true): void {
+    const { input } = this;
+    if (input.touch || input.pointerLocked) return;
+    input.freeLook = !input.dragLook;
+    if (this.escHeld) return;
+    if (this.retry) clearTimeout(this.retry);
+    this.retry = null;
+    const wait = input.lockLostAt + LOCK_COOLDOWN_MS - performance.now();
+    if (wait > 0) this.retry = setTimeout(() => this.takeMouse(), wait);
+    // without a click or a key behind it the request is refused: the next one asks (`Input.freeLook`)
+    else if (now && (navigator.userActivation?.isActive ?? true)) input.requestLock();
+  }
+
+  private countFrom(n: number): void {
+    this.menu.showCount(n);
+    this.count = setTimeout(() => {
+      if (n > 1) return this.countFrom(n - 1);
+      this.count = null;
+      this.menu.showCount(null);
+      this.play();
+    }, 1000);
   }
 
   private play(): void {
-    this.forget();
-    this.menu.showPause(false);
-    this.menu.showClickToPlay(false);
     this.game.paused = false;
-    // the key or click that resumed must not also act in the drill
+    // what resumed it, or was pressed during the count, must not also act in the drill
     this.input.clearEdges();
-  }
-
-  /** drop a request that is waiting for its answer or for the browser's refusal to end */
-  private forget(): void {
-    this.asked = null;
-    if (this.retry) clearTimeout(this.retry);
-    this.retry = null;
   }
 }
