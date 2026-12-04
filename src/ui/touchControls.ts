@@ -2,7 +2,7 @@ import { PLAYER, TOUCH, type PositionId, type Settings } from '../config';
 import type { Emitter } from '../core/events';
 import type { Input } from '../core/input';
 import { clamp01 } from '../core/mathx';
-import { TouchPad, type PadButton } from '../core/touchPad';
+import { TouchPad, type PadButton, type SlideWay } from '../core/touchPad';
 import { SHAPE_KEYS, type BlockShape } from '../game/blockShape';
 import { ContactSystem } from '../game/contact';
 import type { Athlete } from '../game/athlete';
@@ -65,6 +65,14 @@ export const SETTER_KEY_LABELS: Record<string, string> = {
 
 /** while you call your own route as a hitter, C is the ROUTES chip (the route panel) */
 export const HITTER_KEY_LABELS: Record<string, string> = { ...TOUCH_KEY_LABELS, C: 'ROUTES' };
+
+/** holding BLOCK, a slide that way is the key of that shape: left, right, up for the Y, down to hide */
+export const BLOCK_SLIDE_KEYS: Readonly<Record<SlideWay, string>> = {
+  left: SHAPE_KEYS.left,
+  right: SHAPE_KEYS.right,
+  up: SHAPE_KEYS.wide,
+  down: SHAPE_KEYS.hide,
+};
 
 /** what BLOCK reads while your block has a shape */
 const SHAPE_LABEL: Readonly<Record<BlockShape, string>> = { left: 'LEFT', right: 'RIGHT', wide: 'WIDE', hide: 'HIDE' };
@@ -387,6 +395,7 @@ export class TouchControls {
         if (me.action?.kind !== 'block') return undefined;
         return me.blockShape && SHAPE_KEYS[me.blockShape];
       },
+      slideKeys: BLOCK_SLIDE_KEYS,
       // independent of the mouse sensitivity setting (the rig multiplies by it)
       lookSens: () => this.g.settings.touchSensitivity / Math.max(0.2, this.g.settings.sensitivity),
       buttonAt: (x, y) => this.buttonAt(x, y),

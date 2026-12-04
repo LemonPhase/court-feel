@@ -49,6 +49,9 @@ export interface PadInput {
   readonly stick: Stick;
 }
 
+/** the ways a finger held on BLOCK slides to shape the block */
+export type SlideWay = 'left' | 'right' | 'up' | 'down';
+
 export interface PadContext {
   /** the athlete is loading a jump or in the air */
   airborne(): boolean;
@@ -56,6 +59,8 @@ export interface PadContext {
   wantsSet(): boolean;
   /** the key of the shape the player's block has (null: the plain block), or undefined when they are not blocking */
   blockKey(): string | null | undefined;
+  /** holding BLOCK, a slide that way is this key: the block's shape (the keyboard's, from src/game/blockShape.ts) */
+  readonly slideKeys: Readonly<Record<SlideWay, string>>;
   /** aim sensitivity multiplier on top of TOUCH.lookScale */
   lookSens(): number;
   /** which button is under a screen point (CSS px), if any */
@@ -87,9 +92,6 @@ export const BUTTON_CODES: Record<PadButton, string[]> = {
   d5: ['Digit5'],
 };
 
-/** holding BLOCK, a slide that way is this key: the block's shape (src/game/blockShape.ts) */
-const SLIDE_KEYS = { left: 'Digit1', right: 'Digit2', up: 'Digit3', down: 'Digit4' } as const;
-
 /** buttons that keep aiming while held */
 const AIMING: ReadonlySet<PadButton> = new Set<PadButton>(['jump', 'hit', 'block', 'pass', 'toss']);
 
@@ -114,7 +116,7 @@ export interface PadPointer {
   /** a hands-up press that set (the ball was dropping onto you): let go, the ball goes, in the air too */
   sets: boolean;
   /** a hands-up press that blocks: the way the finger has slid on it */
-  slid: keyof typeof SLIDE_KEYS | null;
+  slid: SlideWay | null;
   /** where the finger was when its block went up (the slide is measured from there), null out of a block */
   slideFrom: { x: number; y: number } | null;
   t0: number;
@@ -288,7 +290,7 @@ export class TouchPad {
     if (way === p.slid) return;
     p.slid = way;
     // (the key of the shape that is on takes it off)
-    const key = way ? SLIDE_KEYS[way] : on;
+    const key = way ? this.ctx.slideKeys[way] : on;
     if (!key || (way && key === on)) return;
     this.input.down(key);
     this.input.up(key);

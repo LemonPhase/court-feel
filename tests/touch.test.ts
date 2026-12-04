@@ -7,7 +7,7 @@ import { Athlete } from '../src/game/athlete';
 import { readIntent } from '../src/game/intent';
 import { UserController } from '../src/game/userController';
 import { Hud } from '../src/ui/hud';
-import { SheetFingers, SkipFingers, WheelFingers, type WheelHost } from '../src/ui/touchControls';
+import { BLOCK_SLIDE_KEYS, SheetFingers, SkipFingers, WheelFingers, type WheelHost } from '../src/ui/touchControls';
 
 const DT = 1 / SIM.hz;
 
@@ -66,6 +66,7 @@ function rig(opts: { airborne?: () => boolean; wantsSet?: () => boolean; blockKe
     airborne: opts.airborne ?? (() => false),
     wantsSet: opts.wantsSet ?? (() => false),
     blockKey: opts.blockKey ?? (() => undefined),
+    slideKeys: BLOCK_SLIDE_KEYS,
     lookSens: () => 1,
     width: () => W,
     buttonAt: (x, y) => {
