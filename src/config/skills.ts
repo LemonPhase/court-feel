@@ -314,6 +314,23 @@ export type SetTier = 'high' | 'hut' | 'quick' | 'backQuick' | 'backQuickOpp' | 
  *   cover (recycled: about where `CONTACT.covered.easy` says a cover still controls a ball). Out on
  *   either side is a block-out; in on the blocker's side, a soft block.
  *
+ * Shaping the block (#113, the player's: `shape`; src/game/blockShape.ts):
+ * - `speed`, `accel`: how fast the hands travel from one shape to another (m/s, m/s2): 0.4 m to the
+ *   side takes 0.21 s, side to side 0.34 s. An estimate: about what a quick aimed move of an arm that
+ *   far takes. The hands block from wherever they are on the way, so a late change is a late block.
+ * - `reach`: both hands to one side (m): as far as the AI's late middle stretches (`AI.middle.reach`),
+ *   and as much lower (`CONTACT.blockReachDrop`). It comes with the press.
+ * - `spread`: each arm out from the shoulder in a Y (rad). The hands are then about two balls apart:
+ *   more net covered, and a hole in the middle a hitter can find.
+ * - `hide`: the hands pulled out of the way. They come back over the tape (all the press gone by
+ *   `back` of the way) as the elbows fold, and end `fold` of an arm's length from the shoulders, the
+ *   forearms up and the fingers no higher than the head. The elbows go forward where there is room
+ *   and out to the sides where there is not (a blocker's feet can be 22 cm from the net, and an upper
+ *   arm is 35 cm): they swing from `out[0]` to `out[1]` rad, keeping `room` m off the net's plane.
+ *   Turned down: leaning the chest back to make the room (it reads as falling over), and tipping the
+ *   arms back overhead (the hands stay high, where the ball goes). `firm`: a folded arm has nothing
+ *   behind it (the share of its firmness left).
+ *
  * The AI blockers: their skill is how firm their hands are (`ai.firm`) and how far they turn the
  * outside hand in (`ai.turnIn`), at `AI.blockerSkill`, against anyone's attack. They press as far
  * as you do: pressing is a trade (over the net a falling spike is met higher, so a press touches
@@ -367,6 +384,13 @@ export const BLOCK = {
   sweepStep: 0.02,
   sweepIters: 10,
   stuffSpeed: 8,
+  shape: {
+    speed: 3,
+    accel: 40,
+    reach: 0.4,
+    spread: 0.28,
+    hide: { back: 0.5, fold: 0.34, out: [0.35, 1.4] as [number, number], room: 0.1, firm: 0.3 },
+  },
   ai: { firm: 0.85, turnIn: 0.7 },
 };
 

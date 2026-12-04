@@ -104,6 +104,73 @@ export function handsHalfSpan(assist: number): number {
   return BLOCK.thumbGap / 2 + BLOCK.handWidth + 2 * assist * BLOCK.assistWiden;
 }
 
+/** one arm of a block: its joints, across the hand (out), along and out of the palm, and along and square to the forearm */
+interface Limb {
+  joint: V3;
+  elbow: V3;
+  fore: V3;
+  wrist: V3;
+  out: V3;
+  u: V3;
+  n: V3;
+  dArm: V3;
+  nArm: V3;
+}
+
+const dot = (a: V3, b: V3): number => a.x * b.x + a.y * b.y + a.z * b.z;
+const unit = (a: V3): V3 => {
+  const l = Math.hypot(a.x, a.y, a.z) || 1;
+  return { x: a.x / l, y: a.y / l, z: a.z / l };
+};
+const mix = (a: V3, b: V3, t: number): V3 => ({ x: lerp(a.x, b.x, t), y: lerp(a.y, b.y, t), z: lerp(a.z, b.z, t) });
+/** the part of `a` square to the unit vector `k` */
+const squareTo = (a: V3, k: V3): V3 => unit(add(a, k, -dot(a, k)));
+
+/** a Y block: the whole arm turned out about the shoulder, in the plane of the net */
+function spreadLimb(l: Limb, ang: number, h: V3): void {
+  const { joint, out } = l;
+  const dir = (p: V3): V3 => {
+    const o = dot(p, out);
+    const flat = add(p, out, o * Math.cos(ang) + p.y * Math.sin(ang) - o);
+    return { ...flat, y: p.y * Math.cos(ang) - o * Math.sin(ang) };
+  };
+  const at = (p: V3): V3 => add(joint, dir(add(p, joint, -1)), 1);
+  l.elbow = at(l.elbow);
+  l.fore = at(l.fore);
+  l.wrist = at(l.wrist);
+  l.u = dir(l.u);
+  l.n = squareTo(h, l.u);
+  l.dArm = dir(l.dArm);
+  l.nArm = squareTo(h, l.dArm);
+  l.out = dir(out);
+}
+
+/**
+ * Hidden hands (`BLOCK.shape.hide`): the arm folds down to the shoulder, `t` of the way, the elbow
+ * forward where there is room between the shoulder and the net (`off` m) and out to the side where
+ * there is not.
+ */
+function foldLimb(l: Limb, t: number, back: number, h: V3, off: number, d: ReturnType<typeof dimsFor>): void {
+  const H = BLOCK.shape.hide;
+  const { joint, out } = l;
+  const ang = clamp(Math.acos(clamp01((off - H.room) / d.upperArm)), H.out[0], H.out[1]);
+  const level = add({ x: out.x * Math.sin(ang), y: 0, z: out.z * Math.sin(ang) }, h, Math.cos(ang));
+  const arm = d.upperArm + d.foreArm;
+  const hand = add(l.wrist, l.fore, -1);
+  const r = mix(add(l.fore, joint, -1), add({ x: 0, y: 0, z: 0 }, level, H.fold * arm), t);
+  const len = Math.hypot(r.x, r.y, r.z);
+  const along = Math.min(d.upperArm, (d.upperArm * d.upperArm - d.foreArm * d.foreArm + len * len) / (2 * len));
+  const bend = Math.sqrt(d.upperArm * d.upperArm - along * along);
+  const dir = unit(r);
+  l.fore = add(joint, r, 1);
+  l.elbow = mix(l.elbow, add(add(joint, dir, along), squareTo(add(level, UP, -1), dir), bend), back);
+  l.wrist = add(l.fore, hand, 1);
+  l.u = unit(mix(l.u, UP, t));
+  l.n = squareTo(h, l.u);
+  l.dArm = unit(add(l.fore, l.elbow, -1));
+  l.nArm = squareTo(h, l.dArm);
+}
+
 /** the hands of a blocker `a` in its block action `act` at `t`: none until the arms are up */
 export function handPlates(a: Athlete, act: Action, t: number, ctx: HandsContext): BlockHand[] {
   return blockPose(a, act, t, ctx).plates;
@@ -119,8 +186,12 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
   const air = a.state === 'air' && a.jumpH > 0;
   const ai = !a.isUser;
   // (the same hands against anyone's attack: an AI's skill is its own, never easier on you)
-  const press = blockPress(a, act, t);
-  const firm = (air ? 1 : BLOCK.floorFirm) * ext * (ai ? BLOCK.ai.firm : 1);
+  // (hidden hands let go of the press first: they come back over the tape)
+  const hide = a.shapeTravel.hide.at;
+  const spread = a.shapeTravel.spread.at;
+  const back = smooth01(hide / BLOCK.shape.hide.back);
+  const press = blockPress(a, act, t) * (1 - back);
+  const firm = (air ? 1 : BLOCK.floorFirm) * ext * (ai ? BLOCK.ai.firm : 1) * lerp(1, BLOCK.shape.hide.firm, hide);
   // the arms and the shoulders go straight over the net; only the hands turn to face the attacker
   // (pressing along that facing slid the hands sideways toward the hitter: a free reach)
   const h: V3 = { x: 0, y: 0, z: -a.side };
@@ -133,6 +204,8 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
   const room = Math.max(0, a.pos.z * a.side - BLOCK.shoulderOff);
   const S = add({ x: handsX, y: top - arm - hand, z: a.pos.z }, h, Math.min(BLOCK.lean * press, room));
   const clear = ctx.netTop + BLOCK.tapeClear;
+  // the hands reach to a side, the head and the shoulders stay over the feet (as they are drawn)
+  const body = { ...S, x: a.pos.x };
   const chain = (k: number) => {
     const phi = BLOCK.press * press * k;
     const th = phi + BLOCK.wrist * press * k;
@@ -140,13 +213,50 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
     const u = add({ x: h.x * Math.sin(th), y: 0, z: h.z * Math.sin(th) }, UP, Math.cos(th));
     return { W, u, th, T: add(W, u, hand) };
   };
+  const shaped = hide > 0 || spread > 0;
+  const hw = BLOCK.handWidth / 2 + (ctx.assist ?? 0) * BLOCK.assistWiden;
+  const off = BLOCK.thumbGap / 2 + hw;
+  const limb = (i: number, k: number): Limb => {
+    const { W, u, th } = chain(k);
+    const phi = BLOCK.press * press * k;
+    const out = { x: side.x * i, y: 0, z: side.z * i };
+    const dArm = add({ x: h.x * Math.sin(phi), y: 0, z: h.z * Math.sin(phi) }, UP, Math.cos(phi));
+    // the forearm is under the middle of the hand before the aim assist spreads the fingers (the
+    // assist widens the hands, not the gap between the arms)
+    const fore = add(W, side, i * (BLOCK.thumbGap / 2 + BLOCK.handWidth / 2));
+    return {
+      joint: add(body, side, i * d.shoulderX),
+      elbow: add(fore, dArm, -d.foreArm),
+      fore,
+      wrist: add(W, side, i * off),
+      out,
+      u,
+      n: add({ x: h.x * Math.cos(th), y: 0, z: h.z * Math.cos(th) }, UP, -Math.sin(th)),
+      dArm,
+      nArm: add({ x: h.x * Math.cos(phi), y: 0, z: h.z * Math.cos(phi) }, UP, -Math.sin(phi)),
+    };
+  };
+  const shapedLimb = (i: number, k: number): Limb => {
+    const l = limb(i, k);
+    if (spread > 0) spreadLimb(l, spread, h);
+    if (hide > 0) foldLimb(l, hide, back, h, a.pos.z * a.side, d);
+    return l;
+  };
   // no arm under the tape: where the arm or the hand crosses the net's plane it is over the tape
   const clears = (k: number) => {
     const { W, T } = chain(k);
-    for (const [p, q] of [
-      [S, W],
-      [W, T],
-    ] as [V3, V3][]) {
+    const l = shaped ? shapedLimb(1, k) : null;
+    const path: [V3, V3][] = l
+      ? [
+          [l.joint, l.elbow],
+          [l.elbow, l.fore],
+          [l.fore, add(l.fore, l.u, hand)],
+        ]
+      : [
+          [S, W],
+          [W, T],
+        ];
+    for (const [p, q] of path) {
       if (p.z * a.side <= 0 || q.z * a.side > 0) continue;
       const f = p.z / (p.z - q.z);
       if (p.y + (q.y - p.y) * f < clear) return false;
@@ -164,33 +274,24 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
     }
     k = lo;
   }
-  const { W, u, th } = chain(k);
-  const n = add({ x: h.x * Math.cos(th), y: 0, z: h.z * Math.cos(th) }, UP, -Math.sin(th));
+  const straight = limb(1, k);
   // how far the hands turn about the forearm to face the attacker: the angle from straight over the
   // net to `face`, the way that brings the palm round to it
   const faceAng = Math.acos(clamp(face.x * h.x + face.z * h.z, -1, 1));
-  const faceTurn = faceAng > 0 ? (turn(n, u, faceAng).x * face.x >= turn(n, u, -faceAng).x * face.x ? faceAng : -faceAng) : 0;
-  const hw = BLOCK.handWidth / 2 + (ctx.assist ?? 0) * BLOCK.assistWiden;
-  const off = BLOCK.thumbGap / 2 + hw;
+  const faceTurn =
+    faceAng > 0
+      ? turn(straight.n, straight.u, faceAng).x * face.x >= turn(straight.n, straight.u, -faceAng).x * face.x
+        ? faceAng
+        : -faceAng
+      : 0;
   // the outside hand of a pin blocker turns in (a turn of the forearm, about `u`)
   const pin = smoothstep(BLOCK.pinTurn[0], BLOCK.pinTurn[1], Math.abs(handsX));
   const turnIn = BLOCK.turnIn * pin * ext * (ai ? BLOCK.ai.turnIn : 1);
   const out: BlockHand[] = [];
-  const dArm = add(
-    { x: h.x * Math.sin(BLOCK.press * press * k), y: 0, z: h.z * Math.sin(BLOCK.press * press * k) },
-    UP,
-    Math.cos(BLOCK.press * press * k),
-  );
-  const nArm = add(
-    { x: h.x * Math.cos(BLOCK.press * press * k), y: 0, z: h.z * Math.cos(BLOCK.press * press * k) },
-    UP,
-    -Math.sin(BLOCK.press * press * k),
-  );
   const v = { x: a.vel.x, y: a.vel.y, z: a.vel.z };
   for (const i of [-1, 1]) {
-    const wrist = add(W, side, i * off);
-    // across each hand, + is out, toward its little finger; the thumbs face each other
-    const outward = { x: side.x * i, y: 0, z: side.z * i };
+    // across each hand, + (`outward`) is out, toward its little finger; the thumbs face each other
+    const { joint: shoulder, elbow, fore, wrist, out: outward, u, n, dArm, nArm } = shaped ? shapedLimb(i, k) : limb(i, k);
     const outer = Math.sign(side.x * i) === Math.sign(handsX) && handsX !== 0;
     // the hand turns about its forearm: toward the attacker (`face`), and for a pin blocker's outside
     // hand further, toward the middle of the court, the way that takes the palm's facing off the antenna
@@ -218,9 +319,7 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
       arm: false,
       edgeFrom: BLOCK.edgeFrom,
     });
-    // the forearm under it, from the elbow to the wrist: under the middle of the hand before the aim
-    // assist spreads the fingers (the assist widens the hands, not the gap between the arms)
-    const fore = add(W, side, i * (BLOCK.thumbGap / 2 + BLOCK.handWidth / 2));
+    // the forearm under it, from the elbow to the wrist
     out.push({
       c: add(fore, dArm, -d.foreArm / 2),
       n: nArm,
@@ -242,8 +341,6 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
     // forearms are 0.3-0.5 m above it), so a ball skimming the tape into the block meets it, or both
     // (and the head between them), as it meets a real block sealed on the net. It runs out from the
     // elbow, under the hand, to the shoulder joint, as wide as the body's shoulders
-    const elbow = add(fore, dArm, -d.foreArm);
-    const shoulder = add(S, side, i * d.shoulderX);
     const along = add(elbow, shoulder, -1);
     const len = Math.hypot(along.x, along.y, along.z);
     const uu = { x: along.x / len, y: along.y / len, z: along.z / len };
@@ -280,7 +377,7 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
   const neck = d.chestLen - d.clavY;
   const crown = d.H - (d.hipY + d.spineY + d.spineLen + d.clavY);
   out.push({
-    c: add(S, UP, (neck + crown) / 2),
+    c: add(body, UP, (neck + crown) / 2),
     n: { x: h.x, y: 0, z: h.z },
     u: UP,
     w: side,
@@ -288,7 +385,7 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
     hw: BLOCK.head.width / 2,
     gap: 0,
     heel: 0,
-    tip: add(S, UP, crown),
+    tip: add(body, UP, crown),
     v,
     id: plateId(a, 'head'),
     firm,

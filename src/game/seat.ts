@@ -1,7 +1,7 @@
 import { PLAYER, type ServeKind } from '../config';
 import type { Athlete } from './athlete';
 import type { ContactSystem } from './contact';
-import type { Intent } from './intent';
+import { takeKey, type Intent } from './intent';
 import { setStepAssist } from './setAssist';
 import { autoSetJump, takeoffSpot } from './setJump';
 import type { Tutorial } from './tutorial';
@@ -17,6 +17,8 @@ export interface SeatHost {
   inputTime?(): number;
   /** the lesson, when this seat is being taught: it holds the buttons for the player in a guided rep, and holds their line */
   tutorial?: Pick<Tutorial, 'ownsButtons' | 'quiet' | 'drive'>;
+  /** a command key went down (`COMMAND_KEYS`): true once for each press. Without one it is taken from the intent alone */
+  keyPressed?(code: string): boolean;
   /** a swing was released: how far from the ideal moment, and when it meets the ball (the debug overlay shows it) */
   notePress?(err: number, contactT: number): void;
   /** the body goes up for a set by itself (Settings: Auto jump set). Off without an answer */
@@ -90,6 +92,7 @@ export class Seat {
       get serveKind() {
         return seat.serveKind;
       },
+      keyPressed: (code) => host.keyPressed?.(code) ?? takeKey(seat.intent, code),
       notePress: (err, contactT) => host.notePress?.(err, contactT),
     });
   }
@@ -127,6 +130,7 @@ export class Seat {
    */
   frame(dt: number): void {
     this.controller.frame(dt);
+    this.actions.shapeBlock();
     this.assistSetStep();
     // the lesson's together rep: the coach holds the player's line (what they hold decides whether time runs)
     this.lesson.drive(this.body);

@@ -3,6 +3,7 @@ import { clamp01 } from '../core/mathx';
 import { tossFor } from './contact';
 import type { ServeKind } from '../config';
 import type { Athlete } from './athlete';
+import { SHAPE_KEYS, stepBlockShape, type BlockShape } from './blockShape';
 import type { ContactSystem } from './contact';
 import type { Tutorial } from './tutorial';
 import type { UserController } from './userController';
@@ -22,6 +23,8 @@ export interface UserActionsHost {
   readonly user: UserController;
   readonly tutorial: Pick<Tutorial, 'ownsButtons' | 'quiet'>;
   readonly serveKind: ServeKind;
+  /** a command key went down: true once for each press (`takeKey`) */
+  keyPressed(code: string): boolean;
   /** a swing was released: how far from the ideal moment, and when it meets the ball */
   notePress(err: number, contactT: number): void;
 }
@@ -98,7 +101,24 @@ export class UserActions {
       return true;
     }
     me.startAction('block', g.simTime);
+    // (a key from before the block is not a shape for it)
+    this.shapeKey();
     return true;
+  }
+
+  /** once a frame, before the drill reads its calls: while you block, 1 to 4 are the block's shape (the same key again: the plain block) */
+  shapeBlock(): void {
+    const me = this.g.me;
+    if (me.action?.kind !== 'block') return;
+    const shape = this.shapeKey();
+    if (shape) me.blockShape = me.blockShape === shape ? null : shape;
+  }
+
+  /** the shape whose key went down, if one did (all of them are taken) */
+  private shapeKey(): BlockShape | null {
+    let on: BlockShape | null = null;
+    for (const shape of Object.keys(SHAPE_KEYS) as BlockShape[]) if (this.g.keyPressed(SHAPE_KEYS[shape])) on = shape;
+    return on;
   }
 
   private pass(): boolean {
@@ -145,8 +165,9 @@ export class UserActions {
   }
 
   /** per fixed step: zone contacts for held actions */
-  step(_dt: number): void {
+  step(dt: number): void {
     const g = this.g;
+    stepBlockShape(g.me, dt);
     // AI brains resolve their own touches; this handles the user's held actions
     for (const a of [g.me]) {
       const act = a.action;

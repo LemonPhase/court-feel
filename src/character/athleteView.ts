@@ -1175,8 +1175,11 @@ export class AthleteView {
         const intent = a.airIntent;
         const blending = Math.max(smooth01((up - 0.55) / 0.4), smooth01((tSinceTake - 0.24) / 0.16));
         this.armsUp = blending;
+        // a block let go of in the air: the arms come down (drawn back to spike, the hand went through the head)
+        const last = act ?? a.lastAction;
+        const blocked = last?.kind === 'block' && !last.held && last.releaseT > a.takeoffT;
         if (intent === 'attack') {
-          if (swing && swingF >= 0) this.key('descend', _a, _b);
+          if ((swing && swingF >= 0) || blocked) this.key('descend', _a, _b);
           else if (hitting) this.key('cock', _a, _b);
           else {
             // non-hitting arm points at the ball
@@ -1291,7 +1294,14 @@ export class AthleteView {
         // a late blocker stretches sideways for the seam: both hands go that way, a little lower
         _a.x += a.reachX * Math.cos(a.ryaw) * s;
         _a.y -= Math.abs(a.reachX) * CONTACT.blockReachDrop;
+        // the elbow of the arm that goes across goes up and forward, past the face and not through it, as far
+        // as there is room for it before the net
+        const across = act.held ? clamp01((-a.reachX * Math.cos(a.ryaw) * s) / BLOCK.shape.reach) : 0;
+        const room = clamp01((a.rpos.z * a.side - BLOCK.shoulderOff) / this.rig.dims.upperArm);
+        _b.lerp(_f3.set(0.2, 0.6, 1), across * room);
         w.lerp(_a, p);
+        // letting go, the hands come down outside the shoulders (straight down past one, a folded elbow went into the net)
+        if (!act.held) w.x += 0.12 * H * Math.sin(Math.PI * p);
         pole.lerp(_b, p);
         rate = 30;
         palmFwd = p;
@@ -1314,6 +1324,20 @@ export class AthleteView {
           _handFore.set(hand.u.x, hand.u.y, hand.u.z);
           _handPalm.set(hand.n.x, hand.n.y, hand.n.z);
           mixShape(shape, mixShape(setShape(_blockShape, SH.firm), SH.block, open / (BLOCK.handWidth / 2)), p);
+          // hidden hands: the elbow folds where the simulation's does (clear of the net and the body), the hand loose
+          const hide = a.shapeTravel.hide.at;
+          const fore = act.arms?.[s < 0 ? 0 : 2];
+          if (hide > 0 && fore) {
+            const upper = act.arms![s < 0 ? 1 : 3];
+            _b.set(upper.c.x - upper.u.x * upper.hl, upper.c.y - upper.u.y * upper.hl, upper.c.z - upper.u.z * upper.hl);
+            _a.set(fore.c.x - fore.u.x * fore.hl, fore.c.y - fore.u.y * fore.hl, fore.c.z - fore.u.z * fore.hl).sub(_b);
+            this.worldToBody(_a, _a).normalize();
+            _a.x *= s;
+            // (folded at the shoulders, they go with the drawn ones: down with a landing's crouch)
+            ikWorld.addScaledVector(_b.sub(a.pos).add(a.rpos).sub(this.shoulderWorld(s, _f3)), -p * hide);
+            pole.lerp(_a, p * smooth01(hide / BLOCK.shape.hide.back));
+            mixShape(shape, SH.relaxed, p * hide);
+          }
         } else mixShape(shape, SH.firm, p);
       }
       if (passing) {

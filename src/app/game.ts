@@ -322,6 +322,7 @@ export class Game implements AiHost {
         quiet: () => this.tutorial.quiet(),
         drive: (me) => this.tutorial.drive(me),
       },
+      keyPressed: (code) => this.keyPressed(code),
       notePress: (err, contactT) => this.notePress(err, contactT),
       autoJumpSet: () => this.settings.autoJumpSet,
       placed: (yaw, snapped) => this.userPlaced(yaw, snapped),

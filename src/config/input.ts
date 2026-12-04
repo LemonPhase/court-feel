@@ -3,7 +3,8 @@
 // What each section controls:
 //
 // `TOUCH`: Touch controls: stick radius and dead zone, run threshold (with hysteresis), aim scale
-// and button dead zone, air-is-HIT, roll-to-HIT, block-jumps
+// and button dead zone, air-is-HIT, roll-to-HIT, block-jumps,
+// how far a slide on BLOCK shapes the block
 
 /** touch controls (phones / tablets): a joystick for the feet, the right half of the screen for the aim, hold buttons for the body */
 export const TOUCH = {
@@ -24,4 +25,6 @@ export const TOUCH = {
   rollToHit: true,
   /** a hands-up block also loads a jump (release to take off); when the ball is dropping onto you the same button sets instead */
   blockJumps: true,
+  /** holding BLOCK, the finger slides to shape the block: this far (px) to pick a side, and back inside the second for the plain block */
+  blockSlide: [26, 16] as [number, number],
 };

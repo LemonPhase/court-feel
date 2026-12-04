@@ -54,6 +54,8 @@ export interface PadContext {
   airborne(): boolean;
   /** a hands-up press would set (the ball is dropping onto you from your side) rather than block */
   wantsSet(): boolean;
+  /** the key of the shape the player's block has (null: the plain block), or undefined when they are not blocking */
+  blockKey(): string | null | undefined;
   /** aim sensitivity multiplier on top of TOUCH.lookScale */
   lookSens(): number;
   /** which button is under a screen point (CSS px), if any */
@@ -85,6 +87,9 @@ export const BUTTON_CODES: Record<PadButton, string[]> = {
   d5: ['Digit5'],
 };
 
+/** holding BLOCK, a slide that way is this key: the block's shape (src/game/blockShape.ts) */
+const SLIDE_KEYS = { left: 'Digit1', right: 'Digit2', up: 'Digit3', down: 'Digit4' } as const;
+
 /** buttons that keep aiming while held */
 const AIMING: ReadonlySet<PadButton> = new Set<PadButton>(['jump', 'hit', 'block', 'pass', 'toss']);
 
@@ -108,6 +113,8 @@ export interface PadPointer {
   rolled: boolean;
   /** a hands-up press that set (the ball was dropping onto you): let go, the ball goes, in the air too */
   sets: boolean;
+  /** a hands-up press that blocks: the way the finger has slid on it */
+  slid: keyof typeof SLIDE_KEYS | null;
   t0: number;
 }
 
@@ -155,6 +162,7 @@ export class TouchPad {
       dragging: right,
       rolled: false,
       sets: false,
+      slid: null,
       t0: now,
     };
     if (button) {
@@ -164,6 +172,8 @@ export class TouchPad {
       // a JUMP press aims only once it has rolled onto HIT (the roll itself must not turn the camera)
       if (button === 'jump' && TOUCH.rollToHit) p.aims = false;
       this.press(p, button);
+      // a finger on BLOCK shapes the block (`slide`); on SET it aims the set
+      if (button === 'block') p.aims = p.sets;
     } else if (!right && !this.stickPointer) {
       p.kind = 'stick';
       p.aims = false;
@@ -233,6 +243,7 @@ export class TouchPad {
 
   /** once per frame: housekeeping for latched holds */
   frame(): void {
+    for (const p of this.pointers.values()) if (p.button === 'block' && !p.sets) this.slide(p);
     if (this.blockLatched && !this.ctx.airborne() && !this.isHeldByTouch('block')) {
       this.blockLatched = false;
       this.input.up('Mouse2');
@@ -246,6 +257,23 @@ export class TouchPad {
       this.input.up('Mouse2');
     }
     this.clearStick();
+  }
+
+  /** a finger held on BLOCK shapes the block by the way it slides; back where it started, the plain block */
+  private slide(p: PadPointer): void {
+    const on = this.ctx.blockKey();
+    if (on === undefined) return;
+    const dx = p.x - p.x0;
+    const dy = p.y - p.y0;
+    const near = Math.hypot(dx, dy) < TOUCH.blockSlide[p.slid ? 1 : 0];
+    const way = near ? null : Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'up' : 'down';
+    if (way === p.slid) return;
+    p.slid = way;
+    // (the key of the shape that is on takes it off)
+    const key = way ? SLIDE_KEYS[way] : on;
+    if (!key || (way && key === on)) return;
+    this.input.down(key);
+    this.input.up(key);
   }
 
   private isHeldByTouch(b: PadButton): boolean {
