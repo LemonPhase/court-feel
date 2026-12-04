@@ -191,8 +191,8 @@ export const AI = {
    * before: no low dig or dive in front of them (a free ball dropping beside you stays yours).
    * The claim, short and long, is the AI libero's only: you as the libero are sent to a ball you get
    * to first, as any player is, and can go for any other you want. You are never told a ball is yours
-   * because the AI libero would take it: you can't dive, and the team-mate beside it would have
-   * played it (MatusGib, 2026-11-29: "as a lib you should be able to take a ball from someone else
+   * because the AI libero would take it: when you dive is yours to choose, and the team-mate beside
+   * it would have played it (MatusGib, 2026-11-29: "as a lib you should be able to take a ball from someone else
    * if you want to but you should not be forced to take the balls the same way the ai lib does").
    * Only a ball down `mine` s or more after the libero is sent is called off an AI
    * team-mate, or reached for with its arms past one: a hard-driven ball goes to the libero only when

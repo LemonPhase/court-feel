@@ -702,10 +702,27 @@ export class ContactSystem {
     if (a.state === 'dive') {
       // diving: the arms stretch out ahead, down to the floor
       const p = smooth01(a.stateT / PLAYER.diveDown);
-      const reach = lerp(0.45, PLAYER.diveArm, p);
+      const reach = lerp(PLAYER.diveHands, PLAYER.diveArm, p);
       return out.set(a.pos.x + f.x * reach, lerp(a.height * 0.34, CONTACT.diveLow, p), a.pos.z + f.z * reach);
     }
     return out.set(a.pos.x + f.x * 0.45, a.pos.y + a.height * 0.34, a.pos.z + f.z * 0.45);
+  }
+
+  /**
+   * The ball a player's dive is helped at: where it comes down to a diver's hands, in how long (s),
+   * and how much help there is (0-1, all of it from the default aim assist up). Null with no
+   * assist, or no ball coming down on their side to dive for.
+   */
+  diveBall(a: Athlete): { x: number; z: number; t: number; assist: number } | null {
+    const h = this.host;
+    const assist = clamp01(h.aimAssist(a) / ASSIST.aim);
+    if (assist <= 0 || !this.ballIncoming(a)) return null;
+    const pred = h.ball.ensurePrediction(h.env);
+    const t = pred.descendThrough(CONTACT.diveLow, h.simTime);
+    if (t < 0) return null;
+    const p = pred.posAt(t, this._b);
+    if (p.z * a.side <= 0) return null;
+    return { x: p.x, z: p.z, t: t - h.simTime, assist };
   }
 
   /** the platform swung out to side `s` (+1 right, -1 left), the feet where they are: lower, and level with the hips */

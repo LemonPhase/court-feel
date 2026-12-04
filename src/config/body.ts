@@ -10,7 +10,7 @@
 // the set jump (`setJump`: how high the hop is, when the body goes up for it), landing recovery, a
 // dive and how long getting up from it takes (`diveTime`, `diveGetUp`, or a long slide to a stop
 // and the get-up), air turning, where team-mates at the net meet shoulder to shoulder (`shoulder`),
-// the dive (`diveSpeed`, `diveDecel`, `diveArm`, `diveDown`, `diveTime`), the walk back between
+// the dive (`diveSpeed`, `diveDecel`, `diveHands`, `diveArm`, `diveDown`, `diveTime`), the walk back between
 // reps (`walkBack`: how long the jog may take before the player is put on the spot, how near counts
 // as back, when the game lets go of a player who walks themselves)
 
@@ -183,9 +183,10 @@ export const PLAYER = {
   setJump: { height: 0.7, near: 0.35, maxDrift: 1.5, late: 0.05 },
   landRecover: 0.2,
   /**
-   * A dive (AI defenders, at a ball the platform can't reach on foot): the body goes hands-first
-   * along the floor at `diveSpeed` m/s or the run's speed, sliding to a stop at `diveDecel` m/s²; the
-   * hands are at full stretch, `diveArm` m past the feet and `CONTACT.diveLow` m off the floor,
+   * A dive (at a ball the platform can't reach on foot; the player's is a double press,
+   * `TIMING.doublePress`): the body goes hands-first along the floor at `diveSpeed` m/s or the run's
+   * speed, sliding to a stop at `diveDecel` m/s²; the hands go from `diveHands` m past the feet, as
+   * on a platform, to full stretch, `diveArm` m past them and `CONTACT.diveLow` m off the floor,
    * `diveDown` s after it starts, and the player is up again after `diveTime` s, or `diveGetUp` s
    * after a longer slide stops (`Athlete.diveUpT`), the last `diveGetUp` s of it pushing up off the
    * floor (then `landRecover` s more to be moving). With a run-up that is a ball about 2.5-3 m away
@@ -201,6 +202,7 @@ export const PLAYER = {
    */
   diveSpeed: 3.5,
   diveDecel: 4,
+  diveHands: 0.45,
   diveArm: 1.0,
   diveDown: 0.3,
   diveTime: 1.5,
