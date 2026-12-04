@@ -10,6 +10,7 @@ import trace from '../scripts/trace.mjs?raw';
 import {
   MAY_DIFFER,
   PHRASES,
+  TYPE_MEANS,
   TYPES,
   commitsTitled,
   compared,
@@ -25,7 +26,7 @@ const RERUN =
   /run the whole run again, `gh run rerun 45871704444`, or push a commit: editing a title starts no run, and every job has to read it as it is now, not only the one that failed\.$/;
 
 describe('the type a title starts with', () => {
-  it('is one of the eight AGENTS.md lists, before a colon, with or without an area', () => {
+  it('is one of the eight the rule lists, before a colon, with or without an area', () => {
     expect(TYPES).toEqual(['feat', 'fix', 'perf', 'refactor', 'test', 'docs', 'ci', 'chore']);
     for (const type of TYPES) {
       expect(typeOf(`${type}: what changes`)).toBe(type);
@@ -66,6 +67,8 @@ describe('a title starts with a known type', () => {
     expect(failures).toHaveLength(1);
     expect(failures[0]).toMatch(/^The title "Block: the ball comes off the hands the way it met them" does not start with a type\./);
     expect(failures[0]).toMatch(/one of feat, fix, perf, refactor, test, docs, ci or chore/);
+    // the failure says what each type is: no other page has to
+    for (const type of TYPES) expect(failures[0]).toContain(`${type} (${TYPE_MEANS[type]})`);
     expect(failures[0]).toMatch(/`gh pr edit 144 --title "<type>\(block\): the ball comes off the hands the way it met them"`/);
     expect(failures[0]).toMatch(RERUN);
   });
@@ -114,10 +117,11 @@ describe("every commit's subject starts with a known type", () => {
     expect(failures).toHaveLength(1);
     expect(failures[0]).toMatch(/^2 commits have subjects that do not start with a type: "Replays: open on the server", "wip"\./);
     expect(failures[0]).toContain('"<type>(replays): open on the server"');
+    expect(failures[0]).toContain(`refactor (${TYPE_MEANS.refactor})`);
     expect(failures[0]).toMatch(/`git rebase -i origin\/main` and "reword", then push with `--force-with-lease`: that runs this again\.$/);
   });
 
-  it('a type AGENTS.md does not list is no type', () => {
+  it('a type the rule does not list is no type', () => {
     expect(commitsTitled({ subjects: ['style: tabs', 'feature: a serve'] }).untyped).toEqual(['style: tabs', 'feature: a serve']);
   });
 });

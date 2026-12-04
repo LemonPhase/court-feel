@@ -21,7 +21,7 @@ if (!pr) {
 console.log("A pull request's title starts with its type (docs/verification.md).");
 console.log(`  the pull request: ${pr.title}   (${pr.from})`);
 const { type, failures } = titled({ title: pr.title, number: pr.number, runId: process.env.GITHUB_RUN_ID });
-// Each commit is one concern, and its subject says which kind (AGENTS.md, Git). When the commits
+// Each commit is one concern, and its subject says which kind. When the commits
 // cannot be read (GitHub did not answer, or this is not a checkout with the base branch), the
 // title alone is judged: a check that cannot look does not fail.
 const subjects = await commitSubjects({ number: pr.number, base });
