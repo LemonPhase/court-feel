@@ -210,8 +210,8 @@ function parseArgs(argv) {
  *    back. Those are dropped here; `look` sends the relative movement a real mouse would.
  * 2. When the app publishes the game (window.__court), record contacts, outcomes and setter calls
  *    (read-only listeners), and start on the manual clock if `open --manual` asked for it.
- * 3. Count the requests for the pointer that the browser has not answered yet. A resume plays only
- *    once the browser hands the pointer over, so a command's state is read after that answer.
+ * 3. Count the requests for the pointer that the browser has not answered yet, so that a command's
+ *    state is read after the answer.
  * 4. After the user's Esc, Chrome gives the pointer back only to a user gesture (a click, a tap, a key
  *    other than Esc) made in the last 5 seconds. Headless Chromium gives it to any request once `esc`
  *    has released it, so such a request is refused here with Chrome's own error.
@@ -345,9 +345,9 @@ function snapshot() {
         ? 'settings'
         : disp('.pause')
           ? 'paused'
-          : // the pause menu closed with Esc: the drill is still paused, and the court asks for a click
-            disp('.click-play')
-            ? 'click-to-play'
+          : // Esc or RESUME: 3, 2, 1 over the court, the drill still paused
+            disp('.count-n')
+            ? 'counting'
             : disp('.menu')
               ? welcomeUp
                 ? 'welcome'
