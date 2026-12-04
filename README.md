@@ -1232,9 +1232,9 @@ play it and tell us where it doesn't feel like the court.
   has everything merged but not yet released.
 * **Something broke?** [Report a bug](https://github.com/LemonPhase/court-feel/issues/new?template=bug-report.yml).
 * **Have an idea?** [Suggest it](https://github.com/LemonPhase/court-feel/issues/new?template=idea.yml).
-* **Want to write code?** Read [AGENTS.md](AGENTS.md): the commands to run and
-  the few rules no check can hold. The checks say the rest when they fail. It
-  is written for coding agents and reads the same for people.
+* **Want to write code?** Read [AGENTS.md](AGENTS.md): the commands to run.
+  The checks say the rest when they fail. It is written for coding agents and
+  reads the same for people.
 
 Everyone taking part, on GitHub or at the club, follows the
 [Code of Conduct](CODE_OF_CONDUCT.md).
