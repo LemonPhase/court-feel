@@ -1137,9 +1137,6 @@ in `SETTING_RANGES` in `src/config/app.ts`.
 
 ## Testing
 
-The principle behind these checks, and where a new rule should live, is in
-[docs/verification.md](docs/verification.md).
-
 CI (`.github/workflows/ci.yml`) runs three jobs on every pull request and on
 `main`, all required for merging: **check**, **e2e** and **trace**. A pull request
 is also judged by the rules as they are on the branch it goes into, so a change
@@ -1153,9 +1150,8 @@ cannot pass by loosening its own checks.
 * `npm run trace` — plays every drill twice and compares every frame: the same start gives the
   same play (`scripts/trace.mjs`). `npm run trace:compare` plays every drill here and on `main`:
   a change that is not a `feat` or a `fix` has to print `same play`.
-* What holds which rule, and what a passing run does not tell you, is one table in
-  [docs/verification.md](docs/verification.md#what-holds-what). What holds each drill, setting
-  and section of config is `tests/verification.map.json`.
+* Each check says at the top of its own file what it holds, what it fails on and what it cannot
+  see. What holds each drill, setting and section of config is `tests/verification.map.json`.
 * URL shortcuts for quick testing: `?mode=spike&pos=OH&cam=fp&bot=perfect`
   (modes: free, spike, block, receive, setter, rally; bots: perfect, good,
   sloppy, tip; `&hand=left` plays as a lefty, `&venue=seaside` moves the court for that visit). Unknown values are ignored: an
@@ -1221,8 +1217,7 @@ src/app/               the one place that builds every part: the game shell and 
 src/main.ts            the page: menus, pause, errors
 tests/                 unit tests, the architecture rules (tests/architecture.*) and their lists
 scripts/               e2e, the trace comparison, the checks that judge a pull request by its base branch
-docs/                  decision records (docs/adr), how the checks are arranged (docs/verification.md),
-                       the README screenshots (real frames from the game)
+docs/                  decision records (docs/adr), the README screenshots (real frames from the game)
 .github/               CI, issue forms (feel report, bug, idea) and the pull request template
 ```
 

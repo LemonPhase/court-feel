@@ -1,4 +1,4 @@
-// The verification map is complete, and everything it names exists (docs/verification.md).
+// The verification map is complete, and everything it names exists.
 //
 // `tests/verification.map.json` says, for each thing a player can choose (a drill and the position
 // it is played as, a serve, a lesson, a setting, a graphics level, a venue) and for each section of

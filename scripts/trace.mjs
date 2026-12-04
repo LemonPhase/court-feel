@@ -44,7 +44,8 @@
 // (#108). Everything before this passes on that build, and this does not.
 //
 // What it does not cover: the menus, touch input, effects and sound, and of the rules for a person
-// the two no key can reach (docs/verification.md names them). First person is never played: every
+// the two no key can reach (the walk back giving way to feet something else is already moving, and
+// every seat being stepped: tests/seatRules.test.ts holds each on a bare seat). First person is never played: every
 // pass sets the camera to third person, so what a placement does to the first-person view (where a
 // walk back out of time leaves the eye) is not held. Of the picture itself it sees
 // that one frame of one drill, and only whether it is the same every time it is painted: not

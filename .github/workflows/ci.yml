@@ -20,7 +20,7 @@
 # request goes into, and fails when the known lists grow (scripts/rules-from-base.mjs): a change
 # is judged by rules it did not write. .github/CODEOWNERS lists the files that judge every change.
 #
-# Three rules read a pull request's title (docs/verification.md). It starts with a known type
+# Three rules read a pull request's title (scripts/pull-request.rule.mjs). It starts with a known type
 # (check: scripts/title-has-a-type.mjs). A feat or a fix brings the check that holds it (check:
 # scripts/brings-a-check.mjs). Every other type says of itself that nothing changes for the
 # player, and has to play exactly like the commit it goes into (trace:
@@ -102,7 +102,7 @@ jobs:
       - name: A feat or a fix brings a check that is red on the base, or says why not
         # The description of a feat or a fix says how the change is held, and a change to the play comes with a
         # test that fails on the base branch's code (scripts/red-on-base.mjs), a trace run, or a line
-        # `Unchecked: <reason>` in the description (scripts/brings-a-check.mjs, docs/verification.md). Any other
+        # `Unchecked: <reason>` in the description (scripts/brings-a-check.mjs). Any other
         # title is asked nothing. It runs when an earlier step failed too, so one run shows everything to fix,
         # and it reads the title and the description as they are now: after editing them, run the whole run again.
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
@@ -170,7 +170,7 @@ jobs:
       - name: Play every drill here and on the commit this goes into, and compare every frame
         # `npm run trace:compare`, for every pull request. A feat or a fix may play differently: what is printed
         # is its difference, and it does not fail. Every other type has to print `same play`
-        # (scripts/same-play-as-base.mjs, docs/verification.md). The title is read as it is now: after a
+        # (scripts/same-play-as-base.mjs). The title is read as it is now: after a
         # change of title, run the whole run again, so that the check job reads the new title too.
         if: github.event_name == 'pull_request'
         run: |

@@ -1,5 +1,5 @@
-// The repo's own conventions, held by a test and not by a paragraph (docs/verification.md: hold each
-// rule in the cheapest layer that can hold it). Each of these was prose in AGENTS.md or in the
+// The repo's own conventions, held by a test and not by a paragraph (a rule is held in the
+// cheapest layer that can hold it). Each of these was prose in AGENTS.md or in the
 // verification skill, and review was its only reader. A failure says what to do.
 //
 //   - where agent instructions and skills live

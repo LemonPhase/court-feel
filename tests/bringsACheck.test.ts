@@ -1,4 +1,4 @@
-// A change to the play brings a check, or says why not (docs/verification.md).
+// A change to the play brings a check, or says why not.
 //
 // The gate CI runs on a pull request (scripts/brings-a-check.mjs) asks git and GitHub four things,
 // and its decision is a pure function of them: the title, the paths that changed, which of the
@@ -64,7 +64,7 @@ describe('the tiers: which files are the play, and which are what is shown and h
     for (const path of [
       'tests/block.test.ts',
       'scripts/e2e.mjs',
-      'docs/verification.md',
+      'docs/adr/README.md',
       '.github/workflows/ci.yml',
       'README.md',
       'package.json',

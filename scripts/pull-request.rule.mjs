@@ -1,4 +1,4 @@
-// What a pull request's title says, and what it is held to: the rules themselves (docs/verification.md).
+// What a pull request's title says, and what it is held to: the rules themselves.
 //
 // Pure: no git, no network, no file is read. scripts/title-has-a-type.mjs and
 // scripts/same-play-as-base.mjs ask GitHub for the title and the trace tool for the comparison,
@@ -154,7 +154,7 @@ export function compared({ title, outcome, base, number, runId }) {
 
   if (outcome === 'same') {
     verdict.note = mayDiffer
-      ? `same play as ${base}: if it changes the play, no run of the trace reaches the change, and a run that does is the check to bring (docs/verification.md).`
+      ? `same play as ${base}: if it changes the play, no run of the trace reaches the change, and a run that does is the check to bring.`
       : `same play as ${base}: nothing a run of the trace plays is changed for the player.`;
   } else if (mayDiffer) {
     verdict.note =

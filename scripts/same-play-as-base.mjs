@@ -1,7 +1,7 @@
 // Every pull request is compared with the branch it goes into, and only a feat or a fix may differ:
 //   node scripts/same-play-as-base.mjs [ref] [--title "<title>"]
 //
-// CI runs this on every pull request, with the commit it is going into (docs/verification.md). It
+// CI runs this on every pull request, with the commit it is going into. It
 // runs the comparison (`node scripts/trace.mjs compare [ref]`, which is `npm run trace:compare`),
 // lets through everything that prints, and then reads the pull request's title:
 //   - a feat or a fix may play differently, and nothing the comparison says fails it. What was
@@ -38,7 +38,7 @@ try {
   // the tool will say what is wrong with the ref
 }
 
-console.log('Every pull request is compared with the branch it goes into, and only a feat or a fix may differ (docs/verification.md).');
+console.log('Every pull request is compared with the branch it goes into, and only a feat or a fix may differ.');
 console.log(`  the pull request: ${pr.title}   (${pr.from})\n`);
 
 /** the comparison, with everything it prints let through as it comes and kept */

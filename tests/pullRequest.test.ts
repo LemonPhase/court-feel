@@ -1,5 +1,4 @@
-// Every pull request is compared with the branch it goes into, and only a feat or a fix may differ
-// (docs/verification.md).
+// Every pull request is compared with the branch it goes into, and only a feat or a fix may differ.
 //
 // Two rules that read a pull request's title, as pure functions (scripts/pull-request.rule.mjs):
 // the title starts with a known type, and a type that is meant to change nothing for the player
