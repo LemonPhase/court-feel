@@ -55,10 +55,7 @@ export function stepBlockShape(a: Athlete, dt: number): void {
   const go = (s: Travel, to: number, metres: number) => travel(s, to, S.speed / metres, S.accel / metres, dt);
   const way = a.blockShape === 'right' ? 1 : a.blockShape === 'left' ? -1 : 0;
   // (facing the net, the right hand is +x on the +z side)
-  // (as far to the side as the hands are pressed over the net: the far arm goes across in front of the
-  // face, and not yet pressed, or on the way out of hiding, it would go through it. They come back in as the body falls)
-  const falling = a.vel.y < 0 && a.jumpH > 0 ? clamp01(a.pos.y / a.jumpH) : 1;
-  go(now.reach, way * a.side * S.reach * (a.action.press ?? 0) * falling, 1);
+  go(now.reach, way * a.side * S.reach, 1);
   go(now.spread, a.blockShape === 'wide' ? S.spread : 0, arm + d.hand);
   go(now.hide, a.blockShape === 'hide' ? 1 : 0, arm);
   now.hide.at = clamp01(now.hide.at);

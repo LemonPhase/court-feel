@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { AI, BALL, BLOCK, CHARACTER, CONTACT, COURT, PLAYER, TIMING } from '../config';
 import { approach, clamp, clamp01, damp, easeOutCubic, lerp, rightFromYaw, smooth01, smoothstep, wrapAngle } from '../core/mathx';
 import type { Athlete } from '../game/athlete';
+import { blockFacing, sideLean } from '../game/blockHands';
 import { HANDS_FWD, HANDS_UP } from '../game/setJump';
 import { DIGITS, FINGERS, THUMB_JOINT, thumbPath } from './hand';
 import { ankleFloor, hurdleArm, hurdleFoot, hurdleLean, trailOut, type HurdleFoot } from './hurdleMotion';
@@ -183,7 +184,7 @@ export class AthleteView {
   private velS = v3();
   /** the split step's hop this frame (m): the body and the feet leave the floor together */
   private hop = 0;
-  private body = { drop: 0, spineX: 0, chestX: 0, chestY: 0, hipsY: 0, hipsX: 0, chestZ: 0 };
+  private body = { drop: 0, spineX: 0, chestX: 0, chestY: 0, hipsY: 0, hipsX: 0, hipsZ: 0, chestZ: 0 };
   private headYaw = 0;
   private headPitch = 0;
   private initialized = false;
@@ -461,6 +462,7 @@ export class AthleteView {
     let chestY = 0;
     let hipsY = 0;
     let hipsX = 0;
+    let hipsZ = 0;
     let chestZ = 0;
     let bodyRate = 10;
 
@@ -688,14 +690,17 @@ export class AthleteView {
     if (blockAct) {
       const p = smooth01((tr - blockAct.t0) / 0.12);
       // in the air the torso leans in with the press, as the simulation's shoulders do (BLOCK.lean)
-      const torso = this.rig.dims.spineLen + this.rig.dims.chestLen;
+      const torso = this.rig.dims.spineLen + this.rig.dims.clavY;
       const lean = Math.asin(Math.min(1, (BLOCK.lean * (blockAct.press ?? 0)) / torso));
       spineX = lerp(spineX, st === 'air' ? -0.06 - lean : -0.08, p);
       chestX = lerp(chestX, 0.0, p);
-      chestY = lerp(chestY, 0, p);
+      // the shoulders turn square to the net over the feet
+      chestY = lerp(chestY, wrapAngle(blockFacing(a, a.ryaw).yaw - a.ryaw), p);
       hipsY = lerp(hipsY, 0, p);
-      // leaning into a sideways reach
-      chestZ = lerp(chestZ, clamp(-a.reachX * Math.cos(a.ryaw) * 0.4, -0.16, 0.16), p);
+      // a reach to the side: the whole upper body leans into it, from the hips
+      const tilt = sideLean(a);
+      hipsZ = lerp(hipsZ, -0.6 * tilt, p);
+      chestZ = lerp(chestZ, -0.4 * tilt, p);
       if (st !== 'air' && st !== 'load') drop = lerp(drop, 0.05 * H, p);
       bodyRate = 25;
     }
@@ -706,7 +711,9 @@ export class AthleteView {
     bd.chestY = lerp(bd.chestY, chestY, k);
     bd.hipsY = lerp(bd.hipsY, hipsY, k);
     bd.hipsX = lerp(bd.hipsX, hipsX, k);
-    bd.chestZ = lerp(bd.chestZ, chestZ, k);
+    // (the side lean of a block is the simulation's, already eased: the head goes with the hands)
+    bd.hipsZ = lerp(bd.hipsZ, hipsZ, blockAct ? damp(90, dt) : k);
+    bd.chestZ = lerp(bd.chestZ, chestZ, blockAct ? damp(90, dt) : k);
     this.setLift = lerp(this.setLift, lift, k);
     this.setHipsFwd = lerp(this.setHipsFwd, hipsFwd, k);
 
@@ -722,7 +729,7 @@ export class AthleteView {
       B.hips.position.z += Math.cos(a.ryaw) * sd;
       this.netSitApplied = this.netSit;
     }
-    B.hips.rotation.set(bd.hipsX, bd.hipsY, 0);
+    B.hips.rotation.set(bd.hipsX, bd.hipsY, bd.hipsZ);
     // at the net the lean is limited: a head below the tape stays on its own side
     let lean = bd.spineX;
     if (lean < 0 && a.rpos.y + CHARACTER.netClear.headHeight * H < this.netTop + CHARACTER.netClear.above) {
@@ -1291,14 +1298,8 @@ export class AthleteView {
         this.key('block', _a, _b);
         if (st === 'air') _a.z += 0.06 * H * smooth01((tr - act.t0) / 0.18); // press over the net
         _a.x += 0.012 * H;
-        // a late blocker stretches sideways for the seam: both hands go that way, a little lower
-        _a.x += a.reachX * Math.cos(a.ryaw) * s;
-        _a.y -= Math.abs(a.reachX) * CONTACT.blockReachDrop;
-        // the elbow of the arm that goes across goes up and forward, past the face and not through it, as far
-        // as there is room for it before the net
-        const across = act.held ? clamp01((-a.reachX * Math.cos(a.ryaw) * s) / BLOCK.shape.reach) : 0;
-        const room = clamp01((a.rpos.z * a.side - BLOCK.shoulderOff) / this.rig.dims.upperArm);
-        _b.lerp(_f3.set(0.2, 0.6, 1), across * room);
+        // reaching to a side, the arms go on straight from the leaning body
+        _a.x += _a.y * Math.sin(sideLean(a)) * s;
         w.lerp(_a, p);
         // letting go, the hands come down outside the shoulders (straight down past one, a folded elbow went into the net)
         if (!act.held) w.x += 0.12 * H * Math.sin(Math.PI * p);

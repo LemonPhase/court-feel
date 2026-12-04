@@ -6,8 +6,9 @@ import { bounceOffHand, meetHand, touchAt, type HandHit } from '../physics/handC
 import { flyUntilY, netClearance, solveApex, solveFixedTime, solveSpeedToFloor } from '../physics/solve';
 import { Athlete, FEET_OFF_NET, type Action, type Grade, type PassForm } from './athlete';
 import type { BallEntity, Touch, TouchKind } from './ballEntity';
-import { blockPose, handGive, handPlates, handsHalfSpan, type BlockHand, type HandsContext } from './blockHands';
+import { blockPose, handGive, handPlates, handsHalfSpan, sideLean, type BlockHand, type HandsContext } from './blockHands';
 import { DEFAULT_PICK, type SetPick } from './setterCalls';
+import { dimsFor } from './proportions';
 import { HANDS_FWD, HANDS_UP, planSetJump, type SetJumpPlan } from './setJump';
 import {
   gradeRelease,
@@ -201,11 +202,12 @@ const GRADE_RANK: Record<Grade, number> = { Perfect: 3, Good: 2, Early: 1, Late:
  * graded on how far the click was from ideal (plus jump timing and reach).
  */
 /**
- * Where a blocker's hands are: over the body, or reaching sideways (`Athlete.reachX`); a reach
- * costs height (`CONTACT.blockReachDrop` per metre), so a stretched block is lower and softer.
+ * Where a blocker's hands are: over the body, or reaching sideways (`Athlete.reachX`); the body
+ * leans from the hips to reach, so a stretched block is lower.
  */
 export function blockHands(a: Athlete): { x: number; top: number } {
-  return { x: a.pos.x + a.reachX, top: a.pos.y + a.standReach + BLOCK.reachTop - Math.abs(a.reachX) * CONTACT.blockReachDrop };
+  const { hipY } = dimsFor(a.height);
+  return { x: a.pos.x + a.reachX, top: a.pos.y + hipY + (a.standReach + BLOCK.reachTop - hipY) * Math.cos(sideLean(a)) };
 }
 
 export class ContactSystem {

@@ -273,11 +273,11 @@ export const CHARACTER = {
   /**
    * How far (rad) a shoulder girdle may turn beyond its shrug to bring the arm to a block's hands
    * where the simulation has them: the shoulder blade lifts and slides forward, moving the shoulder
-   * joint up to about 7 cm. The simulation pivots its arms at a shoulder lifted to the athlete's
+   * joint up to about 8.5 cm. The simulation pivots its arms at a shoulder lifted to the athlete's
    * standing reach and leaned into the press; the drawn shoulder sat lower and further back, and
    * the drawn hands stopped 4.5 cm short of the simulation's (6.8 cm in first person).
    */
-  reachShoulder: 0.45,
+  reachShoulder: 0.55,
   /** a pass meets the forearms this far up from the wrists (fraction of the forearm); forearm thickness in body heights */
   platformContact: 0.42,
   forearmRadius: 0.018,

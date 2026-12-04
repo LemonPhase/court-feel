@@ -68,8 +68,28 @@ describe('the shapes of a block', () => {
     expect(middle(left.hands())).toBeLessThan(middle(plain) - 0.3);
     expect(middle(right.hands())).toBeGreaterThan(middle(plain) + 0.3);
     expect(top(left.hands())).toBeLessThan(top(plain));
-    // the hands reach, the head stays over the feet
-    expect(left.hands().find((h) => h.part === 'head')!.c.x).toBe(left.a.pos.x);
+  });
+
+  it('reaching to a side is the whole upper body leaning: the arms stay straight and the head goes with them', () => {
+    for (const shape of ['left', 'right'] as const) {
+      const b = up();
+      b.go(shape, 1);
+      const p = b.hands();
+      const way = shape === 'right' ? 1 : -1;
+      // the head makes room: it leans that way too, less far than the hands
+      const head = p.find((h) => h.part === 'head')!;
+      expect(head.c.x * way).toBeGreaterThan(0.1);
+      expect(head.c.x * way).toBeLessThan(middle(p) * way - 0.1);
+      // from the shoulders to the fingertips each arm is one line, out to that side
+      for (const h of palms(p)) expect(h.u.x * way).toBeGreaterThan(0.2);
+      for (const i of [0, 3]) {
+        const [hand, fore, upper] = p.slice(i, i + 3);
+        for (const k of ['x', 'y', 'z'] as const) {
+          expect(hand.u[k]).toBeCloseTo(fore.u[k], 6);
+          expect(Math.abs(upper.u[k] - fore.u[k]), `${shape} ${k}`).toBeLessThan(0.25);
+        }
+      }
+    }
   });
 
   it('a Y block covers more net, with room for a ball between the hands, and gets a little less high', () => {
@@ -110,6 +130,33 @@ describe('the shapes of a block', () => {
   });
 });
 
+describe('which way a block faces', () => {
+  /** the two palms, and how far each is to the blocker's own right */
+  function turned(yaw: number) {
+    const b = up(0.8);
+    b.a.yaw = yaw;
+    b.go(null, DT);
+    const p = palms(b.hands());
+    const right = (h: BlockHand) => (h.c.x - b.a.pos.x) * Math.cos(yaw) - (h.c.z - b.a.pos.z) * Math.sin(yaw);
+    return { p, right: p.map(right), ahead: p.map((h) => -(h.c.x - b.a.pos.x) * Math.sin(yaw) - (h.c.z - b.a.pos.z) * Math.cos(yaw)) };
+  }
+
+  it('whichever way the body is turned, the arms go up side by side in front of it: they never cross, nor go behind the head', () => {
+    for (let yaw = -Math.PI; yaw <= Math.PI; yaw += Math.PI / 16) {
+      const t = turned(yaw);
+      expect(t.right[1] - t.right[0], `turned ${yaw.toFixed(2)}`).toBeGreaterThan(0.15);
+      for (const a of t.ahead) expect(a, `turned ${yaw.toFixed(2)}`).toBeGreaterThan(-0.02);
+    }
+  });
+
+  it('the shoulders turn square to the net from feet a little off it; with your back to the net nothing is pressed over it', () => {
+    const square = turned(0);
+    const off = turned(BLOCK.square / 2);
+    for (const i of [0, 1]) for (const k of ['x', 'y', 'z'] as const) expect(off.p[i].c[k]).toBeCloseTo(square.p[i].c[k], 6);
+    for (const h of turned(Math.PI).p) expect(h.u.y).toBeCloseTo(1, 6);
+  });
+});
+
 describe('hiding the hands', () => {
   // every place a blocker can stand, every height of the jump, all the way in and back out
   const spots = [0.22, 0.3, 0.4, 0.55, 0.8];
@@ -144,10 +191,11 @@ describe('hiding the hands', () => {
       const neck = b.a.pos.y + d.hipY + d.spineY + d.spineLen + d.chestLen;
       for (let t = 0; t < 1.2; t += DT) {
         b.go(t < 0.6 ? 'hide' : 'left', DT);
+        const head = b.hands().find((h) => h.part === 'head')!.c;
         for (const p of b.hands().filter((h) => h.part !== 'head' && h.part !== 'upper'))
           for (let i = -5; i <= 5; i++) {
             const q = { x: p.c.x + (p.u.x * p.hl * i) / 5, y: p.c.y + (p.u.y * p.hl * i) / 5, z: p.c.z + (p.u.z * p.hl * i) / 5 };
-            const r = Math.hypot(q.x - b.a.pos.x, q.z - b.a.pos.z);
+            const r = Math.hypot(q.x - head.x, q.z - head.z);
             if (q.y > neck) expect(r, `head, z ${z} t ${t.toFixed(2)}`).toBeGreaterThan(BLOCK.head.width / 2 + 0.03);
             // the chest is about 12 cm deep in front of the shoulders and as wide as they are
             else if (Math.abs(q.x - b.a.pos.x) < d.shoulderX - 0.03)

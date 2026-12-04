@@ -1,5 +1,5 @@
-import { BALL, BLOCK, CONTACT, TIMING } from '../config';
-import { clamp, clamp01, invLerp, lerp, smooth01, smoothstep } from '../core/mathx';
+import { BALL, BLOCK, TIMING } from '../config';
+import { clamp, clamp01, invLerp, lerp, smooth01, smoothstep, wrapAngle } from '../core/mathx';
 import type { V3 } from '../physics/ball';
 import type { HandHit, HandPlate } from '../physics/handContact';
 import type { Action, Athlete } from './athlete';
@@ -9,7 +9,8 @@ import { dimsFor } from './proportions';
 /**
  * Where a blocker's hands are (`BLOCK`): two plates on the ends of arms that pivot at the
  * shoulders. Arms straight up, the fingertips are at the standing reach; pressing, the arms lean
- * over the net and the wrists turn the palms down to the hitter's floor, with the torso leaning in.
+ * over the net with the torso leaning in, the hands in line with them. Reaching to a side, the whole
+ * upper body leans that way from the hips, the arms straight.
  * The press comes with the jump (from low in it, most of it well before the top and all of it at
  * the top, held over the net coming down until late in the fall), never takes an arm under the
  * tape, and costs height. The hands face the line the ball comes in on, and a pin blocker
@@ -56,12 +57,32 @@ const turn = (a: V3, k: V3, ang: number): V3 =>
   add({ x: a.x * Math.cos(ang), y: a.y * Math.cos(ang), z: a.z * Math.cos(ang) }, cross(k, a), Math.sin(ang));
 
 /**
- * the hands' facing along the floor: straight at the net, turned toward the attacker (where the ball
+ * The way a block faces, for a body facing `yaw`: the shoulders square to the net from a body turned
+ * up to `BLOCK.square` off it; turned further away, the hands go up where the body faces. `yaw` is
+ * the hands', and `over` how far they are over the net's way (1 straight at it, 0 side on or away).
+ */
+export function blockFacing(a: Athlete, yaw = a.yaw): { yaw: number; over: number } {
+  const off = wrapAngle(yaw - (a.side === 1 ? 0 : Math.PI));
+  const turned = Math.abs(off);
+  const twist = Math.min(turned, BLOCK.square) * (1 - smoothstep(BLOCK.square, Math.PI / 2, turned));
+  return { yaw: yaw - Math.sign(off) * twist, over: Math.max(0, Math.cos(turned - twist)) };
+}
+
+/**
+ * How far a blocker leans to a side from the hips (rad, > 0 to its own right) to have its hands
+ * `Athlete.reachX` that way: the arms stay straight, the head and the shoulders go with them
+ */
+export function sideLean(a: Athlete): number {
+  const d = dimsFor(a.height);
+  return Math.asin(clamp((a.reachX * a.side) / (a.standReach + BLOCK.reachTop - d.hand / 2 - d.hipY), -1, 1));
+}
+
+/**
+ * the hands' facing along the floor: the block's (`f`), turned toward the attacker (where the ball
  * was hit from: the attacking athlete, or back up the ball's line when there is none), a share of
  * the way. A blocker squares to the hitter's arm, not to wherever the ball is going.
  */
-function facing(a: Athlete, ctx: HandsContext, k: number): V3 {
-  const f = { x: 0, y: 0, z: -a.side };
+function facing(a: Athlete, ctx: HandsContext, f: V3, k: number): V3 {
   if (k <= 0) return f;
   const from = ctx.attack?.athlete?.pos;
   const bv = ctx.ballVel;
@@ -147,8 +168,8 @@ function spreadLimb(l: Limb, ang: number, h: V3): void {
 
 /**
  * Hidden hands (`BLOCK.shape.hide`): the arm folds down to the shoulder, `t` of the way, the elbow
- * forward where there is room between the shoulder and the net (`off` m) and out to the side where
- * there is not.
+ * forward where there is room between the shoulder and the net (`off` m, the way the block faces) and
+ * out to the side where there is not.
  */
 function foldLimb(l: Limb, t: number, back: number, h: V3, off: number, d: ReturnType<typeof dimsFor>): void {
   const H = BLOCK.shape.hide;
@@ -190,73 +211,79 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
   const hide = a.shapeTravel.hide.at;
   const spread = a.shapeTravel.spread.at;
   const back = smooth01(hide / BLOCK.shape.hide.back);
-  const press = blockPress(a, act, t) * (1 - back);
+  // (and a blocker turned away from the net has nothing to press over)
+  const facingNet = blockFacing(a);
+  const press = blockPress(a, act, t) * (1 - back) * facingNet.over;
   const firm = (air ? 1 : BLOCK.floorFirm) * ext * (ai ? BLOCK.ai.firm : 1) * lerp(1, BLOCK.shape.hide.firm, hide);
   // the arms and the shoulders go straight over the net; only the hands turn to face the attacker
   // (pressing along that facing slid the hands sideways toward the hitter: a free reach)
-  const h: V3 = { x: 0, y: 0, z: -a.side };
-  const face = facing(a, ctx, BLOCK.face);
+  const h: V3 = { x: -Math.sin(facingNet.yaw), y: 0, z: -Math.cos(facingNet.yaw) };
+  const face = facing(a, ctx, h, BLOCK.face * facingNet.over);
   const side: V3 = { x: -h.z, y: 0, z: h.x };
   const handsX = a.pos.x + a.reachX;
-  const top = a.pos.y + a.standReach + BLOCK.reachTop - Math.abs(a.reachX) * CONTACT.blockReachDrop;
+  const top = a.pos.y + a.standReach + BLOCK.reachTop;
   // the shoulders lean in with the press, but never closer to the net than `BLOCK.shoulderOff`: a
   // blocker already at the net leans less and reaches over with the arms
   const room = Math.max(0, a.pos.z * a.side - BLOCK.shoulderOff);
-  const S = add({ x: handsX, y: top - arm - hand, z: a.pos.z }, h, Math.min(BLOCK.lean * press, room));
+  const S = add({ x: a.pos.x, y: top - arm - hand, z: a.pos.z }, h, Math.min(BLOCK.lean * press, room));
   const clear = ctx.netTop + BLOCK.tapeClear;
-  // the hands reach to a side, the head and the shoulders stay over the feet (as they are drawn)
-  const body = { ...S, x: a.pos.x };
-  const chain = (k: number) => {
-    const phi = BLOCK.press * press * k;
-    const th = phi + BLOCK.wrist * press * k;
-    const W = add(S, add({ x: h.x * Math.sin(phi), y: 0, z: h.z * Math.sin(phi) }, UP, Math.cos(phi)), arm);
-    const u = add({ x: h.x * Math.sin(th), y: 0, z: h.z * Math.sin(th) }, UP, Math.cos(th));
-    return { W, u, th, T: add(W, u, hand) };
+  // everything over the hips leans into a reach to the side: a direction, and a point of the body
+  const tilt = sideLean(a);
+  const leant = (v: V3): V3 => {
+    const s = dot(v, side);
+    return add(add(v, side, s * Math.cos(tilt) + v.y * Math.sin(tilt) - s), UP, v.y * Math.cos(tilt) - s * Math.sin(tilt) - v.y);
   };
-  const shaped = hide > 0 || spread > 0;
+  const hips = { x: a.pos.x, y: a.pos.y + d.hipY, z: a.pos.z };
+  const leantAt = (p: V3): V3 => add(hips, leant(add(p, hips, -1)), 1);
   const hw = BLOCK.handWidth / 2 + (ctx.assist ?? 0) * BLOCK.assistWiden;
   const off = BLOCK.thumbGap / 2 + hw;
   const limb = (i: number, k: number): Limb => {
-    const { W, u, th } = chain(k);
     const phi = BLOCK.press * press * k;
     const out = { x: side.x * i, y: 0, z: side.z * i };
     const dArm = add({ x: h.x * Math.sin(phi), y: 0, z: h.z * Math.sin(phi) }, UP, Math.cos(phi));
+    const nArm = add({ x: h.x * Math.cos(phi), y: 0, z: h.z * Math.cos(phi) }, UP, -Math.sin(phi));
+    const W = add(S, dArm, arm);
     // the forearm is under the middle of the hand before the aim assist spreads the fingers (the
     // assist widens the hands, not the gap between the arms)
     const fore = add(W, side, i * (BLOCK.thumbGap / 2 + BLOCK.handWidth / 2));
     return {
-      joint: add(body, side, i * d.shoulderX),
+      joint: add(S, side, i * d.shoulderX),
       elbow: add(fore, dArm, -d.foreArm),
       fore,
       wrist: add(W, side, i * off),
       out,
-      u,
-      n: add({ x: h.x * Math.cos(th), y: 0, z: h.z * Math.cos(th) }, UP, -Math.sin(th)),
+      // (the hand goes on from the forearm)
+      u: dArm,
+      n: nArm,
       dArm,
-      nArm: add({ x: h.x * Math.cos(phi), y: 0, z: h.z * Math.cos(phi) }, UP, -Math.sin(phi)),
+      nArm,
     };
   };
   const shapedLimb = (i: number, k: number): Limb => {
     const l = limb(i, k);
     if (spread > 0) spreadLimb(l, spread, h);
-    if (hide > 0) foldLimb(l, hide, back, h, a.pos.z * a.side, d);
-    return l;
+    if (hide > 0) foldLimb(l, hide, back, h, (a.pos.z * a.side) / facingNet.over, d);
+    if (!tilt) return l;
+    return {
+      joint: leantAt(l.joint),
+      elbow: leantAt(l.elbow),
+      fore: leantAt(l.fore),
+      wrist: leantAt(l.wrist),
+      out: leant(l.out),
+      u: leant(l.u),
+      n: leant(l.n),
+      dArm: leant(l.dArm),
+      nArm: leant(l.nArm),
+    };
   };
   // no arm under the tape: where the arm or the hand crosses the net's plane it is over the tape
+  // (leaning to a side, the arm on that side is the lower one)
   const clears = (k: number) => {
-    const { W, T } = chain(k);
-    const l = shaped ? shapedLimb(1, k) : null;
-    const path: [V3, V3][] = l
-      ? [
-          [l.joint, l.elbow],
-          [l.elbow, l.fore],
-          [l.fore, add(l.fore, l.u, hand)],
-        ]
-      : [
-          [S, W],
-          [W, T],
-        ];
-    for (const [p, q] of path) {
+    const l = shapedLimb(tilt < 0 ? -1 : 1, k);
+    const path = [l.joint, l.elbow, l.fore, add(l.fore, l.u, hand)];
+    for (let i = 1; i < path.length; i++) {
+      const p = path[i - 1];
+      const q = path[i];
       if (p.z * a.side <= 0 || q.z * a.side > 0) continue;
       const f = p.z / (p.z - q.z);
       if (p.y + (q.y - p.y) * f < clear) return false;
@@ -274,7 +301,7 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
     }
     k = lo;
   }
-  const straight = limb(1, k);
+  const straight = shapedLimb(1, k);
   // how far the hands turn about the forearm to face the attacker: the angle from straight over the
   // net to `face`, the way that brings the palm round to it
   const faceAng = Math.acos(clamp(face.x * h.x + face.z * h.z, -1, 1));
@@ -291,7 +318,7 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
   const v = { x: a.vel.x, y: a.vel.y, z: a.vel.z };
   for (const i of [-1, 1]) {
     // across each hand, + (`outward`) is out, toward its little finger; the thumbs face each other
-    const { joint: shoulder, elbow, fore, wrist, out: outward, u, n, dArm, nArm } = shaped ? shapedLimb(i, k) : limb(i, k);
+    const { joint: shoulder, elbow, fore, wrist, out: outward, u, n, dArm, nArm } = shapedLimb(i, k);
     const outer = Math.sign(side.x * i) === Math.sign(handsX) && handsX !== 0;
     // the hand turns about its forearm: toward the attacker (`face`), and for a pin blocker's outside
     // hand further, toward the middle of the court, the way that takes the palm's facing off the antenna
@@ -377,15 +404,15 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
   const neck = d.chestLen - d.clavY;
   const crown = d.H - (d.hipY + d.spineY + d.spineLen + d.clavY);
   out.push({
-    c: add(body, UP, (neck + crown) / 2),
-    n: { x: h.x, y: 0, z: h.z },
-    u: UP,
-    w: side,
+    c: leantAt(add(S, UP, (neck + crown) / 2)),
+    n: h,
+    u: leant(UP),
+    w: leant(side),
     hl: (crown - neck) / 2,
     hw: BLOCK.head.width / 2,
     gap: 0,
     heel: 0,
-    tip: add(body, UP, crown),
+    tip: leantAt(add(S, UP, crown)),
     v,
     id: plateId(a, 'head'),
     firm,
