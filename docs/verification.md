@@ -46,232 +46,32 @@ Ask these in order and stop at the first yes.
 
 ## What holds what
 
-### 1. The codebase
+Each check says what it holds, what it fails on and what it cannot see at the top of its own file.
+This is only the index: the rule, and the file to read.
 
-- **Every import points down** a fixed order of layers
-  ([decision record 0010](adr/0010-the-simulation-runs-on-its-own.md)). The
-  table is `tests/architecture.layers.json`.
-- **The simulation runs on its own**: no DOM, no renderer, three.js for maths
-  only. `src/game/simulation.ts`.
-- **Narrow hosts.** Code is handed the few things it needs, not the object that
-  has everything: `AiHost` for the brains, `SimulationHooks` for the simulation.
-- **Physics is pure**: `config` and itself.
-
-### 2. Static analysis
-
-- **TypeScript, strict.** ESLint and Prettier.
-- **The layer rule in the editor.** ESLint flags an import that points up a
-  layer while it is being typed, from the same table as the test.
-- **The architecture test** (`tests/architecture.test.ts`), which is the
-  authority. It fails on an import that points up, on two files that import each
-  other in a circle, on physics importing anything but `config`, on a brain
-  importing `Game`, on a simulation file that touches the DOM or builds scene
-  objects, on a clock or dice in the simulation (`Math.random`, `Date.now`,
-  `performance.now`), on a test that fakes the game with a cast, on a test that
-  writes a stand-in for the game by hand (below), on a new folder with no
-  layer, and on a `src/config.ts` put back beside `src/config/`: the type
-  checker and the build would read the file for every import of `config`, and
-  the folder would be dead code.
-- **A test of the play is built on a real simulation** (`tests/scene.ts`). The
-  scene builder puts athletes, seats, teams and a ball in a real `Simulation`
-  and steps it in the game's own order, the invariants checked at every step.
-  The architecture test fails on four shapes of a stand-in, read from a test's
-  text: a ball of its own (anything that defines `ensurePrediction`), a host for
-  the contact system (any use of the `ContactHost` type), a contact system of
-  its own (`new ContactSystem`), and a stub written over the simulation's dice
-  or its contact system (an assignment to a member of `rng` or `contact`, apart
-  from the state the game leaves there). The last is `tests/scene.ts`'s alone:
-  its two knobs, fixed dice and "no touches", are the only things a test may
-  hold still, each use with a comment saying what it isolates. The scan reads
-  text, so it does not see a stub written through another name
-  (`const cs = sim.contact; cs.tryPass = ...`), a stub on a brain or a team, a
-  ball faked with no `ensurePrediction` at all, or a host faked through
-  `as any`. Those are for review, and the last for lint.
-- **The autopilots roll their own dice** (`tests/architecture.autopilot.test.ts`).
-  An autopilot stands in for a player, and a player's hands are not part of the
-  simulation: it fails when one reads the simulation's random stream.
-- **Input has one door** (`tests/architecture.input.test.ts`). It lists the files
-  that may listen for keys, the mouse, the pointer or touch, with the reason for
-  each, and fails when another file starts to. Nothing in the simulation may: it
-  is handed an intent.
-- **Each layer reads the numbers it owns** (`tests/architecture.config.test.ts`,
-  [decision record 0014](adr/0014-config-is-one-folder-with-a-file-for-each-owner.md)).
-  Config is a folder with a file for each owner. The test fails when a file
-  outside the folder imports one inside it (config has one door, its index),
-  when a config file imports one listed after it in the index or is left out
-  of it, when physics reads more of config than the court and the ball, when
-  the simulation, the brains or a drill reads a number of the display or the
-  app, and when a config file reads a clock, rolls dice or touches the page.
-  The files of the simulation that still read one are on a known list that
-  only gets shorter. It goes by the names a file imports
-  from config, so it does not see a number handed on by the code that read it:
-  a drill reads the app's settings through its host (`DrillHost.settings`),
-  and the test sees that as one import of the type.
-- **Numbers live in config** (`tests/architecture.numbers.test.ts`). The count of
-  numbers each file in physics, the simulation, the brains and the drills holds
-  of its own is written down, file by file, in
-  `tests/architecture.numbers.json` and only goes down. A new one fails until
-  it has a name in `src/config/`. It does not move the ones already there:
-  that is the work the count is the measure of.
-- **Unit tests that state a real-court fact**, in the test's name.
-- **The verification map** (`tests/verification.map.json`, held by
-  `tests/verification.map.test.ts`). For each drill and the position it is
-  played as, each serve, lesson, setting, graphics level and venue, and each
-  section of config, it names the unit tests, trace runs and end-to-end checks
-  that hold it, or says `manual` and why no check can. The test reads what
-  exists from the code and fails when something has no entry, and when an entry
-  names a check that is not there. So a new setting or drill cannot arrive
-  without saying what holds it, and what still needs a person is the map's
-  `manual` lines, counted and not remembered. What it cannot tell: whether a
-  check that is named holds the thing as well as the entry says.
-- **CI on every pull request.**
-
-### 3. Verification
-
-- **The repeat check** (`npm run trace`), on every pull request: it is CI's
-  `trace` job. It plays every drill twice with a seeded autopilot and the two
-  runs have to be the same: the whole simulation after every frame, then what is
-  drawn and shown: every call the HUD gets, the camera, the ball, every
-  athlete's pose, the floor markers. The four lessons are taken the same way
-  with scripted hands, down to what a lesson stores in the browser. The same
-  start has to give the same play.
-- **Nobody's look changes the play** (`tests/predictionReads.test.ts`). The
-  repeat check plays the same start twice with the same frames between the same
-  steps, so it cannot see a play that depends on which steps a drawn frame falls
-  between: a headless run, a replay from a log of hands and another machine do
-  not share those. This test plays the Mini Rally with nobody looking and again
-  with the reads the app's frame loop makes between steps, and has a brain ask
-  where a spun serve and a float are going after somebody else asked first: the
-  touches, the points and the answer have to be the same. Where the ball is
-  going is dated from the ball, not from the clock of whoever asks.
-- **The trace comparison** (`npm run trace:compare`), on every pull request: the
-  same job goes on to play every drill on the branch and on the commit it goes
-  into, and compares the two the same way. Only a `feat` or a `fix` may differ:
-  what is printed is then its difference, to be read against what the pull
-  request says it changes. Every other type (`refactor`, `perf`, `test`, `docs`,
-  `ci`, `chore`) says of itself that nothing changes for the player, and fails
-  unless it prints `same play` (`scripts/same-play-as-base.mjs`). So a `docs`
-  change that moves a number is caught, and so is a dependency that plays
-  differently. Nothing is stored in the repo, so a feature that changes the play
-  on purpose has nothing to re-record. What it cannot tell: it only speaks for
-  what the runs play, the first run that differs is the only one it explains,
-  and a `feat` that changed more than it meant to passes with its difference
-  printed. A change to the autopilots plays differently in every run, so it is
-  a `feat` or a `fix` too.
-- **The title starts with its type** (`scripts/title-has-a-type.mjs`, in the
-  `check` job): one of the eight in `AGENTS.md`. The comparison above and the
-  gate below read the kind of change off the title, so a title with no type
-  fails, with the command that retitles it. An edit of a title starts no run:
-  the failure gives the command that runs the whole run again, since two jobs
-  read the title and each has to judge the new one. What it cannot tell:
-  whether the type is the true one. A change to the play titled `chore` is
-  caught by the comparison where a run reaches it, and by nothing where none
-  does.
-- **The hands replay** (a pass of both). The game logs every frame's intent
-  (`Game.handsLog`). Each drill is then played again from that
-  log alone, with no autopilot and no key pressed, and has to give the same
-  play. It fails when the simulation takes something from a player that is not
-  in the intent: a key read on the side, a camera read for aim, an autopilot
-  rolling the simulation's dice. A second player rests on this (docs/adr/0011).
-- **A person's keys** (a pass of both). An autopilot says where its feet go
-  outright and is never late, so what the game does for a person never runs in
-  a drill it plays: the last steps onto a set, the jump set, the walk back when
-  the player jumps, takes the stick or is not back in time. So the trace also
-  plays runs with no autopilot (`KEY_RUNS` in `scripts/trace.mjs`): real keys go
-  down and come up in `Input`, pressed by habits (what a player does about what
-  is on the screen: runs off their spot, keeps jumping while they are walked
-  back, looks away with the mouse, runs under a ball that is theirs and sets
-  it), by scripts and by dice of the run's own. They play the Setter Drill, the Mini Rally, the other
-  drills, the four lessons with the rep started again part-way, and the start
-  screen's demo from the moment its page loads. They share a page of their own,
-  and the simulation, the player's move command, the walk back, the camera and
-  every call the HUD gets are compared after every frame. A run where what is
-  shown is part of the rule (the demo, a walk back that ends with a dip, a
-  lesson) is played a whole frame at a time; the others with the keys and the
-  simulation only, which costs a fifteenth. Each run also counts
-  what it reached, from outside (a screen dip, a step with no key down), and
-  fails when it no longer reaches what it is in the list for: a run that stopped
-  getting to its rule would be the same on two builds for the wrong reason.
-  That count fails on any pull request, so a few of them are plain facts too:
-  no step is taken for the player at Set aim assist 0, the body stays down with
-  Auto jump set off, the screen dips when a walk back runs out of time, and a
-  player who had looked away is then left looking where their spot faces (in
-  the Setter Drill that is across the court, the one spot that does not face
-  down it).
-- **One painted frame** (the last pass of both). The Spike Drill with a double
-  block on is stopped three seconds in, and that one frame is painted eight
-  times in a page of its own. Nothing moves between the paints, so it has to be
-  one picture. More than one means the GPU decided something the game did not,
-  as it did with the outline of the block's shadow (#108).
-- **Every drill with nobody watching** (`tests/drills.test.ts`). A real simulation
-  and a real drill in Node, with no renderer, no DOM, no HUD and no camera
-  (`tests/headlessGame.ts`), invariants checked at every step. It fails the
-  moment a drill needs the browser to play, and it is where a test of a drill's
-  rules can now be written without faking the game. The headless game keeps no
-  copy of a rule of the play: a clean touch arms the judge, an AI player has its
-  aim assist, and the player is walked back between reps, steps onto a set and
-  goes up for it, all by the simulation and the seat, with the settings a new
-  player has.
-- **Two players in one simulation** (`tests/seats.test.ts`): two seats, each
-  handed its own intents, and the game replays from the log of both.
-- **What the game does for a player, on a bare seat** (`tests/seatRules.test.ts`):
-  the last steps onto a set, the walk back between reps and the auto jump set,
-  in a simulation with no app. These rules are held twice. The runs with a
-  person's keys (above) hold them in the app, as the same play on two builds.
-  These tests state each one as a fact, guard by guard: legs off the floor are
-  asked for no step, the steps go to where a hop takes off from, the feet are
-  left alone once the ball is in the hands, a body in the air is not jogged, a
-  player who took the stick is never put anywhere. They are also the only
-  check of the two rules no key can reach: the walk back giving way to feet
-  that something else is already moving, and every seat being stepped (the app
-  has one).
-- **Property tests** (`tests/properties.test.ts`). A fact that must hold for
-  every input, tried on hundreds of seeded ones. They are for the bugs nobody
-  wrote a case for. The inputs are seeded, so the tests are as repeatable as any
-  other and a failure prints the input that broke.
-- **Invariants** (`tests/invariants.ts`). What is true of the simulation after
-  every step: every number finite, nobody under the floor, the clock moving one
-  step at a time. A rare bug fails at the step it happens.
-- **The end-to-end run** (`npm run e2e`): every drill in a real browser through
-  the real input path. It also states, with nobody playing for the player, the
-  facts of the help a person gets that hold whatever the code looks like: hands
-  off, the feet step onto a pass in reach and the hands are under it when it
-  arrives; at Set aim assist 0 nothing moves the body; with Auto jump set on
-  the body goes up for a pass in system, and with it off it stays down; a player
-  who is not back on their spot in time is put there and the screen dips once;
-  one who took the stick is never put anywhere; the Mini Rally waits less long
-  than a drill. They were written while these rules were in `Game`, which only
-  a browser can build. The rules are the seat's now, and
-  `tests/seatRules.test.ts` states them in the cheaper place. These stay as
-  the check that the app, with its settings and a person's keys, still brings
-  them to the player. Where a unit test can reach a rule, it is the cheaper
-  place.
-- **The block sweep** (`node scripts/block-sweep.mjs`): a measurement, not a pass or a
-  fail. It sends attacks at a blocker through the real block, across hitters,
-  angles, speeds, jump timing and where along the hands the ball crosses the
-  net, and writes what the block did with each (`scripts/out/block-sweep/`):
-  how wide it is by angle, what a touch turns into by timing and by where on
-  the hands, where stuffs and block-outs go. Run it before and after a change
-  to the block and compare the two.
-- **Driving the app.** The `verify-court-feel` skill lets an agent run the game
-  and look, before it says a change works.
-
-### 4. Prose
-
-- **[AGENTS.md](../AGENTS.md)**: the working guide. Its rules that have no check
-  yet are [listed below](#rules-with-no-check-yet).
-- **[Decision records](adr/README.md)**: why a call was made and what was
-  turned down.
-- **How to work on a change**, in `AGENTS.md`: the approach before the code,
-  the test first, stop after three failed attempts.
-
-### 5. Human review
-
-- **The feel.** No check can say whether a spike feels right. A change that
-  touches the game is its developer's to play on the preview, suggested and not
-  enforced, and an agent that hands one over ends its message with what to play
-  there. The play-test that gates is before a release: `main` is not production.
-- **Decisions**, and **changes to the checks**.
+| Rule | Held by |
+|---|---|
+| Every import points down, no circles, physics is pure, the simulation has no DOM and no renderer ([decision record 0010](adr/0010-the-simulation-runs-on-its-own.md)) | `tests/architecture.test.ts` from `tests/architecture.layers.json`; ESLint in the editor, from the same table |
+| The simulation has no clock and no dice of its own | `tests/architecture.test.ts`; `npm run trace` |
+| The autopilots roll their own dice | `tests/architecture.autopilot.test.ts` |
+| All input goes through `Input` | `tests/architecture.input.test.ts`; the hands replay in `npm run trace` |
+| Each layer reads the numbers it owns, and config has one door ([decision record 0014](adr/0014-config-is-one-folder-with-a-file-for-each-owner.md)) | `tests/architecture.config.test.ts` |
+| A new number in the simulation has a name in `src/config/` | `tests/architecture.numbers.test.ts`, counts in `tests/architecture.numbers.json` that only go down |
+| A test of the play is built on a real simulation, not a stand-in | `tests/architecture.test.ts` (four shapes of a stand-in), `tests/scene.ts`; ESLint (`as any` in a test, a skipped test) |
+| Every drill, serve, lesson, setting, graphics level, venue and section of config says what holds it | `tests/verification.map.test.ts`, `tests/verification.map.json` |
+| Agent instructions and skills live in one place; a feature file has its shape and its commands exist; assets and libraries are credited; a link in the docs leads somewhere | `tests/architecture.repo.test.ts` |
+| The same start gives the same play, drawn and shown the same, with an autopilot and with a person's keys | `npm run trace` (`scripts/trace.mjs`: `RUNS`, `LESSONS`, `KEY_RUNS`, the hands replay, one painted frame) |
+| Nobody's look changes the play | `tests/predictionReads.test.ts` |
+| Only a `feat` or a `fix` may play differently from the branch it goes into | `npm run trace:compare`, `scripts/same-play-as-base.mjs` |
+| A title and every commit subject start with a type | `scripts/title-has-a-type.mjs`, `scripts/pull-request.rule.mjs` |
+| A `feat` or a `fix` brings a check, or says why not | `scripts/brings-a-check.mjs` ([below](#a-change-to-the-play-brings-a-check-or-says-why-not)) |
+| Every drill plays with nobody watching, its invariants true at every step | `tests/drills.test.ts`, `tests/headlessGame.ts`, `tests/invariants.ts` |
+| What the game does for a player, on a bare seat; two players in one simulation | `tests/seatRules.test.ts`, `tests/seats.test.ts` |
+| A fact that must hold for every input | `tests/properties.test.ts` |
+| Every drill works in a real browser through the real input path | `npm run e2e` (`scripts/e2e.mjs`) |
+| What the block does with an attack: a measurement, not a pass or a fail | `node scripts/block-sweep.mjs` |
+| A change works in the app | The `verify-court-feel` skill: an agent drives the game and looks |
+| The feel, a decision, a change to the checks themselves | A person. The play-test that gates is before a release: `main` is not production |
 
 ## The checks cannot be loosened by the change they judge
 
@@ -330,38 +130,15 @@ Say these out loud in a pull request when they apply.
 
 ## A change to the play brings a check, or says why not
 
-The rule: a change that alters the feel, or adds something a player can feel,
-adds or updates the check that holds it, and if no check can hold it the pull
-request says why. It was prose, and review was its only reader. Now the `check`
-job holds it (`scripts/brings-a-check.mjs`), for a pull request whose title
-starts with `feat` or `fix`:
-
-- **It says how it is held.** Its description has the template's sections "How
-  it is held" and "What no check holds", each with more in it than the
-  template's comment.
-- **It touches the play** (physics, the simulation, the brains, the drills, the
-  input door, the gameplay files of config). Then one of the tests it adds or
-  changes fails on the code of the branch it goes into, or it changes the
-  trace's runs, or a line `Unchecked: <reason>` stands under "What no check
-  holds". `scripts/red-on-base.mjs` is what tries the tests: this checkout, with
-  `src/` as it is on the base. A test of a function the base does not have
-  cannot run there, and that is red too. So is a test that does not end there:
-  the run is stopped after two minutes and the file is named, because a fix for
-  a loop that never ends comes with the test that states it.
-- **It touches only what is shown and heard** (the HUD, the menus, effects,
-  sound, the camera, the world, the look and sound files of config). Then a
-  test, the end-to-end run, a `verify-court-feel` feature file or a trace run
-  changed with it, or the same line stands.
-
-Which path is in which tier is one table (`TIERS` in
-`scripts/brings-a-check.rule.mjs`), and a file of config or a folder of `src/`
-that nobody has listed is the play. The decision is a pure function of the
-title, the changed paths, the tests that are red on the base and the
-description, and `tests/bringsACheck.test.ts` holds it case by case. Like the
-architecture rules, the gate that judges a pull request is the base branch's.
-Every failure says what to do and ends with how to have the gate look again: a
-push, when a test or a run mends it, or the command that runs the whole run
-again, when the description does (an edit to a description starts no run).
+The `check` job holds this for a pull request whose title starts with `feat` or `fix`
+(`scripts/brings-a-check.mjs`; the decision is a pure function, `scripts/brings-a-check.rule.mjs`,
+held case by case by `tests/bringsACheck.test.ts`). Its description fills in "How it is held" and
+"What no check holds". If it touches the play, one of its tests fails on the code of the branch it
+goes into (`node scripts/red-on-base.mjs origin/main` says which), or it changes the trace's runs,
+or a line `Unchecked: <reason>` stands under "What no check holds". If it touches only what is shown
+and heard, a test, the end-to-end run, a feature file or a trace run changed with it, or the same
+line stands. Which path is which is one table (`TIERS`), and a path nobody listed is the play.
+Every failure says what to do.
 
 What it cannot tell:
 
@@ -382,12 +159,11 @@ What it cannot tell:
 
 ## Rules with no check yet
 
-A rule that lives in prose only is the one most likely to be broken. List it
-here with the layer it should move to, and move it up this page when it gets a
-check. The last one that was listed alone, that a changed mechanic comes with a
-test that states the real-court fact, is held by the gate above as far as a
-check can hold it.
+A rule that lives in prose only is the one most likely to be broken. List it here with the layer it
+should move to, and take it off this list when it gets a check.
 
 | Rule | Where it should go |
 |---|---|
-| A test holds nothing of the game still but the scene builder's two knobs | The architecture test sees a stub on `rng` or `contact` by name. A stub through another name, or on a brain or a team, is seen by review only. `as any` in tests wants a lint rule |
+| A test holds nothing of the game still but the scene builder's two knobs | The architecture test sees a stub on `rng` or `contact` by name, and ESLint a cast to `any`. A stub through another name, or on a brain or a team, is seen by review only |
+| A branch is named `<type>/<short-description>` | A step beside the title check could read the branch's name. It is not there because a tool that names its own branches (`claude/…`) would fail every pull request it opens: the owner's call |
+| The README, the start screen's key list and the in-game hints say the same things | A test could read the keys from `src/ui/menu.ts` and look for each in the README's tables |

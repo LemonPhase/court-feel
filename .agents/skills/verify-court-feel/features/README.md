@@ -4,10 +4,7 @@ This directory is the maintained source for verifying the user-facing behaviour 
 
 ## Baseline preconditions
 
-- You are in the repo root, on Node 22 (`source ~/.nvm/nvm.sh && nvm use`).
-- A session you launched is running and `court doctor` ends with `HEALTHY`.
-- Desktop recipes need a session from `court launch`. Touch recipes need one from `court launch --touch`. A recipe says which.
-- Never drive a session that this verification run did not start.
+- A session you launched is running and `court doctor` ends with `HEALTHY`. Desktop recipes need `court launch`, touch recipes `court launch --touch`. A recipe says which.
 - Every recipe starts with its own `court open ...`. Recipes that do not test persistence open with `--fresh`, which is a first visit with default settings. Without a link, a first visit shows the welcome on Home. Recipes that need the drills click `Skip to the drills` first, which opens Train with Outside Hitter, Spike Drill and third person selected.
 
 ## Driving conventions
@@ -15,33 +12,20 @@ This directory is the maintained source for verifying the user-facing behaviour 
 - `court <args>` in a recipe means `.agents/skills/verify-court-feel/court.mjs <args>`, run from the repo root. Keep the quoting exactly as written.
 - Run the bullets of a recipe in order. Later bullets build on the state of earlier ones.
 - "The state line" is the `state {...}` line the command prints. `court state` prints the full snapshot, with fields such as `start.section`, `start.position`, `settingsPanel.rows`, `hud.camera`, `game.pointerLocked` and `saved.settings.fov`.
-- Recipes that play a ball use the manual clock. After a `key` in play, the next `court step` is what makes the game read it.
-- In `--until` expressions `g` is the running game and `window.__verify.events` is the recorded list that `court events` prints.
-- Prefer the handles in the recipes (ARIA roles and names, the row, chip and card selectors) over coordinates.
 - The start screen keeps the sections that are not showing in the page, and a sheet keeps the screen under it. Use the recipes' selectors as written: where one starts with `.view.on`, `.sheet` or `.pause`, a shorter one matches a hidden copy too.
 - Numbers in the expected results (points, km/h, target zone) are what a `--fresh --manual` run gives at the time of writing. A change to tuning in `src/config/` can move them. The shape of the result is the contract, not the number.
 
 ## Proof and skip reporting
 
-- Capture the action and the resulting state, not only the final screen: quote the state line or the `events` entry, and take a `court shot` after the step that matters.
-- A setting or selection is proven when it shows in the UI, in `saved` in `court state`, and again after a reload with `court open`.
-- A played rep is proven by its `events` entries (contact, grade, km/h, outcome) and the HUD score.
-- End with `court errors` and report its count.
+`../SKILL.md` has the proof standards. For a recipe, also:
+
 - Record the feature ID and the entry point with every artifact, for example `spike-set-call via key 2`.
-- Name the hooks and stand-ins the proof used: manual clock, autopilot, `look`, `esc`, `set`.
 - Report an unreachable path with the command you tried and what it printed.
 - Do not report a skipped entry point as verified through a different one.
 
-## Feature entry contract
+## Adding a feature file
 
-Each feature file starts with an H1 title and one paragraph describing the user-visible behaviour. It then uses exactly four H2 sections in this order.
-
-1. `Sub-features` lists short IDs with one line for each behaviour.
-2. `How to get to it (user POV)` lists every user entry point.
-3. `Driving it with court.mjs` starts with `Preconditions:` and uses labelled bullets that pair each user action with an exact command and the observable result.
-4. `Gotchas` lists traps that can waste or invalidate a verification run.
-
-Keep implementation details out of the map. Name only user paths, stable handles, required state, commands and observable proof.
+Copy the shape of an existing one and link it under Features. `npm test` holds the shape (`tests/architecture.repo.test.ts`). Keep implementation details out: name only user paths, stable handles, required state, commands and observable proof.
 
 ## Features
 

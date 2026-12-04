@@ -13,14 +13,6 @@ One helper does everything: `.agents/skills/verify-court-feel/court.mjs`. Run it
 
 ## Launch
 
-Prerequisites, once per checkout:
-
-```bash
-source ~/.nvm/nvm.sh && nvm use          # Node 22, from .nvmrc. Every new shell needs this line.
-npm ci                                   # only when node_modules is missing or package-lock.json changed
-npx playwright install chromium          # only when doctor says Chromium is missing
-```
-
 Start a session:
 
 ```bash
@@ -43,37 +35,11 @@ Isolation:
 .agents/skills/verify-court-feel/court.mjs doctor
 ```
 
-Read-only. Run it first, and again whenever a result looks off. It exits 0 when the session is worth driving. It checks Node against `.nvmrc`, installed dependencies and Chromium, that the supervisor and the dev server are the processes `launch` started and run from this checkout, that the dev server answers with Court Feel, the build label in the menus against `git HEAD`, the screen the page is on, a crash screen, a page reload you did not ask for, and console errors.
-
-| Doctor says | Do this |
-|---|---|
-| `no session` | `launch` |
-| `supervisor pid ... is gone` | `stop` (clears what it left), then `launch` |
-| `the page did not answer`, or `a command has been running for N s` | The page is stuck, usually in an endless loop in the code under test or in an `eval`. `stop`, then `launch`. |
-| `dependencies missing` / `Chromium missing` | the command it names |
-| `the page reloaded since your last open` | You or someone edited a source file. Game state and the clock were reset. `open` again. |
-| `still loading or has no game` | Wait 3 seconds, then `open` |
-| `crash screen` | `state` shows the error details. Fix the cause, then `open`. |
-| `menus show build X but HEAD is Y` | Only the label is stale. `stop` and `launch` if the proof must show the new commit. |
+Read-only. Run it first, and again whenever a result looks off. It exits 0 when the session is worth driving, and every line that fails says what to do about it.
 
 ## Drive
 
-`court.mjs help` lists every command. The ones you will use most:
-
-| Command | What it does |
-|---|---|
-| `open [query] [--fresh] [--manual]` | Load the app. `open '?mode=spike&pos=OH'` uses a quick-start link. `--fresh` clears everything the app saved, so it is a first visit: without a link the app opens on its welcome. `--manual` starts on the manual clock. On the real clock a load takes 5 to 20 seconds, and the result's `took` says where the time went. |
-| `resize <width> <height>` | Change the window size in CSS pixels, as a player dragging the window's edge. The layout follows at once, and the size lasts until `stop`. The page is not reloaded. A touch session stays a touch session. |
-| `click <selector>`, `dblclick <selector>` | Real mouse click. Playwright selectors: CSS, `text=`, `role=button[name="Train"]`. |
-| `key <Key>`, `keydown <Key>`, `keyup <Key>` | Real key events. `Enter`, `Escape`, `Space`, `Tab`, `F3`, `Shift`, `ArrowRight`, letters `v`, digits `1`. |
-| `mouse <down\|up> [left\|right]` | Attack (left) and block or set (right) buttons. |
-| `look <dx> <dy>` | Mouse movement in pixels while in play. Right and down are positive. |
-| `esc` | The Esc key as Chrome treats it in play: it releases the pointer, which pauses. |
-| `set <selector> <value>` | Set a slider (Settings, Athlete, the pause menu's quick settings). |
-| `tap <selector>`, `touch <start\|move\|end> <id> ...` | Touch session only. |
-| `clock <manual\|real>`, `step <sec> [--until <js>]`, `wait <js>` | Time. See below. |
-| `state`, `events`, `errors`, `shot <name>`, `eval <js>` | Observation. |
-| `bot <perfect\|good\|sloppy\|tip\|off>` | Autopilot. A test hook. See below. |
+`court.mjs help` lists every command with its arguments. Selectors are Playwright's: CSS, `text=`, `role=button[name="Train"]`.
 
 A command that gets no answer from the page fails after 60 seconds (`open` 330, `shot` 120, `step` 900, `wait` its `--timeout` plus 10), so one stuck command cannot block the session. `doctor` and `stop` never wait behind a running command.
 
@@ -173,18 +139,6 @@ Proof standards:
 `stop` shuts down the supervisor and the dev server that `launch` recorded, and the browser with them. It identifies each by process id and start time, so a recycled pid from a dead session is never signalled. It removes the scratch state in `shots/verify/.sessions/<session>/` (browser profile, logs) and prints the evidence directory, which it never deletes. Run it when you are done, and after a failed run too. Stop each named session with the same `COURT_SESSION` it was launched with. After `stop`, list the evidence directory to confirm the proof is there.
 
 Do not kill `vite`, `node` or `chrome` by name: a developer's own dev server and browser may be running.
-
-## Helpers
-
-`.agents/skills/verify-court-feel/court.mjs` is the only script. It is executable, needs nothing beyond the repo's dev dependencies (Playwright), and `court.mjs help` prints its full command list.
-
-```bash
-.agents/skills/verify-court-feel/court.mjs help
-.agents/skills/verify-court-feel/court.mjs launch [--touch]
-.agents/skills/verify-court-feel/court.mjs doctor
-.agents/skills/verify-court-feel/court.mjs <open|click|dblclick|key|keydown|keyup|mouse|look|esc|set|tap|touch|clock|step|wait|state|events|errors|shot|eval|bot> ...
-.agents/skills/verify-court-feel/court.mjs stop
-```
 
 ## Gotchas
 
