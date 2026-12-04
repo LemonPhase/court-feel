@@ -17,7 +17,7 @@
 // that reads a pull request (scripts/pull-request.rule.mjs, as pure as this file).
 import { rerunAfter, typeOf } from './pull-request.rule.mjs';
 
-/** the titles the gate reads: a change the player notices (AGENTS.md, Git) */
+/** the titles the gate reads: a change the player notices (`TYPE_MEANS`, scripts/pull-request.rule.mjs) */
 export const GATED = ['feat', 'fix'];
 
 /** the sections a gated description must have, as headings (.github/pull_request_template.md) */
@@ -236,7 +236,7 @@ export function decide({ title, paths, removed = [], redOnBase = [], body, runId
     verdict.notes.push(
       type
         ? `Its title is a \`${type}\`: this rule reads a feat and a fix, and asks nothing of it.`
-        : `The title does not start with feat or fix (nor with another type AGENTS.md lists), so nothing is asked of it here. If it changes or adds something a player can feel, it is a feat or a fix.`,
+        : `The title does not start with feat or fix (nor with another known type), so nothing is asked of it here. If it changes or adds something a player can feel, it is a feat or a fix.`,
     );
     return verdict;
   }

@@ -92,7 +92,7 @@ jobs:
         env:
           ALLOW_KNOWN_GROWTH: ${{ contains(github.event.pull_request.labels.*.name, 'known-list-may-grow') && '1' || '0' }}
       - name: The title and every commit start with their type
-        # feat, fix, perf, refactor, test, docs, ci or chore (AGENTS.md): the two steps that treat one kind of
+        # feat, fix, perf, refactor, test, docs, ci or chore (scripts/pull-request.rule.mjs says what each is): the two steps that treat one kind of
         # change differently from another read the kind off the title (scripts/title-has-a-type.mjs)
         # and so does the subject of each of its commits, read from GitHub: the checkout holds only the merge
         if: ${{ !cancelled() && github.event_name == 'pull_request' }}
