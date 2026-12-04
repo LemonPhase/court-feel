@@ -321,8 +321,9 @@ export type SetTier = 'high' | 'hut' | 'quick' | 'backQuick' | 'backQuickOpp' | 
  * - `speed`, `accel`: how fast the hands travel from one shape to another (m/s, m/s2): 0.4 m to the
  *   side takes 0.21 s, side to side 0.34 s. An estimate: about what a quick aimed move of an arm that
  *   far takes. The hands block from wherever they are on the way, so a late change is a late block.
- * - `reach`: both hands to one side (m): as far as the AI's late middle stretches (`AI.middle.reach`).
- *   The body leans that way from the hips with the arms straight (about 16 degrees, 6 cm lower).
+ * - `reach`: both hands to one side (m), and as far as the AI's late middle stretches
+ *   (`AI.middle.reach` is this number). The body leans that way from the hips with the arms
+ *   straight (about 16 degrees, 6 cm lower).
  * - `spread`: each arm out from the shoulder in a Y (rad). The hands are then about two balls apart:
  *   more net covered, and a hole in the middle a hitter can find.
  * - `hide`: the hands pulled out of the way. They come back over the tape (all the press gone by
