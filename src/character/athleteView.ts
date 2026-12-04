@@ -709,7 +709,7 @@ export class AthleteView {
     // in the air the whole body goes with the press: chest over the net, hips back, legs in
     const BF = CHARACTER.blockForm;
     const form = this.form;
-    const fold = blockForm(a, press);
+    const fold = blockForm(a, press, blockAct?.pushed ?? 0);
     const fk = damp(blockAct ? BF.rate[0] : BF.rate[1], dt);
     form.back = lerp(form.back, fold.back, fk);
     form.up = lerp(form.up, fold.up, fk);
@@ -908,7 +908,7 @@ export class AthleteView {
         // would leave them trailing a quarter of a metre above a falling body)
         f.cur.add(this.rootMove);
         f.cur.lerp(target, damp(rise < 1 ? 30 : 16, dt));
-        f.pitch = lerp(f.pitch, lerp(lerp(0.9, 0.5, prep), 0.22, reachDown), damp(12, dt));
+        f.pitch = lerp(f.pitch, lerp(lerp(lerp(0.9, 0.5, prep), 0.22, reachDown), CHARACTER.blockForm.feet, blocking), damp(12, dt));
         f.plant.copy(f.cur);
         f.stepping = false;
       }
@@ -1351,6 +1351,7 @@ export class AthleteView {
           _handFore.set(hand.u.x, hand.u.y, hand.u.z);
           _handPalm.set(hand.n.x, hand.n.y, hand.n.z);
           mixShape(shape, mixShape(setShape(_blockShape, SH.firm), SH.block, open / (BLOCK.handWidth / 2)), p);
+          mixShape(shape, SH.relaxed, p * CHARACTER.blockForm.curl * (act.flap ?? 0));
           // hidden hands: the elbow folds where the simulation's does (clear of the net and the body), the hand loose
           const hide = a.shapeTravel.hide.at;
           const fore = act.arms?.[s < 0 ? 0 : 2];

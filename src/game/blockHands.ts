@@ -1,5 +1,5 @@
 import { BALL, BLOCK, TIMING } from '../config';
-import { clamp, clamp01, invLerp, lerp, smooth01, smoothstep, wrapAngle } from '../core/mathx';
+import { clamp, clamp01, invLerp, lerp, smooth01, smooth01Rate, smoothstep, wrapAngle } from '../core/mathx';
 import type { V3 } from '../physics/ball';
 import type { HandHit, HandPlate } from '../physics/handContact';
 import type { Action, Athlete } from './athlete';
@@ -118,6 +118,25 @@ export function blockPress(a: Athlete, act: Action, t: number): number {
 }
 
 /**
+ * How far into its push a blocker is (0 to 1, `BLOCK.push`): as the ball gets there (`Action.pushT`) the
+ * hands go on over the net and down, into it and through it. `rate` is how fast (1/s): the hands' own
+ * speed is in the touch.
+ */
+function blockPush(a: Athlete, act: Action, t: number): { at: number; rate: number } {
+  const x = act.pushT > a.takeoffT ? (t - act.pushT) / BLOCK.push.time : 0;
+  return { at: smooth01(x), rate: smooth01Rate(x) / BLOCK.push.time };
+}
+
+/**
+ * How far the wrists have flapped down (0 to 1, `BLOCK.flap`): not until the block is over, its ball
+ * touched or gone (`Action.overT`), and straight again for the landing
+ */
+function blockFlap(a: Athlete, act: Action, t: number): number {
+  if (a.state !== 'air' || a.jumpH <= 0 || act.overT <= a.takeoffT) return 0;
+  return smooth01((t - act.overT) / BLOCK.flap.time) * smoothstep(0, BLOCK.flap.back, a.pos.y / a.jumpH);
+}
+
+/**
  * How far a press leans the shoulders over the net's way (m): never closer to the net than
  * `BLOCK.shoulderOff`, so a blocker already at the net leans less and reaches over with the arms
  */
@@ -205,10 +224,17 @@ export function handPlates(a: Athlete, act: Action, t: number, ctx: HandsContext
   return blockPose(a, act, t, ctx).plates;
 }
 
-/** the hands (`handPlates`) and how far into its press the blocker is, as the hands have it */
-export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext): { plates: BlockHand[]; press: number } {
+/** the hands (`handPlates`), and how far (0 to 1) into its press, its push and its flap the blocker is, as the hands have it */
+export interface BlockPose {
+  plates: BlockHand[];
+  press: number;
+  push: number;
+  flap: number;
+}
+
+export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext): BlockPose {
   const ext = smooth01((t - act.t0) / TIMING.blockArmTime);
-  if (ext < BLOCK.armsUp) return { plates: [], press: 0 };
+  if (ext < BLOCK.armsUp) return { plates: [], press: 0, push: 0, flap: 0 };
   const d = dimsFor(a.height);
   const arm = d.upperArm + d.foreArm;
   const hand = d.hand;
@@ -222,6 +248,8 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
   // (and a blocker turned away from the net has nothing to press over)
   const facingNet = blockFacing(a);
   const press = blockPress(a, act, t) * (1 - back) * facingNet.over;
+  const push = blockPush(a, act, t);
+  const flap = blockFlap(a, act, t) * (1 - back);
   const firm = (air ? 1 : BLOCK.floorFirm) * ext * (ai ? BLOCK.ai.firm : 1) * lerp(1, BLOCK.shape.hide.firm, hide);
   // the arms and the shoulders go straight over the net; only the hands turn to face the attacker
   // (pressing along that facing slid the hands sideways toward the hitter: a free reach)
@@ -243,7 +271,7 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
   const hw = BLOCK.handWidth / 2 + (ctx.assist ?? 0) * BLOCK.assistWiden;
   const off = BLOCK.thumbGap / 2 + hw;
   const limb = (i: number, k: number): Limb => {
-    const phi = BLOCK.press * press * k;
+    const phi = (BLOCK.press + BLOCK.push.angle * push.at) * press * k;
     const out = { x: side.x * i, y: 0, z: side.z * i };
     const dArm = add({ x: h.x * Math.sin(phi), y: 0, z: h.z * Math.sin(phi) }, UP, Math.cos(phi));
     const nArm = add({ x: h.x * Math.cos(phi), y: 0, z: h.z * Math.cos(phi) }, UP, -Math.sin(phi));
@@ -281,11 +309,16 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
       nArm: leant(l.nArm),
     };
   };
+  // a hand bent at the wrist, the way the palm faces (as far as the arms may go over the tape)
+  const flapped = (u: V3, n: V3, k: number): V3 => {
+    const ang = BLOCK.flap.angle * flap * k;
+    return add(add({ x: 0, y: 0, z: 0 }, u, Math.cos(ang)), n, Math.sin(ang));
+  };
   // no arm under the tape: where the arm or the hand crosses the net's plane it is over the tape
   // (leaning to a side, the arm on that side is the lower one)
   const clears = (k: number) => {
     const l = shapedLimb(tilt < 0 ? -1 : 1, k);
-    const path = [l.joint, l.elbow, l.fore, add(l.fore, l.u, hand)];
+    const path = [l.joint, l.elbow, l.fore, add(l.fore, flapped(l.u, l.n, k), hand)];
     for (let i = 1; i < path.length; i++) {
       const p = path[i - 1];
       const q = path[i];
@@ -321,6 +354,9 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
   const turnIn = BLOCK.turnIn * pin * ext * (ai ? BLOCK.ai.turnIn : 1);
   const out: BlockHand[] = [];
   const v = { x: a.vel.x, y: a.vel.y, z: a.vel.z };
+  // an arm moves with the body, and with its push about the shoulder
+  const swing = BLOCK.push.angle * push.rate * press * k;
+  const pushed = (c: V3, joint: V3, nArm: V3): V3 => add(v, nArm, swing * Math.hypot(c.x - joint.x, c.y - joint.y, c.z - joint.z));
   for (const i of [-1, 1]) {
     // across each hand, + (`outward`) is out, toward its little finger; the thumbs face each other
     const { joint: shoulder, elbow, fore, wrist, out: outward, u, n, dArm, nArm } = shapedLimb(i, k);
@@ -329,23 +365,27 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
     // hand further, toward the middle of the court, the way that takes the palm's facing off the antenna
     const inward = outer ? (cross(u, n).x * Math.sign(handsX) > 0 ? -1 : 1) * turnIn : 0;
     const ang = faceTurn + inward;
-    const nn = ang !== 0 ? turn(n, u, ang) : n;
+    const facingN = ang !== 0 ? turn(n, u, ang) : n;
     const ww = ang !== 0 ? turn(outward, u, ang) : outward;
+    const uu = flap > 0 ? flapped(u, facingN, k) : u;
+    const nn = flap > 0 ? squareTo(facingN, uu) : facingN;
+    const c = add(wrist, uu, hand / 2);
+    const cFore = add(fore, dArm, -d.foreArm / 2);
     const ids =
       i > 0
         ? { hand: plateId(a, 'rightHand'), forearm: plateId(a, 'rightForearm'), upper: plateId(a, 'rightUpperArm') }
         : { hand: plateId(a, 'leftHand'), forearm: plateId(a, 'leftForearm'), upper: plateId(a, 'leftUpperArm') };
     out.push({
-      c: add(wrist, u, hand / 2),
+      c,
       n: nn,
-      u,
+      u: uu,
       w: ww,
       hl: hand / 2,
       hw,
       gap: BLOCK.thumbGap,
       heel: d.foreArm,
-      tip: add(wrist, u, hand),
-      v,
+      tip: add(wrist, uu, hand),
+      v: pushed(c, shoulder, nArm),
       id: ids.hand,
       firm,
       arm: false,
@@ -353,7 +393,7 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
     });
     // the forearm under it, from the elbow to the wrist
     out.push({
-      c: add(fore, dArm, -d.foreArm / 2),
+      c: cFore,
       n: nArm,
       u: dArm,
       w: outward,
@@ -363,7 +403,7 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
       gap: BLOCK.thumbGap + BLOCK.handWidth - BLOCK.forearmWidth,
       heel: d.upperArm,
       tip: fore,
-      v,
+      v: pushed(cFore, shoulder, nArm),
       id: ids.forearm,
       firm,
       arm: true,
@@ -375,18 +415,18 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
     // elbow, under the hand, to the shoulder joint, as wide as the body's shoulders
     const along = add(elbow, shoulder, -1);
     const len = Math.hypot(along.x, along.y, along.z);
-    const uu = { x: along.x / len, y: along.y / len, z: along.z / len };
+    const ua = { x: along.x / len, y: along.y / len, z: along.z / len };
     // (square to it, facing the hitter as the forearm does; across it, out)
-    const dn = nArm.x * uu.x + nArm.y * uu.y + nArm.z * uu.z;
-    const n0 = add(nArm, uu, -dn);
+    const dn = nArm.x * ua.x + nArm.y * ua.y + nArm.z * ua.z;
+    const n0 = add(nArm, ua, -dn);
     const nl = Math.hypot(n0.x, n0.y, n0.z);
     const nu = { x: n0.x / nl, y: n0.y / nl, z: n0.z / nl };
-    const w0 = cross(uu, nu);
+    const w0 = cross(ua, nu);
     const wu = w0.x * outward.x + w0.z * outward.z >= 0 ? w0 : { x: -w0.x, y: -w0.y, z: -w0.z };
     out.push({
       c: add(shoulder, along, 1 / 2),
       n: nu,
-      u: uu,
+      u: ua,
       w: wu,
       hl: len / 2,
       hw: BLOCK.upperArmWidth / 2,
@@ -394,7 +434,7 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
       // (past the shoulder is the body: a ball's line there is on it, not past an edge)
       heel: d.upperArm,
       tip: elbow,
-      v,
+      v: pushed(add(shoulder, along, 1 / 2), shoulder, nArm),
       id: ids.upper,
       firm,
       arm: true,
@@ -425,7 +465,7 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
     part: 'head',
     edgeFrom: BLOCK.edgeFrom,
   });
-  return { plates: out, press };
+  return { plates: out, press, push: push.at, flap };
 }
 
 /**

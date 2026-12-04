@@ -30,6 +30,12 @@ export interface Action {
   hands?: HandPlate[];
   arms?: HandPlate[];
   press?: number;
+  /** ...how far through its push, and how far its wrists have flapped down */
+  pushed?: number;
+  flap?: number;
+  /** a block: when the hands began to push (as the ball got there), and when it was over (its ball touched or gone, or none came): -1 before */
+  pushT: number;
+  overT: number;
   resolved: boolean;
   grade: Grade | null;
   /** extra info (tip, power, etc.) */
@@ -668,6 +674,8 @@ export class Athlete {
       releaseT: -1,
       contactT: -1,
       contactPoint: new THREE.Vector3(),
+      pushT: -1,
+      overT: -1,
       resolved: false,
       grade: null,
       tip: false,

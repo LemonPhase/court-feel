@@ -18,12 +18,12 @@ export interface BlockForm {
   legs: number;
 }
 
-/** the fold of a blocker `press` (0 to 1) into its press */
-export function blockForm(a: Athlete, press: number): BlockForm {
+/** the fold of a blocker `press` (0 to 1) into its press and `push` into its push: it folds on as the hands go through the ball */
+export function blockForm(a: Athlete, press: number, push: number): BlockForm {
   const F = CHARACTER.blockForm;
   const d = dimsFor(a.height);
   const trunk = d.spineY + d.spineLen + d.clavY;
-  const fold = press * lerp(1, F.running, smoothstep(F.run[0], F.run[1], Math.abs(a.vel.x)));
+  const fold = press * lerp(F.held, 1, push) * lerp(1, F.running, smoothstep(F.run[0], F.run[1], Math.abs(a.vel.x)));
   const back = F.back * fold;
   const lean = Math.asin(Math.min(1, (shoulderLean(a, press) + back) / trunk));
   return { back, up: Math.max(0, trunk * (1 - Math.cos(lean)) - F.shrug * press), lean, legs: F.legs * fold };

@@ -539,6 +539,9 @@ export const CHARACTER = {
    * - `back` (m): how far the hips go behind the feet's line. The chest leans as far as that takes to
    *   keep the shoulders where the simulation has them.
    * - `legs` (rad): how far the straight legs swing in, or as far as the toes have room to the net.
+   * - `held`: the share of both there is before the hands push (`BLOCK.push`): the body folds on with them.
+   * - `feet` (rad): the toes' droop, the feet about level with the floor.
+   * - `curl`: how far the fingers curl as the wrists flap down after the ball (`BLOCK.flap`).
    * - `split`: the lean's shares at the hips, the lower back and the chest.
    * - `run` (m/s along the net): from the first to the second, a blocker on the move keeps only
    *   `running` of the hips and the legs. It still reaches with the upper body.
@@ -547,8 +550,11 @@ export const CHARACTER = {
    * - `rate` (1/s): how fast the body follows the press, and lets go of it when the block ends.
    */
   blockForm: {
-    back: 0.12,
+    back: 0.07,
     legs: 0.6,
+    held: 0.7,
+    feet: 0.1,
+    curl: 0.8,
     split: [0.5, 0.3, 0.2] as [number, number, number],
     run: [0.5, 2.5] as [number, number],
     running: 0.3,

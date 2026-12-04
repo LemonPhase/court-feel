@@ -297,9 +297,9 @@ describe('the block, as your body shows it', () => {
   /**
    * You (the drawn body, in first or third person) jumping to block from the Block Drill's spot, the
    * simulation's hands kept on the action every step as the game keeps them; stopped at the top of
-   * the press, where the ball is met
+   * the press, where the ball is met. `over` (s after the takeoff): the ball was there then, and the block is over
    */
-  function blocking(firstPerson: boolean, z = 0.45, yaw = 0) {
+  function blocking(firstPerson: boolean, z = 0.45, yaw = 0, over = Infinity) {
     const a = new Athlete('MB', 1);
     a.isUser = true;
     a.place(0, z, yaw);
@@ -312,9 +312,12 @@ describe('the block, as your body shows it', () => {
       a.step(DT, t);
       const act = a.action;
       if (act && act.kind === 'block') {
+        if (a.state === 'air' && act.overT < 0 && t > a.takeoffT + over) act.overT = act.pushT = t;
         const pose = blockPose(a, act, t, { netTop: COURT.netHeightMen });
         act.hands = pose.plates.filter((p) => !p.arm);
         act.press = pose.press;
+        act.pushed = pose.push;
+        act.flap = pose.flap;
       }
       a.interpolate(1);
       v.update(DT, t);
@@ -325,7 +328,7 @@ describe('the block, as your body shows it', () => {
     for (let i = 0; i < 9; i++) step();
     a.jumpRelease();
     let best = 0;
-    while (t < 3 && !(a.state === 'air' && a.vel.y < 0 && (a.action?.press ?? 0) < best)) {
+    while (t < 3 && !(a.state === 'air' && a.vel.y < 0)) {
       step();
       best = Math.max(best, a.action?.press ?? 0);
     }
@@ -375,7 +378,7 @@ describe('the block, as your body shows it', () => {
   it('pressing, the body is a "<" from the side: the chest and the feet nearer the net than the hips', () => {
     const { v } = blocking(false);
     for (const bone of ['upperArmL', 'upperArmR', 'footL', 'footR'] as const)
-      expect(off(v, 'hips') - off(v, bone), bone).toBeGreaterThan(0.25);
+      expect(off(v, 'hips') - off(v, bone), bone).toBeGreaterThan(0.18);
     // the legs are straight
     for (const s of ['L', 'R'] as const) {
       const [hip, knee, ankle] = [`thigh${s}`, `shin${s}`, `foot${s}`].map((b) => world(v.rig.bones[b as BoneName]));
@@ -383,6 +386,27 @@ describe('the block, as your body shows it', () => {
     }
     // and the head is between the arms, not out in front of them
     expect(Math.abs(off(v, 'head') - off(v, 'upperArmL'))).toBeLessThan(0.08);
+  });
+
+  it('the hips are only a little back, and the feet about level, not pointing at the floor', () => {
+    const { a, v } = blocking(false);
+    expect(off(v, 'hips') - a.pos.z).toBeGreaterThan(0.03);
+    expect(off(v, 'hips') - a.pos.z).toBeLessThan(0.07);
+    for (const bone of ['footL', 'footR'] as const) {
+      const toes = new THREE.Vector3(0, 0, -1).applyQuaternion(v.rig.bones[bone].getWorldQuaternion(new THREE.Quaternion()));
+      expect(Math.abs(Math.asin(toes.y)), bone).toBeLessThan(0.3);
+    }
+  });
+
+  it('when the block is over the hands go down with the wrists, the fingers curling', () => {
+    const hand = (v: AthleteView) => {
+      const [palm, tip] = ['palm-middle', 'middle2'].map((n) => handCapsules(v, 'L').find((c) => c.name === n)!);
+      return { curl: palm.b.clone().sub(palm.a).angleTo(tip.b.clone().sub(tip.a)), up: tip.b.y - world(v.rig.bones.handL).y };
+    };
+    const held = hand(blocking(false).v);
+    const over = hand(blocking(false, 0.45, 0, 0.1).v);
+    expect(over.curl).toBeGreaterThan(held.curl + 0.2);
+    expect(over.up).toBeLessThan(held.up - 0.05);
   });
 
   it('the eyes are on the hitter, not on the floor, however far the chest leans', () => {

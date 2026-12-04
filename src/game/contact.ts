@@ -376,10 +376,13 @@ export class ContactSystem {
       const act = a.action;
       // a block: keep this step's hands on the action, as the block has them (what is drawn)
       if (act && act.kind === 'block') {
+        this.blockPhase(a, act, t);
         const pose = blockPose(a, act, t, this.blockContext(a));
         act.hands = pose.plates.filter((p) => !p.arm);
         act.arms = pose.plates.filter((p) => p.arm);
         act.press = pose.press;
+        act.pushed = pose.push;
+        act.flap = pose.flap;
         continue;
       }
       if (act && act.kind === 'windup') {
@@ -1558,6 +1561,24 @@ export class ContactSystem {
     const ours = lt?.kind === 'block' && lt.side === a.side;
     const attack = ours ? this.blockAttack : lt && lt.side !== a.side ? lt : null;
     return { netTop: h.env.netTop, assist: h.aimAssist(a), ballVel: h.ball.active ? h.ball.vel : null, attack };
+  }
+
+  /**
+   * Once a jump, a blocker's hands push as the other team's attack gets to them (`BLOCK.push`), and
+   * the block is over (`BLOCK.flap`): the ball touched or gone by, or none coming on the way down
+   */
+  private blockPhase(a: Athlete, act: Action, t: number): void {
+    if (a.state !== 'air') return;
+    const { ball } = this.host;
+    const lt = ball.lastTouch;
+    const coming = ball.active && !!lt && lt.side !== a.side && (lt.kind === 'spike' || lt.kind === 'tip') && ball.vel.z * a.side > 0;
+    const over =
+      (act.resolved && act.contactT > a.takeoffT) ||
+      (coming ? (ball.pos.z - a.pos.z) * a.side > 0 : a.vel.y < 0 && a.pos.y < BLOCK.flap.from * a.jumpH);
+    if (act.overT <= a.takeoffT && over) act.overT = t;
+    // (how long until the ball is at the hands)
+    const due = (((act.hands?.[0]?.c.z ?? 0) - ball.pos.z) * a.side - R) / Math.abs(ball.vel.z);
+    if (act.pushT <= a.takeoffT && (over || (coming && due < BLOCK.push.lead))) act.pushT = t;
   }
 
   /**
