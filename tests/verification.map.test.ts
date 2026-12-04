@@ -9,7 +9,7 @@
 // This test is what makes the map true to the code. It fails when
 //   - something that exists has no entry (a new setting cannot arrive without saying what holds it),
 //   - an entry is for something that no longer exists,
-//   - an entry names a test file, a trace run, an end-to-end check or a feature file that is not there,
+//   - an entry names a test file, a trace run or an end-to-end check that is not there,
 //   - an entry names no check and gives no reason.
 //
 // What exists is read from the code and not from a second list:
@@ -21,7 +21,7 @@
 //     text and worked out here, with the scripts' own way of naming a run;
 //   - the lessons from the type `Lesson`, as it is written in src/game/tutorial.ts: the game keeps
 //     no list of them;
-//   - the unit test files and the verify-court-feel feature files from the folders they are in.
+//   - the unit test files from the folder they are in.
 //
 // Nothing here is a list of what the game has. A feature that adds a drill, a position, a serve, a
 // lesson, a setting, a level, a venue or a section adds its entry to the data file and does not
@@ -45,8 +45,6 @@ interface Entry {
   trace?: string[];
   /** checks of the end-to-end run: one of its drill runs (`serve_OH_call2`) or one of its phases (`touch`) */
   e2e?: string[];
-  /** verify-court-feel feature files, by name: a recipe an agent drives by hand. It is not a check */
-  skill?: string[];
   /** what no check holds: why not, and what a person looks for */
   manual?: string;
   /** anything a reader should know about the checks named */
@@ -71,11 +69,8 @@ const CHECKS = {
   unit: { a: 'unit test', where: (name: string) => `there is no tests/${name}.test.ts` },
   trace: { a: 'trace run', where: () => 'scripts/trace.mjs plays no run of that name (RUNS, LESSONS, KEY_RUNS)' },
   e2e: { a: 'end-to-end check', where: () => 'scripts/e2e.mjs has no drill run and no phase of that name' },
-  skill: { a: 'feature file', where: (name: string) => `there is no .agents/skills/verify-court-feel/features/${name}.md` },
 } as const;
 type Check = keyof typeof CHECKS;
-/** the ones that hold something by themselves: a feature file is a recipe, run by hand */
-const HOLDS: readonly Check[] = ['unit', 'trace', 'e2e'];
 
 const MAP = 'tests/verification.map.json';
 
@@ -138,7 +133,7 @@ function e2eChecks(script: string): string[] {
   return [...new Set([...runs, ...phases])];
 }
 
-/** `./gameplay.test.ts` and `../.agents/.../features/serve-drill.md` as the map names them */
+/** `./gameplay.test.ts` as the map names it */
 const named = (paths: string[], ending: string) => paths.map((path) => path.slice(path.lastIndexOf('/') + 1, -ending.length));
 
 const DRILLS = Object.keys(MODE_INFO);
@@ -197,9 +192,6 @@ const exists: Exists = {
     unit: named(Object.keys(import.meta.glob('./*.test.ts')), '.test.ts'),
     trace: traceRuns(traceScript),
     e2e: e2eChecks(e2eScript),
-    skill: named(Object.keys(import.meta.glob('../.agents/skills/verify-court-feel/features/*.md')), '.md').filter(
-      (name) => name !== 'README',
-    ),
   },
 };
 
@@ -233,12 +225,10 @@ function problems(map: VerificationMap, there: Exists): string[] {
           if (!there.checks[check].includes(checkName))
             out.push(
               `In ${MAP}, ${a}${name}" names the ${CHECKS[check].a} "${checkName}", and ${CHECKS[check].where(checkName)}. ` +
-                (check === 'skill'
-                  ? `Name a feature file that exists, or take the name out.`
-                  : `If it was renamed, name it as it is now. If it is gone, so is what held this: name another check that does, or say "manual" and why.`),
+                `If it was renamed, name it as it is now. If it is gone, so is what held this: name another check that does, or say "manual" and why.`,
             );
       }
-      const held = HOLDS.some((check) => Array.isArray(entry[check]) && entry[check]!.length > 0);
+      const held = (Object.keys(CHECKS) as Check[]).some((check) => Array.isArray(entry[check]) && entry[check]!.length > 0);
       if (!held && !(typeof entry.manual === 'string' && entry.manual.trim() !== ''))
         out.push(
           `In ${MAP}, ${a}${name}" names no check and gives no reason. Name what holds it ("unit", "trace", "e2e"), or write "manual": why no check can, and what a person looks for.`,
@@ -246,7 +236,7 @@ function problems(map: VerificationMap, there: Exists): string[] {
       for (const key of Object.keys(entry))
         if (!(key in CHECKS) && key !== 'manual' && key !== 'note')
           out.push(
-            `In ${MAP}, ${a}${name}" has "${key}", which is not something an entry says. An entry has "unit", "trace", "e2e", "skill", "manual" and "note".`,
+            `In ${MAP}, ${a}${name}" has "${key}", which is not something an entry says. An entry has "unit", "trace", "e2e", "manual" and "note".`,
           );
     }
   }
@@ -287,7 +277,6 @@ describe('the verification map (tests/verification.map.json)', () => {
       ['drill runs', '`runs` (scripts/e2e.mjs)', exists.checks.e2e.filter((name) => name.includes('_'))],
       ['phases', "the `phase('...')` lines (scripts/e2e.mjs)", exists.checks.e2e.filter((name) => !name.includes('_'))],
       ['unit test files', 'tests/*.test.ts', exists.checks.unit],
-      ['feature files', '.agents/skills/verify-court-feel/features/*.md', exists.checks.skill],
     ];
     for (const [what, from, names] of read) expect(names.length, empty(what, from)).toBeGreaterThan(0);
     // a name the scripts' own naming could not make is a reading that has gone wrong, not a run
@@ -319,10 +308,10 @@ describe('the check itself, on a small map', () => {
       venue: [],
       config: ['BALL'],
     },
-    checks: { unit: ['gameplay'], trace: ['spike/OH/perfect'], e2e: ['spike_OH', 'touch'], skill: ['spike-drill'] },
+    checks: { unit: ['gameplay'], trace: ['spike/OH/perfect'], e2e: ['spike_OH', 'touch'] },
   };
   const whole: VerificationMap = {
-    drill: { spike: { unit: ['gameplay'], trace: ['spike/OH/perfect'], e2e: ['spike_OH'], skill: ['spike-drill'] } },
+    drill: { spike: { unit: ['gameplay'], trace: ['spike/OH/perfect'], e2e: ['spike_OH'] } },
     setting: { volume: { manual: 'sound: nobody can hear it in CI' }, aimAssist: { unit: ['gameplay'] } },
     config: { BALL: { trace: ['spike/OH/perfect'] } },
   };
@@ -349,7 +338,7 @@ describe('the check itself, on a small map', () => {
     ]);
   });
 
-  it('a unit test, a trace run, an end-to-end check or a feature file that is not there', () => {
+  it('a unit test, a trace run or an end-to-end check that is not there', () => {
     const [unit] = problems(withEntry('setting', 'aimAssist', { unit: ['gameplayy'] }), there);
     expect(unit).toMatch(/the setting "aimAssist" names the unit test "gameplayy", and there is no tests\/gameplayy\.test\.ts\./);
     const [trace] = problems(withEntry('config', 'BALL', { trace: ['spike/OH/good'] }), there);
@@ -359,18 +348,13 @@ describe('the check itself, on a small map', () => {
     expect(trace).toMatch(/If it is gone, so is what held this: name another check that does, or say "manual" and why\.$/);
     const [e2e] = problems(withEntry('drill', 'spike', { e2e: ['spike_L'] }), there);
     expect(e2e).toMatch(/names the end-to-end check "spike_L", and scripts\/e2e\.mjs has no drill run and no phase of that name/);
-    const [skill] = problems(withEntry('drill', 'spike', { unit: ['gameplay'], skill: ['block-drill'] }), there);
-    expect(skill).toMatch(
-      /names the feature file "block-drill", and there is no \.agents\/skills\/verify-court-feel\/features\/block-drill\.md/,
-    );
   });
 
-  it('an entry with no check and no reason, and a feature file is not a check', () => {
+  it('an entry with no check and no reason', () => {
     const none =
       /the setting "volume" names no check and gives no reason\. Name what holds it \("unit", "trace", "e2e"\), or write "manual"/;
     expect(problems(withEntry('setting', 'volume', {}), there)[0]).toMatch(none);
     expect(problems(withEntry('setting', 'volume', { unit: [], manual: ' ' }), there)[0]).toMatch(none);
-    expect(problems(withEntry('setting', 'volume', { skill: ['spike-drill'] }), there)[0]).toMatch(none);
   });
 
   it('a word an entry does not have, and a kind the map does not have', () => {

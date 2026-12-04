@@ -44,7 +44,7 @@ export const GATED: readonly string[];
 export const SECTIONS: readonly string[];
 export const CONFIG_SHOWN: readonly string[];
 export const TIERS: readonly (readonly [string, Tier])[];
-export const CHECKS: Readonly<Record<'test' | 'trace' | 'e2e' | 'feature', readonly string[]>>;
+export const CHECKS: Readonly<Record<'test' | 'trace' | 'e2e', readonly string[]>>;
 /** the files that are judged by section: a changed one is given to the gate as `path#SECTION` */
 export const SECTIONED: readonly string[];
 

@@ -3,7 +3,7 @@
 // verification skill, and review was its only reader. A failure says what to do.
 //
 //   - where agent instructions and skills live
-//   - the shape of a verify-court-feel feature file, and that its commands exist
+//   - the helper that drives the app says what it can do
 //   - every asset and runtime library has a line in CREDITS.md
 //   - a link in the docs leads somewhere
 //   - the tests ESLint still lets cast to `any` are the ones that do
@@ -29,7 +29,6 @@ const tracked: { mode: string; file: string }[] = execFileSync('git', ['ls-files
 const files = tracked.map((t) => t.file);
 
 const SKILLS = '.agents/skills/';
-const FEATURES = `${SKILLS}verify-court-feel/features/`;
 
 describe('agent instructions live in one place every coding agent reads', () => {
   it('project instructions are AGENTS.md at the root, not a tool’s own file', () => {
@@ -77,50 +76,14 @@ describe('agent instructions live in one place every coding agent reads', () => 
   });
 });
 
-describe('a verify-court-feel feature file is a recipe every reader can run', () => {
-  const index = files.includes(`${FEATURES}README.md`) ? read(`${FEATURES}README.md`) : '';
-  const features = files.filter((f) => f.startsWith(FEATURES) && f.endsWith('.md') && !f.endsWith('/README.md'));
-  /** the commands the helper has, read from its own help */
-  const commands = new Set(
-    execFileSync('node', [path.join(root, SKILLS, 'verify-court-feel/court.mjs'), 'help'], { encoding: 'utf8' })
+describe('the helper that drives the app (court.mjs)', () => {
+  it('lists its commands', () => {
+    /** read from its own help */
+    const commands = execFileSync('node', [path.join(root, SKILLS, 'verify-court-feel/court.mjs'), 'help'], { encoding: 'utf8' })
       .split('\n')
       .filter((line) => /^ {2}[a-z]/.test(line))
-      .flatMap((line) => [line.trim().split(/[ <[]/)[0], ...[...line.matchAll(/ \/ ([a-z]+) /g)].map((m) => m[1])]),
-  );
-
-  it('the helper lists its commands', () => {
-    expect([...commands]).toEqual(expect.arrayContaining(['launch', 'doctor', 'stop', 'open', 'step', 'state', 'keyup']));
-  });
-
-  const SECTIONS = ['Sub-features', 'How to get to it (user POV)', 'Driving it with court.mjs', 'Gotchas'];
-  it.each(features)('%s', (file) => {
-    const text = read(file);
-    const lines = text.split('\n');
-    expect(lines[0], 'it starts with an H1: the feature’s name').toMatch(/^# \S/);
-    expect(lines[1], 'a blank line after the title').toBe('');
-    expect(lines[2], 'then one paragraph that says what the player sees').toMatch(/^[A-Z]/);
-    expect(
-      lines.filter((l) => l.startsWith('## ')).map((l) => l.slice(3)),
-      `exactly these four H2 sections, in this order: ${SECTIONS.join(' | ')}`,
-    ).toEqual(SECTIONS);
-    const [ids, , driving] = text.split(/^## .*$/m).slice(1);
-    expect(
-      ids
-        .trim()
-        .split('\n')
-        .every((l) => /^- `[a-z0-9-]+` \S/.test(l)),
-      'Sub-features: one line each, "- `short-id` what it does"',
-    ).toBe(true);
-    expect(driving.trim(), '"Driving it with court.mjs" starts with "Preconditions:"').toMatch(/^Preconditions:/);
-    const unknown = [...text.matchAll(/`court ([a-z]+)/g)].map((m) => m[1]).filter((c) => !commands.has(c));
-    expect([...new Set(unknown)], '`court <command>`: a command the helper does not have (court.mjs help lists them)').toEqual([]);
-    const name = path.basename(file);
-    expect(index, `features/README.md links to it under "Features": [..](./${name})`).toContain(`(./${name})`);
-  });
-
-  it('the index names no feature file that is not there', () => {
-    const linked = [...index.matchAll(/\]\(\.\/([a-z-]+\.md)\)/g)].map((m) => `${FEATURES}${m[1]}`);
-    expect(linked.filter((f) => !features.includes(f))).toEqual([]);
+      .flatMap((line) => [line.trim().split(/[ <[]/)[0], ...[...line.matchAll(/ \/ ([a-z]+) /g)].map((m) => m[1])]);
+    expect(commands).toEqual(expect.arrayContaining(['launch', 'doctor', 'stop', 'open', 'step', 'state', 'keyup']));
   });
 });
 
