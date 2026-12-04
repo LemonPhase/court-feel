@@ -266,7 +266,10 @@ export class TouchPad {
     const dx = p.x - p.x0;
     const dy = p.y - p.y0;
     const near = Math.hypot(dx, dy) < TOUCH.blockSlide[p.slid ? 1 : 0];
-    const way = near ? null : Math.abs(dx) > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'up' : 'down';
+    // a slide across keeps its way until the finger is clearly further along the other one
+    const across = p.slid === 'left' || p.slid === 'right';
+    const turn = !p.slid ? 1 : across ? TOUCH.blockSlideTurn : 1 / TOUCH.blockSlideTurn;
+    const way = near ? null : Math.abs(dx) * turn > Math.abs(dy) ? (dx < 0 ? 'left' : 'right') : dy < 0 ? 'up' : 'down';
     if (way === p.slid) return;
     p.slid = way;
     // (the key of the shape that is on takes it off)

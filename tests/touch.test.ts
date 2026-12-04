@@ -327,6 +327,34 @@ describe('touch pad: hold buttons', () => {
     expect(on).toBe('Digit1');
   });
 
+  it('a thumb resting on the diagonal keeps the shape it has: it changes only once the slide is clearly the other way', () => {
+    let on: string | null | undefined = null;
+    const { input, pad } = rig({ blockKey: () => on });
+    const b = BUTTONS.block;
+    const frame = () => {
+      pad.frame();
+      const keys = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].filter((k) => input.consumePress(k));
+      for (const k of keys) on = on === k ? null : k;
+      return keys;
+    };
+    pad.begin(1, b.x, b.y, 0);
+    frame();
+    // up and to the left, wobbling a pixel either side of the diagonal each frame
+    const d = TOUCH.blockSlide[0];
+    const keys: string[] = [];
+    for (let i = 0; i < 20; i++) {
+      pad.move(1, b.x - d - (i % 2), b.y - d - ((i + 1) % 2));
+      keys.push(...frame());
+    }
+    expect(keys).toHaveLength(1);
+    const first = on;
+    // clearly the other way: it changes
+    if (first === 'Digit3') pad.move(1, b.x - 2 * d, b.y - d / 2);
+    else pad.move(1, b.x - d / 2, b.y - 2 * d);
+    frame();
+    expect(on).toBe(first === 'Digit3' ? 'Digit1' : 'Digit3');
+  });
+
   it('SET still aims with the drag, and never shapes a block', () => {
     const { input, pad } = rig({ wantsSet: () => true, blockKey: () => null });
     const b = BUTTONS.block;

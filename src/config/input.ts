@@ -4,7 +4,7 @@
 //
 // `TOUCH`: Touch controls: stick radius and dead zone, run threshold (with hysteresis), aim scale
 // and button dead zone, air-is-HIT, roll-to-HIT, block-jumps,
-// how far a slide on BLOCK shapes the block
+// how far a slide on BLOCK shapes the block and how far it must turn to change its way
 
 /** touch controls (phones / tablets): a joystick for the feet, the right half of the screen for the aim, hold buttons for the body */
 export const TOUCH = {
@@ -27,4 +27,10 @@ export const TOUCH = {
   blockJumps: true,
   /** holding BLOCK, the finger slides to shape the block: this far (px) to pick a side, and back inside the second for the plain block */
   blockSlide: [26, 16] as [number, number],
+  /**
+   * A slide that has picked a way keeps it until the finger is this many times further along the
+   * other way (1.5: about 56 degrees off the first way, not 45). A thumb resting on the diagonal
+   * wobbles across it, and without this the hands turned back and forth every frame.
+   */
+  blockSlideTurn: 1.5,
 };
