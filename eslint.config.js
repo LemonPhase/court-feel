@@ -58,8 +58,29 @@ export default defineConfig([
   },
   ...layerRules,
   {
-    // test doubles are deliberately partial (a fake ball, a stub game with only an rng)
     files: ['tests/**/*.ts'],
+    rules: {
+      // A test is never skipped to get CI green, and one left on `.only` skips every other test in its file.
+      'no-restricted-syntax': [
+        'error',
+        {
+          selector:
+            'MemberExpression[property.name=/^(skip|skipIf|runIf|only|todo|fails)$/]:matches([object.name=/^(it|test|describe|suite)$/], [object.object.name=/^(it|test|describe|suite)$/])',
+          message:
+            'A test is never skipped, narrowed or marked as failing to get CI green. Fix the code, or take the test out in a pull request of its own for the owner to approve (AGENTS.md).',
+        },
+        {
+          selector: 'CallExpression[callee.name=/^(xit|xtest|xdescribe|fit|fdescribe)$/]',
+          message: 'A test is never skipped or narrowed.',
+        },
+      ],
+    },
+  },
+  {
+    // A test plays on a real simulation (tests/scene.ts), so nothing in it needs faking through a cast: `as any`
+    // is how a stand-in for the game gets past the type checker. The files that still have one are listed, and
+    // the list only gets shorter: tests/architecture.repo.test.ts fails on a file here that no longer has one.
+    files: ['tests/judge.test.ts', 'tests/outWide.test.ts', 'tests/verification.map.test.ts'],
     rules: { '@typescript-eslint/no-explicit-any': 'off' },
   },
   {
