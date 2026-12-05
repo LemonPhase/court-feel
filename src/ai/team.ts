@@ -280,14 +280,24 @@ export class TeamPlayer implements Brain {
   }
   private lookT = -Infinity;
 
-  /** the facing `watch` turns to: the ball, at most `max` rad off the net; on our own serve or with no ball in play, the net */
+  /**
+   * the facing `watch` turns to: the ball, at most `max` rad off the net; on our own serve or with no
+   * ball in play, the net. A front-row player at the net while the ball is on their side stands square
+   * to it (`AI.watch.net`): the head follows the ball
+   */
   private watched(g: AiHost, max: number): number {
     const a = this.athlete;
     const net = netYaw(a.side);
     const ball = g.ball;
     const live = ball.active && !ball.state.rest && g.ballLive;
     const ours = ball.lastTouch?.kind === 'serve' && ball.lastTouch.side === a.side;
-    return live && !ours ? turnedTo(net, yawFromDir(ball.pos.x - a.pos.x, ball.pos.z - a.pos.z), max) : net;
+    const square = this.atNet() && ball.pos.z * a.side < 0;
+    return live && !ours && !square ? turnedTo(net, yawFromDir(ball.pos.x - a.pos.x, ball.pos.z - a.pos.z), max) : net;
+  }
+
+  /** a front-row player sent to a spot at the net (`AI.watch.net`) */
+  private atNet(): boolean {
+    return this.team.frontRow().includes(this.athlete) && this.spot.z * this.athlete.side <= AI.watch.net;
   }
 
   /** where the eyes go when not on the ball (`AI.gaze`); null: on the ball */

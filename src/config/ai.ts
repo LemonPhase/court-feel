@@ -757,12 +757,16 @@ export const AI = {
    * rad at most (to see the pass and the setter, and still be ready to run in). The setter turns all
    * the way (`setter`): at the net, it follows the serve over its head to the passer behind it and
    * faces the pass as it is played (MatusGib, 2026-12-03). A blocker faces the
-   * net and a player on an approach faces its run; on our own serve nobody turns round to watch it
+   * net, and so does a front-row player sent to a spot within `net` m of it while the ball is on the
+   * other side: shoulders along the net, ready to block either way, only the head on the ball
+   * (MatusGib, 2026-12-05: the pin blockers faced the inside instead of parallel to the net. Their
+   * base spots, shaded along and off the net with the ball, are 0.7-1.0 m off it; an approach start
+   * is 3 m or more). A player on an approach faces its run; on our own serve nobody turns round to watch it
    * (they watch the other team). A defender's body faces where the ball comes from: before their
    * hit, the hitter; at the dig, the ball's way in. Our numbers: about 75° of hips, 4 rad/s is a
    * relaxed turn (the body can do 14).
    */
-  watch: { turn: 1.3, hitter: 0.9, setter: 3.2, rate: 4 },
+  watch: { turn: 1.3, hitter: 0.9, setter: 3.2, rate: 4, net: 1.5 },
   /**
    * Between points (MatusGib, 2026-12-03: "in between points the players now look at where the ball
    * was"; "they should look, smoothly and slightly randomly, at the other side, then before a player

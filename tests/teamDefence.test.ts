@@ -448,6 +448,29 @@ describe('the body follows the ball (Mini Rally)', () => {
     expect(most).toBeLessThan(1.5 * AI.watch.rate);
   });
 
+  it('a pin blocker at the net stands square to it while the other team plays the ball: shoulders along the net, only the head on the ball (MatusGib, 2026-12-05)', () => {
+    const t = homeTeam();
+    t.place('defense');
+    // their pass from their right back corner, across their court to their setter at the net
+    t.touch('pass', -1, { x: 3.5, y: 0.8, z: -7 }, { x: -1, y: 2.5, z: -1.2 }, 5);
+    // (from a reaction time on: the team has sent everyone to their spots)
+    t.run(AI.reactionTime);
+    let ticks = 0;
+    let most = 0;
+    t.run(1.2, () => {
+      for (const slot of ['OH1', 'OPP'] as const) {
+        const a = t.team.players.get(slot)!;
+        if (t.brain(slot).job !== 'base' || !a.grounded || t.ball.pos.z > 0) continue;
+        ticks++;
+        // (the home side faces -z: yaw 0 is square to the net)
+        most = Math.max(most, Math.abs(wrapAngle(a.yaw)));
+      }
+    });
+    expect(ticks).toBeGreaterThan(100);
+    // before: turned to the ball, up to 0.7 rad toward the inside
+    expect(most).toBeLessThan(0.05);
+  });
+
   it('the setter turns round to a pass behind it on its right side, never its left: it faces the passer as the pass is played, then pivots side on to set (MatusGib, 2026-12-03)', () => {
     const t = homeTeam();
     t.place('receive');
