@@ -147,7 +147,9 @@ export class MiniRally extends Mode {
     this.callIdx = i;
     const play = this.plays[i];
     this.home.userPlay = play;
-    this.g.hud.message(`Calling ${i + 1}: ${play.name}`, MINI_RALLY.say.call);
+    // (the setter has called this pass already: they set what they called, and yours is the next ball's)
+    const next = this.home.callLocked ? ' · next ball' : '';
+    this.g.hud.message(`Calling ${i + 1}: ${play.name}${next}`, MINI_RALLY.say.call);
     this.updateScore();
   }
 
