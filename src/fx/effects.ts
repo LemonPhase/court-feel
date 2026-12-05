@@ -755,10 +755,13 @@ export class Effects {
     return this.attempts.last;
   }
 
-  /** the ball is in the air and has not been down since its last touch */
+  /**
+   * The ball is in the air and in play: not down since its last touch, and not called dead in the air
+   * (an antenna, the roof, out wide: `BallEntity.dead`). A platform held at a dead ball is no rep.
+   */
   private ballUp(): boolean {
     const b = this.g.ball;
-    return b.active && !b.state.rest && this.downT < b.lastLaunchT;
+    return b.inPlay && !b.state.rest && this.downT < b.lastLaunchT;
   }
 
   /** called every fixed step: follow the user's action, so one that never meets the ball is on record too */
