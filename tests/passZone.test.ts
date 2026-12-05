@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { offNet, passZone } from '../src/game/passZone';
+import { AI } from '../src/config';
+import { middleQuick, offNet, passZone } from '../src/game/passZone';
 
 // every fact holds for both teams: the away side (-1) plays the mirror image
 const both = (x: number, z: number) => ([1, -1] as const).map((side) => passZone({ x: x * side, z: z * side }, side));
@@ -43,5 +44,14 @@ describe('where the setter takes the pass', () => {
     expect(offNet({ z: 2 }, 1)).toBeCloseTo(2);
     expect(offNet({ z: -2 }, -1)).toBeCloseTo(2);
     expect(offNet({ z: -0.05 }, 1)).toBeCloseTo(-0.05);
+  });
+
+  it('HUT! from 2 m: the middle can still get a quick, at a quarter of the chance; from 2.5 m on never', () => {
+    expect(middleQuick('in', 1.0)).toBe(1);
+    expect(middleQuick('tight', 0.1)).toBe(1);
+    expect(middleQuick('hut', 2.0)).toBeCloseTo(AI.zones.hutMiddleWeight, 9);
+    expect(AI.zones.hutMiddleWeight).toBeCloseTo(0.25, 9);
+    expect(middleQuick('hut', 2.6)).toBe(0);
+    expect(middleQuick('out', 1.0)).toBe(0);
   });
 });

@@ -114,7 +114,8 @@ describe('AI setters run combination plays (Mini Rally)', () => {
     const { team: t, theirFree, pass } = team(1, null);
     theirFree();
     expect(t.play?.on).toBe('free');
-    pass(SETTER_SPOT.x, SETTER_SPOT.z + 1.2);
+    // (1.4 m off the net and to the setter's left: in system, but further off the spot than perfect)
+    pass(SETTER_SPOT.x - 0.6, SETTER_SPOT.z + 0.75);
     expect(t.play?.state).toBe('running');
   });
 

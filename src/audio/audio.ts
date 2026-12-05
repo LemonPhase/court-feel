@@ -9,6 +9,8 @@ const SHOUTS = {
   high: { f0: [215, 250, 170], from: [780, 1180, 2550], to: [320, 2250, 2950], dur: 0.34, breath: 0.06, gain: 0.4 },
   go: { f0: [200, 215, 165], from: [500, 900, 2450], to: [360, 760, 2350], dur: 0.2, breath: 0, gain: 0.24 },
   help: { f0: [210, 235, 175], from: [580, 1750, 2500], to: [400, 1000, 2400], dur: 0.28, breath: 0.05, gain: 0.34 },
+  // "hut!": a breathy "h" into a short "uh", cut off by the stop
+  hut: { f0: [205, 230, 180], from: [640, 1190, 2390], to: [560, 1100, 2350], dur: 0.16, breath: 0.05, gain: 0.32 },
 } as const;
 /** formant sharpness and level (F1 carries the vowel's weight, F2/F3 make it intelligible) */
 const FORMANT_Q = [5, 8, 11];
@@ -693,10 +695,11 @@ export class AudioEngine {
    * A shout across the gym: the setter calling the pass. A buzzy voice source through
    * three formant filters that glide from one vowel to the next, with a breathy onset.
    * 'high' is the warning (a loud "high!", the vowel sliding from "ah" to "ee"), 'go'
-   * a short confirmation ("go!"), 'help' the setter giving the second ball away.
+   * a short confirmation ("go!"), 'hut' the semi-system call (a short, clipped "hut!"), 'help' the
+   * setter giving the second ball away.
    * `near` 0..1 is how close the caller is to the camera.
    */
-  shout(word: 'high' | 'go' | 'help', near = 0.7): void {
+  shout(word: 'high' | 'go' | 'hut' | 'help', near = 0.7): void {
     if (!this.ok) return;
     const ctx = this.ctx!;
     const W = SHOUTS[word];

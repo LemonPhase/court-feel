@@ -19,6 +19,7 @@ import {
 import type { ContactEvent } from '../contact';
 import type { AiHost } from '../brains';
 import type { Outcome } from '../judge';
+import { middleQuick, offNet } from '../passZone';
 import { BACKUP_TARGET, isQuick, needsGoodPass, SET_PLAYS, SETTER_SPOT, type SetPlay } from '../plays';
 import { wheelPlays } from '../playbook';
 import type { RouteView } from '../routes';
@@ -163,8 +164,10 @@ export class MiniRally extends Mode {
 
   /**
    * Our setter has read the pass. Out of system ("HIGH!": no quick, a called fast set goes
-   * up high) is always called; in system only when your call needs the good pass (a quick, a
-   * go, a fast back...), to say it is on. Shown in a bubble over the setter and shouted.
+   * up high) and semi-system ("HUT!": a called fast set to a pin goes up as a hut, the quick
+   * only off a pass close enough to the net) are always called; in system only when your call
+   * needs the good pass (a quick, a go, a fast back...), to say it is on. Shown in a bubble over
+   * the setter and shouted.
    */
   private setterCall(r: SetterRead): void {
     const g = this.g;
@@ -181,6 +184,9 @@ export class MiniRally extends Mode {
       if (!play || !needsGoodPass(play)) return;
       word = `${play.short.toUpperCase()}!`;
       sub = 'in system';
+    } else if (r.call === 'hut') {
+      word = 'HUT!';
+      sub = this.position !== 'MB' ? 'semi-system' : this.hutQuick(r) ? 'semi-system · quick only if you are up' : 'semi-system · no quick';
     } else if (r.call === 'out') {
       word = 'HIGH!';
       sub = this.position === 'MB' ? 'out of system · no quick' : 'out of system';
@@ -191,7 +197,7 @@ export class MiniRally extends Mode {
     }
     const s = r.setter;
     // (the 0.42 m a call's bubble sits over a head stays written in these callbacks: see MINI_RALLY in config)
-    g.hud.call(this.setterName(s), word, sub, r.call === 'in' ? 'in' : 'out', (out) =>
+    g.hud.call(this.setterName(s), word, sub, r.call === 'in' || r.call === 'hut' ? r.call : 'out', (out) =>
       out.set(s.rpos.x, s.rpos.y + s.height + 0.42, s.rpos.z),
     );
     g.events.emit('setterCall', { athlete: s, call: r.call });
@@ -209,6 +215,11 @@ export class MiniRally extends Mode {
     applyCalls(this.hitters, this.setterCalls, true);
     g.hud.call('YOU', 'HELP!', "can't get there", 'out', (out) => out.set(g.me.rpos.x, g.me.rpos.y + g.me.height + 0.42, g.me.rpos.z));
     g.events.emit('setterCall', { athlete: g.me, call: 'help' });
+  }
+
+  /** off this HUT! pass the middle's quick may still go (the pass is close enough to the net) */
+  private hutQuick(r: SetterRead): boolean {
+    return middleQuick('hut', offNet(r.at, 1)) > 0;
   }
 
   /** who is setting for us: the setter, or the libero backing up when the setter played the first ball */
@@ -424,6 +435,8 @@ export class MiniRally extends Mode {
     const read = this.hitter && this.home.touches === 1 ? this.read : null;
     const who = read ? this.setterName(read.setter) : 'SETTER';
     if (read?.call === 'out') return `${who}: HIGH · out of system · ${me.role === 'MB' ? 'no quick this time' : 'wait for the high ball'}`;
+    if (read?.call === 'hut')
+      return `${who}: HUT · semi-system · ${me.role === 'MB' ? (this.hutQuick(read) ? 'run the quick, it may still come' : 'no quick this time') : 'a fast set goes up as a hut'}`;
     if (read?.call === 'help') return `${who}: HELP · they can't get to it · no set this time`;
     if ((me.role === 'MB' || (this.play && isQuick(this.play))) && this.home.passToSetter(g))
       return `QUICK · ${read ? 'in system · ' : ''}run in now · ${kbd('Space')} as the setter touches it · hold/release ${kbd('LMB')}`;
