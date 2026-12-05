@@ -56,7 +56,7 @@ Real input (DOM events, the path a player's hardware takes)
   key <Key>                   press and release (Enter, Escape, Space, Tab, F3, v, 1, Shift, ArrowRight ...)
   keydown <Key> / keyup <Key> hold and release separately (Space to load a jump, Shift+w to approach)
   mouse <down|up> [left|right]  attack / block buttons
-  look <dx> <dy>              move the mouse by pixels while the game holds the pointer (aim)
+  look <dx> <dy>              move the mouse by pixels while the game holds the pointer or the free mouse steers (aim)
   esc                         the Esc key as Chrome handles it (releases the pointer, which pauses)
   set <selector> <value>      set a slider (settings) and fire its input event
   tap <selector>              touch tap on a menu control (launch --touch)
@@ -786,13 +786,17 @@ async function supervisor() {
         if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error('usage: look <dx> <dy> (pixels; right and down are positive)');
         const ok = await page.evaluate(
           ([mx, my]) => {
-            if (!document.pointerLockElement) return false;
+            // the free mouse steers too (Input.freeLook: after Esc, until the browser hands the pointer over)
+            if (!document.pointerLockElement && !window.__court?.input.freeLook) return false;
             window.dispatchEvent(new MouseEvent('mousemove', { movementX: mx, movementY: my, bubbles: true }));
             return true;
           },
           [x, y],
         );
-        if (!ok) throw new Error('the game does not hold the pointer: look only works in play (after PLAY or RESUME), not in menus');
+        if (!ok)
+          throw new Error(
+            'the game does not hold the pointer and the free mouse does not steer: look only works in play and during the count, not in menus',
+          );
         return { looked: [x, y] };
       },
       async esc() {

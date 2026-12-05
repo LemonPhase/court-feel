@@ -67,7 +67,7 @@ Read-only. Run it first, and again whenever a result looks off. It exits 0 when 
 | `click <selector>`, `dblclick <selector>` | Real mouse click. Playwright selectors: CSS, `text=`, `role=button[name="Train"]`. |
 | `key <Key>`, `keydown <Key>`, `keyup <Key>` | Real key events. `Enter`, `Escape`, `Space`, `Tab`, `F3`, `Shift`, `ArrowRight`, letters `v`, digits `1`. |
 | `mouse <down\|up> [left\|right]` | Attack (left) and block or set (right) buttons. |
-| `look <dx> <dy>` | Mouse movement in pixels while in play. Right and down are positive. |
+| `look <dx> <dy>` | Mouse movement in pixels while in play or during the count back in. Right and down are positive. |
 | `esc` | The Esc key as Chrome treats it in play: it releases the pointer, which pauses. |
 | `set <selector> <value>` | Set a slider (Settings, Athlete, the pause menu's quick settings). |
 | `tap <selector>`, `touch <start\|move\|end> <id> ...` | Touch session only. |
