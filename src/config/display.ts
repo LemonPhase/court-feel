@@ -267,6 +267,11 @@ export const CHARACTER = {
     window: { knuckle: 0.4, mid: 0.25, spread: 0.34, cup: 0.1, thumbOut: 0.6, thumbCurl: 0.6 },
     release: { knuckle: 0.12, mid: 0.12, spread: 0.36, cup: 0.04, thumbOut: 0.7, thumbCurl: 0.1 },
     block: { knuckle: 0.02, mid: 0.04, spread: 0.65, cup: 0, thumbOut: 1, thumbCurl: 0 },
+    /**
+     * one hand under a ball (the one-hand set): spread, the fingers curled up round its underside, the
+     * pads of the three long fingers on it, the thumb and little finger round its sides
+     */
+    oneHand: { knuckle: 0.65, mid: 0.95, spread: 0.5, cup: 0.15, thumbOut: 0.7, thumbCurl: 0.45 },
     rate: 18,
   },
   /** how far (rad) the trunk bends away from the hitting arm at contact, lifting the hitting shoulder */
@@ -494,6 +499,24 @@ export const CHARACTER = {
    * `rate` is how fast the arms follow (1/s). From watching setters, not from a measurement.
    */
   setJumpArms: { rise: 0.2, rate: 40 },
+  /**
+   * The one-hand set (CONTACT.oneHand), drawn: the net hand up beside the head under the ball
+   * (`window`, of the height, from the shoulder: out, up, forward), the palm under and behind it
+   * along the way it goes (`palm.front`: a push to the middle in front; `palm.back`: under and in
+   * front of it, for the flick back over the head), the fingers pointing back (`fingers`: the wrist
+   * cocked back, about 70 degrees). Then the arm goes on along the ball's way as a two-hand set's
+   * does, without the hands parting. The other arm out to the court side at shoulder height for
+   * balance (`free`, of the height, from the shoulder), and the trunk tipped `lean` rad away from
+   * the net, the net shoulder lifted. From coaching (JVA, Art of Coaching, Steve Pike) and
+   * Giannelli's back flick on film; the angles by eye.
+   */
+  oneHand: {
+    window: [0.04, 0.45, 0.02] as const,
+    palm: { front: [0.1, -0.85, -0.45] as const, back: [0.1, -0.85, 0.3] as const },
+    fingers: [0, 0.35, -1] as const,
+    free: { out: 0.28, up: -0.03, fwd: 0.08 },
+    lean: 0.22,
+  },
   /**
    * After a pass the platform stays where it met the ball. A ball slower than `firmFrom` (m/s) is lifted
    * through: `lift` (m) over `liftTime` (s). One faster than `firmTo` is taken firm: the platform gives
