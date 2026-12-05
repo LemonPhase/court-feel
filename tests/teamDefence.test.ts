@@ -701,9 +701,10 @@ describe('the second ball (Mini Rally)', () => {
     const t = homeTeam();
     t.team.place('offense');
     const L = t.team.players.get('L')!;
-    // the same pass as above, 2 m along the net from the setter's spot (out of system: no set jump).
-    // Played from the floor, the arms up, the whole ball is over by then
-    t.touch('pass', 1, { x: -1, y: 0.85, z: 6.4 }, { x: SETTER_SPOT.x - 2.0, y: 2.07, z: -0.4 }, 4.4, L);
+    // the same pass as above, out towards the left pin (HUT!: left of AI.zones.leftX, no set jump;
+    // 2 m along the net is still in system now, and jump-set). Played from the floor, the arms up,
+    // the whole ball is over by then
+    t.touch('pass', 1, { x: -1, y: 0.85, z: 6.4 }, { x: AI.zones.leftX - 0.5, y: 2.07, z: -0.4 }, 4.4, L);
     t.run(AI.setterRead + 0.2);
     expect(t.team.overpass(t.s.sim)).toBe(true);
     expect(t.brain('S').job).not.toBe('set');

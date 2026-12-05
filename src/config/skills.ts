@@ -464,7 +464,7 @@ export const CONTACT = {
    * Your touch scales the set's green window: each part multiplies it, down to these floors.
    * Feet still moving, an early or late catch, the ball off-centre on the hands (beyond
    * `setCentreOk` m, up to the edge of the reach), the kind of set (`window`), and a pass far
-   * off the net (`AI.outOfSystem`).
+   * off the net (out of system, HIGH!: `AI.zones`).
    */
   setTouch: {
     feetMin: 0.65,
