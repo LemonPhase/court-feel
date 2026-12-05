@@ -5,6 +5,7 @@ import {
   isPositionId,
   POSITIONS,
   QUALITY,
+  RESUME,
   SERVE,
   SERVE_KINDS,
   SET_LEVEL_IDS,
@@ -1058,7 +1059,7 @@ export class Menu {
     // the dim is there for the whole count, and fades over it. The number is new each time, so it pops.
     if (!this.count.firstChild) {
       const dim = h('div', 'count-dim');
-      dim.style.animationDuration = `${n}s`;
+      dim.style.animationDuration = `${n * RESUME.stepS}s`;
       this.count.append(dim);
     }
     this.count.querySelector('.count-n')?.remove();

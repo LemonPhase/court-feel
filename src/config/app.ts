@@ -18,8 +18,13 @@ import { AUDIO, CAMERA } from './display';
 
 /** back into a live rally from the pause menu (Esc or RESUME). Practice plays on at once. */
 export const RESUME = {
-  /** counts down from here, one a second: time to find the ball and get your hands back on the keys */
+  /**
+   * counts down from here, one number a step: time to find the ball (the camera turns during the count,
+   * the drill does not) and get your hands back on the keys
+   */
   countFrom: 3,
+  /** how long each number stays up (s, real time): one a second, the pace a referee or a coach counts at */
+  stepS: 1,
 };
 
 /** the graphics levels, cheapest first (Settings, Camera, Graphics) */

@@ -39,12 +39,14 @@ function screen() {
 /** `rally`: what is paused is a live rally, so it counts back in */
 function setup(answer: () => Answer, rally = true) {
   const b = lockBrowser(answer);
-  const game = { inMenu: false, paused: false, stopped: false, mode: { countsIn: () => rally } };
+  const game = { inMenu: false, paused: false, stopped: false, lookWhilePaused: false, mode: { countsIn: () => rally } };
   const menu = screen();
-  const flow = new PauseFlow(game, b.input, menu);
+  /** every pause, however it came: the lesson's hook */
+  const paused = vi.fn();
+  const flow = new PauseFlow(game, b.input, menu, paused);
   b.input.onPointerLockChange = (locked) => (locked ? flow.lockGranted() : flow.pause());
   b.input.onLockRefused = (fallback) => flow.lockRefused(fallback);
-  return { ...b, game, menu, flow };
+  return { ...b, game, menu, flow, paused };
 }
 
 /** a drill being played with the mouse held, the way PLAY leaves it */
@@ -83,7 +85,7 @@ const wait = async (ms: number) => {
 
 /** longer than the browser's refusal of every request after the user's Esc (1.25 s) */
 const PAST_COOLDOWN_MS = 2000;
-const COUNT_MS = RESUME.countFrom * 1000;
+const COUNT_MS = RESUME.countFrom * RESUME.stepS * 1000;
 const COUNTED_IN = ['3', '2', '1', 'count over'];
 
 const press = (type: 'keydown', code: string) => window.dispatchEvent(Object.assign(new Event(type), { code }));
@@ -103,7 +105,8 @@ const ways = {
 };
 
 describe('what counts back in', () => {
-  const rally = (phase: string, tossAfter: number | null) =>
+  // typed against the class: renaming either field fails to compile here, not as a wrong answer
+  const rally = (phase: MiniRally['phase'], tossAfter: MiniRally['tossAfter']) =>
     Object.assign(Object.create(MiniRally.prototype) as Mode, { phase, tossAfter }).countsIn();
 
   it('a Mini Rally point does, from the toss of its serve until the ball is dead', () => {
@@ -321,5 +324,139 @@ describe('where there is no pointer lock to wait for', () => {
     await wait(COUNT_MS + 100);
     expect(g.calls).toEqual([]);
     expect(g.game.paused).toBe(true);
+  });
+});
+
+describe('every pause, however it came', () => {
+  it('runs the hook (the lesson swallows the click that takes the mouse back): Esc, losing the mouse, another window, a hidden tab', async () => {
+    let answer: Answer = 'grant';
+    const g = await playing(() => answer, false);
+    // the browser's Esc, with the mouse held
+    await g.esc();
+    expect(g.paused).toHaveBeenCalledTimes(1);
+    await wait(PAST_COOLDOWN_MS);
+    answer = 'refuse';
+    // Esc in the menu plays on with the free mouse; Esc again pauses where the page hears it
+    await g.esc();
+    expect(g.paused).toHaveBeenCalledTimes(1);
+    await g.esc();
+    expect(g.paused).toHaveBeenCalledTimes(2);
+    await g.esc();
+    g.flow.blur();
+    expect(g.paused).toHaveBeenCalledTimes(3);
+    await g.esc();
+    g.flow.hidden();
+    expect(g.paused).toHaveBeenCalledTimes(4);
+    expect(g.menu.pauseVisible).toBe(true);
+  });
+});
+
+describe('another window, a hidden tab', () => {
+  it('another window in front pauses a free mouse that steers, and leaves a held one to the browser', async () => {
+    let answer: Answer = 'grant';
+    const g = await playing(() => answer, false);
+    g.flow.blur();
+    expect(g.game.paused).toBe(false);
+    await g.esc();
+    await wait(PAST_COOLDOWN_MS);
+    answer = 'refuse';
+    await g.esc();
+    expect(g.input.freeLook).toBe(true);
+    g.flow.blur();
+    expect(g.game.paused).toBe(true);
+    expect(g.menu.pauseVisible).toBe(true);
+  });
+
+  it('a hidden tab during the count stops it, with the menu up', async () => {
+    const g = await playing(() => 'grant');
+    await g.esc();
+    await wait(PAST_COOLDOWN_MS);
+    await g.esc();
+    expect(g.flow.counting).toBe(true);
+    g.flow.hidden();
+    await wait(2 * COUNT_MS);
+    expect(g.game.paused).toBe(true);
+    expect(g.menu.pauseVisible).toBe(true);
+  });
+
+  it('the Esc whose key-up was lost to another window does not keep RESUME from asking for the mouse', async () => {
+    let answer: Answer = 'grant';
+    const g = await playing(() => answer, false);
+    await g.esc();
+    await wait(PAST_COOLDOWN_MS);
+    answer = 'refuse';
+    // Esc goes down in the menu, then Alt-Tab: the key-up never reaches the page
+    await g.half('down');
+    g.flow.blur();
+    expect(g.menu.pauseVisible).toBe(true);
+    answer = 'grant';
+    g.flow.resume();
+    await settle();
+    expect(g.input.pointerLocked).toBe(true);
+  });
+});
+
+describe('the keys while counting', () => {
+  it('the game takes them during the count and in play, the browser in the menu', async () => {
+    const g = await playing(() => 'grant');
+    expect(g.flow.capturesKeys()).toBe(true);
+    await g.esc();
+    expect(g.flow.capturesKeys()).toBe(false);
+    await wait(PAST_COOLDOWN_MS);
+    await g.esc();
+    expect(g.flow.counting).toBe(true);
+    expect(g.flow.capturesKeys()).toBe(true);
+    g.game.inMenu = true;
+    expect(g.flow.capturesKeys()).toBe(false);
+  });
+});
+
+describe('the camera during the count', () => {
+  it('turns while the drill stays paused, and stops when the menu is back', async () => {
+    const g = await playing(() => 'grant');
+    await g.esc();
+    expect(g.game.lookWhilePaused).toBe(false);
+    await wait(PAST_COOLDOWN_MS);
+    await g.esc();
+    expect(g.game.paused).toBe(true);
+    expect(g.game.lookWhilePaused).toBe(true);
+    await g.esc();
+    expect(g.game.lookWhilePaused).toBe(false);
+    await g.esc();
+    await wait(COUNT_MS + 100);
+    expect(g.game.paused).toBe(false);
+    expect(g.game.lookWhilePaused).toBe(false);
+  });
+});
+
+describe('leaving during the count', () => {
+  it('nothing plays behind what came up instead (a lost graphics context, the end of a lesson)', async () => {
+    const g = await playing(() => 'grant');
+    await g.esc();
+    await wait(PAST_COOLDOWN_MS);
+    await g.esc();
+    expect(g.flow.counting).toBe(true);
+    g.flow.leave();
+    await wait(2 * COUNT_MS);
+    expect(g.game.paused).toBe(true);
+    expect(g.input.freeLook).toBe(false);
+    expect(g.menu.seen.at(-1)).toBe('count over');
+  });
+});
+
+describe('the click that takes the free mouse back', () => {
+  it('swings as well: the player cannot tell the mouse was not held', async () => {
+    let answer: Answer = 'grant';
+    const g = await playing(() => answer, false);
+    await g.esc();
+    await wait(PAST_COOLDOWN_MS);
+    answer = 'refuse';
+    await g.esc();
+    expect(g.input.freeLook).toBe(true);
+    answer = 'grant';
+    g.el.dispatchEvent(Object.assign(new Event('mousedown'), { button: 0, clientX: 0, clientY: 0 }));
+    await settle();
+    expect(g.input.pointerLocked).toBe(true);
+    expect(g.input.isDown('Mouse0')).toBe(true);
   });
 });

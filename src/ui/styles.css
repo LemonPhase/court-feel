@@ -419,7 +419,7 @@ body.touchmode .set-row.only-tc { display: grid !important; }
   padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
 /* counting back into play: the court fades in from the pause menu's dark, the number big in the middle. Clicks go through to the court */
 .count-in { position: absolute; inset: 0; z-index: 24; pointer-events: none; }
-.count-dim { position: absolute; inset: 0; background: rgba(4,6,10,0.66); animation: countFade 3s linear forwards; }
+.count-dim { position: absolute; inset: 0; background: rgba(4,6,10,0.66); animation: countFade linear forwards; } /* its duration is the count's (Menu.showCount, from RESUME) */
 .count-n { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-weight: 900; font-style: italic;
   font-size: clamp(120px, 34vh, 320px); line-height: 1; color: #fff; text-shadow: 0 6px 30px rgba(0,0,0,0.7); animation: countPop 0.25s ease-out; }
 @keyframes countFade { to { opacity: 0; } }

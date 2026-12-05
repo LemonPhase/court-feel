@@ -163,7 +163,8 @@ Pick a drill and click **PLAY** (or press Enter); the game captures the mouse
 (pointer lock). **Esc** pauses: the pause menu shows the keys of the drill you
 are in, the view, sensitivity and volume, and opens the settings. Esc again,
 or **RESUME**, plays on at once. In a live Mini Rally point it counts 3, 2, 1
-over the court first, and Esc during the count brings the menu back.
+over the court first, while the mouse turns the view to find the ball, and Esc
+during the count brings the menu back.
 **Athlete** and **Settings** are at the top right of every section.
 
 On a first visit Home offers the lesson: **Start the tutorial**, or

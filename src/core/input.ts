@@ -123,6 +123,9 @@ export class Input {
         e.stopPropagation();
         return;
       }
+      // The click that takes the free mouse back swings as well, on purpose: the hidden cursor steers as a
+      // held one does, so the player cannot tell the browser had not handed it over, and nothing on screen
+      // asks for a click. Turned down: swallowing it, which would drop a swing the player meant.
       if (this.freeLook) this.requestLock();
       this.down('Mouse' + e.button);
       if (this.dragLook) this.dragging = true;

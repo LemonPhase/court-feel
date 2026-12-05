@@ -17,6 +17,8 @@ export interface PauseGame {
   paused: boolean;
   /** the crash screen is up: leave the mouse and the menus alone */
   stopped: boolean;
+  /** counting back in: the camera turns with the mouse while the drill stays paused */
+  lookWhilePaused: boolean;
   readonly mode: Pick<Mode, 'countsIn'> | null;
 }
 
@@ -58,6 +60,8 @@ export class PauseFlow {
       'touch' | 'pointerLocked' | 'dragLook' | 'freeLook' | 'lockLostAt' | 'requestLock' | 'exitLock' | 'clearEdges'
     >,
     private readonly menu: PauseScreen,
+    /** every pause, however it came (Esc, a lost mouse, another window, a hidden tab, the touch button) */
+    private readonly onPause: () => void = () => {},
   ) {}
 
   /** counting back into play (the drill is still paused) */
@@ -65,11 +69,33 @@ export class PauseFlow {
     return this.count !== null;
   }
 
+  /** the game takes the keys (Tab, Space, the arrows): in play and during the count, not in a menu */
+  capturesKeys(): boolean {
+    return !this.game.inMenu && (!this.game.paused || this.counting) && !this.game.stopped;
+  }
+
   /** stop the drill and put the pause menu up */
   pause(): void {
     this.leave();
+    // an Esc whose key-up went to another window (Alt-Tab while it was down) is over
+    this.escHeld = false;
     this.game.paused = true;
     this.menu.showPause(true);
+    this.onPause();
+  }
+
+  /**
+   * Another window in front. A held mouse is released, and that pauses (`Input.onPointerLockChange`).
+   * A free one that steers is not, so it pauses here. The Esc held down then will not come up here.
+   */
+  blur(): void {
+    if (this.input.freeLook && !this.game.stopped) this.pause();
+    this.escHeld = false;
+  }
+
+  /** the tab is hidden: play, or the count, stops */
+  hidden(): void {
+    if (!this.game.inMenu && (!this.game.paused || this.counting) && !this.game.stopped) this.pause();
   }
 
   /** back into the drill, at once: it plays, or a live rally's count starts */
@@ -89,6 +115,7 @@ export class PauseFlow {
       this.count = null;
       this.menu.showCount(null);
     }
+    this.game.lookWhilePaused = false;
     if (this.retry) clearTimeout(this.retry);
     this.retry = null;
     this.input.freeLook = false;
@@ -144,15 +171,17 @@ export class PauseFlow {
 
   private countFrom(n: number): void {
     this.menu.showCount(n);
+    this.game.lookWhilePaused = true;
     this.count = setTimeout(() => {
       if (n > 1) return this.countFrom(n - 1);
       this.count = null;
       this.menu.showCount(null);
       this.play();
-    }, 1000);
+    }, RESUME.stepS * 1000);
   }
 
   private play(): void {
+    this.game.lookWhilePaused = false;
     this.game.paused = false;
     // what resumed it, or was pressed during the count, must not also act in the drill
     this.input.clearEdges();

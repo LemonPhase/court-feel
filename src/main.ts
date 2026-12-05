@@ -49,7 +49,7 @@ const settings = loadSettings();
 const game = new Game(app, settings, parseVenueParam(location.search), saveSettings);
 window.__court = game;
 // game keys stay with the browser while a menu or the crash screen is up (Tab, Space and the arrows work on its controls)
-game.input.captureKeys = () => !game.inMenu && (!game.paused || flow.counting) && !game.stopped;
+game.input.captureKeys = () => flow.capturesKeys();
 // reduced motion: a still menu camera (shake and replays default off in loadSettings, CSS animations in styles.css)
 try {
   const rm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -158,8 +158,10 @@ const menu = new Menu(app, settings, {
   pickVenue: (id) => game.pickVenue(id),
 });
 window.__menu = menu;
-// pausing, and counting back in
-const flow = new PauseFlow(game, game.input, menu);
+// pausing, and counting back in. Every pause, however it came: the click that takes the mouse back is not a lesson's swing.
+const flow = new PauseFlow(game, game.input, menu, () => {
+  if (game.tutorial.active) game.tutorial.onPause();
+});
 
 // touch controls (phones / tablets): on-screen stick and hold buttons through the same input path
 const touch = new TouchControls(app, game, {
@@ -258,7 +260,6 @@ game.input.onPointerLockChange = (locked) => {
   if (locked) return flow.lockGranted();
   if (!game.inMenu && !game.input.dragLook && !game.stopped) {
     if (performance.now() - skipNavAt < 500) return;
-    if (game.tutorial.active) game.tutorial.onPause();
     // Esc during a replay ends the replay (the pause menu still opens: the browser dropped the lock)
     if (game.fx.replaying) game.fx.endReplay();
     flow.pause();
@@ -268,12 +269,9 @@ game.input.onLockRefused = (fallback) => flow.lockRefused(fallback);
 // a hidden tab: silence the audio and pause play (touch devices have no pointer lock whose loss would pause it)
 document.addEventListener('visibilitychange', () => {
   game.fx.audio.setHidden(document.hidden);
-  if (document.hidden && !game.inMenu && (!game.paused || flow.counting) && !game.stopped) flow.pause();
+  if (document.hidden) flow.hidden();
 });
-// another window in front: a held mouse is released, which pauses. A free one that steers pauses here.
-window.addEventListener('blur', () => {
-  if (game.input.freeLook && !game.stopped) flow.pause();
-});
+window.addEventListener('blur', () => flow.blur());
 window.addEventListener('keydown', (e) => {
   if (e.code !== 'Escape' || e.repeat || game.inMenu || game.stopped) return;
   if (game.fx.replaying) game.fx.endReplay();
@@ -327,6 +325,8 @@ if (q.get('tutorial') !== null) {
 const canvas = game.renderer.domElement;
 canvas.addEventListener('webglcontextlost', (e) => {
   e.preventDefault();
+  // a count running would play on under the overlay
+  flow.leave();
   game.paused = true;
   const m = document.createElement('div');
   m.className = 'ctx-lost';

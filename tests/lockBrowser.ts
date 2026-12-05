@@ -36,7 +36,7 @@ export function lockBrowser(answer: () => Answer) {
     return Promise.resolve();
   };
   const input = new Input(el as unknown as HTMLElement);
-  return { input, doc, calls, setLock };
+  return { input, doc, el, calls, setLock };
 }
 
 /** let the browser's answer (a promise, then a retry without unadjustedMovement) arrive */
