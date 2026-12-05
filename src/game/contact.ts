@@ -1589,8 +1589,9 @@ export class ContactSystem {
     // over the net): measured to the hands' middle, a step could carry the ball onto the fingers first
     // and the push would start with the touch, the hands still
     let front = Infinity;
-    for (const p of [...(act.hands ?? []), ...(act.arms ?? [])])
-      front = Math.min(front, p.c.z * a.side - p.hl * Math.abs(p.u.z) - p.hw * Math.abs(p.w.z) - (BLOCK.thickness / 2) * Math.abs(p.n.z));
+    for (const ps of [act.hands, act.arms])
+      for (const p of ps ?? [])
+        front = Math.min(front, p.c.z * a.side - p.hl * Math.abs(p.u.z) - p.hw * Math.abs(p.w.z) - (BLOCK.thickness / 2) * Math.abs(p.n.z));
     const due = (front - ball.pos.z * a.side - R) / Math.abs(ball.vel.z);
     if (act.pushT <= a.takeoffT && (over || (coming && due < BLOCK.push.lead))) act.pushT = t;
   }
