@@ -462,8 +462,11 @@ export const CONTACT = {
    * Off the hand the AI's set misses by `err` times a two-hand set's off the same ball, `pinErr`
    * to a pin (only when the middle can't be set; at most `pinApex` m over the hitter's hand: a
    * short ball). By eye; MatusGib, 2026-12-05: "extremely difficult", the middle by default.
+   * Your one-hand set has no load: the ball leaves as you press (the catch is the release), graded
+   * on the catch in a green of `green` s each side to the middle, `pinWindow` of it to a pin you
+   * picked once the ball was over the net (the middle is picked for you). Never a lift.
    */
-  oneHand: { over: 0.03, err: 2.5, pinErr: 4, pinApex: 0.8 },
+  oneHand: { over: 0.03, err: 2.5, pinErr: 4, pinApex: 0.8, green: 0.03, pinWindow: 0.35 },
   /**
    * A button pressed with no ball near is not a rep: an action that never met the ball counts as
    * an attempt only if the ball came this close to where it would have met it (m, about one step and a reach)

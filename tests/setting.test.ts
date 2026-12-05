@@ -577,6 +577,14 @@ describe('the setter front row: the D and the dump', () => {
 // ------------------------------------------------------------------ the set through the real contact system
 const OH_TARGET = { x: -4.05, y: 3.25, z: 0.9 };
 const OPP_TARGET = { x: 4.0, y: 3.34, z: 0.9 };
+const MB_TARGET = { x: 0.3, y: 3.1, z: 0.6 };
+/** a ball over the tape, as a jumping setter meets it (m) */
+const ONE_HAND_Y = 2.57;
+/** you take off this long (s) before it comes, to be at the top of your jump */
+const ONE_HAND_JUMP = 0.4;
+/** the pass that comes down over the tape: high, from 3 m off the net, so it drops nearly straight onto it */
+const ONE_HAND_FROM = { x: 0, y: 0.85, z: 3 };
+const ONE_HAND_APEX = 5.5;
 
 /**
  * A pass dropping onto a home setter at their spot, in a real simulation: the setter is the player
@@ -602,18 +610,26 @@ function setRep(o: {
   seed?: number;
   /** the set ring and bar are off: you set by feel */
   byFeel?: boolean;
+  /** the pass comes down over the tape (oneHandBall), the setter at the net: the middle is on too */
+  oneHand?: boolean;
+  /** this key is picked from 0.1 s before the ball arrives (after the bar showed it over the net, at 0.2 s) */
+  keyAfter?: SetPick;
 }) {
   const options: SetOption[] = [
     { target: OH_TARGET, apex: OH_TARGET.y + 1.65, hitter: null, label: 'OH High', key: 'OH', window: o.window },
     { target: OPP_TARGET, apex: OPP_TARGET.y + 1.55, hitter: null, label: 'OPP Back', key: 'OPP' },
   ];
+  if (o.oneHand) options.push({ target: MB_TARGET, apex: MB_TARGET.y + 0.4, hitter: null, label: 'MB 1', key: 'MB', fast: true });
+  let T = Infinity;
   const s = scene({
     seed: o.seed ?? 3,
     hooks: { setLevel: () => o.level ?? 'easy', setByFeel: () => o.byFeel ?? false },
     drill: {
       passTarget: () => ({ x: 1, y: 2.35, z: 0.9, apex: 4 }),
       setOptions: () => options,
-      setPick: () => o.key ?? null,
+      // (yours to set: the bar shows the ball coming, and the game sees it is over the net)
+      userSetsNext: () => !!o.oneHand,
+      setPick: () => (o.keyAfter && sim.simTime > T - 0.1 ? o.keyAfter : (o.key ?? null)),
       canServe: () => false,
     },
   });
@@ -621,7 +637,8 @@ function setRep(o: {
   const cs = sim.contact;
   const ball = sim.ball;
   // the player's setter, facing the outside (-x), as a setter stands
-  const a = s.athlete('S', 1, { x: SETTER_SPOT.x, z: SETTER_SPOT.z, yaw: Math.PI / 2 }, { user: true });
+  // (a ball over the tape: the setter is up at the net, the ball past it beside the net hand)
+  const a = s.athlete('S', 1, { x: SETTER_SPOT.x, z: o.oneHand ? 0.25 : SETTER_SPOT.z, yaw: Math.PI / 2 }, { user: true });
   if (o.dump) {
     const calls = new SetterCalls();
     calls.frontRow = true;
@@ -634,8 +651,11 @@ function setRep(o: {
   const P = cs.handsPoint(a, new THREE.Vector3());
   const from = { x: -1, y: 0.85, z: 6.4 };
   const v = { x: 0, y: 0, z: 0 };
-  const T = solveApex(from, { x: P.x, y: P.y, z: P.z }, 4.4, { x: 0, y: 0, z: 0 }, v).T;
-  s.send({ from, v }, { athlete: null, kind: 'pass', side: 1 });
+  // (over the tape the ball is above the net: the setter jumps for it (below), met where the AI's jump set meets one)
+  T = o.oneHand
+    ? solveApex(ONE_HAND_FROM, { x: P.x, y: ONE_HAND_Y, z: -0.06 }, ONE_HAND_APEX, { x: 0, y: 0, z: 0 }, v).T
+    : solveApex(from, { x: P.x, y: P.y, z: P.z }, 4.4, { x: 0, y: 0, z: 0 }, v).T;
+  s.send({ from: o.oneHand ? ONE_HAND_FROM : from, v }, { athlete: null, kind: 'pass', side: 1 });
   const spot = cs.setSpot(a, { x: 0, y: 0, z: 0 });
   const land = { ...ball.ensurePrediction(sim.env).land };
   const presses = (o.presses ?? [0]).map((p) => T + p);
@@ -654,6 +674,8 @@ function setRep(o: {
     const running = o.runFor !== undefined && t < T - o.runFor;
     a.cmd = { moveX: running ? 0.5 * Math.sign(Math.sin(t * 12)) : 0, moveZ: 0, sprint: false, faceYaw: Math.PI / 2 };
     seat.intent.yaw = Math.atan2(-(look.x - a.pos.x), -(look.z - a.pos.z));
+    // (a ball over the tape: you jump for it, at the top of your jump as it comes)
+    if (o.oneHand && a.grounded && t >= T - ONE_HAND_JUMP) a.hop(a.computeJumpHeight());
     while (presses.length && t >= presses[0]) {
       // a press lands on the frame's time (exactly when asked, here)
       cs.pressSet(a, presses.shift()!);
@@ -796,6 +818,46 @@ describe('the timed set (real contact system)', () => {
     expect(early.landed.x).toBeGreaterThan(OH_TARGET.x + 0.2);
     expect(late.apex).toBeLessThan(good.apex);
   });
+  it('a pass coming down over the tape is yours to set, not to block: the bar shows it coming, and the middle', () => {
+    const r = setRep({ oneHand: true, key: 'OH' });
+    expect(r.pre).not.toBeNull();
+    expect(r.pre!.option?.key).toBe('MB');
+    expect(r.pre!.oneHand).toBe(true);
+    // (the ring shows the green it will be graded in: one hand's, on the catch)
+    expect(r.pre!.green).toBeCloseTo(CONTACT.oneHand.green, 6);
+  });
+
+  it('your one-hand set (a ball over the tape) leaves as you press: no load in the hand, and never a lift', () => {
+    const r = setRep({ oneHand: true, key: 'MB', releaseAt: null });
+    expect(r.act?.oneHand).toBeDefined();
+    expect(r.setT - r.T).toBeLessThan(2 * DT);
+    expect(r.set.fault).toBeUndefined();
+    expect(r.set.grade).toBe('Perfect');
+    expect(r.set.note).toContain('One hand · MB');
+  });
+
+  it('on a ball over the net the game picks the middle for you, whoever you had picked', () => {
+    for (const key of [null, 'OH', 'OPP'] as const) {
+      const r = setRep({ oneHand: true, key });
+      expect(r.picked?.key, `picked ${key}`).toBe('MB');
+      expect(Math.hypot(r.landed.x - MB_TARGET.x, r.landed.z - MB_TARGET.z), `picked ${key}`).toBeLessThan(0.4);
+    }
+  });
+
+  it('a pin from one hand is your call once the ball is over, and graded far harder: a catch green to the middle is not to the pin', () => {
+    // (early: a ball over the tape is gone past the net a few hundredths after it comes)
+    const early = -CONTACT.oneHand.green * 0.6;
+    const mb = setRep({ oneHand: true, key: 'OH', presses: [early] });
+    expect(mb.picked?.key).toBe('MB');
+    expect(mb.set.grade).toBe('Perfect');
+    const pin = setRep({ oneHand: true, key: 'OH', keyAfter: 'OPP', presses: [early] });
+    expect(pin.picked?.key).toBe('OPP');
+    expect(pin.set.grade).not.toBe('Perfect');
+    expect(pin.result!.window).toBeCloseTo(mb.result!.window * CONTACT.oneHand.pinWindow, 6);
+    // and a short ball, never a high one
+    expect(pin.apex).toBeLessThan(OPP_TARGET.y + CONTACT.oneHand.pinApex + 0.15);
+  });
+
   it('a set picked with a key goes to that hitter wherever the camera looks', () => {
     const r = setRep({ key: 'OH', lookAt: 'OPP' });
     expect(r.picked?.key).toBe('OH');

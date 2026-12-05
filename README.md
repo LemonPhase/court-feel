@@ -882,6 +882,17 @@ call they already had), if they hear it at least 0.75 s before the ball leaves
 your hands (0.6 s for a quick). It is very hard: even a perfect touch gets the
 level's smallest green.
 
+**The one-hand set.** A pass coming down over the tape (its centre past the net,
+but not all of it) can't be taken with two hands without the far one going over
+the net, so you jump and set it with the net hand. The game picks the middle for
+you, whatever they run, and the label over them reads "One hand". There is no
+load: the ball leaves as you press, so the catch is the set, graded in a green of
+±30 ms of game time, and it is never a lift. A pin is possible only if you pick
+one once the ball is over the net, and it is far harder: a third of the green,
+and a short ball, never a high one. Your Auto jump set does not go up for it:
+press jump yourself. The AI setter does the same (a push to a middle in front, a
+flick back to one behind), and only sets a pin when the middle is down.
+
 A high ball to a pin off a pass out of system fools nobody, however well you set
 it: there is one place that ball can go, so their middle reads it and closes the
 block next to the pin blocker. A green one is still a perfect ball to swing at:

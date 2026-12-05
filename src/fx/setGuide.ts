@@ -86,9 +86,11 @@ export class SetGuide {
       this.arc(p);
       this.hitter = o.hitter;
       this.mat.color.setHex(o.key ? CALL_COLOR[o.key] : 0xffffff);
-      if (o.label !== this.text) {
-        this.text = o.label;
-        this.label.textContent = o.label;
+      // (a ball over the tape: one hand, and the game picked the middle)
+      const text = p.oneHand ? `One hand · ${o.label}` : o.label;
+      if (text !== this.text) {
+        this.text = text;
+        this.label.textContent = text;
         this.labelH = 0;
       }
       this.label.style.setProperty('--c', callCss(o.key));
