@@ -877,6 +877,29 @@ export const AI = {
   /** a pass the setter takes further than this (m) from their spot is out of system: high balls only, no quick */
   outOfSystem: 1.6,
   /**
+   * Where the setter takes the pass (src/game/passZone.ts), in m off the net on their own side and
+   * along it (court x, mirrored for the away team):
+   * - `tight`: closer than `tight` to the net (on the tape): still in system, jump-set, but the
+   *   set misses more (`err.tight`, and `err.tightHigh` for a high ball: the hardest set off the tape);
+   * - in system: to `inMax` off the net, from `leftX` along the net to the right sideline;
+   * - HUT (semi-system): to `hutMax`, or left of `leftX`: the pins at hut tempo, the middle only
+   *   from under `hutMiddleMax` off the net at `hutMiddleWeight` of its weight;
+   * - HIGH (out of system): further, past a sideline, or the setter late (not under the ball
+   *   `late` s before it comes down to the hands).
+   * `err` scales the AI setter's error by the zone (never on a set to the user).
+   * MatusGib, 2026-12-05: semi-system to 3.5 m; a ball on the tape is in system, just harder.
+   */
+  zones: {
+    tight: 0.3,
+    inMax: 1.5,
+    hutMax: 3.5,
+    leftX: -2.5,
+    hutMiddleMax: 2.5,
+    hutMiddleWeight: 0.25,
+    late: 0.15,
+    err: { in: 1, tight: 1.5, tightHigh: 2, hut: 2, out: 2.5 },
+  },
+  /**
    * Out of system the user setter can still ask a hitter for their fast set, if they hear it in
    * time: a quick this long (s) before the ball leaves the setter's hands, a second-tempo run
    * (a go, a fast back) this long. Later than that they stay for the high ball.

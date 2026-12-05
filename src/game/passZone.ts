@@ -1,0 +1,22 @@
+import { AI, COURT } from '../config';
+
+/**
+ * Where the setter takes the pass: in system, on the tape (`tight`, still in system), HUT
+ * (semi-system) or HIGH (`out`, out of system). Zones in AI.zones.
+ */
+export type PassZone = 'in' | 'tight' | 'hut' | 'out';
+
+/** how far (m) `at` is off the net on `side`'s own court (negative: over the net) */
+export function offNet(at: { z: number }, side: 1 | -1): number {
+  return at.z * side;
+}
+
+/** the zone a pass taken at `at` (the setter's feet, or the ball over them) is in, for `side` */
+export function passZone(at: { x: number; z: number }, side: 1 | -1): PassZone {
+  const Z = AI.zones;
+  const x = at.x * side;
+  const d = offNet(at, side);
+  if (Math.abs(x) > COURT.halfWidth || d > Z.hutMax) return 'out';
+  if (x < Z.leftX || d > Z.inMax) return 'hut';
+  return d < Z.tight ? 'tight' : 'in';
+}
