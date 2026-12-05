@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { yawFromDir } from '../../core/mathx';
-import { COACH_TOSS, FX, RECEIVE_DRILL, type PositionId } from '../../config';
+import { COACH_TOSS, CONTACT, FX, RECEIVE_DRILL, type PositionId } from '../../config';
 import { solveApex } from '../../physics/solve';
 import { HitterBrain } from '../../ai/hitter';
 import { ServerBrain } from '../../ai/server';
@@ -8,9 +8,9 @@ import { SetterBrain } from '../../ai/setter';
 import { Athlete } from '../athlete';
 import type { ContactEvent } from '../contact';
 import type { Outcome } from '../judge';
-import { attackHeight, laneFor, SETTER_SPOT, SETTER_TARGET } from '../plays';
+import { attackHeight, firstBallAim, isAttackOn, laneFor, SETTER_SPOT, SETTER_TARGET } from '../plays';
 import { kbd } from '../../core/kbd';
-import type { HaloMark } from './markers';
+import type { HaloMark, RingMark } from './markers';
 import { Mode, type DrillHost } from './mode';
 
 /** where the user receives from, by position */
@@ -18,12 +18,19 @@ const RECEIVE_SPOT: Record<PositionId, { x: number; z: number }> = RECEIVE_DRILL
 
 type Phase = 'intro' | 'feed' | 'live' | 'result';
 
-/** 0-3 pass rating from where the ball will come down near the setter */
-export function ratePass(g: Pick<DrillHost, 'ball' | 'env' | 'simTime'>, side: 1 | -1): { rating: number; dist: number; over: boolean } {
+/**
+ * 0-3 pass rating from where the ball will come down near its target: the setter's, or `aim` (a
+ * dig's: where it was aimed, `firstBallAim`)
+ */
+export function ratePass(
+  g: Pick<DrillHost, 'ball' | 'env' | 'simTime'>,
+  side: 1 | -1,
+  aim?: { x: number; z: number },
+): { rating: number; dist: number; over: boolean } {
   const R = RECEIVE_DRILL.rate;
   const pred = g.ball.ensurePrediction(g.env);
   const t = pred.descendThrough(RECEIVE_DRILL.target.y, g.simTime);
-  const target = { x: SETTER_TARGET.x * side, z: SETTER_TARGET.z * side };
+  const target = aim ?? { x: SETTER_TARGET.x * side, z: SETTER_TARGET.z * side };
   // (99: no distance to give, the pass never comes down on this side)
   if (pred.netCrossT > 0 && (t < 0 || pred.netCrossT < t)) return { rating: 0, dist: 99, over: true };
   if (t < 0) return { rating: 0, dist: 99, over: false };
@@ -55,6 +62,11 @@ export class ReceiveDrill extends Mode {
   private kind: 'serve' | 'attack' = 'serve';
   private passed: { rating: number; grade: string } | null = null;
   private targetHalo!: HaloMark;
+  /** the setter's target and, on an attack, the dig target (`CONTACT.firstTouch.dig`) */
+  private passRing!: RingMark;
+  private digRing!: RingMark;
+  /** where the last first touch of an attack was aimed (null: a serve, to the setter's target) */
+  private aim: { x: number; z: number } | null = null;
   private tossed = false;
   private attackTarget = new THREE.Vector3();
 
@@ -123,7 +135,11 @@ export class ReceiveDrill extends Mode {
 
     // setter target marker
     const target = RECEIVE_DRILL.target;
-    g.markers.ring(target.ring, target.ringSize).place(SETTER_TARGET.x, SETTER_TARGET.z);
+    this.passRing = g.markers.ring(target.ring, target.ringSize);
+    this.passRing.place(SETTER_TARGET.x, SETTER_TARGET.z);
+    this.digRing = g.markers.ring(target.ring, target.ringSize);
+    this.digRing.place(CONTACT.firstTouch.dig.x, CONTACT.firstTouch.dig.z);
+    this.digRing.visible = false;
     this.targetHalo = g.markers.halo(SETTER_TARGET.x, target.y, SETTER_TARGET.z);
     g.hud.setTitle('Serve Receive / Dig');
     this.updateScore();
@@ -141,6 +157,10 @@ export class ReceiveDrill extends Mode {
 
   passTarget(a: Athlete) {
     const s = a.side;
+    const ball = this.g.ball;
+    // an attack is dug high to the dig target (a slow tip to the setter); a serve goes to the setter's target
+    if (isAttackOn(s, ball.lastTouch)) return (this.aim = firstBallAim(s, ball.lastTouch, ball.speed()));
+    this.aim = null;
     return { x: SETTER_TARGET.x * s, y: RECEIVE_DRILL.target.y, z: SETTER_TARGET.z * s, apex: RECEIVE_DRILL.target.apex };
   }
 
@@ -179,6 +199,9 @@ export class ReceiveDrill extends Mode {
       case 'feed':
         if (g.userReturning) break;
         this.kind = this.reps % F.attackEvery === F.attackEvery - 1 ? 'attack' : 'serve';
+        // the ring shows where this ball goes: the setter's target, or the dig target
+        this.passRing.visible = this.kind === 'serve';
+        this.digRing.visible = this.kind === 'attack';
         this.passed = null;
         this.toPhase('live');
         if (this.kind === 'serve') {
@@ -223,7 +246,7 @@ export class ReceiveDrill extends Mode {
   onContact(ev: ContactEvent): void {
     const g = this.g;
     if (ev.athlete === g.me && (ev.kind === 'pass' || ev.kind === 'dig')) {
-      const r = ratePass(g, 1);
+      const r = ratePass(g, 1, this.aim ?? undefined);
       this.passed = { rating: r.rating, grade: ev.grade ?? '' };
       const label = r.over ? 'OVERPASS' : `${r.rating}-PASS`;
       g.hud.showBanner(

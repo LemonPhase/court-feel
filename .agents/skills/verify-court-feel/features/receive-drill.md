@@ -1,6 +1,6 @@
 # Serve Receive / Dig
 
-In Serve Receive / Dig an opposing server serves at you (every few reps their hitter attacks instead) and you pass or dig to the setter's target with `e`. A serve that lands in your court untouched is an `ACE`. Once the ball is down, or the rally has been called, the ball is dead: it still bounces across the court, but nothing you do to it is a touch, so nothing is graded and no pass is rated.
+In Serve Receive / Dig an opposing server serves at you (every few reps their hitter attacks instead) and you pass with `e` to the setter's target (the ring at the net) or, on an attack rep, dig to the dig target (the ring 2.5 m off the net in the middle; a slow tip is still played toward the setter). No two passes come off the same: the pass varies with the ball (a jump serve spreads it more than a float, a spin serve comes off higher) and the timing, and a `PERFECT` press is never shanked or worse than semi-system. A serve that lands in your court untouched is an `ACE`. Once the ball is down, or the rally has been called, the ball is dead: it still bounces across the court, but nothing you do to it is a touch, so nothing is graded and no pass is rated.
 
 ## Sub-features
 
