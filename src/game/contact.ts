@@ -1,13 +1,38 @@
 import * as THREE from 'three';
 import { ASSIST, BALL, BLOCK, CONTACT, COURT, PLAYER, SERVE, SET_LEVELS, SIM, TIMING, type ServeKind, type SetLevel } from '../config';
 import { clamp, clamp01, dirFromYaw, lerp, rightFromYaw, smooth01, wrapAngle, yawFromDir } from '../core/mathx';
-import { BOARD_H, BOARD_X, BOARD_Z, copyBall, makeBall, R, stepBall, topspinFor, type CollisionEvent, type V3 } from '../physics/ball';
+import {
+  BOARD_H,
+  BOARD_X,
+  BOARD_Z,
+  copyBall,
+  floatBreaking,
+  makeBall,
+  R,
+  stepBall,
+  topspinFor,
+  type CollisionEvent,
+  type V3,
+} from '../physics/ball';
 import { bounceOffHand, meetHand, touchAt, type HandHit } from '../physics/handContact';
 import { flyUntilY, netClearance, solveApex, solveFixedTime, solveSpeedToFloor } from '../physics/solve';
 import { Athlete, FEET_OFF_NET, type Action, type Grade, type PassForm } from './athlete';
 import type { BallEntity, Touch, TouchKind } from './ballEntity';
 import { blockPose, handGive, handPlates, handsHalfSpan, sideLean, type BlockHand, type HandsContext } from './blockHands';
 import { DEFAULT_PICK, type SetPick } from './setterCalls';
+import {
+  blendInto,
+  bounceShare,
+  firstTouchDifficulty,
+  passSpin,
+  passSpread,
+  platformBounce,
+  platformFace,
+  spinKick,
+  type FirstTouchRead,
+  type PassSpread,
+} from './firstTouch';
+import { offNet, passZone } from './passZone';
 import { oneHandBall, oneHandKind } from './oneHand';
 import { dimsFor } from './proportions';
 import { HANDS_FWD, HANDS_UP, planSetJump, TAPE_TOUCH, type SetJumpPlan } from './setJump';
@@ -184,11 +209,37 @@ function inBoards(p: V3): boolean {
   return Math.abs(p.x) < BOARD_X && Math.abs(p.z) < BOARD_Z;
 }
 
-/** a standard normal from a 0..1 source (Box-Muller) */
+/** two independent standard normals from two rolls of a 0..1 source (Box-Muller), into `out` */
+function boxMuller(rand: () => number, out: { c: number; s: number }): void {
+  const r = Math.sqrt(-2 * Math.log(Math.max(1e-9, rand())));
+  const a = 2 * Math.PI * rand();
+  out.c = r * Math.cos(a);
+  out.s = r * Math.sin(a);
+}
+const BM = { c: 0, s: 0 };
+
+/** a standard normal from a 0..1 source (one half of a Box-Muller pair) */
 function gauss(rand: () => number): number {
-  const u = Math.max(1e-9, rand());
-  const v = rand();
-  return Math.sqrt(-2 * Math.log(u)) * Math.cos(2 * Math.PI * v);
+  boxMuller(rand, BM);
+  return BM.c;
+}
+
+/**
+ * Standard normals drawn a Box-Muller pair at a time, both halves used. The tests' fixed dice
+ * (every roll a half) give -1.18 for the first of each pair and 0 for the second.
+ */
+function normals(rand: () => number): () => number {
+  let spare = NaN;
+  return () => {
+    if (!Number.isNaN(spare)) {
+      const n = spare;
+      spare = NaN;
+      return n;
+    }
+    boxMuller(rand, BM);
+    spare = BM.s;
+    return BM.c;
+  };
 }
 
 /** how much of a ball a dive controls, met `edge` of the way out on the arms (0 the middle, 1 the fingertips) */
@@ -220,6 +271,11 @@ export class ContactSystem {
   private _p = new THREE.Vector3();
   private _q = new THREE.Vector3();
   private _b: V3 = { x: 0, y: 0, z: 0 };
+  /** a first touch's draw from its aim, how the ball would bounce off the arms, and the spin it leaves with */
+  private _spread: PassSpread = { depth: 0, side: 0, apex: 0 };
+  private _bounce: V3 = { x: 0, y: 0, z: 0 };
+  private _face: V3 = { x: 0, y: 0, z: 0 };
+  private _w: V3 = { x: 0, y: 0, z: 0 };
   private _catch: SetCatch = { t: 0, at: { x: 0, y: 0, z: 0 }, feetY: 0, vy: 0, jump: null };
   private _b2: V3 = { x: 0, y: 0, z: 0 };
 
@@ -947,9 +1003,9 @@ export class ContactSystem {
       note = 'Covered';
     }
     // a hard-driven ball off a mistimed or off-centre platform is shanked: it leaves the arms at a
-    // bad angle, wide and fast, and usually out of play
+    // bad angle, wide and fast, and usually out of play. A Perfect press never is (ADR 0017)
     const badness = grade === 'Perfect' ? 0 : grade === 'Good' ? CONTACT.shankGood : 1;
-    let pShank = CONTACT.shank * fast * Math.max(badness, clamp01(dBest / r));
+    let pShank = grade === 'Perfect' ? 0 : CONTACT.shank * fast * Math.max(badness, clamp01(dBest / r));
     // (playability: the AI gets to the user's hard spike, but shanks a lot of them)
     const lt = ball.lastTouch;
     if (dig && !a.isUser && lt?.kind === 'spike' && lt.athlete?.isUser) pShank = Math.max(pShank, CONTACT.userSpikeShank);
@@ -958,25 +1014,21 @@ export class ContactSystem {
       this.shank(a, act, incoming, t);
       return true;
     }
-    const skill = a.stats.ballControl;
-    const errBase = grade === 'Perfect' ? CONTACT.passErrPerfect : grade === 'Good' ? CONTACT.passErrGood : CONTACT.passErrOk;
-    // a hard serve or spike, or a passer still on the move, comes off the arms with less control
     const moving = clamp01(Math.hypot(a.vel.x, a.vel.z) / a.stats.approachSpeed);
-    const pressure = 1 + CONTACT.passSpeedErr * fast + CONTACT.passMoveErr * moving;
-    const formErr = form === 'side' ? CONTACT.sideErr : form === 'dive' ? CONTACT.diveErr : form === 'hands' ? CONTACT.handsErr : 1;
-    const err = errBase * (1.3 - skill * 0.5) * (dig ? 1.3 : 1) * pressure * formErr;
+    // how hard the ball is to pass, and the pass's draw from its aim (`CONTACT.firstTouch`)
+    const hardness = firstTouchDifficulty(this.firstTouchRead(a, form, dBest / r));
+    const sp = passSpread(grade, hardness, a.stats.ballControl, form, normals(h.rand), this._spread);
     const T = h.passTarget(a);
-    const ang = h.rand() * Math.PI * 2;
-    const rad = err * Math.sqrt(h.rand());
-    const target = { x: T.x + Math.cos(ang) * rad, y: T.y, z: T.z + Math.sin(ang) * rad * 0.7 };
-    // a ball off their block is a reaction touch: the share of it the coverer controls goes to the
-    // setter like any pass, the rest pops up near them, on from the way the ball came
-    let coverUp = 0;
-    const K = stuffed ? CONTACT.covered.stuff : CONTACT.covered;
-    let control = covered ? this.coverControl(incoming, grade, dBest / r, moving, form, K.best) : 1;
-    // (a stuff kept up is mostly luck: where on the arms it landed)
-    if (stuffed) control *= lerp(CONTACT.covered.stuff.luck[0], CONTACT.covered.stuff.luck[1], h.rand());
+    const target = { x: T.x, y: T.y, z: T.z };
+    const out = { x: 0, y: 0, z: 0 };
+    const from = { x: bp.x, y: bp.y, z: bp.z };
     if (covered) {
+      // a ball off their block is a reaction touch: the share of it the coverer controls goes to the
+      // setter like any pass, the rest pops up near them, on from the way the ball came
+      const K = stuffed ? CONTACT.covered.stuff : CONTACT.covered;
+      let control = this.coverControl(incoming, grade, dBest / r, moving, form, K.best);
+      // (a stuff kept up is mostly luck: where on the arms it landed)
+      if (stuffed) control *= lerp(CONTACT.covered.stuff.luck[0], CONTACT.covered.stuff.luck[1], h.rand());
       const C = CONTACT.covered;
       const bv = ball.vel;
       const hv = Math.hypot(bv.x, bv.z);
@@ -986,28 +1038,36 @@ export class ContactSystem {
       const pop = lerp(K.pop[0], K.pop[1], h.rand());
       const wx = bp.x + (hx * Math.cos(turn) - hz * Math.sin(turn)) * pop;
       const wz = bp.z + (hx * Math.sin(turn) + hz * Math.cos(turn)) * pop;
-      target.x = clamp(lerp(wx, target.x, control), -COURT.halfWidth - C.wide, COURT.halfWidth + C.wide);
-      target.z = lerp(wz, target.z, control);
-      coverUp = bp.y + lerp(K.up[0], K.up[1], h.rand());
+      target.x = clamp(lerp(wx, T.x + sp.side, control), -COURT.halfWidth - C.wide, COURT.halfWidth + C.wide);
+      target.z = lerp(wz, T.z + a.side * sp.depth, control);
+      const coverUp = bp.y + lerp(K.up[0], K.up[1], h.rand());
       // (a pass is aimed at the setter's hands; a stuff kept up comes down wherever it comes down)
       if (stuffed) target.y = lerp(CONTACT.covered.stuff.floor, T.y, control);
+      passSpin(ball.state.w, normals(h.rand), this._w);
+      solveApex(from, target, lerp(coverUp, Math.max(T.apex + sp.apex, bp.y + 0.6), control), this._w, out);
+      if (form === 'dive') this.diveOut(a, ball.vel, dBest / r, out);
+      this.passPower(a, form, bp.y, incoming, out);
+    } else {
+      // a Perfect press is always a good ball: one the spread and the bounce would take past
+      // semi-system or over the net is drawn again with less of both (`CONTACT.firstTouch.cap`)
+      const F = CONTACT.firstTouch;
+      const capped = grade === 'Perfect' && (!lt || lt.side !== a.side || lt.kind === 'block') && passZone(T, a.side) !== 'out';
+      const share = bounceShare(grade, hardness);
+      passSpin(ball.state.w, normals(h.rand), this._w);
+      let k = 1;
+      for (let i = 0; ; i++) {
+        this.firstTouchOut(a, form, from, T, sp, k, share, dBest / r, incoming, out);
+        if (!capped || this.passStaysUp(from, out, this._w, T.y, a.side)) break;
+        if (i >= F.cap.tries) {
+          this.firstTouchOut(a, form, from, T, sp, 0, 0, dBest / r, incoming, out);
+          break;
+        }
+        k *= F.cap.shrink;
+      }
+      target.x = T.x + k * sp.side;
+      target.z = T.z + a.side * k * sp.depth;
     }
-    // never pass it over our own end line: keep shanks wild but plausible
-    if (grade !== 'Perfect' && grade !== 'Good' && h.rand() < 0.35) {
-      target.x += (h.rand() * 2 - 1) * 3;
-      target.z += a.side * (h.rand() * 3);
-    }
-    const out = { x: 0, y: 0, z: 0 };
-    const passApex = Math.max(T.apex + (grade === 'Perfect' ? 0 : (h.rand() - 0.3) * 1.2), bp.y + 0.6);
-    const apex = covered ? lerp(coverUp, passApex, control) : passApex;
-    solveApex({ x: bp.x, y: bp.y, z: bp.z }, target, apex, { x: 0, y: 0, z: 0 }, out);
-    // what the body can do with it: a dive controls only what it meets on the middle of the arms,
-    // a fast ball sent over (in Mini Rally, a third ball) goes partly the way it bounces, and no pass is
-    // harder than the body can make it
-    if (form === 'dive') this.diveOut(a, ball.vel, dBest / r, out);
-    else if (T.z * a.side < 0) this.overControl(ball.vel, out);
-    this.passPower(a, form, bp.y, incoming, out);
-    ball.hit(out, { x: (h.rand() - 0.5) * 6, y: 0, z: (h.rand() - 0.5) * 6 }, 0, t);
+    ball.hit(out, this._w, 0, t);
     ball.lastTouch = { athlete: a, kind: dig ? 'dig' : 'pass', t, side: a.side };
     a.lastTouchT = t;
     act.resolved = true;
@@ -1030,6 +1090,72 @@ export class ContactSystem {
       target: new THREE.Vector3(target.x, target.y, target.z),
     });
     return true;
+  }
+
+  /** what a passer meets (`FirstTouchRead`): the ball as it comes and the touch `a` makes, met `off` of the way out on the arms */
+  private firstTouchRead(a: Athlete, form: PassForm, off: number): FirstTouchRead {
+    const ball = this.host.ball;
+    const v = ball.vel;
+    const w = ball.state.w;
+    const hv = Math.hypot(v.x, v.z);
+    // (topspin turns about up x the way it flies: (vz, 0, -vx))
+    const topspin = hv > 0 ? (w.x * v.z - w.z * v.x) / hv : 0;
+    const run = a.stats.approachSpeed;
+    // (0 with the ball at a standing platform's height, 1 down at the floor)
+    const stand = this.platformPoint(a, this._q).y - a.pos.y;
+    const low = 1 - clamp01((ball.pos.y - a.pos.y - CONTACT.diveLow) / (stand - CONTACT.diveLow));
+    return {
+      speed: ball.speed(),
+      topspin,
+      float: ball.state.knuckle,
+      breaking: floatBreaking(ball.state),
+      forward: Math.abs(a.vel.z) / run,
+      sideways: Math.abs(a.vel.x) / run,
+      low,
+      form,
+      off,
+    };
+  }
+
+  /**
+   * A first touch off the arms into `out`: aimed at `T` drawn `k` of the way out to `sp`, then
+   * `share` x `k` of it the way the ball bounces off a platform turned to that aim, plus the ball's
+   * spin kicking off the arms (`CONTACT.firstTouch`); a dive's and a fast ball sent over's own models
+   * (`diveOut`, `overControl`), and never harder than the body can send it (`passPower`).
+   */
+  private firstTouchOut(
+    a: Athlete,
+    form: PassForm,
+    from: V3,
+    T: { x: number; y: number; z: number; apex: number },
+    sp: PassSpread,
+    k: number,
+    share: number,
+    edge: number,
+    incoming: number,
+    out: V3,
+  ): void {
+    const ball = this.host.ball;
+    const target = { x: T.x + k * sp.side, y: T.y, z: T.z + a.side * k * sp.depth };
+    // (aimed with the spin it will fly with: the passer sends it where it goes)
+    solveApex(from, target, Math.max(T.apex + k * sp.apex, from.y + 0.6), this._w, out);
+    if (form === 'dive') this.diveOut(a, ball.vel, edge, out);
+    else if (T.z * a.side < 0) this.overControl(ball.vel, out);
+    else if (k > 0) {
+      const F = CONTACT.firstTouch;
+      // (the platform turned to send the ball to its aim: its share comes off it as the ball bounces)
+      const face = platformFace(ball.vel, out, this._face);
+      if (platformBounce(ball.vel, face, F.bounce.rebound, F.bounce.slide, this._bounce)) blendInto(out, this._bounce, share * k);
+      spinKick(ball.state.w, face, out);
+    }
+    this.passPower(a, form, from.y, incoming, out);
+  }
+
+  /** a pass leaving `from` at `v` with spin `w` comes down through `y` m (the hands it is aimed at) on our side, no worse than semi-system */
+  private passStaysUp(from: V3, v: V3, w: V3, y: number, side: 1 | -1): boolean {
+    const at = this._b;
+    if (flyUntilY(from, v, w, y, at) < 0) return false;
+    return offNet(at, side) > 0 && passZone(at, side) !== 'out';
   }
 
   /**
@@ -1067,20 +1193,8 @@ export class ContactSystem {
     const O = CONTACT.overControl;
     const across = Math.hypot(vin.x, vin.z);
     const loss = O.loss * clamp01((across - O.easy) / (O.hard - O.easy));
-    const n = Math.hypot(out.x, out.y, out.z);
-    if (loss <= 0 || n <= 0) return;
-    const nx = out.x / n;
-    const ny = out.y / n;
-    const nz = out.z / n;
-    const into = vin.x * nx + vin.y * ny + vin.z * nz;
-    // (into the face: back off it at `rebound`; already going the aim's way: on as it was)
-    const along = into < 0 ? -O.rebound * into : into;
-    const bx = O.slide * (vin.x - into * nx) + along * nx;
-    const by = O.slide * (vin.y - into * ny) + along * ny;
-    const bz = O.slide * (vin.z - into * nz) + along * nz;
-    out.x = lerp(out.x, bx, loss);
-    out.y = lerp(out.y, by, loss);
-    out.z = lerp(out.z, bz, loss);
+    if (loss <= 0 || !platformBounce(vin, out, O.rebound, O.slide, this._bounce)) return;
+    blendInto(out, this._bounce, loss);
   }
 
   /**

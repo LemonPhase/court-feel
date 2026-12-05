@@ -581,7 +581,18 @@
       "unit": ["blockHands", "defenceForms", "greenBite"]
     },
     "CONTACT": {
-      "unit": ["aiSetterHands", "attempt", "defenceForms", "float", "gameplay", "menu", "playerServe", "setting"],
+      "unit": [
+        "aiSetterHands",
+        "attempt",
+        "defenceForms",
+        "firstTouch",
+        "float",
+        "gameplay",
+        "menu",
+        "playerServe",
+        "reception",
+        "setting"
+      ],
       "trace": ["free/OH/good"],
       "note": "Measured: with every number of the section moved by 2%, this is the first run of the trace to play differently. Others may too: the comparison explains only the first."
     },
