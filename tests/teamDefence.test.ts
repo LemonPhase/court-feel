@@ -697,13 +697,23 @@ describe('the second ball (Mini Rally)', () => {
     expect(t.brain('MB').hitter!.phase).toBe('approach');
   });
 
-  it('a tight pass far along the net, where the setter cannot jump-set it, is judged at the standing arms: wholly over there, it is an overpass', () => {
+  it('a tight pass out towards the left pin is semi-system and jump-set too: no overpass, the setter goes up for it', () => {
     const t = homeTeam();
     t.team.place('offense');
     const L = t.team.players.get('L')!;
-    // the same pass as above, out towards the left pin (HUT!: left of AI.zones.leftX, no set jump;
-    // 2 m along the net is still in system now, and jump-set). Played from the floor, the arms up,
-    // the whole ball is over by then
+    // the same pass as above, out towards the left pin (semi-system: left of AI.zones.leftX)
+    t.touch('pass', 1, { x: -1, y: 0.85, z: 6.4 }, { x: AI.zones.leftX - 0.5, y: 2.07, z: -0.4 }, 4.4, L);
+    t.run(AI.setterRead + 0.2);
+    expect(t.team.overpass(t.s.sim)).toBe(false);
+    expect(t.brain('S').job).toBe('set');
+  });
+
+  it('for a setter who does not jump-set, a tight pass is judged at the standing arms: wholly over there, it is an overpass', () => {
+    const t = homeTeam();
+    t.team.place('offense');
+    t.brain('S').setter!.jumps = false;
+    const L = t.team.players.get('L')!;
+    // played from the floor, the arms up, the whole ball is over by then
     t.touch('pass', 1, { x: -1, y: 0.85, z: 6.4 }, { x: AI.zones.leftX - 0.5, y: 2.07, z: -0.4 }, 4.4, L);
     t.run(AI.setterRead + 0.2);
     expect(t.team.overpass(t.s.sim)).toBe(true);

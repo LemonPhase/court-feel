@@ -176,8 +176,13 @@ describe('the jump set: the setter meets the pass at the top of a small jump', (
     expect(jump.result.window).toBe(floor.result.window);
     expect(jump.set.grade).toBe('Perfect');
   });
-  it('a pass off the net (HUT!) is set from the floor', () => {
+  it('a semi-system pass is jump-set too', () => {
     const r = rep({ jump: true, to: { x: SETTER_SPOT.x, z: AI.zones.inMax + 0.6 } });
+    expect(r.peak).toBeGreaterThan(0.1);
+    expect(r.set).toBeTruthy();
+  });
+  it('a pass out of system (past 3.5 m off the net) is set from the floor', () => {
+    const r = rep({ jump: true, to: { x: SETTER_SPOT.x, z: AI.zones.semiMax + 0.3 } });
     expect(r.peak).toBe(0);
     expect(r.set).toBeTruthy();
   });
@@ -229,8 +234,11 @@ describe('an AI setter jump-sets too', () => {
     expect(jump.ballY - floor.ballY).toBeGreaterThan(0.2);
     expect(jump.t).toBeLessThan(floor.t);
   });
-  it('a pass off the net is set from the floor', () => {
-    expect(aiSet(true, { x: SETTER_SPOT.x, z: AI.zones.inMax + 0.6 }).feetY).toBe(0);
+  it('a semi-system pass is jump-set too', () => {
+    expect(aiSet(true, { x: SETTER_SPOT.x, z: AI.zones.inMax + 0.6 }).feetY).toBeGreaterThan(0.25);
+  });
+  it('a pass out of system is set from the floor', () => {
+    expect(aiSet(true, { x: SETTER_SPOT.x, z: AI.zones.semiMax + 0.3 }).feetY).toBe(0);
   });
 });
 

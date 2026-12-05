@@ -156,7 +156,7 @@ export class Athlete {
   lastTouchT = -10;
   /** how long (s) the feet have been still on the floor (below TIMING.setStillSpeed): a setter who beat the ball to the spot */
   stillT = 0;
-  /** this athlete jump-sets a pass in system: the body goes up by itself (the user's auto jump set, an AI setter; setJump.ts) */
+  /** this athlete jump-sets any pass not out of system: the body goes up by itself (the user's auto jump set, an AI setter; setJump.ts) */
   jumpSets = false;
   /** the plant under way is a set jump's: a hop to this height (m) off the shortest plant (null: an ordinary jump) */
   hopH: number | null = null;
