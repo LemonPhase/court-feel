@@ -80,7 +80,7 @@ export class SetterBrain implements Brain {
   accuracy = AI.setterAccuracy;
   /** how hard this set is for a backup setter (0-1, `AI.backupSet`): it misses by that much more (never a set to the user) */
   sloppy = 0;
-  /** this setter jump-sets a pass in system (the team's setter; a backup setter and the drills' feeders set from the floor) */
+  /** this setter jump-sets any pass not out of system (the team's setter; a backup setter and the drills' feeders set from the floor) */
   jumps = false;
   private spot = { x: 0, z: 0 };
   /** bump-set this ball (forearms) instead of hand-setting it: a libero in the front zone (see handSetAllowed) */

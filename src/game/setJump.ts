@@ -95,8 +95,9 @@ export interface SetJumpPlan {
 
 /**
  * The jump `a` would take to set the ball now in flight (at `now`), or null when there is none
- * to take: the ball never comes down onto the hands, the pass is not in system (it comes down
- * HIGH!, not in system, on the tape or semi-system: AI.zones), or the moment to plant has gone.
+ * to take: the ball never comes down onto the hands, the pass is out of system (HIGH!: AI.zones;
+ * in system, on the tape and semi-system it is jump-set: a setter goes up for every ball they
+ * can, MatusGib 2026-12-05), or the moment to plant has gone.
  */
 export function planSetJump(a: Athlete, flight: Flight, now: number, touch: SetTouchKind = USER_TOUCH): SetJumpPlan | null {
   const hop = setHop(a, touch.hold);
@@ -106,7 +107,7 @@ export function planSetJump(a: Athlete, flight: Flight, now: number, touch: SetT
   if (now > pressT + PLAYER.setJump.late) return null;
   const at = flight.posAt(catchT, { x: 0, y: 0, z: 0 });
   const zone = passZone(at, a.side);
-  if (zone !== 'in' && zone !== 'tight') return null;
+  if (zone === 'out') return null;
   return { pressT, catchT, feetY: hop.feetY, vy: hop.vy, at, hop };
 }
 

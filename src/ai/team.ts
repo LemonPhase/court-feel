@@ -216,7 +216,7 @@ export class TeamPlayer implements Brain {
     const setterFace = s === 1 ? Math.PI / 2 : -Math.PI / 2;
     this.setter = new SetterBrain(athlete, { x: SETTER_SPOT.x * s, z: SETTER_SPOT.z * s }, setterFace);
     this.setter.shouldPlay = () => this.job === 'set';
-    // the team's setter jump-sets a pass in system; anyone else setting (the libero backing up) stays on the floor
+    // the team's setter jump-sets any pass not out of system; anyone else setting (the libero backing up) stays on the floor
     this.setter.jumps = slot === 'S';
     this.setter.call = (g) => team.callSet(g, this.athlete);
     this.setter.onSet = (c) => team.onSet(c.hitter);
