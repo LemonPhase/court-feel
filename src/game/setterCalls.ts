@@ -1,5 +1,6 @@
 import { PLAYBOOK } from '../config';
 import { COMBOS, type Combo } from './combos';
+import { semiPlay } from './semiSystem';
 import { D_PLAY, isQuick, LANES, needsGoodPass, SETTER_PLAYS, SETTER_TARGET, type AttackLane, type SetPlay } from './plays';
 
 /** the hitters a setter can pick, in key order: 1 outside, 2 middle, 3 opposite, 4 pipe */
@@ -66,6 +67,8 @@ export class SetterCalls {
   canCall = true;
   /** this ball's pass is out of system: high balls, unless you ask a hitter for their fast set */
   oos = false;
+  /** this ball's pass is semi-system, taken here: each hitter runs the set it allows (semiPlay) */
+  semi: { x: number; z: number; side: 1 | -1 } | null = null;
   /** the setter is front row: the opposite hits the D from the back row, and the dump is on */
   frontRow = false;
   /** the dump goes deep (the far corner) instead of short behind the block */
@@ -151,10 +154,11 @@ export class SetterCalls {
     });
   }
 
-  /** the pass is played: lock the tempos; `oos` it is out of system */
-  lock(oos = false): void {
+  /** the pass is played: lock the tempos; `oos` it is out of system, `semi` where a semi-system pass is taken */
+  lock(oos = false, semi: { x: number; z: number; side: 1 | -1 } | null = null): void {
     this.locked = true;
     this.oos = oos;
+    this.semi = oos ? null : semi;
   }
 
   /**
@@ -168,6 +172,7 @@ export class SetterCalls {
     }
     this.locked = false;
     this.oos = false;
+    this.semi = null;
     this.high.clear();
     this.fast.clear();
     this.late = null;
@@ -221,11 +226,19 @@ export class SetterCalls {
     return k;
   }
 
-  /** the call a hitter runs (out of system and asked: their fast set) */
+  /** the call a hitter runs (out of system and asked: their fast set; off a semi-system pass, the set it allows) */
   play(k: SetterKey): SetPlay {
     if (this.asksFast(k)) return this.fastPlay(k)!;
     const plays = this.plays(k);
-    return plays[this.call[k] % plays.length];
+    const called = plays[this.call[k] % plays.length];
+    const s = this.semi;
+    return (s && semiPlay(k, called, s, s.side)) || called;
+  }
+
+  /** off this semi-system pass this hitter has no set (the middle beyond the 3 m line: no quick) */
+  semiOff(k: SetterKey): boolean {
+    const s = this.semi;
+    return !!s && !semiPlay(k, this.plays(k)[this.call[k] % this.plays(k).length], s, s.side);
   }
 
   /** where a hitter's high ball goes (out of system, or asked for one) */

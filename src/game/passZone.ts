@@ -1,8 +1,8 @@
 import { AI, COURT } from '../config';
 
 /**
- * Where the setter takes the pass: in system, on the tape (`tight`, still in system), HUT
- * (semi-system) or HIGH (`out`, out of system). Zones in AI.zones.
+ * Where the setter takes the pass: in system, on the tape (`tight`, still in system), semi-system
+ * (`semi`) or HIGH (`out`, out of system). Zones in AI.zones.
  */
 export type PassZone = 'in' | 'tight' | 'semi' | 'out';
 
@@ -23,7 +23,7 @@ export function passZone(at: { x: number; z: number }, side: 1 | -1): PassZone {
 
 /**
  * How much of its weight the middle's quick keeps off a pass in `zone`, `d` m off the net: all of
- * it in system (on the tape too), `AI.zones.semiQuickWeight` off a HUT! pass from under
+ * it in system (on the tape too), `AI.zones.semiQuickWeight` off a semi-system pass from within
  * `AI.zones.semiQuickMax`, none further off or out of system.
  */
 export function middleQuick(zone: PassZone, d: number): number {
@@ -34,7 +34,7 @@ export function middleQuick(zone: PassZone, d: number): number {
 /**
  * Does the setter set you (the user) on this ball? `roll` 0..1 (the dice), `bias` how often they set
  * you when you are an option (TeamAI.userSetBias), `share` your option's share of its weight: the
- * middle's quick off a HUT! pass is a quarter as likely for you as for an AI middle (middleQuick).
+ * middle's quick off a semi-system pass is a quarter as likely for you as for an AI middle (middleQuick).
  */
 export function setsUser(roll: number, bias: number, share: number): boolean {
   return roll < bias * share;

@@ -11,6 +11,7 @@ import { diveReach } from '../game/dive';
 import type { TeamPlayView } from '../game/routes';
 import { clashes, clashWith, SETTER_KEYS, SetterCalls, type SetterKey } from '../game/setterCalls';
 import { oneHandBall } from '../game/oneHand';
+import { semiPlay } from '../game/semiSystem';
 import { middleQuick, offNet, passZone, type PassZone, setsUser } from '../game/passZone';
 import { planSetJump, setHop } from '../game/setJump';
 import {
@@ -22,6 +23,7 @@ import {
   PIPE_HIGH_Z,
   quickSetFor,
   SET_PLAYS,
+  SETTER_PLAYS,
   SETTER_SPOT,
   SETTER_TARGET,
   setterReachY,
@@ -137,11 +139,12 @@ const FREE_BACK: Record<'L' | 'OH2', Spot> = { L: { x: -1.2, z: 5.6 }, OH2: { x:
  * The setter's read of a pass on its way in, made AI.setterRead after the pass and
  * called out loud. It is the decision, not a forecast: the set follows it.
  * - `in`: in system, the hitters' calls are on (quicks, fast sets); a ball on the tape too (jump-set)
- * - `hut`: semi-system ("HUT!"): a faster call to a pin goes up as a hut, the middle's quick only
- *   from close enough (`middleQuick`), the pipe high
+ * - `semi`: semi-system: every hitter runs the set the pass allows (semiPlay: a go or a hut, a
+ *   fast, a shoot, a bic) and calls it; the middle's quick only inside the 3 m line (`middleQuick`)
  * - `out`: out of system ("HIGH!"), high balls only (no quick; a called fast set goes up high)
  * - `help`: the setter cannot get there; someone else plays the second ball, no set
- * Zones in AI.zones (src/game/passZone.ts); a setter who gets there late calls HIGH!.
+ * Zones in AI.zones (src/game/passZone.ts); a setter who gets there late calls HIGH!, unless it is
+ * inside the 3 m line: there they set it from the floor, the quick too (MatusGib, 2026-12-05).
  */
 export interface SetterRead {
   /** the touch (pass, dig, free ball) this read is for */
@@ -1178,12 +1181,14 @@ export class TeamAI {
     }
     const touch = this.setterTouch(g);
     const zone = touch ? passZone(touch.at, this.side) : 'out';
-    const good = !!touch && (p.on === 'receive' ? touch.off <= AI.quickWeight.perfectOff : zone === 'in' || zone === 'tight');
+    // a free-ball play runs off a semi-system pass too, each hitter on the set the pass allows (semiPlay)
+    const semi = p.on === 'free' && zone === 'semi';
+    const good = !!touch && (p.on === 'receive' ? touch.off <= AI.quickWeight.perfectOff : zone === 'in' || zone === 'tight' || semi);
     if (!touch || !good) {
       this.playOff();
       return;
     }
-    p.calls.lock(false);
+    p.calls.lock(false, semi ? { x: touch.at.x, z: touch.at.z, side: this.side } : null);
     const hitters = this.playHitters();
     applyCalls(hitters, p.calls, false);
     runCalls(hitters, p.calls, touch.at, touch.t);
@@ -1229,11 +1234,12 @@ export class TeamAI {
     }
     const you = this.user;
     const route = this.userRoute();
-    if (you && route && you !== setter && you.state !== 'dive') {
+    const mine = this.userCall();
+    if (you && route && mine && you !== setter && you.state !== 'dive') {
       let set: Set;
-      if (isQuick(route.play)) set = this.quickFor(you);
+      if (isQuick(mine)) set = this.quickFor(you);
       else {
-        const lane = sideLane(route.play.lane, this.side);
+        const lane = sideLane(mine.lane, this.side);
         const y = attackHeight(you);
         set = { target: { x: lane.x, y, z: lane.z }, apex: y + lane.apexAbove, hitter: you };
       }
@@ -1286,7 +1292,7 @@ export class TeamAI {
     const releaseAt = h.isUser ? undefined : this.brains.get(h)?.hitter?.releaseAt;
     // the user's call picks where along the net the quick goes (1, shoot, back quick)
     // (an AI middle's: the play's route, when one is on)
-    const inFront = h.isUser ? this.userPlay?.inFront : this.brains.get(h)?.hitter?.inFront;
+    const inFront = h.isUser ? this.userCall()?.inFront : this.brains.get(h)?.hitter?.inFront;
     return quickSetFor(h, g.simTime, g.ball.pos, releaseAt, inFront);
   }
 
@@ -1323,7 +1329,7 @@ export class TeamAI {
     pred.posAt(t, this.qp);
     // (the setter's own read of the pass uses the same line: a quick they may set is one the middle runs)
     const off = Math.hypot(this.qp.x - SETTER_SPOT.x * s, this.qp.z - SETTER_SPOT.z * s);
-    // (a quick off a pass in system, or off a HUT! pass from close enough to the net; none once
+    // (a quick off a pass in system, or off a semi-system pass inside the 3 m line; none once
     // the setter has called it HIGH!: the middle heard it)
     if (middleQuick(passZone(this.qp, s), offNet(this.qp, s)) === 0) return null;
     const r = this.read;
@@ -1352,8 +1358,9 @@ export class TeamAI {
   /**
    * The setter reads the pass `lt` (AI.setterRead after it was played) and calls it.
    * If the ball is knocked off its path on the way in (the tape, the net) they look again,
-   * but a call only ever gets worse (in, HUT!, HIGH!): once "high" is called the set goes up high.
-   * A setter who gets under it with less than `AI.zones.late` s to spare calls it high too, and a
+   * but a call only ever gets worse (in, semi-system, HIGH!): once "high" is called the set goes up
+   * high. A setter who gets under it with less than `AI.zones.late` s to spare beyond the 3 m line
+   * (`AI.zones.semiQuickMax`) calls it high too (inside it they set it from the floor), and a
    * backup setting for the setter (who played the first ball) always does.
    */
   private readPass(g: AiHost, setter: Athlete, lt: Touch, help: boolean): void {
@@ -1372,12 +1379,35 @@ export class TeamAI {
     const backup = setter !== this.players.get('S');
     // where they take it (a ball on the tape is still in system: jump-set, just harder)
     const zone: PassZone = at ? passZone(at, s) : 'out';
-    // with no time to spare under it the setter can only put it up high
-    const late = !!at && !help && this.spareFor(setter, -1, { x: at.x, y: 0, z: at.z }) < AI.zones.late;
+    // with no time to spare under it the setter can only put it up high (inside the 3 m line they
+    // still set it from the floor, the quick too)
+    const late =
+      !!at && !help && offNet(at, s) > AI.zones.semiQuickMax && this.spareFor(setter, -1, { x: at.x, y: 0, z: at.z }) < AI.zones.late;
     let call: SetterRead['call'] = help ? 'help' : backup || late || zone === 'out' ? 'out' : zone === 'semi' ? 'semi' : 'in';
     if (r && CALL_ORDER.indexOf(call) < CALL_ORDER.indexOf(r.call)) call = r.call;
     this.read = { touch: lt, setter, call, zone, at: at ?? { x: setter.pos.x, z: setter.pos.z }, off };
+    this.semiMiddle(this.read);
     if (call !== r?.call) this.onRead?.(this.read);
+  }
+
+  /**
+   * Off a semi-system pass our AI middle (on its own run, no play on) runs the quick the pass allows:
+   * a shoot, or a back 1 with the setter pulled past the middle (semiPlay); back to the 1 otherwise.
+   */
+  private semiMiddle(r: SetterRead): void {
+    const mb = this.players.get('MB');
+    const h = mb && !mb.isUser ? this.brains.get(mb)?.hitter : null;
+    if (!h || this.play?.state === 'running') return;
+    h.inFront = r.call === 'semi' ? semiPlay('MB', SETTER_PLAYS.MB[0], r.at, this.side)?.inFront : undefined;
+  }
+
+  /** the user's call as they run it on this ball: off a semi-system pass, the set it allows (semiPlay) */
+  private userCall(): SetPlay | null {
+    const route = this.userRoute();
+    if (!route) return this.userPlay;
+    const r = this.read;
+    const semi = r && r.touch === this.g.ball.lastTouch && r.call === 'semi';
+    return semi ? (semiPlay(route.key, route.play, r.at, this.side) ?? route.play) : route.play;
   }
 
   /** the setter's call: who gets the ball, and how hard the set is to put on the spot (`err`) */
@@ -1425,7 +1455,7 @@ export class TeamAI {
 
   /**
    * How much harder than off a perfect pass `set` is to put on the spot (SetCall.err): by the
-   * call on the pass (in system, on the tape, HUT!, HIGH!; off the tape a high ball is the hardest),
+   * call on the pass (in system, on the tape, semi-system, HIGH!; off the tape a high ball is the hardest),
    * how far from their spot the setter takes it, and how far the set goes (`AI.setError`).
    */
   setErr(g: AiHost, setter: Athlete, set: { target: V3; apex: number; time?: number }): number {
@@ -1436,7 +1466,8 @@ export class TeamAI {
     const said = setter !== this.players.get('S') ? 'out' : read ? read.call : zone === 'tight' ? 'in' : zone;
     const E = AI.zones.err;
     const high = !set.time && set.apex - set.target.y >= HUT_APEX;
-    const z = said === 'out' || said === 'help' ? E.out : said === 'semi' ? E.semi : zone === 'tight' ? (high ? E.tightHigh : E.tight) : E.in;
+    const z =
+      said === 'out' || said === 'help' ? E.out : said === 'semi' ? E.semi : zone === 'tight' ? (high ? E.tightHigh : E.tight) : E.in;
     const R = AI.setError;
     const off = Math.max(0, Math.hypot(at.x - SETTER_SPOT.x * s, at.z - SETTER_SPOT.z * s) - AI.quickWeight.perfectOff);
     const long = Math.max(0, Math.hypot(set.target.x - at.x, set.target.z - at.z) - R.short);
@@ -1460,21 +1491,22 @@ export class TeamAI {
     };
     // a backup (the setter played the first ball) puts up a high ball to a pin: always out of system
     const backup = setter !== this.players.get('S');
-    // in system, HUT! or HIGH! is what the setter called on the pass (the hitters heard it, so the
+    // in system, semi-system or HIGH! is what the setter called on the pass (the hitters heard it, so the
     // set must agree); without a read (none was made for this ball) judge it from where the setter is
     const read = this.read && this.read.touch === g.ball.lastTouch && this.read.setter === setter ? this.read : null;
     const here = passZone(setter.pos, s);
     const said: SetterRead['call'] = backup ? 'out' : read ? read.call : here === 'out' ? 'out' : here === 'semi' ? 'semi' : 'in';
     const outOfSystem = said === 'out' || said === 'help';
-    const hut = said === 'semi';
-    const inSystem = !outOfSystem && !hut;
+    const semi = said === 'semi';
+    const inSystem = !outOfSystem && !semi;
     add('OH1', 'OH', AI.setWeight.outside);
     add('OPP', 'OPP', AI.setWeight.opposite);
-    if (!backup) add('OH2', 'L', inSystem ? AI.pipe.inSystem : AI.pipe.outOfSystem);
-    // the quick only goes off a good pass (off a HUT! pass less often, and only from close enough:
-    // middleQuick), and only if the middle is up with the setter's touch
+    // (off a semi-system pass the pipe is still on: a bic or a back bic)
+    if (!backup) add('OH2', 'L', outOfSystem ? AI.pipe.outOfSystem : AI.pipe.inSystem);
+    // the quick only goes off a good pass (off a semi-system pass less often, and only inside the 3 m
+    // line: middleQuick), and only if the middle is up with the setter's touch
     const mb = this.players.get('MB');
-    const share = middleQuick(inSystem ? 'in' : hut ? 'semi' : 'out', offNet(read ? read.at : setter.pos, s));
+    const share = middleQuick(inSystem ? 'in' : semi ? 'semi' : 'out', offNet(read ? read.at : setter.pos, s));
     const quick = mb && mb !== setter && share > 0 ? this.quickFor(mb) : null;
     // off a perfect pass the setter goes to the middle more: the quick is the best attack there is
     const perfect = !!read && read.off <= AI.quickWeight.perfectOff;
@@ -1494,7 +1526,7 @@ export class TeamAI {
     this.setInSystem = !outOfSystem;
     // a play: the routes it called (off a pass that went off after all, the base sets: it is off)
     if (this.play?.state === 'running') {
-      if (!inSystem) this.playOff();
+      if (outOfSystem || (semi && !this.play.calls.semi)) this.playOff();
       else {
         const set = this.playSet(g, setter, perfect);
         if (set) return set;
@@ -1522,24 +1554,24 @@ export class TeamAI {
     const f = fast(pick.a);
     if (f) return { target: { x: f.contact.x, y: f.contact.y, z: f.contact.z }, apex: f.contact.y, hitter: pick.a, time: f.t - g.simTime };
     // the user's quick behind the setter (the opposite's back 1) meets them at the top of the jump, as the middle's does
-    if (pick.a === user && this.userPlay && isQuick(this.userPlay) && inSystem && pick.lane !== 'MB') return this.quickFor(pick.a);
+    const mine = this.userCall();
+    if (pick.a === user && mine && isQuick(mine) && !outOfSystem && pick.lane !== 'MB') return this.quickFor(pick.a);
     // the user's call (a go, a 3 ball, a fast back...) instead of the lane's default tempo.
     // Off a bad pass a pin hitter's call is off: "HIGH!" is a high ball to the pin, where the hitter
     // has the whole approach and the whole net, not to the 3, the 2, the X or the back 2 they asked
     // for (with no tempo an inside ball runs them into the middle blocker). A back-row call keeps
     // its x: the pipe goes up high behind the 3 m line (PIPE_HIGH_Z, below) wherever it was called.
     const pin = pick.lane === 'OH' || pick.lane === 'OPP';
-    const play = pick.a === user && !(outOfSystem && pin) ? this.userPlay : null;
-    const call = play && play.inFront === undefined ? play.lane : null;
+    // (off a semi-system pass the call the pass allows: semiPlay)
+    const play = pick.a === user && !(outOfSystem && pin) ? mine : null;
+    const call = play && play.inFront === undefined ? sideLane(play.lane, s) : null;
     const base = laneFor(pick.lane, s);
-    // off a HUT! pass a call to a pin faster than the hut goes up as one, at the pin
-    const toHut = hut && pin && !!call && call.apexAbove < HUT_APEX;
-    const lane = toHut ? base : (call ?? base);
+    const lane = call ?? base;
     const y = attackHeight(pick.a);
-    // off a bad pass the setter can only put up a high ball (the pipe off a HUT! pass too)
-    const high = outOfSystem || (hut && pick.lane === 'L');
+    // off a bad pass the setter can only put up a high ball
+    const high = outOfSystem;
     const apexBoost = outOfSystem ? AI.outOfSystemApex : 0;
-    const apexAbove = high ? Math.max(lane.apexAbove, base.apexAbove) : toHut ? HUT_APEX : lane.apexAbove;
+    const apexAbove = high ? Math.max(lane.apexAbove, base.apexAbove) : lane.apexAbove;
     // a back-row set off a bad pass stays well behind the 3 m line (in front of where its hitter waits)
     const z = high && pick.lane === 'L' ? PIPE_HIGH_Z * s : lane.z;
     return { target: { x: lane.x, y, z }, apex: y + apexAbove + apexBoost, hitter: pick.a };

@@ -69,10 +69,10 @@ export class SetterDrill extends Mode {
   private tossed = false;
   /** your picks and calls (keys 1-4) */
   readonly calls = new SetterCalls();
-  /** this rep's pass: off a HUT! or HIGH! one the fast calls are off (a hut or a high ball) until asked for */
+  /** this rep's pass: off a HIGH! one the fast calls are off (a high ball) until asked for; off a semi-system one each runs the set it allows */
   private pass: PassCall = 'in';
   private get outOfSystem(): boolean {
-    return this.pass !== 'in';
+    return this.pass === 'out';
   }
   /** how long this rep's result stays up (TIMING.setterDrill: shorter after a ball nobody played) */
   private resultFor = 0;
@@ -143,7 +143,7 @@ export class SetterDrill extends Mode {
 
   setOptions(a: Athlete): SetOption[] {
     const call = worseCall(this.pass, passCall(a.pos, a.side));
-    const opts = callOptions(this.g, this.hitters, this.calls, call !== 'in', call === 'semi');
+    const opts = callOptions(this.g, this.hitters, this.calls, call === 'out');
     const dump = dumpOption(this.calls, a, this.g.env.netTop);
     if (dump) opts.push(dump);
     return opts;
@@ -289,7 +289,7 @@ export class SetterDrill extends Mode {
           // the pass is played: the tempos lock and the fast calls start running
           this.pass = startCallRuns(g, g.me, this.hitters, this.calls);
           if (this.pass === 'semi')
-            g.hud.message('Off the net · HUT · a fast set goes up as a hut · a hitter’s key again asks for it', SETTER_DRILL.say.offNet);
+            g.hud.message('Off the net · semi-system · each hitter runs the set the pass allows', SETTER_DRILL.say.offNet);
           if (this.pass === 'out')
             g.hud.message('Off the net · HIGH · a hitter’s key again asks for their fast set', SETTER_DRILL.say.offNet);
           this.toPhase('live');
