@@ -52,7 +52,7 @@ export interface DrillHud {
     who: string,
     word: string,
     sub: string,
-    kind: 'in' | 'out',
+    kind: 'in' | 'hut' | 'out',
     anchor: ((out: THREE.Vector3) => THREE.Vector3) | null,
     dur?: number,
   ): void;

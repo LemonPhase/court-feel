@@ -196,6 +196,7 @@ export const COMING_FORMATS: readonly { title: string; short: string }[] = [
 /** your setter's calls in a rally (the bubble over their head) */
 export const SETTER_CALLS: readonly { word: string; out: boolean; means: string }[] = [
   { word: 'GO!', out: false, means: "Or 1!, FAST!... (your call's name). In system: start your approach." },
+  { word: 'HUT!', out: true, means: 'Semi-system. A fast set to a pin goes up as a hut; the quick only if the pass was close enough.' },
   { word: 'HIGH!', out: true, means: 'Out of system. Wait for the high ball.' },
   { word: 'HELP!', out: true, means: "The setter can't get there. No set this time." },
 ];

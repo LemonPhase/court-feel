@@ -490,8 +490,8 @@ describe('moving with the play: the situations (Mini Rally)', () => {
     const t = homeTeam();
     t.team.place('offense');
     const L = t.team.players.get('L')!;
-    // a pass 3 m off the net, out on the left
-    t.touch('pass', 1, { x: L.pos.x, y: 0.8, z: L.pos.z }, { x: -2.5, y: 2.4, z: 3.2 }, 4.8, L);
+    // a pass 3.8 m off the net, out on the left (HIGH!: more than 3.5 m off)
+    t.touch('pass', 1, { x: L.pos.x, y: 0.8, z: L.pos.z }, { x: -2.5, y: 2.4, z: 3.8 }, 4.8, L);
     t.run(AI.setterRead + 0.2);
     expect(t.team.read?.call).toBe('out');
     const lane = laneFor('OPP', 1);
@@ -1799,9 +1799,9 @@ describe('a ball at the net (Mini Rally)', () => {
     return t.team.read?.call;
   };
 
-  it('a pass coming down on the tape is called out of system, however close to the setting spot; a metre off the net it is in system', () => {
+  it('a pass coming down on the tape is still in system (jump-set, just harder), as a metre off the net is (MatusGib, 2026-12-05)', () => {
     expect(passTo(1.0)).toBe('in');
-    expect(passTo(0.2)).toBe('out');
+    expect(passTo(0.2)).toBe('in');
   });
 
   it('nobody dives into the net: a ball coming down at it is not dived for, the same ball out in the court is', () => {

@@ -20,3 +20,13 @@ export function passZone(at: { x: number; z: number }, side: 1 | -1): PassZone {
   if (x < Z.leftX || d > Z.inMax) return 'hut';
   return d < Z.tight ? 'tight' : 'in';
 }
+
+/**
+ * How much of its weight the middle's quick keeps off a pass in `zone`, `d` m off the net: all of
+ * it in system (on the tape too), `AI.zones.hutMiddleWeight` off a HUT! pass from under
+ * `AI.zones.hutMiddleMax`, none further off or out of system.
+ */
+export function middleQuick(zone: PassZone, d: number): number {
+  if (zone === 'in' || zone === 'tight') return 1;
+  return zone === 'hut' && d < AI.zones.hutMiddleMax ? AI.zones.hutMiddleWeight : 0;
+}

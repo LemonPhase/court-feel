@@ -540,8 +540,9 @@ screen show them. Only your player uses them; AI players keep the defaults.
 
    | Call | Means |
    |---|---|
-   | **HIGH!** (orange) | Out of system: the pass is too far off the net. Everything goes up high: no quick, and a called go / 3 / fast back / back 2 becomes a high ball. Wait for it. |
-   | **GO!**, **1!**, **FAST!**... (cyan) | In system, and your call needs the good pass (a quick or a fast set): it is on, start your approach. |
+   | **HIGH!** (orange) | Out of system: the pass is more than 3.5 m off the net, outside the court, or the setter gets there with no time to spare. Everything goes up high: no quick, and a called go / 3 / fast back / back 2 becomes a high ball. Wait for it. |
+   | **HUT!** (gold) | Semi-system: the pass is 1.5 to 3.5 m off the net, or out towards the left pin. A call to a pin faster than a hut (a go, a 3, a fast back) goes up as a hut at the pin; a high ball stays high; the pipe goes up high behind the 3 m line. The middle's quick still comes now and then from under 2.5 m off the net (a quarter as often), never from further. |
+   | **GO!**, **1!**, **FAST!**... (cyan) | In system (within 1.5 m of the net, from the middle of the left half to the right sideline; a ball on the tape too: the setter jumps for it), and your call needs the good pass (a quick or a fast set): it is on, start your approach. |
    | **HELP!** (orange) | The setter cannot get there; someone else plays the second ball, no set. |
 
    The call is the decision, not a guess: the set always follows it.
@@ -609,7 +610,7 @@ screen show them. Only your player uses them; AI players keep the defaults.
    that isn't coming fast, never at a hard ball or a fast deflection off the block, and
    for a jump serve, read off the toss ("Jump serve · step back" along the top of the
    screen, gone once the server leaves the floor), the three passers start a metre deeper. Nobody dives into the net either, and a pass coming down on
-   the tape is called out of system. A ball of theirs dropping at the net is still
+   the tape is still in system: the setter jumps to set it. A ball of theirs dropping at the net is still
    theirs while they can play it (a tight pass their setter gets to, a tight set their
    hitter goes up for): nobody leaves the net for it, only a real overpass is yours. A
    platform put out for a ball that never came comes back in, and a mistimed tip drops
