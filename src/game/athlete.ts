@@ -4,6 +4,7 @@ import { BOARD_X, BOARD_Z } from '../physics/ball';
 import type { HandPlate } from '../physics/handContact';
 import { standingReach } from './proportions';
 import { bodyStats, type CustomBody } from './body';
+import { clearBlockShape, plainShape, type BlockShape, type ShapeTravel } from './blockShape';
 import { diveSpeedAfter, diveStop } from './dive';
 import type { SetTouch } from './setTiming';
 import { angleLerp, clamp, clamp01, damp, dirFromYaw, lerp, rightFromYaw, wrapAngle, yawFromDir } from '../core/mathx';
@@ -30,6 +31,12 @@ export interface Action {
   hands?: HandPlate[];
   arms?: HandPlate[];
   press?: number;
+  /** ...how far through its push, and how far its wrists have flapped down */
+  pushed?: number;
+  flap?: number;
+  /** a block: when the hands began to push (as the ball got there), and when it was over (its ball touched or gone, or none came): -1 before */
+  pushT: number;
+  overT: number;
   resolved: boolean;
   grade: Grade | null;
   /** extra info (tip, power, etc.) */
@@ -153,6 +160,9 @@ export class Athlete {
   hopH: number | null = null;
   /** a block's hands reaching sideways from the body (m along the net, world x): a late blocker stretching for the seam */
   reachX = 0;
+  /** the shape this player gives the block (null: the plain one), and how far the hands have got (blockShape.ts) */
+  blockShape: BlockShape | null = null;
+  shapeTravel: ShapeTravel = plainShape();
   /** when the last split step started (the animator hops and lands into a deeper stance; no effect on movement) */
   splitT = -10;
   /** a low covering stance, 0..1 (set by the AI while it covers its hitter; the animator eases into it, no effect on movement) */
@@ -232,7 +242,7 @@ export class Athlete {
     this.action = null;
     this.lastAction = null;
     this.airNudge.set(0, 0, 0);
-    this.reachX = 0;
+    clearBlockShape(this);
     this.hopH = null;
   }
 
@@ -668,6 +678,8 @@ export class Athlete {
       releaseT: -1,
       contactT: -1,
       contactPoint: new THREE.Vector3(),
+      pushT: -1,
+      overT: -1,
       resolved: false,
       grade: null,
       tip: false,

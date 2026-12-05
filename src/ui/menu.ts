@@ -5,6 +5,7 @@ import {
   isPositionId,
   POSITIONS,
   QUALITY,
+  RESUME,
   SERVE,
   SERVE_KINDS,
   SET_LEVEL_IDS,
@@ -204,6 +205,8 @@ export class Menu {
   private settingsOpener: HTMLElement | null = null;
 
   private resumeBtn!: HTMLButtonElement;
+  /** the count back into play, over the court (PauseFlow runs it) */
+  private readonly count = h('div', 'count-in');
   private quitBtn!: HTMLElement;
   private skipTutorialBtn!: HTMLButtonElement;
   private pauseTitle!: HTMLElement;
@@ -250,7 +253,7 @@ export class Menu {
 
     // ------------------------------------------------------------ pause
     this.pause = this.buildPause();
-    parent.append(this.pause);
+    parent.append(this.pause, this.count);
 
     // ------------------------------------------------------------ settings / athlete
     this.sheet = h('div', 'sheet');
@@ -1048,6 +1051,19 @@ export class Menu {
 
   get pauseVisible(): boolean {
     return this.pause.style.display !== 'none';
+  }
+
+  /** the count back into play: `n` big in the middle while the court fades in, null when it is over */
+  showCount(n: number | null): void {
+    if (n === null) return this.count.replaceChildren();
+    // the dim is there for the whole count, and fades over it. The number is new each time, so it pops.
+    if (!this.count.firstChild) {
+      const dim = h('div', 'count-dim');
+      dim.style.animationDuration = `${n * RESUME.stepS}s`;
+      this.count.append(dim);
+    }
+    this.count.querySelector('.count-n')?.remove();
+    this.count.append(h('div', 'count-n', String(n)));
   }
 
   /** a sheet (Settings or Athlete) is open over the start screen or the pause menu */

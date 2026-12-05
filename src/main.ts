@@ -7,6 +7,7 @@ import { lessonStore } from './app/lessonStore';
 import { playbookStorage } from './app/playbook';
 import { usePlaybookStore } from './game/playbook';
 import { Game } from './app/game';
+import { PauseFlow } from './app/pauseFlow';
 import { Menu } from './ui/menu';
 import type { ModeId } from './game/modes/mode';
 import type { PositionId } from './config';
@@ -48,7 +49,7 @@ const settings = loadSettings();
 const game = new Game(app, settings, parseVenueParam(location.search), saveSettings);
 window.__court = game;
 // game keys stay with the browser while a menu or the crash screen is up (Tab, Space and the arrows work on its controls)
-game.input.captureKeys = () => !game.inMenu && !game.paused && !game.stopped;
+game.input.captureKeys = () => flow.capturesKeys();
 // reduced motion: a still menu camera (shake and replays default off in loadSettings, CSS animations in styles.css)
 try {
   const rm = matchMedia('(prefers-reduced-motion: reduce)');
@@ -72,14 +73,6 @@ let lastPlay: { mode: ModeId; pos: PositionId } = { mode: 'spike', pos: 'OH' };
 
 // Once the game has stopped (crash screen), every handler below leaves input alone: a pause menu or a
 // pointer lock on a dead game would hide the crash screen's buttons or take the mouse away from them.
-
-function resume(): void {
-  if (game.stopped) return;
-  menu.showPause(false);
-  game.paused = false;
-  game.input.clearEdges();
-  game.input.requestLock();
-}
 
 /** start a lesson: the spike (from where it was left, or `replay` from the top), or a serve's */
 function startTutorial(replay: boolean, lesson: Lesson = 'spike'): void {
@@ -139,7 +132,7 @@ const menu = new Menu(app, settings, {
   playing() {
     return game.inMenu ? null : lastPlay;
   },
-  resume,
+  resume: () => flow.resume(),
   restart() {
     if (game.stopped) return;
     menu.showPause(false);
@@ -165,13 +158,16 @@ const menu = new Menu(app, settings, {
   pickVenue: (id) => game.pickVenue(id),
 });
 window.__menu = menu;
+// pausing, and counting back in. Every pause, however it came: the click that takes the mouse back is not a lesson's swing.
+const flow = new PauseFlow(game, game.input, menu, () => {
+  if (game.tutorial.active) game.tutorial.onPause();
+});
 
 // touch controls (phones / tablets): on-screen stick and hold buttons through the same input path
 const touch = new TouchControls(app, game, {
   pause() {
     if (game.inMenu) return;
-    game.paused = true;
-    menu.showPause(true);
+    flow.pause();
   },
 });
 window.__touch = touch;
@@ -198,6 +194,8 @@ touch.sheet = routes;
 game.onFrame = () => {
   touch.update();
   routes.update(game.routeView(), game.routesOpen);
+  // the free mouse steers: its cursor is not for clicking
+  app.classList.toggle('steering', game.input.freeLook);
 };
 
 /** phones: fullscreen and landscape when the browser allows it (must come from a tap) */
@@ -219,6 +217,7 @@ function goFullscreen(): void {
 }
 
 function enterMenu(): void {
+  flow.leave();
   game.inMenu = true;
   game.paused = false;
   game.rig.setMode('menu');
@@ -242,7 +241,7 @@ game.onTutorialSkipped = (where) => {
     game.paused = false;
     game.stopMode();
     enterMenu();
-  } else resume();
+  } else flow.resume();
   menu.syncTutorial();
 };
 
@@ -250,6 +249,7 @@ game.onTutorialSkipped = (where) => {
 // The drill underneath is paused, with the mouse free for the buttons.
 game.onTutorialDone = (clean, lesson) => {
   if (game.stopped) return;
+  flow.leave();
   game.paused = true;
   menu.showFinished(clean, lesson);
   menu.syncTutorial();
@@ -257,61 +257,34 @@ game.onTutorialDone = (clean, lesson) => {
 };
 
 game.input.onPointerLockChange = (locked) => {
-  if (!locked && !game.inMenu && !game.input.dragLook && !game.stopped) {
+  if (locked) return flow.lockGranted();
+  if (!game.inMenu && !game.input.dragLook && !game.stopped) {
     if (performance.now() - skipNavAt < 500) return;
-    if (game.tutorial.active) game.tutorial.onPause();
     // Esc during a replay ends the replay (the pause menu still opens: the browser dropped the lock)
     if (game.fx.replaying) game.fx.endReplay();
-    game.paused = true;
-    menu.showPause(true);
+    flow.pause();
   }
 };
-/** Chrome refuses pointer lock for ~1.25 s after the user's Esc released it (measured from the release) */
-const LOCK_COOLDOWN_MS = 1350;
-let lockRetry = 0;
-game.input.onLockRefused = (fallback) => {
-  // no pointer lock here at all: drag-look took over, play on
-  if (fallback || game.inMenu || game.stopped) return;
-  // never leave the game running with a free mouse that doesn't look around: stay paused
-  game.paused = true;
-  menu.showPause(true);
-  // Resume clicked right after Esc: retry once the browser allows it (that click still counts as the gesture)
-  const wait = game.input.lockLostAt + LOCK_COOLDOWN_MS - performance.now();
-  if (wait > 0 && !lockRetry) {
-    lockRetry = window.setTimeout(() => {
-      lockRetry = 0;
-      if (!game.inMenu && menu.pauseVisible && !menu.settingsVisible) resume();
-    }, wait);
-  }
-};
+game.input.onLockRefused = (fallback) => flow.lockRefused(fallback);
 // a hidden tab: silence the audio and pause play (touch devices have no pointer lock whose loss would pause it)
 document.addEventListener('visibilitychange', () => {
   game.fx.audio.setHidden(document.hidden);
-  if (document.hidden && !game.inMenu && !game.paused && !game.stopped) {
-    game.paused = true;
-    menu.showPause(true);
-  }
+  if (document.hidden) flow.hidden();
 });
+window.addEventListener('blur', () => flow.blur());
 window.addEventListener('keydown', (e) => {
   if (e.code !== 'Escape' || e.repeat || game.inMenu || game.stopped) return;
-  // with pointer lock the browser consumes Esc and fires pointerlockchange instead (or delivers it too:
-  // that same press must not resume)
-  if (game.input.pointerLocked || performance.now() - game.input.lockLostAt < 250) return;
-  if (game.fx.replaying) {
-    game.fx.endReplay();
-    return;
-  }
-  // resume through the lock request: unpausing alone left the mouse free and not steering
-  if (menu.pauseVisible) resume();
-  else {
-    game.paused = true;
-    menu.showPause(true);
-  }
+  if (game.fx.replaying) game.fx.endReplay();
+  flow.escDown();
+});
+window.addEventListener('keyup', (e) => {
+  if (e.code === 'Escape') flow.escUp();
 });
 window.addEventListener('pointerdown', () => game.fx.audio.unlock(), { once: false });
 window.addEventListener('keydown', () => game.fx.audio.unlock());
 app.addEventListener('mousedown', () => {
-  if (!game.inMenu && !game.paused && !game.stopped && !game.input.pointerLocked && !game.input.dragLook) game.input.requestLock();
+  if (!game.inMenu && !game.paused && !game.stopped && !game.input.pointerLocked && !game.input.dragLook && !game.input.freeLook)
+    game.input.requestLock();
 });
 
 // quick-start links for automation and sharing a drill: ?mode=spike&pos=OH&bot=perfect&cam=fp&hand=left
@@ -352,6 +325,8 @@ if (q.get('tutorial') !== null) {
 const canvas = game.renderer.domElement;
 canvas.addEventListener('webglcontextlost', (e) => {
   e.preventDefault();
+  // a count running would play on under the overlay
+  flow.leave();
   game.paused = true;
   const m = document.createElement('div');
   m.className = 'ctx-lost';

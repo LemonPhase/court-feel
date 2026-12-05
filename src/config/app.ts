@@ -7,12 +7,25 @@
 // climbs, the most pixels any level draws, how slow a machine has to be, and for how long, before
 // the picture gets cheaper, how long it must run fast before it gets richer (in a calm moment
 // only), and how it finds a frame rate a cheaper picture cannot raise
+//
+// `RESUME`: The count back into a live rally from the pause menu
 
 import { ASSIST, type SetLevel } from './skills';
 import type { BodyOverride, Hand, PositionId } from './body';
 import type { DrillSettings } from './drills';
 import type { VenueId } from './venues';
 import { AUDIO, CAMERA } from './display';
+
+/** back into a live rally from the pause menu (Esc or RESUME). Practice plays on at once. */
+export const RESUME = {
+  /**
+   * counts down from here, one number a step: time to find the ball (the camera turns during the count,
+   * the drill does not) and get your hands back on the keys
+   */
+  countFrom: 3,
+  /** how long each number stays up (s, real time): one a second, the pace a referee or a coach counts at */
+  stepS: 1,
+};
 
 /** the graphics levels, cheapest first (Settings, Camera, Graphics) */
 export const GRAPHICS_LEVEL_IDS = ['veryLow', 'low', 'medium', 'high', 'veryHigh'] as const;

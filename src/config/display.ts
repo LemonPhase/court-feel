@@ -15,7 +15,8 @@
 // (`jumpSwing`), how early hands go to where the ball will be (`meet`), the passing stance and what
 // the platform does after the touch (`pass`), hand shapes (`hand`: how the fingers curl and spread
 // loose, flat, on the ball and closed), where a palm meets the ball, how far arms, head, knees and
-// toes keep from the net (`netClear`), idle breathing, and what keeps an AI player's body from
+// toes keep from the net (`netClear`), a block's lean to a side and its hands coming down
+// (`blockPose`), idle breathing, and what keeps an AI player's body from
 // being rigid (`loose`: the ready stance and bounce with a ball in play, the lean into a push-off
 // or a stop, the chest coming round after the hips)
 //
@@ -250,7 +251,9 @@ export const CHARACTER = {
    *    fingers are wide open", Volleyball Canada's high-ball setting skill sheet).
    *  - block: a block's hands: straight, the fingers spread wide and the thumb out towards the other
    *    hand's, so a hand is as wide as the simulation's (`BLOCK.handWidth`, thumb tip to little
-   *    fingertip) and the thumbs are its gap apart (Volleyball Canada, blocking: "hands wide open").
+   *    fingertip) and the thumbs are its gap apart (Volleyball Canada, blocking: "hands wide open"). As
+   *    far open as a hand goes: photographed at full spread, men's thumbs are 54 degrees off the index
+   *    finger, and the index finger 65 off the little one (Erdogan and Bakirci 2023).
    *    Drawn in the "firm" shape, a hand was half that wide and a ball's width showed between the
    *    thumbs where the simulation's hands stop it.
    */
@@ -263,7 +266,7 @@ export const CHARACTER = {
     set: { knuckle: 0.51, mid: 0.8, spread: 0.3, cup: 0.15, thumbOut: 0.66, thumbCurl: 0.45 },
     window: { knuckle: 0.4, mid: 0.25, spread: 0.34, cup: 0.1, thumbOut: 0.6, thumbCurl: 0.6 },
     release: { knuckle: 0.12, mid: 0.12, spread: 0.36, cup: 0.04, thumbOut: 0.7, thumbCurl: 0.1 },
-    block: { knuckle: 0.02, mid: 0.04, spread: 0.65, cup: 0, thumbOut: 0.6, thumbCurl: 0 },
+    block: { knuckle: 0.02, mid: 0.04, spread: 0.65, cup: 0, thumbOut: 1, thumbCurl: 0 },
     rate: 18,
   },
   /** how far (rad) the trunk bends away from the hitting arm at contact, lifting the hitting shoulder */
@@ -273,11 +276,22 @@ export const CHARACTER = {
   /**
    * How far (rad) a shoulder girdle may turn beyond its shrug to bring the arm to a block's hands
    * where the simulation has them: the shoulder blade lifts and slides forward, moving the shoulder
-   * joint up to about 7 cm. The simulation pivots its arms at a shoulder lifted to the athlete's
+   * joint up to about 8.5 cm. The simulation pivots its arms at a shoulder lifted to the athlete's
    * standing reach and leaned into the press; the drawn shoulder sat lower and further back, and
    * the drawn hands stopped 4.5 cm short of the simulation's (6.8 cm in first person).
    */
-  reachShoulder: 0.45,
+  reachShoulder: 0.55,
+  /**
+   * A block reaching to a side (the simulation's lean, `sideLean` in src/game/blockHands.ts): `hips`
+   * of the lean bends at the hips and the rest at the chest, so the whole upper body goes over with
+   * straight arms. `follow` (1/s): how fast the drawn lean follows the simulation's, which is eased
+   * already, so fast that the head goes with the hands. `letGoOut` (body heights): letting go of a
+   * block, the hands come down this far outside the shoulders halfway down (straight down past a
+   * shoulder, a folded elbow went into the net). Those were set by eye on rendered blocks. `wristOut` (m):
+   * the wrist is this far out from under the hand's middle: an open thumb reaches further than the little
+   * finger, and the two then end at the edges of the simulation's hand.
+   */
+  blockPose: { hips: 0.6, follow: 90, letGoOut: 0.12, wristOut: 0.01 },
   /** a pass meets the forearms this far up from the wrists (fraction of the forearm); forearm thickness in body heights */
   platformContact: 0.42,
   forearmRadius: 0.018,
@@ -519,6 +533,40 @@ export const CHARACTER = {
       fistThumb: { in: 0.3, rise: 0.4 },
       wrapThumb: { in: 0.7, rise: 0.7 },
     },
+  },
+  /**
+   * A block is the whole body (src/character/blockForm.ts): pressing, the chest goes over the net, the
+   * hips go back and the legs swing in toward it. Only what is drawn: the hands are the simulation's
+   * (`BLOCK`). "Pike the hips, shrug the shoulders" just before contact (Volleyball Toolbox); the feet
+   * kick forward "as a counter-movement" to the upper body (VolleyballXL). No source gives the angles:
+   * these are by eye, from side-on photos of blocks.
+   * - `back` (m): how far the hips go behind the feet's line. The chest leans as far as that takes to
+   *   keep the shoulders where the simulation has them.
+   * - `legs` (rad): how far the straight legs swing in, or as far as the toes have room to the net.
+   * - `held`: the share of both there is before the hands push (`BLOCK.push`): the body folds on with them.
+   * - `feet` (rad): the toes' droop, the feet about level with the floor.
+   * - `curl`: how far the fingers curl as the wrists flap down after the ball (`BLOCK.flap`).
+   * - `split`: the lean's shares at the hips, the lower back and the chest.
+   * - `run` (m/s along the net): from the first to the second, a blocker on the move keeps only
+   *   `running` of the hips and the legs. It still reaches with the upper body.
+   * - `shrug` (m): how much of the height a leaning chest loses the lifted shoulders make up; the hips
+   *   rise by the rest.
+   * - `rate` (1/s): how fast the body follows the press, and lets go of it when the block ends.
+   * - `straight`: how far from the hip the ankle is in the swung-in legs, a share of the leg's full
+   *   length: held straight, a hair short of locked. By eye.
+   */
+  blockForm: {
+    back: 0.07,
+    legs: 0.6,
+    held: 0.7,
+    feet: 0.1,
+    curl: 0.8,
+    split: [0.5, 0.3, 0.2] as [number, number, number],
+    run: [0.5, 2.5] as [number, number],
+    running: 0.3,
+    shrug: 0.035,
+    rate: [60, 12] as [number, number],
+    straight: 0.985,
   },
   /**
    * Arms and the net. Below the tape a wrist stays `wrist` (m) and the fingertips `fingers` (m) on the

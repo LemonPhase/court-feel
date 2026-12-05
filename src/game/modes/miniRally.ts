@@ -439,6 +439,11 @@ export class MiniRally extends Mode {
     return !this.g.ballLive || super.ballDead();
   }
 
+  /** a point is on: from its serve's toss until the ball is dead */
+  countsIn(): boolean {
+    return this.phase === 'live' || (this.phase === 'serve' && this.tossAfter === null);
+  }
+
   /** their server has left the floor (or swung at a float's toss): the serve is about to be struck */
   private serverStriking(): boolean {
     for (const b of this.away.brains.values())
@@ -607,6 +612,8 @@ export class MiniRally extends Mode {
     this.t = 0;
     g.ballLive = false;
     g.judge.disarm();
+    // a fault the drill calls itself (four touches, a lift) leaves the ball in the air: the whistle has gone
+    g.ball.callDead(g.simTime);
     // the next ball is a new one to call: the keys and the wheel open while the banner shows
     this.setterCalls.nextBall(g.settings.keepSetPick);
     if (winner === 1) this.scoreHome++;
