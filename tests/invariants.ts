@@ -21,6 +21,11 @@ export function brokenInvariants(sim: Simulation, previousTime: number, dt: numb
   finite('the ball velocity', b.v);
   finite('the ball spin', b.w);
   if (sim.ball.active && b.p.y < R - 1e-6) broken.push(`the ball is ${R - b.p.y} m into the floor`);
+  // a ball out of play is played by nobody (`BallEntity.dead`): a touch after it went dead, or a
+  // judge still watching it, is the rally going on after it ended
+  if (sim.ball.dead && sim.ball.lastLaunchT > sim.ball.deadT + 1e-9)
+    broken.push(`the ball went out of play at ${sim.ball.deadT.toFixed(4)} s and was played at ${sim.ball.lastLaunchT.toFixed(4)} s`);
+  if (sim.ball.dead && sim.judge.armed) broken.push('the judge is watching a ball that is out of play');
   sim.athletes.forEach((a, i) => {
     const who = `athlete ${i} (${a.role})`;
     finite(`${who} position`, a.pos);

@@ -53,6 +53,7 @@ Keep implementation details out of the map. Name only user paths, stable handles
 - [Serve Drill](./serve-drill.md) covers picking one of the three serves, the toss, serving a float, a jump float and a jump serve by hand, the 0 to 4 rating by the pass forced, and the toss and foot faults.
 - [Serve lessons](./serve-lessons.md) covers Learn's lesson for each serve: entering it, the together ball for the standing float and the jump serve, the toss ring's white mark, the end dialog and the tick under Learn.
 - [Mini Rally](./mini-rally.md) covers the 6 v 6 rally: the serve, your route and the AI setters' plays, the point and the score, and re-serving.
+- [Serve Receive / Dig](./receive-drill.md) covers a serve by hand on the manual clock, the ace, and the dead ball: no grade and no pass rating for a ball that has already landed.
 - [Touch controls](./touch-controls.md) covers the phone layout: the stick, the hold buttons, aiming, the top-row buttons and the setting that turns them on.
 
 ## Not mapped yet
@@ -62,7 +63,7 @@ These are user-facing and have no feature file. A proof that touches one must sa
 - The first-run tutorial: `START THE TUTORIAL` on the welcome, the three guided balls (together, slow motion, full speed), `Skip tutorial`, the lesson's button under Learn (`START`, `CONTINUE`, `TAKE IT AGAIN`), `CONTINUE THE TUTORIAL` on the welcome of a lesson left part-way, the end dialog (`KEEP HITTING`, `Choose another drill`) and `?tutorial=N` links. `court state` reports it under `tutorial` and `saved.tutorial`, but no recipe drives it yet.
 - Learn's controls list and its `Keyboard and mouse` and `Touch` chips.
 - Free Play: feed types `1` to `4`, `f` feed now, `t` auto-feed, a toss of your own with `q`.
-- Serve Receive / Dig: pass ratings 0 to 3, the setter and hitter finishing a good pass.
+- Serve Receive / Dig beyond the ace and the dead ball ([its file](./receive-drill.md)): pass ratings 0 to 3, the setter and hitter finishing a good pass.
 - Setter Drill: picking a hitter with `1` to `4` (the same key again steps their call), the catch and the bar (right mouse), the play wheel (`C`), the front row and the dump (`G`, `5`).
 - Plays (the start screen's top bar): the play designer, a saved play on the wheel and the call strip.
 - The set settings in Settings → Assists → Setting (difficulty, ring and bar, set slow-mo, auto jump set, set aim assist, arc and marker, hitter spots, keep my pick).

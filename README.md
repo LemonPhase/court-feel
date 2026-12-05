@@ -1312,7 +1312,8 @@ a new trace run, or a line `Unchecked: <reason>` that says why no check can hold
   target comes down there; anything found in the browser's storage comes out as
   valid settings; and for any seed a rally in the simulation keeps its
   invariants at every step (`tests/invariants.ts`: every number finite, nobody
-  under the floor or out of the hall, the clock moving one step at a time) and
+  under the floor or out of the hall, the clock moving one step at a time, a
+  ball that is out of play touched by nobody and watched by no judge) and
   plays the same twice. The inputs are seeded, so the same cases run every time
   and a failure prints the one that broke.
 * `tests/architecture.test.ts` (part of `npm test`) holds the shape of the code

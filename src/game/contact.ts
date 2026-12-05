@@ -227,7 +227,7 @@ export class ContactSystem {
   /** search the next `horizon` seconds for the moment the ball is closest to the athlete's ideal point */
   ideal(a: Athlete, from: number, horizon = TIMING.contactLookahead, out?: IdealInfo): IdealInfo | null {
     const h = this.host;
-    if (!h.ball.active) return null;
+    if (!h.ball.inPlay) return null;
     const pred = h.ball.ensurePrediction(h.env);
     const res = out ?? { t: 0, d: 1e9, ball: new THREE.Vector3(), point: new THREE.Vector3() };
     res.d = 1e9;
@@ -314,7 +314,7 @@ export class ContactSystem {
       act.idealD = 1e9;
     }
     // only where the prediction is real: in the air, or standing under your own serve toss
-    if (!h.ball.active || !(a.state === 'air' || (a.state === 'ground' && this.serving === a))) return;
+    if (!h.ball.inPlay || !(a.state === 'air' || (a.state === 'ground' && this.serving === a))) return;
     const info = this.ideal(a, h.simTime, 0.4, this._wi);
     if (info && info.d < act.idealD) {
       act.idealD = info.d;
@@ -368,7 +368,7 @@ export class ContactSystem {
     const t = h.simTime;
     // a toss that came down unhit, or a ball somebody else has played since: nobody is serving any more
     const lt = h.ball.lastTouch;
-    if (this.serving && (!h.ball.active || lt?.athlete !== this.serving || lt.kind !== 'feed' || h.ball.pos.y <= R + 0.02))
+    if (this.serving && (!h.ball.inPlay || lt?.athlete !== this.serving || lt.kind !== 'feed' || h.ball.pos.y <= R + 0.02))
       this.serving = null;
     for (const a of athletes) {
       const act = a.action;
@@ -401,7 +401,7 @@ export class ContactSystem {
     const set = a.airIntent === 'set';
     const assist = set ? this.setAssist(a) : h.aimAssist(a);
     a.airNudge.set(0, 0, 0);
-    if (assist <= 0 || a.state !== 'air' || !h.ball.active) return;
+    if (assist <= 0 || a.state !== 'air' || !h.ball.inPlay) return;
     if (a.action && a.action.resolved) return;
     const max = ASSIST.airMagnet * assist;
     if (set) {
@@ -429,6 +429,13 @@ export class ContactSystem {
     const ball = h.ball;
     const bp = ball.pos;
     a.idealContact(this._p);
+    // a ball out of play (`BallEntity.dead`): the arm goes through the air (`miss`), and no contact
+    // is sent on purpose, so there is no grade and no MISS: a MISS is for a ball that was there to hit
+    if (ball.dead) {
+      act.miss = true;
+      act.contactPoint.copy(this._p);
+      return;
+    }
     const dc = Math.hypot(bp.x - this._p.x, bp.y - this._p.y, bp.z - this._p.z);
     const reach = this.reach(a);
     const stretch = CONTACT.spikeReachStretch + h.aimAssist(a) * ASSIST.reachBonus;
@@ -687,13 +694,27 @@ export class ContactSystem {
   private ballIncoming(a: Athlete): boolean {
     const h = this.host;
     const lt = h.ball.lastTouch;
-    if (!h.ball.active || h.ball.state.rest) return false;
+    if (!h.ball.inPlay || h.ball.state.rest) return false;
     if (lt && lt.athlete === a && h.simTime - lt.t < 0.6) return false;
     // a ball behind the boards, below their top, is not played through them from the court's side
     // (nor from behind them back through to the court): the player goes over them (PLAYER.hurdle)
     const b = h.ball.pos;
     if (b.y < BOARD_H + R && inBoards(a.pos) !== inBoards(b)) return false;
     return true;
+  }
+
+  /**
+   * The ball is on the floor by the end of this step: the contact system is asked before the ball
+   * moves, so this is the step the ball is about to take, flown on a copy. (Turned down: the
+   * prediction's `landT`. A float's prediction is a read of where it was heading, not the ball, and
+   * it lands up to a few steps either side of it: a dive waited for a ball that was already down.)
+   */
+  private landsThisStep(): boolean {
+    const h = this.host;
+    const s = copyBall(h.ball.state, this._fly);
+    this._flyEvents.length = 0;
+    stepBall(s, 1 / SIM.hz, h.env, this._flyEvents);
+    return this._flyEvents.some((e) => e.kind === 'floor');
   }
 
   /** platform centre for a pass / dig */
@@ -732,6 +753,8 @@ export class ContactSystem {
     const h = this.host;
     const now = h.simTime;
     const out = this._catch;
+    // a ball out of play is nobody's to set: no cue for it, and no jump (the Auto jump set reads this)
+    if (h.ball.dead) return null;
     const pred = h.ball.ensurePrediction(h.env);
     out.jump = null;
     if (a.state === 'air' || a.state === 'load') return this.airCatch(a, now, out);
@@ -844,8 +867,13 @@ export class ContactSystem {
       return false;
     }
     // resolve at the closest approach (or when it is basically centred), not on first entry
-    // into the reach sphere: the touch happens where the ball is nearest the platform or hands
-    if (d < act.minD - 1e-4 && d > 0.08) {
+    // into the reach sphere: the touch happens where the ball is nearest the platform or hands.
+    // A dive's arms are along the floor (`CONTACT.diveLow` off it), so a ball inside their reach
+    // that lands this step lands on them: it is met now. Waiting for it to come nearer was waiting
+    // for the floor, and the dive then dug a ball that was already down, a step late. (A standing
+    // platform is not on the floor: a ball that drops short of it has dropped.)
+    const lands = diving && this.landsThisStep();
+    if (d < act.minD - 1e-4 && d > 0.08 && !lands) {
       act.minD = d;
       return false;
     }
@@ -1174,6 +1202,14 @@ export class ContactSystem {
     const ball = h.ball;
     const t = h.simTime;
     if (act.absorbing) {
+      // the whistle with the ball in the hands (a fault a drill calls): they let it go, and nothing
+      // is set or graded (`BallEntity.dead`)
+      if (ball.dead) {
+        act.resolved = true;
+        act.absorbing = false;
+        act.held = false;
+        return false;
+      }
       if (!act.held) return this.pushSet(a, act, act.releaseT);
       // setting by feel every window is wider, the hold too: a late good set is never a lift
       if (t - act.arriveT - TIMING.setLoad >= TIMING.setHoldMax * this.setWider()) return this.liftSet(a, act, t);
@@ -1480,7 +1516,7 @@ export class ContactSystem {
    */
   setSpot(a: Athlete, out: V3): V3 | null {
     const h = this.host;
-    if (!h.ball.active || h.ball.state.rest) return null;
+    if (!h.ball.inPlay || h.ball.state.rest) return null;
     const c = this.setCatch(a);
     if (!c || c.at.z * a.side <= 0) return null;
     // the hands are in front of the feet (handsPoint)
@@ -1500,6 +1536,7 @@ export class ContactSystem {
   private blockAttack: Touch | null = null;
   /** the last block touch: where on which hand, and how the hand gave (for the debug view and the block sweep) */
   lastBlock: { hit: HandHit; mass: number; rest: number } | null = null;
+  /** a copy of the ball to fly ahead on, and what it met (`blockKind`, `landsThisStep`) */
   private readonly _fly = makeBall();
   private readonly _flyEvents: CollisionEvent[] = [];
 
@@ -1529,7 +1566,7 @@ export class ContactSystem {
   tryBlock(a: Athlete, act: Action): boolean {
     const h = this.host;
     const ball = h.ball;
-    if (!ball.active || ball.state.rest || act.resolved) return false;
+    if (!ball.inPlay || ball.state.rest || act.resolved) return false;
     const lt = ball.lastTouch;
     if (!lt || lt.athlete === a) return false;
     const t = h.simTime;

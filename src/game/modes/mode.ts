@@ -146,7 +146,11 @@ export abstract class Mode {
   pointStart(): number | null {
     return null;
   }
-  /** no live play is going on (the ball is down or between reps): replays may be watched */
+  /**
+   * No live play is going on (the ball is down or between reps): replays may be watched. Later than
+   * `BallEntity.dead`, which is the moment the rally ends: a ball out of play is still recorded while
+   * it bounces, until it is at rest.
+   */
   ballDead(): boolean {
     const b = this.g.ball;
     return !b.active || b.state.rest;
