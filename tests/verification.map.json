@@ -695,6 +695,9 @@
       "trace": ["spike/OH/perfect"],
       "note": "Measured: with every number of the section moved by 2%, this is the first run of the trace to play differently. Others may too: the comparison explains only the first."
     },
+    "RESUME": {
+      "unit": ["pauseFlow"]
+    },
     "DEFAULT_SETTINGS": {
       "trace": ["free/OH/good"],
       "note": "Measured: with every number of the section moved by 2%, this is the first run of the trace that is drawn or shown differently (the play is the same). Others may too: the comparison explains only the first."

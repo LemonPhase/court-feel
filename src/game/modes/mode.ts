@@ -152,6 +152,13 @@ export abstract class Mode {
     return !b.active || b.state.rest;
   }
   /**
+   * Paused now, play counts back in (`RESUME`): a point that counts is on, and coming back cold could
+   * lose it. Practice plays on at once: the next rep is seconds away, and a wait before it is in the way.
+   */
+  countsIn(): boolean {
+    return false;
+  }
+  /**
    * The ball in the air is the user's to play: if it comes down in their court with no attempt at
    * it, that is the rep they review (R). Drills with teammates who play the ball on narrow it down.
    */

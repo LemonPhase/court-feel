@@ -183,6 +183,8 @@ export class Game implements AiHost {
     this.pace.hitStop = v;
   }
   paused = false;
+  /** counting back into play from the pause menu (PauseFlow): the camera turns, the drill does not */
+  lookWhilePaused = false;
   private last = 0;
   private fpsAcc = 0;
   private fpsFrames = 0;
@@ -969,7 +971,9 @@ export class Game implements AiHost {
       this.rHeld = -1;
     }
     if (this.paused) {
-      this.input.takeMouse();
+      const [dx, dy] = this.input.takeMouse();
+      // the count back in is time to find the ball: the view turns, nothing else moves
+      if (this.lookWhilePaused) this.rig.look(dx, dy, this.settings.sensitivity, this.settings.invertY);
       return;
     }
     if (this.inMenu) {
