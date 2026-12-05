@@ -4,6 +4,7 @@ import { approach, clamp, clamp01, damp, easeOutCubic, lerp, rightFromYaw, smoot
 import type { Athlete } from '../game/athlete';
 import { blockFacing, sideLean } from '../game/blockHands';
 import { blockForm } from './blockForm';
+import { netHand } from '../game/oneHand';
 import { HANDS_FWD, HANDS_UP } from '../game/setJump';
 import { DIGITS, FINGERS, THUMB_JOINT, thumbPath } from './hand';
 import { DIVE, diveClock, diveKeys, divePose, newDivePose } from './diveMotion';
@@ -695,6 +696,8 @@ export class AthleteView {
         // (a hair short of straight: the knees never lock)
         drop = lerp(drop, lerp(sit, -S.heelHips * lift, sm.legs), p);
       }
+      // (a one-hand set: the trunk tips away from the net, the net shoulder lifted)
+      if (sm.act?.oneHand) chestZ += this.netSide() * CHARACTER.oneHand.lean * p;
       if (sm.released) {
         const k = sm.after.push * (1 - sm.after.relax);
         const front = (1 - sm.push.back) * sm.push.long * (1 + V.lean * sty.lean);
@@ -2128,6 +2131,48 @@ export class AthleteView {
     this.setPlaced[i] = true;
   }
 
+  /** the net arm's side (-1 left, 1 right): the one that sets a ball over the net (oneHand.ts) */
+  private netSide(): number {
+    const a = this.athlete;
+    return netHand(a.yaw, a.side) === 'R' ? 1 : -1;
+  }
+
+  /** the ball the net hand is shaped under before the real one is there: above the net shoulder, the arm near straight */
+  private oneHandWindow(s: number, out: V): V {
+    const W = CHARACTER.oneHand.window;
+    this.shoulderWorld(s, out);
+    return out.add(this.bodyToWorld(s * W[0] * this.H, W[1] * this.H, W[2] * this.H, _s7));
+  }
+
+  /** the net palm under the ball (centre `C`) and behind it along the way it goes, the wrist cocked back: as placePalm */
+  private placeOneHand(i: number, s: number, C: V, kind: 'front' | 'back'): void {
+    const O = CHARACTER.oneHand;
+    const P = O.palm[kind];
+    const n1 = this.bodyToWorld(s * P[0], P[1], P[2], _s5).normalize();
+    const n3 = this.bodyToWorld(s * O.fingers[0], O.fingers[1], O.fingers[2], _s6);
+    n3.addScaledVector(n1, -n3.dot(n1)).normalize();
+    this.setPalm0[i].copy(C).addScaledVector(n1, BALL.radius + this.rig.dims.palmThick + CHARACTER.set.palm.off);
+    this.shoulderWorld(s, this.setShoulder0[i]);
+    this.setFore0[i].copy(n3);
+    this.setFace0[i].copy(n1).negate();
+    this.setPlaced[i] = true;
+  }
+
+  /** the arm away from the net in a one-hand set: out to the court side at shoulder height, the palm down, for balance */
+  private freeArm(s: number, shape: HandShape): void {
+    const F = CHARACTER.oneHand.free;
+    const H = this.H;
+    const w = this.sm.w;
+    const o = _setOut;
+    o.at.copy(this.shoulderWorld(s, _s4)).add(this.bodyToWorld(s * F.out * H, F.up * H, F.fwd * H, _s5));
+    o.ik = w;
+    o.hand = w;
+    o.reach = 0;
+    _handFore.copy(this.bodyToWorld(s, 0, 0.3, _s6).normalize());
+    _handPalm.copy(this.bodyToWorld(0, -1, 0, _s6));
+    setShape(shape, SH.relaxed);
+  }
+
   /**
    * One arm in a hand set: the hand shaped round the ball in the window, onto it where it arrives and
    * down with it, then out along the way it went, held, and down again, the elbow bending first.
@@ -2146,6 +2191,12 @@ export class AthleteView {
     const palm0 = this.setPalm0[i];
     const fore0 = this.setFore0[i];
     const face0 = this.setFace0[i];
+    // a one-hand set: only the net arm sets it
+    const one = sm.act?.oneHand;
+    if (one && s !== this.netSide()) {
+      this.freeArm(s, shape);
+      return;
+    }
     this.key('setPrep', _s3, _sPole);
     // (some setters hold their elbows wider than others)
     _sPole.x *= 1 + V.elbows * sty.elbows;
@@ -2153,7 +2204,7 @@ export class AthleteView {
       w.lerp(_s3, sm.prep);
       pole.lerp(_sPole, sm.prep);
       // the ball the hands are shaped round: the window's, then the real one as it comes down onto them
-      const C = _s2.copy(this.setWin);
+      const C = one ? this.oneHandWindow(s, _s2) : _s2.copy(this.setWin);
       let meet = 0;
       if (sm.absorbing && a.ballPos) {
         C.copy(a.ballPos);
@@ -2165,7 +2216,8 @@ export class AthleteView {
         _s5.y += S.give * (1 - sm.give);
         C.lerp(_s5, meet);
       }
-      this.placePalm(i, s, C, Math.max(sm.give * meet, sm.absorb));
+      if (one) this.placeOneHand(i, s, C, one);
+      else this.placePalm(i, s, C, Math.max(sm.give * meet, sm.absorb));
       o.at.copy(palm0).addScaledVector(fore0, -d.palm);
       // (on the way up the hands go out in front of the face, not through it, and turn up into the
       // window shape at the end)
@@ -2176,14 +2228,17 @@ export class AthleteView {
       o.reach = 0;
       _handFore.copy(fore0);
       _handPalm.copy(face0);
-      mixShape(shape, SH.window, sm.prep);
-      mixShape(shape, SH.set, meet * sm.prep);
+      mixShape(shape, one ? SH.oneHand : SH.window, sm.prep);
+      if (!one) mixShape(shape, SH.set, meet * sm.prep);
       return;
     }
     // ---- after the touch (one arm a few milliseconds behind the other)
     // A set the view never saw before the touch (started and played on one step: a setter who got
     // there late) pushes from the window, loaded, not from where the last set's hands were.
-    if (!this.setPlaced[i]) this.placePalm(i, s, this.setWin, 1);
+    if (!this.setPlaced[i]) {
+      if (one) this.placeOneHand(i, s, this.oneHandWindow(s, _s2), one);
+      else this.placePalm(i, s, this.setWin, 1);
+    }
     const lag = V.lag * sty.lag;
     const af = setAfter(sm.ts, sm.push, sty, _aft, s * lag > 0 ? Math.abs(lag) : 0);
     // the way the arms go: the ball's, but a back set's arms go up over the head (the arched back does the rest)
@@ -2196,7 +2251,7 @@ export class AthleteView {
     const fin = _s1
       .copy(palm0)
       .addScaledVector(dir, sm.push.reach)
-      .addScaledVector(outward, S.spread * (1 + V.spread * sty.spread));
+      .addScaledVector(outward, one ? 0 : S.spread * (1 + V.spread * sty.spread));
     fin.y += (V.high * sty.high + s * V.uneven * sty.uneven) * sm.push.long;
     // (the body is still rising on its legs: the hands go with it)
     fin.add(this.shoulderWorld(s, _s4)).sub(this.setShoulder0[i]);
@@ -2215,7 +2270,7 @@ export class AthleteView {
       face1.addScaledVector(arm, -bent).normalize().multiplyScalar(Math.cos(max)).addScaledVector(arm, Math.sin(max));
     // (the fingers on from the arm, bent back with the palm; then the palm rolls in about them)
     const fore1 = _s3.copy(arm).addScaledVector(face1, -arm.dot(face1)).normalize();
-    face1.addScaledVector(outward, -S.wrist.inward);
+    if (!one) face1.addScaledVector(outward, -S.wrist.inward);
     face1.addScaledVector(fore1, -face1.dot(fore1)).normalize();
     const e = af.push;
     // a long set ends with the arms long: out to `straight` of the arm's length however this set's
@@ -2252,7 +2307,7 @@ export class AthleteView {
     }
     o.ik = 1 - smoothstep(S.letGo.ik, 1, af.relax);
     o.hand = 1 - smooth01(af.relax * S.letGo.hand);
-    setShape(shape, SH.set);
+    setShape(shape, one ? SH.oneHand : SH.set);
     mixShape(shape, SH.release, smooth01(e * S.open));
     mixShape(shape, SH.relaxed, af.relax);
   }

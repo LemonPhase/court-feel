@@ -490,8 +490,8 @@ describe('moving with the play: the situations (Mini Rally)', () => {
     const t = homeTeam();
     t.team.place('offense');
     const L = t.team.players.get('L')!;
-    // a pass 3 m off the net, out on the left
-    t.touch('pass', 1, { x: L.pos.x, y: 0.8, z: L.pos.z }, { x: -2.5, y: 2.4, z: 3.2 }, 4.8, L);
+    // a pass 3.8 m off the net, out on the left (HIGH!: more than 3.5 m off)
+    t.touch('pass', 1, { x: L.pos.x, y: 0.8, z: L.pos.z }, { x: -2.5, y: 2.4, z: 3.8 }, 4.8, L);
     t.run(AI.setterRead + 0.2);
     expect(t.team.read?.call).toBe('out');
     const lane = laneFor('OPP', 1);
@@ -697,13 +697,24 @@ describe('the second ball (Mini Rally)', () => {
     expect(t.brain('MB').hitter!.phase).toBe('approach');
   });
 
-  it('a tight pass far along the net, where the setter cannot jump-set it, is judged at the standing arms: wholly over there, it is an overpass', () => {
+  it('a tight pass out towards the left pin is semi-system and jump-set too: no overpass, the setter goes up for it', () => {
     const t = homeTeam();
     t.team.place('offense');
     const L = t.team.players.get('L')!;
-    // the same pass as above, 2 m along the net from the setter's spot (out of system: no set jump).
-    // Played from the floor, the arms up, the whole ball is over by then
-    t.touch('pass', 1, { x: -1, y: 0.85, z: 6.4 }, { x: SETTER_SPOT.x - 2.0, y: 2.07, z: -0.4 }, 4.4, L);
+    // the same pass as above, out towards the left pin (semi-system: left of AI.zones.leftX)
+    t.touch('pass', 1, { x: -1, y: 0.85, z: 6.4 }, { x: AI.zones.leftX - 0.5, y: 2.07, z: -0.4 }, 4.4, L);
+    t.run(AI.setterRead + 0.2);
+    expect(t.team.overpass(t.s.sim)).toBe(false);
+    expect(t.brain('S').job).toBe('set');
+  });
+
+  it('for a setter who does not jump-set, a tight pass is judged at the standing arms: wholly over there, it is an overpass', () => {
+    const t = homeTeam();
+    t.team.place('offense');
+    t.brain('S').setter!.jumps = false;
+    const L = t.team.players.get('L')!;
+    // played from the floor, the arms up, the whole ball is over by then
+    t.touch('pass', 1, { x: -1, y: 0.85, z: 6.4 }, { x: AI.zones.leftX - 0.5, y: 2.07, z: -0.4 }, 4.4, L);
     t.run(AI.setterRead + 0.2);
     expect(t.team.overpass(t.s.sim)).toBe(true);
     expect(t.brain('S').job).not.toBe('set');
@@ -1799,9 +1810,9 @@ describe('a ball at the net (Mini Rally)', () => {
     return t.team.read?.call;
   };
 
-  it('a pass coming down on the tape is called out of system, however close to the setting spot; a metre off the net it is in system', () => {
+  it('a pass coming down on the tape is still in system (jump-set, just harder), as a metre off the net is (MatusGib, 2026-12-05)', () => {
     expect(passTo(1.0)).toBe('in');
-    expect(passTo(0.2)).toBe('out');
+    expect(passTo(0.2)).toBe('in');
   });
 
   it('nobody dives into the net: a ball coming down at it is not dived for, the same ball out in the court is', () => {

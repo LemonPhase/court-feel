@@ -489,14 +489,14 @@ export class Hud {
 
   /**
    * A team-mate's call in a speech bubble over their head: `kind` 'out' is a warning
-   * (orange), 'in' a confirmation (cyan). `anchor` writes the point above their head and is
+   * (orange), 'semi' the semi-system call (gold), 'in' a confirmation (cyan). `anchor` writes the point above their head and is
    * followed every frame; when they are off screen the bubble waits at the edge on their side.
    */
   call(
     who: string,
     word: string,
     sub: string,
-    kind: 'in' | 'out',
+    kind: 'in' | 'semi' | 'out',
     anchor: ((out: THREE.Vector3) => THREE.Vector3) | null,
     dur = 1.5,
   ): void {

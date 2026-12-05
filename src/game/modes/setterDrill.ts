@@ -1,4 +1,4 @@
-import { AI, CONTACT, SET_PICK, SETTER_DRILL, TIMING } from '../../config';
+import { CONTACT, SET_PICK, SETTER_DRILL, TIMING } from '../../config';
 import { yawFromDir } from '../../core/mathx';
 import { solveApex } from '../../physics/solve';
 import { HitterBrain } from '../../ai/hitter';
@@ -15,11 +15,14 @@ import {
   canAskFast,
   dumpOption,
   holdForHigh,
+  passCall,
   passToUser,
   startCallRuns,
   stripKeys,
   syncRuns,
+  worseCall,
   type CallHitters,
+  type PassCall,
 } from '../callRuns';
 import type { ContactEvent, SetOption } from '../contact';
 import { outcomeLabel, type Outcome } from '../judge';
@@ -66,8 +69,11 @@ export class SetterDrill extends Mode {
   private tossed = false;
   /** your picks and calls (keys 1-4) */
   readonly calls = new SetterCalls();
-  /** this rep's pass is too far off the net for the fast calls: everything goes up high */
-  private outOfSystem = false;
+  /** this rep's pass: off a HIGH! one the fast calls are off (a high ball) until asked for; off a semi-system one each runs the set it allows */
+  private pass: PassCall = 'in';
+  private get outOfSystem(): boolean {
+    return this.pass === 'out';
+  }
   /** how long this rep's result stays up (TIMING.setterDrill: shorter after a ball nobody played) */
   private resultFor = 0;
 
@@ -136,8 +142,8 @@ export class SetterDrill extends Mode {
   }
 
   setOptions(a: Athlete): SetOption[] {
-    const oos = this.outOfSystem || Math.hypot(a.pos.x - SETTER_SPOT.x, a.pos.z - SETTER_SPOT.z) > AI.outOfSystem;
-    const opts = callOptions(this.g, this.hitters, this.calls, oos);
+    const call = worseCall(this.pass, passCall(a.pos, a.side));
+    const opts = callOptions(this.g, this.hitters, this.calls, call === 'out');
     const dump = dumpOption(this.calls, a, this.g.env.netTop);
     if (dump) opts.push(dump);
     return opts;
@@ -277,8 +283,11 @@ export class SetterDrill extends Mode {
           this.setFor = null;
           this.attacked = false;
           // the pass is played: the tempos lock and the fast calls start running
-          this.outOfSystem = startCallRuns(g, g.me, this.hitters, this.calls);
-          if (this.outOfSystem) g.hud.message('Off the net · HIGH · a hitter’s key again asks for their fast set', SETTER_DRILL.say.offNet);
+          this.pass = startCallRuns(g, g.me, this.hitters, this.calls);
+          if (this.pass === 'semi')
+            g.hud.message('Off the net · semi-system · each hitter runs the set the pass allows', SETTER_DRILL.say.offNet);
+          if (this.pass === 'out')
+            g.hud.message('Off the net · HIGH · a hitter’s key again asks for their fast set', SETTER_DRILL.say.offNet);
           this.toPhase('live');
         }
         break;
@@ -364,7 +373,7 @@ export class SetterDrill extends Mode {
     g.judge.disarm();
     g.ball.hide();
     this.tossed = false;
-    this.outOfSystem = false;
+    this.pass = 'in';
     for (const [k, h] of this.hitters) {
       h.brain.reset();
       const lane = callLane(this.calls, k, false);

@@ -3,7 +3,8 @@ import { clamp } from '../core/mathx';
 import type { Athlete } from '../game/athlete';
 import type { Touch } from '../game/ballEntity';
 import type { AiHost, Brain } from '../game/brains';
-import { laneFor, quickSpot, SETTER_SPOT } from '../game/plays';
+import { middleQuick, offNet, passZone } from '../game/passZone';
+import { laneFor, quickSpot } from '../game/plays';
 import type { V3 } from '../physics/ball';
 import { predictJump } from '../game/approach';
 import { atNet, moveTo, netYaw, stop } from './brain';
@@ -183,8 +184,8 @@ export class MiddleBlocker implements Brain {
     const t = pred.descendThrough(AI.blocking.passY, now);
     if (t < 0) return false;
     pred.posAt(t, this.b);
-    const s = -this.athlete.side;
-    return Math.hypot(this.b.x - SETTER_SPOT.x * s, this.b.z - SETTER_SPOT.z * s) <= AI.outOfSystem;
+    const s = -this.athlete.side as 1 | -1;
+    return middleQuick(passZone(this.b, s), offNet(this.b, s)) > 0;
   }
 
   /** a commit block: up with their middle's quick, timed off their plant and take-off */

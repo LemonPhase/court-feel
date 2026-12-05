@@ -648,12 +648,6 @@ export const AI = {
   /** a platform put out for a ball the player is no longer sent to is dropped after this long (s) */
   passDrop: 0.35,
   /**
-   * A pass that comes down to the setter's hands within `tightPass` m of the net's plane (or over
-   * it) is out of system whatever its place along the net: a save at the tape, no quick. (The ball
-   * is 0.1 m wide either side of its centre: at 0.3 m its edge is a hand's width off the net.)
-   */
-  tightPass: 0.3,
-  /**
    * Situations (src/ai/situation.ts; F3 shows the one each team is in). Players with no job of
    * their own move with the play instead of waiting on a fixed formation spot:
    * - the ball on their side (`ourServe`, `ourAttack`, `theirFirstBall`): the back row's base
@@ -874,8 +868,44 @@ export const AI = {
   outJudge: 0.2,
   /** an AI passer's platform timing error grows by this factor at a ball arriving at 22 m/s or more (from 12 m/s up): less time to read it */
   passPressure: 1.0,
-  /** a pass the setter takes further than this (m) from their spot is out of system: high balls only, no quick */
-  outOfSystem: 1.6,
+  /**
+   * Where the setter takes the pass (src/game/passZone.ts), in m off the net on their own side and
+   * along it (court x, mirrored for the away team):
+   * - `tight`: closer than `tight` to the net (on the tape): still in system, jump-set, but the
+   *   set misses more (`err.tight`, and `err.tightHigh` for a high ball: the hardest set off the tape);
+   * - in system: to `inMax` off the net, from `leftX` along the net to the right sideline;
+   * - semi-system: to `semiMax`, or left of `leftX`. Every hitter still gets a set, the one the pass
+   *   allows (src/game/semiSystem.ts): the outside's go within `goMax` off the net (a hut further
+   *   off), the middle's quick (a shoot, or a back 1 with the setter pulled past `middleX`, the
+   *   middle of the court where the pipe is met) only within `semiQuickMax`, at `semiQuickWeight`
+   *   of its weight;
+   * - HIGH (out of system): further, past a sideline, or the setter late (not under the ball
+   *   `late` s before it comes down to the hands).
+   * `err` scales the AI setter's error by the zone (never on a set to the user).
+   * MatusGib, 2026-12-05: semi-system to 3.5 m; a ball on the tape is in system, just harder; a hut is
+   * a set, not the semi-system call; off the net the middle runs a shoot; a go within 3 m.
+   */
+  zones: {
+    tight: 0.3,
+    inMax: 1.5,
+    semiMax: 3.5,
+    leftX: -2.5,
+    goMax: 3,
+    semiQuickMax: 3,
+    semiQuickWeight: 0.25,
+    middleX: -0.4,
+    late: 0.15,
+    err: { in: 1, tight: 1.5, tightHigh: 2, semi: 2, out: 2.5 },
+  },
+  /**
+   * An AI setter's set gets harder to put on the spot (SetterBrain's error, times this) with the
+   * zone of the pass (`zones.err`), with each metre (`perM`) the setter takes it further from their
+   * spot than a perfect pass (`quickWeight.perfectOff`), and with each metre (`perLong`) the set
+   * travels past `short` (from the setter's spot either pin is under it): the far set from off the
+   * spot is the hardest. Never on a set to the user. Starting values, by eye (MatusGib's report,
+   * 2026-12-05: more spread in system, the far set harder).
+   */
+  setError: { perM: 0.25, perLong: 0.15, short: 5.5 },
   /**
    * Out of system the user setter can still ask a hitter for their fast set, if they hear it in
    * time: a quick this long (s) before the ball leaves the setter's hands, a second-tempo run

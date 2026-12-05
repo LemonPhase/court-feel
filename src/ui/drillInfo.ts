@@ -101,7 +101,10 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
       { k: '1 to 4', a: 'Pick a hitter. Again: their next set' },
       { k: 'C', a: 'Hold: the play wheel. Let go on a play. Plays (top bar) makes your own' },
       { k: 'G', a: 'Front row: the opposite hits the D, and 5 is your dump' },
-      { k: 'Right mouse', a: 'Set: press as it reaches your hands, release in the green' },
+      {
+        k: 'Right mouse',
+        a: 'Set: press as it reaches your hands, release in the green. Over the tape: one hand to the middle, it goes as you press',
+      },
     ],
     touch: [
       { k: 'Left thumb', a: 'Get under the ball' },
@@ -196,6 +199,11 @@ export const COMING_FORMATS: readonly { title: string; short: string }[] = [
 /** your setter's calls in a rally (the bubble over their head) */
 export const SETTER_CALLS: readonly { word: string; out: boolean; means: string }[] = [
   { word: 'GO!', out: false, means: "Or 1!, FAST!... (your call's name). In system: start your approach." },
+  {
+    word: 'HUT!',
+    out: false,
+    means: 'Or SHOOT!, BIC!... Semi-system: the set the pass allows. Off the net a go is a hut further than 3 m; the middle runs a shoot.',
+  },
   { word: 'HIGH!', out: true, means: 'Out of system. Wait for the high ball.' },
   { word: 'HELP!', out: true, means: "The setter can't get there. No set this time." },
 ];
