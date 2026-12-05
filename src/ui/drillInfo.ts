@@ -101,7 +101,10 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
       { k: '1 to 4', a: 'Pick a hitter. Again: their next set' },
       { k: 'C', a: 'Hold: the play wheel. Let go on a play. Plays (top bar) makes your own' },
       { k: 'G', a: 'Front row: the opposite hits the D, and 5 is your dump' },
-      { k: 'Right mouse', a: 'Set: press as it reaches your hands, release in the green' },
+      {
+        k: 'Right mouse',
+        a: 'Set: press as it reaches your hands, release in the green. Over the tape: jump, one hand to the middle, it goes as you press',
+      },
     ],
     touch: [
       { k: 'Left thumb', a: 'Get under the ball' },
