@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest';
-import { PLAYER, type PositionId } from '../src/config';
+import { AI, PLAYER, type PositionId } from '../src/config';
+import type { TeamAI } from '../src/ai/team';
 import { idleIntent, type Intent } from '../src/game/intent';
 import type { ModeId } from '../src/game/modes/mode';
+import { solveApex } from '../src/physics/solve';
 import { headlessGame } from './headlessGame';
 import { brokenInvariants } from './invariants';
 
@@ -254,5 +256,43 @@ describe('the headless game plays a frame as the game does', () => {
     // what is still held is held on, for a frame played with no hands
     expect(game.seat.intent.held).toEqual(['jump']);
     expect(game.seat.intent.pressed).toEqual([]);
+  });
+});
+
+describe('Setter Drill: the defence between reps', () => {
+  // the defence on the far side is a TeamAI: after a rep it pulls up, watches the ball down and
+  // walks back to its spot (`AI.between`). Nobody keeps the last stride of the rep going through
+  // the result and the next pass
+  it('a defender running a ball down as the rep ends pulls up, and is on its spot, still, when the next ball is passed', () => {
+    const game = headlessGame('setter', 'S');
+    const g = game.host;
+    const drill = game.mode as unknown as { phase: string; defence: TeamAI };
+    for (let f = 0; f < 30 * 60 && drill.phase !== 'live'; f++) game.frame();
+    expect(drill.phase).toBe('live');
+    // a ball of ours goes over, deep into their left back corner: their back row runs it down
+    const from = { x: 2, y: 2.6, z: 1 };
+    const v = { x: 0, y: 0, z: 0 };
+    solveApex(from, { x: -4, y: 0, z: -8.6 }, 3.4, { x: 0, y: 0, z: 0 }, v);
+    g.ball.launch(from, v, { x: 0, y: 0, z: 0 }, 0, g.simTime);
+    g.ball.lastTouch = { athlete: g.me, kind: 'tip', t: g.simTime, side: 1 };
+    let fastest = 0;
+    for (let f = 0; f < 10 * 60 && drill.phase === 'live'; f++) {
+      game.frame();
+      for (const a of drill.defence.players.values()) fastest = Math.max(fastest, Math.hypot(a.vel.x, a.vel.z));
+    }
+    expect(drill.phase).toBe('result');
+    expect(fastest).toBeGreaterThan(2);
+    // after the hold (a reaction time, the pull-up, its turn in the six) nobody is still running
+    const hold = AI.reactionTime + AI.between.pause + AI.between.spread + 0.5;
+    for (let f = 0; f < hold * 60; f++) game.frame();
+    for (const a of drill.defence.players.values()) expect(Math.hypot(a.vel.x, a.vel.z), a.role).toBeLessThan(2);
+    // the next ball: every defender stands on its spot as it is passed
+    for (let f = 0; f < 20 * 60 && drill.phase !== 'live'; f++) game.frame();
+    expect(drill.phase).toBe('live');
+    for (const [slot, a] of drill.defence.players) {
+      const p = drill.defence.formSpot('defense', slot);
+      expect(Math.hypot(a.pos.x - p.x, a.pos.z - p.z), slot).toBeLessThan(1);
+      expect(Math.hypot(a.vel.x, a.vel.z), slot).toBeLessThan(0.5);
+    }
   });
 });
