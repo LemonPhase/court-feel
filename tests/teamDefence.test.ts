@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { AI, BALL, COURT, SIM, type PositionId } from '../src/config';
+import { AI, BALL, COURT, PLAYER, SIM, type PositionId } from '../src/config';
 import { wrapAngle, yawFromDir } from '../src/core/mathx';
 import type { Athlete } from '../src/game/athlete';
 import type { TouchKind } from '../src/game/ballEntity';
@@ -427,12 +427,13 @@ describe('the body follows the ball (Mini Rally)', () => {
     const oh2 = t.team.players.get('OH2')!;
     // our pass shanked flat across our court, from the back-row outside to our right sideline
     t.touch('pass', 1, { x: oh2.pos.x, y: 0.8, z: oh2.pos.z }, { x: 4.6, y: 0.75, z: 2.5 }, 2.4, oh2);
-    // the body of each player who stands and watches it (before anyone is sent after it), step to step
+    // the body of each player who stands and watches it (before anyone is sent after it), step to
+    // step (not the setter's: it pivots in steps on its own side, below)
     const last = new Map<Athlete, number>();
     let most = 0;
     t.run(0.6, () => {
       for (const [a, b] of t.team.brains) {
-        if (b.job !== 'base' || a === oh2 || !a.grounded || a.speed > 0.3) {
+        if (b.job !== 'base' || a === oh2 || b.slot === 'S' || !a.grounded || a.speed > 0.3) {
           last.delete(a);
           continue;
         }
@@ -445,6 +446,93 @@ describe('the body follows the ball (Mini Rally)', () => {
     // about a relaxed turn, `AI.watch.rate` (the body settling onto a turn under way adds a little;
     // before: about 34 rad/s, whipped round as the ball left the arms)
     expect(most).toBeLessThan(1.5 * AI.watch.rate);
+  });
+
+  it('the setter turns round to a pass behind it on its right side, never its left: it faces the passer as the pass is played, then pivots side on to set (MatusGib, 2026-12-03)', () => {
+    const t = homeTeam();
+    t.place('receive');
+    const S = t.team.players.get('S')!;
+    // their serve over the setter's right shoulder, down in our right back, where our outside takes it
+    const at = { x: 3.4, z: 6.4 };
+    const passer = t.team.players.get('OH1')!;
+    passer.place(at.x, at.z, 0);
+    t.touch('serve', -1, { x: 0, y: 2.8, z: -10 }, { x: at.x, y: 0.9, z: at.z }, 4.0);
+    // (its facing as an angle from its set facing: 0 side on, -pi/2 the net, +pi/2 its back to the net)
+    const set = Math.PI / 2;
+    const fromSet = () => wrapAngle(S.yaw - set);
+    let most = 0;
+    const passed = t.s.run(2.5, () => {
+      if (S.grounded && S.speed < 1) most = Math.max(most, Math.abs(fromSet()));
+      return t.ball.pos.y < BALL_AT_PASS && t.ball.vel.y < 0 && t.ball.pos.z > 3;
+    });
+    expect(passed).toBe(true);
+    // the pass: as it is played, the setter faces the passer
+    const atPass = offBall(S, passer.pos);
+    const target = { x: SETTER_SPOT.x, y: setterTouchY(S), z: SETTER_SPOT.z };
+    t.touch('pass', 1, { x: t.ball.pos.x, y: t.ball.pos.y, z: t.ball.pos.z }, target, 4.2, passer);
+    expect(atPass).toBeLessThan(0.6);
+    // ... and still does while it reads the pass, before it pivots
+    t.run(AI.setterOpen.react - 0.05);
+    expect(offBall(S, passer.pos)).toBeLessThan(0.6);
+    // ... and from there round to side on, never through its left side to the net
+    const faces: { t: number; u: number }[] = [];
+    t.s.run(2.5, () => {
+      faces.push({ t: t.s.sim.simTime, u: fromSet() });
+      if (S.grounded && S.speed < 1) most = Math.max(most, Math.abs(fromSet()));
+      // (at its hands, a set jump's too: nobody touches the ball here)
+      return t.ball.vel.y < 0 && t.ball.pos.y <= S.pos.y + S.height + 0.17;
+    });
+    expect(most).toBeLessThanOrEqual(Math.PI - AI.setterOpen.edge + 1e-6);
+    const touchAt = t.s.sim.simTime;
+    const square = faces.filter((f) => f.t > touchAt - AI.setterOpen.square + 0.02);
+    expect(square.length).toBeGreaterThan(0);
+    for (const f of square) expect(Math.abs(f.u)).toBeLessThan(0.05);
+  });
+
+  it("the setter's body follows the ball in steps, not at the ball's own rate: it holds while its eyes follow, then pivots past the ball", () => {
+    const t = homeTeam();
+    const S = t.team.players.get('S')!;
+    const setter = t.brain('S').setter;
+    const net = 0;
+    S.place(SETTER_SPOT.x, SETTER_SPOT.z, net);
+    // a ball going steadily round it, 2 rad/s from the net towards its right shoulder, for a second
+    const clock = { simTime: 0 };
+    const host = clock as unknown as Parameters<SetterBrain['aim']>[0];
+    const faced: number[] = [];
+    for (let i = 0; i < SIM.hz; i++) {
+      clock.simTime = i * DT;
+      const ball = net + 2 * i * DT;
+      const f = setter.aim(host, ball);
+      faced.push(f);
+      // (the body is where it was told to face: what is held is the facing, not the turn's speed)
+      S.yaw = f;
+      // never behind the ball by more than a step
+      expect(Math.abs(wrapAngle(f - ball)) - 1e-9).toBeLessThanOrEqual(AI.setterOpen.step + AI.setterOpen.lead);
+    }
+    const pivots = faced.filter((f, i) => i > 0 && Math.abs(wrapAngle(f - faced[i - 1])) > 1e-9);
+    // a few pivots, each past where the ball then is; held in between
+    expect(pivots.length).toBeGreaterThanOrEqual(2);
+    expect(pivots.length).toBeLessThanOrEqual(4);
+  });
+
+  it('an AI body pivots no faster than a player does: a facing flipped right round turns in about a third of a second, never in a frame', () => {
+    const s = scene({ seed: 3, touches: 'none' });
+    const a = s.athlete('OH', 1, { x: 0, z: 5, yaw: 0 });
+    const want = Math.PI - 0.01;
+    let most = 0;
+    let prev = a.yaw;
+    const t0 = s.sim.simTime;
+    let round = NaN;
+    s.run(1, () => {
+      a.cmd.faceYaw = want;
+      most = Math.max(most, Math.abs(wrapAngle(a.yaw - prev)) / DT);
+      prev = a.yaw;
+      if (Number.isNaN(round) && Math.abs(wrapAngle(a.yaw - want)) < 0.05) round = s.sim.simTime - t0;
+      return false;
+    });
+    expect(most).toBeLessThanOrEqual(PLAYER.bodyTurnMax + 1e-6);
+    expect(round).toBeGreaterThan((0.9 * Math.PI) / PLAYER.bodyTurnMax);
+    expect(round).toBeLessThan(0.6);
   });
 
   it("a defender squares to the ball's way in: against a cross-court spike its body turns to the hitter, not the net", () => {
@@ -1157,6 +1245,44 @@ describe('a hard ball is played as well as it can be, and no better (Mini Rally)
     t.ball.lastTouch!.t -= 1;
     const dug = t.sent('S', 'set', 0.6, () => S.action?.kind === 'pass' || S.state === 'dive');
     expect(dug).toBe(true);
+  });
+
+  it('a low pass the setter gets near but never under the hands, coming down at its knees, is dug, not watched (the hands would never meet it)', () => {
+    const s = scene({ seed: 3 });
+    const team = s.team(1, { place: 'offense' });
+    const S = team.players.get('S')!;
+    const MB = team.players.get('MB')!;
+    S.place(-2.2, 3.2, 0);
+    MB.place(-0.5, 0.6, 0);
+    // a low pass (apex 1.6 m) coming down beside the setter's feet: half a metre across the floor
+    // from it on the way down, well under the hands
+    s.send(
+      { from: { x: -0.3, y: 0.8, z: 0.4 }, to: { x: S.pos.x - 1.3, y: 0.3, z: S.pos.z + 0.6 }, apex: 1.6 },
+      { athlete: MB, kind: 'pass', side: 1 },
+    );
+    let played = false;
+    s.run(2, () => {
+      played = s.sim.ball.lastTouch?.athlete === S;
+      return played || s.sim.ball.pos.y < 0.15;
+    });
+    expect(played).toBe(true);
+  });
+
+  it("a low dig that tops out under the setter's hands is gone for as soon as it is read, not waited for until it has dropped", () => {
+    const s = scene({ seed: 3 });
+    const team = s.team(1, { place: 'offense' });
+    const S = team.players.get('S')!;
+    const OH1 = team.players.get('OH1')!;
+    S.place(1.1, 0.65, 0);
+    OH1.place(-1.1, 5.4, 0);
+    // dug up from the back row to 1.5 m, coming down 2.6 m behind the setter (all-AI rally, seed 5)
+    s.send({ from: { x: -1.08, y: 0.58, z: 5.13 }, to: { x: 0.6, y: 0.2, z: 3.1 }, apex: 1.5 }, { athlete: OH1, kind: 'dig', side: 1 });
+    let played = false;
+    s.run(2, () => {
+      played = s.sim.ball.lastTouch?.athlete === S;
+      return played || s.sim.ball.pos.y < 0.15;
+    });
+    expect(played).toBe(true);
   });
 });
 
@@ -2071,5 +2197,152 @@ describe('after the ball (Mini Rally)', () => {
     t.touch('serve', -1, { x: 0, y: 3.2, z: -9.5 }, { x: -0.6, y: 0.75, z: 5.3 }, 3.6);
     t.run(0.05);
     expect(t.team.receiver).toBe(mid);
+  });
+});
+
+describe('overpasses and the ball going over (Mini Rally, #133)', () => {
+  it('their dig coming over, down off our net with our passer only just getting there: the front row is off the net before it crosses', () => {
+    const t = homeTeam({ away: {} });
+    t.place('defense');
+    t.place('defense', t.away!);
+    const front = (['OH1', 'OPP'] as const).map((slot) => t.team.players.get(slot)!);
+    const startZ = front.map((a) => a.pos.z);
+    // dug up on their side, over the net, down 1.9 m off ours
+    t.touch('dig', -1, { x: 0.4, y: 0.9, z: -4.5 }, { x: 0.6, y: 0.75, z: 1.9 }, 3.6, t.away!.players.get('OH2')!);
+    expect(t.s.run(3, () => t.ball.pos.z > 0)).toBe(true);
+    for (const [i, a] of front.entries()) {
+      expect(t.team.brains.get(a)!.job, a.role).toBe('attack');
+      expect(a.pos.z - startZ[i], a.role).toBeGreaterThan(0.5);
+    }
+  });
+
+  it('our third ball going over: once it is read the team gets into defence, the front row at the net to block', () => {
+    const t = homeTeam();
+    t.place('offense');
+    const p = (slot: Slot) => t.team.players.get(slot)!;
+    t.touch('pass', 1, { x: -2, y: 0.8, z: 6 }, { x: 1, y: 2.5, z: 1.2 }, 4, p('L'));
+    t.run(0.05);
+    t.touch('set', 1, { x: 1, y: 2.5, z: 1.2 }, { x: -2.5, y: 2.5, z: 3 }, 4, p('S'));
+    t.run(0.05);
+    // a free ball over, bumped from the 3 m line
+    t.touch('pass', 1, { x: -2.5, y: 1, z: 3 }, { x: 0, y: 0.75, z: -6 }, 4.5, p('OH2'));
+    t.run(AI.transition.read + 0.1);
+    for (const slot of ['OH1', 'MB', 'OPP'] as const) expect(t.brain(slot).job, slot).toBe('block');
+  });
+});
+
+describe('between points (Mini Rally)', () => {
+  /** a whole Mini Rally, played for `seconds`; `each` after every step */
+  /** (you in `pos`, standing still: as the libero your team still wins points, and the serve changes hands) */
+  function play(
+    seconds: number,
+    each: (rally: MiniRally, phase: string, sim: ReturnType<typeof headlessGame>['sim']) => void,
+    pos: PositionId = 'OH',
+  ) {
+    const h = headlessGame('rally', pos, 3);
+    const rally = h.mode as MiniRally;
+    for (let f = 0; f < seconds * 60; f++) h.frame(undefined, () => each(rally, (rally as unknown as { phase: string }).phase, h.sim));
+    return h;
+  }
+
+  it('nobody looks at where the ball was: with no ball in play the eyes go over the other side, or to their server once it has the ball, and on our own serve ahead, not back at our server (MatusGib, 2026-12-03)', () => {
+    let dead = 0;
+    let away = 0;
+    let serverTicks = 0;
+    let atServer = 0;
+    let ourServe = 0;
+    let ahead = 0;
+    const xs = new Map<Athlete, number[]>();
+    let was = '';
+    play(90, (rally, phase, sim) => {
+      // (the step a point ends in, the eyes were still on the ball as it was played: from the next)
+      const fresh = phase !== was;
+      was = phase;
+      if (fresh) return;
+      const ball = sim.ball;
+      const lt = ball.lastTouch;
+      for (const team of [rally.home, rally.away]) {
+        // their server, walking to the line or waiting there with the ball (before the toss)
+        const sv = [...(team.opponents?.brains.values() ?? [])].find(
+          (b) => b.job === 'serve' && (b.server.phase === 'walk' || b.server.phase === 'wait'),
+        );
+        for (const a of team.players.values()) {
+          if (a.isUser) continue;
+          if (sv && !sim.ballLive) {
+            serverTicks++;
+            const o = sv.athlete.pos;
+            // (read before the server's own step: up to a step's walk behind)
+            if (a.gaze && Math.hypot(a.gaze.x - o.x, a.gaze.z - o.z) < 0.1) atServer++;
+          } else if (phase === 'dead' || phase === 'prepare') {
+            dead++;
+            if (a.gaze && a.gaze.z * a.side < 0) away++;
+            const list = xs.get(a) ?? [];
+            if (a.gaze) list.push(a.gaze.x);
+            xs.set(a, list);
+          } else if (sim.ballLive && lt?.kind === 'serve' && lt.side === a.side && ball.pos.z * a.side > 0) {
+            ourServe++;
+            if (a.gaze && a.gaze.z * a.side < 0) ahead++;
+          }
+        }
+      }
+    });
+    expect(dead).toBeGreaterThan(1000);
+    expect(away).toBe(dead);
+    expect(serverTicks).toBeGreaterThan(100);
+    expect(atServer).toBe(serverTicks);
+    expect(ourServe).toBeGreaterThan(50);
+    expect(ahead).toBe(ourServe);
+    // the eyes drift, each player's its own way
+    for (const [a, v] of xs) expect(Math.max(...v) - Math.min(...v), a.role).toBeGreaterThan(0.5);
+  });
+
+  it('between points each team walks to its spot for the next serve: the side that won it to defence, the other to receive', () => {
+    let checked = 0;
+    let switched = 0;
+    let lastServer = 0;
+    play(
+      120,
+      (rally, phase) => {
+        if (phase !== 'dead') return;
+        const next = (rally as unknown as { servingSide: 1 | -1 }).servingSide;
+        if (next !== lastServer) switched++;
+        lastServer = next;
+        for (const team of [rally.home, rally.away]) {
+          const form = team.side === next ? 'defense' : 'receive';
+          for (const [slot, a] of team.players) {
+            if (a.isUser) continue;
+            const b = team.brains.get(a)!;
+            const want = team.anchor(form, slot, a);
+            expect(Math.hypot(b.spot.x - want.x, b.spot.z - want.z), `${slot} ${form}`).toBeLessThan(1e-6);
+            checked++;
+          }
+        }
+      },
+      'L',
+    );
+    expect(checked).toBeGreaterThan(1000);
+    expect(switched).toBeGreaterThan(3);
+  });
+
+  it('between points everyone jogs to where the next serve puts them: nobody jumps into place as it is set up', () => {
+    const last = new Map<Athlete, { x: number; z: number }>();
+    let jumps = 0;
+    let points = 0;
+    let was = '';
+    play(120, (rally, phase) => {
+      if (phase === 'dead' && was !== 'dead') points++;
+      was = phase;
+      for (const team of [rally.home, rally.away])
+        for (const a of team.players.values()) {
+          if (a.isUser) continue;
+          const p = last.get(a);
+          // (more than 30 m/s from one step to the next: put there, not run there)
+          if (p && points > 0 && Math.hypot(a.pos.x - p.x, a.pos.z - p.z) > 0.25) jumps++;
+          last.set(a, { x: a.pos.x, z: a.pos.z });
+        }
+    });
+    expect(points).toBeGreaterThan(4);
+    // (before: about eight players a point, up to 6.6 m)
+    expect(jumps).toBeLessThan(points);
   });
 });

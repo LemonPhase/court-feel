@@ -27,7 +27,8 @@ export function moveTo(
     a.cmd.moveZ = (dz / d) * m;
   }
   a.cmd.sprint = d > (opts.sprintDist ?? 2.2);
-  if (opts.face !== undefined) a.cmd.faceYaw = opts.face === null ? null : stepFacing(opts.face, dx, dz, d, a.yaw);
+  // (the side it opened to is the one it last meant to face, not where the body has turned to so far)
+  if (opts.face !== undefined) a.cmd.faceYaw = opts.face === null ? null : stepFacing(opts.face, dx, dz, d, a.cmd.faceYaw ?? a.yaw);
   else if (d > 1.2) a.cmd.faceYaw = yawFromDir(dx, dz);
   return d;
 }

@@ -170,9 +170,10 @@ export class HitterBrain implements Brain {
   }
 
   /**
-   * At its plant: has this hitter seen the set go to someone else? Our set is out (the last touch),
-   * not to it, and it left the setter's hands at least `AI.decoy.read` s ago. Before that (the
-   * setter still has the ball, or it has only just let it go) the hitter can't tell: it jumps.
+   * On its plant, up to the moment it leaves the floor: has this hitter seen the set go to someone
+   * else? Our set is out (the last touch), not to it, and it left the setter's hands at least
+   * `AI.decoy.read` s ago. Before that (the setter still has the ball, or it has only just let it
+   * go) the hitter can't tell: it jumps.
    */
   private decoy(g: AiHost): boolean {
     const lt = g.ball.lastTouch;
@@ -298,14 +299,7 @@ export class HitterBrain implements Brain {
         } else stop(a);
         a.cmd.faceYaw = p.runYaw;
         if (now >= p.tPress - 1e-6) {
-          // a decoy: the set went to someone else, and it saw that before its plant. The whole
-          // approach, and no jump (a first-tempo hitter is already up by then: it jumps)
-          if (this.decoy(g)) {
-            stop(a, p.runYaw);
-            this.pulledUp = true;
-            this.phase = 'recover';
-            break;
-          }
+          // (a decoy runs the whole approach in all the same: it stops on its plant, `load`)
           a.jumpPress();
           this.phase = 'load';
         }
@@ -314,6 +308,15 @@ export class HitterBrain implements Brain {
       case 'load': {
         const p = this.plan!;
         stop(a, p.runYaw);
+        // a decoy: the set went to someone else, and it saw that by the time it would leave the floor.
+        // The whole approach, a plant, and no jump; a hitter in the air as the setter has it (a
+        // first-tempo hitter) can't stop, and jumps
+        if (a.state === 'load' && this.decoy(g)) {
+          a.pullUp();
+          this.pulledUp = true;
+          this.phase = 'recover';
+          break;
+        }
         if (now >= p.tPress + p.hold - 1e-6) {
           a.jumpRelease();
           this.phase = 'air';

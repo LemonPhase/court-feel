@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AI, BALL, CONTACT, TIMING } from '../config';
+import { AI, BALL, CONTACT, SIM, TIMING } from '../config';
 import { handSetAllowed } from '../game/plays';
 import type { V3 } from '../physics/ball';
 import type { BallPredictor } from '../physics/predict';
@@ -7,8 +7,8 @@ import { solveApex, solveFixedTime } from '../physics/solve';
 import type { Athlete } from '../game/athlete';
 import type { AiHost, Brain } from '../game/brains';
 import { AI_TOUCH, autoSetJump, HANDS_UP, planSetJump, setHop, takeoffSpot, type SetJumpPlan, type SetTouchKind } from '../game/setJump';
-import { easeYaw, moveTo, stop } from './brain';
-import { angleLerp, smooth01, yawFromDir } from '../core/mathx';
+import { moveTo, stop } from './brain';
+import { clamp, wrapAngle, yawFromDir } from '../core/mathx';
 
 /** an AI setter's touch on a ball at the tape in its set jump: met with the arms up, sent at once */
 export const TIGHT_TOUCH: SetTouchKind = { above: CONTACT.setReachUp, hold: 0 };
@@ -188,7 +188,9 @@ export class SetterBrain implements Brain {
     }
     // (far from it they turn and run at it; nearer, they open to the ball and square up to set as it comes)
     const far = Math.hypot(sx - a.pos.x, sz - a.pos.z) > AI.chase.turn;
-    moveTo(a, sx, sz, { face: far ? undefined : this.openTo(g, tc, dt), arrive: 0.35, sprintDist: 1.5 });
+    moveTo(a, sx, sz, { face: far ? undefined : this.openTo(g, tc), arrive: 0.35, sprintDist: 1.5 });
+    // (a side step's hips, too, stay on the setter's side)
+    if (!far && a.cmd.faceYaw !== null) a.cmd.faceYaw = this.side(a.cmd.faceYaw);
     const until = tc - g.simTime;
     const kindNow = this.bump ? 'pass' : 'set';
     if (until < (this.bump ? TIMING.passLead : 0.4) && (!a.action || a.action.kind !== kindNow)) a.startAction(kindNow, g.simTime);
@@ -196,23 +198,49 @@ export class SetterBrain implements Brain {
   }
 
   /**
-   * Where the setter faces while a ball to set is coming (`AI.setterOpen`): open to the ball (the
-   * pass coming off the passer's arms), `bias` of the way round to its set, until `open` s before
-   * the touch; from then it turns steadily to be square to its set `square` s before it. A bump set
-   * is played facing the set throughout. No faster than the body turns when it only watches
-   * (`AI.watch.rate`), unless the touch is near: then square, whatever it takes.
+   * Where the setter faces while a ball to set is coming (`AI.setterOpen`): at the pass, the passer;
+   * once it has read the pass, side on to its set, pivoting round on its own side, square `square` s
+   * before the touch. A bump set is played facing the set throughout.
    */
-  private openTo(g: AiHost, tc: number, dt: number): number {
+  private openTo(g: AiHost, tc: number): number {
     const a = this.athlete;
     if (this.bump) return this.faceYaw;
     const O = AI.setterOpen;
-    const left = tc - g.simTime;
-    const ball = g.ball.pos;
-    const look = yawFromDir(ball.x - a.pos.x, ball.z - a.pos.z);
-    const w = O.bias + (1 - O.bias) * smooth01((O.open - left) / (O.open - O.square));
-    const want = angleLerp(look, this.faceYaw, w);
-    return left <= O.square ? want : easeYaw(a.cmd.faceYaw ?? a.yaw, want, AI.watch.rate, dt);
+    const lt = g.ball.lastTouch;
+    const at = lt?.athlete?.pos ?? g.ball.pos;
+    const reading = !!lt && g.simTime - lt.t < O.react && tc - g.simTime > O.square + O.pivot;
+    return reading ? this.aim(g, yawFromDir(at.x - a.pos.x, at.z - a.pos.z)) : this.side(this.faceYaw);
   }
+
+  /**
+   * A setter's facing kept on its own side (`AI.setterOpen`): `want` as an angle from the set facing,
+   * never round through the other way, and given from where the body is now no more than the
+   * shortest way round, so the body turns the right way.
+   */
+  side(want: number): number {
+    const E = Math.PI - AI.setterOpen.edge;
+    const u = clamp(wrapAngle(want - this.faceYaw), -E, E);
+    const body = clamp(wrapAngle(this.athlete.yaw - this.faceYaw), -E, E);
+    return wrapAngle(this.faceYaw + body + clamp(u - body, -E, E));
+  }
+
+  /**
+   * Faces `want` in steps (`AI.setterOpen.step`): the body holds while the eyes follow, then pivots
+   * past it, on the setter's side.
+   */
+  aim(g: AiHost, want: number): number {
+    const O = AI.setterOpen;
+    const E = Math.PI - O.edge;
+    const u = clamp(wrapAngle(want - this.faceYaw), -E, E);
+    // (starting from the body, if it was not aiming a moment ago)
+    if (this.aimU === null || g.simTime - this.aimT > 2 / SIM.hz) this.aimU = clamp(wrapAngle(this.athlete.yaw - this.faceYaw), -E, E);
+    this.aimT = g.simTime;
+    const off = u - this.aimU;
+    if (Math.abs(off) > O.step) this.aimU = clamp(u + Math.sign(off) * O.lead, -E, E);
+    return this.side(this.faceYaw + this.aimU);
+  }
+  private aimU: number | null = null;
+  private aimT = -Infinity;
 
   /** contact when the ball reaches the hands (or the platform) */
   private touch(g: AiHost, fx: number, fz: number, contactH: number, reach: number): void {

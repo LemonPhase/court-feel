@@ -1167,7 +1167,8 @@ export class Game implements AiHost {
       a.ballVel = this.ball.active ? this.ball.state.v : null;
       v.passZone = this.contact.platformPoint(a, v.passZone ?? new THREE.Vector3());
       v.setZone = this.contact.handsPoint(a, v.setZone ?? new THREE.Vector3());
-      if (this.ball.active) a.lookAt.copy(this.ball.rpos);
+      if (a.gaze) a.lookAt.set(a.gaze.x, a.gaze.y, a.gaze.z);
+      else if (this.ball.active) a.lookAt.copy(this.ball.rpos);
       a.alert = this.ball.active && !this.ball.state.rest ? 1 : 0;
       v.setFirstPerson(a.isUser && this.rig.mode === 'fp' && !this.inMenu);
       v.netTop = this.env.netTop;

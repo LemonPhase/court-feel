@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { AI } from '../src/config';
+import { AI, PLAYER } from '../src/config';
 import { HitterBrain } from '../src/ai/hitter';
 import { planToPoint } from '../src/game/approach';
 import { laneFor } from '../src/game/plays';
@@ -9,10 +9,10 @@ import { scene } from './scene';
 
 /**
  * Our outside on a called run: its approach planned to meet a set at its lane. The setter sets
- * someone else (a back set to the right side) `before` s before this hitter's plant (negative:
- * after it). Does it jump, and how much of its run does it make?
+ * someone else (a back set to the right side) `before` s before this hitter's plant, or its
+ * takeoff (negative: after it). Does it jump, and how much of its run does it make?
  */
-function runWithSetElsewhere(before: number) {
+function runWithSetElsewhere(before: number, from: 'plant' | 'takeoff' = 'plant') {
   const s = scene({ seed: 3, touches: 'none' });
   const lane = laneFor('OH', 1);
   const a = s.athlete('OH', 1, { x: lane.sx, z: lane.sz });
@@ -31,7 +31,7 @@ function runWithSetElsewhere(before: number) {
   let takeoff = 0;
   s.run(3, () => {
     ran = Math.max(ran, Math.hypot(a.pos.x - start.x, a.pos.z - start.z));
-    if (!sent && s.sim.simTime >= plan.tPress - before) {
+    if (!sent && s.sim.simTime >= plan.tPress + (from === 'takeoff' ? plan.hold : 0) - before) {
       sent = true;
       s.send({ from: { x: 0.8, y: 2.6, z: 0.6 }, to: { x: 3.9, y: 3.0, z: 0.9 }, apex: 4.2 }, { athlete: null, kind: 'set', side: 1 });
     }
@@ -55,9 +55,17 @@ describe('a hitter the set does not go to (Mini Rally, issue #133)', () => {
     expect(r.phase).toBe('ready');
   });
 
-  it('the setter still had the ball, or only just let it go, as it planted: it cannot tell, and jumps', () => {
-    expect(runWithSetElsewhere(AI.decoy.read - 0.05).jumped).toBe(true);
+  it('saw it on its plant: it stops there, as late as the moment it would leave the floor (MatusGib, 2026-12-03: pins still jumped after the set)', () => {
+    // read halfway through the plant
+    const r = runWithSetElsewhere(AI.decoy.read - PLAYER.loadMin / 2);
+    expect(r.jumped).toBe(false);
+    expect(r.phase).toBe('ready');
+  });
+
+  it('the setter still had the ball as it left the floor: it cannot tell, and jumps', () => {
+    // read just after its takeoff
+    expect(runWithSetElsewhere(AI.decoy.read - 0.05, 'takeoff').jumped).toBe(true);
     // a first-tempo hitter is in the air as the setter touches it: it always jumps
-    expect(runWithSetElsewhere(-0.05).jumped).toBe(true);
+    expect(runWithSetElsewhere(-0.05, 'takeoff').jumped).toBe(true);
   });
 });

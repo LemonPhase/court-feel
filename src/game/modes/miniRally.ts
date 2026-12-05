@@ -1,5 +1,4 @@
 import { AI, MINI_RALLY, SET_PICK } from '../../config';
-import { netYaw } from '../../ai/brain';
 import { serveAim } from '../../ai/server';
 import { PASSERS, SLOT_ROLE, SLOTS, TeamAI, USER_SLOT, type SetterRead } from '../../ai/team';
 import { Athlete } from '../athlete';
@@ -224,8 +223,8 @@ export class MiniRally extends Mode {
     const awayForm = this.servingSide === -1 ? 'defense' : 'receive';
     this.home.serving = this.servingSide === 1;
     this.away.serving = this.servingSide === -1;
-    this.home.place(homeForm);
-    this.away.place(awayForm);
+    this.home.place(homeForm, first ? 0 : AI.between.keep);
+    this.away.place(awayForm, first ? 0 : AI.between.keep);
     const spot = this.home.formSpot(homeForm, USER_SLOT[this.position]);
     const me = g.me;
     if (first) g.placeUser(spot.x, spot.z, 0);
@@ -620,17 +619,9 @@ export class MiniRally extends Mode {
     const C = MINI_RALLY.crowd;
     g.crowd(mine ? (this.reason === 'YOUR KILL' ? C.yourKill : C.yours) : C.theirs, mine);
     this.updateScore();
-    // everyone relaxes towards their spots while the banner shows
-    for (const team of [this.home, this.away]) {
-      for (const [slot, a] of team.players) {
-        if (a.isUser) continue;
-        const b = team.brains.get(a);
-        if (b) {
-          b.job = 'base';
-          b.spot = team.formSpot('defense', slot);
-        }
-        a.cmd.faceYaw = netYaw(a.side);
-      }
-    }
+    // while the banner shows everyone jogs to where the next serve puts them (no jump into place
+    // when it is set up, and no snap of the body to the net: each brain turns it)
+    this.home.nextServe(winner === 1);
+    this.away.nextServe(winner === -1);
   }
 }
