@@ -10,6 +10,7 @@ import { COMBOS, type Combo } from '../game/combos';
 import { diveReach } from '../game/dive';
 import type { TeamPlayView } from '../game/routes';
 import { clashes, clashWith, SETTER_KEYS, SetterCalls, type SetterKey } from '../game/setterCalls';
+import { oneHandBall } from '../game/oneHand';
 import { middleQuick, offNet, passZone, type PassZone } from '../game/passZone';
 import { planSetJump, setHop } from '../game/setJump';
 import {
@@ -1106,8 +1107,39 @@ export class TeamAI {
 
   /** the setter's call: who gets the ball, and how hard the set is to put on the spot (`err`) */
   callSet(g: AiHost, setter: Athlete): { target: V3; apex: number; hitter: Athlete | null; time?: number; err: number } {
+    const one = this.oneHandSet(g, setter);
+    if (one) return { ...one.set, err: this.setErr(g, setter, one.set) * one.err };
     const set = this.pickSet(g, setter);
     return { ...set, err: this.setErr(g, setter, set) };
+  }
+
+  /**
+   * A ball over the net for one hand (oneHandBall): our setter sets the middle, whatever they run;
+   * only a middle who can't be set (down after a dive, or setting it themselves) leaves it to the
+   * nearer pin, a short ball and a far harder one (CONTACT.oneHand). Null: a two-hand ball.
+   */
+  private oneHandSet(
+    g: AiHost,
+    setter: Athlete,
+  ): { set: { target: V3; apex: number; hitter: Athlete | null; time?: number }; err: number } | null {
+    if (setter !== this.players.get('S') || !oneHandBall(g.ball.pos, this.side)) return null;
+    const O = CONTACT.oneHand;
+    const mb = this.players.get('MB');
+    if (mb && mb !== setter && mb.state !== 'dive') return { set: this.quickFor(mb), err: O.err };
+    let best: { h: Athlete; lane: PositionId; d: number } | null = null;
+    for (const [slot, lane] of [
+      ['OH1', 'OH'],
+      ['OPP', 'OPP'],
+    ] as const) {
+      const h = this.players.get(slot);
+      if (!h || h === setter || h.state === 'dive') continue;
+      const d = Math.abs(laneFor(lane, this.side).x - g.ball.pos.x);
+      if (!best || d < best.d) best = { h, lane, d };
+    }
+    if (!best) return null;
+    const lane = laneFor(best.lane, this.side);
+    const y = attackHeight(best.h);
+    return { set: { target: { x: lane.x, y, z: lane.z }, apex: y + Math.min(lane.apexAbove, O.pinApex), hitter: best.h }, err: O.pinErr };
   }
 
   /**
