@@ -234,7 +234,7 @@ Settings → **Spike timing collar** turns it off (on by default).
 | Left mouse | Attack. **Press and hold** to wind up (the arm draws back and a ring around the crosshair fills: the longer you hold, the harder the hit, full power at ~0.3 s), **release** to swing — timing is graded on the release: Perfect from about 0.12 s to 0.025 s before the ball reaches your hand (a fully drawn arm comes through a touch faster), Good on either side, and the late side is the forgiving one: releasing just as the ball arrives is still Good. A quick **tap** = tip (short) or roll shot (deep). Landing without releasing drops the swing. Also hits your serve: release as the toss comes down (a toss still on its way up cannot be hit). |
 | Right mouse | Block (hands up, they press over the net in the air). When the ball is dropping onto you from your own side it **sets** instead: press as the ball reaches your hands (the catch), hold while the bar beside the ball fills, release in the green (the push). One press per ball. Off a pass in system your body jumps for it by itself (the jump set; Settings: **Auto jump set**). See "The timed set" below. |
 | 1 2 3 4 | **While you block**, the shape of it: both hands left, both hands right, a wide **Y** (more net, with a hole in the middle), or the hands hidden (a ball on its way out goes out). The same key again is the plain block. The hands take as long to get there as arms do, so a late change is a late block. Out of a block these keys are your calls, as below. |
-| E | Bump / pass / dig (press early so the platform is ready; hold it) |
+| E | Bump / pass / dig (press early so the platform is ready; hold it). **Press it twice quickly to dive** for a ball you can't reach on your feet: you go the way you are moving (or straight ahead), further the faster you are running, and you are on the floor for a second and a half or more. Aim assist turns the dive at the ball, up to 30° to either side, and holds back one that is a bit early until your hands get there with it. |
 | Q | Serve toss (Serve Drill; Free Play too). **Hold** it: the longer the hold, the higher the toss (and for a jump float or a jump serve, the further ahead, for a longer run-up), tossed when you let go (a tap is the lowest; the ring around the crosshair fills to the highest at 0.8 s). It is the toss of the serve you picked with 1 / 2 / 3. Then serve it with the spike's controls: run in (Shift + W) and jump (Space) for a jump float or a jump serve, hold and release Left mouse to hit |
 | V | Toggle first / third person instantly, any time (even mid-rally) |
 | R | Replay your last attempt in slow motion once the ball is dead: a clean contact, a poor one, a swing or a block that found no ball, or a ball that was yours and dropped untouched. **Hold** R (Mini Rally) for the whole point, serve to ball down. In a replay R changes the view (TV, behind you, your eyes), V goes to your eyes and back and S turns slow-mo off (and on again: it stays as you left it); any other key skips it, and the game carries on where it was. |
@@ -267,7 +267,7 @@ Hold the phone sideways.
 | **JUMP** | Hold to load, release to take off (auto at 0.3 s). Roll the thumb from JUMP onto HIT without lifting: you take off and the wind-up starts. |
 | **HIT** | Hold to wind up (the ring around your thumb fills), release to swing, tap = tip. Drag while holding to aim. While you are loading or in the air, **the whole right half of the screen is HIT**, so the thumb does not have to find the button after the jump. |
 | **BLOCK** | Hands up and load a jump; release to take off. The hands stay up until you land. When the ball is dropping onto you from your side the button reads **SET** and sets instead (it loads no jump: off a pass in system your body goes up by itself, the jump set): press as the ball reaches your hands, release in the green. Let go of SET in a jump set and the ball goes at once, in the air. **Holding BLOCK, slide your finger to shape the block:** left or right for both hands that way, up for a wide Y, down to hide the hands, back to the middle for the plain block. It stays as it is when you let go, and the button says which it is. |
-| **PASS** | Hold: platform ready. |
+| **PASS** | Hold: platform ready. Tap it twice quickly to dive. |
 | **TOSS** | Serve toss (Serve Drill, Free Play). Hold it longer for a higher toss. |
 | Top bar | One thin bar along the top edge. Right: pause, the score (Mini Rally, with a gold dot on the serving side), reset rep (the drills) and REPLAY when your last attempt can be watched again; the camera is the pause menu's View. Left: one chip per route (Spike Drill, Mini Rally, as a hitter) and ROUTES for the route panel (drag on it to scroll, tap a route to call it; ROUTES again closes it), or, when you set, one chip per hitter with the call they run (tap a hitter to pick, again for their next set; PLAY calls a play until the pass: hold it, slide onto a play on the wheel and let go, or tap PLAY, then touch a play and let go; Setter Drill: ROW for the front row, DUMP; Mini Rally: HELP). Each call is in its hitter's colour, as on the call cards, and the one that is on is underlined. Also the opposing block toggle (Spike Drill), your serve (Serve Drill) or feed types (Free Play). |
 | Button sizes | The buttons stay in the same places; your position sizes them. A setter's SET is bigger and HIT smaller, a middle's BLOCK bigger and PASS smaller, a libero's PASS bigger and HIT and JUMP smaller. |
@@ -452,9 +452,9 @@ screen show them. Only your player uses them; AI players keep the defaults.
 7. **Mini Rally** — 6 v 6 with you in your position. The AI receives, sets
    (often to you), attacks, blocks and digs: AI defenders also dig to the side,
    pass slow balls overhand and dive for balls they can't reach on foot. A dive
-   reaches further than the platform (one arm out at full stretch) and slides
-   along the floor, about 3 m from a sprint; the diver gets up only once the
-   slide has stopped. It only keeps the ball alive: met on the middle of the
+   reaches further than the platform (one arm out at full stretch) and goes as
+   far as the run into it: about 1.2 m from standing, 3.6 m from a sprint, half
+   of that sliding; the diver gets up only once the slide has stopped. It only keeps the ball alive: met on the middle of the
    arms, it pops up a metre or two toward the middle, where a team-mate who
    ran with them plays it; met at full stretch it barely gets up, and goes the
    way the diver and the ball were going, not where anyone aimed it ("Good ·
@@ -988,7 +988,8 @@ jump, the touch on their hands and the block shadow from your contact point.
 * **Buffering.** Presses that can't happen yet (e.g. jump while landing) are
   held for 120 ms.
 * **Assist.** Aim assist (settings, 0–100%) adds a little reach and a gentle
-  mid-air drift towards the ball's path, on every touch but your set. Your set
+  mid-air drift towards the ball's path, on every touch but your set, and turns
+  and times your dive (all of that help from the default up). Your set
   has its own, **Set aim assist** (the set's reach and a jump set's drift too):
   when the ball is yours to set and you
   are near the spot (within 1.2 m at 100%, about 0.65 m at the default), your

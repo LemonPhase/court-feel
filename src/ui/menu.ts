@@ -1293,7 +1293,7 @@ export class Menu {
             'aimAssist',
             percent,
             '',
-            'Your body only: a little more reach, and a drift towards the ball in the air. 0 is off.',
+            'Your body only: a little more reach, a drift towards the ball in the air, and a dive turned and timed for it. 0 is off.',
           ),
           sw('Spike timing collar', 'spikeCollar', 'In the air, the arc around the crosshair: gold when a swing now is Perfect.'),
           sw('Spike slow-mo', 'slowmoAssist', 'Time slows as the ball reaches you in the air.'),

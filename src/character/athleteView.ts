@@ -6,6 +6,7 @@ import { blockFacing, sideLean } from '../game/blockHands';
 import { blockForm } from './blockForm';
 import { HANDS_FWD, HANDS_UP } from '../game/setJump';
 import { DIGITS, FINGERS, THUMB_JOINT, thumbPath } from './hand';
+import { DIVE, diveClock, diveKeys, divePose, newDivePose } from './diveMotion';
 import { ankleFloor, hurdleArm, hurdleFoot, hurdleLean, trailOut, type HurdleFoot } from './hurdleMotion';
 import { orientBone, setWorldQuat, twoBoneIK } from './ik';
 import { buildRig, type BoneName, type Kit, type Rig } from './rig';
@@ -261,6 +262,13 @@ export class AthleteView {
   private claspW = 0;
   /** 0..1: the two-arm swing of this jump is up, and the arms may go on to the attack, the block or the set */
   private armsUp = 1;
+  /** the dive the body is in (diveMotion.ts), the leg that pushes off into it (0 left, 1 right), and whether it has left the floor */
+  private dive = newDivePose();
+  private diveKeys = diveKeys(0);
+  private divePush = 0;
+  /** 0..1: how far each foot hangs from its shin instead of standing on the floor, and how far the hands are on the floor */
+  private loose: [number, number] = [0, 0];
+  private floorW = 0;
   /** how far (m) the hips sit back from the net so the knees stay on their own side of it */
   private netSit = 0;
   /** next arm update copies targets directly (camera toggle) */
@@ -437,6 +445,16 @@ export class AthleteView {
         }
       }
       if (st === 'load') this.loadFeetInit = false;
+      if (st === 'dive') {
+        // the foot further ahead pushes off
+        const ahead = this.feet.map((f) => this.worldToBody(_t1.subVectors(f.cur, a.rpos), _t1).z);
+        this.divePush = ahead[0] > ahead[1] ? 0 : 1;
+        this.diveKeys = diveKeys(a.speed);
+        // (a slow one steps into it first)
+        const p = this.feet[this.divePush].plant;
+        p.add(this.bodyToWorld(0, 0, this.diveKeys.step * H, _t1));
+      }
+      this.loose.fill(0);
       this.prevState = st;
     }
     const act = a.action;
@@ -634,17 +652,19 @@ export class AthleteView {
       drop += Math.min(0.05 * H, Math.abs(side) * 0.06 * H) * p;
       bodyRate = 25;
     }
-    // a dive: down onto the floor hands-first, the body stretched out along it; then up again
+    // a dive: low, long and down onto the floor hands-first, then up again (diveMotion.ts)
+    let hipsFwd = 0;
     if (st === 'dive') {
-      const p = this.diveP();
-      drop = lerp(drop, this.rig.dims.hipY - 0.26, p);
-      hipsX = lerp(hipsX, -1.35, p);
-      spineX = lerp(spineX, 0.12, p);
-      chestX = lerp(chestX, 0.08, p);
-      chestY = lerp(chestY, 0, p);
-      hipsY = lerp(hipsY, 0, p);
-      chestZ = lerp(chestZ, 0, p);
-      bodyRate = 30;
+      const D = divePose(diveClock(a.stateT, a.diveUpT), this.diveKeys, this.dive);
+      drop = this.rig.dims.hipY - D.hipY * H;
+      hipsFwd = D.fwd * H;
+      hipsX = D.pitch;
+      spineX = D.spine;
+      chestX = D.chest;
+      chestY = 0;
+      hipsY = 0;
+      chestZ = 0;
+      bodyRate = lerp(18, 150, smooth01(a.stateT / 0.22));
     }
     // over the boards: the trunk leans into the hurdle, square to it (hurdleMotion.ts)
     if (st === 'hurdle') {
@@ -659,7 +679,6 @@ export class AthleteView {
     // arms (up on the toes for a long set); a long front set leans after the ball, a back set arches
     const sm = this.sm;
     let lift = 0;
-    let hipsFwd = 0;
     if (sm.on) {
       const S = CHARACTER.set;
       const V = S.vary;
@@ -760,7 +779,7 @@ export class AthleteView {
     }
     B.spine.rotation.set(lean * 0.55, bd.chestY * 0.4, bd.chestZ * 0.5);
     B.chest.rotation.set(lean * 0.45 + bd.chestX - form.lean * BF.split[2], bd.chestY * 0.6, bd.chestZ * 0.5);
-    this.trunkPitch = lean + bd.chestX - form.lean * (BF.split[0] + BF.split[2]);
+    this.trunkPitch = bd.hipsX + lean + bd.chestX - form.lean * (BF.split[0] + BF.split[2]);
     B.neck.rotation.set(0, 0, 0);
     B.head.rotation.set(0, 0, 0);
     for (const n of [
@@ -820,18 +839,7 @@ export class AthleteView {
     const hs = a.hand;
 
     if (st === 'dive') {
-      // stretched out behind along the floor, toes down
-      const p = this.diveP();
-      for (let i = 0; i < 2; i++) {
-        const s = i === 0 ? -1 : 1;
-        const f = this.feet[i];
-        this.bodyToWorld(s * 0.09 * H, 0, -(d.thigh + d.shin) * 0.99 * p + 0.02 * H * (1 - p), _t3);
-        _t4.set(a.rpos.x + _t3.x, ankleY + 0.06 * p, a.rpos.z + _t3.z);
-        f.cur.lerp(_t4, damp(18, dt));
-        f.pitch = lerp(f.pitch, 1.3 * p, damp(12, dt));
-        f.plant.set(f.cur.x, ankleY, f.cur.z);
-        f.stepping = false;
-      }
+      this.diveLegs(dt);
     } else if (st === 'hurdle') {
       // over the boards: the lead leg reaches out over them and lands first, the trail leg comes over
       // folded and out to the side (hurdleMotion.ts); a foot over the boards is always above them
@@ -1048,9 +1056,8 @@ export class AthleteView {
         shin.quaternion.identity();
         thigh.updateMatrixWorld(true);
         // knee points forward and slightly out
-        // (stretched out in a dive, the knees point at the floor)
-        const dp = st === 'dive' ? this.diveP() : 0;
-        this.bodyToWorld(s * 0.25, lerp(0.05, 0.3, dp), lerp(1, -0.6, dp), _pole);
+        this.bodyToWorld(s * 0.25, 0.05, 1, _pole);
+        if (st === 'dive') this.kneeAhead(s, f.cur, thigh, _pole);
         if (st === 'hurdle' && s !== a.hurdleLead) {
           // the trail knee turns out to the side to come over the boards
           const o = trailOut(this.hurdleU());
@@ -1062,7 +1069,9 @@ export class AthleteView {
         _q.setFromEuler(_e.set(-f.pitch, yaw, 0, 'YXZ'));
         parentInv(foot, _pq);
         foot.quaternion.copy(_pq.multiply(_q));
+        if (this.loose[i] > 0) foot.quaternion.slerp(_q.setFromEuler(_e.set(-DIVE.toes, 0, 0)), this.loose[i]);
         foot.updateMatrixWorld(true);
+        if (st === 'dive') this.toesUp(foot);
         worst = Math.min(worst, shin.getWorldPosition(_t3).z * side);
       }
       return worst;
@@ -1080,6 +1089,83 @@ export class AthleteView {
       this.shiftHips(delta);
       this.netSitApplied = this.netSit;
       solve();
+    }
+  }
+
+  /**
+   * A knee in a dive: it bends ahead of its own leg, whichever way the pelvis is turned. (A direction
+   * turned from ahead to the floor with the body has only its sideways part left half way there: the
+   * knees swung out to the sides on the way down, and again on the way up.)
+   */
+  private kneeAhead(s: number, ankle: V, thigh: THREE.Bone, out: V): V {
+    this.bodyToWorld(1, 0, 0, _f1);
+    thigh.getWorldPosition(_f2);
+    _f2.subVectors(ankle, _f2).normalize();
+    return out.crossVectors(_f1, _f2).addScaledVector(_f1, s * 0.12);
+  }
+
+  /** a foot in a dive never points its toes through the floor: the ankle gives */
+  private toesUp(foot: THREE.Bone): void {
+    const d = this.rig.dims;
+    foot.getWorldPosition(_f1);
+    foot.getWorldQuaternion(_cq3);
+    _f2.set(0, 0, -1).applyQuaternion(_cq3);
+    const low = -clamp01((_f1.y - 0.012 * this.H) / (d.footLen - d.heel));
+    if (_f2.y >= low) return;
+    const flat = Math.hypot(_f2.x, _f2.z) || 1;
+    const k = Math.sqrt(1 - low * low) / flat;
+    _f3.set(_f2.x * k, low, _f2.z * k);
+    setWorldQuat(foot, _cq1.setFromUnitVectors(_f2, _f3).multiply(_cq3));
+  }
+
+  /** the legs in a dive: one pushes off the floor, both lift behind, then each foot comes back under the body */
+  private diveLegs(dt: number): void {
+    const a = this.athlete;
+    const B = this.rig.bones;
+    const d = this.rig.dims;
+    const H = this.H;
+    const D = this.dive;
+    const t = a.stateT;
+    const toe = d.footLen - d.heel;
+    B.hips.getWorldQuaternion(_pq);
+    const up = _h1.set(0, 1, 0).applyQuaternion(_pq);
+    const ahead = _h2.set(0, 0, -1).applyQuaternion(_pq);
+    for (let i = 0; i < 2; i++) {
+      const s = i === 0 ? -1 : 1;
+      const f = this.feet[i];
+      const role = i === this.divePush ? 0 : 1;
+      const hip = (i === 0 ? B.thighL : B.thighR).getWorldPosition(_f1);
+      if (role === 0 && t <= this.diveKeys.off) {
+        // pushing: the foot stays where it stands, rolling up onto its toes, until the leg is straight
+        const far = Math.hypot(f.plant.x - hip.x, d.ankleY - hip.y, f.plant.z - hip.z) / (d.thigh + d.shin);
+        const roll = 1.15 * smooth01((far - 0.6) / 0.4);
+        this.bodyToWorld(0, toe * Math.sin(roll), toe * (1 - Math.cos(roll)), _t3);
+        f.cur.lerp(_t4.copy(f.plant).setY(d.ankleY).add(_t3), damp(40, dt));
+        f.pitch = lerp(f.pitch, roll, damp(40, dt));
+        this.loose[i] = 0;
+        continue;
+      }
+      // free: the leg as it hangs from the pelvis
+      const [hf, kf] = D.legs[role];
+      _t4
+        .copy(hip)
+        .addScaledVector(up, -Math.cos(hf) * d.thigh - Math.cos(hf - kf) * d.shin)
+        .addScaledVector(ahead, Math.sin(hf) * d.thigh + Math.sin(hf - kf) * d.shin);
+      _t4.add(this.bodyToWorld(s * 0.02 * H, 0, 0, _t3));
+      const under = smooth01(D.under[role]);
+      if (under > 0) {
+        // under the body again, over the floor on the way
+        this.bodyToWorld(s * DIVE.stance * H, 0, DIVE.feet[role] * H, _t3);
+        _t4.lerp(_t3.set(a.rpos.x + _t3.x, d.ankleY, a.rpos.z + _t3.z), under);
+        _t4.y += Math.sin(Math.PI * Math.sqrt(D.under[role])) * DIVE.lift * H;
+      }
+      _t4.y = Math.max(_t4.y, lerp(0.045 * H, d.ankleY, under));
+      f.cur.add(this.rootMove);
+      f.cur.lerp(_t4, damp(lerp(25, 200, smooth01(role === 0 ? (t - this.diveKeys.off) / 0.14 : t / 0.3)), dt));
+      f.pitch = lerp(f.pitch, 0, damp(20, dt));
+      f.plant.set(f.cur.x, d.ankleY, f.cur.z);
+      f.stepping = false;
+      this.loose[i] = approach(this.loose[i], under > 0.15 ? 0 : 1, dt / 0.08);
     }
   }
 
@@ -1131,6 +1217,8 @@ export class AthleteView {
     let claspTo = passIn;
     if (passing && act.resolved && act.contactT > 0)
       claspTo *= 1 - smooth01((tr - act.contactT - CHARACTER.pass.hold) / CHARACTER.pass.release);
+    this.floorW = approach(this.floorW, this.handsDown(tr), dt / DIVE.handsTime);
+    claspTo *= 1 - smooth01(this.floorW * 2);
     this.claspW = this.snapArms ? claspTo : approach(this.claspW, claspTo, dt / CHARACTER.pass.clasp.time);
     const clasping = this.claspW > 0;
     for (let j = 0; j < 2; j++) {
@@ -1160,8 +1248,8 @@ export class AthleteView {
 
       // ---- base: ground locomotion / ready
       if (st === 'dive') {
-        // on the floor: the arms stay stretched out ahead until the body is up again (the dig itself is the pass below)
-        const dp = this.diveP();
+        // the arms stretch out ahead for the ball (the dig itself is the pass below, the hands on the floor after it)
+        const dp = this.dive.reach;
         this.key('ready', w, pole);
         this.key('pass', _a, _b);
         _a.y = lerp(_a.y, -0.07 * H, dp);
@@ -1382,7 +1470,7 @@ export class AthleteView {
         if (hitting) _a.x += CHARACTER.pass.clasp.gap * 0.5 * H;
         // diving: the arms stretch out ahead, just off the floor
         if (st === 'dive') {
-          const dp = this.diveP();
+          const dp = this.dive.reach;
           _a.y = lerp(_a.y, -0.07 * H, dp);
           _a.z = lerp(_a.z, 0.36 * H, dp);
         }
@@ -1452,6 +1540,10 @@ export class AthleteView {
         rate = 25;
       }
 
+      // a dive: the hand on the floor beside the body, where it landed
+      const onFloor = smooth01(this.floorW);
+      mixShape(shape, SH.firm, onFloor);
+
       // ---- smooth in body space
       const kk = damp(rate, dt);
       arm.w.lerp(w, kk);
@@ -1513,6 +1605,7 @@ export class AthleteView {
         const l = _f3.length();
         if (l < setReach && l > 1e-4) target.copy(shoulder).addScaledVector(_f3, setReach / l);
       }
+      if (onFloor > 0) target.lerp(this.floorHand(s, _c1), onFloor);
       this.armUp[i] = (target.y - shoulder.y) / H;
       this.clearNet(target, CHARACTER.netClear.wrist);
       // first person: keep the hand and forearm clear of the lens (a wrist sweeping past the
@@ -1527,6 +1620,8 @@ export class AthleteView {
       // reaches, the shoulder goes to meet them, as a blocker's lifts and pushes forward to press
       if (act && act.kind === 'block' && handBlend > 0) this.reachShoulder(clav, s, target, handBlend);
       this.bodyToWorld(arm.pole.x * s, arm.pole.y, arm.pole.z, _pole);
+      // (the elbows bend up and back, close to the ribs)
+      if (onFloor > 0) _pole.lerp(this.bodyToWorld(s * 0.55, 0.75, -0.6, _c1), onFloor);
       const upper = B[`upperArm${L}` as BoneName];
       const lower = B[`lowerArm${L}` as BoneName];
       const hand = B[`hand${L}` as BoneName];
@@ -1562,6 +1657,12 @@ export class AthleteView {
         this.bodyToWorld(-s, 0, 0, _handPalm);
         _handPalm.addScaledVector(_handFore, -_handPalm.dot(_handFore)).normalize();
         handBlend = Math.max(handBlend, clasp);
+      }
+      if (onFloor > 0) {
+        // flat on the floor, the fingers ahead and a little out
+        _handFore.lerp(this.bodyToWorld(s * 0.15, 0, 1, _c1), handBlend > 0 ? onFloor : 1).normalize();
+        _handPalm.lerp(_c1.set(0, -1, 0), handBlend > 0 ? onFloor : 1).normalize();
+        handBlend = Math.max(handBlend, onFloor);
       }
       if (handBlend > 0) {
         // on the ball: the hand takes the exact facing the contact asks for
@@ -1786,11 +1887,28 @@ export class AthleteView {
     return a.hurdleT > 0 ? clamp01(a.stateT / a.hurdleT) : 0;
   }
 
-  /** 0..1 how far into a dive the body is: down onto the floor, held, then back up */
-  private diveP(): number {
-    const t = this.athlete.stateT;
-    const up = this.athlete.diveUpT;
-    return smooth01(t / PLAYER.diveDown) * (1 - smooth01((t - (up - PLAYER.diveGetUp)) / PLAYER.diveGetUp));
+  /** 0..1: whether a diver's hands go to the floor: once the ball is played (or it is time to get up), until the legs have the weight */
+  private handsDown(tr: number): number {
+    const a = this.athlete;
+    if (a.state !== 'dive') return 0;
+    const u = diveClock(a.stateT, a.diveUpT);
+    const t0 = tr - a.stateT;
+    const p = a.action?.kind === 'pass' ? a.action : a.lastAction?.kind === 'pass' ? a.lastAction : null;
+    const played = !!p && p.contactT >= t0 && tr > p.contactT + DIVE.handsAfter;
+    const waiting = a.action?.kind === 'pass' && !played;
+    return u > DIVE.handsFrom && (!waiting || u > DIVE.handsBy) ? this.dive.hands : 0;
+  }
+
+  /** where a diver's hand is on the floor: beside the chest once the slide is over, so ahead of it until then */
+  private floorHand(s: number, out: V): V {
+    const a = this.athlete;
+    const [lat, up, fwd] = DIVE.hand;
+    const left = Math.min(DIVE.handAhead * this.H, (this.velS.x ** 2 + this.velS.z ** 2) / (2 * PLAYER.diveDecel));
+    this.bodyToWorld(s * lat * this.H, 0, fwd * this.H + left, out);
+    out.x += a.rpos.x;
+    out.z += a.rpos.z;
+    out.y = up * this.H;
+    return out;
   }
 
   /** how far the ball is to the body's right (+) or left (-), m (0 without a ball) */

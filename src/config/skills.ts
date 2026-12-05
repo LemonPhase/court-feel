@@ -5,7 +5,7 @@
 // `TIMING`: Perfect/Good windows, swing time and stretch, tap threshold, wind-up time to full
 // charge (`chargeFull`), pass/dig lead times, the set (how long the ball loads in the hands,
 // `setLoad`; how long it can be held; how an early or late catch costs the touch; the feet ready
-// time), block height thresholds, the Setter Drill's pace (`setterDrill`: how long the result stays
+// time), the double press that dives (`doublePress`), block height thresholds, the Setter Drill's pace (`setterDrill`: how long the result stays
 // up, when the next pass leaves), input buffer
 //
 // `SET_LEVELS`: The set difficulty levels: the green window (best and worst touch), the good
@@ -59,7 +59,8 @@
 // your set's windows are set by feel, with the ring and bar off (`setByFeel`); Default aim assist,
 // the aim assist of an athlete nobody plays (`ai`: a little more reach for an AI player's swing,
 // pass and block), air magnet strength, reach bonus, the set's footwork (`setStep`: how near the
-// spot your body takes the last steps, how it arrives), slow-mo assist, the set slow-mo (when it
+// spot your body takes the last steps, how it arrives), your dive (`dive`: how far it turns at the
+// ball, how long an early one is held back), slow-mo assist, the set slow-mo (when it
 // starts, how slow for the catch and while the ball loads)
 //
 // `PLAYBOOK`: The play designer: how far apart two front-row hitters' sets must be hit, and the
@@ -68,6 +69,12 @@
 export const TIMING = {
   /** input buffer for actions pressed slightly early */
   bufferWindow: 0.12,
+  /**
+   * The pass button pressed again within this long (real s) is a double press: a dive. Two quick
+   * taps are 0.1-0.2 s apart; a person who lifts the platform and puts it up again is slower. Judgement
+   * (not a whole number of frames at 60 a second: rounding would then decide a press on the edge of it)
+   */
+  doublePress: 0.28,
   /** spike: swing time from release to contact for an uncharged arm */
   swingNominal: 0.1,
   /** a fully drawn arm whips through faster: the ideal release is a little later */
@@ -816,6 +823,14 @@ export const ASSIST = {
    * push the stick (past `deadzone`) the pull is only `pull` of that, so you can walk off it.
    */
   setStep: { radius: 1.2, slow: 0.5, stop: 0.03, pull: 0.5, deadzone: 0.1 },
+  /**
+   * The player's dive (aim assist, `src/game/dive.ts`): the body turns at the ball, up to `turn` rad
+   * to either side of the way the player sent it, and a dive up to `wait` s early is held back until
+   * the hands get there with the ball (30 degrees and "a bit early": MatusGib, 2026-12-04). One that
+   * already puts them within `near` m of it goes at once. All of it from the default aim assist up,
+   * less below, none at 0. The ball itself is never helped.
+   */
+  dive: { turn: Math.PI / 6, wait: 0.25, near: 0.15 },
 };
 
 /**

@@ -394,7 +394,7 @@ export class MiniRally extends Mode {
   hint(): string {
     const g = this.g;
     const me = g.me;
-    if (this.home.receiver === me) return `YOUR BALL · ${kbd('E')} pass / dig`;
+    if (this.home.receiver === me) return `YOUR BALL · ${kbd('E')} pass / dig (twice: dive)`;
     if (this.yourFreeBall)
       return this.home.touches === 1
         ? `YOUR BALL · the setter can't get there · ${kbd('E')} bump it high / ${kbd('RMB')} set a pin`
