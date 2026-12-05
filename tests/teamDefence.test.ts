@@ -978,20 +978,13 @@ describe('the second ball (Mini Rally)', () => {
       );
       s.step();
       const read = team.setterTouch(s.sim)!;
-      let fall = 0;
       expect(
-        s.run(3, () => {
-          if (s.sim.ball.lastTouch?.athlete === S) return true;
-          fall = -s.sim.ball.state.v.y;
-          return false;
-        }),
+        s.run(3, () => s.sim.ball.lastTouch?.athlete === S),
         `${z}`,
       ).toBe(true);
       const act = S.action!;
       expect(Math.abs(read.t - act.contactT), `${z}: when`).toBeLessThan(0.03);
-      // (a touch is found on a simulation step: it may come a step after the read's moment, the
-      // ball that much lower)
-      expect(Math.abs(read.at.y - act.contactPoint.y), `${z}: how high`).toBeLessThan(0.06 + fall * DT);
+      expect(Math.abs(read.at.y - act.contactPoint.y), `${z}: how high`).toBeLessThan(0.06);
     }
   });
 
