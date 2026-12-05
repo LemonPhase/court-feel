@@ -216,6 +216,94 @@ export const CHARACTER = {
     placed: 15,
   },
   /**
+   * The side step (shuffle), for a move across the body: the lead foot steps out, the trail foot
+   * closes to it, and the feet never cross (the run's legs swing past each other; a side step's
+   * don't). It takes over as the way of travel goes from `from` to `full` of the way sideways
+   * (the share of the speed across the body), and never in a sprint. Each step pair covers what
+   * the speed needs at `hz` pairs a second, between `min` and `max` body heights; the stance is at
+   * least `width` body heights each side of the middle, and wider when the stride needs it so the
+   * closing foot stops `gap` body heights short of the other. The feet stay low: `lift` body
+   * heights. `rate` (1/s) is how fast the legs change from one way of moving to the other.
+   * Coaching: a lateral move of a step or two is a side step with the chest to the ball (see
+   * `AI.footwork`); cosmetic only, decision record 0008.
+   */
+  shuffle: { from: 0.55, full: 0.85, hz: 3, min: 0.2, max: 0.5, width: 0.13, gap: 0.08, lift: 0.025, rate: 10 },
+  /**
+   * The walk and the run, as gait studies measure them (MatusGib, 2026-12-05: "the walking and
+   * jogging animation looks very unnatural"). Lengths are body heights, angles radians.
+   * - Steps a second rise with the speed (m/s): walking `walkHz` + `walkHzV` × speed (about 111 a
+   *   minute at 1.4 m/s, steps about 0.7 m: lab walking norms of 96, 112 and 127 a minute slow,
+   *   preferred and fast), running `runHz` + `runHzV` × speed (about 165-175 a minute at 3-5 m/s, as
+   *   recreational runners). The walk becomes a run between `toRun` m/s (a Froude number of about
+   *   0.5 on a 0.95 m leg is 2.2 m/s) and a sprint by `sprint` m/s.
+   * - Each foot is down `walkDuty` of its stride walking (a double support), `runDuty` jogging and
+   *   `sprintDuty` sprinting (a flight between steps).
+   * - The body rises and falls twice a stride, by `bobFull` m/s at full size: walking it is highest
+   *   over the foot on the floor (an inverted pendulum, about 4-5 cm top to bottom: `walkBob` either
+   *   way); running it is lowest there (a spring: `runBob`).
+   * - Walking the leg on the floor is nearly straight (hips `walkDrop` below standing tall; the knee
+   *   bends about 5-20° on the floor); running it bends about 40° (`runDrop`). In play (alert) a
+   *   player moves a little lower and leaning in (`alertDrop`, `alertLean`).
+   * - The foot lands heel first with the toes up (`strike` walking, `runStrike` running), is flat
+   *   from `flat` of its time down until `heelOff` before it leaves, then rolls onto the toes (the heel up to `toeOff` as it
+   *   leaves): the ankle rises with it. In the swing the foot is highest early, behind the body
+   *   (the knee bent about 60° walking, 90° and more running), at `kick` (the peak is at 0.5^(1/kick)
+   *   of the swing): `walkLift`, `runLift`, `sprintLift` high at the ankle.
+   * - The feet land near the line of travel, `walkWidth` (walking) to `runWidth` either side.
+   * - The trunk is near upright walking (`walkLean` forward), a little forward running (`runLean`),
+   *   and `leanV` more per m/s.
+   * - The pelvis turns about 5° each way walking (`walkTwist`), more running (`runTwist`).
+   * - Walking, the arms hang nearly straight (the hand `walkArm.y` below the shoulder) and swing
+   *   `walkArm.swing` per m/s each way; running, the elbows are bent about 90° (`runArm.y`), the hand
+   *   swings `runArm.swing` each way from `runArm.z` forward and comes `runArm.up` higher in front.
+   * Sources: OUHSC kinematics of gait; Physio-pedia, running biomechanics; Yegian and Tucker 2019,
+   * straight-arm walking and bent-arm running; Tudor-Locke 2018, walking cadence. Drawn only.
+   */
+  gait: {
+    walkHz: 1.0,
+    walkHzV: 0.6,
+    runHz: 2.55,
+    runHzV: 0.1,
+    toRun: [1.9, 2.6],
+    sprint: 6,
+    walkDuty: 0.62,
+    runDuty: 0.4,
+    sprintDuty: 0.3,
+    bobFull: 1.2,
+    walkBob: 0.012,
+    runBob: 0.02,
+    walkDrop: 0.012,
+    runDrop: 0.03,
+    alertDrop: 0.02,
+    alertLean: 0.1,
+    strike: 0.2,
+    runStrike: 0.05,
+    flat: 0.15,
+    heelOff: 0.5,
+    toeOff: 0.4,
+    kick: 0.6,
+    walkLift: 0.05,
+    runLift: 0.14,
+    sprintLift: 0.22,
+    walkWidth: 0.04,
+    runWidth: 0.025,
+    walkLean: 0.04,
+    runLean: 0.08,
+    leanV: 0.02,
+    walkTwist: 0.09,
+    runTwist: 0.16,
+    walkArm: { y: -0.3, swing: 0.045 },
+    runArm: { y: -0.17, swing: 0.13, z: 0.03, up: 0.06 },
+  },
+  /**
+   * Nobody waits flat-footed with a ball in play: an AI player standing in the ready stance takes
+   * small steps on the spot, one foot then the other, a pair about `hz` times a second (each at
+   * their own tempo, `loose.tempo`), each foot `reach` body heights forward or back of where it
+   * stands and `lift` body heights off the floor, over `dur` (s). Not your own body (your eyes
+   * ride on it), nor in a set's stance or a cover's crouch. Cosmetic only, decision record 0008.
+   */
+  rhythm: { hz: 1.4, reach: 0.012, lift: 0.018, dur: 0.14 },
+  /**
    * The two-arm swing of a jump. On the plant the arms go back behind the hips: `backStanding` (rad from
    * hanging straight down) for a standing jump, up to `backRun` after a run-up of `fullRun` (m/s) or more,
    * within `backTime` (s). From `upStart` (s) after the plant began they swing down past the hips and up in

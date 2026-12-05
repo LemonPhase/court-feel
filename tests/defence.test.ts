@@ -82,26 +82,42 @@ describe('perimeter defence: where each defender reads to (Mini Rally)', () => {
   });
 });
 
-describe('the middle back reads our block and steps up onto a seam (Mini Rally)', () => {
-  it('with a seam in the block, the middle back plays the seam closer than the end line', () => {
-    // their outside on our right; our middle is late, so a seam opens next to the pin blocker
-    const a = { x: 4.05, off: 0.9, kind: 'pin' as const };
-    const pinX = 4.05 + pinShade(); // the pin blocker shades outside the attack
-    const midX = pinX - 1.2; // a late middle: 1.2 m inside leaves a 1.2 - 0.65 = 0.55 m seam
-    const s = seamSpot(a, pinX, midX);
+describe('the middle back reads our block and steps up into a seam (Mini Rally)', () => {
+  // their outside on our right; our middle is late, so a seam opens next to the pin blocker
+  const a = { x: 4.05, off: 0.9, kind: 'pin' as const };
+  const pinX = 4.05 + pinShade(); // the pin blocker shades outside the attack
+  const midX = pinX - 1.2; // a late middle: 1.2 m inside leaves a 1.2 - 0.65 = 0.55 m seam
+  const seam = (pinX + midX) / 2;
+  /** how far a spot is off the seam's line (straight from the contact through the middle of the gap) */
+  const offLine = (s: { x: number; z: number }) => {
+    const dx = seam - a.x;
+    const dz = a.off;
+    return Math.abs((s.x - a.x) * dz - (s.z + a.off) * dx) / Math.hypot(dx, dz);
+  };
+  const deep = readSpots(a).OH2!; // where it reads from: deep, beside the block, cross
+
+  it("with a seam in the block, the middle back comes up and in onto the seam ball's line, closer than the end line", () => {
+    const s = seamSpot(a, pinX, midX, deep)!;
     expect(s).not.toBeNull();
-    expect(s!.z).toBeCloseTo(D.middleBackSeam, 6);
-    expect(s!.z).toBeLessThan(D.middleBack);
-    // on the seam's line: straight from the contact through the middle of the gap
-    const seam = (pinX + midX) / 2;
-    const along = a.x + (seam - a.x) * ((a.off + D.middleBackSeam) / Math.max(0.3, a.off));
-    expect(s!.x).toBeCloseTo(along, 6);
+    expect(offLine(s)).toBeLessThan(1e-6);
+    expect(s.z).toBeLessThan(D.middleBack);
+    expect(s.z).toBeGreaterThanOrEqual(D.seamMin - 1e-9);
+    expect(Math.abs(s.x)).toBeLessThanOrEqual(COURT.halfWidth - D.sideIn + 1e-9);
+  });
+
+  it('it takes the nearest point of that line: no spot on the line in court is closer to where it stands', () => {
+    const s = seamSpot(a, pinX, midX, deep)!;
+    const d = Math.hypot(s.x - deep.x, s.z - deep.z);
+    const k = (seam - a.x) / a.off;
+    for (let z = D.seamMin; z <= D.middleBack; z += 0.05) {
+      const x = a.x + k * (z + a.off);
+      if (Math.abs(x) > COURT.halfWidth - D.sideIn) continue;
+      expect(Math.hypot(x - deep.x, z - deep.z)).toBeGreaterThanOrEqual(d - 1e-6);
+    }
   });
 
   it('with a closed block the middle back stays deep and cross (no seam to step onto)', () => {
-    const a = { x: 4.05, off: 0.9, kind: 'pin' as const };
-    const pinX = 4.05 + pinShade();
-    const midX = pinX - AI.middle.closeGap; // hands to hands: 0.6 - 0.65 < 0, no seam
-    expect(seamSpot(a, pinX, midX)).toBeNull();
+    const closed = pinX - AI.middle.closeGap; // hands to hands: 0.6 - 0.65 < 0, no seam
+    expect(seamSpot(a, pinX, closed, deep)).toBeNull();
   });
 });

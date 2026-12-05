@@ -175,6 +175,8 @@ export class Athlete {
   readyAmount = 1;
   /** look target for head IK (set by game) */
   readonly lookAt = new THREE.Vector3(0, 2, 0);
+  /** where an AI player looks instead of at the ball (between points, our own serve: `AI.gaze`); null: the ball */
+  gaze: { x: number; y: number; z: number } | null = null;
   /** what the arms prepare for while airborne */
   airIntent: 'attack' | 'block' | 'set' | 'neutral' = 'attack';
   /** AI attack / pass target */
@@ -237,6 +239,11 @@ export class Athlete {
     this.rpos.copy(this.pos);
     this.vel.set(0, 0, 0);
     if (yaw !== undefined) this.yaw = this.prevYaw = this.ryaw = yaw;
+    this.settle();
+  }
+
+  /** ready for a new rally where it stands: on its feet, nothing left over from the last one */
+  settle(): void {
     this.state = 'ground';
     this.stateT = 0;
     this.action = null;
@@ -295,6 +302,14 @@ export class Athlete {
 
   jumpRelease(): void {
     if (this.state === 'load') this.loadRelease = true;
+  }
+
+  /** stopping at the plant instead of going up (an AI hitter that saw the set go to someone else) */
+  pullUp(): void {
+    if (this.state !== 'load') return;
+    this.state = 'ground';
+    this.stateT = 0;
+    this.loadRelease = false;
   }
 
   /** standing jump height as a function of load and approach */
@@ -396,7 +411,10 @@ export class Athlete {
         want = this.takeoffYaw + d;
         rate = PLAYER.airTurnRate;
       }
-      this.yaw = wrapAngle(angleLerp(this.yaw, want, damp(rate, dt)));
+      let turn = wrapAngle(angleLerp(this.yaw, want, damp(rate, dt)) - this.yaw);
+      // (an AI body pivots no faster than a player does: no spin on a sudden change of facing)
+      if (!this.isUser && this.state !== 'air') turn = clamp(turn, -PLAYER.bodyTurnMax * dt, PLAYER.bodyTurnMax * dt);
+      this.yaw = wrapAngle(this.yaw + turn);
     }
 
     // ---- horizontal movement
