@@ -368,7 +368,24 @@ describe('the block, as your body shows it', () => {
           hi = Math.max(hi, x + cap.r);
         }
       expect(Math.abs(lo), `${side} thumb edge off the plate's inner edge`).toBeLessThan(0.015);
+      expect(Math.abs(hi - BLOCK.handWidth), `${side} little finger off the plate's outer edge`).toBeLessThan(0.01);
       expect(hi - lo, `${side} spread`).toBeGreaterThan(0.85 * BLOCK.handWidth);
+    }
+  });
+
+  it('the hands are spread as wide as a hand goes, the thumb too', () => {
+    const { v } = blocking(false);
+    for (const L of ['L', 'R'] as const) {
+      const hand = handCapsules(v, L);
+      const along = (name: string) => {
+        const c = hand.find((k) => k.name === name)!;
+        return c.b.clone().sub(c.a);
+      };
+      const deg = (a: string, b: string) => THREE.MathUtils.radToDeg(along(a).angleTo(along(b)));
+      // men's hands spread as far as they go: 54 degrees from the thumb to the index finger, 65 on to the little one
+      expect(deg('thumb1', 'index1'), `${L} thumb`).toBeGreaterThan(50);
+      expect(deg('thumb1', 'index1'), `${L} thumb`).toBeLessThan(58);
+      expect(deg('index1', 'little1'), `${L} fingers`).toBeGreaterThan(65);
     }
   });
 

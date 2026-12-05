@@ -251,7 +251,9 @@ export const CHARACTER = {
    *    fingers are wide open", Volleyball Canada's high-ball setting skill sheet).
    *  - block: a block's hands: straight, the fingers spread wide and the thumb out towards the other
    *    hand's, so a hand is as wide as the simulation's (`BLOCK.handWidth`, thumb tip to little
-   *    fingertip) and the thumbs are its gap apart (Volleyball Canada, blocking: "hands wide open").
+   *    fingertip) and the thumbs are its gap apart (Volleyball Canada, blocking: "hands wide open"). As
+   *    far open as a hand goes: photographed at full spread, men's thumbs are 54 degrees off the index
+   *    finger, and the index finger 65 off the little one (Erdogan and Bakirci 2023).
    *    Drawn in the "firm" shape, a hand was half that wide and a ball's width showed between the
    *    thumbs where the simulation's hands stop it.
    */
@@ -264,7 +266,7 @@ export const CHARACTER = {
     set: { knuckle: 0.51, mid: 0.8, spread: 0.3, cup: 0.15, thumbOut: 0.66, thumbCurl: 0.45 },
     window: { knuckle: 0.4, mid: 0.25, spread: 0.34, cup: 0.1, thumbOut: 0.6, thumbCurl: 0.6 },
     release: { knuckle: 0.12, mid: 0.12, spread: 0.36, cup: 0.04, thumbOut: 0.7, thumbCurl: 0.1 },
-    block: { knuckle: 0.02, mid: 0.04, spread: 0.65, cup: 0, thumbOut: 0.6, thumbCurl: 0 },
+    block: { knuckle: 0.02, mid: 0.04, spread: 0.65, cup: 0, thumbOut: 1, thumbCurl: 0 },
     rate: 18,
   },
   /** how far (rad) the trunk bends away from the hitting arm at contact, lifting the hitting shoulder */
@@ -285,9 +287,11 @@ export const CHARACTER = {
    * straight arms. `follow` (1/s): how fast the drawn lean follows the simulation's, which is eased
    * already, so fast that the head goes with the hands. `letGoOut` (body heights): letting go of a
    * block, the hands come down this far outside the shoulders halfway down (straight down past a
-   * shoulder, a folded elbow went into the net). All three were set by eye on rendered blocks.
+   * shoulder, a folded elbow went into the net). Those were set by eye on rendered blocks. `wristOut` (m):
+   * the wrist is this far out from under the hand's middle: an open thumb reaches further than the little
+   * finger, and the two then end at the edges of the simulation's hand.
    */
-  blockPose: { hips: 0.6, follow: 90, letGoOut: 0.12 },
+  blockPose: { hips: 0.6, follow: 90, letGoOut: 0.12, wristOut: 0.01 },
   /** a pass meets the forearms this far up from the wrists (fraction of the forearm); forearm thickness in body heights */
   platformContact: 0.42,
   forearmRadius: 0.018,

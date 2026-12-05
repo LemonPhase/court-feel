@@ -1345,10 +1345,10 @@ export class AthleteView {
         const hand = act.hands?.[s < 0 ? 0 : 1];
         if (hand) {
           // a hand as wide as the simulation's (`BLOCK.handWidth`), its thumb on the plate's inner edge:
-          // the wrist under its middle, inside the part the aim assist adds at the little finger's side.
+          // the wrist about under its middle, inside the part the aim assist adds at the little finger's side.
           // An AI's hand left open against your attack is narrower (`BLOCK.ai.userWidth`): its fingers too
           const open = Math.min(hand.hw, BLOCK.handWidth / 2);
-          const across = hand.hw - open;
+          const across = hand.hw - open - CHARACTER.blockPose.wristOut;
           ikWorld = _g.set(
             hand.c.x - hand.u.x * hand.hl - hand.w.x * across + a.rpos.x - a.pos.x,
             hand.c.y - hand.u.y * hand.hl - hand.w.y * across + a.rpos.y - a.pos.y,
