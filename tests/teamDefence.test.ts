@@ -1394,6 +1394,24 @@ describe('early transition (Mini Rally)', () => {
     expect(sprinted).toBe(false);
   });
 
+  it('the same set off the net from their jump setter: FREE is called while the setter is still in the air (only a swing calls it off, #133)', () => {
+    const t = homeTeam({ away: {} });
+    const setter = t.s.sim.athletes.find((a) => a.side === -1 && a.role === 'S')!;
+    t.touch('dig', -1, { x: 0, y: 0.8, z: -6 }, { x: 1, y: 2.4, z: -2 }, 4.5);
+    t.run(0.2);
+    t.touch('set', -1, { x: 1, y: 1.0, z: -2 }, { x: 0.5, y: 0.8, z: -6.0 }, 5.0, setter);
+    // (their setter went up for it, and is not down yet: it has played its touch, and can't hit this one)
+    const up = () => {
+      setter.state = 'air';
+      setter.pos.y = 0.4;
+      setter.vel.y = 0;
+    };
+    up();
+    t.run(AI.transition.read + 0.05, up);
+    expect(setter.state).toBe('air');
+    expect(t.team.freeCall).toBe(true);
+  });
+
   it('their set with nobody running in to hit it: called FREE as it comes down to hitting height, not before (#133)', () => {
     const t = theirSecond('set');
     let calledAt = -1;

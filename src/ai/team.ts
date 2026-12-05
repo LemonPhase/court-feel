@@ -2170,8 +2170,10 @@ export class TeamAI {
   private freeBallDefence(t: Touch, setJob: SetJob): void {
     const g = this.g;
     const now = g.simTime;
+    // (one of theirs going up is a swing after all, and calls it off; not the one who played this
+    // ball, a setter still coming down from a jump set: it can't touch it again)
     for (const o of this.opponents?.players.values() ?? [])
-      if (o.state === 'load' || o.state === 'air') {
+      if (o !== t.athlete && (o.state === 'load' || o.state === 'air')) {
         this.freeCall = false;
         return;
       }
