@@ -102,14 +102,102 @@ the rating scales:
   and mostly where the platform faces, so a well-angled dig of a hard spike goes **high and stays near
   the digger** (they absorb and send it up), not across to the setter's spot.
 
-## 5. What the game does today (#203, `ContactSystem.tryPass`)
+## 5. What the game did before (#203, `ContactSystem.tryPass`)
 
-- Every pass is aimed at one fixed target: `SETTER_TARGET` (x 1.0, 0.9 m off the net, met at 2.35 m),
+Before this change (the after is in §8):
+
+- Every pass was aimed at one fixed target: `SETTER_TARGET` (x 1.0, 0.9 m off the net, met at 2.35 m),
   apex 4.1 m, **digs included**.
-- A Perfect grade has the apex exactly 4.1 m and lands within `passErrPerfect` 0.15 m (scaled by skill,
+- A Perfect grade had the apex exactly 4.1 m and landed within `passErrPerfect` 0.15 m (scaled by skill,
   pressure, form): the "robotic" identical perfect pass.
-- The spread is a disc around the target (radius from grade x skill x speed x moving x form); the
-  apex only varies off a non-Perfect grade. Spin off the arms is random +-3 rad/s, nothing to do with
-  the incoming ball.
-- The serve's kind matters only through its speed (`passSpeedErr`) and the float's break (which makes
-  the passer reach). Its spin does not change the pass.
+- The spread was a disc around the target (radius from grade x skill x speed x moving x form); the
+  apex only varied off a non-Perfect grade. Spin off the arms was a random +-3 rad/s, nothing to do
+  with the incoming ball.
+- The serve's kind mattered only through its speed (`passSpeedErr`) and the float's break (which
+  makes the passer reach). Its spin did not change the pass.
+
+## 6. Elite men: more sources (added 2026-12-05, for the calibration)
+
+MatusGib asked for the numbers of high-level men's volleyball. What could be read from here (several
+hosts are blocked from the build container: the FIVB/VNL technical data reports, ResearchGate,
+Frontiers, academia.edu; those are named below as unread and not used):
+
+- **Men's European Championship 2011, 3,292 serves, 16 national teams** (Valhondo et al. 2018,
+  [J Hum Kinet 61, PMC5873346](https://pmc.ncbi.nlm.nih.gov/articles/PMC5873346/)). Serve efficacy on
+  the FIVB three-level scale: the reception *permits attacking* with every option, *does not permit*
+  it (no first tempo), or the serve wins the *point or a free ball*. In sets between good teams:
+
+  | Serve | Permits attacking (all options) | Limits it (no quick) | Point or free ball |
+  |---|---|---|---|
+  | Jump topspin | **35.5%** | 50.5% | **14.0%** |
+  | Jump float | **50.7%** | 43.7% | 5.7% |
+
+  A serve received at the sides or deep is a point or free ball 37.7% of the time (4.7 times the
+  odds of one to the central back court); a ball passed overhand 2.1%, with the forearms 10%.
+- **Men's European Championship 2019, the top four, 619 side-outs** (Millán-Sánchez et al. 2020,
+  [IJERPH 17, PMC7504473](https://pmc.ncbi.nlm.nih.gov/articles/PMC7504473/)). Video-measured setter
+  position. The setter set from **1.3-2.0 m** from the ideal spot on average (team means; the
+  depth of the set 1.6-2.4 m off the net), after moving 1.1-1.8 m from where they stood at the
+  reception. The middle's first tempo was on for 85.6% of side-outs the setter set. By how far off
+  the net the setter took the ball: first tempo available **0.98 at 1-2 m, 0.85 at 3 m, 0.47 at
+  4 m, 0.23 at 5 m**. Side-out won 52.1% with first tempo on, 41.6% without. This is where
+  `AI.zones` sits: in system to 1.5 m, semi-system (the quick still possible) to 3.5 m.
+- **Men's World Championship, 12 best teams, 1,371 receptions** (González-Silva et al. 2020,
+  [PMC7040554](https://pmc.ncbi.nlm.nih.gov/articles/PMC7040554/)): off a *positive* reception (all
+  options, but the quick a risk) 36.6% of sets were perfect; off a *negative* one (no quick) 5.8%.
+- **Spanish men's Superliga 2, 2023-24, 3,530 serves** (Maneiro et al. 2026,
+  [PMC12867788](https://pmc.ncbi.nlm.nih.gov/articles/PMC12867788/)): 63.9% jump floats, 35.5% jump
+  serves, 0.6% standing floats. Of the 3,064 serves in play: ace **5.9%**, perfect (#) **27.2%**,
+  positive (+) 28.7%, negative (-) 33.3%, overpass **5.0%**. (A lower level than the others: a
+  ceiling for the reception, not a floor.)
+- **24 elite outside hitters, national Super League 2025** (Frontiers in Physiology 2026,
+  [PMC13318771](https://pmc.ncbi.nlm.nih.gov/articles/PMC13318771/)): perfect (#) 26.3 ± 6.5% of their
+  receptions, from 14.5% to 36.4%, on the five-level DataVolley scale.
+- Not read (blocked from here): the VNL 2024/2025 technical data reports (a search summary quotes the
+  men's 2025 "reception positivity" as 46.1%, perfect plus positive, which agrees with the rest), the
+  PlusLiga reception reviews, and the papers on digging technique in men's internationals.
+
+### How these map onto the game's zones
+
+| Scale (source) | Game |
+|---|---|
+| Perfect `#` / "all options, setter in the zone" (Petr & Vencúrik) | **in system** (`passZone` in or tight: within 1.5 m of the net, right of x -2.5) |
+| Good `+` / positive / "permits attacking" but off the spot | **semi-system** (to 3.5 m: every hitter gets a set, the quick only near the net) |
+| Negative `-` / "does not permit" / only a high ball | **out of system** (HIGH!) |
+| Half error `/` / overpass | **over the net** |
+| Ace / reception error `=` | **error or ace** (a shank, a ball that nobody gets to, a serve nobody touched) |
+
+The scales are not identical: Valhondo's "permits attacking" is about the setter's options and
+counts some of our semi-system balls; Petr & Vencúrik's Perfect is strict. Where the two disagree the
+target is a range.
+
+## 7. Targets (real, then with the gameplay allowance)
+
+Elite men's real shares, the receiving team's view, and what the all-AI Mini Rally is tuned to. The
+allowance (MatusGib, 2026-12-05): about **+10 points in system**, taken mostly from out of system and
+errors, because a game where a third of passes go wrong feels broken before it feels real. The
+Mini Rally's serves, measured: every standing float leaves the hand under 70 km/h (it meets the
+passer at about 12 m/s); a jump float under 84 km/h (14-16 m/s at the passer); the AI jump serve
+either hard, 84-97 km/h (about 19.5 m/s at the passer, 60% of them), or a softer one under 70 km/h
+(15.5 m/s). None reaches 98 km/h, the speed of an elite men's hardest jump serve (73-104 km/h): a
+known gap, not changed here. So the targets are read per speed band, and the ≥ 98 km/h row has no
+serves to measure.
+
+| Serve (hand speed) | Real: in / semi / out / over / err+ace | Target |
+|---|---|---|
+| Standing float (< 70 km/h) | 63 / 25 / 7 / 2 / 3 (Petr < 69) | 68-78 / 18-25 / 3-8 / ≤ 3 / ≤ 3 |
+| Jump float (60-83 km/h) | 40-51 / 24-36 / 10-24 / 1-2 / 3-6 (Paulo, Valhondo, Petr 70-83) | 52-62 / 25-32 / 6-12 / ≤ 3 / ≤ 5 |
+| Jump topspin < 84 km/h | 51 / 36 / 10 / 2 / 1 (Petr 70-83) | 55-65 / 25-32 / 5-10 / ≤ 4 / ≤ 4 |
+| Jump topspin 84-97 km/h | 16 / 42 / 20 / 7 / 15 (Petr) | 24-34 / 33-42 / 14-22 / 5-9 / 8-14 |
+| Jump topspin ≥ 98 km/h | 14 / 28 / 27 / 9 / 23 (Petr) | 20-28 / 28-36 / 18-26 / 6-10 / 12-20 |
+
+The player's own Perfect press (stood in for here by the AI's Perfect-graded receptions): about 90%
+in system on floats, 55-65% on a hard jump serve, the rest semi-system: never out, over or shanked.
+
+Digs (no clean elite-men distribution could be read from here): men's NCAA defences dig about 35% of
+attacks; kill rate of elite men's attacks about 50-56% (Castro et al. 2011, World Cup 2007: 55.6% for
+the winning teams, 50.0% for the losers, by search summary). The dig target is the coaches' (§4): high,
+off the net, the middle. Tuned so that a hard spike dug well goes up high near the digger and the
+all-AI kill rate does not fall below the baseline's (39-41%). Moving it toward the elite's 50% is a
+question of how many attacks the defence reaches at all (positions, reactions), not of what a dig
+does once it is touched: left for another change.
