@@ -10,7 +10,7 @@ import { blockPose, handGive, handPlates, handsHalfSpan, sideLean, type BlockHan
 import { DEFAULT_PICK, type SetPick } from './setterCalls';
 import { oneHandBall, oneHandKind } from './oneHand';
 import { dimsFor } from './proportions';
-import { HANDS_FWD, HANDS_UP, planSetJump, type SetJumpPlan } from './setJump';
+import { HANDS_FWD, HANDS_UP, planSetJump, TAPE_TOUCH, type SetJumpPlan } from './setJump';
 import {
   gradeRelease,
   setMiss,
@@ -782,8 +782,14 @@ export class ContactSystem {
     if (h.ball.dead) return null;
     const pred = h.ball.ensurePrediction(h.env);
     out.jump = null;
-    if (a.state === 'air' || a.state === 'load') return this.airCatch(a, now, out);
-    const plan = a.jumpSets ? planSetJump(a, pred, now) : null;
+    // (a ball the hands would only meet over their side: it is met higher, the net arm up, while it
+    // is over the tape: one hand, TAPE_TOUCH)
+    if (a.state === 'air' || a.state === 'load') {
+      const c = this.airCatch(a, now, out, 0);
+      return c && this.pastNet(c.at, a.side) ? this.airCatch(a, now, out, TAPE_TOUCH.above) : c;
+    }
+    let plan = a.jumpSets ? planSetJump(a, pred, now) : null;
+    if (plan && this.pastNet(plan.at, a.side)) plan = planSetJump(a, pred, now, TAPE_TOUCH);
     if (plan) {
       out.t = plan.catchT;
       out.at = plan.at;
@@ -802,11 +808,11 @@ export class ContactSystem {
   }
 
   /** the catch of a setter planting or in the air: the jump is stepped forward with the ball until it comes down onto the hands */
-  private airCatch(a: Athlete, now: number, out: SetCatch): SetCatch | null {
+  private airCatch(a: Athlete, now: number, out: SetCatch, above: number): SetCatch | null {
     const h = this.host;
     const pred = h.ball.ensurePrediction(h.env);
     const dt = 1 / SIM.hz;
-    const hands = a.height + HANDS_UP;
+    const hands = a.height + HANDS_UP + above;
     let y = a.pos.y;
     let vy = a.vel.y;
     // planting: the feet leave the floor when the load is done (a hop or a released jump: the shortest plant; held: a full load)
@@ -1176,6 +1182,11 @@ export class ContactSystem {
     return near && friendly;
   }
 
+  /** over their side of the net and no ball for one hand there: met where it is, it is theirs */
+  private pastNet(p: V3, side: 1 | -1): boolean {
+    return p.z * side <= 0 && !this.overTape(p, side);
+  }
+
   /** a one-hand ball (oneHandBall) up over the tape: below it, a ball past the net is on their side of it */
   private overTape(p: V3, side: 1 | -1): boolean {
     return oneHandBall(p, side) && p.y > this.host.env.netTop;
@@ -1269,7 +1280,8 @@ export class ContactSystem {
       act.minD = 1e9;
       return false;
     }
-    if (d < act.minD - 1e-4 && d > 0.07) {
+    // (a ball over the tape is taken as it comes: a moment later it is wholly theirs)
+    if (d < act.minD - 1e-4 && d > 0.07 && !this.overTape(bp, a.side)) {
       act.minD = d;
       return false;
     }
@@ -1621,7 +1633,7 @@ export class ContactSystem {
     const h = this.host;
     if (!h.ball.inPlay || h.ball.state.rest) return null;
     const c = this.setCatch(a);
-    if (!c || c.at.z * a.side <= 0) return null;
+    if (!c || (c.at.z * a.side <= 0 && !this.overTape(c.at, a.side))) return null;
     // the hands are in front of the feet (handsPoint)
     const f = dirFromYaw(a.yaw, _f);
     out.x = c.at.x - f.x * HANDS_FWD;

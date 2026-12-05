@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BALL, PLAYER, SIM, TIMING } from '../config';
+import { BALL, CONTACT, PLAYER, SIM, TIMING } from '../config';
 import { dirFromYaw } from '../core/mathx';
 import type { V3 } from '../physics/ball';
 import { Athlete } from './athlete';
@@ -35,6 +35,8 @@ export interface SetTouchKind {
 }
 export const USER_TOUCH: SetTouchKind = { above: 0, hold: TIMING.setLoad };
 export const AI_TOUCH: SetTouchKind = { above: 0, hold: 0 };
+/** a ball the hands would only meet over the net: met over the tape with the net arm up, and sent at once (one hand) */
+export const TAPE_TOUCH: SetTouchKind = { above: CONTACT.setReachUp, hold: 0 };
 
 /** a setter's hop: its height, and where the body is at the catch (the ball is then in the hands across the top) */
 export interface SetHop {
