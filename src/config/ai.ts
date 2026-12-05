@@ -642,9 +642,12 @@ export const AI = {
    * a spike leaves the hand at 17-28 m/s, and a deflection off the block keeps much of that.
    * Nor does anyone dive into the net: a ball coming down within `net` m of it, or beyond it, is not
    * dived for or run at through the net (MatusGib, 2026-11-15: a setter diving into the net after a
-   * pass that went over). Along the net it is: a dive that goes no more than `back` of its way
-   * toward the net keeps the body off it (measured: two balls off the block at the net, 0.2-0.7 m
-   * inside the dive's reach and side on to the one sent, dropped untouched).
+   * pass that went over). Along the net it is: a dive that goes no more than `along` of its way
+   * toward the net (the share of it pointing at the net: 0.3, about 17 degrees off parallel to it)
+   * keeps the body off it (measured: two balls off the block at the net, 0.2-0.7 m inside the
+   * dive's reach and side on to the one sent, dropped untouched). It is its own number, not `back`:
+   * how far a dive may lean into the net and how far one may go backwards are two facts about the
+   * court, and one is tuned without the other.
    */
   dive: {
     low: 0.35,
@@ -660,6 +663,7 @@ export const AI = {
     chase: 0.7,
     quick: 14,
     net: 0.6,
+    along: 0.3,
   },
   /** a platform put out for a ball the player is no longer sent to is dropped after this long (s) */
   passDrop: 0.35,

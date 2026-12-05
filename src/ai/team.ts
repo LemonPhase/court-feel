@@ -593,7 +593,7 @@ export class TeamPlayer implements Brain {
       const reacted = !lt || now - lt.t >= AI.dive.react;
       // (nor into the net: a ball coming down at it, or beyond it, is the other team's; along the
       // net, side on to it, a dive keeps the body off it)
-      const atNet = this.low.z * a.side <= 0 || (this.low.z * a.side < AI.dive.net && -dz * a.side > AI.dive.back * dl);
+      const atNet = this.low.z * a.side <= 0 || (this.low.z * a.side < AI.dive.net && -dz * a.side > AI.dive.along * dl);
       if (tLow > now && !backwards && !atNet) {
         // where the hands will be when the ball gets there if the dive starts now: the slide, plus the arms' stretch
         const T = tLow - now;
