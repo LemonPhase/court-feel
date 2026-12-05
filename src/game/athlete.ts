@@ -412,8 +412,13 @@ export class Athlete {
         rate = PLAYER.airTurnRate;
       }
       let turn = wrapAngle(angleLerp(this.yaw, want, damp(rate, dt)) - this.yaw);
-      // (an AI body pivots no faster than a player does: no spin on a sudden change of facing)
-      if (!this.isUser && this.state !== 'air') turn = clamp(turn, -PLAYER.bodyTurnMax * dt, PLAYER.bodyTurnMax * dt);
+      // (an AI body pivots no faster than a player does: no spin on a sudden change of facing. A
+      // block's plant is not a pivot: a blocker running along the net squares its hips as it takes
+      // off, the last step of a swing block, at the body's own rate. With the cap on it a late
+      // middle left the floor still turned along the net: all-AI, 15% of blockers more than 0.35 rad
+      // off square at the hit, against 2% without the cap)
+      const plant = this.state === 'load' && this.action?.kind === 'block';
+      if (!this.isUser && this.state !== 'air' && !plant) turn = clamp(turn, -PLAYER.bodyTurnMax * dt, PLAYER.bodyTurnMax * dt);
       this.yaw = wrapAngle(this.yaw + turn);
     }
 

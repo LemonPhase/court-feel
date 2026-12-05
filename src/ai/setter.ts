@@ -87,6 +87,9 @@ export class SetterBrain implements Brain {
   private minD = Infinity;
   /** this ball is a tight pass: the arms go up for it (CONTACT.setTight) */
   private tight = false;
+  /** where `aim` holds the body, as an angle from the set facing (null: not aiming), and when it last did */
+  private aimU: number | null = null;
+  private aimT = -Infinity;
   /** playing this ball with the forearms (a bump set), not the hands */
   get bumping(): boolean {
     return this.bump;
@@ -218,6 +221,10 @@ export class SetterBrain implements Brain {
    * shortest way round, so the body turns the right way.
    */
   side(want: number): number {
+    // (the turn asked for is at most E, or for a body more than E off its set facing (after a chase
+    // or a dive) at most that offset: under pi, so the body's shortest way round is the way meant.
+    // Only a body exactly pi off its set facing can be asked for a turn of pi, and from there
+    // neither way goes through the other side: it is already on it)
     const E = Math.PI - AI.setterOpen.edge;
     const u = clamp(wrapAngle(want - this.faceYaw), -E, E);
     const body = clamp(wrapAngle(this.athlete.yaw - this.faceYaw), -E, E);
@@ -239,8 +246,6 @@ export class SetterBrain implements Brain {
     if (Math.abs(off) > O.step) this.aimU = clamp(u + Math.sign(off) * O.lead, -E, E);
     return this.side(this.faceYaw + this.aimU);
   }
-  private aimU: number | null = null;
-  private aimT = -Infinity;
 
   /** contact when the ball reaches the hands (or the platform) */
   private touch(g: AiHost, fx: number, fz: number, contactH: number, reach: number): void {

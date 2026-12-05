@@ -72,7 +72,11 @@ export function readSpots(a: Attack): ReadSpots {
   const cross: Spot = { x: crossX, z: D.digDepth };
   // the middle back plays deep, at the end line: on the seam if the block leaves one (shallower, at
   // middleBackSeam), else beside the block's inside edge, towards the cross (a closed block's shadow
-  // is no place to stand)
+  // is no place to stand). (This is the spot planned from the read of their set, for a seam our
+  // block is drawn up to leave: a fixed depth, at most `middleBackMaxX` off the middle. A seam that
+  // opens as it forms, a middle late to close, is `seamSpot`'s: the nearest point of the seam's line,
+  // from where the middle back is then (`TeamAI.readBlockSeam`). Two moments, two answers: one is not
+  // a copy of the other to bring into line.)
   const seamWidth = Math.abs(pinBlocker - middle) - 2 * D.handHalf;
   const mbX = seamWidth > 0 ? along(seam, D.middleBackSeam) : insideHand - r * D.middleBackCross;
   const middleBack: Spot = { x: clamp(mbX, -D.middleBackMaxX, D.middleBackMaxX), z: seamWidth > 0 ? D.middleBackSeam : D.middleBack };

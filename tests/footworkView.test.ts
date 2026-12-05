@@ -77,6 +77,22 @@ describe('the feet, as the body shows them (CHARACTER.shuffle, CHARACTER.rhythm)
     expect(Math.hypot(s.a.pos.x, s.a.pos.z - 5)).toBeLessThan(1e-6);
   });
 
+  it('the steps on the spot are silent: no footstep is heard from a player waiting for the ball (they are drawn only)', () => {
+    const s = drawn();
+    let heard = 0;
+    s.v.onFootstep = () => heard++;
+    // (the first steps take the feet from where they were placed to the stance, and are heard)
+    s.run(1);
+    heard = 0;
+    s.run(3);
+    expect(heard).toBe(0);
+    // a real step still is: off on a walk, the feet are heard
+    s.a.cmd.faceYaw = 0;
+    s.a.cmd.moveZ = -0.4;
+    s.run(1);
+    expect(heard).toBeGreaterThan(0);
+  });
+
   it('not your own body (your eyes ride on it), and not between rallies', () => {
     for (const o of [{ user: true }, { alert: 0 }]) {
       const s = drawn(o);
