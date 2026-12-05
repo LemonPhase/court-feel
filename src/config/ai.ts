@@ -874,22 +874,28 @@ export const AI = {
    * - `tight`: closer than `tight` to the net (on the tape): still in system, jump-set, but the
    *   set misses more (`err.tight`, and `err.tightHigh` for a high ball: the hardest set off the tape);
    * - in system: to `inMax` off the net, from `leftX` along the net to the right sideline;
-   * - HUT (semi-system): to `hutMax`, or left of `leftX`: the pins at hut tempo, the middle only
-   *   from under `hutMiddleMax` off the net at `hutMiddleWeight` of its weight;
+   * - semi-system: to `semiMax`, or left of `leftX`. Every hitter still gets a set, the one the pass
+   *   allows (src/game/semiSystem.ts): the outside's go within `goMax` off the net (a hut further
+   *   off), the middle's quick (a shoot, or a back 1 with the setter pulled past `middleX`, the
+   *   middle of the court where the pipe is met) only within `semiQuickMax`, at `semiQuickWeight`
+   *   of its weight;
    * - HIGH (out of system): further, past a sideline, or the setter late (not under the ball
    *   `late` s before it comes down to the hands).
    * `err` scales the AI setter's error by the zone (never on a set to the user).
-   * MatusGib, 2026-12-05: semi-system to 3.5 m; a ball on the tape is in system, just harder.
+   * MatusGib, 2026-12-05: semi-system to 3.5 m; a ball on the tape is in system, just harder; a hut is
+   * a set, not the semi-system call; off the net the middle runs a shoot; a go within 3 m.
    */
   zones: {
     tight: 0.3,
     inMax: 1.5,
-    hutMax: 3.5,
+    semiMax: 3.5,
     leftX: -2.5,
-    hutMiddleMax: 2.5,
-    hutMiddleWeight: 0.25,
+    goMax: 3,
+    semiQuickMax: 3,
+    semiQuickWeight: 0.25,
+    middleX: -0.4,
     late: 0.15,
-    err: { in: 1, tight: 1.5, tightHigh: 2, hut: 2, out: 2.5 },
+    err: { in: 1, tight: 1.5, tightHigh: 2, semi: 2, out: 2.5 },
   },
   /**
    * An AI setter's set gets harder to put on the spot (SetterBrain's error, times this) with the

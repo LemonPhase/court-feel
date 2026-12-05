@@ -17,7 +17,7 @@ export interface SetShape {
   window: number;
   /** a quick or a second-tempo set (go, 3 ball, fast back, back 2, shoot, back quick) */
   fast: boolean;
-  /** the setter took it out of system (HIGH!: more than AI.zones.hutMax off the net, or outside the court) */
+  /** the setter took it out of system (HIGH!: more than AI.zones.semiMax off the net, or outside the court) */
   outOfSystem: boolean;
 }
 

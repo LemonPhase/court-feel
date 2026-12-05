@@ -145,7 +145,7 @@ export interface SetterRead {
   /** the touch (pass, dig, free ball) this read is for */
   touch: unknown;
   setter: Athlete;
-  call: 'in' | 'hut' | 'out' | 'help';
+  call: 'in' | 'semi' | 'out' | 'help';
   /** where the setter takes it (the latest read: the call may be worse, never better) */
   zone: PassZone;
   /** where the setter will take the ball (their feet), and how far that is from their spot */
@@ -154,7 +154,7 @@ export interface SetterRead {
 }
 
 /** a setter's calls from best to worst: a call is only ever changed for a worse one */
-const CALL_ORDER: readonly SetterRead['call'][] = ['in', 'hut', 'out', 'help'];
+const CALL_ORDER: readonly SetterRead['call'][] = ['in', 'semi', 'out', 'help'];
 
 /** one AI player in a team: executes the job the coordinator assigns */
 export class TeamPlayer implements Brain {
@@ -1086,7 +1086,7 @@ export class TeamAI {
     if (r) {
       // only while the ball is still coming down to the hands (not as it drops through them),
       // and while the call can still get worse
-      if (r.call !== 'in' && r.call !== 'hut') return;
+      if (r.call !== 'in' && r.call !== 'semi') return;
       const at = this.setterSpotFor(setter, g, false);
       if (!at || Math.hypot(at.x - r.at.x, at.z - r.at.z) < 0.6) return;
     } else if (g.simTime - lt.t < AI.setterRead) return;
@@ -1099,7 +1099,7 @@ export class TeamAI {
     const zone: PassZone = at ? passZone(at, s) : 'out';
     // with no time to spare under it the setter can only put it up high
     const late = !!at && !help && this.spareFor(setter, -1, { x: at.x, y: 0, z: at.z }) < AI.zones.late;
-    let call: SetterRead['call'] = help ? 'help' : backup || late || zone === 'out' ? 'out' : zone === 'hut' ? 'hut' : 'in';
+    let call: SetterRead['call'] = help ? 'help' : backup || late || zone === 'out' ? 'out' : zone === 'semi' ? 'semi' : 'in';
     if (r && CALL_ORDER.indexOf(call) < CALL_ORDER.indexOf(r.call)) call = r.call;
     this.read = { touch: lt, setter, call, zone, at: at ?? { x: setter.pos.x, z: setter.pos.z }, off };
     if (call !== r?.call) this.onRead?.(this.read);
@@ -1161,7 +1161,7 @@ export class TeamAI {
     const said = setter !== this.players.get('S') ? 'out' : read ? read.call : zone === 'tight' ? 'in' : zone;
     const E = AI.zones.err;
     const high = !set.time && set.apex - set.target.y >= HUT_APEX;
-    const z = said === 'out' || said === 'help' ? E.out : said === 'hut' ? E.hut : zone === 'tight' ? (high ? E.tightHigh : E.tight) : E.in;
+    const z = said === 'out' || said === 'help' ? E.out : said === 'semi' ? E.semi : zone === 'tight' ? (high ? E.tightHigh : E.tight) : E.in;
     const R = AI.setError;
     const off = Math.max(0, Math.hypot(at.x - SETTER_SPOT.x * s, at.z - SETTER_SPOT.z * s) - AI.quickWeight.perfectOff);
     const long = Math.max(0, Math.hypot(set.target.x - at.x, set.target.z - at.z) - R.short);
@@ -1189,9 +1189,9 @@ export class TeamAI {
     // set must agree); without a read (none was made for this ball) judge it from where the setter is
     const read = this.read && this.read.touch === g.ball.lastTouch && this.read.setter === setter ? this.read : null;
     const here = passZone(setter.pos, s);
-    const said: SetterRead['call'] = backup ? 'out' : read ? read.call : here === 'out' ? 'out' : here === 'hut' ? 'hut' : 'in';
+    const said: SetterRead['call'] = backup ? 'out' : read ? read.call : here === 'out' ? 'out' : here === 'semi' ? 'semi' : 'in';
     const outOfSystem = said === 'out' || said === 'help';
-    const hut = said === 'hut';
+    const hut = said === 'semi';
     const inSystem = !outOfSystem && !hut;
     add('OH1', 'OH', AI.setWeight.outside);
     add('OPP', 'OPP', AI.setWeight.opposite);
@@ -1199,7 +1199,7 @@ export class TeamAI {
     // the quick only goes off a good pass (off a HUT! pass less often, and only from close enough:
     // middleQuick), and only if the middle is up with the setter's touch
     const mb = this.players.get('MB');
-    const share = middleQuick(inSystem ? 'in' : hut ? 'hut' : 'out', offNet(read ? read.at : setter.pos, s));
+    const share = middleQuick(inSystem ? 'in' : hut ? 'semi' : 'out', offNet(read ? read.at : setter.pos, s));
     const quick = mb && mb !== setter && share > 0 ? this.quickFor(mb) : null;
     // off a perfect pass the setter goes to the middle more: the quick is the best attack there is
     const perfect = !!read && read.off <= AI.quickWeight.perfectOff;

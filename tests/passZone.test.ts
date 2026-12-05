@@ -15,8 +15,8 @@ describe('where the setter takes the pass', () => {
   });
 
   it('a pass on the 3 m line is HUT (semi-system)', () => {
-    expect(both(0, 3.0)).toEqual(['hut', 'hut']);
-    expect(both(0, 3.4)).toEqual(['hut', 'hut']);
+    expect(both(0, 3.0)).toEqual(['semi', 'semi']);
+    expect(both(0, 3.4)).toEqual(['semi', 'semi']);
   });
 
   it('a pass 3.6 m off the net is HIGH (out of system)', () => {
@@ -32,7 +32,7 @@ describe('where the setter takes the pass', () => {
   });
 
   it('towards the left pin it is HUT', () => {
-    expect(both(-3.2, 0.8)).toEqual(['hut', 'hut']);
+    expect(both(-3.2, 0.8)).toEqual(['semi', 'semi']);
   });
 
   it('past either sideline it is HIGH', () => {
@@ -46,23 +46,24 @@ describe('where the setter takes the pass', () => {
     expect(offNet({ z: -0.05 }, 1)).toBeCloseTo(-0.05);
   });
 
-  it('HUT! from 2 m: the middle can still get a quick, at a quarter of the chance; from 2.5 m on never', () => {
+  it('semi-system: the middle can still get a quick from inside the 3 m line, at a quarter of the chance; from further off never', () => {
     expect(middleQuick('in', 1.0)).toBe(1);
     expect(middleQuick('tight', 0.1)).toBe(1);
-    expect(middleQuick('hut', 2.0)).toBeCloseTo(AI.zones.hutMiddleWeight, 9);
-    expect(AI.zones.hutMiddleWeight).toBeCloseTo(0.25, 9);
-    expect(middleQuick('hut', 2.6)).toBe(0);
+    expect(middleQuick('semi', 2.0)).toBeCloseTo(AI.zones.semiQuickWeight, 9);
+    expect(AI.zones.semiQuickWeight).toBeCloseTo(0.25, 9);
+    expect(middleQuick('semi', 2.9)).toBeCloseTo(AI.zones.semiQuickWeight, 9);
+    expect(middleQuick('semi', 3.1)).toBe(0);
     expect(middleQuick('out', 1.0)).toBe(0);
   });
 });
 
 describe('the setter sets you: the share of the time', () => {
-  it('you as the middle off a HUT! pass from 2 m get the quick a quarter as often as in system; a pin as often', () => {
+  it('you as the middle off a semi-system pass from 2 m get the quick a quarter as often as in system; a pin as often', () => {
     const rolls = Array.from({ length: 1000 }, (_, i) => (i + 0.5) / 1000);
     const often = (share: number) => rolls.filter((r) => setsUser(r, 0.6, share)).length / rolls.length;
-    const hut = middleQuick('hut', 2);
+    const hut = middleQuick('semi', 2);
     expect(often(middleQuick('in', 1))).toBeCloseTo(0.6, 2);
-    expect(often(hut)).toBeCloseTo(0.6 * AI.zones.hutMiddleWeight, 2);
-    expect(often(middleQuick('hut', AI.zones.hutMiddleMax + 0.1))).toBe(0);
+    expect(often(hut)).toBeCloseTo(0.6 * AI.zones.semiQuickWeight, 2);
+    expect(often(middleQuick('semi', AI.zones.semiQuickMax + 0.1))).toBe(0);
   });
 });

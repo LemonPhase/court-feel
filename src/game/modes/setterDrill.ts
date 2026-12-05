@@ -143,7 +143,7 @@ export class SetterDrill extends Mode {
 
   setOptions(a: Athlete): SetOption[] {
     const call = worseCall(this.pass, passCall(a.pos, a.side));
-    const opts = callOptions(this.g, this.hitters, this.calls, call !== 'in', call === 'hut');
+    const opts = callOptions(this.g, this.hitters, this.calls, call !== 'in', call === 'semi');
     const dump = dumpOption(this.calls, a, this.g.env.netTop);
     if (dump) opts.push(dump);
     return opts;
@@ -284,7 +284,7 @@ export class SetterDrill extends Mode {
           this.attacked = false;
           // the pass is played: the tempos lock and the fast calls start running
           this.pass = startCallRuns(g, g.me, this.hitters, this.calls);
-          if (this.pass === 'hut')
+          if (this.pass === 'semi')
             g.hud.message('Off the net · HUT · a fast set goes up as a hut · a hitter’s key again asks for it', SETTER_DRILL.say.offNet);
           if (this.pass === 'out')
             g.hud.message('Off the net · HIGH · a hitter’s key again asks for their fast set', SETTER_DRILL.say.offNet);
