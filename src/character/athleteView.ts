@@ -62,6 +62,8 @@ interface FootState {
   pitch: number;
   /** how high (m) the step under way lifts the foot */
   lift: number;
+  /** the step under way is a step on the spot (`CHARACTER.rhythm`): drawn only, never heard, and it keeps its own small offset */
+  onSpot: boolean;
 }
 
 /** where in a hand set the body is this frame (one for the trunk, the legs and both arms) */
@@ -311,7 +313,18 @@ export class AthleteView {
       shape: { ...CHARACTER.hand.relaxed },
     });
     this.arms = [mkArm(), mkArm()];
-    const mkFoot = (): FootState => ({ plant: v3(), stepping: false, from: v3(), to: v3(), t: 0, dur: 0.16, cur: v3(), pitch: 0, lift: 0 });
+    const mkFoot = (): FootState => ({
+      plant: v3(),
+      stepping: false,
+      from: v3(),
+      to: v3(),
+      t: 0,
+      dur: 0.16,
+      cur: v3(),
+      pitch: 0,
+      lift: 0,
+      onSpot: false,
+    });
     this.feet = [mkFoot(), mkFoot()];
     const digitsOf = (L: 'L' | 'R') => DIGITS.flatMap((d) => [this.rig.bones[`${d}${L}`], this.rig.bones[`${d}Tip${L}`]]);
     this.digits = [digitsOf('L'), digitsOf('R')];
@@ -1017,6 +1030,7 @@ export class AthleteView {
             f.t = 0;
             f.dur = clamp(0.1 + dist * 0.2, 0.12, 0.22);
             f.lift = 0.045 * H;
+            f.onSpot = false;
           } else if (!f.stepping && !other.stepping && i === this.rhythmFoot && this.rhythmT >= rhythmEvery) {
             // a small step on the spot: up and down again, a touch forward or back of the stance
             this.rhythmT = 0;
@@ -1028,10 +1042,11 @@ export class AthleteView {
             f.t = 0;
             f.dur = Rh.dur;
             f.lift = Rh.lift * H;
+            f.onSpot = true;
           }
           if (f.stepping) {
             // (a step on the spot keeps its own small offset; any other step follows the stance)
-            if (f.lift > Rh.lift * H) f.to.lerp(desired, damp(10, dt));
+            if (!f.onSpot) f.to.lerp(desired, damp(10, dt));
             f.t += dt;
             const p = smooth01(f.t / f.dur);
             f.cur.lerpVectors(f.from, f.to, p);
@@ -1039,7 +1054,10 @@ export class AthleteView {
             if (p >= 1) {
               f.stepping = false;
               f.plant.copy(f.to);
-              this.onFootstep?.(a, 0.5);
+              // (a step on the spot is drawn only: a waiting player's patter is not heard, and does
+              // not take the footstep sound's turn from a player who is moving)
+              if (!f.onSpot) this.onFootstep?.(a, 0.5);
+              f.onSpot = false;
             }
           } else {
             f.cur.lerp(f.plant, damp(25, dt));
