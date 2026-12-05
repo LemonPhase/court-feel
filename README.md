@@ -241,7 +241,7 @@ Settings → **Spike timing collar** turns it off (on by default).
 | N | Reset / skip the current rep (Mini Rally: re-serve) |
 | 1 to 5 | Spike Drill and Mini Rally, as a hitter: your route for the next ball (the outside's High, Hut, Go, 3, 2; the middle's 1, Push, Shoot, Back 1; the opposite's Back, Fast, Back 2, Back 1, X — see "Calls, plays and the dump"). Serve Drill: 1 / 2 / 3 is your serve (standing float, jump float, jump serve) |
 | C (hitter) | Spike Drill and Mini Rally, as a hitter: the route panel. Your half of the court from above with every route's run and where it is hit, its tempo, and the play your setter has called with your team-mates' routes in it. C again closes it; the game does not stop for it. |
-| 1 / 2 / 3 / 4 | When you set (Setter Drill, Mini Rally as the setter or libero): pick the hitter (outside, middle, opposite, pipe). No key: the outside. Press the picked one again for their next set: before the pass it steps through their calls (the pass locks them); once the pass is played it asks for a high ball (again: back to their call), unless they are already on a fast run. Off a pass far off the net everyone gets a high ball, and the key again asks that hitter for their fast set instead (picking the middle is the ask); they must hear it in time. |
+| 1 / 2 / 3 / 4 | When you set (Setter Drill, Mini Rally as the setter or libero): pick the hitter (outside, middle, opposite, pipe). No key: the outside. Press the picked one again for their next set: before the pass it steps through their calls (the pass locks them); once the pass is played it asks for a high ball (again: back to their call), unless they are already on a fast run. Off a pass far off the net (HUT! or HIGH!) everyone gets a hut or a high ball, and the key again asks that hitter for their fast set instead (picking the middle is the ask); they must hear it in time. |
 | 5 | Setter Drill, front row: your dump (again: short behind the block, or the deep corner). |
 | C | When you set: the play wheel. Hold C, move the mouse towards a play and let go (or press C, then the play's number or click). It calls a combination for all your hitters at once; before the pass only. In the Mini Rally it opens from the end of a point until our next pass (the serve waits while it is open; in a rally it sits at the side and the game does not slow for it). |
 | Plays (start screen, top bar) | Make your own play (one set for each hitter), name it, and put it on the play wheel in place of one of the built-in ones. |
@@ -878,8 +878,13 @@ other; `PLAYBOOK.minGap`); on court a hitter's key skips such a set too. Name it
 on the wheel (and shows as "Yours") until you put the built-in one back, and it
 is kept in this browser.
 
-**Out of system** (a pass more than 1.6 m from your spot) everyone waits for a
-high ball. You can still ask a hitter for their fast set with their key again
+**Out of system** (HIGH!: a pass more than 3.5 m off the net, or outside the
+court) everyone waits for a high ball. **Semi-system** (HUT!: 1.5 to 3.5 m off
+the net, or out towards the left pin) everyone waits for their set too, but a
+call to a pin faster than a hut (a go, a 3, a fast back) goes up as a hut at the
+pin, nothing goes higher than the hitter's high ball, and your green is the
+green of the set you put up: the pass does not narrow it. A ball on the tape is
+in system: you jump-set it. You can still ask a hitter for their fast set with their key again
 (the outside's go, the opposite's fast back, the middle's quick, or the fast
 call they already had), if they hear it at least 0.75 s before the ball leaves
 your hands (0.6 s for a quick). It is very hard: even a perfect touch gets the

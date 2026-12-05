@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { AI, ASSIST, BALL, CONTACT, COURT, SET_LEVEL_IDS, SET_LEVELS, SIM, TIMING, type SetLevel } from '../src/config';
+import { ASSIST, BALL, CONTACT, COURT, SET_LEVEL_IDS, SET_LEVELS, SIM, TIMING, type SetLevel } from '../src/config';
 import { Rng } from '../src/core/mathx';
 import { Athlete } from '../src/game/athlete';
 import type { ContactEvent, SetOption, SetPreview } from '../src/game/contact';
-import { D_PLAY, isQuick, needsGoodPass, SETTER_PLAYS, SETTER_SPOT } from '../src/game/plays';
-import { callSheet, dumpOption } from '../src/game/callRuns';
+import { attackHeight, D_PLAY, HUT_APEX, isQuick, LANES, needsGoodPass, SETTER_PLAYS, SETTER_SPOT } from '../src/game/plays';
+import { callOptions, callSheet, dumpOption, type CallHitters } from '../src/game/callRuns';
+import { headlessGame } from './headlessGame';
 import { COMBOS } from '../src/game/combos';
 import { clashes, SETTER_KEYS, SetterCalls, type SetPick, type SetterKey } from '../src/game/setterCalls';
 import { wheelSlice } from '../src/ui/playWheel';
@@ -133,10 +134,31 @@ describe('the set window: your touch and the level set its size', () => {
     const hard: SetShape = { window: W.inside, fast: true, outOfSystem: true };
     for (const id of SET_LEVEL_IDS) expect(win(0, -1, 1, hard, id).green).toBe(SET_LEVELS[id].green[1]);
   });
-  it('a pass the setter takes far from their spot is out of system', () => {
-    expect(setShape({ x: 1, z: 3 }, 1, false).outOfSystem).toBe(true);
+  it('a pass more than 3.5 m off the net is out of system; off a HUT! pass on the 3 m line your green is as in system', () => {
+    expect(setShape({ x: 1, z: 3.8 }, 1, false).outOfSystem).toBe(true);
+    expect(setShape({ x: -1, z: -3.8 }, -1, false).outOfSystem).toBe(true);
     expect(setShape(SETTER_SPOT, 1, false).outOfSystem).toBe(false);
-    expect(AI.outOfSystem).toBeLessThan(3 - SETTER_SPOT.z);
+    const hut = setShape({ x: 1, z: 3.0 }, 1, false);
+    expect(hut.outOfSystem).toBe(false);
+    expect(win(1, 0, 0, hut).green).toBeCloseTo(win(1, 0, 0, setShape(SETTER_SPOT, 1, false)).green, 9);
+  });
+
+  it('off a HUT! pass your call sheet sends a go up as a hut at the pin, and a high ball stays high', () => {
+    const g = headlessGame('setter', 'S');
+    const mode = g.mode as unknown as { hitters: CallHitters; calls: SetterCalls };
+    const { calls, hitters } = mode;
+    for (let i = 0; i < 8 && calls.play('OH').short !== 'Go'; i++) calls.press('OH');
+    expect(calls.play('OH').short).toBe('Go');
+    calls.lock(true);
+    const oh = hitters.get('OH')!.a;
+    const above = (o: SetOption[]) => o.find((x) => x.key === 'OH')!;
+    const hut = above(callOptions(g.sim, hitters, calls, true, true));
+    expect(hut.apex - attackHeight(oh)).toBeCloseTo(HUT_APEX, 6);
+    expect(hut.label).toBe('OH Hut');
+    expect(hut.outOfSystem).toBeFalsy();
+    const high = above(callOptions(g.sim, hitters, calls, true, false));
+    expect(high.apex - attackHeight(oh)).toBeGreaterThan(LANES.OH.apexAbove);
+    expect(high.outOfSystem).toBe(true);
   });
   it('early comes up short, late goes flat and long, and a green has the least spread', () => {
     const w = win(1, 0);

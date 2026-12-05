@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { AI, BALL, PLAYER, SIM, TIMING } from '../config';
+import { BALL, PLAYER, SIM, TIMING } from '../config';
 import { dirFromYaw } from '../core/mathx';
 import type { V3 } from '../physics/ball';
 import { Athlete } from './athlete';
-import { SETTER_SPOT } from './plays';
+import { passZone } from './passZone';
 
 /**
  * The jump set: the setter meets the pass at the top of a small jump, higher and sooner than off
@@ -93,8 +93,8 @@ export interface SetJumpPlan {
 
 /**
  * The jump `a` would take to set the ball now in flight (at `now`), or null when there is none
- * to take: the ball never comes down onto the hands, the pass is out of system (it comes down
- * further than AI.outOfSystem from the setter's spot), or the moment to plant has gone.
+ * to take: the ball never comes down onto the hands, the pass is not in system (it comes down
+ * HUT! or HIGH!, not in system or on the tape: AI.zones), or the moment to plant has gone.
  */
 export function planSetJump(a: Athlete, flight: Flight, now: number, touch: SetTouchKind = USER_TOUCH): SetJumpPlan | null {
   const hop = setHop(a, touch.hold);
@@ -103,7 +103,8 @@ export function planSetJump(a: Athlete, flight: Flight, now: number, touch: SetT
   const pressT = catchT - hop.lead;
   if (now > pressT + PLAYER.setJump.late) return null;
   const at = flight.posAt(catchT, { x: 0, y: 0, z: 0 });
-  if (Math.hypot(at.x - SETTER_SPOT.x * a.side, at.z - SETTER_SPOT.z * a.side) > AI.outOfSystem) return null;
+  const zone = passZone(at, a.side);
+  if (zone !== 'in' && zone !== 'tight') return null;
   return { pressT, catchT, feetY: hop.feetY, vy: hop.vy, at, hop };
 }
 

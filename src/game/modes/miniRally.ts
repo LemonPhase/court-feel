@@ -11,16 +11,19 @@ import {
   callSpot,
   canAskFast,
   holdForHigh,
+  passCall,
   passToUser,
   startCallRuns,
   syncRuns,
+  worseCall,
   type CallHitters,
+  type PassCall,
 } from '../callRuns';
 import type { ContactEvent } from '../contact';
 import type { AiHost } from '../brains';
 import type { Outcome } from '../judge';
 import { middleQuick, offNet } from '../passZone';
-import { BACKUP_TARGET, isQuick, needsGoodPass, SET_PLAYS, SETTER_SPOT, type SetPlay } from '../plays';
+import { BACKUP_TARGET, isQuick, needsGoodPass, SET_PLAYS, type SetPlay } from '../plays';
 import { wheelPlays } from '../playbook';
 import type { RouteView } from '../routes';
 import { DEFAULT_PICK, SETTER_KEYS, SetterCalls, type SetPick, type SetterKey } from '../setterCalls';
@@ -67,8 +70,11 @@ export class MiniRally extends Mode {
   private callsFor: unknown = null;
   /** the hitters the user sets, by key (outside OH1, middle, opposite, pipe OH2) */
   private hitters: CallHitters = new Map();
-  /** the pass to the user setter is off the net: everything goes up high, no middle */
-  private outOfSystem = false;
+  /** the pass to the user setter: off a HUT! or HIGH! one the fast calls are off (a hut or a high ball), no middle */
+  private pass: PassCall = 'in';
+  private get outOfSystem(): boolean {
+    return this.pass !== 'in';
+  }
   /** the first ball you called HELP on (said once) */
   private helpFor: unknown = null;
   /** the floor ring at the spot the user is setting to */
@@ -263,7 +269,7 @@ export class MiniRally extends Mode {
     this.phase = 'prepare';
     this.t = 0;
     this.userTouches = 0;
-    this.outOfSystem = false;
+    this.pass = 'in';
     // (after a point the calls were freed at its end, so what you picked since stays; a re-serve
     // in the middle of a rally frees them here)
     if (this.setterCalls.locked) this.setterCalls.nextBall(g.settings.keepSetPick);
@@ -376,8 +382,8 @@ export class MiniRally extends Mode {
     // the user as setter: their hitters at their calls. As the libero backing up the setter (who
     // played the first ball) the set is out of system: high balls to the pins, no quick, no pipe
     const backup = a !== this.home.players.get('S');
-    const far = Math.hypot(a.pos.x - SETTER_SPOT.x, a.pos.z - SETTER_SPOT.z) > AI.outOfSystem;
-    const opts = callOptions(this.g, this.hitters, this.setterCalls, backup || this.outOfSystem || far);
+    const call = backup ? 'out' : worseCall(this.pass, passCall(a.pos, a.side));
+    const opts = callOptions(this.g, this.hitters, this.setterCalls, call !== 'in', call === 'hut');
     return backup ? opts.filter((o) => o.key !== 'PIPE') : opts;
   }
 
@@ -508,8 +514,8 @@ export class MiniRally extends Mode {
       const mine = lt?.athlete === g.me;
       if (lt && this.setterCalls.touched({ mine, kind: lt.kind, ours: lt.side === 1 }, this.home.touches, g.settings.keepSetPick)) {
         // a pass for you to set: your hitters run your calls (the fast ones before your touch)
-        this.outOfSystem = false;
-        if (this.userSetter && !mine) this.outOfSystem = startCallRuns(g, g.me, this.hitters, this.setterCalls);
+        this.pass = 'in';
+        if (this.userSetter && !mine) this.pass = startCallRuns(g, g.me, this.hitters, this.setterCalls);
       }
     }
     // until the pass, your hitters line up for your calls

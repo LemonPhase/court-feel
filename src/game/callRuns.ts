@@ -6,16 +6,17 @@ import type { SetOption } from './contact';
 import type { AiHost } from './brains';
 import {
   attackHeight,
+  HUT_APEX,
   isQuick,
   LANES,
   needsGoodPass,
   quickSetFor,
   quickSpot,
-  SETTER_SPOT,
   SETTER_TARGET,
   setterTouchY,
   type AttackLane,
 } from './plays';
+import { passZone } from './passZone';
 import { wheelPlays } from './playbook';
 import { SET_PICKS, SETTER_KEYS, type SetPick, type SetterCalls, type SetterKey } from './setterCalls';
 
@@ -145,23 +146,36 @@ function runFast(h: CallHitter, at: { x: number; y: number; z: number }, tSet: n
   h.brain.runTo(contact, tSet + arc.T);
 }
 
+/** your pass as you set it: in system (a ball on the tape too), HUT! or HIGH! (AI.zones; no touch: HIGH!) */
+export type PassCall = 'in' | 'hut' | 'out';
+const PASS_CALLS: readonly PassCall[] = ['in', 'hut', 'out'];
+/** the worse of two calls of a pass */
+export function worseCall(a: PassCall, b: PassCall): PassCall {
+  return PASS_CALLS.indexOf(a) > PASS_CALLS.indexOf(b) ? a : b;
+}
+export function passCall(at: { x: number; z: number } | null, side: 1 | -1): PassCall {
+  const z = at ? passZone(at, side) : 'out';
+  return z === 'tight' ? 'in' : z;
+}
+
 /**
- * The pass to `setter` is played: read it (in or out of system), lock the calls and start the
+ * The pass to `setter` is played: read it (in system, HUT! or HIGH!), lock the calls and start the
  * second-tempo runs (go, 3, fast back, back 2, the X, the bic), timed so the hitter is on the
  * last steps as the ball leaves the setter's hands: the catch plus the load (TIMING.setLoad). A
  * hitter still at the net backs off to their approach start first (HitterBrain.runTo). A quick
- * goes from the hitter's own read of the pass. Returns whether the pass is out of system: then
- * everyone waits for a high ball, until you ask one of them for their fast set (askFast).
+ * goes from the hitter's own read of the pass. Returns the call: off a HUT! or HIGH! pass
+ * everyone waits for their set (a hut or a high ball), until you ask one of them for their fast
+ * set (askFast).
  */
-export function startCallRuns(g: AiHost, setter: Athlete, hitters: CallHitters, calls: SetterCalls): boolean {
+export function startCallRuns(g: AiHost, setter: Athlete, hitters: CallHitters, calls: SetterCalls): PassCall {
   const touch = touchOf(g, setter);
-  const s = setter.side;
-  const oos = !touch || Math.hypot(touch.at.x - SETTER_SPOT.x * s, touch.at.z - SETTER_SPOT.z * s) > AI.outOfSystem;
+  const call = passCall(touch?.at ?? null, setter.side);
+  const oos = call !== 'in';
   calls.lock(oos);
   applyCalls(hitters, calls, oos);
-  if (oos || !touch) return true;
+  if (oos || !touch) return call;
   runCalls(hitters, calls, touch.at, touch.t + TIMING.setLoad);
-  return false;
+  return call;
 }
 
 /**
@@ -210,9 +224,11 @@ export function passToUser(g: AiHost, setter: Athlete): { t: number; x: number }
 /**
  * Your set options: each hitter at their call, or a high ball when you asked for one or the pass
  * is off the net (`oos`: then no middle, as nobody sets a middle a high ball, unless you asked
- * them for the quick).
+ * them for the quick). Off a HUT! pass (`hut`, with `oos`) a pin whose call is faster than a hut
+ * gets a hut at the pin, and nothing goes up higher than the hitter's high ball: your green is
+ * the green of the set you put up, not narrowed for the pass (MatusGib, 2026-12-05).
  */
-export function callOptions(g: AiHost, hitters: CallHitters, calls: SetterCalls, oos: boolean): SetOption[] {
+export function callOptions(g: AiHost, hitters: CallHitters, calls: SetterCalls, oos: boolean, hut = false): SetOption[] {
   const W = CONTACT.setTouch.window;
   const out: SetOption[] = [];
   for (const [k, h] of hitters) {
@@ -221,7 +237,8 @@ export function callOptions(g: AiHost, hitters: CallHitters, calls: SetterCalls,
     const high = asked ? false : oos || calls.isHigh(k);
     const p = calls.play(k);
     const who = k === 'PIPE' ? 'Pipe' : k;
-    const label = `${who} ${high ? 'High' : p.short}`;
+    const toHut = hut && oos && high && (k === 'OH' || k === 'OPP') && p.lane.apexAbove < HUT_APEX;
+    const label = `${who} ${toHut ? 'Hut' : high ? 'High' : p.short}`;
     if (isQuick(p) && !high) {
       // a quick is met at the top of the hitter's jump when they are up with your touch
       const q = quickSetFor(h.a, g.simTime, g.ball.pos, h.brain.releaseAt, p.inFront);
@@ -230,8 +247,9 @@ export function callOptions(g: AiHost, hitters: CallHitters, calls: SetterCalls,
     }
     const lane = sideLane(callLane(calls, k, oos), h.a.side);
     const y = attackHeight(h.a);
-    // a high ball: no faster than the position's high ball, a little higher off a bad pass
-    const apexAbove = high ? Math.max(lane.apexAbove, HIGH_APEX[k]) + (oos ? AI.outOfSystemApex : 0) : lane.apexAbove;
+    // a high ball: no faster than the position's high ball, a little higher off a bad pass (not off a HUT! one)
+    const highAbove = Math.max(lane.apexAbove, HIGH_APEX[k]) + (oos && !hut ? AI.outOfSystemApex : 0);
+    const apexAbove = toHut ? HUT_APEX : high ? highAbove : lane.apexAbove;
     out.push({
       target: { x: lane.x, y, z: lane.z },
       apex: y + apexAbove,
@@ -239,8 +257,8 @@ export function callOptions(g: AiHost, hitters: CallHitters, calls: SetterCalls,
       label,
       key: k,
       fast: !high && needsGoodPass(p),
-      window: high ? W.high : W[p.tier ?? 'high'],
-      outOfSystem: oos && high,
+      window: toHut ? W.hut : high ? W.high : W[p.tier ?? 'high'],
+      outOfSystem: oos && high && !hut,
     });
   }
   return out;

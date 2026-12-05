@@ -426,6 +426,8 @@ describe('the ball off the block', () => {
     expect(yours).toEqual(theirs);
   });
 
+  /** a ball the setter takes this far (m) from their spot is no pass to run an offence off (the old in-system circle) */
+  const OFF_SPOT = 1.6;
   /** a ball off their block coming down onto our coverer's platform at (0, 5.55): `T` s from `from` */
   const cover = (from: V3, T: number, lead: number, rand?: () => number, offTheirBlock = true, recycle = false) =>
     play({ from, to: { x: 0, y: H * 0.34, z: 6 - 0.45 }, T, lead, offTheirBlock, recycle, rand });
@@ -444,11 +446,11 @@ describe('the ball off the block', () => {
     expect(passed.e?.note).not.toBe('Covered');
     expect(slow.off).toBeLessThan(hard.off);
     expect(slow.off).toBeGreaterThan(passed.off);
-    expect(passed.off).toBeLessThan(AI.outOfSystem);
+    expect(passed.off).toBeLessThan(OFF_SPOT);
     // the stuff is out of the coverer's control: up, within a few metres of where it was dug
     const near = Math.hypot(hard.e.target.x - hard.e.point.x, hard.e.target.z - hard.e.point.z);
     expect(near).toBeLessThanOrEqual(CONTACT.covered.stuff.pop[1] + 0.01);
-    expect(hard.off).toBeGreaterThan(AI.outOfSystem + 1);
+    expect(hard.off).toBeGreaterThan(OFF_SPOT + 1);
   });
 
   it('a stuff kept up is mostly luck: low and flat or high, short or long, any direction; the recycled ball still goes up to the setter', () => {
@@ -476,7 +478,7 @@ describe('the ball off the block', () => {
     expect(mean(stuffs, rise)).toBeLessThan(mean(recycled, rise) - 0.5);
     expect(mean(stuffs, (c) => c.off)).toBeGreaterThan(mean(recycled, (c) => c.off) + 1);
     // few of them are a pass the setter can run an offence off
-    expect(stuffs.filter((c) => c.off < AI.outOfSystem).length).toBeLessThan(8);
+    expect(stuffs.filter((c) => c.off < OFF_SPOT).length).toBeLessThan(8);
   });
 
   it('no two covers of a stuff come off the same: the ball goes up somewhere near the coverer', () => {

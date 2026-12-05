@@ -683,12 +683,6 @@ export const AI = {
   /** a platform put out for a ball the player is no longer sent to is dropped after this long (s) */
   passDrop: 0.35,
   /**
-   * A pass that comes down to the setter's hands within `tightPass` m of the net's plane (or over
-   * it) is out of system whatever its place along the net: a save at the tape, no quick. (The ball
-   * is 0.1 m wide either side of its centre: at 0.3 m its edge is a hand's width off the net.)
-   */
-  tightPass: 0.3,
-  /**
    * Situations (src/ai/situation.ts; F3 shows the one each team is in). Players with no job of
    * their own move with the play instead of waiting on a fixed formation spot:
    * - the ball on their side (`ourServe`, `ourAttack`, `theirFirstBall`): the back row's base
@@ -1024,8 +1018,6 @@ export const AI = {
   outJudge: 0.2,
   /** an AI passer's platform timing error grows by this factor at a ball arriving at 22 m/s or more (from 12 m/s up): less time to read it */
   passPressure: 1.0,
-  /** a pass the setter takes further than this (m) from their spot is out of system: high balls only, no quick */
-  outOfSystem: 1.6,
   /**
    * Where the setter takes the pass (src/game/passZone.ts), in m off the net on their own side and
    * along it (court x, mirrored for the away team):
