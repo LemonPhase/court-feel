@@ -475,4 +475,28 @@ describe('HUT!, the tape ball and the late setter (Mini Rally)', () => {
     expect(said('MB', 2.0)).toBe('call SETTER HUT! semi-system · quick only if you are up hut');
     expect(said('MB', 3.0)).toBe('call SETTER HUT! semi-system · no quick hut');
   });
+
+  it('off a HUT! pass the set is at least twice as hard to put on the spot as off a perfect pass', () => {
+    const inSys = rep('High', SETTER_TARGET.x, SETTER_TARGET.z);
+    expect(inSys.set.err).toBeCloseTo(1, 6);
+    const hut = rep('High', SETTER_TARGET.x, 3.0);
+    expect(hut.set.err!).toBeGreaterThan(AI.zones.err.hut);
+  });
+
+  it('off the tape a high ball is harder to put on the spot than a tempo set', () => {
+    const high = rep('High', SETTER_TARGET.x, 0.15);
+    const go = rep('Go', SETTER_TARGET.x, 0.15);
+    expect(high.set.err! / go.set.err!).toBeCloseTo(AI.zones.err.tightHigh / AI.zones.err.tight, 2);
+    expect(go.set.err!).toBeGreaterThanOrEqual(AI.zones.err.tight);
+  });
+
+  it('the far set is the hardest: from a pass pushed towards the right pin, the set to the outside is harder than the one to the opposite', () => {
+    const { sim, team } = rep('High', 3.5, 0.8);
+    const setter = team.players.get('S')!;
+    const to = (pos: PositionId) => {
+      const l = laneFor(pos, 1);
+      return team.setErr(sim, setter, { target: { x: l.x, y: 3.2, z: l.z }, apex: 5 });
+    };
+    expect(to('OH')).toBeGreaterThan(to('OPP') * 1.2);
+  });
 });

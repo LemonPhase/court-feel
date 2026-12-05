@@ -1042,6 +1042,15 @@ export const AI = {
     err: { in: 1, tight: 1.5, tightHigh: 2, hut: 2, out: 2.5 },
   },
   /**
+   * An AI setter's set gets harder to put on the spot (SetterBrain's error, times this) with the
+   * zone of the pass (`zones.err`), with each metre (`perM`) the setter takes it further from their
+   * spot than a perfect pass (`quickWeight.perfectOff`), and with each metre (`perLong`) the set
+   * travels past `short` (from the setter's spot either pin is under it): the far set from off the
+   * spot is the hardest. Never on a set to the user. Starting values, by eye (MatusGib's report,
+   * 2026-12-05: more spread in system, the far set harder).
+   */
+  setError: { perM: 0.25, perLong: 0.15, short: 5.5 },
+  /**
    * Out of system the user setter can still ask a hitter for their fast set, if they hear it in
    * time: a quick this long (s) before the ball leaves the setter's hands, a second-tempo run
    * (a go, a fast back) this long. Later than that they stay for the high ball.
