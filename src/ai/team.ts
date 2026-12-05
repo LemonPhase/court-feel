@@ -1104,8 +1104,33 @@ export class TeamAI {
     if (call !== r?.call) this.onRead?.(this.read);
   }
 
-  /** the setter's call: who gets the ball */
-  callSet(g: AiHost, setter: Athlete) {
+  /** the setter's call: who gets the ball, and how hard the set is to put on the spot (`err`) */
+  callSet(g: AiHost, setter: Athlete): { target: V3; apex: number; hitter: Athlete | null; time?: number; err: number } {
+    const set = this.pickSet(g, setter);
+    return { ...set, err: this.setErr(g, setter, set) };
+  }
+
+  /**
+   * How much harder than off a perfect pass `set` is to put on the spot (SetCall.err): by the
+   * call on the pass (in system, on the tape, HUT!, HIGH!; off the tape a high ball is the hardest),
+   * how far from their spot the setter takes it, and how far the set goes (`AI.setError`).
+   */
+  setErr(g: AiHost, setter: Athlete, set: { target: V3; apex: number; time?: number }): number {
+    const s = this.side;
+    const read = this.read && this.read.touch === g.ball.lastTouch && this.read.setter === setter ? this.read : null;
+    const at = read ? read.at : setter.pos;
+    const zone = read ? read.zone : passZone(at, s);
+    const said = setter !== this.players.get('S') ? 'out' : read ? read.call : zone === 'tight' ? 'in' : zone;
+    const E = AI.zones.err;
+    const high = !set.time && set.apex - set.target.y >= HUT_APEX;
+    const z = said === 'out' || said === 'help' ? E.out : said === 'hut' ? E.hut : zone === 'tight' ? (high ? E.tightHigh : E.tight) : E.in;
+    const R = AI.setError;
+    const off = Math.max(0, Math.hypot(at.x - SETTER_SPOT.x * s, at.z - SETTER_SPOT.z * s) - AI.quickWeight.perfectOff);
+    const long = Math.max(0, Math.hypot(set.target.x - at.x, set.target.z - at.z) - R.short);
+    return z * (1 + R.perM * off) * (1 + R.perLong * long);
+  }
+
+  private pickSet(g: AiHost, setter: Athlete) {
     const s = this.side;
     const options: { slot: Slot; a: Athlete; lane: PositionId; w: number }[] = [];
     // a pin hitter already running a fast set gets it only if the ball can meet the hand in time

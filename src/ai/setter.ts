@@ -58,6 +58,8 @@ export interface SetCall {
   hitter: Athlete | null;
   /** fixed flight time (quick sets that must meet a hitter already in the air); else `apex` shapes the arc */
   time?: number;
+  /** how much harder than off a perfect pass this set is to put on the spot (times the error; never on a set to the user) */
+  err?: number;
 }
 
 /**
@@ -224,8 +226,9 @@ export class SetterBrain implements Brain {
     act.contactT = g.simTime;
     const bp = ball.pos;
     act.contactPoint.set(bp.x, bp.y, bp.z);
-    // imprecision: grows when the setter was moving
-    const err = this.accuracy * (0.4 + Math.min(1.5, a.speed) * 0.5);
+    // imprecision: grows when the setter was moving, and with a harder set (a worse pass, a longer set)
+    const harder = call.hitter?.isUser ? 1 : (call.err ?? 1);
+    const err = this.accuracy * (0.4 + Math.min(1.5, a.speed) * 0.5) * harder;
     const t = { x: call.target.x + g.rng.gauss() * err * 0.5, y: call.target.y, z: call.target.z + g.rng.gauss() * err * 0.3 };
     let apex = call.apex;
     const miss = call.hitter?.isUser ? 0 : this.sloppy;
