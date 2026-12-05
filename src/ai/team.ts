@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { AI, BALL, CONTACT, COURT, PLAYER, TIMING, type PositionId } from '../config';
-import { clamp, lerp, Rng, smooth01, wrapAngle, yawFromDir } from '../core/mathx';
+import { clamp, lerp, Rng, wrapAngle, yawFromDir } from '../core/mathx';
 import type { V3 } from '../physics/ball';
 import type { Athlete } from '../game/athlete';
 import type { Touch } from '../game/ballEntity';
 import type { AiHost, Brain } from '../game/brains';
 import { applyCalls, callOptions, runCalls, sideLane, syncRuns, type CallHitters } from '../game/callRuns';
 import { COMBOS, type Combo } from '../game/combos';
+import { diveReach } from '../game/dive';
 import type { TeamPlayView } from '../game/routes';
 import { clashes, clashWith, SETTER_KEYS, SetterCalls, type SetterKey } from '../game/setterCalls';
 import { planSetJump, setHop } from '../game/setJump';
@@ -571,9 +572,7 @@ export class TeamPlayer implements Brain {
       if (tLow > now && !backwards && !atNet) {
         // where the hands will be when the ball gets there if the dive starts now: the slide, plus the arms' stretch
         const T = tLow - now;
-        const v0 = Math.max(PLAYER.diveSpeed, a.speed);
-        const ts = Math.min(T, v0 / PLAYER.diveDecel);
-        const reach = v0 * ts - 0.5 * PLAYER.diveDecel * ts * ts + lerp(0.45, PLAYER.diveArm, smooth01(T / PLAYER.diveDown));
+        const reach = diveReach((a.vel.x * dx + a.vel.z * dz) / (dl || 1), T);
         // (one just beyond the hands: dived for at the last moment the arms still get all the way
         // out; one arm reaches further still, `CONTACT.diveOut.reach`, a scrape that barely keeps it up)
         const short = (T <= PLAYER.diveDown ? AI.dive.stretch : AI.dive.fit) + CONTACT.diveOut.reach;
@@ -1653,7 +1652,7 @@ export class TeamAI {
         // it comes at, so the libero takes it only when its feet get there in time, as on the
         // court it takes the seam). Serve receive goes by lanes. None of this is yours when you are
         // the libero: you are sent to a ball you get to first, as anyone is, and can go for any other
-        // (you can't dive, and a ball told yours that a team-mate beside it would play is forced on you)
+        // (when you dive is yours to choose, and a ball told yours that a team-mate beside it would play is forced on you)
         const offBlock = lt?.kind === 'block';
         const L = this.players.get('L');
         const aiLibero = !!L && !L.isUser;

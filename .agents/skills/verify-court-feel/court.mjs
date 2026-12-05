@@ -56,7 +56,7 @@ Real input (DOM events, the path a player's hardware takes)
   key <Key>                   press and release (Enter, Escape, Space, Tab, F3, v, 1, Shift, ArrowRight ...)
   keydown <Key> / keyup <Key> hold and release separately (Space to load a jump, Shift+w to approach)
   mouse <down|up> [left|right]  attack / block buttons
-  look <dx> <dy>              move the mouse by pixels while the game holds the pointer (aim)
+  look <dx> <dy>              move the mouse by pixels while the game holds the pointer or the free mouse steers (aim)
   esc                         the Esc key as Chrome handles it (releases the pointer, which pauses)
   set <selector> <value>      set a slider (settings) and fire its input event
   tap <selector>              touch tap on a menu control (launch --touch)
@@ -68,6 +68,7 @@ Time
   clock <manual|real>         manual: the game only advances with step (repeatable, machine-independent)
   step <seconds> [--until <js>]   advance the manual clock; with --until stop as soon as <js> is true
   wait <js> [--timeout ms]    real clock: wait until <js> is true (default 30000 ms)
+  idle <seconds>              let real time pass with no input, on either clock (a click stops counting as a user gesture after 5)
 
 Observation
   state                       screen, HUD text, menu section and selection, open sheet, game state,
@@ -209,12 +210,54 @@ function parseArgs(argv) {
  *    back. Those are dropped here; `look` sends the relative movement a real mouse would.
  * 2. When the app publishes the game (window.__court), record contacts, outcomes and setter calls
  *    (read-only listeners), and start on the manual clock if `open --manual` asked for it.
+ * 3. Count the requests for the pointer that the browser has not answered yet, so that a command's
+ *    state is read after the answer.
+ * 4. After the user's Esc, Chrome gives the pointer back only to a user gesture (a click, a tap, a key
+ *    other than Esc) made in the last 5 seconds. Headless Chromium gives it to any request once `esc`
+ *    has released it, so such a request is refused here with Chrome's own error.
+ * 5. While the page holds the pointer Chrome takes Esc coming up as well as going down, and releases
+ *    the pointer. Headless Chromium hands the key to the page, so a pointer handed over between
+ *    `keydown Escape` and `keyup Escape` is released here, as it is for a player holding the key.
  */
 const INIT_SCRIPT = `(() => {
   window.addEventListener('mousemove', (e) => {
     if (e.isTrusted && document.pointerLockElement) e.stopImmediatePropagation();
   }, true);
-  const rec = (window.__verify = { events: [] });
+  const rec = (window.__verify = { events: [], lockPending: 0, userEsc: false });
+  // when the last user gesture was made (performance.now): a recipe can wait for it to stop counting
+  rec.gestureAt = -1e9;
+  for (const type of ['mousedown', 'pointerup', 'touchend', 'keydown'])
+    window.addEventListener(type, (e) => {
+      if (e.isTrusted && !(type === 'keydown' && ['Escape', 'Shift', 'Control', 'Alt', 'Meta'].includes(e.key))) rec.gestureAt = performance.now();
+    }, true);
+  document.addEventListener('pointerlockchange', () => {
+    if (document.pointerLockElement) rec.userEsc = false;
+  });
+  // only a pointer handed over while Esc was down: Esc pressed with the pointer held is the esc command's job
+  let escWentDownFree = false;
+  window.addEventListener('keydown', (e) => {
+    if (e.isTrusted && e.key === 'Escape' && !e.repeat) escWentDownFree = !document.pointerLockElement;
+  }, true);
+  window.addEventListener('keyup', (e) => {
+    if (!e.isTrusted || e.key !== 'Escape' || !document.pointerLockElement || !escWentDownFree) return;
+    e.stopImmediatePropagation();
+    document.exitPointerLock();
+    rec.userEsc = true;
+  }, true);
+  const askForPointer = Element.prototype.requestPointerLock;
+  if (askForPointer) Element.prototype.requestPointerLock = function (...a) {
+    if (rec.userEsc && performance.now() - rec.gestureAt > 5000) {
+      document.dispatchEvent(new Event('pointerlockerror'));
+      return Promise.reject(new DOMException('A user gesture is required to request Pointer Lock.', 'NotAllowedError'));
+    }
+    const p = askForPointer.apply(this, a);
+    if (p && typeof p.then === 'function') {
+      rec.lockPending++;
+      const answered = () => { rec.lockPending--; };
+      p.then(answered, answered);
+    }
+    return p;
+  };
   let game;
   Object.defineProperty(window, '__court', {
     configurable: true,
@@ -302,13 +345,16 @@ function snapshot() {
         ? 'settings'
         : disp('.pause')
           ? 'paused'
-          : disp('.menu')
-            ? welcomeUp
-              ? 'welcome'
-              : 'start'
-            : g.fx.replaying
-              ? 'replay'
-              : 'play';
+          : // Esc or RESUME: 3, 2, 1 over the court, the drill still paused
+            disp('.count-n')
+            ? 'counting'
+            : disp('.menu')
+              ? welcomeUp
+                ? 'welcome'
+                : 'start'
+              : g.fx.replaying
+                ? 'replay'
+                : 'play';
   const out = { screen, url: location.pathname + location.search, build: txt('.build') };
   if (crash) out.crash = { title: txt('#crash-title'), body: txt('#crash-body'), details: q('.crash-details')?.value ?? null };
   if (q('.ctx-lost')) out.contextLost = true;
@@ -552,6 +598,14 @@ async function supervisor() {
     });
 
     const snap = () => page.evaluate(snapshot);
+    // The browser's answer to a request for the pointer (RESUME, Esc in the pause menu, PLAY) arrives a
+    // moment after the click or key that asked: read the state after it, as a person's eyes do.
+    const pointerAnswered = () =>
+      page.evaluate(async () => {
+        const t0 = performance.now();
+        while (window.__verify?.lockPending > 0 && performance.now() - t0 < 3000) await new Promise((r) => setTimeout(r, 10));
+        await new Promise((r) => setTimeout(r, 0));
+      });
     const inPage = (js) => `(() => { const g = window.__court; return (${js}); })()`;
     const needGame = async () => {
       if (!(await page.evaluate(() => !!window.__court && !document.querySelector('.crash'))))
@@ -732,13 +786,17 @@ async function supervisor() {
         if (!Number.isFinite(x) || !Number.isFinite(y)) throw new Error('usage: look <dx> <dy> (pixels; right and down are positive)');
         const ok = await page.evaluate(
           ([mx, my]) => {
-            if (!document.pointerLockElement) return false;
+            // the free mouse steers too (Input.freeLook: after Esc, until the browser hands the pointer over)
+            if (!document.pointerLockElement && !window.__court?.input.freeLook) return false;
             window.dispatchEvent(new MouseEvent('mousemove', { movementX: mx, movementY: my, bubbles: true }));
             return true;
           },
           [x, y],
         );
-        if (!ok) throw new Error('the game does not hold the pointer: look only works in play (after PLAY or RESUME), not in menus');
+        if (!ok)
+          throw new Error(
+            'the game does not hold the pointer and the free mouse does not steer: look only works in play and during the count, not in menus',
+          );
         return { looked: [x, y] };
       },
       async esc() {
@@ -747,6 +805,8 @@ async function supervisor() {
         const locked = await page.evaluate(() => {
           if (!document.pointerLockElement) return false;
           document.exitPointerLock();
+          // from here the pointer goes back only to a user gesture, as in Chrome (the page's init script refuses the rest)
+          window.__verify.userEsc = true;
           return true;
         });
         if (!locked) await page.keyboard.press('Escape');
@@ -795,6 +855,12 @@ async function supervisor() {
         if (r.reached === false)
           throw Object.assign(new Error(`--until was still false after ${r.steppedSeconds} s: ${flags.until}`), { result: r });
         return r;
+      },
+      async idle([sec]) {
+        const n = Number(sec);
+        if (!(n > 0 && n <= 30)) throw new Error('usage: idle <seconds> (up to 30)');
+        await sleep(n * 1000);
+        return { idleSeconds: n };
       },
       async wait([js], flags) {
         if (!js) throw new Error('usage: wait <js> [--timeout ms]');
@@ -898,6 +964,7 @@ async function supervisor() {
       if (!QUIET.has(cmd)) {
         let full = null;
         try {
+          await withTimeout(pointerAnswered(), 10000, 'the page did not answer within 10 s').catch(() => {});
           full = await withTimeout(snap(), 30000, 'the page did not answer within 30 s');
           const d = digest(full);
           const key = JSON.stringify({ ...d, simTime: 0 });

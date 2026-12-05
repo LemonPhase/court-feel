@@ -10,7 +10,7 @@
 // the set jump (`setJump`: how high the hop is, when the body goes up for it), landing recovery, a
 // dive and how long getting up from it takes (`diveTime`, `diveGetUp`, or a long slide to a stop
 // and the get-up), air turning, where team-mates at the net meet shoulder to shoulder (`shoulder`),
-// the dive (`diveSpeed`, `diveDecel`, `diveArm`, `diveDown`, `diveTime`), the walk back between
+// the dive (`diveSpeed`, `divePush`, `diveAir`, `diveLand`, `diveDecel`, `diveHands`, `diveArm`, `diveDown`, `diveTime`), the walk back between
 // reps (`walkBack`: how long the jog may take before the player is put on the spot, how near counts
 // as back, when the game lets go of a player who walks themselves)
 
@@ -183,24 +183,40 @@ export const PLAYER = {
   setJump: { height: 0.7, near: 0.35, maxDrift: 1.5, late: 0.05 },
   landRecover: 0.2,
   /**
-   * A dive (AI defenders, at a ball the platform can't reach on foot): the body goes hands-first
-   * along the floor at `diveSpeed` m/s or the run's speed, sliding to a stop at `diveDecel` m/s²; the
-   * hands are at full stretch, `diveArm` m past the feet and `CONTACT.diveLow` m off the floor,
+   * A dive (at a ball the platform can't reach on foot; the player's is a double press,
+   * `TIMING.doublePress`): the body goes hands-first along the floor at the speed the player runs
+   * into it. From standing or slower than `diveSpeed` m/s the leg pushes it on at `divePush` m/s²
+   * for the first `diveDown` s, so a standing dive is short and a sprint's is long. Nothing slows
+   * the body in the air; `diveAir` s in it lands, loses `diveLand` m/s to the floor and slides to a
+   * stop at `diveDecel` m/s²; the hands go from `diveHands` m past the feet, as
+   * on a platform, to full stretch, `diveArm` m past them and `CONTACT.diveLow` m off the floor,
    * `diveDown` s after it starts, and the player is up again after `diveTime` s, or `diveGetUp` s
    * after a longer slide stops (`Athlete.diveUpT`), the last `diveGetUp` s of it pushing up off the
    * floor (then `landRecover` s more to be moving). With a run-up that is a ball about 2.5-3 m away
-   * dug off the floor (a sprawl or a pancake). The slide is a body on its chest and thighs on a
-   * hardwood court: a friction coefficient of about 0.4, so about 4 m/s² of braking, and a dive from
-   * a 5 m/s sprint slides about 3 m (an estimate from that, not a measurement; MatusGib,
-   * 2026-11-20: a diver "should slide on the floor more and travel a larger distance on the ground
-   * not just fall over"; it was 6 m/s², 2 m from a sprint).
+   * dug off the floor (a sprawl or a pancake).
+   * Where the speeds come from: young goalkeepers leave the floor in a dive at 3.5-3.9 m/s
+   * (doi.org/10.3390/s22197519), and elite ones, diving from standing, take about a second to a low
+   * ball and are still under 1 m/s at the first leg's push (doi.org/10.3389/fspor.2019.00015). At
+   * 10 m/s² the game's push gets them to 3 m/s, a little under that, but much sooner: at the
+   * goalkeepers' pace no ball a standing defender sees late could be dived for. The slide is a body
+   * on its chest and thighs on a hardwood court: sports floors have a friction coefficient of
+   * 0.4-0.6, so about 5 m/s² of braking. `diveAir` and `diveLand` are judgement. A dive from a 5 m/s
+   * sprint goes about 3.6 m, half of it on the floor, and one from standing about 1.2 m, the hands a
+   * metre further (estimates from those numbers: no measured distance of a
+   * volleyball dive was found; MatusGib, 2026-11-20: a diver "should slide on the floor more and
+   * travel a larger distance on the ground not just fall over"; 2026-12-05: a dive from standing is
+   * not the same as one from a full run).
    * From hitting the floor to standing takes a player about a second: the push up from the chest
    * alone is 0.5-0.7 s. 1.5 s for the whole dive (it was 1.1 s, with 0.4 s to get up: back on the
    * feet almost as they landed) is an estimate from that, not a measured figure: no study of
    * get-up times after a volleyball dive was found (MatusGib, 2026-11-15: a bit longer).
    */
   diveSpeed: 3.5,
-  diveDecel: 4,
+  divePush: 10,
+  diveAir: 0.38,
+  diveLand: 0.8,
+  diveDecel: 5,
+  diveHands: 0.45,
   diveArm: 1.0,
   diveDown: 0.3,
   diveTime: 1.5,

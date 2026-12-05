@@ -5,7 +5,7 @@
 // `TIMING`: Perfect/Good windows, swing time and stretch, tap threshold, wind-up time to full
 // charge (`chargeFull`), pass/dig lead times, the set (how long the ball loads in the hands,
 // `setLoad`; how long it can be held; how an early or late catch costs the touch; the feet ready
-// time), block height thresholds, the Setter Drill's pace (`setterDrill`: how long the result stays
+// time), the double press that dives (`doublePress`), block height thresholds, the Setter Drill's pace (`setterDrill`: how long the result stays
 // up, when the next pass leaves), input buffer
 //
 // `SET_LEVELS`: The set difficulty levels: the green window (best and worst touch), the good
@@ -35,7 +35,7 @@
 // met at full stretch goes, how much under control reads Good), how hard a pass can be
 // (`passPower`) and how much of a fast third ball sent over goes the way it bounces
 // (`overControl`), shanks (`shank`, `shankGood`, `shankSpeed`, `shankTurn`; an AI dig of the user's
-// hard spike `userSpikeShank`), how much lower a block reaching sideways is (`blockReachDrop`) and
+// hard spike `userSpikeShank`),
 // how wide one blocker's hands are as the AI reads them (`blockHalfWidth`, from `BLOCK`), a jump
 // serve met early loses its topspin (`serveEarlySpin`; the player's three serves are under
 // `SERVE`), the side dig, the dive and the overhand first ball (`sideReach`, `sideErr`, `diveLow`,
@@ -59,7 +59,8 @@
 // your set's windows are set by feel, with the ring and bar off (`setByFeel`); Default aim assist,
 // the aim assist of an athlete nobody plays (`ai`: a little more reach for an AI player's swing,
 // pass and block), air magnet strength, reach bonus, the set's footwork (`setStep`: how near the
-// spot your body takes the last steps, how it arrives), slow-mo assist, the set slow-mo (when it
+// spot your body takes the last steps, how it arrives), your dive (`dive`: how far it turns at the
+// ball, how long an early one is held back), slow-mo assist, the set slow-mo (when it
 // starts, how slow for the catch and while the ball loads)
 //
 // `PLAYBOOK`: The play designer: how far apart two front-row hitters' sets must be hit, and the
@@ -68,6 +69,12 @@
 export const TIMING = {
   /** input buffer for actions pressed slightly early */
   bufferWindow: 0.12,
+  /**
+   * The pass button pressed again within this long (real s) is a double press: a dive. Two quick
+   * taps are 0.1-0.2 s apart; a person who lifts the platform and puts it up again is slower. Judgement
+   * (not a whole number of frames at 60 a second: rounding would then decide a press on the edge of it)
+   */
+  doublePress: 0.28,
   /** spike: swing time from release to contact for an uncharged arm */
   swingNominal: 0.1,
   /** a fully drawn arm whips through faster: the ideal release is a little later */
@@ -204,10 +211,10 @@ export type SetTier = 'high' | 'hut' | 'quick' | 'backQuick' | 'backQuickOpp' | 
  * - `thickness`: of a hand (m); the ball meets its surface, not its middle.
  * - `reachTop`: the fingertips over the standing reach with the arms straight up (m), as the
  *   standing reach is measured to the middle finger's first joint.
- * - `press` (rad): the arms lean forward from the shoulders over the net at a full press (about 23
- *   degrees off vertical) and the wrists bend back a little (`wrist`, rad, < 0: back), so the palms
- *   face the hitter's floor at about 20 degrees off vertical; the shoulders come forward `lean` m
- *   with it (the torso leaning in about 15 degrees, and the shrug of a reach). Together they put the
+ * - `press` (rad): the arms lean forward from the shoulders over the net at a full press, the hands in
+ *   line with them, so the palms face the hitter's floor at about 20 degrees off vertical (up to 0.2.0
+ *   the arms leaned 23 degrees and the wrists bent back 3); the shoulders come forward `lean` m
+ *   with it (the torso leaning in, and the shrug of a reach). Together they put the
  *   fingertips about 10 cm over the net for a middle standing 0.45 m off it, for about 7 cm of height.
  *   The palms stay near upright: a spike comes down at 15-25 degrees, so it meets a palm tilted that
  *   much plus the tilt off square, and past about 40 degrees a ball aimed at a 20 cm palm meets the
@@ -241,9 +248,29 @@ export type SetTier = 'high' | 'hut' | 'quick' | 'backQuick' | 'backQuickOpp' | 
  *   (real blockers usually pull their hands back as they land), and it costs a block caught early:
  *   kept for now, to be settled with footage. #179: a real block reaches 30-37 cm over the net,
  *   this one 7-11 cm.
+ * - `push`: as the ball gets to the hands they push, `angle` rad further over the net and down in `time`
+ *   s, so a block is not a wall held still. It starts `lead` s before the ball is at the front of the
+ *   hands (the point of them nearest it), so they meet it moving and still at full height: one or two
+ *   steps into the push, about 0.3 or 0.55 m/s by where the steps fall. `lead` is more than one step
+ *   (`SIM.hz`): less, and where the steps fell would decide whether the hands had started at all. An
+ *   estimate: no source gives the size of the push. It leaves the play much as it was: in the 57960
+ *   attacks of the block sweep (`node scripts/block-sweep.mjs`), 493 stuffs and 145 balls coming down
+ *   on the blocker's side within 3.5 m of the net (waterfalls), 503 and 163 without it; every one of
+ *   those met the top tenth of the hand. Turned down: pushing over the top of the jump, or from their
+ *   hitter's contact. The hands were lower by the time the ball came, and more met the tips.
+ * - `flap`: when the block is over, the wrists flap down with the fingers (`angle` rad in `time` s). Not
+ *   before: wrists are solid while the ball is there, and never slap at it (USA Volleyball, "10 keys to
+ *   middle blocking"). It is over once the ball was touched (by this blocker or a team-mate) or went by,
+ *   or, when none came, below `from` of the jump's height on the way down. Not while their pass or set
+ *   is still on their side: a blocker coming down early keeps firm hands for the attack to come. The
+ *   hands are straight again for the landing (from `back` of the jump's height down). An estimate, like
+ *   the push.
  * - `tapeClear`: the arms never pass under the tape (that is a net fault and a broken arm): where
  *   an arm crosses the net's plane it is at least this far (m) over it, so a blocker whose
  *   shoulders are low cannot reach over, however hard it presses.
+ * - `square` (rad): a blocker's shoulders turn square to the net from feet up to this far off it
+ *   (about 40 degrees: what a trunk turns over the hips). Turned further away the hands go up where
+ *   the body faces, with less and less of the press (none side on to the net or with the back to it).
  * - `face`, `faceMax`: the hands turn toward the attacker, `face` of the way, at most `faceMax` rad:
  *   a blocker squares its hands to the hitter's arm, not to the line the ball then takes (turned to
  *   the ball's line, one blocker took a 45-degree cross over 40% more net than a line shot). The
@@ -314,6 +341,24 @@ export type SetTier = 'high' | 'hut' | 'quick' | 'backQuick' | 'backQuickOpp' | 
  *   cover (recycled: about where `CONTACT.covered.easy` says a cover still controls a ball). Out on
  *   either side is a block-out; in on the blocker's side, a soft block.
  *
+ * Shaping the block (#113, the player's: `shape`; src/game/blockShape.ts):
+ * - `speed`, `accel`: how fast the hands travel from one shape to another (m/s, m/s2): 0.4 m to the
+ *   side takes 0.21 s, side to side 0.34 s. An estimate: about what a quick aimed move of an arm that
+ *   far takes. The hands block from wherever they are on the way, so a late change is a late block.
+ * - `reach`: both hands to one side (m), and as far as the AI's late middle stretches
+ *   (`AI.middle.reach` is this number). The body leans that way from the hips with the arms
+ *   straight (about 16 degrees, 6 cm lower).
+ * - `spread`: each arm out from the shoulder in a Y (rad). The hands are then about two balls apart:
+ *   more net covered, and a hole in the middle a hitter can find.
+ * - `hide`: the hands pulled out of the way. They come back over the tape (all the press gone by
+ *   `back` of the way) as the elbows fold, and end `fold` of an arm's length from the shoulders, the
+ *   forearms up and the fingers no higher than the head. The elbows go forward where there is room
+ *   and out to the sides where there is not (a blocker's feet can be 22 cm from the net, and an upper
+ *   arm is 35 cm): they swing from `out[0]` to `out[1]` rad, keeping `room` m off the net's plane.
+ *   Turned down: leaning the chest back to make the room (it reads as falling over), and tipping the
+ *   arms back overhead (the hands stay high, where the ball goes). `firm`: a folded arm has nothing
+ *   behind it (the share of its firmness left).
+ *
  * The AI blockers: their skill is how firm their hands are (`ai.firm`) and how far they turn the
  * outside hand in (`ai.turnIn`), at `AI.blockerSkill`, against anyone's attack. They press as far
  * as you do: pressing is a trade (over the net a falling spike is met higher, so a press touches
@@ -331,13 +376,15 @@ export const BLOCK = {
   thumbGap: 0.1,
   thickness: 0.03,
   reachTop: 0.04,
-  press: 0.4,
-  wrist: -0.05,
-  lean: 0.22,
+  press: 0.36,
+  push: { angle: 0.2, time: 0.16, lead: 0.01 },
+  flap: { angle: 0.7, time: 0.16, from: 0.8, back: 0.3 },
+  lean: 0.24,
   shoulderOff: 0.18,
   pressFrom: 0.15,
   pressDown: [0.05, 0.35] as [number, number],
   tapeClear: 0.05,
+  square: 0.7,
   face: 0.5,
   faceMax: 0.4,
   turnIn: 0.35,
@@ -367,6 +414,13 @@ export const BLOCK = {
   sweepStep: 0.02,
   sweepIters: 10,
   stuffSpeed: 8,
+  shape: {
+    speed: 3,
+    accel: 40,
+    reach: 0.4,
+    spread: 0.28,
+    hide: { back: 0.5, fold: 0.34, out: [0.35, 1.4] as [number, number], room: 0.1, firm: 0.3 },
+  },
   ai: { firm: 0.85, turnIn: 0.7 },
 };
 
@@ -460,8 +514,6 @@ export const CONTACT = {
    * and one hand), as the AI's hitters and the drills' block shadows read it
    */
   blockHalfWidth: BLOCK.thumbGap / 2 + BLOCK.handWidth,
-  /** a blocker reaching sideways (`Athlete.reachX`) gets its hands this much (m) lower per metre of reach */
-  blockReachDrop: 0.5,
   /** speeds (m/s) */
   spikePerfect: 30,
   spikeGood: 26,
@@ -771,6 +823,14 @@ export const ASSIST = {
    * push the stick (past `deadzone`) the pull is only `pull` of that, so you can walk off it.
    */
   setStep: { radius: 1.2, slow: 0.5, stop: 0.03, pull: 0.5, deadzone: 0.1 },
+  /**
+   * The player's dive (aim assist, `src/game/dive.ts`): the body turns at the ball, up to `turn` rad
+   * to either side of the way the player sent it, and a dive up to `wait` s early is held back until
+   * the hands get there with the ball (30 degrees and "a bit early": MatusGib, 2026-12-04). One that
+   * already puts them within `near` m of it goes at once. All of it from the default aim assist up,
+   * less below, none at 0. The ball itself is never helped.
+   */
+  dive: { turn: Math.PI / 6, wait: 0.25, near: 0.15 },
 };
 
 /**

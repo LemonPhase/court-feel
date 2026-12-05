@@ -50,7 +50,7 @@
       "e2e": ["block_MB"]
     },
     "receive": {
-      "unit": ["drills"],
+      "unit": ["drills", "deadBall"],
       "trace": ["receive/L/good", "keys/receive/L/busy keys"],
       "e2e": ["receive_L"]
     },
@@ -76,7 +76,7 @@
       "skill": ["serve-drill"]
     },
     "rally": {
-      "unit": ["drills", "predictionReads", "rallyWheel", "replay", "teamDefence"],
+      "unit": ["drills", "deadBall", "predictionReads", "rallyWheel", "replay", "teamDefence"],
       "trace": [
         "rally/OH/good",
         "rally/OPP/good",
@@ -694,6 +694,9 @@
       ],
       "trace": ["spike/OH/perfect"],
       "note": "Measured: with every number of the section moved by 2%, this is the first run of the trace to play differently. Others may too: the comparison explains only the first."
+    },
+    "RESUME": {
+      "unit": ["pauseFlow"]
     },
     "DEFAULT_SETTINGS": {
       "trace": ["free/OH/good"],

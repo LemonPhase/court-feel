@@ -6,8 +6,9 @@ import { bounceOffHand, meetHand, touchAt, type HandHit } from '../physics/handC
 import { flyUntilY, netClearance, solveApex, solveFixedTime, solveSpeedToFloor } from '../physics/solve';
 import { Athlete, FEET_OFF_NET, type Action, type Grade, type PassForm } from './athlete';
 import type { BallEntity, Touch, TouchKind } from './ballEntity';
-import { blockPose, handGive, handPlates, handsHalfSpan, type BlockHand, type HandsContext } from './blockHands';
+import { blockPose, handGive, handPlates, handsHalfSpan, sideLean, type BlockHand, type HandsContext } from './blockHands';
 import { DEFAULT_PICK, type SetPick } from './setterCalls';
+import { dimsFor } from './proportions';
 import { HANDS_FWD, HANDS_UP, planSetJump, type SetJumpPlan } from './setJump';
 import {
   gradeRelease,
@@ -201,11 +202,12 @@ const GRADE_RANK: Record<Grade, number> = { Perfect: 3, Good: 2, Early: 1, Late:
  * graded on how far the click was from ideal (plus jump timing and reach).
  */
 /**
- * Where a blocker's hands are: over the body, or reaching sideways (`Athlete.reachX`); a reach
- * costs height (`CONTACT.blockReachDrop` per metre), so a stretched block is lower and softer.
+ * Where a blocker's hands are: over the body, or reaching sideways (`Athlete.reachX`); the body
+ * leans from the hips to reach, so a stretched block is lower.
  */
 export function blockHands(a: Athlete): { x: number; top: number } {
-  return { x: a.pos.x + a.reachX, top: a.pos.y + a.standReach + BLOCK.reachTop - Math.abs(a.reachX) * CONTACT.blockReachDrop };
+  const { hipY } = dimsFor(a.height);
+  return { x: a.pos.x + a.reachX, top: a.pos.y + hipY + (a.standReach + BLOCK.reachTop - hipY) * Math.cos(sideLean(a)) };
 }
 
 export class ContactSystem {
@@ -227,7 +229,7 @@ export class ContactSystem {
   /** search the next `horizon` seconds for the moment the ball is closest to the athlete's ideal point */
   ideal(a: Athlete, from: number, horizon = TIMING.contactLookahead, out?: IdealInfo): IdealInfo | null {
     const h = this.host;
-    if (!h.ball.active) return null;
+    if (!h.ball.inPlay) return null;
     const pred = h.ball.ensurePrediction(h.env);
     const res = out ?? { t: 0, d: 1e9, ball: new THREE.Vector3(), point: new THREE.Vector3() };
     res.d = 1e9;
@@ -314,7 +316,7 @@ export class ContactSystem {
       act.idealD = 1e9;
     }
     // only where the prediction is real: in the air, or standing under your own serve toss
-    if (!h.ball.active || !(a.state === 'air' || (a.state === 'ground' && this.serving === a))) return;
+    if (!h.ball.inPlay || !(a.state === 'air' || (a.state === 'ground' && this.serving === a))) return;
     const info = this.ideal(a, h.simTime, 0.4, this._wi);
     if (info && info.d < act.idealD) {
       act.idealD = info.d;
@@ -368,16 +370,19 @@ export class ContactSystem {
     const t = h.simTime;
     // a toss that came down unhit, or a ball somebody else has played since: nobody is serving any more
     const lt = h.ball.lastTouch;
-    if (this.serving && (!h.ball.active || lt?.athlete !== this.serving || lt.kind !== 'feed' || h.ball.pos.y <= R + 0.02))
+    if (this.serving && (!h.ball.inPlay || lt?.athlete !== this.serving || lt.kind !== 'feed' || h.ball.pos.y <= R + 0.02))
       this.serving = null;
     for (const a of athletes) {
       const act = a.action;
       // a block: keep this step's hands on the action, as the block has them (what is drawn)
       if (act && act.kind === 'block') {
+        this.blockPhase(a, act, t);
         const pose = blockPose(a, act, t, this.blockContext(a));
         act.hands = pose.plates.filter((p) => !p.arm);
         act.arms = pose.plates.filter((p) => p.arm);
         act.press = pose.press;
+        act.pushed = pose.push;
+        act.flap = pose.flap;
         continue;
       }
       if (act && act.kind === 'windup') {
@@ -401,7 +406,7 @@ export class ContactSystem {
     const set = a.airIntent === 'set';
     const assist = set ? this.setAssist(a) : h.aimAssist(a);
     a.airNudge.set(0, 0, 0);
-    if (assist <= 0 || a.state !== 'air' || !h.ball.active) return;
+    if (assist <= 0 || a.state !== 'air' || !h.ball.inPlay) return;
     if (a.action && a.action.resolved) return;
     const max = ASSIST.airMagnet * assist;
     if (set) {
@@ -429,6 +434,13 @@ export class ContactSystem {
     const ball = h.ball;
     const bp = ball.pos;
     a.idealContact(this._p);
+    // a ball out of play (`BallEntity.dead`): the arm goes through the air (`miss`), and no contact
+    // is sent on purpose, so there is no grade and no MISS: a MISS is for a ball that was there to hit
+    if (ball.dead) {
+      act.miss = true;
+      act.contactPoint.copy(this._p);
+      return;
+    }
     const dc = Math.hypot(bp.x - this._p.x, bp.y - this._p.y, bp.z - this._p.z);
     const reach = this.reach(a);
     const stretch = CONTACT.spikeReachStretch + h.aimAssist(a) * ASSIST.reachBonus;
@@ -687,7 +699,7 @@ export class ContactSystem {
   private ballIncoming(a: Athlete): boolean {
     const h = this.host;
     const lt = h.ball.lastTouch;
-    if (!h.ball.active || h.ball.state.rest) return false;
+    if (!h.ball.inPlay || h.ball.state.rest) return false;
     if (lt && lt.athlete === a && h.simTime - lt.t < 0.6) return false;
     // a ball behind the boards, below their top, is not played through them from the court's side
     // (nor from behind them back through to the court): the player goes over them (PLAYER.hurdle)
@@ -696,16 +708,47 @@ export class ContactSystem {
     return true;
   }
 
+  /**
+   * The ball is on the floor by the end of this step: the contact system is asked before the ball
+   * moves, so this is the step the ball is about to take, flown on a copy. (Turned down: the
+   * prediction's `landT`. A float's prediction is a read of where it was heading, not the ball, and
+   * it lands up to a few steps either side of it: a dive waited for a ball that was already down.)
+   */
+  private landsThisStep(): boolean {
+    const h = this.host;
+    const s = copyBall(h.ball.state, this._fly);
+    this._flyEvents.length = 0;
+    stepBall(s, 1 / SIM.hz, h.env, this._flyEvents);
+    return this._flyEvents.some((e) => e.kind === 'floor');
+  }
+
   /** platform centre for a pass / dig */
   platformPoint(a: Athlete, out: THREE.Vector3): THREE.Vector3 {
     const f = dirFromYaw(a.yaw, _f);
     if (a.state === 'dive') {
       // diving: the arms stretch out ahead, down to the floor
       const p = smooth01(a.stateT / PLAYER.diveDown);
-      const reach = lerp(0.45, PLAYER.diveArm, p);
+      const reach = lerp(PLAYER.diveHands, PLAYER.diveArm, p);
       return out.set(a.pos.x + f.x * reach, lerp(a.height * 0.34, CONTACT.diveLow, p), a.pos.z + f.z * reach);
     }
     return out.set(a.pos.x + f.x * 0.45, a.pos.y + a.height * 0.34, a.pos.z + f.z * 0.45);
+  }
+
+  /**
+   * The ball a player's dive is helped at: where it comes down to a diver's hands, in how long (s),
+   * and how much help there is (0-1, all of it from the default aim assist up). Null with no
+   * assist, or no ball coming down on their side to dive for.
+   */
+  diveBall(a: Athlete): { x: number; z: number; t: number; assist: number } | null {
+    const h = this.host;
+    const assist = clamp01(h.aimAssist(a) / ASSIST.aim);
+    if (assist <= 0 || !this.ballIncoming(a)) return null;
+    const pred = h.ball.ensurePrediction(h.env);
+    const t = pred.descendThrough(CONTACT.diveLow, h.simTime);
+    if (t < 0) return null;
+    const p = pred.posAt(t, this._b);
+    if (p.z * a.side <= 0) return null;
+    return { x: p.x, z: p.z, t: t - h.simTime, assist };
   }
 
   /** the platform swung out to side `s` (+1 right, -1 left), the feet where they are: lower, and level with the hips */
@@ -732,6 +775,8 @@ export class ContactSystem {
     const h = this.host;
     const now = h.simTime;
     const out = this._catch;
+    // a ball out of play is nobody's to set: no cue for it, and no jump (the Auto jump set reads this)
+    if (h.ball.dead) return null;
     const pred = h.ball.ensurePrediction(h.env);
     out.jump = null;
     if (a.state === 'air' || a.state === 'load') return this.airCatch(a, now, out);
@@ -844,8 +889,13 @@ export class ContactSystem {
       return false;
     }
     // resolve at the closest approach (or when it is basically centred), not on first entry
-    // into the reach sphere: the touch happens where the ball is nearest the platform or hands
-    if (d < act.minD - 1e-4 && d > 0.08) {
+    // into the reach sphere: the touch happens where the ball is nearest the platform or hands.
+    // A dive's arms are along the floor (`CONTACT.diveLow` off it), so a ball inside their reach
+    // that lands this step lands on them: it is met now. Waiting for it to come nearer was waiting
+    // for the floor, and the dive then dug a ball that was already down, a step late. (A standing
+    // platform is not on the floor: a ball that drops short of it has dropped.)
+    const lands = diving && this.landsThisStep();
+    if (d < act.minD - 1e-4 && d > 0.08 && !lands) {
       act.minD = d;
       return false;
     }
@@ -1174,6 +1224,14 @@ export class ContactSystem {
     const ball = h.ball;
     const t = h.simTime;
     if (act.absorbing) {
+      // the whistle with the ball in the hands (a fault a drill calls): they let it go, and nothing
+      // is set or graded (`BallEntity.dead`)
+      if (ball.dead) {
+        act.resolved = true;
+        act.absorbing = false;
+        act.held = false;
+        return false;
+      }
       if (!act.held) return this.pushSet(a, act, act.releaseT);
       // setting by feel every window is wider, the hold too: a late good set is never a lift
       if (t - act.arriveT - TIMING.setLoad >= TIMING.setHoldMax * this.setWider()) return this.liftSet(a, act, t);
@@ -1480,7 +1538,7 @@ export class ContactSystem {
    */
   setSpot(a: Athlete, out: V3): V3 | null {
     const h = this.host;
-    if (!h.ball.active || h.ball.state.rest) return null;
+    if (!h.ball.inPlay || h.ball.state.rest) return null;
     const c = this.setCatch(a);
     if (!c || c.at.z * a.side <= 0) return null;
     // the hands are in front of the feet (handsPoint)
@@ -1500,6 +1558,7 @@ export class ContactSystem {
   private blockAttack: Touch | null = null;
   /** the last block touch: where on which hand, and how the hand gave (for the debug view and the block sweep) */
   lastBlock: { hit: HandHit; mass: number; rest: number } | null = null;
+  /** a copy of the ball to fly ahead on, and what it met (`blockKind`, `landsThisStep`) */
   private readonly _fly = makeBall();
   private readonly _flyEvents: CollisionEvent[] = [];
 
@@ -1522,6 +1581,39 @@ export class ContactSystem {
   }
 
   /**
+   * Once a jump, a blocker's hands push as the other team's attack gets to them (`BLOCK.push`), and
+   * the block is over (`BLOCK.flap`): the ball touched or gone by, or none coming on the way down
+   */
+  private blockPhase(a: Athlete, act: Action, t: number): void {
+    if (a.state !== 'air') return;
+    const { ball } = this.host;
+    const lt = ball.lastTouch;
+    const attack = !!lt && lt.side !== a.side && (lt.kind === 'spike' || lt.kind === 'tip');
+    // a team-mate's touch of the same attack, which our hands can still meet on its way through (as `tryBlock` has it)
+    const chain = !!lt && lt.kind === 'block' && lt.side === a.side && lt.athlete !== a;
+    const coming = ball.active && (attack || (chain && t - lt.t <= BLOCK.chain)) && ball.vel.z * a.side > 0;
+    // their pass or their set still on their side: their attack is still to come, and a blocker coming
+    // down early keeps firm hands for it (only once it has had its chance is the block over)
+    const waiting = ball.active && !!lt && lt.side !== a.side && !attack && ball.pos.z * a.side < 0;
+    const over =
+      (act.resolved && act.contactT > a.takeoffT) ||
+      (coming
+        ? (ball.pos.z - a.pos.z) * a.side > 0
+        : // (a team-mate touched it, and it is not coming on to us: the block is over for both)
+          chain || (!waiting && a.vel.y < 0 && a.pos.y < BLOCK.flap.from * a.jumpH));
+    if (act.overT <= a.takeoffT && over) act.overT = t;
+    // how long until the ball meets the front of the hands, the point of them nearest it (the fingertips
+    // over the net): measured to the hands' middle, a step could carry the ball onto the fingers first
+    // and the push would start with the touch, the hands still
+    let front = Infinity;
+    for (const ps of [act.hands, act.arms])
+      for (const p of ps ?? [])
+        front = Math.min(front, p.c.z * a.side - p.hl * Math.abs(p.u.z) - p.hw * Math.abs(p.w.z) - (BLOCK.thickness / 2) * Math.abs(p.n.z));
+    const due = (front - ball.pos.z * a.side - R) / Math.abs(ball.vel.z);
+    if (act.pushT <= a.takeoffT && (over || (coming && due < BLOCK.push.lead))) act.pushT = t;
+  }
+
+  /**
    * RMB block: the blocker's two hands (src/game/blockHands.ts, `BLOCK`). The ball is touched where
    * its path this step passes within its radius of a hand, and comes off the hand as it met it
    * (src/physics/handContact.ts). What the touch is called is read from where the ball then goes.
@@ -1529,7 +1621,7 @@ export class ContactSystem {
   tryBlock(a: Athlete, act: Action): boolean {
     const h = this.host;
     const ball = h.ball;
-    if (!ball.active || ball.state.rest || act.resolved) return false;
+    if (!ball.inPlay || ball.state.rest || act.resolved) return false;
     const lt = ball.lastTouch;
     if (!lt || lt.athlete === a) return false;
     const t = h.simTime;

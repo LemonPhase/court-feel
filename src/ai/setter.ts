@@ -120,7 +120,7 @@ export class SetterBrain implements Brain {
       a.reachUp = 0;
       return;
     }
-    const mine = ball.active && ball.lastTouch?.athlete !== a && this.shouldPlay(g);
+    const mine = ball.inPlay && ball.lastTouch?.athlete !== a && this.shouldPlay(g);
     // the action the last ball was played with (hands, or forearms for a bump set)
     const lastKind = this.bump ? 'pass' : 'set';
     if (!mine) {

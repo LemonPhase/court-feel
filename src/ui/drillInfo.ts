@@ -69,10 +69,12 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
       { k: 'A  D', a: 'Shuffle along the net' },
       { k: 'Right mouse', a: 'Hands up. Hold it in the air to press over.' },
       { k: 'Space', a: 'Block jump' },
+      { k: '1  2  3  4', a: 'While you block: hands left, right, a wide Y, hidden. The same key again: the plain block' },
     ],
     touch: [
       { k: 'Left thumb', a: 'Shuffle along the net' },
       { k: 'BLOCK', a: 'Hold: hands up and jump' },
+      { k: 'Slide on BLOCK', a: 'Hands left, right, up for a wide Y, down to hide them. Back to the middle: the plain block' },
     ],
   },
   receive: {
@@ -82,11 +84,11 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
     scored: 'every pass, rated 0 to 3',
     keys: [
       { k: 'W A S D', a: 'Get behind the ball' },
-      { k: 'E', a: 'Pass or dig. Press early and hold.' },
+      { k: 'E', a: 'Pass or dig. Press early and hold. Twice quickly: dive.' },
     ],
     touch: [
       { k: 'Left thumb', a: 'Get behind the ball' },
-      { k: 'PASS', a: 'Hold. Press early.' },
+      { k: 'PASS', a: 'Hold. Press early. Tap twice: dive.' },
     ],
   },
   setter: {
@@ -155,7 +157,7 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
       'Six against six, you in your position. The AI receives, sets (often to you), attacks, blocks and digs. "Your ball!" and a green landing marker tell you when it is yours.',
     scored: 'when you stop. The score runs; there is no set to win yet.',
     keys: [
-      { k: 'E', a: 'Pass or dig when it is your ball' },
+      { k: 'E', a: 'Pass or dig when it is your ball. Twice quickly: dive.' },
       { k: 'Shift + W  Left mouse', a: 'Approach when the set is yours, hold to wind up, release to swing' },
       { k: 'Space', a: 'Jump: to hit, or to block at the net' },
       { k: 'Right mouse', a: 'Block at the net, set off it (press as it reaches your hands, release in the green)' },
@@ -168,7 +170,7 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
     ],
     touch: [
       STICK_RUN,
-      { k: 'PASS', a: 'Hold when it is your ball' },
+      { k: 'PASS', a: 'Hold when it is your ball. Tap twice: dive.' },
       { k: 'JUMP  HIT', a: 'As in the Spike Drill' },
       { k: 'BLOCK', a: 'Hold: hands up and jump, or set' },
       { k: 'HIGH  GO …', a: "Top left: call your route; ROUTES shows them and your setter's play", hitters: true },
@@ -225,8 +227,9 @@ export const ALL_CONTROLS: { kb: KeyGroup[]; touch: KeyGroup[] } = {
     {
       title: 'Defend and set',
       rows: [
-        { k: 'E', a: 'Pass / dig' },
+        { k: 'E', a: 'Pass / dig. Twice quickly: dive.' },
         { k: 'Right mouse', a: 'Block at the net, set off it (press as it reaches your hands, release in the green)' },
+        { k: '1  2  3  4', a: 'While you block: hands left, right, a wide Y, hidden. The same key again: the plain block' },
       ],
     },
     {
@@ -279,8 +282,9 @@ export const ALL_CONTROLS: { kb: KeyGroup[]; touch: KeyGroup[] } = {
     {
       title: 'Defend and set',
       rows: [
-        { k: 'PASS', a: 'Hold' },
+        { k: 'PASS', a: 'Hold. Tap twice: dive.' },
         { k: 'BLOCK', a: 'Hold: hands up and jump. It sets when the ball drops onto you.' },
+        { k: 'Slide on BLOCK', a: 'Hands left, right, up for a wide Y, down to hide them. Back to the middle: the plain block' },
       ],
     },
     {

@@ -1,8 +1,10 @@
-import { SERVE } from '../config';
-import { clamp01 } from '../core/mathx';
+import { ASSIST, PLAYER, SERVE, TIMING } from '../config';
+import { clamp01, yawFromDir } from '../core/mathx';
 import { tossFor } from './contact';
+import { planDive } from './dive';
 import type { ServeKind } from '../config';
 import type { Athlete } from './athlete';
+import { SHAPE_KEYS, stepBlockShape, type BlockShape } from './blockShape';
 import type { ContactSystem } from './contact';
 import type { Tutorial } from './tutorial';
 import type { UserController } from './userController';
@@ -22,6 +24,8 @@ export interface UserActionsHost {
   readonly user: UserController;
   readonly tutorial: Pick<Tutorial, 'ownsButtons' | 'quiet'>;
   readonly serveKind: ServeKind;
+  /** a command key went down: true once for each press (`takeKey`) */
+  keyPressed(code: string): boolean;
   /** a swing was released: how far from the ideal moment, and when it meets the ball */
   notePress(err: number, contactT: number): void;
 }
@@ -78,6 +82,7 @@ export class UserActions {
   private attack(): boolean {
     const g = this.g;
     const me = g.me;
+    if (me.state === 'dive') return false;
     const act = me.action;
     // already mid-swing: buffer the press
     if (act && act.kind === 'swing' && !act.resolved) return false;
@@ -91,6 +96,7 @@ export class UserActions {
   private rightButton(): boolean {
     const g = this.g;
     const me = g.me;
+    if (me.state === 'dive') return false;
     if (me.action && me.action.kind === 'swing' && !me.action.resolved) return false;
     if (me.action && me.action.kind === 'windup') return false;
     if (g.contact.wantsSet(me)) {
@@ -98,7 +104,24 @@ export class UserActions {
       return true;
     }
     me.startAction('block', g.simTime);
+    // (a key from before the block is not a shape for it)
+    this.shapeKey();
     return true;
+  }
+
+  /** once a frame, before the drill reads its calls: while you block, 1 to 4 are the block's shape (the same key again: the plain block) */
+  shapeBlock(): void {
+    const me = this.g.me;
+    if (me.action?.kind !== 'block') return;
+    const shape = this.shapeKey();
+    if (shape) me.blockShape = me.blockShape === shape ? null : shape;
+  }
+
+  /** the shape whose key went down, if one did (all of them are taken) */
+  private shapeKey(): BlockShape | null {
+    let on: BlockShape | null = null;
+    for (const shape of Object.keys(SHAPE_KEYS) as BlockShape[]) if (this.g.keyPressed(SHAPE_KEYS[shape])) on = shape;
+    return on;
   }
 
   private pass(): boolean {
@@ -106,9 +129,52 @@ export class UserActions {
     const me = g.me;
     // (a hurdle over the boards is not refused: the ball may be played in the air over them, PLAYER.hurdle)
     if (me.state === 'air' || me.state === 'load') return false;
-    if (me.action && me.action.kind === 'pass' && !me.action.resolved) return true;
+    // (on the floor a press is dropped, not buffered: pressed again and again, it would be the next double press)
+    if (me.state === 'dive') return true;
+    const double = g.user.realTime - this.passAt <= TIMING.doublePress;
+    this.passAt = g.user.realTime;
+    if (me.action && me.action.kind === 'pass' && !me.action.resolved) {
+      // pressed twice, the platform still waiting for the ball: dive for it
+      if (double && !this.diving) {
+        const { moveX, moveZ } = me.cmd;
+        const yaw = moveX || moveZ ? yawFromDir(moveX, moveZ) : me.yaw;
+        this.diving = { yaw, at: g.simTime };
+        this.dive();
+      }
+      return true;
+    }
     me.startAction('pass', g.simTime);
     return true;
+  }
+
+  /** when the pass button last went down (the controller's clock) */
+  private passAt = -Infinity;
+  /** a dive asked for and not begun: the way the player sent it, and when (sim time) */
+  private diving: { yaw: number; at: number } | null = null;
+
+  /** the dive asked for: now, or held a little longer (`planDive`) */
+  private dive(): void {
+    const g = this.g;
+    const me = g.me;
+    const d = this.diving;
+    if (!d) return;
+    // (the platform got to the ball first, or the body is off the floor: no dive)
+    if ((me.state !== 'ground' && me.state !== 'land') || me.action?.kind !== 'pass' || me.action.resolved) {
+      this.diving = null;
+      return;
+    }
+    const ball = g.contact.diveBall(me);
+    let yaw = d.yaw;
+    if (ball) {
+      const { turn, wait } = ASSIST.dive;
+      const plan = planDive(me.pos, me.vel, d.yaw, ball, turn * ball.assist, wait * ball.assist - (g.simTime - d.at));
+      if (plan.wait > 0) return;
+      yaw = plan.yaw;
+    }
+    this.diving = null;
+    me.dive(yaw);
+    // the arms stay out until the get-up, held or not
+    me.startAction('pass', g.simTime).held = false;
   }
 
   /** when the toss button went down (sim time), -1 while it is not held */
@@ -145,8 +211,10 @@ export class UserActions {
   }
 
   /** per fixed step: zone contacts for held actions */
-  step(_dt: number): void {
+  step(dt: number): void {
     const g = this.g;
+    stepBlockShape(g.me, dt);
+    this.dive();
     // AI brains resolve their own touches; this handles the user's held actions
     for (const a of [g.me]) {
       const act = a.action;
@@ -156,7 +224,10 @@ export class UserActions {
       else if (act.kind === 'block') g.contact.tryBlock(a, act);
       if (act.resolved || a.action !== act) continue;
       // a tapped pass expires; a set never caught ends once the ball has gone by (no second press for it)
-      if (act.kind === 'pass' && !act.held && g.simTime - act.t0 > 0.85) a.endAction();
+      // (a dive's lasts until the diver pushes up off the floor)
+      if (a.state === 'dive') {
+        if (a.stateT > a.diveUpT - PLAYER.diveGetUp) a.endAction();
+      } else if (act.kind === 'pass' && !act.held && g.simTime - act.t0 > 0.85) a.endAction();
       else if (act.kind === 'set' && !act.absorbing && (act.idealT > 0 ? g.simTime > act.idealT + 0.3 : g.simTime - act.t0 > 2))
         a.endAction();
     }
