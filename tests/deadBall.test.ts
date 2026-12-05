@@ -160,6 +160,67 @@ describe('a dive meets the ball before the floor, or not at all', () => {
     expect(sim.ball.dead).toBe(false);
     expect(sim.ball.vel.y).toBeGreaterThan(0);
   });
+
+  it('a float that comes down sooner than it was read to lands on the arms too: dug, not left to drop', () => {
+    // a float serve is read where it was heading a moment ago (`BALL.float.read`), not where it is:
+    // this one comes down two steps before its prediction says. The dive's arms are along the floor
+    // just beyond where it lands, the ball still coming on to them
+    const flight = { from: { x: 0, y: 3, z: -9 }, to: { x: 0, y: R, z: 7 }, time: 1.1 };
+    const floatScene = () => {
+      const s = scene({ dice: { roll: 0.5 }, drill: { passTarget: () => ({ x: 1, y: 2.35, z: 0.9, apex: 4 }) } });
+      const v = s.send(flight, { athlete: null, kind: 'serve', side: -1 });
+      s.sim.ball.hit(v, { x: 0, y: 0, z: 0 }, 1, s.sim.simTime, 3);
+      return s;
+    };
+    // where and when it really lands, with nobody there
+    const alone = floatScene();
+    const land = new THREE.Vector3();
+    let landT = -1;
+    let readT = -1;
+    alone.run(2, () => {
+      const f = alone.sim.ball.events.find((e) => e.kind === 'floor');
+      if (f) [land.x, land.z, landT] = [f.x, f.z, alone.sim.simTime];
+      // (when the prediction had it landing, read the step before it did)
+      else readT = alone.sim.ball.ensurePrediction(alone.sim.env).landT;
+      return !!f;
+    });
+    expect(landT).toBeGreaterThan(0);
+    expect(readT).toBeGreaterThan(landT + DT);
+    // where a dive puts its arms, from where it starts, by the time they are down
+    const yaw = yawFromDir(-0.9, -1.85);
+    const probe = scene();
+    const p = probe.athlete('L', 1, { x: 0, z: 6 });
+    const from = p.pos.clone();
+    p.dive(yaw);
+    probe.run(PLAYER.diveDown);
+    const arms = probe.sim.contact.platformPoint(p, new THREE.Vector3()).sub(from);
+
+    const s = floatScene();
+    const { sim } = s;
+    sim.judge.arm(sim.ball);
+    const me = s.athlete('L', 1, { x: land.x - arms.x, z: land.z + 0.15 - arms.z });
+    let dived = false;
+    const defender: Brain = {
+      athlete: me,
+      step: (_dt, g) => {
+        if (!dived && g.simTime >= landT - PLAYER.diveDown - 1e-9) {
+          dived = true;
+          me.dive(yaw);
+          me.startAction('pass', g.simTime);
+        }
+        if (dived && me.action?.kind === 'pass' && !me.action.resolved) g.contact.tryPass(me, me.action);
+      },
+    };
+    sim.setBrain(me, defender);
+    let floor = 0;
+    s.run(2, () => {
+      floor += sim.ball.events.filter((e) => e.kind === 'floor').length;
+      return s.touches.length > 0 || floor > 0;
+    });
+    expect(s.touches.map((t) => t.ev.form)).toEqual(['dive']);
+    expect(floor).toBe(0);
+    expect(s.outcomes).toEqual([]);
+  });
 });
 
 describe('a ball the rally was called on is dead before it lands', () => {

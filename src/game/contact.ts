@@ -703,12 +703,18 @@ export class ContactSystem {
     return true;
   }
 
-  /** the ball is on the floor by the end of this step (the contact system is asked before the ball moves) */
+  /**
+   * The ball is on the floor by the end of this step: the contact system is asked before the ball
+   * moves, so this is the step the ball is about to take, flown on a copy. (Turned down: the
+   * prediction's `landT`. A float's prediction is a read of where it was heading, not the ball, and
+   * it lands up to a few steps either side of it: a dive waited for a ball that was already down.)
+   */
   private landsThisStep(): boolean {
     const h = this.host;
-    const landT = h.ball.ensurePrediction(h.env).landT;
-    // (its landing is timed in whole steps from an earlier one: within half a step of now is now)
-    return landT > 0 && landT < h.simTime + 0.5 / SIM.hz;
+    const s = copyBall(h.ball.state, this._fly);
+    this._flyEvents.length = 0;
+    stepBall(s, 1 / SIM.hz, h.env, this._flyEvents);
+    return this._flyEvents.some((e) => e.kind === 'floor');
   }
 
   /** platform centre for a pass / dig */
@@ -1530,6 +1536,7 @@ export class ContactSystem {
   private blockAttack: Touch | null = null;
   /** the last block touch: where on which hand, and how the hand gave (for the debug view and the block sweep) */
   lastBlock: { hit: HandHit; mass: number; rest: number } | null = null;
+  /** a copy of the ball to fly ahead on, and what it met (`blockKind`, `landsThisStep`) */
   private readonly _fly = makeBall();
   private readonly _flyEvents: CollisionEvent[] = [];
 
