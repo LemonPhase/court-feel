@@ -190,7 +190,7 @@ export class MiniRally extends Mode {
       if (!play || !needsGoodPass(play)) return;
       word = `${play.short.toUpperCase()}!`;
       sub = 'in system';
-    } else if (r.call === 'hut') {
+    } else if (r.call === 'semi') {
       word = 'HUT!';
       sub = this.position !== 'MB' ? 'semi-system' : this.hutQuick(r) ? 'semi-system · quick only if you are up' : 'semi-system · no quick';
     } else if (r.call === 'out') {
@@ -203,7 +203,7 @@ export class MiniRally extends Mode {
     }
     const s = r.setter;
     // (the 0.42 m a call's bubble sits over a head stays written in these callbacks: see MINI_RALLY in config)
-    g.hud.call(this.setterName(s), word, sub, r.call === 'in' || r.call === 'hut' ? r.call : 'out', (out) =>
+    g.hud.call(this.setterName(s), word, sub, r.call === 'in' || r.call === 'semi' ? r.call : 'out', (out) =>
       out.set(s.rpos.x, s.rpos.y + s.height + 0.42, s.rpos.z),
     );
     g.events.emit('setterCall', { athlete: s, call: r.call });
@@ -225,7 +225,7 @@ export class MiniRally extends Mode {
 
   /** off this HUT! pass the middle's quick may still go (the pass is close enough to the net) */
   private hutQuick(r: SetterRead): boolean {
-    return middleQuick('hut', offNet(r.at, 1)) > 0;
+    return middleQuick('semi', offNet(r.at, 1)) > 0;
   }
 
   /** who is setting for us: the setter, or the libero backing up when the setter played the first ball */
@@ -383,7 +383,7 @@ export class MiniRally extends Mode {
     // played the first ball) the set is out of system: high balls to the pins, no quick, no pipe
     const backup = a !== this.home.players.get('S');
     const call = backup ? 'out' : worseCall(this.pass, passCall(a.pos, a.side));
-    const opts = callOptions(this.g, this.hitters, this.setterCalls, call !== 'in', call === 'hut');
+    const opts = callOptions(this.g, this.hitters, this.setterCalls, call !== 'in', call === 'semi');
     return backup ? opts.filter((o) => o.key !== 'PIPE') : opts;
   }
 
@@ -441,7 +441,7 @@ export class MiniRally extends Mode {
     const read = this.hitter && this.home.touches === 1 ? this.read : null;
     const who = read ? this.setterName(read.setter) : 'SETTER';
     if (read?.call === 'out') return `${who}: HIGH · out of system · ${me.role === 'MB' ? 'no quick this time' : 'wait for the high ball'}`;
-    if (read?.call === 'hut')
+    if (read?.call === 'semi')
       return `${who}: HUT · semi-system · ${me.role === 'MB' ? (this.hutQuick(read) ? 'run the quick, it may still come' : 'no quick this time') : 'a fast set goes up as a hut'}`;
     if (read?.call === 'help') return `${who}: HELP · they can't get to it · no set this time`;
     if ((me.role === 'MB' || (this.play && isQuick(this.play))) && this.home.passToSetter(g))

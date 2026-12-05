@@ -147,8 +147,8 @@ function runFast(h: CallHitter, at: { x: number; y: number; z: number }, tSet: n
 }
 
 /** your pass as you set it: in system (a ball on the tape too), HUT! or HIGH! (AI.zones; no touch: HIGH!) */
-export type PassCall = 'in' | 'hut' | 'out';
-const PASS_CALLS: readonly PassCall[] = ['in', 'hut', 'out'];
+export type PassCall = 'in' | 'semi' | 'out';
+const PASS_CALLS: readonly PassCall[] = ['in', 'semi', 'out'];
 /** the worse of two calls of a pass */
 export function worseCall(a: PassCall, b: PassCall): PassCall {
   return PASS_CALLS.indexOf(a) > PASS_CALLS.indexOf(b) ? a : b;

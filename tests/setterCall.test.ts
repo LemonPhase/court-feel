@@ -83,9 +83,9 @@ describe("the setter's call on the pass (Mini Rally)", () => {
     expect(team.read?.off).toBeLessThan(0.5);
   });
 
-  it('the middle runs a quick on every pass the setter calls in system, off a HUT! pass only from under 2.5 m off the net, and on none they call high', () => {
+  it('the middle runs a quick on every pass the setter calls in system, off a semi-system pass only from inside the 3 m line, and on none they call high', () => {
     let quicks = 0;
-    for (let z = 1.0; z < 3.4; z += 0.1) {
+    for (let z = 1.0; z < 3.9; z += 0.1) {
       const { s, sim, team, pass } = homeTeam('OH');
       pass(SETTER_SPOT.x, z);
       s.step(31);
@@ -95,13 +95,13 @@ describe("the setter's call on the pass (Mini Rally)", () => {
       const at = `a pass ${z.toFixed(2)} m off (${call})`;
       if (call === 'in') expect(quick, at).toBe(true);
       if (call === 'out') expect(quick, at).toBe(false);
-      if (z < AI.zones.hutMiddleMax - 0.2) expect(quick, at).toBe(true);
-      if (z > AI.zones.hutMiddleMax + 0.2) expect(quick, at).toBe(false);
+      if (z < AI.zones.semiQuickMax - 0.2) expect(quick, at).toBe(true);
+      if (z > AI.zones.semiQuickMax + 0.2) expect(quick, at).toBe(false);
       if (quick) quicks++;
     }
     // (the sweep crosses the line: some on, some off)
     expect(quicks).toBeGreaterThan(3);
-    expect(quicks).toBeLessThan(20);
+    expect(quicks).toBeLessThan(27);
   });
 
   it('a pass more than 3.5 m off the net is called out of system ("high")', () => {
@@ -110,7 +110,7 @@ describe("the setter's call on the pass (Mini Rally)", () => {
     flight();
     expect(reads).toHaveLength(1);
     expect(reads[0].r.call).toBe('out');
-    expect(offNet(team.read!.at, 1)).toBeGreaterThan(AI.zones.hutMax);
+    expect(offNet(team.read!.at, 1)).toBeGreaterThan(AI.zones.semiMax);
   });
 
   it('the set follows the call: a called go is fast in system and a high ball out of system', () => {
@@ -389,15 +389,15 @@ describe('HUT!, the tape ball and the late setter (Mini Rally)', () => {
 
   it('a pass on the 3 m line is called HUT! and a called go goes up as a hut', () => {
     const { team, set, above } = rep('Go', SETTER_TARGET.x, 3.0);
-    expect(team.read!.call).toBe('hut');
-    expect(team.read!.zone).toBe('hut');
+    expect(team.read!.call).toBe('semi');
+    expect(team.read!.zone).toBe('semi');
     expect(above).toBeCloseTo(HUT_APEX, 6);
     expect((set as { time?: number }).time).toBeUndefined();
   });
 
   it('off a HUT! pass a high ball stays the high ball, no higher', () => {
     const { team, above } = rep('High', SETTER_TARGET.x, 3.0);
-    expect(team.read!.call).toBe('hut');
+    expect(team.read!.call).toBe('semi');
     expect(above).toBeCloseTo(LANES.OH.apexAbove, 6);
   });
 
@@ -438,7 +438,7 @@ describe('HUT!, the tape ball and the late setter (Mini Rally)', () => {
     const { s, team, ball, reads, pass } = homeTeam('OH');
     pass(SETTER_TARGET.x, 3.0);
     s.run(AI.setterRead + 0.05);
-    expect(team.read!.call).toBe('hut');
+    expect(team.read!.call).toBe('semi');
     // (knocked on its way: now it comes down on the setter's target)
     s.send({
       from: { x: ball.pos.x, y: ball.pos.y, z: ball.pos.z },
@@ -446,8 +446,8 @@ describe('HUT!, the tape ball and the late setter (Mini Rally)', () => {
       apex: ball.pos.y + 0.6,
     });
     s.run(0.3);
-    expect(team.read!.call).toBe('hut');
-    expect(reads.every((r) => r.r.call === 'hut')).toBe(true);
+    expect(team.read!.call).toBe('semi');
+    expect(reads.every((r) => r.r.call === 'semi')).toBe(true);
   });
 
   it('a backup setter always calls HIGH!, even off a pass to the target', () => {
@@ -468,19 +468,19 @@ describe('HUT!, the tape ball and the late setter (Mini Rally)', () => {
       const g = headlessGame('rally', pos);
       const home = (g.mode as unknown as { home: { onRead: (r: SetterRead) => void; players: Map<string, Athlete> } }).home;
       const setter = home.players.get('S')!;
-      home.onRead({ touch: null, setter, call: 'hut', zone: 'hut', at: { x: SETTER_SPOT.x, z: d }, off: d });
+      home.onRead({ touch: null, setter, call: 'semi', zone: 'semi', at: { x: SETTER_SPOT.x, z: d }, off: d });
       return g.said.filter((l) => l.startsWith('call')).join(' | ');
     };
-    expect(said('OH', 3.0)).toBe('call SETTER HUT! semi-system hut');
-    expect(said('MB', 2.0)).toBe('call SETTER HUT! semi-system · quick only if you are up hut');
-    expect(said('MB', 3.0)).toBe('call SETTER HUT! semi-system · no quick hut');
+    expect(said('OH', 3.0)).toBe('call SETTER HUT! semi-system semi');
+    expect(said('MB', 2.0)).toBe('call SETTER HUT! semi-system · quick only if you are up semi');
+    expect(said('MB', 3.0)).toBe('call SETTER HUT! semi-system · no quick semi');
   });
 
   it('off a HUT! pass the set is at least twice as hard to put on the spot as off a perfect pass', () => {
     const inSys = rep('High', SETTER_TARGET.x, SETTER_TARGET.z);
     expect(inSys.set.err).toBeCloseTo(1, 6);
     const hut = rep('High', SETTER_TARGET.x, 3.0);
-    expect(hut.set.err!).toBeGreaterThan(AI.zones.err.hut);
+    expect(hut.set.err!).toBeGreaterThan(AI.zones.err.semi);
   });
 
   it('off the tape a high ball is harder to put on the spot than a tempo set', () => {

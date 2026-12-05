@@ -764,7 +764,7 @@ body.touchmode .coach-cue { bottom: 44px; font-size: 14px; padding: 8px 14px; }
   --c: var(--cyan); }
 .callout.show { opacity: 1; }
 .callout.c-out { --c: var(--orange); }
-.callout.c-hut { --c: var(--gold); }
+.callout.c-semi { --c: var(--gold); }
 .callout-bubble { position: relative; margin-bottom: 11px; padding: 3px 14px 6px; border-radius: 12px; text-align: center; white-space: nowrap;
   background: rgba(8,10,16,0.74); border: 2px solid var(--c); box-shadow: 0 0 16px color-mix(in srgb, var(--c) 45%, transparent);
   transform-origin: 50% 100%; }
