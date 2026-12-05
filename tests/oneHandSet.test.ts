@@ -33,7 +33,7 @@ describe('which ball is set with one hand', () => {
 const DT = 1 / SIM.hz;
 
 /** our team in offence, the libero's pass coming down near the tape at (x, z) (z < 0: over it) */
-function tapePass(z: number, o: { mbDown?: boolean; mbFront?: number; noJump?: boolean } = {}) {
+function tapePass(z: number, o: { mbDown?: boolean; mbFront?: number; noJump?: boolean; mbOff?: boolean } = {}) {
   const s = scene({ seed: 3 });
   const team = s.team(1, {});
   s.place(team, 'offense');
@@ -51,6 +51,12 @@ function tapePass(z: number, o: { mbDown?: boolean; mbFront?: number; noJump?: b
   let t = 0;
   s.run(3, () => {
     if (o.mbDown) MB.state = 'dive';
+    // (a middle who never went for the quick: held on the floor back at the 3 m line)
+    if (o.mbOff) {
+      MB.pos.set(SETTER_SPOT.x - 3, 0, 3);
+      MB.vel.set(0, 0, 0);
+      MB.state = 'ground';
+    }
     t += 1;
     if (early < 0 && S.action?.kind === 'set' && !S.action.resolved && S.action.oneHand) early = t;
     return s.sim.ball.lastTouch?.kind === 'set';
@@ -110,6 +116,28 @@ describe("the AI setter's one-hand set (Mini Rally)", () => {
 
   it('a pin from one hand only when the middle cannot be set (down after a dive)', () => {
     const r = firstOneHand({ mbDown: true });
+    expect(r.setFor).not.toBe(r.MB);
+    expect([r.team.players.get('OH1'), r.team.players.get('OPP')]).toContain(r.setFor);
+  });
+
+  it('a one-hand set is an in-system ball: the middle reads it as one, whatever the last ball was', () => {
+    const s = scene({ seed: 3 });
+    const team = s.team(1, {});
+    s.place(team, 'offense');
+    // (the last ball was a high one, out of system)
+    team.setInSystem = false;
+    const L = team.players.get('L')!;
+    s.send(
+      { from: { x: -1, y: 0.85, z: 6.4 }, to: { x: SETTER_SPOT.x - 0.14, y: 2.07, z: -0.4 }, apex: 4.4 },
+      { athlete: L, kind: 'pass', side: 1 },
+    );
+    s.run(3, () => s.sim.ball.lastTouch?.kind === 'set');
+    expect(team.players.get('S')!.action?.oneHand).toBeDefined();
+    expect(team.setInSystem).toBe(true);
+  });
+
+  it('a middle who is not up for the quick is not set from one hand: the ball goes to the nearer pin', () => {
+    const r = firstOneHand({ mbOff: true });
     expect(r.setFor).not.toBe(r.MB);
     expect([r.team.players.get('OH1'), r.team.players.get('OPP')]).toContain(r.setFor);
   });

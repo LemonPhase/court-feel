@@ -1187,6 +1187,14 @@ export class ContactSystem {
     return p.z * side <= 0 && !this.overTape(p, side);
   }
 
+  /**
+   * Your set of a ball at `p` is one-handed: it is over the tape, and you are the one setting the
+   * middle (a backup has the pins only, and sets the ball as a backup does)
+   */
+  private oneHandFor(a: Athlete, p: V3, opts: SetOption[]): boolean {
+    return this.overTape(p, a.side) && opts.some((o) => o.key === 'MB');
+  }
+
   /** a one-hand ball (oneHandBall) up over the tape: below it, a ball past the net is on their side of it */
   private overTape(p: V3, side: 1 | -1): boolean {
     return oneHandBall(p, side) && p.y > this.host.env.netTop;
@@ -1272,7 +1280,7 @@ export class ContactSystem {
     if (c) {
       act.idealT = c.t;
       // (a ball coming over the net: the net hand goes up for it alone; the view draws it)
-      act.oneHand = this.overTape(c.at, a.side) ? (act.oneHand ?? 'front') : undefined;
+      act.oneHand = this.oneHandFor(a, c.at, h.setOptions(a)) ? (act.oneHand ?? 'front') : undefined;
     }
     const r = this.setReach(a);
     const d = Math.hypot(bp.x - P.x, bp.y - P.y, bp.z - P.z);
@@ -1285,6 +1293,11 @@ export class ContactSystem {
       act.minD = d;
       return false;
     }
+    // wholly over their side when it comes to the hands, it is theirs (rule 11.4.1): the press is spent, nothing is set
+    if (bp.z * a.side < -R) {
+      a.endAction();
+      return false;
+    }
     // caught. Pressed late, the ball had already passed the hands' height: when, from its speed
     if (act.idealT < 0) act.idealT = bp.y < P.y && ball.vel.y < -0.5 ? t - (P.y - bp.y) / -ball.vel.y : t;
     act.minD = Math.min(d, act.minD);
@@ -1293,7 +1306,7 @@ export class ContactSystem {
     // the touch is fixed at the catch, for the set you are giving now
     const level = this.setLevel();
     const opts = h.setOptions(a);
-    const one = this.overTape(bp, a.side);
+    const one = this.oneHandFor(a, bp, opts);
     act.oneHand = undefined;
     if (opts.length) {
       const best = this.chooseSetOption(a, opts, bp);
@@ -1408,10 +1421,10 @@ export class ContactSystem {
     return best;
   }
 
-  /** your one-hand set's windows (graded on the catch): the middle's green, a sliver of it to a pin (CONTACT.oneHand) */
+  /** your one-hand set's windows (graded on the catch): a share of the level's best green to the middle, a sliver of it to a pin (CONTACT.oneHand) */
   private oneHandWindow(o: SetOption, level: SetLevel, wider: number): SetWindow {
     const O = CONTACT.oneHand;
-    const green = O.green * (o.key === 'MB' || o.dump ? 1 : O.pinWindow) * wider;
+    const green = Math.max(O.minGreen, SET_LEVELS[level].green[0] * O.share * (o.key === 'MB' || o.dump ? 1 : O.pinWindow)) * wider;
     return { green, good: green * SET_LEVELS[level].goodMul };
   }
 
@@ -1424,7 +1437,7 @@ export class ContactSystem {
    * two-hand ball, or no middle to set.
    */
   private oneHandOption(a: Athlete, opts: SetOption[], from: V3): SetOption | null {
-    if (!this.overTape(from, a.side)) return null;
+    if (!this.oneHandFor(a, from, opts)) return null;
     const key = this.host.setPick?.(a) ?? null;
     const touch = this.host.ball.lastTouch;
     let m = this.oneHandPick.get(a);
@@ -1605,7 +1618,7 @@ export class ContactSystem {
       air,
       wider,
     );
-    const one = !!option && this.overTape(at, a.side);
+    const one = !!option && this.oneHandFor(a, at, opts);
     const w = one ? this.oneHandWindow(option, level, wider) : setWindow(touch, level, wider);
     // (one hand: the ball it will be, short)
     const shown = one ? { ...option, apex: oneHandApex(option) } : option;

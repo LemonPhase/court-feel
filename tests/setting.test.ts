@@ -612,6 +612,8 @@ function setRep(o: {
   byFeel?: boolean;
   /** the pass comes down over the tape (oneHandBall), the setter at the net: the middle is on too */
   oneHand?: boolean;
+  /** a backup's set over the tape: the pins only, no middle to set */
+  noMiddle?: boolean;
   /** Settings: Auto jump set: the body goes up by itself (else you jump for a ball over the tape) */
   autoJump?: boolean;
   /** this key is picked from 0.1 s before the ball arrives (after the bar showed it over the net, at 0.2 s) */
@@ -621,7 +623,8 @@ function setRep(o: {
     { target: OH_TARGET, apex: OH_TARGET.y + 1.65, hitter: null, label: 'OH High', key: 'OH', window: o.window },
     { target: OPP_TARGET, apex: OPP_TARGET.y + 1.55, hitter: null, label: 'OPP Back', key: 'OPP' },
   ];
-  if (o.oneHand) options.push({ target: MB_TARGET, apex: MB_TARGET.y + 0.4, hitter: null, label: 'MB 1', key: 'MB', fast: true });
+  if (o.oneHand && !o.noMiddle)
+    options.push({ target: MB_TARGET, apex: MB_TARGET.y + 0.4, hitter: null, label: 'MB 1', key: 'MB', fast: true });
   let T = Infinity;
   const s = scene({
     seed: o.seed ?? 3,
@@ -831,7 +834,7 @@ describe('the timed set (real contact system)', () => {
     expect(r.pre!.option?.key).toBe('MB');
     expect(r.pre!.oneHand).toBe(true);
     // (the ring shows the green it will be graded in: one hand's, on the catch)
-    expect(r.pre!.green).toBeCloseTo(CONTACT.oneHand.green, 6);
+    expect(r.pre!.green).toBeCloseTo(SET_LEVELS.easy.green[0] * CONTACT.oneHand.share, 6);
   });
 
   it('your one-hand set (a ball over the tape) leaves as you press: no load in the hand, and never a lift', () => {
@@ -851,6 +854,30 @@ describe('the timed set (real contact system)', () => {
     expect(Math.hypot(r.landed.x - MB_TARGET.x, r.landed.z - MB_TARGET.z)).toBeLessThan(0.4);
   });
 
+  it('a backup setting a ball over the tape (no middle to set) sets it as a backup does: not one-handed, to the pin they picked', () => {
+    const r = setRep({ oneHand: true, noMiddle: true, key: 'OH' });
+    expect(r.act?.oneHand).toBeUndefined();
+    expect(r.picked?.key).toBe('OH');
+  });
+
+  it('on every level one hand is harder than two: its green is narrower than a clean two-hand set, and never luck (a frame of the slow-mo at the catch)', () => {
+    const frame = ASSIST.setSlowmoCatch / 60;
+    for (const level of SET_LEVEL_IDS) {
+      const mb = setRep({ oneHand: true, key: 'MB', level }).result!.window;
+      const pin = setRep({ oneHand: true, key: 'OH', keyAfter: 'OPP', presses: [-0.05], level }).result!.window;
+      expect(mb, level).toBeLessThan(SET_LEVELS[level].green[0]);
+      expect(pin, level).toBeLessThanOrEqual(mb);
+      expect(pin * 2, level).toBeGreaterThanOrEqual(frame);
+    }
+  });
+
+  it('a ball wholly past the net when it reaches your hands is theirs: no set (rule 11.4.1)', () => {
+    for (const late of [0.02, 0.04]) {
+      const r = setRep({ oneHand: true, key: 'MB', presses: [late] });
+      expect(r.set, `pressed ${late} s late`).toBeNull();
+    }
+  });
+
   it('on a ball over the net the game picks the middle for you, whoever you had picked', () => {
     for (const key of [null, 'OH', 'OPP'] as const) {
       const r = setRep({ oneHand: true, key });
@@ -861,7 +888,7 @@ describe('the timed set (real contact system)', () => {
 
   it('a pin from one hand is your call once the ball is over, and graded far harder: a catch green to the middle is not to the pin', () => {
     // (early: a ball over the tape is gone past the net a few hundredths after it comes)
-    const early = -CONTACT.oneHand.green * 0.6;
+    const early = -SET_LEVELS.easy.green[0] * CONTACT.oneHand.share * 0.6;
     const mb = setRep({ oneHand: true, key: 'OH', presses: [early] });
     expect(mb.picked?.key).toBe('MB');
     expect(mb.set.grade).toBe('Perfect');

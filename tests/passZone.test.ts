@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AI } from '../src/config';
-import { middleQuick, offNet, passZone } from '../src/game/passZone';
+import { middleQuick, offNet, passZone, setsUser } from '../src/game/passZone';
 
 // every fact holds for both teams: the away side (-1) plays the mirror image
 const both = (x: number, z: number) => ([1, -1] as const).map((side) => passZone({ x: x * side, z: z * side }, side));
@@ -53,5 +53,16 @@ describe('where the setter takes the pass', () => {
     expect(AI.zones.hutMiddleWeight).toBeCloseTo(0.25, 9);
     expect(middleQuick('hut', 2.6)).toBe(0);
     expect(middleQuick('out', 1.0)).toBe(0);
+  });
+});
+
+describe('the setter sets you: the share of the time', () => {
+  it('you as the middle off a HUT! pass from 2 m get the quick a quarter as often as in system; a pin as often', () => {
+    const rolls = Array.from({ length: 1000 }, (_, i) => (i + 0.5) / 1000);
+    const often = (share: number) => rolls.filter((r) => setsUser(r, 0.6, share)).length / rolls.length;
+    const hut = middleQuick('hut', 2);
+    expect(often(middleQuick('in', 1))).toBeCloseTo(0.6, 2);
+    expect(often(hut)).toBeCloseTo(0.6 * AI.zones.hutMiddleWeight, 2);
+    expect(often(middleQuick('hut', AI.zones.hutMiddleMax + 0.1))).toBe(0);
   });
 });
