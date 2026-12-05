@@ -535,6 +535,37 @@ describe('the body follows the ball (Mini Rally)', () => {
     expect(round).toBeLessThan(0.6);
   });
 
+  it('but a blocker running along the net squares to it in the plant: one that goes up from a run is square to the net by the top of its jump', () => {
+    // (a late middle running hips-first along the net, the last step a plant into the jump: a swing
+    // block squares the hips as it takes off, quicker than a pivot on the spot. Measured, all-AI:
+    // with the pivot's cap on the plant, 15% of blockers were over 0.35 rad off square at the hit, on
+    // main 2%)
+    const s = scene({ seed: 3, touches: 'none' });
+    const way = yawFromDir(1, 0);
+    const a = s.athlete('MB', 1, { x: -3, z: AI.blocking.netOff, yaw: way });
+    s.run(0.6, () => {
+      a.cmd.moveX = 1;
+      a.cmd.moveZ = 0;
+      a.cmd.sprint = true;
+      a.cmd.faceYaw = way;
+      return false;
+    });
+    expect(a.speed).toBeGreaterThan(3.5);
+    expect(Math.abs(wrapAngle(a.yaw - way))).toBeLessThan(0.1);
+    a.cmd.faceYaw = 0;
+    a.jumpPress();
+    a.jumpRelease();
+    a.startAction('block', s.sim.simTime);
+    a.airIntent = 'block';
+    let top = NaN;
+    s.run(1.5, () => {
+      a.cmd.faceYaw = 0;
+      if (a.state === 'air' && a.vel.y <= 0 && Number.isNaN(top)) top = a.yaw;
+      return !Number.isNaN(top);
+    });
+    expect(Math.abs(wrapAngle(top))).toBeLessThan(0.35);
+  });
+
   it("a defender squares to the ball's way in: against a cross-court spike its body turns to the hitter, not the net", () => {
     const t = homeTeam();
     t.place('defense');
