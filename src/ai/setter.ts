@@ -6,6 +6,7 @@ import type { BallPredictor } from '../physics/predict';
 import { solveApex, solveFixedTime } from '../physics/solve';
 import type { Athlete } from '../game/athlete';
 import type { AiHost, Brain } from '../game/brains';
+import { oneHandBall, oneHandKind } from '../game/oneHand';
 import { AI_TOUCH, autoSetJump, HANDS_UP, planSetJump, setHop, takeoffSpot, type SetJumpPlan, type SetTouchKind } from '../game/setJump';
 import { moveTo, stop } from './brain';
 import { clamp, wrapAngle, yawFromDir } from '../core/mathx';
@@ -280,6 +281,9 @@ export class SetterBrain implements Brain {
     act.contactT = g.simTime;
     const bp = ball.pos;
     act.contactPoint.set(bp.x, bp.y, bp.z);
+    // a ball over the net two hands can't get round: the team's setter plays it with the net hand
+    // (a backup, and a drill's feeder, set it as ever)
+    if (!this.bump && this.jumps && oneHandBall(bp, a.side)) act.oneHand = oneHandKind(bp, call.target, this.faceYaw);
     // imprecision: grows when the setter was moving, and with a harder set (a worse pass, a longer set)
     const harder = call.hitter?.isUser ? 1 : (call.err ?? 1);
     const err = this.accuracy * (0.4 + Math.min(1.5, a.speed) * 0.5) * harder;

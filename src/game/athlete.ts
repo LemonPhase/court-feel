@@ -73,6 +73,8 @@ export interface Action {
   touch: SetTouch | null;
   /** a pass: the form it is played with (the AI picks overhand; the contact finds a side or diving touch) */
   form: PassForm;
+  /** a set with the net hand (a ball over the net: src/game/oneHand.ts): a push in front or a flick back */
+  oneHand?: 'front' | 'back';
 }
 
 export interface AthleteCmd {

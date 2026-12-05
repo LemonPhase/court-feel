@@ -454,6 +454,17 @@ export const CONTACT = {
   setTight: 0.3,
   setReachUp: 0.17,
   /**
+   * The one-hand set: a ball whose centre is more than `over` m past the net when it comes to the
+   * hands can't be taken with two (the far hand would have to go over the net), so a setter who
+   * gets to it sets it with the net hand: a short push to the middle in front, or a flick back to a
+   * middle behind (src/game/oneHand.ts). Never a high ball. Coaches teach it as the save after the
+   * jump set: "much harder to execute", the hand stiff (JVA; Art of Coaching; Steve Pike).
+   * Off the hand the AI's set misses by `err` times a two-hand set's off the same ball, `pinErr`
+   * to a pin (only when the middle can't be set; at most `pinApex` m over the hitter's hand: a
+   * short ball). By eye; MatusGib, 2026-12-05: "extremely difficult", the middle by default.
+   */
+  oneHand: { over: 0.03, err: 2.5, pinErr: 4, pinApex: 0.8 },
+  /**
    * A button pressed with no ball near is not a rep: an action that never met the ball counts as
    * an attempt only if the ball came this close to where it would have met it (m, about one step and a reach)
    */
