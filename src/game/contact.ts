@@ -429,8 +429,8 @@ export class ContactSystem {
     const ball = h.ball;
     const bp = ball.pos;
     a.idealContact(this._p);
-    // a ball out of play (`BallEntity.dead`): the arm goes through the air and nothing is told of
-    // it. A MISS is for a ball that was there to hit
+    // a ball out of play (`BallEntity.dead`): the arm goes through the air (`miss`), and no contact
+    // is sent on purpose, so there is no grade and no MISS: a MISS is for a ball that was there to hit
     if (ball.dead) {
       act.miss = true;
       act.contactPoint.copy(this._p);
