@@ -103,7 +103,7 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
       { k: 'G', a: 'Front row: the opposite hits the D, and 5 is your dump' },
       {
         k: 'Right mouse',
-        a: 'Set: press as it reaches your hands, release in the green. Over the tape: jump, one hand to the middle, it goes as you press',
+        a: 'Set: press as it reaches your hands, release in the green. Over the tape: one hand to the middle, it goes as you press',
       },
     ],
     touch: [

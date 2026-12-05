@@ -889,8 +889,8 @@ you, whatever they run, and the label over them reads "One hand". There is no
 load: the ball leaves as you press, so the catch is the set, graded in a green of
 ±30 ms of game time, and it is never a lift. A pin is possible only if you pick
 one once the ball is over the net, and it is far harder: a third of the green,
-and a short ball, never a high one. Your Auto jump set does not go up for it:
-press jump yourself. The AI setter does the same (a push to a middle in front, a
+and a short ball, never a high one. Auto jump set goes up for it as for any
+jump set, the net arm meeting it over the tape. The AI setter does the same (a push to a middle in front, a
 flick back to one behind), and only sets a pin when the middle is down.
 
 A high ball to a pin off a pass out of system fools nobody, however well you set

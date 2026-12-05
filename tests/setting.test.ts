@@ -612,6 +612,8 @@ function setRep(o: {
   byFeel?: boolean;
   /** the pass comes down over the tape (oneHandBall), the setter at the net: the middle is on too */
   oneHand?: boolean;
+  /** Settings: Auto jump set: the body goes up by itself (else you jump for a ball over the tape) */
+  autoJump?: boolean;
   /** this key is picked from 0.1 s before the ball arrives (after the bar showed it over the net, at 0.2 s) */
   keyAfter?: SetPick;
 }) {
@@ -638,7 +640,12 @@ function setRep(o: {
   const ball = sim.ball;
   // the player's setter, facing the outside (-x), as a setter stands
   // (a ball over the tape: the setter is up at the net, the ball past it beside the net hand)
-  const a = s.athlete('S', 1, { x: SETTER_SPOT.x, z: o.oneHand ? 0.25 : SETTER_SPOT.z, yaw: Math.PI / 2 }, { user: true });
+  const a = s.athlete(
+    'S',
+    1,
+    { x: SETTER_SPOT.x, z: o.oneHand ? 0.25 : SETTER_SPOT.z, yaw: Math.PI / 2 },
+    { user: o.autoJump ? { autoJumpSet: () => true } : true },
+  );
   if (o.dump) {
     const calls = new SetterCalls();
     calls.frontRow = true;
@@ -675,7 +682,7 @@ function setRep(o: {
     a.cmd = { moveX: running ? 0.5 * Math.sign(Math.sin(t * 12)) : 0, moveZ: 0, sprint: false, faceYaw: Math.PI / 2 };
     seat.intent.yaw = Math.atan2(-(look.x - a.pos.x), -(look.z - a.pos.z));
     // (a ball over the tape: you jump for it, at the top of your jump as it comes)
-    if (o.oneHand && a.grounded && t >= T - ONE_HAND_JUMP) a.hop(a.computeJumpHeight());
+    if (o.oneHand && !o.autoJump && a.grounded && t >= T - ONE_HAND_JUMP) a.hop(a.computeJumpHeight());
     while (presses.length && t >= presses[0]) {
       // a press lands on the frame's time (exactly when asked, here)
       cs.pressSet(a, presses.shift()!);
@@ -834,6 +841,14 @@ describe('the timed set (real contact system)', () => {
     expect(r.set.fault).toBeUndefined();
     expect(r.set.grade).toBe('Perfect');
     expect(r.set.note).toContain('One hand · MB');
+  });
+
+  it('with Auto jump set on, the body goes up for a pass over the tape by itself, and you set it with one hand', () => {
+    const r = setRep({ oneHand: true, autoJump: true, key: 'OH' });
+    expect(r.act?.oneHand).toBeDefined();
+    expect(r.picked?.key).toBe('MB');
+    expect(r.set.grade).toBe('Perfect');
+    expect(Math.hypot(r.landed.x - MB_TARGET.x, r.landed.z - MB_TARGET.z)).toBeLessThan(0.4);
   });
 
   it('on a ball over the net the game picks the middle for you, whoever you had picked', () => {
