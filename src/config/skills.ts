@@ -463,10 +463,12 @@ export const CONTACT = {
    * to a pin (only when the middle can't be set; at most `pinApex` m over the hitter's hand: a
    * short ball). By eye; MatusGib, 2026-12-05: "extremely difficult", the middle by default.
    * Your one-hand set has no load: the ball leaves as you press (the catch is the release), graded
-   * on the catch in a green of `green` s each side to the middle, `pinWindow` of it to a pin you
-   * picked once the ball was over the net (the middle is picked for you). Never a lift.
+   * on the catch in a green `share` of the level's best two-hand green (one hand is harder than
+   * two on every level), `pinWindow` of that to a pin you picked once the ball was over the net
+   * (the middle is picked for you). Never under `minGreen` s each side: a 60 fps frame of game time
+   * at the catch's slow-mo (ASSIST.setSlowmoCatch), so it is never luck. Never a lift.
    */
-  oneHand: { over: 0.03, err: 2.5, pinErr: 4, pinApex: 0.8, green: 0.03, pinWindow: 0.35 },
+  oneHand: { over: 0.03, err: 2.5, pinErr: 4, pinApex: 0.8, share: 0.5, pinWindow: 0.35, minGreen: 0.0042 },
   /**
    * A button pressed with no ball near is not a rep: an action that never met the ball counts as
    * an attempt only if the ball came this close to where it would have met it (m, about one step and a reach)

@@ -11,7 +11,7 @@ import { diveReach } from '../game/dive';
 import type { TeamPlayView } from '../game/routes';
 import { clashes, clashWith, SETTER_KEYS, SetterCalls, type SetterKey } from '../game/setterCalls';
 import { oneHandBall } from '../game/oneHand';
-import { middleQuick, offNet, passZone, type PassZone } from '../game/passZone';
+import { middleQuick, offNet, passZone, type PassZone, setsUser } from '../game/passZone';
 import { planSetJump, setHop } from '../game/setJump';
 import {
   attackHeight,
@@ -1108,14 +1108,18 @@ export class TeamAI {
   /** the setter's call: who gets the ball, and how hard the set is to put on the spot (`err`) */
   callSet(g: AiHost, setter: Athlete): { target: V3; apex: number; hitter: Athlete | null; time?: number; err: number } {
     const one = this.oneHandSet(g, setter);
-    if (one) return { ...one.set, err: this.setErr(g, setter, one.set) * one.err };
+    if (one) {
+      // in system, whatever the last ball was (a called play's other hitters run on as decoys, as off any set to one of them)
+      this.setInSystem = true;
+      return { ...one.set, err: this.setErr(g, setter, one.set) * one.err };
+    }
     const set = this.pickSet(g, setter);
     return { ...set, err: this.setErr(g, setter, set) };
   }
 
   /**
    * A ball over the net for one hand (oneHandBall): our setter sets the middle, whatever they run;
-   * only a middle who can't be set (down after a dive, or setting it themselves) leaves it to the
+   * only a middle who can't be set (down after a dive, not up for the quick, or setting it themselves) leaves it to the
    * nearer pin, a short ball and a far harder one (CONTACT.oneHand). Null: a two-hand ball.
    */
   private oneHandSet(
@@ -1125,7 +1129,9 @@ export class TeamAI {
     if (setter !== this.players.get('S') || !oneHandBall(g.ball.pos, this.side)) return null;
     const O = CONTACT.oneHand;
     const mb = this.players.get('MB');
-    if (mb && mb !== setter && mb.state !== 'dive') return { set: this.quickFor(mb), err: O.err };
+    // (a middle down after a dive, or not up for the quick, can't be set)
+    const quick = mb && mb !== setter && mb.state !== 'dive' ? this.quickFor(mb) : null;
+    if (quick?.onTime) return { set: quick, err: O.err };
     let best: { h: Athlete; lane: PositionId; d: number } | null = null;
     for (const [slot, lane] of [
       ['OH1', 'OH'],
@@ -1224,7 +1230,7 @@ export class TeamAI {
     const user = this.user;
     let pick = options[0];
     const userOpt = options.find((o) => o.a === user);
-    if (userOpt && g.rng.next() < this.userSetBias) pick = userOpt;
+    if (userOpt && setsUser(g.rng.next(), this.userSetBias, userOpt.lane === 'MB' ? share : 1)) pick = userOpt;
     else {
       const total = options.reduce((t, o) => t + o.w, 0);
       let r = g.rng.next() * total;

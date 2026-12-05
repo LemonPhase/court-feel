@@ -30,3 +30,12 @@ export function middleQuick(zone: PassZone, d: number): number {
   if (zone === 'in' || zone === 'tight') return 1;
   return zone === 'hut' && d < AI.zones.hutMiddleMax ? AI.zones.hutMiddleWeight : 0;
 }
+
+/**
+ * Does the setter set you (the user) on this ball? `roll` 0..1 (the dice), `bias` how often they set
+ * you when you are an option (TeamAI.userSetBias), `share` your option's share of its weight: the
+ * middle's quick off a HUT! pass is a quarter as likely for you as for an AI middle (middleQuick).
+ */
+export function setsUser(roll: number, bias: number, share: number): boolean {
+  return roll < bias * share;
+}

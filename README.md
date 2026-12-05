@@ -886,12 +886,13 @@ level's smallest green.
 but not all of it) can't be taken with two hands without the far one going over
 the net, so you jump and set it with the net hand. The game picks the middle for
 you, whatever they run, and the label over them reads "One hand". There is no
-load: the ball leaves as you press, so the catch is the set, graded in a green of
-±30 ms of game time, and it is never a lift. A pin is possible only if you pick
-one once the ball is over the net, and it is far harder: a third of the green,
+load: the ball leaves as you press, so the catch is the set, graded in a green
+half your level's best (±30 ms of game time on Easy), and it is never a lift. A
+pin is possible only if you pick one once the ball is over the net, and it is far
+harder: about a third of that green,
 and a short ball, never a high one. Auto jump set goes up for it as for any
 jump set, the net arm meeting it over the tape. The AI setter does the same (a push to a middle in front, a
-flick back to one behind), and only sets a pin when the middle is down.
+flick back to one behind), and only sets a pin when the middle is down or not up for the quick.
 
 A high ball to a pin off a pass out of system fools nobody, however well you set
 it: there is one place that ball can go, so their middle reads it and closes the
