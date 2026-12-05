@@ -200,6 +200,10 @@ export class SetterBrain implements Brain {
     const until = tc - g.simTime;
     const kindNow = this.bump ? 'pass' : 'set';
     if (until < (this.bump ? TIMING.passLead : 0.4) && (!a.action || a.action.kind !== kindNow)) a.startAction(kindNow, g.simTime);
+    // (a ball that will be over the net at the hands: the net arm goes up for it alone; which way it
+    // goes, a push or a flick back, is the set's: doSet)
+    if (a.action?.kind === 'set' && !a.action.resolved && this.jumps && !this.bump)
+      a.action.oneHand = oneHandBall(this.p, a.side) ? (a.action.oneHand ?? 'front') : undefined;
     this.touch(g, fx, fz, contactH, reach);
   }
 

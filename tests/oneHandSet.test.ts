@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { BALL, CONTACT } from '../src/config';
+import { BALL, CONTACT, SIM } from '../src/config';
 import { LANES, SETTER_SPOT } from '../src/game/plays';
 import { netHand, oneHandBall, oneHandKind } from '../src/game/oneHand';
 import type { Athlete } from '../src/game/athlete';
@@ -30,6 +30,8 @@ describe('which ball is set with one hand', () => {
   });
 });
 
+const DT = 1 / SIM.hz;
+
 /** our team in offence, the libero's pass coming down near the tape at (x, z) (z < 0: over it) */
 function tapePass(z: number, o: { mbDown?: boolean; mbFront?: number; noJump?: boolean } = {}) {
   const s = scene({ seed: 3 });
@@ -44,13 +46,18 @@ function tapePass(z: number, o: { mbDown?: boolean; mbFront?: number; noJump?: b
     { from: { x: -1, y: 0.85, z: 6.4 }, to: { x: SETTER_SPOT.x - 0.14, y: 2.07, z }, apex: 4.4 },
     { athlete: L, kind: 'pass', side: 1 },
   );
+  // (when the setter's action first carried the one-hand set, before the ball reached it)
+  let early = -1;
+  let t = 0;
   s.run(3, () => {
     if (o.mbDown) MB.state = 'dive';
+    t += 1;
+    if (early < 0 && S.action?.kind === 'set' && !S.action.resolved && S.action.oneHand) early = t;
     return s.sim.ball.lastTouch?.kind === 'set';
   });
   const by = s.sim.ball.lastTouch?.athlete as Athlete | undefined;
   const act = by?.action;
-  return { s, team, S, MB, by, act, setFor: team.setFor };
+  return { s, team, S, MB, by, act, setFor: team.setFor, early: early < 0 ? -1 : (t - early) * DT };
 }
 
 describe("the AI setter's one-hand set (Mini Rally)", () => {
@@ -85,6 +92,11 @@ describe("the AI setter's one-hand set (Mini Rally)", () => {
     const back = firstOneHand({ mbFront: -1.2 });
     expect(back.setFor).toBe(back.MB);
     expect(back.act!.oneHand).toBe('back');
+  });
+
+  it('the setter sees a one-hand ball coming: the net arm goes up for it alone a third of a second before the touch', () => {
+    const r = firstOneHand();
+    expect(r.early).toBeGreaterThan(0.3);
   });
 
   it('a one-hand set never goes up as a high ball', () => {
