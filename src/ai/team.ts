@@ -591,8 +591,9 @@ export class TeamPlayer implements Brain {
           sp > AI.dive.quick);
       // (and a dive is a reaction: none before a real one to the touch)
       const reacted = !lt || now - lt.t >= AI.dive.react;
-      // (nor into the net: a ball coming down at it, or beyond it, is the other team's)
-      const atNet = this.low.z * a.side < AI.dive.net;
+      // (nor into the net: a ball coming down at it, or beyond it, is the other team's; along the
+      // net, side on to it, a dive keeps the body off it)
+      const atNet = this.low.z * a.side <= 0 || (this.low.z * a.side < AI.dive.net && -dz * a.side > AI.dive.back * dl);
       if (tLow > now && !backwards && !atNet) {
         // where the hands will be when the ball gets there if the dive starts now: the slide, plus the arms' stretch
         const T = tLow - now;
@@ -606,18 +607,19 @@ export class TeamPlayer implements Brain {
           this.pressT = now;
           return;
         }
-        // out of reach even at full stretch: now and then they throw themselves at it anyway
+        // out of reach even at full stretch: one that close is always dived for (from where they stand
+        // too: they can't know they won't get it), one further now and then, at a run
         if (this.anywayFor !== lt) {
           this.anywayFor = lt;
           this.anyway = g.rng.next() < AI.dive.anyway;
         }
+        const close = dl - reach < short + AI.dive.close;
         if (
-          this.anyway &&
+          (close || (this.anyway && a.speed > a.stats.shuffleSpeed)) &&
           reacted &&
           T <= PLAYER.diveDown &&
           dl - reach >= short &&
-          dl - reach < AI.dive.anywayFar &&
-          a.speed > a.stats.shuffleSpeed
+          dl - reach < AI.dive.anywayFar
         ) {
           a.dive(yawFromDir(dx, dz));
           a.startAction('pass', now);

@@ -612,9 +612,14 @@ export const AI = {
    * The dive starts when the hands would land within `fit` m of where the ball comes down low, or
    * up to `stretch` m short of it: a last-ditch dive at a ball just beyond the hands, which the
    * contact system grades by how close it really got (at the edge of the platform: a scrape, up and
-   * not much more), and one arm reaches `CONTACT.diveOut.reach` m further than that. A ball further
-   * out than that (up to `anywayFar` m beyond the hands), run at flat out, is dived for anyway
-   * `anyway` of the time: they mostly don't get it, but nobody watches a ball drop (MatusGib,
+   * not much more), and one arm reaches `CONTACT.diveOut.reach` m further than that. A ball out of
+   * reach by less than `close` m more is always dived for, from a run or from where they stand: on
+   * the court nobody knows they won't get a ball that close, and they miss it trying (MatusGib,
+   * 2026-12-05: "if they indeed can't make it but its close the player should still attempt the
+   * dive". Measured before, 16 all-AI rallies of 300 s: of 17 balls the one sent was 0.9-1.9 m
+   * short of, after a reaction, 4 were dived for; most of the rest were stood at, shuffling). A
+   * ball further out than that (up to `anywayFar` m beyond the hands), run at flat out, is dived for
+   * anyway `anyway` of the time: they mostly don't get it, but nobody watches a ball drop (MatusGib,
    * 2026-11-14; 2026-11-20: they "should still try to dive and fully run and get balls they might
    * not be able to get", so it went from half the time to three in four).
    * A dive is the whole body thrown at the ball, so it waits for a real reaction to the touch: none
@@ -637,7 +642,9 @@ export const AI = {
    * a spike leaves the hand at 17-28 m/s, and a deflection off the block keeps much of that.
    * Nor does anyone dive into the net: a ball coming down within `net` m of it, or beyond it, is not
    * dived for or run at through the net (MatusGib, 2026-11-15: a setter diving into the net after a
-   * pass that went over).
+   * pass that went over). Along the net it is: a dive that goes no more than `back` of its way
+   * toward the net keeps the body off it (measured: two balls off the block at the net, 0.2-0.7 m
+   * inside the dive's reach and side on to the one sent, dropped untouched).
    */
   dive: {
     low: 0.35,
@@ -645,6 +652,7 @@ export const AI = {
     minDist: 1.0,
     fit: 0.35,
     stretch: 0.6,
+    close: 1.0,
     anyway: 0.75,
     anywayFar: 2.5,
     react: 0.3,

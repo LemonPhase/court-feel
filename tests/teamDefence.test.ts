@@ -842,6 +842,40 @@ describe('running a ball down (Mini Rally)', () => {
     expect(dives(1, 8.4)).toBe(false);
   });
 
+  it('a ball just out of reach is always dived for, from where they stand too: they cannot know they will not get it, and miss it trying (AI.dive.close)', () => {
+    /** the libero, standing, is sent for a ball dropping `d` m in front of it, never thrown at by chance: does it dive, and does it touch it? */
+    const tryFor = (d: number) => {
+      const keep = AI.dive.anyway;
+      AI.dive.anyway = 0;
+      try {
+        const s = scene({ seed: 3 });
+        const team = s.team(1);
+        const L = team.players.get('L')!;
+        const b = team.brains.get(L)!;
+        L.place(0, 8.5, 0);
+        const them = s.athlete('OH', -1, { x: 0, z: -4 });
+        s.send({ from: { x: 0, y: 2.0, z: 8.5 - d }, v: { x: 0, y: 0, z: 0 } }, { athlete: them, kind: 'spike', side: -1 });
+        // (seen a while ago: the run is what is measured here)
+        s.sim.ball.lastTouch!.t -= 1;
+        let dived = false;
+        s.run(1.0, () => {
+          b.job = 'receive';
+          dived ||= L.state === 'dive';
+          return false;
+        });
+        return { dived, touched: s.touches.some((e) => e.ev.athlete === L) };
+      } finally {
+        AI.dive.anyway = keep;
+      }
+    };
+    const gaps = [4, 4.25, 4.5, 4.75, 5, 5.25, 5.5, 5.75, 6, 6.5, 7];
+    const tries = gaps.map(tryFor);
+    // one they go to the floor for and never get a hand to
+    expect(tries.some((r) => r.dived && !r.touched)).toBe(true);
+    // and further out, one nobody throws themselves at (left to the dice, here never)
+    expect(tries.some((r) => !r.dived)).toBe(true);
+  });
+
   it('a ball only one arm reaches at full stretch is dived for, not left: a scrape still keeps it alive (CONTACT.diveOut.reach)', () => {
     // 4 m in front of the libero, dropping from 2 m: past both arms at the end of the dive, within one
     const t = homeTeam();
@@ -2175,6 +2209,26 @@ describe('a ball at the net (Mini Rally)', () => {
     };
     expect(dives(3.5)).toBe(true);
     expect(dives(0.3)).toBe(false);
+  });
+
+  it('along the net a dive is made: a ball dropping at the net beside the one sent is dived for, side on, the body clear of the net', () => {
+    const keep = AI.dive.anyway;
+    AI.dive.anyway = 0;
+    try {
+      const t = homeTeam();
+      const L = t.team.players.get('L')!;
+      // the libero 0.4 m off the net, a ball of theirs dropping 0.3 m off it, 3 m along it
+      L.place(0, 0.4, 0);
+      t.put({ x: 3, y: 2.0, z: 0.3 }, { x: 0, y: 0, z: 0 }, t.theirs, 'free', -1);
+      t.ball.lastTouch!.t -= 1;
+      const dived = t.sent('L', 'free', 0.9, () => {
+        expect(L.pos.z).toBeGreaterThan(0);
+        return L.state === 'dive';
+      });
+      expect(dived).toBe(true);
+    } finally {
+      AI.dive.anyway = keep;
+    }
   });
 });
 
