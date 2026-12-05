@@ -1196,6 +1196,14 @@ export class ContactSystem {
     const ball = h.ball;
     const t = h.simTime;
     if (act.absorbing) {
+      // the whistle with the ball in the hands (a fault a drill calls): they let it go, and nothing
+      // is set or graded (`BallEntity.dead`)
+      if (ball.dead) {
+        act.resolved = true;
+        act.absorbing = false;
+        act.held = false;
+        return false;
+      }
       if (!act.held) return this.pushSet(a, act, act.releaseT);
       // setting by feel every window is wider, the hold too: a late good set is never a lift
       if (t - act.arriveT - TIMING.setLoad >= TIMING.setHoldMax * this.setWider()) return this.liftSet(a, act, t);

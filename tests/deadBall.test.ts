@@ -245,10 +245,10 @@ describe('a ball the rally was called on is dead before it lands', () => {
 describe('after the whistle', () => {
   /**
    * A pass comes down onto the player's setter, who puts their hands up for it and pushes it out.
-   * `whistle`: the referee has called the rally (a fault a drill calls: four touches, a lift) with
-   * the ball in the air.
+   * `whistle`: when the referee calls the rally (a fault a drill calls: four touches, a lift):
+   * with the ball still in the air on its way down, or with it already in the hands.
    */
-  function setIt(whistle: boolean) {
+  function setIt(whistle: 'never' | 'in the air' | 'in the hands') {
     const s = scene({ seed: 3, drill: { canServe: () => false } });
     const { sim } = s;
     const cs = sim.contact;
@@ -259,25 +259,40 @@ describe('after the whistle', () => {
       { athlete: null, kind: 'pass', side: 1 },
     );
     expect(v.y).toBeGreaterThan(0);
-    if (whistle) sim.ball.callDead(sim.simTime);
+    if (whistle === 'in the air') sim.ball.callDead(sim.simTime);
     // the right button, down half a second before the ball arrives and let go as it does
     let arrive = -1;
     for (let t = 0; t < 3 && arrive < 0; t += DT) {
       const p = sim.ball.ensurePrediction(sim.env).posAt(sim.simTime + t, { x: 0, y: 0, z: 0 });
       if (t > 0.3 && p.y <= P.y) arrive = Math.round(t / FRAME);
     }
-    play(s, sim.seatOf(me)!, 3, (f) => (f >= arrive - 30 && f < arrive + 9 ? ['block'] : []));
-    return { s, me };
+    let held = false;
+    play(s, sim.seatOf(me)!, 3, (f) => {
+      if (me.action?.kind === 'set' && me.action.absorbing && !held) {
+        held = true;
+        if (whistle === 'in the hands') sim.ball.callDead(sim.simTime);
+      }
+      return f >= arrive - 30 && f < arrive + 9 ? ['block'] : [];
+    });
+    return { s, me, held };
   }
 
   it('the hands set a ball in play (the control)', () => {
-    const { s, me } = setIt(false);
+    const { s, me, held } = setIt('never');
+    expect(held).toBe(true);
     expect(graded(s, me)).toHaveLength(1);
     expect(graded(s, me)[0]).toMatch(/^set /);
   });
 
   it('the hands set nothing once the rally is called', () => {
-    const { s, me } = setIt(true);
+    const { s, me } = setIt('in the air');
+    expect(graded(s, me)).toEqual([]);
+    expect(s.sim.ball.lastTouch?.kind).toBe('pass');
+  });
+
+  it('a ball already in the hands when the rally is called is let go, not set', () => {
+    const { s, me, held } = setIt('in the hands');
+    expect(held).toBe(true);
     expect(graded(s, me)).toEqual([]);
     expect(s.sim.ball.lastTouch?.kind).toBe('pass');
   });
