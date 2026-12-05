@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { AI, BALL, CONTACT, COURT, PLAYER, TIMING, type PositionId } from '../config';
 import { clamp, lerp, Rng, wrapAngle, yawFromDir } from '../core/mathx';
 import type { V3 } from '../physics/ball';
-import type { Athlete } from '../game/athlete';
+import type { Athlete, AthleteCmd } from '../game/athlete';
 import type { Touch } from '../game/ballEntity';
 import type { AiHost, Brain } from '../game/brains';
 import { applyCalls, callOptions, runCalls, sideLane, syncRuns, type CallHitters } from '../game/callRuns';
@@ -258,7 +258,10 @@ export class TeamPlayer implements Brain {
     this.athlete.gaze = this.gazeAt(g);
     // anyone just walking to a spot gives way to the others
     if (!this.firm) giveWay(this.athlete, this.team.mates(this.athlete));
+    // (what it was doing as the rally went on: kept for a reaction time after the whistle)
+    if (g.ballLive && !this.team.between) Object.assign(this.going, this.athlete.cmd);
   }
+  private readonly going: AthleteCmd = { moveX: 0, moveZ: 0, sprint: false, faceYaw: null };
 
   /**
    * Where the body faces with nothing else to face (`AI.watch`): towards the ball, at most `max` rad
@@ -293,6 +296,7 @@ export class TeamPlayer implements Brain {
     const s = a.side;
     const ball = g.ball;
     const lt = ball.lastTouch;
+    if (this.holding(g)) return null;
     if (g.ballLive) {
       // our own serve: ahead, until it is over the net
       const ours = lt?.kind === 'serve' && lt.side === s && ball.pos.z * s > 0;
@@ -324,6 +328,19 @@ export class TeamPlayer implements Brain {
     return this.gazeP;
   }
   private readonly gazeP = { x: 0, y: 0, z: 0 };
+
+  /** just after the whistle: still on the ball, then pulling up to watch it down (`AI.between`; each slot a little later than the one before) */
+  private holding(g: AiHost): boolean {
+    const B = AI.between;
+    const own = SLOTS.indexOf(this.slot) / (SLOTS.length - 1);
+    return this.sinceOver(g) < AI.reactionTime + B.pause + B.spread * own;
+  }
+  /** how long since the whistle (0 on its first tick, before the team has seen it; Infinity in play or after a ball read going out) */
+  private sinceOver(g: AiHost): number {
+    const T = this.team;
+    if (T.overBy === 'whistle') return g.simTime - T.overAt;
+    return T.overBy === null && !g.ballLive ? 0 : Infinity;
+  }
 
   private act(dt: number, g: AiHost): void {
     const a = this.athlete;
@@ -364,6 +381,13 @@ export class TeamPlayer implements Brain {
       a.action.held = false;
       a.action.releaseT = g.simTime;
     }
+    // just after the whistle: still going the way it was for a reaction time, then pulling up to
+    // watch the ball down (`AI.between`); after that it walks back (the base job, below)
+    if ((a.state === 'ground' || a.state === 'land') && this.holding(g)) {
+      if (this.sinceOver(g) < AI.reactionTime) Object.assign(a.cmd, this.going);
+      else stop(a, a.yaw);
+      return;
+    }
     switch (this.job) {
       case 'serve':
         this.server.step(dt, g);
@@ -399,7 +423,7 @@ export class TeamPlayer implements Brain {
       case 'base':
       default:
         if (a.action?.kind === 'pass' && a.action.resolved && g.simTime - a.action.contactT > 0.35) a.endAction();
-        if ((a.state === 'ground' || a.state === 'land') && !g.ballLive && this.job === 'base') {
+        if ((a.state === 'ground' || a.state === 'land') && this.team.between && this.job === 'base') {
           // between points: a jog back facing the way, squaring up to the net over the last of it
           // (`AI.between`; once turned, kept to `AI.footwork.keep` short of where it turned)
           const d = Math.hypot(this.spot.x - a.pos.x, this.spot.z - a.pos.z);
@@ -839,6 +863,18 @@ export class TeamAI {
   }
 
   /**
+   * As the serve goes: a player of ours still more than `keep` m off its spot for it is put there
+   * (the server walks to its line on its own). Nearly nobody: they have walked back since the whistle.
+   */
+  straggle(form: 'receive' | 'defense' | 'offense', keep: number): void {
+    for (const [slot, a] of this.players) {
+      if (a.isUser || this.brains.get(a)?.job === 'serve') continue;
+      const p = this.formSpot(form, slot);
+      if (Math.hypot(p.x - a.pos.x, p.z - a.pos.z) > keep) a.place(p.x, p.z, netYaw(this.side));
+    }
+  }
+
+  /**
    * The team set up in `form` for the next serve. A player already within `keep` m of its spot, on
    * its feet, is left to walk the rest (no jump on screen: `AI.between`); anyone else is put there.
    */
@@ -869,6 +905,36 @@ export class TeamAI {
     this.freeRolled = false;
     this.receiveRolled = false;
     this.secondBy = null;
+  }
+
+  /**
+   * When the rally ended for us, and how: the whistle, or a ball we read going clearly out (null:
+   * it is on). Players walk back to the next serve's spots from then (`AI.between`). (Before the
+   * first serve no rally has ended: nobody holds, `overAt` is long past.)
+   */
+  overBy: 'whistle' | 'out' | null = 'whistle';
+  overAt = -Infinity;
+  /** between points for us: the rally is over, or a ball is going clearly out */
+  get between(): boolean {
+    return this.overBy !== null;
+  }
+
+  /**
+   * A ball sent over that will land `AI.between.obvious` m or more past a line, once it has been in
+   * the air `AI.between.read` s: the side that wins the point (the one it lands by), else 0. A ball
+   * coming down on the side that played it last is still theirs to chase, however far out.
+   */
+  private goingOut(): 1 | -1 | 0 {
+    const g = this.g;
+    const ball = g.ball;
+    const lt = ball.lastTouch;
+    const B = AI.between;
+    if (!lt || g.simTime - lt.t < B.read) return 0;
+    const land = ball.ensurePrediction(g.env).land;
+    const to = land.z > 0 ? 1 : -1;
+    if (lt.side === to) return 0;
+    if (Math.abs(land.x) < COURT.halfWidth + B.obvious && Math.abs(land.z) < COURT.halfLength + B.obvious) return 0;
+    return to;
   }
 
   /** the point is over and we serve the next one (or they do): the team walks to that formation */
@@ -1591,21 +1657,32 @@ export class TeamAI {
         this.jumpServe = sv.jump;
     }
     if (this.receiverFor !== lt) this.receiver = null;
-    if (!live) {
+    // the rally is over for us: the whistle, or a ball read going clearly out (`AI.between`)
+    const out = live ? this.goingOut() : 0;
+    if (live && !out) this.overBy = null;
+    else if (this.overBy === null) {
+      this.overBy = live ? 'out' : 'whistle';
+      this.overAt = now;
+    }
+    if (!live || out) {
       this.receiver = null;
       this.situation = 'dead';
       this.focus = null;
-      form = this.serving ? 'defense' : 'receive';
+      form = (out ? out === this.side : this.serving) ? 'defense' : 'receive';
     } else {
       const pred = ball.ensurePrediction(g.env);
       const onOurSide = ball.pos.z * this.side > 0;
       const tDown = pred.descendThrough(0.75, now);
-      let comingToUs = false;
       const p: V3 = { x: 0, y: 0, z: 0 };
       if (tDown > 0) {
         pred.posAt(tDown, p);
-        comingToUs = p.z * this.side > 0.05;
+      } else if (ball.vel.y < 0) {
+        // (already under that height: it comes down where it lands. Nobody gives up on a ball, or
+        // goes on to the next play, before it is down: MatusGib, 2026-12-05)
+        p.x = pred.land.x;
+        p.z = pred.land.z;
       }
+      let comingToUs = (tDown > 0 || ball.vel.y < 0) && p.z * this.side > 0.05;
       const theirBall = lt && lt.side !== this.side && lt.kind !== 'block';
       const ourBall = lt && lt.side === this.side && lt.kind !== 'block';
       // a ball of theirs dropping at the net is still theirs while they can play it: a tight pass

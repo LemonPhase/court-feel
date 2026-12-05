@@ -769,10 +769,21 @@ export const AI = {
    * back) facing their way, slowing over the last `arrive` m and turning to the net over the last
    * `turn` m; one still more than `keep`
    * m off its spot when the next serve is set up is put on it (a jog in the dead time covers about
-   * 5 m, so nearly nobody). Our numbers.
+   * 5 m, so nearly nobody).
+   * The point is not over for a player the moment the whistle goes (MatusGib, 2026-12-05: "when a
+   * player can't reach a ball but is moving towards it, the ball drops and they immediately move to
+   * the position for the next play: it looks as if the player gives up on the ball and casually
+   * walks to the new position"). After the whistle a player keeps going the way it was for a
+   * reaction time (`AI.reactionTime`), pulls up and watches the ball down for `pause` s more (and up
+   * to `spread` s more, each player its own), and only then walks back. A ball sent over that will
+   * land `obvious` m or more past a line is read as out `read` s after it was played (a reaction and
+   * the read of its flight: "if a ball is obviously flying very out the AI should identify it and
+   * start the transition, with reaction and processing time"): from then both teams walk to where
+   * the next serve puts them, eyes on the ball. Nearer the line nobody is that sure: it plays on to
+   * the whistle. Our numbers.
    */
   gaze: { depth: 5, height: 1.6, spread: 2.5, rate: 0.35, faster: 1.7, second: 0.5 },
-  between: { jog: 0.6, arrive: 0.6, turn: 1.5, keep: 1.5 },
+  between: { jog: 0.6, arrive: 0.6, turn: 1.5, keep: 1.5, pause: 0.45, spread: 0.3, obvious: 1.0, read: 0.5 },
   /**
    * The setter opens to the pass (MatusGib, 2026-12-03: "he should follow the ball with his body and
    * head when it crosses the net, at the moment of the pass be facing the person who is passing the

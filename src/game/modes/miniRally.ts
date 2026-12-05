@@ -223,8 +223,9 @@ export class MiniRally extends Mode {
     const awayForm = this.servingSide === -1 ? 'defense' : 'receive';
     this.home.serving = this.servingSide === 1;
     this.away.serving = this.servingSide === -1;
-    this.home.place(homeForm, first ? 0 : AI.between.keep);
-    this.away.place(awayForm, first ? 0 : AI.between.keep);
+    // (after a point everyone on its feet walks the rest: only a straggler is put on its spot, as the serve goes: `straggle`)
+    this.home.place(homeForm, first ? 0 : Infinity);
+    this.away.place(awayForm, first ? 0 : Infinity);
     const spot = this.home.formSpot(homeForm, USER_SLOT[this.position]);
     const me = g.me;
     if (first) g.placeUser(spot.x, spot.z, 0);
@@ -525,6 +526,8 @@ export class MiniRally extends Mode {
     switch (this.phase) {
       case 'prepare':
         if (this.t > T.prepare && !g.wheelOpen) {
+          this.home.straggle(this.servingSide === 1 ? 'defense' : 'receive', AI.between.keep);
+          this.away.straggle(this.servingSide === -1 ? 'defense' : 'receive', AI.between.keep);
           this.phase = 'serve';
           this.t = 0;
           this.tossAfter = g.ball.lastLaunchT;

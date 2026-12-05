@@ -174,6 +174,9 @@ export class AthleteView {
   private digits: [THREE.Bone[], THREE.Bone[]];
   private gaitPhase = 0;
   private gaitW = 0;
+  /** how far the gait is a run rather than a walk (0..1), and each foot's share of its stride on the floor (`CHARACTER.gait`) */
+  private runW = 0;
+  private duty: number = CHARACTER.gait.walkDuty;
   /** where in a side step's pair the feet are (0..1), and how far the legs are into side-stepping (`CHARACTER.shuffle`) */
   private shufflePhase = 0;
   private shuffleW = 0;
@@ -504,13 +507,19 @@ export class AthleteView {
 
     // locomotion
     if (st === 'ground' || st === 'land') {
-      const bob = Math.abs(Math.sin(this.gaitPhase * Math.PI * 2)) * 0.012 * H * clamp01(speed / 3);
-      drop = lerp(0.065 * H, 0.035 * H + bob, g);
-      const fwdLean = clamp(vLocal.z / 5, -0.6, 1);
-      spineX = lerp(-0.22, -0.12 - 0.22 * fwdLean - 0.1 * sprint, g);
+      // twice a stride the body rises and falls: walking highest over the foot on the floor,
+      // running lowest there (`CHARACTER.gait`)
+      const G = CHARACTER.gait;
+      const rw = this.runW;
+      const on = clamp01(speed / G.bobFull);
+      const over = Math.cos(4 * Math.PI * (this.gaitPhase - this.duty / 2));
+      const bob = over * lerp(-G.walkBob, G.runBob, rw) * H * on * (1 - this.shuffleW);
+      drop = lerp(0.065 * H, (lerp(G.walkDrop, G.runDrop, rw) + G.alertDrop * a.alert) * H + bob, g);
+      const lean = lerp(G.walkLean, G.runLean, rw) + G.leanV * vLocal.z + G.alertLean * a.alert;
+      spineX = lerp(-0.22, -lean - 0.1 * sprint, g);
       chestX = lerp(-0.06, -0.04, g);
       // (a side step doesn't twist the hips: the legs open and close square to the body)
-      const twist = Math.sin(this.gaitPhase * Math.PI * 2) * 0.16 * g * clamp01(speed / 4) * (1 - this.shuffleW);
+      const twist = Math.sin(this.gaitPhase * Math.PI * 2) * lerp(G.walkTwist, G.runTwist, rw) * g * on * (1 - this.shuffleW);
       hipsY = twist;
       chestY = -twist * 1.4;
       chestZ = clamp(-vLocal.x / 12, -0.12, 0.12) * g;
@@ -963,9 +972,16 @@ export class AthleteView {
       }
     } else {
       // ---- gait cycle
-      const C = 2 * (0.42 + 0.16 * Math.min(speed, 6)); // cycle length (m)
-      this.gaitPhase = (this.gaitPhase + (speed * dt) / C) % 1;
-      const duty = lerp(0.62, 0.38, smoothstep(2, 4.5, speed));
+      // steps a second from the speed, a walk's or a run's; the stride is what that cadence needs
+      const G = CHARACTER.gait;
+      const rw = smoothstep(G.toRun[0], G.toRun[1], speed);
+      const sprintW = smoothstep(G.toRun[1], G.sprint, speed);
+      this.runW = rw;
+      const hz = lerp(G.walkHz + G.walkHzV * speed, G.runHz + G.runHzV * speed, rw);
+      const C = (2 * speed) / hz; // stride (m)
+      this.gaitPhase = (this.gaitPhase + (hz / 2) * dt) % 1;
+      const duty = lerp(G.walkDuty, lerp(G.runDuty, G.sprintDuty, sprintW), rw);
+      this.duty = duty;
       const ml = Math.hypot(vLocal.x, vLocal.z) || 1;
       const dirLat = vLocal.x / ml;
       const dirFwd = vLocal.z / ml;
@@ -1037,19 +1053,25 @@ export class AthleteView {
           // ---- moving: distance-driven foot trajectories (no sliding)
           const ph = (this.gaitPhase + (s > 0 ? 0 : 0.5)) % 1;
           let along: number;
-          let lift = 0;
+          let lift: number;
           let pitch: number;
+          const on = clamp01(speed / G.bobFull);
+          const strike = lerp(G.strike, G.runStrike, rw);
           if (ph < duty) {
+            // heel first, flat, then onto the toes (the ankle rises as the heel comes up)
             const u = ph / duty;
             along = (0.5 - u) * duty * C;
-            pitch = lerp(-0.12, 0.3, u);
+            pitch = u < G.flat ? -strike * (1 - u / G.flat) : u < 1 - G.heelOff ? 0 : G.toeOff * ((u - (1 - G.heelOff)) / G.heelOff);
+            const k = pitch * on;
+            lift = k > 0 ? (d.footLen - d.heel) * Math.sin(k) : d.heel * Math.sin(-k);
           } else {
+            // the swing: highest early, the heel up behind the body, then the leg reaches out
             const u = (ph - duty) / (1 - duty);
             along = lerp(-0.5, 0.5, smooth01(u)) * duty * C;
-            lift = Math.sin(Math.PI * u) * (0.035 + 0.035 * clamp01(speed / 4)) * H;
-            pitch = lerp(0.55, -0.15, u);
+            lift = Math.sin(Math.PI * Math.pow(u, G.kick)) * lerp(G.walkLift, lerp(G.runLift, G.sprintLift, sprintW), rw) * H * on;
+            pitch = lerp(G.toeOff, -strike, u);
           }
-          const baseLat = s * lerp(0.1, 0.075, clamp01(speed / 4)) * H;
+          const baseLat = s * lerp(G.walkWidth, G.runWidth, rw) * H;
           let lat = baseLat + dirLat * along;
           let fwd = dirFwd * along + 0.02 * H;
           const sw = this.shuffleW;
@@ -1073,7 +1095,7 @@ export class AthleteView {
           this.bodyToWorld(lat, 0, fwd, _t3);
           _t4.set(a.rpos.x + _t3.x, ankleY + lift + this.hop, a.rpos.z + _t3.z);
           f.cur.lerp(_t4, damp(lerp(12, 40, g), dt));
-          f.pitch = lerp(f.pitch, pitch * clamp01(speed / 2.5), damp(15, dt));
+          f.pitch = lerp(f.pitch, pitch * on, damp(15, dt));
           f.plant.set(f.cur.x, ankleY, f.cur.z);
           f.stepping = false;
           // footstep event when a foot enters stance (a side step's pair has its own rhythm)
@@ -1321,10 +1343,15 @@ export class AthleteView {
         this.key('ready', w, pole);
         const g = this.gaitW;
         if (g > 0.01) {
-          // running arm swing opposite to the legs
-          const ph = this.gaitPhase * Math.PI * 2 + (s > 0 ? Math.PI : 0);
-          const amp = clamp01(this.velS.length() / 5);
-          _a.set(0.005 * H, -0.17 * H + Math.max(0, Math.sin(ph)) * 0.06 * H * amp, Math.sin(ph) * 0.15 * H * amp + 0.03 * H);
+          // the arms swing opposite to the legs: walking nearly straight, more as it goes faster;
+          // running bent, the hand higher in front (`CHARACTER.gait`)
+          const G = CHARACTER.gait;
+          const rw = this.runW;
+          const sw = Math.sin(this.gaitPhase * Math.PI * 2 + (s > 0 ? Math.PI : 0));
+          const v = this.velS.length();
+          const y = lerp(G.walkArm.y, G.runArm.y + G.runArm.up * Math.max(0, sw), rw);
+          const z = lerp(G.walkArm.swing * v * sw, G.runArm.swing * sw + G.runArm.z, rw);
+          _a.set(0.005 * H, y * H, z * H);
           w.lerp(_a, g);
           pole.lerp(_b.set(0.25, -0.1, -1), g);
         }
