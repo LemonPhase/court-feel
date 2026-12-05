@@ -230,7 +230,7 @@ Settings → **Spike timing collar** turns it off (on by default).
 | Space | Plant and jump. **Hold** to load a stronger jump, release to take off (auto at 0.3 s) |
 | Left mouse | Attack. **Press and hold** to wind up (the arm draws back and a ring around the crosshair fills: the longer you hold, the harder the hit, full power at ~0.3 s), **release** to swing — timing is graded on the release: Perfect from about 0.12 s to 0.025 s before the ball reaches your hand (a fully drawn arm comes through a touch faster), Good on either side, and the late side is the forgiving one: releasing just as the ball arrives is still Good. A quick **tap** = tip (short) or roll shot (deep). Landing without releasing drops the swing. Also hits your serve: release as the toss comes down (a toss still on its way up cannot be hit). |
 | Right mouse | Block (hands up, they press over the net in the air). When the ball is dropping onto you from your own side it **sets** instead: press as the ball reaches your hands (the catch), hold while the bar beside the ball fills, release in the green (the push). One press per ball. Off a pass in system your body jumps for it by itself (the jump set; Settings: **Auto jump set**). See "The timed set" below. |
-| E | Bump / pass / dig (press early so the platform is ready; hold it). **Press it twice quickly to dive** for a ball you can't reach on your feet: you go the way you are moving (or straight ahead), and you are on the floor for a second and a half. Aim assist turns the dive at the ball, up to 30° to either side, and holds back one that is a bit early until your hands get there with it. |
+| E | Bump / pass / dig (press early so the platform is ready; hold it). **Press it twice quickly to dive** for a ball you can't reach on your feet: you go the way you are moving (or straight ahead), further the faster you are running, and you are on the floor for a second and a half or more. Aim assist turns the dive at the ball, up to 30° to either side, and holds back one that is a bit early until your hands get there with it. |
 | Q | Serve toss (Serve Drill; Free Play too). **Hold** it: the longer the hold, the higher the toss (and for a jump float or a jump serve, the further ahead, for a longer run-up), tossed when you let go (a tap is the lowest; the ring around the crosshair fills to the highest at 0.8 s). It is the toss of the serve you picked with 1 / 2 / 3. Then serve it with the spike's controls: run in (Shift + W) and jump (Space) for a jump float or a jump serve, hold and release Left mouse to hit |
 | V | Toggle first / third person instantly, any time (even mid-rally) |
 | R | Replay your last attempt in slow motion once the ball is dead: a clean contact, a poor one, a swing or a block that found no ball, or a ball that was yours and dropped untouched. **Hold** R (Mini Rally) for the whole point, serve to ball down. In a replay R changes the view (TV, behind you, your eyes), V goes to your eyes and back and S turns slow-mo off (and on again: it stays as you left it); any other key skips it, and the game carries on where it was. |
@@ -448,9 +448,9 @@ screen show them. Only your player uses them; AI players keep the defaults.
 7. **Mini Rally** — 6 v 6 with you in your position. The AI receives, sets
    (often to you), attacks, blocks and digs: AI defenders also dig to the side,
    pass slow balls overhand and dive for balls they can't reach on foot. A dive
-   reaches further than the platform (one arm out at full stretch) and slides
-   along the floor, about 3 m from a sprint; the diver gets up only once the
-   slide has stopped. It only keeps the ball alive: met on the middle of the
+   reaches further than the platform (one arm out at full stretch) and goes as
+   far as the run into it: about 1.2 m from standing, 3.6 m from a sprint, half
+   of that sliding; the diver gets up only once the slide has stopped. It only keeps the ball alive: met on the middle of the
    arms, it pops up a metre or two toward the middle, where a team-mate who
    ran with them plays it; met at full stretch it barely gets up, and goes the
    way the diver and the ball were going, not where anyone aimed it ("Good ·

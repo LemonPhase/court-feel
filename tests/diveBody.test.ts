@@ -50,6 +50,7 @@ function dive(speed: number, touch = Infinity, yaw = 0) {
       left: a.diveUpT - a.stateT,
       hips,
       chest: world(B.chest),
+      thighs: [world(B.thighL), world(B.thighR)],
       knees: [world(B.shinL), world(B.shinR)],
       feet: [world(B.footL), world(B.footR)],
       wrists: [world(B.handL), world(B.handR)],
@@ -61,7 +62,7 @@ function dive(speed: number, touch = Infinity, yaw = 0) {
 }
 
 describe('a dive, as the body shows it', () => {
-  const dives = [dive(3.5, 0.33), dive(6, 0.33), dive(3.5), dive(3.5, 0.33, 2)];
+  const dives = [dive(3.5, 0.33), dive(6, 0.33), dive(3.5), dive(3.5, 0.33, 2), dive(0, 0.33), dive(1.5)];
 
   it('the knees stay in line with the hips the whole way down and up: they never swing out to the sides', () => {
     for (const frames of dives) for (const f of frames) expect(Math.max(...f.out)).toBeLessThan(0.15);
@@ -84,10 +85,30 @@ describe('a dive, as the body shows it', () => {
       const up = frames.find((x) => x.left <= 0.42)!;
       for (const w of up.wrists) expect(w.y).toBeLessThan(0.12);
       expect(up.chest.y).toBeGreaterThan(0.4);
-      const split = frames.find((x) => x.left <= 0.28)!;
+      const split = frames.find((x) => x.left <= 0.33)!;
       const back = split.feet.map((p) => Math.hypot(p.x - split.hips.x, p.z - split.hips.z)).sort((m, n) => m - n);
       expect(back[0]).toBeLessThan(0.25);
       expect(back[1]).toBeGreaterThan(0.45);
     }
+  });
+
+  it('a dive from a run is not the one from standing: longer in the air, and the heels whip up higher and faster as the body lands', () => {
+    const look = (frames: ReturnType<typeof dive>) => {
+      const bend = frames.map((f) => Math.max(...f.knees.map((k, i) => k.clone().sub(f.thighs[i]).angleTo(f.feet[i].clone().sub(k)))));
+      const kick = frames.map((f, i) => (f.t > 0.38 && f.t < 0.6 ? (bend[i] - bend[i - 1]) / DT : 0));
+      return {
+        /** the hips a quarter of a second in: off the ground still, or nearly down */
+        air: frames.find((f) => f.t >= 0.25)!.hips.y,
+        heels: Math.max(...frames.filter((f) => f.t > 0.38 && f.t < 0.7).flatMap((f) => f.feet.map((p) => p.y))),
+        kick: Math.max(...kick),
+      };
+    };
+    const still = look(dive(0, 0.33));
+    const run = look(dive(5, 0.33));
+    expect(run.air).toBeGreaterThan(still.air + 0.02);
+    expect(run.heels).toBeGreaterThan(still.heels + 0.15);
+    // (rad/s: a sprinter's knee bends at up to about 20)
+    expect(run.kick).toBeGreaterThan(still.kick * 1.5);
+    expect(run.kick).toBeLessThan(25);
   });
 });

@@ -4,6 +4,7 @@ import { BOARD_X, BOARD_Z } from '../physics/ball';
 import type { HandPlate } from '../physics/handContact';
 import { standingReach } from './proportions';
 import { bodyStats, type CustomBody } from './body';
+import { diveSpeedAfter, diveStop } from './dive';
 import type { SetTouch } from './setTiming';
 import { angleLerp, clamp, clamp01, damp, dirFromYaw, lerp, rightFromYaw, wrapAngle, yawFromDir } from '../core/mathx';
 
@@ -439,11 +440,13 @@ export class Athlete {
       const ready = this.loadT >= PLAYER.loadMin;
       if ((this.loadRelease && ready) || this.loadT >= PLAYER.loadMax) this.takeoff();
     } else if (this.state === 'dive') {
-      // hands-first along the floor: the slide brakes to a stop, then the player gets up
+      // hands-first to the floor and along it: the slide brakes to a stop, then the player gets up
       const sp = this.speed;
-      const k = sp > 1e-5 ? Math.max(0, sp - PLAYER.diveDecel * dt) / sp : 0;
-      this.vel.x *= k;
-      this.vel.z *= k;
+      const ns = diveSpeedAfter(sp, this.stateT, dt);
+      // (a slow one is pushed on the way the body faces: there may be no speed yet to go by)
+      const d = sp > 1e-5 ? _f.set(this.vel.x / sp, 0, this.vel.z / sp) : dirFromYaw(this.yaw, _f);
+      this.vel.x = d.x * ns;
+      this.vel.z = d.z * ns;
       if (this.stateT >= this.diveUpT) {
         this.state = 'land';
         this.stateT = 0;
@@ -638,9 +641,10 @@ export class Athlete {
   }
 
   /**
-   * Throw the body at a ball out of reach (AI defenders): hands-first along `yaw`, at
-   * `PLAYER.diveSpeed` at least, sliding on the floor; up again `PLAYER.diveTime` later, or once
-   * a long slide has stopped and the get-up (`PLAYER.diveGetUp`) is done.
+   * Throw the body at a ball out of reach: hands-first along `yaw`, from the run the player has that
+   * way (from standing the leg has to push it up to speed first: `PLAYER.divePush`); up again
+   * `PLAYER.diveTime` later, or once a long slide has stopped and the get-up (`PLAYER.diveGetUp`)
+   * is done.
    */
   dive(yaw: number): void {
     if (this.state !== 'ground' && this.state !== 'land') return;
@@ -648,10 +652,10 @@ export class Athlete {
     this.stateT = 0;
     this.yaw = yaw;
     const d = dirFromYaw(yaw, _f);
-    const along = Math.max(PLAYER.diveSpeed, this.vel.x * d.x + this.vel.z * d.z);
+    const along = Math.max(0, this.vel.x * d.x + this.vel.z * d.z);
     this.vel.x = d.x * along;
     this.vel.z = d.z * along;
-    this.diveUpT = Math.max(PLAYER.diveTime, along / PLAYER.diveDecel + PLAYER.diveGetUp);
+    this.diveUpT = Math.max(PLAYER.diveTime, diveStop(along) + PLAYER.diveGetUp);
   }
 
   /** begin an action (animation + contact bookkeeping read it) */

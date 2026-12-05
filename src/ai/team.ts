@@ -470,7 +470,7 @@ export class TeamPlayer implements Brain {
       if (tLow > now && !backwards && !atNet) {
         // where the hands will be when the ball gets there if the dive starts now: the slide, plus the arms' stretch
         const T = tLow - now;
-        const reach = diveReach(a.speed, T);
+        const reach = diveReach((a.vel.x * dx + a.vel.z * dz) / (dl || 1), T);
         // (one just beyond the hands: dived for at the last moment the arms still get all the way
         // out; one arm reaches further still, `CONTACT.diveOut.reach`, a scrape that barely keeps it up)
         const short = (T <= PLAYER.diveDown ? AI.dive.stretch : AI.dive.fit) + CONTACT.diveOut.reach;

@@ -4,7 +4,7 @@ import { approach, clamp, clamp01, damp, easeOutCubic, lerp, rightFromYaw, smoot
 import type { Athlete } from '../game/athlete';
 import { HANDS_FWD, HANDS_UP } from '../game/setJump';
 import { DIGITS, FINGERS, THUMB_JOINT, thumbPath } from './hand';
-import { DIVE, diveClock, divePose, newDivePose } from './diveMotion';
+import { DIVE, diveClock, diveKeys, divePose, newDivePose } from './diveMotion';
 import { ankleFloor, hurdleArm, hurdleFoot, hurdleLean, trailOut, type HurdleFoot } from './hurdleMotion';
 import { orientBone, setWorldQuat, twoBoneIK } from './ik';
 import { buildRig, type BoneName, type Kit, type Rig } from './rig';
@@ -258,8 +258,8 @@ export class AthleteView {
   private armsUp = 1;
   /** the dive the body is in (diveMotion.ts), the leg that pushes off into it (0 left, 1 right), and whether it has left the floor */
   private dive = newDivePose();
+  private diveKeys = diveKeys(0);
   private divePush = 0;
-  private diveOff = false;
   /** 0..1: how far each foot hangs from its shin instead of standing on the floor, and how far the hands are on the floor */
   private loose: [number, number] = [0, 0];
   private floorW = 0;
@@ -443,7 +443,10 @@ export class AthleteView {
         // the foot further ahead pushes off
         const ahead = this.feet.map((f) => this.worldToBody(_t1.subVectors(f.cur, a.rpos), _t1).z);
         this.divePush = ahead[0] > ahead[1] ? 0 : 1;
-        this.diveOff = false;
+        this.diveKeys = diveKeys(a.speed);
+        // (a slow one steps into it first)
+        const p = this.feet[this.divePush].plant;
+        p.add(this.bodyToWorld(0, 0, this.diveKeys.step * H, _t1));
       }
       this.loose.fill(0);
       this.prevState = st;
@@ -645,7 +648,7 @@ export class AthleteView {
     // a dive: low, long and down onto the floor hands-first, then up again (diveMotion.ts)
     let hipsFwd = 0;
     if (st === 'dive') {
-      const D = divePose(diveClock(a.stateT, a.diveUpT), this.dive);
+      const D = divePose(diveClock(a.stateT, a.diveUpT), this.diveKeys, this.dive);
       drop = this.rig.dims.hipY - D.hipY * H;
       hipsFwd = D.fwd * H;
       hipsX = D.pitch;
@@ -654,7 +657,7 @@ export class AthleteView {
       chestY = 0;
       hipsY = 0;
       chestZ = 0;
-      bodyRate = lerp(22, 90, smooth01(a.stateT / 0.2));
+      bodyRate = lerp(18, 150, smooth01(a.stateT / 0.22));
     }
     // over the boards: the trunk leans into the hurdle, square to it (hurdleMotion.ts)
     if (st === 'hurdle') {
@@ -1092,7 +1095,7 @@ export class AthleteView {
       const f = this.feet[i];
       const role = i === this.divePush ? 0 : 1;
       const hip = (i === 0 ? B.thighL : B.thighR).getWorldPosition(_f1);
-      if (role === 0 && !this.diveOff) {
+      if (role === 0 && t <= this.diveKeys.off) {
         // pushing: the foot stays where it stands, rolling up onto its toes, until the leg is straight
         const far = Math.hypot(f.plant.x - hip.x, d.ankleY - hip.y, f.plant.z - hip.z) / (d.thigh + d.shin);
         const roll = 1.15 * smooth01((far - 0.6) / 0.4);
@@ -1100,11 +1103,6 @@ export class AthleteView {
         f.cur.lerp(_t4.copy(f.plant).setY(d.ankleY).add(_t3), damp(40, dt));
         f.pitch = lerp(f.pitch, roll, damp(40, dt));
         this.loose[i] = 0;
-        // (how low the bent knee is: the leg leaves the floor before its knee is on it)
-        const l = hip.distanceTo(f.cur);
-        const bend = Math.sqrt(Math.max(0, d.thigh ** 2 - (l / 2) ** 2));
-        const knee = (hip.y + f.cur.y) / 2 - (bend * Math.hypot(hip.x - f.cur.x, hip.z - f.cur.z)) / l;
-        if (l > (d.thigh + d.shin) * 0.985 || t > DIVE.push[1] || (t > DIVE.push[0] && knee < DIVE.knee * H)) this.diveOff = true;
         continue;
       }
       // free: the leg as it hangs from the pelvis
@@ -1123,7 +1121,7 @@ export class AthleteView {
       }
       _t4.y = Math.max(_t4.y, lerp(0.045 * H, d.ankleY, under));
       f.cur.add(this.rootMove);
-      f.cur.lerp(_t4, damp(under > 0 ? 60 : lerp(14, 45, smooth01(t / 0.35)), dt));
+      f.cur.lerp(_t4, damp(lerp(25, 200, smooth01(role === 0 ? (t - this.diveKeys.off) / 0.14 : t / 0.3)), dt));
       f.pitch = lerp(f.pitch, 0, damp(20, dt));
       f.plant.set(f.cur.x, d.ankleY, f.cur.z);
       f.stepping = false;

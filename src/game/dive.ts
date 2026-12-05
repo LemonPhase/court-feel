@@ -1,11 +1,37 @@
 import { ASSIST, PLAYER, SIM } from '../config';
 import { clamp, dirFromYaw, lerp, smooth01, wrapAngle, yawFromDir } from '../core/mathx';
 
-/** how far past where the feet left from a diver's hands are, `t` s into a dive begun at `speed` m/s: the slide, plus the arms' stretch */
+/**
+ * A diver's speed along the floor `dt` s later, `t` s into the dive: the push-off leg drives a slow
+ * one on, nothing slows them in the air, the floor takes some as they land on it and then brakes them.
+ */
+export function diveSpeedAfter(speed: number, t: number, dt: number): number {
+  if (t >= PLAYER.diveAir) return Math.max(0, speed - (t - dt < PLAYER.diveAir ? PLAYER.diveLand : 0) - PLAYER.diveDecel * dt);
+  return t < PLAYER.diveDown ? Math.max(speed, Math.min(PLAYER.diveSpeed, speed + PLAYER.divePush * dt)) : speed;
+}
+
+/** how long (s) a dive begun at `speed` m/s takes to slide to a stop */
+export function diveStop(speed: number): number {
+  const dt = 1 / SIM.hz;
+  let t = 0;
+  let v = speed;
+  while (t < PLAYER.diveAir || v > 0) {
+    t += dt;
+    v = diveSpeedAfter(v, t, dt);
+  }
+  return t;
+}
+
+/** how far past where the feet left from a diver's hands are, `t` s into a dive begun at `speed` m/s: the body's way, plus the arms' stretch */
 export function diveReach(speed: number, t: number): number {
-  const v0 = Math.max(PLAYER.diveSpeed, speed);
-  const ts = Math.min(t, v0 / PLAYER.diveDecel);
-  return v0 * ts - 0.5 * PLAYER.diveDecel * ts * ts + lerp(PLAYER.diveHands, PLAYER.diveArm, smooth01(t / PLAYER.diveDown));
+  const dt = 1 / SIM.hz;
+  let d = lerp(PLAYER.diveHands, PLAYER.diveArm, smooth01(t / PLAYER.diveDown));
+  let v = Math.max(0, speed);
+  for (let s = dt; s <= t; s += dt) {
+    v = diveSpeedAfter(v, s, dt);
+    d += v * dt;
+  }
+  return d;
 }
 
 /**
