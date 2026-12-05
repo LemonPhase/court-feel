@@ -642,11 +642,27 @@ export class TeamAI {
   get userPlay(): SetPlay | null {
     return this.ownCall;
   }
-  /** your call wins whenever you make it: a play already called is fitted round it again (`fitPlay`) */
+  /**
+   * Your call wins whenever you make it: a play already called is fitted round it again (`fitPlay`).
+   * Once the setter has called the pass (`read`) the set is decided: a call you make after it is
+   * for the next ball (MatusGib, 2026-12-05: the setter sets the ball they called, not your new one).
+   */
   set userPlay(p: SetPlay | null) {
+    if (this.callLocked) {
+      this.nextCall = p === this.ownCall ? undefined : p;
+      return;
+    }
+    this.nextCall = undefined;
     if (p === this.ownCall) return;
     this.ownCall = p;
     this.fitPlay();
+  }
+  /** your call made after the setter called the pass we are on: it is the next ball's (undefined: none) */
+  private nextCall: SetPlay | null | undefined = undefined;
+  /** the setter has called the pass we are on (in system or high): your call for it is fixed */
+  get callLocked(): boolean {
+    const r = this.read;
+    return !!r && r.touch === this.g.ball.lastTouch && r.call !== 'help';
   }
   /** our AI setter runs combination plays (`AI.plays`; the Mini Rally turns it on) */
   playsOn = false;
@@ -1192,6 +1208,8 @@ export class TeamAI {
 
   /** count touches for this side, reset when the other side touches */
   private trackTouches(): void {
+    // the ball the setter called has been played (or the rally is over): your newer call is on now
+    if (this.nextCall !== undefined && !this.callLocked) this.userPlay = this.nextCall;
     const lt = this.g.ball.lastTouch;
     if (!lt || lt === this.lastTouchRef) return;
     this.lastTouchRef = lt;
