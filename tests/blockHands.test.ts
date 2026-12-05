@@ -88,7 +88,7 @@ describe('the block is two hands', () => {
   it('on the floor the hands stay on the blocker’s side of the tape; only a blocker high in a jump reaches over it', () => {
     const a = new Athlete('MB', 1);
     a.isUser = true;
-    a.place(0, 0.45, Math.PI);
+    a.place(0, 0.45, 0);
     const act = a.startAction('block', -1);
     const ground = handPlates(a, act, 0, { netTop: COURT.netHeightMen });
     for (const p of ground) expect(p.tip.z).toBeGreaterThan(0);

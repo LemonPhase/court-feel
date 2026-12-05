@@ -69,10 +69,12 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
       { k: 'A  D', a: 'Shuffle along the net' },
       { k: 'Right mouse', a: 'Hands up. Hold it in the air to press over.' },
       { k: 'Space', a: 'Block jump' },
+      { k: '1  2  3  4', a: 'While you block: hands left, right, a wide Y, hidden. The same key again: the plain block' },
     ],
     touch: [
       { k: 'Left thumb', a: 'Shuffle along the net' },
       { k: 'BLOCK', a: 'Hold: hands up and jump' },
+      { k: 'Slide on BLOCK', a: 'Hands left, right, up for a wide Y, down to hide them. Back to the middle: the plain block' },
     ],
   },
   receive: {
@@ -227,6 +229,7 @@ export const ALL_CONTROLS: { kb: KeyGroup[]; touch: KeyGroup[] } = {
       rows: [
         { k: 'E', a: 'Pass / dig' },
         { k: 'Right mouse', a: 'Block at the net, set off it (press as it reaches your hands, release in the green)' },
+        { k: '1  2  3  4', a: 'While you block: hands left, right, a wide Y, hidden. The same key again: the plain block' },
       ],
     },
     {
@@ -281,6 +284,7 @@ export const ALL_CONTROLS: { kb: KeyGroup[]; touch: KeyGroup[] } = {
       rows: [
         { k: 'PASS', a: 'Hold' },
         { k: 'BLOCK', a: 'Hold: hands up and jump. It sets when the ball drops onto you.' },
+        { k: 'Slide on BLOCK', a: 'Hands left, right, up for a wide Y, down to hide them. Back to the middle: the plain block' },
       ],
     },
     {

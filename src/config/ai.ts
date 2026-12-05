@@ -55,6 +55,8 @@
 // (`transitionReady`, `transitionLatest`); how often an AI setter runs a play from the wheel, on a
 // free ball and off a perfect serve-receive pass (`plays`)
 
+import { BLOCK } from './skills';
+
 export const AI = {
   reactionTime: 0.18,
   /**
@@ -473,8 +475,12 @@ export const AI = {
     closeGap: 0.6,
     /** late, it still jumps from up to this far (m) from where it wanted to be (a block with a gap); further away it stays down */
     lateReach: 2.2,
-    /** in the air its hands stretch towards where it wanted to block, up to this far (m) to the side of the body, getting there in about `reachTime` s */
-    reach: 0.4,
+    /**
+     * in the air its hands stretch towards where it wanted to block, up to this far (m) to the side of
+     * the body, getting there in about `reachTime` s: as far as your block reaches to a side
+     * (`BLOCK.shape.reach`), one number so the two can't drift apart
+     */
+    reach: BLOCK.shape.reach,
     reachTime: 0.12,
   },
   /**

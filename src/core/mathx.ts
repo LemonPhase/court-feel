@@ -12,6 +12,11 @@ export const smooth01 = (t: number) => {
   const x = clamp01(t);
   return x * x * (3 - 2 * x);
 };
+/** how fast `smooth01` rises at t */
+export const smooth01Rate = (t: number) => {
+  const x = clamp01(t);
+  return 6 * x * (1 - x);
+};
 export const easeOutCubic = (t: number) => 1 - Math.pow(1 - clamp01(t), 3);
 export const easeInCubic = (t: number) => Math.pow(clamp01(t), 3);
 export const easeInOutSine = (t: number) => -(Math.cos(Math.PI * clamp01(t)) - 1) / 2;

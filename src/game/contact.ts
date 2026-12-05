@@ -6,8 +6,9 @@ import { bounceOffHand, meetHand, touchAt, type HandHit } from '../physics/handC
 import { flyUntilY, netClearance, solveApex, solveFixedTime, solveSpeedToFloor } from '../physics/solve';
 import { Athlete, FEET_OFF_NET, type Action, type Grade, type PassForm } from './athlete';
 import type { BallEntity, Touch, TouchKind } from './ballEntity';
-import { blockPose, handGive, handPlates, handsHalfSpan, type BlockHand, type HandsContext } from './blockHands';
+import { blockPose, handGive, handPlates, handsHalfSpan, sideLean, type BlockHand, type HandsContext } from './blockHands';
 import { DEFAULT_PICK, type SetPick } from './setterCalls';
+import { dimsFor } from './proportions';
 import { HANDS_FWD, HANDS_UP, planSetJump, type SetJumpPlan } from './setJump';
 import {
   gradeRelease,
@@ -201,11 +202,12 @@ const GRADE_RANK: Record<Grade, number> = { Perfect: 3, Good: 2, Early: 1, Late:
  * graded on how far the click was from ideal (plus jump timing and reach).
  */
 /**
- * Where a blocker's hands are: over the body, or reaching sideways (`Athlete.reachX`); a reach
- * costs height (`CONTACT.blockReachDrop` per metre), so a stretched block is lower and softer.
+ * Where a blocker's hands are: over the body, or reaching sideways (`Athlete.reachX`); the body
+ * leans from the hips to reach, so a stretched block is lower.
  */
 export function blockHands(a: Athlete): { x: number; top: number } {
-  return { x: a.pos.x + a.reachX, top: a.pos.y + a.standReach + BLOCK.reachTop - Math.abs(a.reachX) * CONTACT.blockReachDrop };
+  const { hipY } = dimsFor(a.height);
+  return { x: a.pos.x + a.reachX, top: a.pos.y + hipY + (a.standReach + BLOCK.reachTop - hipY) * Math.cos(sideLean(a)) };
 }
 
 export class ContactSystem {
@@ -374,10 +376,13 @@ export class ContactSystem {
       const act = a.action;
       // a block: keep this step's hands on the action, as the block has them (what is drawn)
       if (act && act.kind === 'block') {
+        this.blockPhase(a, act, t);
         const pose = blockPose(a, act, t, this.blockContext(a));
         act.hands = pose.plates.filter((p) => !p.arm);
         act.arms = pose.plates.filter((p) => p.arm);
         act.press = pose.press;
+        act.pushed = pose.push;
+        act.flap = pose.flap;
         continue;
       }
       if (act && act.kind === 'windup') {
@@ -1556,6 +1561,39 @@ export class ContactSystem {
     const ours = lt?.kind === 'block' && lt.side === a.side;
     const attack = ours ? this.blockAttack : lt && lt.side !== a.side ? lt : null;
     return { netTop: h.env.netTop, assist: h.aimAssist(a), ballVel: h.ball.active ? h.ball.vel : null, attack };
+  }
+
+  /**
+   * Once a jump, a blocker's hands push as the other team's attack gets to them (`BLOCK.push`), and
+   * the block is over (`BLOCK.flap`): the ball touched or gone by, or none coming on the way down
+   */
+  private blockPhase(a: Athlete, act: Action, t: number): void {
+    if (a.state !== 'air') return;
+    const { ball } = this.host;
+    const lt = ball.lastTouch;
+    const attack = !!lt && lt.side !== a.side && (lt.kind === 'spike' || lt.kind === 'tip');
+    // a team-mate's touch of the same attack, which our hands can still meet on its way through (as `tryBlock` has it)
+    const chain = !!lt && lt.kind === 'block' && lt.side === a.side && lt.athlete !== a;
+    const coming = ball.active && (attack || (chain && t - lt.t <= BLOCK.chain)) && ball.vel.z * a.side > 0;
+    // their pass or their set still on their side: their attack is still to come, and a blocker coming
+    // down early keeps firm hands for it (only once it has had its chance is the block over)
+    const waiting = ball.active && !!lt && lt.side !== a.side && !attack && ball.pos.z * a.side < 0;
+    const over =
+      (act.resolved && act.contactT > a.takeoffT) ||
+      (coming
+        ? (ball.pos.z - a.pos.z) * a.side > 0
+        : // (a team-mate touched it, and it is not coming on to us: the block is over for both)
+          chain || (!waiting && a.vel.y < 0 && a.pos.y < BLOCK.flap.from * a.jumpH));
+    if (act.overT <= a.takeoffT && over) act.overT = t;
+    // how long until the ball meets the front of the hands, the point of them nearest it (the fingertips
+    // over the net): measured to the hands' middle, a step could carry the ball onto the fingers first
+    // and the push would start with the touch, the hands still
+    let front = Infinity;
+    for (const ps of [act.hands, act.arms])
+      for (const p of ps ?? [])
+        front = Math.min(front, p.c.z * a.side - p.hl * Math.abs(p.u.z) - p.hw * Math.abs(p.w.z) - (BLOCK.thickness / 2) * Math.abs(p.n.z));
+    const due = (front - ball.pos.z * a.side - R) / Math.abs(ball.vel.z);
+    if (act.pushT <= a.takeoffT && (over || (coming && due < BLOCK.push.lead))) act.pushT = t;
   }
 
   /**
