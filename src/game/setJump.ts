@@ -96,7 +96,7 @@ export interface SetJumpPlan {
 /**
  * The jump `a` would take to set the ball now in flight (at `now`), or null when there is none
  * to take: the ball never comes down onto the hands, the pass is not in system (it comes down
- * HUT! or HIGH!, not in system or on the tape: AI.zones), or the moment to plant has gone.
+ * HIGH!, not in system, on the tape or semi-system: AI.zones), or the moment to plant has gone.
  */
 export function planSetJump(a: Athlete, flight: Flight, now: number, touch: SetTouchKind = USER_TOUCH): SetJumpPlan | null {
   const hop = setHop(a, touch.hold);

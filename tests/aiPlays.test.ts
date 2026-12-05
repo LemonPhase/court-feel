@@ -6,7 +6,7 @@ import { SET_PLAYS, SETTER_SPOT, SETTER_TARGET } from '../src/game/plays';
 import { clashes, hitX } from '../src/game/setterCalls';
 import { Simulation } from '../src/game/simulation';
 import { solveApex } from '../src/physics/solve';
-import { SLOT_ROLE, SLOTS, TeamAI, USER_SLOT } from '../src/ai/team';
+import { SLOT_ROLE, SLOTS, TeamAI, USER_SLOT, type Slot } from '../src/ai/team';
 import { NO_HOOKS } from './simHooks';
 
 const DT = 1 / SIM.hz;
@@ -117,6 +117,19 @@ describe('AI setters run combination plays (Mini Rally)', () => {
     // (1.4 m off the net and to the setter's left: in system, but further off the spot than perfect)
     pass(SETTER_SPOT.x - 0.6, SETTER_SPOT.z + 0.75);
     expect(t.play?.state).toBe('running');
+  });
+
+  it('a free-ball play runs off a semi-system pass: each hitter runs the set the pass allows (a go or a hut, a shoot, a bic)', () => {
+    AI.plays.free = 1;
+    const { team: t, theirFree, pass } = team(1, null);
+    theirFree();
+    expect(t.play?.on).toBe('free');
+    pass(SETTER_SPOT.x, 2.5);
+    expect(t.play?.state).toBe('running');
+    const hitter = (slot: Slot) => t.brains.get(t.players.get(slot)!)!.hitter!;
+    expect(['Outside go', 'Outside hut', 'Outside high ball (4)']).toContain(hitter('OH1').lane.label);
+    expect(hitter('MB').inFront).toBeCloseTo(SET_PLAYS.MB!.find((p) => p.short === 'Shoot')!.inFront!, 6);
+    expect(hitter('OH2').lane.label).toBe('Back-row bic');
   });
 
   it('your call wins: the play is built around your route, and no two front-row hitters hit from one spot', () => {

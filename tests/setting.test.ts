@@ -134,7 +134,7 @@ describe('the set window: your touch and the level set its size', () => {
     const hard: SetShape = { window: W.inside, fast: true, outOfSystem: true };
     for (const id of SET_LEVEL_IDS) expect(win(0, -1, 1, hard, id).green).toBe(SET_LEVELS[id].green[1]);
   });
-  it('a pass more than 3.5 m off the net is out of system; off a HUT! pass on the 3 m line your green is as in system', () => {
+  it('a pass more than 3.5 m off the net is out of system; off a semi-system pass on the 3 m line your green is as in system', () => {
     expect(setShape({ x: 1, z: 3.8 }, 1, false).outOfSystem).toBe(true);
     expect(setShape({ x: -1, z: -3.8 }, -1, false).outOfSystem).toBe(true);
     expect(setShape(SETTER_SPOT, 1, false).outOfSystem).toBe(false);
@@ -143,20 +143,38 @@ describe('the set window: your touch and the level set its size', () => {
     expect(win(1, 0, 0, hut).green).toBeCloseTo(win(1, 0, 0, setShape(SETTER_SPOT, 1, false)).green, 9);
   });
 
-  it('off a HUT! pass your call sheet sends a go up as a hut at the pin, and a high ball stays high', () => {
+  it('off a semi-system pass your call sheet keeps your go inside the 3 m line, a hut further off; the middle runs a shoot, the pipe a bic', () => {
+    const sheet = (d: number) => {
+      const g = headlessGame('setter', 'S');
+      const mode = g.mode as unknown as { hitters: CallHitters; calls: SetterCalls };
+      const { calls, hitters } = mode;
+      for (let i = 0; i < 8 && calls.play('OH').short !== 'Go'; i++) calls.press('OH');
+      expect(calls.play('OH').short).toBe('Go');
+      calls.lock(false, { x: SETTER_SPOT.x, z: d, side: 1 });
+      const opts = callOptions(g.sim, hitters, calls, false);
+      const o = (k: string) => opts.find((x) => x.key === k);
+      return { o, oh: hitters.get('OH')!.a };
+    };
+    const near = sheet(2.5);
+    expect(near.o('OH')!.label).toBe('OH Go');
+    expect(near.o('OH')!.fast).toBe(true);
+    expect(near.o('MB')!.label).toBe('MB Shoot');
+    expect(near.o('PIPE')!.label).toBe('Pipe Bic');
+    expect(near.o('OH')!.outOfSystem).toBeFalsy();
+    const far = sheet(3.3);
+    expect(far.o('OH')!.label).toBe('OH Hut');
+    expect(far.o('OH')!.apex - attackHeight(far.oh)).toBeCloseTo(HUT_APEX, 6);
+    // (beyond the 3 m line no quick: no middle on the sheet)
+    expect(far.o('MB')).toBeUndefined();
+  });
+
+  it('out of system your call sheet sends a high ball, a little higher than the high ball', () => {
     const g = headlessGame('setter', 'S');
     const mode = g.mode as unknown as { hitters: CallHitters; calls: SetterCalls };
     const { calls, hitters } = mode;
-    for (let i = 0; i < 8 && calls.play('OH').short !== 'Go'; i++) calls.press('OH');
-    expect(calls.play('OH').short).toBe('Go');
     calls.lock(true);
     const oh = hitters.get('OH')!.a;
-    const above = (o: SetOption[]) => o.find((x) => x.key === 'OH')!;
-    const hut = above(callOptions(g.sim, hitters, calls, true, true));
-    expect(hut.apex - attackHeight(oh)).toBeCloseTo(HUT_APEX, 6);
-    expect(hut.label).toBe('OH Hut');
-    expect(hut.outOfSystem).toBeFalsy();
-    const high = above(callOptions(g.sim, hitters, calls, true, false));
+    const high = callOptions(g.sim, hitters, calls, true).find((x) => x.key === 'OH')!;
     expect(high.apex - attackHeight(oh)).toBeGreaterThan(LANES.OH.apexAbove);
     expect(high.outOfSystem).toBe(true);
   });

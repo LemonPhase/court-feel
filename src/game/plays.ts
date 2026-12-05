@@ -253,7 +253,7 @@ const own = (pos: 'OH' | 'MB' | 'OPP', short: string): SetPlay => BASE_CALLS[pos
  * or as near as the run allows: nothing gives the play away before they break inside (AI.insideRun).
  * A slide is not here: it needs a one-foot take-off off a curved run, which hitters can't do yet.
  */
-/** a hut: the lower, quicker high ball to a pin (m over the hitter's hand), what HUT! turns a faster call into */
+/** a hut: the lower, quicker high ball to a pin (m over the hitter's hand), the outside's set off a semi-system pass past the 3 m line */
 export const HUT_APEX = 1.15;
 
 export const SETTER_PLAYS: Record<'OH' | 'MB' | 'OPP' | 'PIPE', SetPlay[]> = {
