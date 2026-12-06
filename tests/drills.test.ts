@@ -151,6 +151,27 @@ describe('Spike Drill: back to the start of the approach', () => {
     for (let f = 0; f < 5 * 60 && !game.sim.ball.active; f++) game.frame();
     expect(game.sim.ball.active).toBe(true);
   });
+
+  it("the setter plays the coach's toss, not a ball the hitter tosses up for themselves before it", () => {
+    const game = headlessGame('spike', 'OH');
+    const setter = game.sim.athletes.find((a) => a.role === 'S' && !a.isUser)!;
+    const spot = { x: setter.pos.x, z: setter.pos.z };
+    // before the coach's toss the hitter tosses a ball up where they stand (Q down, then up)
+    const toss: Intent = { ...idleIntent(), pressed: ['toss'], held: ['toss'] };
+    game.frame(toss);
+    game.frame({ ...idleIntent(), released: ['toss'] });
+    expect(game.sim.ball.active).toBe(true);
+    expect(game.sim.ball.lastTouch?.athlete?.isUser).toBe(true);
+    let wandered = 0;
+    for (let f = 0; f < 5 * 60 && game.sim.ball.lastTouch?.athlete?.isUser; f++) {
+      game.frame();
+      wandered = Math.max(wandered, Math.hypot(setter.pos.x - spot.x, setter.pos.z - spot.z));
+    }
+    expect(wandered).toBeLessThan(0.5);
+    // and the coach's toss that follows is set
+    for (let f = 0; f < 10 * 60 && !game.touches.some((t) => / SH set /.test(t)); f++) game.frame();
+    expect(game.touches.some((t) => / SH set /.test(t))).toBe(true);
+  });
 });
 
 describe('Setter Drill: the jump set', () => {

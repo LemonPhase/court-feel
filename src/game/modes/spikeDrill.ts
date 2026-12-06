@@ -264,7 +264,12 @@ export class SpikeDrill extends Mode {
       this.spawned.push(s);
       this.setter = s;
       const b = new SetterBrain(s, SETTER_SPOT, Math.PI / 2);
-      b.shouldPlay = () => !this.userTouched && this.g.ball.lastTouch?.kind === 'feed';
+      // the coach's toss is the setter's ball. A ball the hitter tosses up for themselves between
+      // reps (Q: a serve toss is a feed too) is theirs: the setter waits at its spot for the coach
+      b.shouldPlay = () => {
+        const lt = this.g.ball.lastTouch;
+        return !this.userTouched && lt?.kind === 'feed' && lt.athlete === this.coach;
+      };
       b.call = () => {
         // a quick meets you at the top of your jump if you went with the setter's touch
         const play = this.play;

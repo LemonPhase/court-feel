@@ -506,7 +506,9 @@ export const AI = {
    * The Mini Rally pin blockers (`BlockerBrain.wing`, `wingSpot`). Each blocks every attack on its
    * half of the net, wherever its hitter goes: a pin set, inside or out, on the hitter's hitting
    * shoulder taking the line (out to `outMax` at most); an inside ball (a 3, a shoot) beside the
-   * middle, a double, if it can get there in time (a quick in front of the setter is the middle's).
+   * middle, a double, if it can get there in time (a quick in front of the setter is the middle's):
+   * within `lateReach` of its spot by the last press that has its hands out at the hit, reckoned at
+   * its body's own pace, getting going from a stand (a crossover if it is a long way).
    * A back-row attack (the pipe) is blocked by all three at the net, both wings closing on the
    * middle's shoulders (MatusGib, 2026-11-17: "Pipe block should be attempted by all players at the
    * net"). Beside the middle a wing closes on the middle it sees, not on its read of the ball; on its
@@ -538,8 +540,10 @@ export const AI = {
    * hitter moves our wings' read of them `learn` of the way to inside (1) or out at the pin (0),
    * so the first inside ball after a run of pin sets is the one that beats them.
    *
-   * Along the net a wing faces the net: side steps, or a crossover (hips turned `hips` rad into the
-   * run) with more than `crossover` m to cover on the floor; never a turn and a sprint. Closing in
+   * Along the net a wing faces the net: side steps, or a crossover (running steps, the body turned
+   * `hips` rad into the run, as fast as a run goes that way) with more than `crossover` m to cover
+   * on the floor, which carries on into the plant for as long as it is still going its way; never
+   * a turn and a sprint with its back to the net. Closing in
    * (beside the middle, the pipe, its own hitter inside) it holds its read until its last steps run
    * into the jump, and the jump carries it the rest of the way, its hands reaching into the middle
    * (a drift block: "one side step and then jump with their hands into the middle"). Late, it still
