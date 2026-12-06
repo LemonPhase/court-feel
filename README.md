@@ -229,7 +229,7 @@ Settings → **Spike timing collar** turns it off (on by default).
 |---|---|
 | Mouse | Look (first person) / orbit (third person). Aim = where you look. |
 | W A S D | Move (accelerates and decelerates; forward is fastest, backpedal slowest) |
-| Shift | Approach / sprint |
+| Shift | Approach / sprint. **Blocking at the net** (their ball): A / D alone is a slide (the feet never cross, about 2 m/s), with Shift a cross-step (the trail foot crosses in front, about 3.5 m/s), and a cross-step kept up is a run. A jump pressed with the legs crossed waits for the lead foot to come round. A blocker is no sprinter along the net. |
 | Space | Plant and jump. **Hold** to load a stronger jump, release to take off (auto at 0.3 s) |
 | Left mouse | Attack. **Press and hold** to wind up (the arm draws back and a ring around the crosshair fills: the longer you hold, the harder the hit, full power at ~0.3 s), **release** to swing — timing is graded on the release: Perfect from about 0.12 s to 0.025 s before the ball reaches your hand (a fully drawn arm comes through a touch faster), Good on either side, and the late side is the forgiving one: releasing just as the ball arrives is still Good. A quick **tap** = tip (short) or roll shot (deep). Landing without releasing drops the swing. Also hits your serve: release as the toss comes down (a toss still on its way up cannot be hit). |
 | Right mouse | Block (hands up, they press over the net in the air). When the ball is dropping onto you from your own side it **sets** instead: press as the ball reaches your hands (the catch), hold while the bar beside the ball fills, release in the green (the push). One press per ball. Off a pass in system your body jumps for it by itself (the jump set; Settings: **Auto jump set**). See "The timed set" below. |
@@ -360,8 +360,8 @@ screen show them. Only your player uses them; AI players keep the defaults.
    (0, streak lost); a ball off their hands that goes out or over scores
    **TOOLED** (timing points + 50); a kill past the block scores as usual.
 3. **Block Drill** — the opponent setter sets one of three hitters. Every rep
-   starts at the net in front of their middle; read the set, shuffle, hands up,
-   time the jump. The hitter your position blocks in a match (outside: their
+   starts at the net in front of their middle; read the set, slide (A / D) or
+   cross-step (Shift + A / D) along the net, hands up, time the jump. The hitter your position blocks in a match (outside: their
    opposite, opposite: their outside, middle: their middle) gets the most sets.
    Stuffs, soft blocks and touches score. The ball comes off your hands the
    way it met them: into the palms of hands pressed over the net it is driven
@@ -917,6 +917,47 @@ the route you called, and the setter only calls a play that still fits around
 it (call the X as the opposite and they never call the Tandem, whose
 outside would hit the same 2 behind the quick; `PLAYBOOK.minGap`).
 
+### Blocking along the net
+
+A blocker is no sprinter along the net (issue #208). Facing the net, the feet
+step one of three ways, at the speeds measured on real blockers:
+
+* **Slide** (step-close): the lead foot steps, the other closes to it, never
+  past it. Low and quick, about 2 m/s. For a short move.
+* **Cross-step**: the lead foot opens, the trail foot crosses over in front of
+  it, toward the net, and the lead foot comes round behind it to plant. The
+  hips open toward where you go, the shoulders stay square to the net. About
+  3.5 m/s; 3 m from standing to take-off takes about 1.2 s (Ficklin et al.
+  2014 measured 1.08 to 1.21 s). Kept up, it becomes a **run** (about 4 m/s)
+  and the shoulders turn too.
+* **Drive** (AI only): one long, fast step and the plant, when a slide would be
+  late (most often on a fast set: Pinto et al. 2019).
+
+Nobody jumps with the legs crossed: a block pressed then waits for the lead foot
+to come round (about half a second from the crossing foot's landing to
+take-off, as Hernández-Hernández et al. 2020 timed it). The plant brakes the run
+before the feet leave the floor, down to what the arms carry. With the **hands up**
+in front of the shoulders (traditional) a blocker leaves the floor almost still
+(0.19 m/s) and goes no higher than a standing jump. With a **swing** (the arms
+swung down and back with the plant, up through the take-off, as an attacker's)
+it drifts on (0.74 m/s) and goes about a fifth higher, but its hands are down
+until it has left the floor and over the net a little later. A **chicken wing**
+(elbows bent) is in between. A block that drifts lands on the lead foot first;
+about half of men's block landings are on one foot (Lobietti et al. 2010).
+
+How the AI blockers choose, by the version that plays (`blockv=` on a link, 2 by
+default; `NET_STEPS` and `AI.footwork` in `src/config/`):
+
+| `blockv=` | Footwork | Arms |
+|---|---|---|
+| 1, textbook | A slide up to 1.2 m, a cross-step further | Hands up, always |
+| 2, the situation | The time there is chooses: a slide that would be late is a drive | A swing when it plants faster than 1.5 m/s along the net, else hands up |
+| 3, individual | As 2 | Each AI blocker its own arms (swing, chicken wing or hands up) and its own speed, step and stronger side (everyone is faster to their right) |
+
+Your own blocker slides with A / D and cross-steps with Shift; it plants with the
+hands up in version 1 and swings on the move in 2 and 3. Your body is never
+varied: its speed is yours to learn.
+
 ### Replays
 
 A Perfect spike or serve that hits the floor plays back by itself in slow
@@ -1120,7 +1161,7 @@ folder (`import { AI } from '../config'`), which is its [`index.ts`](src/config/
 | [`court.ts`](src/config/court.ts) | `COURT`, `SIM` | The court, the net and the simulation's clock: what the rules and the hall fix. Every layer reads it |
 | [`ball.ts`](src/config/ball.ts) | `BALL` | Physics: the ball in the air and against the floor, the net, the tape and the antennae |
 | [`input.ts`](src/config/input.ts) | `TOUCH` | The input: the touch controls as it reads them |
-| [`body.ts`](src/config/body.ts) | `POSITIONS`, `BODY`, `PLAYER` | The simulation: an athlete's body, the positions, the custom body, how it moves, jumps, dives and turns |
+| [`body.ts`](src/config/body.ts) | `POSITIONS`, `BODY`, `PLAYER`, `NET_STEPS`, `BLOCK_VERSIONS`, `BLOCK_V`, `BLOCK_VERSION` | The simulation: an athlete's body, the positions, the custom body, how it moves, jumps, dives and turns |
 | [`skills.ts`](src/config/skills.ts) | `TIMING`, `SET_LEVEL_IDS`, `SET_LEVELS`, `BLOCK`, `CONTACT`, `SERVE_KINDS`, `SERVE`, `ASSIST`, `PLAYBOOK` | The simulation: the timing windows, the block's hands and how the ball comes off them, what a touch does to the ball, the serves, the plays, what assist does for the body |
 | [`ai.ts`](src/config/ai.ts) | `AI` | The brains: how the AI players read, decide and err |
 | [`drills.ts`](src/config/drills.ts) | `SERVE_DRILL`, `COACH_TOSS`, `RUN_UP_GO`, `SET_PICK`, `BLOCK_DRILL`, `FREE_PLAY`, `SETTER_DRILL`, `RECEIVE_DRILL`, `SPIKE_DRILL`, `MINI_RALLY`, `TUTORIAL` | The drills: each drill's own numbers, and the lessons' |
@@ -1337,7 +1378,7 @@ a new trace run, or a line `Unchecked: <reason>` that says why no check can hold
   when an entry names a check that is not there.
 * URL shortcuts for quick testing: `?mode=spike&pos=OH&cam=fp&bot=perfect`
   (modes: free, spike, block, receive, setter, rally; bots: perfect, good,
-  sloppy, tip; `&hand=left` plays as a lefty, `&venue=seaside` moves the court for that visit). Unknown values are ignored: an
+  sloppy, tip; `&hand=left` plays as a lefty, `&venue=seaside` moves the court for that visit, `&blockv=1|2|3` plays that version of the blockers' footwork: see "Blocking along the net"). Unknown values are ignored: an
   unknown mode opens the menu, an unknown position falls back to OH.
   `?tutorial=0` starts the first-run lesson at the welcome (0 welcome,
   1 together, 2 slow motion, 3 full speed); add `&lesson=float`,
