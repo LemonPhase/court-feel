@@ -754,9 +754,10 @@ export const CONTACT = {
    * of the contact's own (`spinNoise` rad/s, 1 sd). Before, every pass had a random +-3 rad/s.
    *
    * A Perfect press is always a good ball (MatusGib, 2026-12-05): never shanked, never over the net
-   * and never worse than semi-system (`AI.zones.semiMax`, inside the sidelines). One whose spread
-   * and bounce would take it further is drawn again with `cap.shrink` of both, up to `cap.tries`
-   * times, then aimed with neither. Bent on purpose (ADR 0017): a real pro's perfectly timed platform
+   * and never worse than semi-system (`AI.zones.semiMax`, inside the sidelines), with `cap.margin` m
+   * to spare so the setter takes it inside the line wherever they meet it. One whose spread and
+   * bounce would take it further is drawn again with `cap.shrink` of both, up to `cap.tries` times,
+   * then aimed with neither. Bent on purpose (ADR 0017): a real pro's perfectly timed platform
    * still shanks a 100 km/h serve now and then.
    *
    * The dig (`dig`): an attack is dug at a target of its own, not the setter's spot: high (`apex`),
@@ -781,8 +782,8 @@ export const CONTACT = {
     handsSpread: 0.7,
     offW: 0.35,
     spread: {
-      Perfect: { depth: 0.2, side: 0.15, apex: 0.15, grow: 8 },
-      Good: { depth: 1.3, side: 0.8, apex: 0.45, grow: 1.2 },
+      Perfect: { depth: 0.2, side: 0.15, apex: 0.15, grow: 15 },
+      Good: { depth: 1.7, side: 1, apex: 0.45, grow: 1.2 },
       Early: { depth: 1.7, side: 1.3, apex: 0.6, grow: 0.8 },
       Late: { depth: 1.7, side: 1.3, apex: 0.6, grow: 0.8 },
       Miss: { depth: 2.1, side: 1.7, apex: 0.8, grow: 0.8 },
@@ -794,7 +795,7 @@ export const CONTACT = {
     kickFloor: 0.3,
     spinKeep: 0.5,
     spinNoise: 1.5,
-    cap: { tries: 4, shrink: 0.5 },
+    cap: { tries: 4, shrink: 0.5, margin: 0.3 },
     dig: { x: 0.5, y: 2.35, z: 2.5, apex: 5.5, slow: 12, hard: 20 },
   },
 };
