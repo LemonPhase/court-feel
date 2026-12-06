@@ -1160,11 +1160,19 @@ export class ContactSystem {
     this.passPower(a, form, from.y, incoming, out);
   }
 
-  /** a pass leaving `from` at `v` with spin `w` comes down through `y` m (the hands it is aimed at) on our side, no worse than semi-system */
+  /**
+   * A pass leaving `from` at `v` with spin `w` comes down through `y` m (the hands it is aimed at) on
+   * our side, no worse than semi-system, with `CONTACT.firstTouch.cap.margin` m to spare: off the
+   * net, short of the semi-system line and inside the sideline by that much.
+   */
   private passStaysUp(from: V3, v: V3, w: V3, y: number, side: 1 | -1): boolean {
     const at = this._b;
     if (flyUntilY(from, v, w, y, at) < 0) return false;
-    return offNet(at, side) > 0 && passZone(at, side) !== 'out';
+    const m = CONTACT.firstTouch.cap.margin;
+    if (offNet(at, side) <= m) return false;
+    at.z += side * m;
+    at.x += Math.sign(at.x) * m;
+    return passZone(at, side) !== 'out';
   }
 
   /**
