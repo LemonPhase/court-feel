@@ -69,14 +69,14 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
       { k: 'A  D', a: 'Slide along the net' },
       {
         k: 'Shift + A  D',
-        a: 'Cross-step: further and faster. Keep going and it is a run. A jump with the legs crossed waits for the lead foot',
+        a: 'The sideways approach: a jab, then a run along the net side-on. A jump with the legs crossed plants on the next step',
       },
       { k: 'Right mouse', a: 'Hands up. Hold it in the air to press over.' },
       { k: 'Space', a: 'Block jump' },
       { k: '1  2  3  4', a: 'While you block: hands left, right, a wide Y, hidden. The same key again: the plain block' },
     ],
     touch: [
-      { k: 'Left thumb', a: 'Slide along the net. Push the stick out to cross-step' },
+      { k: 'Left thumb', a: 'Slide along the net. Push the stick out for the sideways approach' },
       { k: 'BLOCK', a: 'Hold: hands up and jump' },
       { k: 'Slide on BLOCK', a: 'Hands left, right, up for a wide Y, down to hide them. Back to the middle: the plain block' },
     ],
@@ -216,7 +216,7 @@ export const ALL_CONTROLS: { kb: KeyGroup[]; touch: KeyGroup[] } = {
       title: 'Move',
       rows: [
         { k: 'W A S D', a: 'Move. Forward is fastest, backpedal slowest.' },
-        { k: 'Shift', a: 'Approach / sprint. Blocking at the net: cross-step' },
+        { k: 'Shift', a: 'Approach / sprint. Blocking at the net: the sideways approach' },
         { k: 'Mouse', a: 'Look. You aim where you look.' },
       ],
     },
