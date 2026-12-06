@@ -194,6 +194,7 @@ export const DEFAULT_SETTINGS: Settings = {
   slowmoAssist: false,
   setSlowmo: true,
   autoJumpSet: true,
+  autoHelp: true,
   setRing: true,
   setArc: true,
   setAimAssist: ASSIST.aim,
