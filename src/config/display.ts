@@ -229,6 +229,16 @@ export const CHARACTER = {
    */
   shuffle: { from: 0.55, full: 0.85, hz: 3, min: 0.2, max: 0.5, width: 0.13, gap: 0.08, lift: 0.025, rate: 10 },
   /**
+   * The crossover: a sprint across the body (a defender going flat out to its read, facing the
+   * ball) is run with the legs crossing, so the hips open towards the way, up to `hips` rad, while
+   * the chest turns back by as much and the shoulders stay on the ball. It comes in with the sprint
+   * as the way goes from `shuffle.from` to `shuffle.full` of the way sideways: where a slower move
+   * would be a side step. (Coaching: "turn diagonally and cross-step, eyes on the ball"; before, a
+   * sprint across the body was drawn as a forward run going sideways, the hips square: review of
+   * #187.) Our number: about 40°. Cosmetic only.
+   */
+  crossover: { hips: 0.7 },
+  /**
    * The walk and the run, as gait studies measure them (MatusGib, 2026-12-05: "the walking and
    * jogging animation looks very unnatural"). Lengths are body heights, angles radians.
    * - Steps a second rise with the speed (m/s): walking `walkHz` + `walkHzV` Ã— speed (about 111 a

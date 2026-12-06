@@ -53,6 +53,37 @@ describe('the feet, as the body shows them (CHARACTER.shuffle, CHARACTER.rhythm)
     }
   });
 
+  it('a sprint across the body is a crossover: the hips open towards the way, the shoulders stay square to the ball', () => {
+    /** how far (rad) a pair of joints is turned from square to the net (+x across), towards +z */
+    const turn = (l: THREE.Vector3, r: THREE.Vector3) => Math.atan2(r.z - l.z, r.x - l.x);
+    for (const sprint of [true, false])
+      for (const way of [1, -1]) {
+        const s = drawn();
+        s.a.cmd.faceYaw = 0;
+        s.a.cmd.moveX = way;
+        s.a.cmd.sprint = sprint;
+        s.run(0.5);
+        const B = s.v.rig.bones;
+        const [l, r, cl, cr] = [new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3(), new THREE.Vector3()];
+        let hips = 0;
+        let shoulders = 0;
+        let n = 0;
+        s.run(0.5, () => {
+          B.thighL.getWorldPosition(l);
+          B.thighR.getWorldPosition(r);
+          B.clavL.getWorldPosition(cl);
+          B.clavR.getWorldPosition(cr);
+          hips += turn(l, r);
+          shoulders += turn(cl, cr);
+          n++;
+        });
+        // (before: square at a sprint too, 0 rad: a forward run going sideways)
+        if (sprint) expect((hips / n) * way, `way ${way}`).toBeGreaterThan(0.4);
+        else expect(Math.abs(hips / n), `side step, way ${way}`).toBeLessThan(0.05);
+        expect(Math.abs(shoulders / n), `${sprint ? 'sprint' : 'side step'}, way ${way}`).toBeLessThan(0.1);
+      }
+  });
+
   it('waiting for the ball, an AI player takes small steps on the spot, one foot then the other, about as often as `hz` pairs a second', () => {
     const s = drawn();
     s.run(1);

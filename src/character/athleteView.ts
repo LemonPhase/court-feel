@@ -535,6 +535,13 @@ export class AthleteView {
       const twist = Math.sin(this.gaitPhase * Math.PI * 2) * lerp(G.walkTwist, G.runTwist, rw) * g * on * (1 - this.shuffleW);
       hipsY = twist;
       chestY = -twist * 1.4;
+      // a sprint across the body is a crossover: the hips open towards the way, the chest stays on
+      // the ball (`CHARACTER.crossover`)
+      const across = speed > 0 ? vLocal.x / speed : 0;
+      const SH = CHARACTER.shuffle;
+      const open = CHARACTER.crossover.hips * sprint * smoothstep(SH.from, SH.full, Math.abs(across)) * g * -Math.sign(across);
+      hipsY += open;
+      chestY -= open;
       chestZ = clamp(-vLocal.x / 12, -0.12, 0.12) * g;
       // split step: a quick load before the hop, then landing into a deeper stance on the contact
       if (ssT > -SS.dip && ssT < 0) drop += 0.025 * H * Math.sin((Math.PI * (ssT + SS.dip)) / SS.dip);
