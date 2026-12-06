@@ -138,6 +138,53 @@ describe('the defence reads their set (Mini Rally, perimeter)', () => {
     expect(t.brain('OPP').job).toBe('block');
   });
 
+  it('the off-blocker peels off the net facing the ball, a side shuffle or a backpedal, never turned to run, and is stopped and low as their hitter meets the set (MatusGib, 2026-12-06)', () => {
+    const t = homeTeam();
+    const oh1 = t.team.players.get('OH1')!;
+    const z0 = oh1.pos.z;
+    setOutside(t);
+    let moving = 0;
+    let turned = 0;
+    let sprinted = false;
+    let atHit: { speed: number; low: number } | null = null;
+    t.run(1.6, () => {
+      const hit = t.team.hitAt();
+      if (t.brain('OH1').job !== 'base' || hit === null) return;
+      if (atHit === null && t.s.sim.simTime >= hit - DT) atHit = { speed: oh1.speed, low: oh1.low };
+      if (atHit !== null || oh1.speed < 0.5) return;
+      moving++;
+      sprinted ||= oh1.cmd.sprint;
+      // its back to the ball: turned and running away from it
+      const fx = -Math.sin(oh1.yaw);
+      const fz = -Math.cos(oh1.yaw);
+      if (fx * (t.ball.pos.x - oh1.pos.x) + fz * (t.ball.pos.z - oh1.pos.z) < 0) turned++;
+    });
+    expect(moving).toBeGreaterThan(30);
+    expect(oh1.pos.z - z0).toBeGreaterThan(0.6);
+    expect(sprinted).toBe(false);
+    expect(turned).toBe(0);
+    // (before: turned and running most of the way, and still going at the hit)
+    expect(atHit).not.toBeNull();
+    expect(atHit!.speed).toBeLessThan(0.3);
+    expect(atHit!.low).toBe(1);
+  });
+
+  it('the back row is stopped and low as their hitter meets the set', () => {
+    const t = homeTeam();
+    setOutside(t);
+    const back = (['S', 'L', 'OH2'] as const).map((s) => t.team.players.get(s)!);
+    let atHit: { speed: number; low: number }[] | null = null;
+    t.run(1.6, () => {
+      const hit = t.team.hitAt();
+      if (atHit === null && hit !== null && t.s.sim.simTime >= hit - DT) atHit = back.map((a) => ({ speed: a.speed, low: a.low }));
+    });
+    expect(atHit).not.toBeNull();
+    for (const a of atHit!) {
+      expect(a.speed).toBeLessThan(0.3);
+      expect(a.low).toBe(1);
+    }
+  });
+
   it('the defenders are on their way before the hit: the setter is most of the way to the line', () => {
     const t = homeTeam();
     const S = t.team.players.get('S')!;

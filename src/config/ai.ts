@@ -719,9 +719,17 @@ export const AI = {
    * Arriving on the cue. A defender reading their set, and a team-mate covering our hitter, has
    * to be set by the hitter's contact, not before: it shuffles there at the pace that arrives
    * `early` s ahead of the contact (stopped and balanced for it), never slower than `min` of a
-   * shuffle's top speed, instead of sprinting there and standing. If a shuffle would be late it
-   * goes as fast as it takes. (Real defenders move with the set and stop for the hit: "be stopped
-   * and balanced at contact", the read sequence in section 9 of the AI movement notes.)
+   * shuffle's top speed, instead of sprinting there and standing. A coverer a shuffle would get
+   * there late goes as fast as it takes. A defender never turns to run there: the back row and the
+   * off-blocker peeling off the net go facing the ball, side-shuffling or backpedalling at a
+   * shuffle's speed at most, and from `early` s before the contact they stop where they are, short
+   * of the spot or not, low in the dig stance, until the ball is played. (Real defenders move with
+   * the set and stop for the hit: "be stopped and balanced at contact", the read sequence in section
+   * 9 of the AI movement notes; a coach: "when the opposing hitter is attacking the ball, the
+   * defender stops, even if out of position, and gets low". MatusGib, 2026-12-06: the off-blocker
+   * "get to position by turning and running ... real life there is a back pedal and side shuffle if
+   * needed getting low before a hit". Measured before: the off-blocker was turned and running 67% of
+   * the time it moved, and still going 2.8 m/s at the hit, 70% of the time.)
    */
   pace: { early: 0.25, min: 0.3 },
   /**

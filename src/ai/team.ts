@@ -300,6 +300,23 @@ export class TeamPlayer implements Brain {
     return this.team.frontRow().includes(this.athlete) && this.spot.z * this.athlete.side <= AI.watch.net;
   }
 
+  /**
+   * Defending their attack (`AI.pace`): a back-row player, or the off-blocker sent to its read spot,
+   * left to defend while their set flies or their attack is on its way. 'move' until `AI.pace.early`
+   * before their hitter's contact, then 'set': stopped and low until the ball is played. null: not
+   * defending (a blocker, someone sent to the ball, any other moment).
+   */
+  private digging(g: AiHost): 'move' | 'set' | null {
+    const T = this.team;
+    const sit = T.situation;
+    if (this.job !== 'base' || (sit !== 'theirSet' && sit !== 'theirHit')) return null;
+    const back = this.slot === 'S' || this.slot === 'L' || this.slot === 'OH2';
+    if (!back && (this.readSpot === null || this.spot !== this.readSpot)) return null;
+    if (sit === 'theirHit') return 'set';
+    const hit = T.hitAt();
+    return hit !== null && g.simTime >= hit - AI.pace.early ? 'set' : 'move';
+  }
+
   /** where the eyes go when not on the ball (`AI.gaze`); null: on the ball */
   private gazeAt(g: AiHost): { x: number; y: number; z: number } | null {
     const a = this.athlete;
@@ -360,7 +377,7 @@ export class TeamPlayer implements Brain {
     if (this.job === 'cover') this.coverT = g.simTime;
     // (a player running a ball down is up and going flat out, never low)
     const chasing = (this.job === 'receive' || this.job === 'free' || this.job === 'set') && a.cmd.sprint;
-    a.low = !chasing && g.simTime - this.coverT < AI.cover.react + 0.3 ? 1 : 0;
+    a.low = !chasing && (g.simTime - this.coverT < AI.cover.react + 0.3 || this.digging(g) === 'set') ? 1 : 0;
     // a platform put out for a ball this player is no longer sent to (someone else took it, it never
     // came, the rally is over) comes back in: nobody runs around in a passing crouch
     const open = a.action;
@@ -454,6 +471,14 @@ export class TeamPlayer implements Brain {
           const setter = this.slot === 'S';
           const look = setter ? this.setter.aim(g, this.watched(g, AI.watch.setter)) : this.watch(g, dt, AI.watch.turn);
           const d = Math.hypot(this.spot.x - a.pos.x, this.spot.z - a.pos.z);
+          // defending their attack: facing the ball, a side shuffle or a backpedal, never turned to run;
+          // stopped and low for the hit wherever it then is (`AI.pace`)
+          const dig = this.digging(g);
+          if (dig === 'set') {
+            this.running = false;
+            stop(a, setter ? this.setter.side(look) : look);
+            break;
+          }
           // a spot to be set at by a known moment is walked to at the pace that gets there on it,
           // not sprinted to and then stood on (if a shuffle gets there in time)
           const pace = this.run ? 1 : paceFor(d, this.due - g.simTime, a.stats.shuffleSpeed);
@@ -464,7 +489,7 @@ export class TeamPlayer implements Brain {
           // further than a shuffle is worth (#133: "they walk, because there is time"); once turned,
           // they keep running until nearly there (`AI.footwork.keep`)
           const turnAt = hurry ? AI.chase.turn : AI.footwork.run;
-          this.running = pace >= 1 && d > turnAt + (this.running ? -AI.footwork.keep : AI.footwork.keep);
+          this.running = !dig && pace >= 1 && d > turnAt + (this.running ? -AI.footwork.keep : AI.footwork.keep);
           if (pace < 1) moveTo(a, this.spot.x, this.spot.z, { face: look, arrive: 0.6, sprintDist: Infinity, urgency: pace });
           else if (this.running) moveTo(a, this.spot.x, this.spot.z, { arrive: 0.6, sprintDist: turnAt });
           // nearer, a shuffle or a side step, facing the ball
@@ -2047,6 +2072,11 @@ export class TeamAI {
   }
   private attackFor: unknown = null;
   private attack = { x: 0, z: 0, t: 0 };
+
+  /** when their hitter meets the set we are reading (null: no set of theirs read yet) */
+  hitAt(): number | null {
+    return this.attackFor !== null && this.attackFor === this.g.ball.lastTouch ? this.attack.t : null;
+  }
   private ap: V3 = { x: 0, y: 0, z: 0 };
 
   /**
