@@ -642,6 +642,8 @@ export const CONTACT = {
   floatSafeMin: 0.1,
   sideReach: 0.6,
   diveLow: 0.25,
+  /** a ball this close (m) to the middle of the platform or the hands is met at once, not waited for to come nearer: it is in the middle (a dive's control counts from here, `diveOut`) */
+  centred: 0.08,
   /**
    * What a dive does with the ball. Its reach is the platform's (`passRadius`) and `reach` m more: one
    * arm out, the hand flat on the floor (a pancake). How much of the ball the diver controls falls
