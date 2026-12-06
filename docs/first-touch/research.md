@@ -206,40 +206,47 @@ does once it is touched: left for another change.
 
 All-AI Mini Rally, the probe in `tests/firstTouch.probe.test.ts` (`PROBE=1`), 15,000 s of play on
 each of 12 seeds: six with the game's own serves (40% standing float, 60% jump serve) and six with
-the three serves in turn. Before: #203 (23aa530), about 11,900 rallies. After: this change, about
-11,600. Where the setter takes the pass (`passZone`): in / semi / out / over the net / error (a
-shank, or a ball nobody got to). There are still no aces: the AI receivers always reach the serve
-(not changed here).
+the three serves in turn. Before: #203 (23aa530), 11,861 rallies. After: this change, 11,697. Where
+the setter takes the pass (`passZone`): in / semi / out / over the net / error (a shank, or a ball
+nobody got to). There are still no aces: the AI receivers always reach the serve (not changed here).
 
-| Serve (hand speed) | Before | After | Target (§7) |
+| Serve (hand speed) | n | Before | After | Target (§7) |
+|---|---|---|---|---|
+| Standing float (< 70 km/h) | 4,300 | 98 / 1 / 0 / 0 / 0 | **73** / 21 / 3 / 2 / 0 | 68-78 / 18-25 / 3-8 / ≤ 3 / ≤ 3 |
+| Jump float (< 70 km/h) | 1,246 | 94 / 4 / 1 / 1 / 1 | 68 / 23 / 4 / 3 / 1 | |
+| Jump float (70-83 km/h) | 722 | 73 / 11 / 10 / 1 / 5 | 37 / 36 / 18 / 4 / 5 | |
+| Jump float, all | 1,968 | 87 / 6 / 4 / 1 / 2 | **57** / 28 / 9 / 4 / 2 | 52-62 / 25-32 / 6-12 / ≤ 3 / ≤ 5 |
+| Jump serve (< 70 km/h) | 2,117 | 83 / 10 / 3 / 2 / 2 | **49** / 32 / 10 / 6 / 3 | 55-65 / 25-32 / 5-10 / ≤ 4 / ≤ 4 |
+| Jump serve (84-97 km/h) | 3,309 | 44 / 25 / 10 / 12 / 9 | **36** / 28 / 17 / 10 / 10 | 24-34 / 33-42 / 14-22 / 5-9 / 8-14 |
+
+The Perfect-graded receptions (what the player's own Perfect press gets), in system, the rest
+semi-system; before, 100% in system on every serve:
+
+| Serve | n | After: in system | Target |
 |---|---|---|---|
-| Standing float (< 70 km/h) | 98 / 1 / 1 / 0 / 0 | 77 / 20 / 2 / 1 / 0 | 68-78 / 18-25 / 3-8 / ≤ 3 / ≤ 3 |
-| Jump float (< 70 km/h) | 94 / 4 / 1 / 1 / 1 | 71 / 24 / 2 / 1 / 1 | |
-| Jump float (70-83 km/h) | 73 / 11 / 10 / 1 / 5 | 41 / 36 / 17 / 2 / 5 | |
-| Jump float, all | 87 / 6 / 4 / 1 / 2 | 61 / 28 / 7 / 1 / 2 | 52-62 / 25-32 / 6-12 / ≤ 3 / ≤ 5 |
-| Jump serve (< 70 km/h) | 82 / 11 / 2 / 2 / 3 | 49 / 35 / 10 / 4 / 3 | 55-65 / 25-32 / 5-10 / ≤ 4 / ≤ 4 |
-| Jump serve (84-97 km/h) | 46 / 24 / 10 / 11 / 9 | 34 / 31 / 18 / 8 / 9 | 24-34 / 33-42 / 14-22 / 5-9 / 8-14 |
+| Standing float | 2,501 | 92% | about 90% |
+| Jump float | 704 | 83% (57% at 70-83 km/h) | |
+| Jump serve < 70 km/h | 691 | 69% | |
+| Jump serve 84-97 km/h | 202 | 63% | 55-65% |
 
-The Perfect-graded receptions (what the player's own Perfect press gets): before, 100% in system on
-every serve. After: standing float 93% in, the rest semi; jump float 89% (67% at 70-83 km/h); jump
-serve 84-97 km/h 59% (n = 201); never out, over or shanked. A Perfect pass's apex had an sd of
-0.02 m before; now 0.27 m on a float and 0.72 m on a jump serve, whose Perfect pass comes off 0.6 m
-higher on average (4.65 m against 4.05 m): the spin's kick.
+Never out of system, over the net or shanked (0 of 4,098). A Perfect pass's apex had an sd of
+0.01-0.02 m before; now 0.35 m on a float, 0.54 m on a jump float and 0.92 m on a jump serve, whose
+Perfect pass comes off 0.5 m higher on average (4.58 m against 4.07 m): the spin's kick.
 
 Digs, by the attack's speed at the defender, the next touch (a hand set / kept up otherwise / over
-the net / lost), the game's serves:
+the net / lost):
 
 | Attack | Before | After |
 |---|---|---|
-| < 12 m/s (tips, rolls, free balls) | 95 / 3 / 0 / 2 | 93 / 4 / 1 / 2 |
-| 17-22 m/s | 73 / 13 / 6 / 8 | 75 / 17 / 2 / 6 |
-| 22-27 m/s | 62 / 13 / 11 / 14 | 64 / 14 / 8 / 15 |
-| 27+ m/s | 61 / 12 / 14 / 14 | 54 / 13 / 15 / 18 |
+| < 12 m/s (tips, rolls, free balls) | 94 / 3 / 0 / 2 | 91 / 4 / 2 / 2 |
+| 17-22 m/s | 72 / 15 / 6 / 8 | 64 / 17 / 5 / 13 |
+| 22-27 m/s | 62 / 13 / 12 / 13 | 58 / 13 / 11 / 18 |
+| 27+ m/s | 60 / 11 / 14 / 15 | 46 / 14 / 16 / 25 |
 
-A hard dig (over 20 m/s) went up to 4.3 m on average before, aimed at the setter's spot; now 6.0 m
-(p10 3.7, p90 7.9), aimed at the dig target. All-AI kill rate: 39.0% before, 39.0% after (game
-serves); 40.6% and 39.0% (serves in turn).
+A dig of an attack over 20 m/s went up to 4.3 m on average before, aimed at the setter's spot; now
+5.9 m (p10 3.4, p90 8.1), aimed at the dig target. All-AI kill rate: 39.0% before, 40.4% after with
+the game's serves; 40.6% and 41.6% with the serves in turn (39.8% and 41.0% together).
 
-Off target: the slow jump serve (< 70 km/h) is passed about 6 points worse than its target, and
-the jump float at 70-83 km/h is the hardest of the floats (its knuckle breaks late at that speed).
-The kill rate is short of elite men's 50% (§7).
+Off target: the slow jump serve (< 70 km/h) is passed about 6 points worse than its target and goes
+over a little more often (6%, target ≤ 4%); the fast one (84-97 km/h) 2 points better; a jump float
+goes over 4% of the time (target ≤ 3%). The kill rate is short of elite men's 50% (§7).
