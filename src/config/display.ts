@@ -235,7 +235,7 @@ export const CHARACTER = {
    * as the way goes from `shuffle.from` to `shuffle.full` of the way sideways: where a slower move
    * would be a side step. (Coaching: "turn diagonally and cross-step, eyes on the ball"; before, a
    * sprint across the body was drawn as a forward run going sideways, the hips square: review of
-   * #187.) Our number: about 40°. Cosmetic only.
+   * #187.) Our number: about 40Â°. Cosmetic only.
    */
   crossover: { hips: 0.7 },
   /**
