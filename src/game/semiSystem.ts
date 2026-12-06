@@ -1,4 +1,5 @@
-import { AI } from '../config';
+import { AI, COURT } from '../config';
+import { clamp } from '../core/mathx';
 import { offNet } from './passZone';
 import { LANES, SETTER_PLAYS, type SetPlay } from './plays';
 import type { SetterKey } from './setterCalls';
@@ -39,4 +40,26 @@ export function semiPlay(k: SetterKey, called: SetPlay, at: { x: number; z: numb
       return { ...p, lane: { ...p.lane, x: LANES.L.x, sx: LANES.L.sx } };
     }
   }
+}
+
+/**
+ * Where our middle waits for its quick off a semi-system pass (`AI.semiMiddle`): on the circle round
+ * `at` (where the setter takes the ball) through `contact` (where the quick is hit), `run` m of the
+ * circle back from it, the way away from the net; kept on the court.
+ */
+export function semiArcStart(at: { x: number; z: number }, contact: { x: number; z: number }, side: 1 | -1): { x: number; z: number } {
+  const M = AI.semiMiddle;
+  const vx = contact.x - at.x;
+  const vz = contact.z - at.z;
+  const r = Math.hypot(vx, vz);
+  const phi = r > 0 ? Math.min(M.run / r, M.maxTurn) : 0;
+  const c = Math.cos(phi);
+  const s = Math.sin(phi);
+  // round one way or the other: whichever goes further from the net
+  const az = vx * s + vz * c;
+  const bz = -vx * s + vz * c;
+  const away = az * side >= bz * side ? 1 : -1;
+  const x = at.x + vx * c - vz * s * away;
+  const z = at.z + vx * s * away + vz * c;
+  return { x: clamp(x, -COURT.halfWidth, COURT.halfWidth), z: side * clamp(z * side, 0, COURT.halfLength) };
 }

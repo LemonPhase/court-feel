@@ -240,6 +240,7 @@ export class TeamPlayer implements Brain {
     if (!h || !role) return;
     h.lane = laneFor(role, this.athlete.side);
     h.inFront = undefined;
+    h.around = null;
     h.missedRun = false;
     h.passToSetter = this.slot === 'OH2' ? null : (g) => this.team.passToSetter(g);
   }
@@ -853,6 +854,7 @@ export class TeamAI {
       h.brain.holdRun();
       h.brain.lane = sideLane(p.calls.highLane(k), this.side);
       h.brain.inFront = undefined;
+      h.brain.around = null;
       h.brain.passToSetter = null;
     }
   }
@@ -1117,13 +1119,16 @@ export class TeamAI {
 
   /**
    * Off a semi-system pass our AI middle (on its own run, no play on) runs the quick the pass allows:
-   * a shoot, or a back 1 with the setter pulled past the middle (semiPlay); back to the 1 otherwise.
+   * a shoot, or a back 1 with the setter pulled past the middle (semiPlay), round the setter
+   * (`AI.semiMiddle`); back to the 1 otherwise.
    */
   private semiMiddle(r: SetterRead): void {
     const mb = this.players.get('MB');
     const h = mb && !mb.isUser ? this.brains.get(mb)?.hitter : null;
     if (!h || this.play?.state === 'running') return;
     h.inFront = r.call === 'semi' ? semiPlay('MB', SETTER_PLAYS.MB[0], r.at, this.side)?.inFront : undefined;
+    // (going with the setter: round where they take it, AI.semiMiddle)
+    h.around = h.inFront !== undefined ? { x: r.at.x, z: r.at.z } : null;
   }
 
   /** the user's call as they run it on this ball: off a semi-system pass, the set it allows (semiPlay) */

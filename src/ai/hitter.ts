@@ -1,10 +1,22 @@
 import * as THREE from 'three';
-import { AI, BALL, CONTACT, COURT, PLAYER, TIMING } from '../config';
+import { AI, BALL, CONTACT, COURT, PLAYER, SIM, TIMING } from '../config';
 import { clamp, yawFromDir } from '../core/mathx';
 import type { Athlete } from '../game/athlete';
 import type { AiHost, Brain } from '../game/brains';
 import { attackHeight, quickSpot, type AttackLane } from '../game/plays';
-import { bendFor, isInsideRun, planApproach, planQuick, planToPoint, riseTime, runDir, type ApproachPlan } from '../game/approach';
+import {
+  bendFor,
+  isInsideRun,
+  planApproach,
+  planQuick,
+  planToPoint,
+  riseTime,
+  runDir,
+  runFace,
+  type ApproachPlan,
+  type ArcRun,
+} from '../game/approach';
+import { semiArcStart } from '../game/semiSystem';
 import { moveTo, netYaw, stop } from './brain';
 import { blockHands, ContactSystem, type SetResult } from '../game/contact';
 import { netClearance, solveSpeedToFloor } from '../physics/solve';
@@ -45,6 +57,15 @@ export class HitterBrain implements Brain {
   passToSetter: ((g: AiHost) => { t: number; x: number } | null) | null = null;
   /** a middle's call: how far along the net in front of the setter the quick is hit (shoot, back quick) */
   inFront: number | undefined = undefined;
+  /**
+   * Off a semi-system pass, where the setter takes the ball (null: in system): a middle running its
+   * quick goes with them, round them, its body open to them (`AI.semiMiddle`, `semiArc`)
+   */
+  around: { x: number; z: number } | null = null;
+  /** the `around` this hitter's quick was planned with */
+  private plannedAround: { x: number; z: number } | null = null;
+  /** going round the setter: not before this time is its quick planned again (see 'ready') */
+  private arcRetryT = 0;
   private quickFor: unknown = null;
   /** this approach is a pin hitter's fast set, run before the setter touches the ball */
   tempo = false;
@@ -156,6 +177,20 @@ export class HitterBrain implements Brain {
     return true;
   }
 
+  /**
+   * A middle going with the setter off a semi-system pass (`around`): the run round them to its
+   * quick (`AI.semiMiddle`) and where it waits for it. Null: in system, not running a quick, or no
+   * first ball of ours in the air (the set made, the rally over: that setter is gone).
+   */
+  private semiArc(g: AiHost): (ArcRun & { start: { x: number; z: number } }) | null {
+    const at = this.around;
+    const side = this.athlete.side;
+    const lt = g.ball.lastTouch;
+    const first = g.ball.active && !!lt && lt.side === side && (lt.kind === 'pass' || lt.kind === 'dig' || lt.kind === 'free');
+    if (!at || !first || !this.lane.quick || this.inFront === undefined) return null;
+    return { around: at, open: AI.semiMiddle.open, start: semiArcStart(at, quickSpot(at.x, side, this.inFront), side) };
+  }
+
   /** off the net and at the approach start (AI.transitionReady), or out of time to get there before taking off at `tTakeoff` */
   private readyToRun(spot: { x: number; z: number }, now: number, tTakeoff: number): boolean {
     const a = this.athlete;
@@ -176,8 +211,15 @@ export class HitterBrain implements Brain {
     const face = netYaw(a.side);
     switch (this.phase) {
       case 'ready': {
-        const spot = this.holdSpot ?? { x: this.lane.sx, z: this.lane.sz };
-        moveTo(a, spot.x, spot.z, { face, arrive: 0.5 });
+        const arc = this.semiArc(g);
+        const spot = this.holdSpot ?? arc?.start ?? { x: this.lane.sx, z: this.lane.sz };
+        // (going with the setter it faces them, and watches them and the ball)
+        // (and gets there at a run: it has the flight of the pass to do it in)
+        moveTo(a, spot.x, spot.z, {
+          face: arc ? yawFromDir(arc.around.x - a.pos.x, arc.around.z - a.pos.z) : face,
+          arrive: 0.5,
+          sprintDist: arc ? 0 : undefined,
+        });
         const lt = g.ball.lastTouch;
         // a called run: off the net first, then the approach
         const run = this.pendingRun;
@@ -203,14 +245,13 @@ export class HitterBrain implements Brain {
           // (ps.t: its takeoff, too near now to set off on the run)
           const gone = !!ps && ps.t - now <= AI.transition.setOff;
           // the middle backs off the net to its approach start before the quick
-          if (ps && offNet && !gone && this.readyToRun(spot, now, ps.t)) {
-            this.quickFor = lt;
+          if (ps && offNet && !gone && now >= this.arcRetryT && this.readyToRun(spot, now, ps.t)) {
             // a pin hitter runs a fast set (a go, a fast back) on some good passes: already
             // running when the setter touches it, met AI.tempo.flight after the touch
             const fast = !this.lane.quick && g.rng.next() < AI.tempo.share;
             const contact = new THREE.Vector3(this.lane.x, attackHeight(a), this.lane.z);
             const plan = this.lane.quick
-              ? planQuick(a, now, quickSpot(ps.x, a.side, this.inFront), ps.t, face, face, undefined, true)
+              ? planQuick(a, now, quickSpot(ps.x, a.side, this.inFront), ps.t, face, face, undefined, true, arc ?? undefined)
               : fast
                 ? planToPoint(
                     a,
@@ -224,8 +265,18 @@ export class HitterBrain implements Brain {
                     true,
                   )
                 : null;
+            // going round the setter and not yet on its circle with the run's start still to come:
+            // it keeps going there, and plans again halfway to that start (not standing still)
+            const early =
+              !!arc && !!plan && Math.hypot(a.pos.x - spot.x, a.pos.z - spot.z) >= AI.transitionReady && plan.tStart - now > 2 / SIM.hz;
+            if (early) {
+              this.arcRetryT = now + (plan!.tStart - now) / 2;
+              break;
+            }
+            this.quickFor = lt;
             if (plan && plan.error < AI.approachMiss) {
               this.take(plan);
+              this.plannedAround = this.around;
               this.tempo = !this.lane.quick;
               this.phase = 'approach';
               this.swung = false;
@@ -264,14 +315,26 @@ export class HitterBrain implements Brain {
       }
       case 'approach': {
         const p = this.plan!;
-        if (now >= p.tStart - 1e-6) {
-          // a run across the court loops in: it turns towards the net as it goes (runDir)
-          const d = runDir(p, a.pos, _run);
+        const running = now >= p.tStart - 1e-6;
+        // a middle who planned its quick off its own read of the pass, then hears the setter's call
+        // off the net before its run is under way: it goes with the setter instead (AI.semiMiddle),
+        // onto its circle round them, and plans the quick again from there
+        if (this.lane.quick && !this.tempo && this.around !== this.plannedAround && !running) {
+          this.phase = 'ready';
+          this.plan = null;
+          this.quickFor = null;
+          this.plannedAround = null;
+          break;
+        }
+        // a run across the court loops in: it turns towards the net as it goes (runDir); one round
+        // the setter faces them on the way (runFace)
+        const d = runDir(p, a.pos, _run);
+        if (running) {
           a.cmd.moveX = d.x;
           a.cmd.moveZ = d.z;
           a.cmd.sprint = true;
         } else stop(a);
-        a.cmd.faceYaw = p.runYaw;
+        a.cmd.faceYaw = runFace(p, d);
         if (now >= p.tPress - 1e-6) {
           a.jumpPress();
           this.phase = 'load';
@@ -280,7 +343,7 @@ export class HitterBrain implements Brain {
       }
       case 'load': {
         const p = this.plan!;
-        stop(a, p.runYaw);
+        stop(a, runFace(p, runDir(p, a.pos, _run)));
         if (now >= p.tPress + p.hold - 1e-6) {
           a.jumpRelease();
           this.phase = 'air';

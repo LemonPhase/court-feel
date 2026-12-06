@@ -898,6 +898,26 @@ export const AI = {
     err: { in: 1, tight: 1.5, tightHigh: 2, semi: 2, out: 2.5 },
   },
   /**
+   * Off a semi-system pass our middle goes with the setter (src/game/semiSystem.ts, `semiArcStart`).
+   * Once the setter has called it, the middle waits on the circle round where the setter takes the
+   * ball, through where it hits its quick (a shoot, a back 1): `run` m of that circle back from the
+   * spot, the way away from the net. It runs its approach round the circle, so it keeps about the
+   * quick's distance from the setter the whole way, not the in-system run at the net. Its body is
+   * open to the setter: turned `open` rad from where it is running, toward them, so the setter and
+   * the ball stay in sight (the head turns the rest). The circle is cut at `maxTurn` rad round the
+   * setter, so a short quick (a setter near the spot) is not run from behind them.
+   * - `run`: about the length of the shoot's own run in system (its start to its spot, 2.5 m).
+   * - `open`: about 45°, halfway between running at the spot and facing the setter (a step
+   *   sideways is slower: PLAYER.sideScale). Facing the setter square would make the run a shuffle.
+   * Sources: MatusGib, 2026-12-06 ("their approach should mimic it and be more circular keeping
+   * the same distance to the setter as the final shoot, their body open to the setter, constantly
+   * looking at him and the ball"); USA Volleyball, "Pro tips for attacking middle blockers" ("open
+   * up quickly, and work at keeping desirable spacing between themselves and the setter based on
+   * where the toss is"); The Art of Coaching Volleyball, "Remedy common middle attack issues"
+   * (approach the setter's new position with the shoulders open to the setter).
+   */
+  semiMiddle: { run: 2.5, open: 0.8, maxTurn: 1.2 },
+  /**
    * An AI setter's set gets harder to put on the spot (SetterBrain's error, times this) with the
    * zone of the pass (`zones.err`), with each metre (`perM`) the setter takes it further from their
    * spot than a perfect pass (`quickWeight.perfectOff`), and with each metre (`perLong`) the set
