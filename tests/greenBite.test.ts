@@ -223,10 +223,9 @@ describe('your green set: their middle goes with a hitter you did not set', () =
     // never a step the other way
     expect(m.maxX).toBeLessThan(m.x0 + 0.05);
     // after the outside, and up late from where it got to: its hands well short of the block it closes on a set it reads
-    // (which is itself short of the pin since issue #208: a blocker along the net is no sprinter, NET_STEPS)
     expect(m.x).toBeLessThan(-1);
     expect(m.jumped).toBeGreaterThan(0);
-    expect(m.hands - read.hands).toBeGreaterThan(0.6);
+    expect(m.hands - read.hands).toBeGreaterThan(0.8);
   });
   it('on your green set to the outside with their middle already there, it stays and its hands go inside, off the line', () => {
     const read = middle(false, false, -3.3);
