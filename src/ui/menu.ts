@@ -1318,7 +1318,7 @@ export class Menu {
           sw(
             'Auto help call',
             'autoHelp',
-            "Mini Rally: a pass you can't get to, HELP is called for you as the setter reads it, and a team-mate takes it. Off: only H calls it.",
+            "Mini Rally: when you can't get to a pass and a team-mate can, HELP is called for you as the setter reads it, and they take it. Off: only H calls it.",
           ),
           this.sliderRow(
             'Set aim assist',
