@@ -1315,6 +1315,11 @@ export class Menu {
           ),
           sw('Set slow-mo', 'setSlowmo', 'Time slows for the catch, and more while the ball loads in your hands.'),
           sw('Auto jump set', 'autoJumpSet', 'Off a pass in system your body jumps for the set by itself. Off: Space jumps.'),
+          sw(
+            'Auto help call',
+            'autoHelp',
+            "Mini Rally: when you can't get to a pass and a team-mate can, HELP is called for you as the setter reads it, and they take it. Off: only H calls it.",
+          ),
           this.sliderRow(
             'Set aim assist',
             'setAimAssist',

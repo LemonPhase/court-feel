@@ -88,6 +88,20 @@ export interface AthleteCmd {
 let nextId = 1;
 
 /**
+ * The share of its top speed a body keeps on a move at an angle to the way it faces: `along` and
+ * `across` are the move's parts along its facing (forward > 0) and to its side. Straight ahead is 1,
+ * a backpedal `backpedalScale`, a side step `sideScale`; a way between two of them blends their
+ * speeds by the share of the way each is (cos² + sin² = 1), so it is never faster than either
+ * (before: the shares were cos + sin, up to 1.36 of a straight sprint at 45°, 6.4 m/s at only 15°
+ * off it). The AI reads its own speed here too, so what it plans is what its body does.
+ */
+export function moveScale(along: number, across: number): number {
+  const fwdScale = along >= 0 ? 1 : PLAYER.backpedalScale;
+  const m2 = along * along + across * across || 1;
+  return ((along * along) / m2) * fwdScale + ((across * across) / m2) * PLAYER.sideScale;
+}
+
+/**
  * Shared athlete simulation used by the user and every AI player.
  * Pure kinematics (no physics engine): acceleration-limited ground movement,
  * a load -> takeoff -> airborne -> land jump cycle, and action timers that the
@@ -416,10 +430,7 @@ export class Athlete {
       const lf = mx * fwd.x + mz * fwd.z;
       const lr = mx * right.x + mz * right.z;
       const top = cmd.sprint ? st.approachSpeed : st.shuffleSpeed;
-      const fwdScale = lf >= 0 ? 1 : PLAYER.backpedalScale;
-      const ml = Math.hypot(lf, lr) || 1;
-      const dirScale = (Math.abs(lf) / ml) * fwdScale + (Math.abs(lr) / ml) * PLAYER.sideScale;
-      let topSpeed = top * dirScale;
+      let topSpeed = top * moveScale(lf, lr);
       if (this.state === 'land') topSpeed *= 0.45 + 0.55 * clamp01(this.stateT / PLAYER.landRecover);
       const dvx = mx * topSpeed - this.vel.x;
       const dvz = mz * topSpeed - this.vel.z;

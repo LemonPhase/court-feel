@@ -21,6 +21,7 @@ const BOOLEAN_SETTINGS: Record<BooleanSettingKey, true> = {
   slowmoAssist: true,
   setSlowmo: true,
   autoJumpSet: true,
+  autoHelp: true,
   setRing: true,
   setArc: true,
   keepSetPick: true,

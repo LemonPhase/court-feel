@@ -256,9 +256,9 @@ function planTo(
       total = dir.length();
       if (total > 1e-4) dir.normalize();
       else dir.set(0, 0, -me.side);
-      bend = arc ? arcBend(me.pos, aim, arc.around) : curved ? bendFor(dir, me.side, total) : 0;
-      // (decided on the first line to the feet: the aim corrections must not flip it)
+      // (decided on the first line to the feet, a run round the setter's too: the aim corrections must not flip it)
       if (k === 0) {
+        bend = arc ? arcBend(me.pos, aim, arc.around) : curved ? bendFor(dir, me.side, total) : 0;
         inside = curved && isInsideRun(dir, me.side, total);
         carry = inside ? AI.insideRun.carry : PLAYER.plantCarry;
       }

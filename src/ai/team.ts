@@ -576,6 +576,14 @@ export class TeamAI {
   private freeFor: unknown = null;
   /** the first ball the user (our setter, or the libero backing up) called HELP on: a team-mate takes the second */
   private userHelpFor: unknown = null;
+  /**
+   * The user sets our second ball and can't get to it: HELP is called for them at the read, as an AI
+   * setter calls it (Settings: Auto help call). Off until a mode that has the setting turns it on
+   * (the Mini Rally copies it in every frame), so no other mode calls it for the user unasked.
+   * `autoHelpRead`: the first ball it was judged on (once).
+   */
+  autoHelp = false;
+  private autoHelpRead: unknown = null;
 
   /**
    * The user can't get to the second ball and calls for help: the libero sets it if it can get
@@ -1420,6 +1428,18 @@ export class TeamAI {
     return false;
   }
 
+  /**
+   * A team-mate (not `you`, nor `passer`) gets to a ball dropping at p within `budget` s on their
+   * feet: no dive, unlike `anyoneGets`. HELP called for the user takes the ball off them, so it is
+   * only called when someone takes it standing: a ball only a dive reaches stays theirs to dive for,
+   * and nobody is sent sprawling for a ball the game took from them. (Turned down: judging the user
+   * and the team-mate both with the dive, which handed the user's ball to a team-mate as late as they were.)
+   */
+  private takenOnFoot(p: V3, budget: number, you: Athlete, passer: Athlete | null): boolean {
+    for (const a of this.players.values()) if (a !== you && a !== passer && this.reachTime(a, p) <= budget) return true;
+    return false;
+  }
+
   /** the libero (not excluded) gets to a ball dropping at p within `budget` s, with `margin` s to spare (its platform `reach` m from its feet) */
   private liberoGets(
     p: V3,
@@ -1784,6 +1804,16 @@ export class TeamAI {
           if (sDug) setJob(S, 'base', this.formSpot('defense', 'S'));
           // (who calls the pass: the setter, or the libero backing up a setter who dug it)
           const caller = sDug ? L : S;
+          // the user is to set it: at the read, a ball they can't get their hands to that a team-mate
+          // gets to on foot is called HELP for them. Judged once. The reach test is an AI setter's
+          // (`spareFor`), but run later: an AI setter is judged as the pass leaves, from where it
+          // stands, the user AI.setterRead after it, from where they are by then (maybe already
+          // running, and given the same start again). The two roughly cancel; they are not the same
+          if (caller?.isUser && this.autoHelp && lt && this.autoHelpRead !== lt && now - lt.t >= AI.setterRead) {
+            this.autoHelpRead = lt;
+            if (comingToUs && tDown > 0 && this.spareFor(caller, tDown, p) < 0 && this.takenOnFoot(p, tDown - now, caller, lt.athlete))
+              this.userHelpFor = lt;
+          }
           // the user called HELP on this ball: it is decided as for an AI setter who can't get there
           const helped = !!caller?.isUser && this.userHelpFor === lt;
           this.secondBy = caller ?? null;
