@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { AI, CONTACT, COURT, TIMING } from '../src/config';
-import { lerp } from '../src/core/mathx';
+import { lerp, Rng } from '../src/core/mathx';
 import type { Brain } from '../src/game/brains';
 import type { TouchKind } from '../src/game/ballEntity';
-import { firstTouchDifficulty, type FirstTouchRead } from '../src/game/firstTouch';
+import { firstTouchDifficulty, passSpread, type FirstTouchRead, type PassSpread } from '../src/game/firstTouch';
 import { firstBallAim, SETTER_TARGET } from '../src/game/plays';
 import { offNet, passZone } from '../src/game/passZone';
 import type { V3 } from '../src/physics/ball';
@@ -110,6 +110,25 @@ describe('first touch: how hard the ball is to pass', () => {
     const float = firstTouchDifficulty({ ...easy, speed: 12 });
     expect(jump).toBeGreaterThan(0.85);
     expect(float).toBeLessThan(0.15);
+  });
+});
+
+describe('first touch: a free ball is the easiest ball', () => {
+  /** 1 sd (m) of a Good pass's miss off the net, from 4,000 draws, for the ball `r` played by a libero (ball control 1) */
+  const goodDepth = (r: FirstTouchRead) => {
+    const rng = new Rng(7);
+    const out: PassSpread = { depth: 0, side: 0, apex: 0 };
+    const d = firstTouchDifficulty(r);
+    return sd(Array.from({ length: 4000 }, () => passSpread('Good', d, 1, 'platform', () => rng.gauss(), out).depth));
+  };
+  const set: FirstTouchRead = { speed: 10, topspin: 0, float: 0, forward: 0, sideways: 0, low: 0, form: 'platform', off: 0.1 };
+
+  it('a free ball timed only Good still comes off close to its aim; a float serve timed Good spreads well wider', () => {
+    // (a high, slow ball with no float is a gift: a passer under it in time is off only by the arms' angle)
+    const free = goodDepth(set);
+    const float = goodDepth({ ...set, speed: 12.5, float: 1, breaking: 0.3 });
+    expect(free).toBeLessThan(0.75);
+    expect(float).toBeGreaterThan(free * 1.8);
   });
 });
 
