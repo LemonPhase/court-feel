@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AI, BALL, COURT, PLAYER, SIM } from '../src/config';
+import { AI, NET_STEPS, BALL, COURT, PLAYER, SIM } from '../src/config';
 import { wrapAngle } from '../src/core/mathx';
 import { predictJump } from '../src/game/approach';
 import { Athlete } from '../src/game/athlete';
@@ -252,7 +252,11 @@ describe('where a pin blocker goes up (Mini Rally, AI.wing)', () => {
 });
 
 describe('our pin blockers against their set (Mini Rally)', () => {
-  it('on a pipe all three at the net go up: both wings close beside the middle and are in the air as it is hit', () => {
+  // A pin blocker along the net goes at a blocker's pace (NET_STEPS: 3 m in 1.1-1.2 s to the take-off,
+  // Ficklin et al. 2014), not at a sprint: on a pipe, hit 1.2 s after the set, the wing 2 m from its
+  // spot beside the middle gets there; the one nearly 3 m away gets there late, or too late (issue #208).
+  it('on a pipe both wings close beside the middle: the near one is up as it is hit, the far one up late or too late, never before it', () => {
+    let farUp = 0;
     for (let seed = 1; seed <= 6; seed++) {
       const s = net(seed);
       const r = s.set({ x: LANES.L.x, off: LANES.L.z }, { apexAbove: LANES.L.apexAbove });
@@ -260,12 +264,19 @@ describe('our pin blockers against their set (Mini Rally)', () => {
         const spot = wingSpot(LANES.L.x, LANES.L.z, Math.sign(r.startX.get(w.a)!))!;
         const at = r.at.get(w.a)!;
         expect(w.presses.length).toBe(1);
-        expect(w.presses[0]).toBeLessThan(r.tc);
-        expect(at.state).toBe('air');
-        // in front of the pipe with the middle, the far wing a little late: its hands within an arm of the spot
+        // the pipe is a little to our left of the middle of the net: the left wing is nearer
+        const near = w === s.left;
+        if (near) {
+          expect(w.presses[0]).toBeLessThan(r.tc);
+          expect(at.state).toBe('air');
+        }
+        if (at.state !== 'air') continue;
+        if (!near) farUp++;
+        // in front of the pipe with the middle: its hands within an arm of the spot
         expect(Math.abs(at.hands - spot)).toBeLessThan(AI.wing.lateReach - AI.middle.reach + 0.3);
       }
     }
+    expect(farUp).toBeGreaterThanOrEqual(2);
   });
 
   it('on a pipe the near wing closes on our middle, hands to hands, whatever its read of the set; the far one gets there late or near', () => {
@@ -283,14 +294,16 @@ describe('our pin blockers against their set (Mini Rally)', () => {
     }
   });
 
-  it('a block goes up together: beside the middle the wings jump with it', () => {
+  it('a block goes up together: beside the middle the wings jump with it, within a step', () => {
     const midX = LANES.L.x;
     for (let seed = 1; seed <= 6; seed++) {
       const s = net(seed, midX);
       let midT = 0;
       s.set({ x: LANES.L.x, off: LANES.L.z }, { apexAbove: LANES.L.apexAbove }, (onTime) => [(midT = onTime)]);
-      // the near wing is there in time: it goes with the middle (the far one with it, or as soon as it gets there)
-      expect(Math.abs(s.left.presses[0] - midT)).toBeLessThan(2 * DT);
+      // the near wing is there in time: it goes with the middle, within a step (crossing over as the
+      // middle goes, it plants on the step that uncrosses its legs: NET_STEPS); the far one with it, or
+      // as soon as it gets there
+      expect(Math.abs(s.left.presses[0] - midT)).toBeLessThan(NET_STEPS.step.round.time);
       expect(s.right.presses[0]).toBeGreaterThanOrEqual(midT - DT);
     }
   });
@@ -307,6 +320,8 @@ describe('our pin blockers against their set (Mini Rally)', () => {
       for (const w of s.wings) {
         expect(w.presses.length).toBe(1);
         expect(w.presses[0]).toBeGreaterThanOrEqual(again - DT);
+        // the far wing, nearly 3 m away, is too late to go before the hit anyway (see above)
+        if (w === s.right) continue;
         expect(w.presses[0]).toBeLessThan(r.tc);
         // a beat behind: not at the top of the jump when the pipe is hit
         expect(r.at.get(w.a)!.state === 'load' || w.a.vel.y > 0 || r.at.get(w.a)!.state === 'air').toBe(true);
@@ -349,13 +364,19 @@ describe('our pin blockers against their set (Mini Rally)', () => {
     const x = 1.3;
     const spot = wingSpot(x, 0.8, 1)!;
     let reached = 0;
+    let up = 0;
     for (let seed = 1; seed <= 6; seed++) {
       const s = net(seed);
       const r = s.set({ x, off: 0.8 }, { flight: 0.75 });
       const at = r.at.get(s.right.a)!;
-      // up before the hit, from short of the spot (it ran in, it is not there yet)
       expect(s.right.presses.length).toBe(1);
-      expect(s.right.presses[0]).toBeLessThan(r.tc);
+      // a 0.75 s set 1.1 m in: up before the hit most times, from short of the spot (it ran in, it is
+      // not there yet); now and then too late for that (a blocker's pace along the net, NET_STEPS)
+      if (s.right.presses[0] >= r.tc) {
+        expect(at.x).toBeGreaterThan(spot);
+        continue;
+      }
+      up++;
       expect(at.state).toBe('air');
       expect(at.x).toBeGreaterThan(spot);
       // the hands go in towards it, an arm's length at most
@@ -363,7 +384,8 @@ describe('our pin blockers against their set (Mini Rally)', () => {
       expect(at.reach).toBeGreaterThanOrEqual(-AI.middle.reach - 1e-9);
       if (at.reach < -0.15) reached++;
     }
-    expect(reached).toBeGreaterThanOrEqual(4);
+    expect(up).toBeGreaterThanOrEqual(3);
+    expect(reached).toBeGreaterThanOrEqual(up - 1);
   });
 
   it('a quick in front of the setter is the middle alone: the pin stays with its own hitter, no run and no jump', () => {
@@ -438,8 +460,10 @@ describe('our pin blockers on their pin hitter going inside, and closing in (Min
       const x = 0.6;
       const r = s.set({ x, off: 0.8, by: s.pin(-4.3) }, TWO_SHAPE);
       const at = r.at.get(s.left.a)!;
-      expect(at.x - r.startX.get(s.left.a)!).toBeGreaterThan(0.8);
-      expect(s.left.run.turn).toBeLessThanOrEqual(AI.wing.hips + 0.05);
+      // (a step behind them on this fast set: they run, it steps along the net, NET_STEPS)
+      expect(at.x - r.startX.get(s.left.a)!).toBeGreaterThan(0.5);
+      // (its body faces the net all the way: the hips turning into a crossover are drawn, not steered)
+      expect(s.left.run.turn).toBeLessThanOrEqual(0.05);
       expect(at.reach).toBeGreaterThanOrEqual(0);
     }
   });
@@ -466,7 +490,8 @@ describe('our pin blockers on their pin hitter going inside, and closing in (Min
             expect(at.reach * (to.x - at.x)).toBeGreaterThan(-0.05);
           }
         }
-    expect(up).toBeGreaterThan(80);
+    // (enough of them up to say so: fewer than before issue #208, the blockers along the net being slower)
+    expect(up).toBeGreaterThan(60);
   });
 
   it('on a pipe the pin blockers face the net all the way in (never a turn and a run) and jump still moving in, their hands into the middle', () => {
@@ -475,7 +500,7 @@ describe('our pin blockers on their pin hitter going inside, and closing in (Min
       const r = s.set({ x: LANES.L.x, off: LANES.L.z }, { apexAbove: LANES.L.apexAbove }, (onTime) => [onTime]);
       for (const w of s.wings) {
         const inward = -Math.sign(r.startX.get(w.a)!);
-        expect(w.run.turn).toBeLessThanOrEqual(AI.wing.hips + 0.05);
+        expect(w.run.turn).toBeLessThanOrEqual(0.05);
         expect(w.run.pressVx * inward).toBeGreaterThan(1);
         expect(r.at.get(w.a)!.reach * inward).toBeGreaterThan(0);
       }
@@ -768,14 +793,16 @@ describe("the Spike Drill's middle, closing on its pin blocker", () => {
     return { jumps, atHit };
   };
 
-  it('on a go it cannot get all the way there, but it still goes up late, its hands stretching for the seam', () => {
+  // A go is hit 0.8 s after the set, 3.4 m from the middle of the net: no blocker along the net gets
+  // there (3 m in 1.1-1.2 s to the take-off: Ficklin et al. 2014, NET_STEPS). It used to, at a sprint.
+  it('on a go it cannot get there: at the hit it is still on its way, under half way, and never up before it', () => {
     for (let seed = 1; seed <= 4; seed++) {
       const r = goBall(seed);
-      expect(r.jumps, `seed ${seed}`).toHaveLength(1);
-      expect(r.atHit.air, `seed ${seed}`).toBe(true);
-      // its hands stretch out from its body towards the ball
-      // (late: just off the floor at the hit, its hands only starting to stretch)
-      expect(r.atHit.hands - r.atHit.feet, `seed ${seed}`).toBeGreaterThan(0.05);
+      expect(r.jumps.length, `seed ${seed}`).toBeLessThanOrEqual(1);
+      expect(r.atHit.air, `seed ${seed}`).toBe(false);
+      // it went (it is a long way from where it started), not half way
+      expect(r.atHit.feet, `seed ${seed}`).toBeGreaterThan(0.8);
+      expect(r.atHit.feet, `seed ${seed}`).toBeLessThan(1.7);
     }
   });
 });

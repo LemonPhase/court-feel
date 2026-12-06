@@ -229,50 +229,64 @@ describe('the middle blocker (Mini Rally)', () => {
     }
   });
 
-  it('off a bad pass it closes the block next to the pin blocker on a high ball to either pin, in time', () => {
+  // A middle along the net goes at a blocker's pace, not a sprinter's: 3 m in 1.1-1.2 s from the
+  // first step to the take-off (Ficklin et al. 2014; NET_STEPS). From the middle of the net it does
+  // not close 3.5 m on a ball to the pin that is hit 1.3-1.4 s after the set: it goes up short of the
+  // pin blocker, its hands stretching for the seam (issue #208: it used to run there at 4.5 m/s).
+  it('off a bad pass, on a high ball to either pin, it closes most of the way and goes up short of the pin blocker, its hands reaching for the spot', () => {
+    let up = 0;
     for (const to of ['outside', 'opposite'] as const) {
       for (let seed = 1; seed <= 6; seed++) {
         const { me, jumps, pass, set } = net({ seed });
         pass(false);
         const s = set(to, true);
         expect(jumps, `${to} seed ${seed}`).toHaveLength(1);
-        // in time: up in the air with the hands high as the hitter meets it ...
-        expect(s.atContact.air, `${to} seed ${seed}`).toBe(true);
-        // ... within half a metre of the spot next to the pin blocker: a double block
-        expect(Math.abs(s.atContact.x - s.closeX), `${to} seed ${seed}`).toBeLessThan(0.5);
-        expect(s.atContact.y, `${to} seed ${seed}`).toBeGreaterThan(me.jumpH * 0.6);
+        // it went (a third of the way at least: a slow read gets no further), never past its spot
+        const short = Math.abs(s.closeX) - Math.abs(s.atContact.x);
+        expect(Math.abs(s.atContact.x), `${to} seed ${seed}`).toBeGreaterThan(Math.abs(s.closeX) / 3);
+        expect(short, `${to} seed ${seed}`).toBeGreaterThan(0.5);
+        // most of the time up as the hitter meets it, its hands out towards the spot
+        if (s.atContact.air && s.atContact.y > me.jumpH * 0.6) {
+          up++;
+          expect(s.atContact.reach * Math.sign(s.closeX), `${to} seed ${seed}`).toBeGreaterThan(0.2);
+        }
       }
     }
+    expect(up).toBeGreaterThanOrEqual(8);
   });
 
-  it('off a bad pass the block has no seam: the middle closes hands to hands with the pin blocker', () => {
+  it('off a bad pass the block has a seam the hitter can hit through: the middle up beside the pin blocker, under a metre short of it', () => {
     for (const to of ['outside', 'opposite'] as const) {
       for (let seed = 1; seed <= 6; seed++) {
         const { me, wing, pass, set } = net({ seed, wing: true });
         pass(false);
         const s = set(to, true);
         expect(s.atContact.air, `${to} seed ${seed}`).toBe(true);
-        // a blocker's hands stop a ball centre within handHalf of them: the two cover one wall, or
-        // leave a slit a few centimetres wide (a ball centre has to thread it exactly)
-        expect(Math.abs(s.atContact.x - wing!.pos.x), `${to} seed ${seed}`).toBeLessThanOrEqual(2 * AI.defence.handHalf + 0.05);
+        // a blocker's hands stop a ball centre within handHalf of them: past that a ball goes through
+        const seam = Math.abs(s.atContact.x - wing!.pos.x) - 2 * AI.defence.handHalf;
+        expect(seam, `${to} seed ${seed}`).toBeGreaterThan(0.3);
+        expect(seam, `${to} seed ${seed}`).toBeLessThan(1.0);
         expect(me.jumpH).toBeGreaterThan(0);
       }
     }
   });
 
-  it('on an in-system high ball the seam is rare and thin: closed or under 10 cm', () => {
-    let closed = 0;
+  it('on an in-system high ball, reading their middle first, it is further from closing than off a bad pass: the seam is wider', () => {
     for (const to of ['outside', 'opposite'] as const) {
       for (let seed = 1; seed <= 6; seed++) {
-        const { wing, pass, set } = net({ seed, wing: true, guess: 'read' });
-        pass(true);
-        const s = set(to);
-        const seam = Math.abs(s.atContact.x - wing!.pos.x) - 2 * AI.defence.handHalf;
-        expect(seam, `${to} seed ${seed}`).toBeLessThan(0.1);
-        if (seam <= 0) closed++;
+        const bad = net({ seed, wing: true });
+        bad.pass(false);
+        const b = bad.set(to, true);
+        const good = net({ seed, wing: true, guess: 'read' });
+        good.pass(true);
+        const s = good.set(to);
+        const seam = (r: typeof s, w: Athlete) => Math.abs(r.atContact.x - w.pos.x) - 2 * AI.defence.handHalf;
+        expect(seam(s, good.wing!), `${to} seed ${seed}`).toBeGreaterThan(seam(b, bad.wing!));
+        // (still up beside it, never left standing in the middle)
+        expect(s.atContact.air, `${to} seed ${seed}`).toBe(true);
+        expect(seam(s, good.wing!), `${to} seed ${seed}`).toBeLessThan(1.6);
       }
     }
-    expect(closed).toBeGreaterThanOrEqual(6);
   });
 
   it("a late middle drifts into the seam on its jump and stops at the pin blocker's shoulder", () => {
@@ -372,8 +386,8 @@ describe('the middle blocker (Mini Rally)', () => {
       // (their middle went up as the set left the setter: a decoy)
       expect(t.theirTakeoff(), `seed ${seed}`).toBeGreaterThan(0);
       expect(t.jumps, `seed ${seed}`).toHaveLength(1);
-      // up for the pin set, near the pin blocker, not in front of their middle
-      expect(Math.abs(t.jumps[0].x - s.closeX), `seed ${seed}`).toBeLessThan(AI.middle.lateReach);
+      // up for the pin set, on its way to the pin blocker (late: from as near as it got), not in front of their middle
+      expect((t.jumps[0].x - t.them.pos.x) * Math.sign(s.closeX), `seed ${seed}`).toBeGreaterThan(0.5);
       expect(t.jumps[0].peakT, `seed ${seed}`).toBeGreaterThan(s.tc - 0.3);
     }
   });
