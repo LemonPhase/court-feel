@@ -58,7 +58,9 @@ export interface PassSpread {
 export function passSpread(grade: Grade, d: number, control: number, form: PassForm, gauss: () => number, out: PassSpread): PassSpread {
   const F = CONTACT.firstTouch;
   const S = F.spread[grade];
-  const k = (1 + S.grow * d * d) * (F.skill[0] - F.skill[1] * control) * (form === 'hands' ? F.handsSpread : 1);
+  // (an easy ball, a free ball most of all, is passed tighter: `easy`)
+  const easy = grade === 'Perfect' ? 1 : lerp(F.easy.share, 1, clamp01(d / F.easy.d));
+  const k = (1 + S.grow * d * d) * easy * (F.skill[0] - F.skill[1] * control) * (form === 'hands' ? F.handsSpread : 1);
   const g = gauss();
   // (a miss toward the net is a smaller one: a passer keeps it off the net)
   out.depth = g * S.depth * k * (g < 0 ? F.tight : 1);
