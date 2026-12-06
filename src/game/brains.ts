@@ -1,3 +1,4 @@
+import type { BlockVersion } from '../config';
 import type { Rng } from '../core/mathx';
 import type { BallEnv } from '../physics/ball';
 import type { Athlete } from './athlete';
@@ -24,6 +25,8 @@ export interface AiHost {
   readonly athletes: readonly Athlete[];
   /** rally modes: is the ball in play */
   readonly ballLive: boolean;
+  /** which version of the blockers' footwork plays (`BLOCK_VERSIONS`) */
+  readonly blockVersion: BlockVersion;
   /** give an athlete its brain (a team adding a player) */
   setBrain(a: Athlete, b: Brain): void;
   /** a touch the brain made without the contact system (the AI setter's set) */

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ASSIST, COURT, PLAYER, type SetLevel } from '../config';
+import { ASSIST, BLOCK_VERSION, COURT, PLAYER, type BlockVersion, type SetLevel } from '../config';
 import { Rng } from '../core/mathx';
 import { BOARD_X, BOARD_Z, type BallEnv, type CollisionEvent } from '../physics/ball';
 import type { Athlete } from './athlete';
@@ -79,6 +79,8 @@ export class Simulation implements AiHost {
   simTime = 0;
   /** rally modes: is the ball in play (AI teams read this) */
   ballLive = false;
+  /** which version of the blockers' footwork plays (`BLOCK_VERSIONS`; a link's `?blockv=` picks it) */
+  blockVersion: BlockVersion = BLOCK_VERSION;
 
   constructor(private hooks: SimulationHooks) {
     // eslint-disable-next-line @typescript-eslint/no-this-alias
@@ -176,6 +178,9 @@ export class Simulation implements AiHost {
   /** one fixed step: brains, each player's seat (the auto jump set), athletes, the players' actions, contacts, the ball, the judge, the drill, in that order */
   step(dt: number): void {
     this.simTime += dt;
+    // a brain asks for a blocking footwork each step it blocks at the net, and only then (a hitter's
+    // approach after a block must not be held to it)
+    for (const [a] of this.brains) a.cmd.netSteps = null;
     for (const [, b] of this.brains) b.step(dt, this);
     // each player's arms get ready, and their body goes up for a set by itself (Auto jump set)
     for (const seat of this.seats) seat.beforeStep();

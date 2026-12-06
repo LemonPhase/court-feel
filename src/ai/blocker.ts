@@ -1,11 +1,13 @@
-import { AI, BALL, COURT, PLAYER } from '../config';
-import { clamp, clamp01, wrapAngle, yawFromDir } from '../core/mathx';
+import { AI, COURT, NET_STEPS, PLAYER } from '../config';
+import { clamp, clamp01 } from '../core/mathx';
 import type { Athlete } from '../game/athlete';
 import type { AiHost, Brain } from '../game/brains';
 import type { V3 } from '../physics/ball';
 import { atNet, moveTo, netYaw, stop } from './brain';
 import { attackKind, pinShade } from './defence';
 import { greenFools } from './greenBite';
+import { netTop } from '../game/netSteps';
+import { blockDrift, blockPlant, blockRise, netFootwork, pickFootwork } from './netFootwork';
 import { hitterSeenUp, watchHitter } from './read';
 import { Scout } from './scout';
 
@@ -180,6 +182,8 @@ export class BlockerBrain implements Brain {
     const reacting = theirSet && now - this.setT > react;
     if (theirSet && !this.jumped && !reacting) {
       stop(a, face);
+      // (in its blocking stance at the net, ready to step)
+      netFootwork(a, g.blockVersion, a.pos.x, Infinity);
       return;
     }
     if (theirSet && !this.jumped) {
@@ -222,6 +226,7 @@ export class BlockerBrain implements Brain {
           this.targetX = clamp(want, this.homeX - reach, this.homeX + reach);
           moveTo(a, this.targetX, a.side * AI.blocking.netOff, { face, arrive: AI.blocking.arrive, sprintDist: AI.blocking.sprint });
           this.tJump = this.jumpTime(tc, quick);
+          netFootwork(a, g.blockVersion, this.targetX, this.tJump - now);
           const dx = Math.abs(a.pos.x - this.targetX);
           // on time and in position: go up. A middle still on the way gets its hands up
           // anyway when it is near enough to take the seam (a late, half-closed block
@@ -354,7 +359,7 @@ export class BlockerBrain implements Brain {
     // error only moves where it lines up. Its own hitter it always follows
     if (spot !== null && this.helpFor !== this.setRef) {
       this.helpFor = this.setRef;
-      const run = a.stats.shuffleSpeed * Math.max(0, this.tJump - now);
+      const run = netTop('cross', a.stats.shuffleSpeed, a.netBody, spot - a.pos.x) * Math.max(0, this.tJump - now);
       this.helps = this.ownInside || kind !== 'middle' || Math.abs(spot - a.pos.x) - AI.wing.lateReach <= run;
     }
     if (want === null || !this.helps) {
@@ -370,20 +375,19 @@ export class BlockerBrain implements Brain {
     const inward = kind !== 'pin' || this.ownInside;
     this.handsTo = kind !== 'pin' && mateX === null ? this.b.x : want;
     const d = Math.abs(want - a.pos.x);
-    // along the net it faces the net: side steps, or a crossover (hips turned) for a long way.
-    // Closing in it holds its read until its last steps run into the jump, which carries it the
-    // rest of the way (a drift block); out at the line it gets there and goes straight up
+    // along the net it faces the net and steps its footwork (a slide, or a cross-step for a long
+    // way: netFootwork; the hips turning into a crossover are the animator's). Closing in it holds
+    // its read until its last steps run into the jump, which carries it the rest of the way (a drift
+    // block); out at the line it gets there and goes straight up
     const yaw = netYaw(a.side);
-    const side = a.stats.shuffleSpeed * PLAYER.sideScale;
-    const cross = d - (inward ? this.drift(side) : 0) > AI.wing.crossover;
-    const h = AI.wing.hips;
-    const v = cross ? a.stats.shuffleSpeed * (Math.sin(h) + Math.cos(h) * PLAYER.sideScale) : side;
-    const face = cross ? yaw + clamp(wrapAngle(yawFromDir(want - a.pos.x, 0) - yaw), -h, h) : yaw;
+    const toGo = d - (inward ? this.drift(netTop('slide', a.stats.shuffleSpeed, a.netBody, want - a.pos.x)) : 0);
+    const v = netTop(pickFootwork(a, g.blockVersion, toGo, this.tJump - now), a.stats.shuffleSpeed, a.netBody, want - a.pos.x);
     if (inward && a.state === 'ground' && now < this.tJump - this.setOff(d, v)) stop(a, yaw);
     else {
       const arrive = Math.max(AI.blocking.arrive, (a.speed * a.speed) / (2 * PLAYER.decel));
-      moveTo(a, want, a.side * AI.blocking.netOff, { face, arrive, sprintDist: Infinity });
+      moveTo(a, want, a.side * AI.blocking.netOff, { face: yaw, arrive, sprintDist: Infinity });
     }
+    netFootwork(a, g.blockVersion, want, this.tJump - now);
     // a block goes up together: beside our middle a wing goes up with it (its press for this ball,
     // near the wing's own time or later), waiting `wait` s for it at most, and never past the hit;
     // on its own hitter (inside too: it goes with them), and beside you, on its own time
@@ -403,16 +407,16 @@ export class BlockerBrain implements Brain {
     return true;
   }
 
-  /** how long from the plant until a block jump's hands peak (s) */
+  /** how long from the plant until a block jump's hands peak (s), with the arms it would go up with now */
   private rise(): number {
     const a = this.athlete;
-    const H = a.jumpMax * a.stats.standingJumpFrac * AI.blocking.jump;
-    return Math.sqrt(2 * BALL.gravity * H) / BALL.gravity + AI.blocking.armsTop;
+    return blockRise(a, a.cmd.blockArms ?? 'traditional');
   }
 
   /** how far a block jump planted at `v` m/s along the net carries before its hands peak (m): a drift block */
   private drift(v: number): number {
-    return v * PLAYER.plantCarry * (PLAYER.loadMin + this.rise());
+    const a = this.athlete;
+    return blockDrift(a, a.cmd.blockArms ?? 'traditional', v);
   }
 
   /**
@@ -420,7 +424,7 @@ export class BlockerBrain implements Brain {
    * `v` m/s), so its steps and the drift of its jump cover it
    */
   private setOff(d: number, v: number): number {
-    const A = this.athlete.stats.accel;
+    const A = NET_STEPS.accel;
     const k = this.drift(1);
     // getting going to full speed and planting there covers this much
     const full = (v * v) / (2 * A) + v * k;
@@ -432,7 +436,14 @@ export class BlockerBrain implements Brain {
     // a quick is hit the moment it is set: the block goes up with the hitter and is a
     // touch late more often than not (hands on it, rarely a stuff)
     const lateBias = quick ? AI.blocking.quickLate : 0;
-    return tc + AI.blocking.peakAfter - this.rise() - PLAYER.loadMin + this.jumpErr + lateBias;
+    return (
+      tc +
+      AI.blocking.peakAfter -
+      this.rise() -
+      blockPlant(this.athlete, this.athlete.cmd.blockArms ?? 'traditional') +
+      this.jumpErr +
+      lateBias
+    );
   }
 
   private goUp(now: number): void {

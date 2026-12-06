@@ -256,6 +256,8 @@ export const PLAYER = {
  * 22%, jab, a run with the shoulders turned, 17%, no step 18%):
  *
  * - `slide`: step-close. The lead foot steps, the other closes to it; the feet never cross.
+ * - `drive`: the same with one long, fast step, and the plant after it: the step a blocker takes
+ *   when a short move has to be quick (Pinto 2019: one or two steps, most often on a fast set).
  * - `cross`: the cross-step. The lead foot opens, the trail foot crosses over in front of it (on the
  *   net side), the lead foot comes round and plants; "the third step and the plant overlap" (Wei et
  *   al. 2026). Kept up past `runAfter` crossovers it is a run (`run`): the shoulders turn to the
@@ -274,7 +276,8 @@ export const PLAYER = {
  *   take-off 3.0 m along the net: 2.5 m/s on average with the start and the plant in it, so a good
  *   3 m/s and more in between (Wei et al. 2026, PeerJ, 22 youth men, 1.92 m, measured the hips at
  *   2.26-2.35 m/s in the second and third steps of a shorter move). No study timed a slide or a run
- *   along the net: the slide's 2.0 is a step-close's step (`step.slide`) at its cadence, and the
+ *   along the net: the slide's 2.0 is a step-close's step (`step.slide`) at its cadence, the drive's
+ *   3.0 a long lunge of a step (`step.drive`, our estimate) a little under the cross-step's, and the
  *   run's 4.0 is our estimate, a little over the cross-step (Kwak 1989: the crossover moves faster
  *   than the slide; Pinto 2019: the jab is for the longest way). A middle running along the net
  *   used to reach its sprint, 4.5 m/s, and was 2.7 m along it in 0.7 s: no real blocker is.
@@ -283,7 +286,7 @@ export const PLAYER = {
  * - `step`: how long a step is (x height, the body's travel while that foot is in the air): a step
  *   lasts about `time` s, the body speeding up through it as it can (`accel`, up to `top`), and is
  *   at least `min` and at most `max` long. Each
- *   kind: `slide` (both feet of a step-close), `open` (the cross-step's first step), `cross` (the
+ *   kind: `slide` (both feet of a step-close), `drive` (its long step and the close), `open` (the cross-step's first step), `cross` (the
  *   crossover, and each step of a run) and `round` (the lead foot coming round). Wei et al. 2026
  *   measured the crossover foot travelling 1.17 ± 0.20 m (0.61 H): the foot goes from beside the
  *   body to just past it, `crossLand` x H past the body, so the body travels a little under 0.4 H
@@ -291,7 +294,8 @@ export const PLAYER = {
  *   1.1-1.2 s (Ficklin), so about a quarter to a third of a second a step; Hernández-Hernández et
  *   al. timed the lead foot's third step at 0.14-0.16 s and the plant after it at 0.29-0.33 s.
  * - A foot in the air lands, at the latest, its step's `time` after it lifted (the body stopping
- *   mid-step); `moveV` (m/s): slower than this along the net the feet stop stepping, and
+ *   mid-step, or sooner: the body stopping under it, it lands within `settleT` s, as far from the body
+ *   as it was going to); `moveV` (m/s): slower than this along the net the feet stop stepping, and
  *   come back under the body, uncrossed, one step of `settleT` s at a time if a foot is more than
  *   `settle` x stance from its place; `runAfter`: crossovers before a cross-step is a run.
  * - `arms`: the block jump's arms (Ficklin et al. 2014; Neves et al. 2011, 13 Division I women):
@@ -315,11 +319,12 @@ export const PLAYER = {
  */
 export const NET_STEPS = {
   stance: 0.13,
-  top: { slide: 2.0, cross: 3.5, run: 4.0 },
+  top: { slide: 2.0, drive: 3.0, cross: 3.5, run: 4.0 },
   refShuffle: 3.6,
   accel: 10,
   step: {
     slide: { time: 0.16, min: 0.06, max: 0.16 },
+    drive: { time: 0.24, min: 0.1, max: 0.34 },
     open: { time: 0.28, min: 0.08, max: 0.3 },
     cross: { time: 0.3, min: 0.15, max: 0.44 },
     round: { time: 0.18, min: 0.1, max: 0.36 },
@@ -345,6 +350,8 @@ export const NET_STEPS = {
  * `BLOCK_VERSION` plays when a link names none.
  */
 export const BLOCK_VERSIONS = [1, 2, 3] as const;
+/** the versions by name */
+export const BLOCK_V = { textbook: 1, situation: 2, individual: 3 } as const;
 export type BlockVersion = (typeof BLOCK_VERSIONS)[number];
 export const BLOCK_VERSION: BlockVersion = 2;
 export const isBlockVersion = (v: unknown): v is BlockVersion => BLOCK_VERSIONS.includes(v as BlockVersion);

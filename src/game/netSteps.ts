@@ -9,8 +9,8 @@ import { clamp, clamp01, hash01, lerp } from '../core/mathx';
  * front, the hips) is the animator's: it draws them from this.
  */
 
-/** how a blocker moves along the net: a slide (step-close), a cross-step, a run (the cross-step kept up) */
-export type NetStep = 'slide' | 'cross' | 'run';
+/** how a blocker moves along the net: a slide (step-close), a drive (the same with one long, fast step), a cross-step, a run (the cross-step kept up) */
+export type NetStep = 'slide' | 'drive' | 'cross' | 'run';
 
 /** the arms of a block jump: hands up from the start, a chicken wing, a full swing (`NET_STEPS.arms`) */
 export type BlockArms = 'traditional' | 'wing' | 'swing';
@@ -109,6 +109,14 @@ export class NetFeet {
     return this.crossed || this.crossing;
   }
 
+  /** how long (s) until the legs are uncrossed at the latest (0: they are not): the step in the air, and the lead foot coming round */
+  get untangleIn(): number {
+    if (!this.tangled) return 0;
+    const rest = this.swing !== 0 ? (1 - this.u) / this.rate : 0;
+    const round = this.swing !== 0 && this.role === 'round' ? 0 : NET_STEPS.step.round.time;
+    return rest + round;
+  }
+
   /** where each foot stands in a stance around `x` (world x of the left and right foot) */
   private stanceL(x: number, w: number): number {
     return x - this.side * w;
@@ -151,8 +159,15 @@ export class NetFeet {
       if (this.last === 'lead' || this.last === 'close') this.last = null;
     }
     if (this.swing !== 0) {
+      if (this.role !== 'settle' && Math.abs(vx) <= S.moveV) {
+        // the body has stopped under the step: the foot comes down now, as far from the body as it
+        // was going to (it is the step that brakes), not where a body still moving would have been
+        this.to += x - this.c1;
+        this.c1 = x;
+        this.rate = Math.max(this.rate, 1 / S.settleT);
+      }
       const span = this.c1 - this.c0;
-      const byBody = this.role === 'settle' ? 0 : (x - this.c0) / span;
+      const byBody = this.role === 'settle' || Math.abs(span) < S.moveV * dt ? 0 : (x - this.c0) / span;
       this.u = clamp01(Math.max(this.u + dt * this.rate, byBody));
       const p = this.u;
       if (this.swing < 0) this.l = lerp(this.from, this.to, p);
@@ -188,10 +203,11 @@ export class NetFeet {
       this.start(leadIsR ? 1 : -1, 'round', x, x + dir * len('round'), dir * w);
       return;
     }
-    if (this.kind === 'slide') {
-      // step-close: lead, then the trail closes to it (never past it)
-      if (this.last === 'lead') this.start(leadIsR ? -1 : 1, 'close', x, x + dir * len('slide'), -dir * w);
-      else this.start(leadIsR ? 1 : -1, 'lead', x, x + dir * len('slide'), dir * w);
+    if (this.kind === 'slide' || this.kind === 'drive') {
+      // step-close: lead, then the trail closes to it (never past it); a drive's step is long
+      const k = this.kind;
+      if (this.last === 'lead') this.start(leadIsR ? -1 : 1, 'close', x, x + dir * len(k), -dir * w);
+      else this.start(leadIsR ? 1 : -1, 'lead', x, x + dir * len(k), dir * w);
       return;
     }
     // a cross-step: open with the lead foot from a stance, then the trail crosses over in front
@@ -208,7 +224,7 @@ export class NetFeet {
     this.swing = f;
     this.role = role;
     this.u = 0;
-    const k = role === 'lead' || role === 'close' ? 'slide' : role === 'settle' ? 'round' : role;
+    const k = role === 'lead' || role === 'close' ? (this.kind === 'drive' ? 'drive' : 'slide') : role === 'settle' ? 'round' : role;
     this.rate = 1 / NET_STEPS.step[k].time;
     this.c0 = c0;
     this.c1 = c1;

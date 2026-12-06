@@ -86,6 +86,9 @@ export function headlessGame(id: ModeId, pos: PositionId, seed = 2024) {
     get athletes() {
       return sim.athletes;
     },
+    get blockVersion() {
+      return sim.blockVersion;
+    },
     get ballLive() {
       return sim.ballLive;
     },

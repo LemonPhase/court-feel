@@ -363,8 +363,8 @@ export const AI = {
    * tuned and a level can change them. Unless said otherwise each is a first guess from the first
    * version of the AI block (before 0.2.0), never measured against a source: tune by play and the
    * block sweep.
-   * - `jump`: a block jump is this x the standing jump (`standingJumpFrac`): a standing jump with
-   *   the arms swinging up into it. `armsTop` (s): the hands top out this long after the body.
+   * - `armsTop` (s): the hands top out this long after the body (how high a block jump goes is its
+   *   arms': `NET_STEPS.arms`).
    * - `peakAfter` (s): an AI times its block so its hands top out this long after the hit. Nothing
    *   says why: the hands are then still rising as the ball arrives (at the hit the pin blocker is
    *   about at its top in the Spike Drill recordings, a middle 0.1 s short of it). Timed 0.04 s
@@ -382,8 +382,8 @@ export const AI = {
    *   only within this of the net; `wingNear` (m): a pin blocker within this of the net is at it.
    * - `netOff` (m): how far off the net a blocker stands to block; `homeOff` (m): back home
    *   between balls. `arrive`, `homeArrive` (m): how near its spot it stops; `sprint`,
-   *   `middleSprint` (m): from how far it runs; `turn` (m): a middle further than this from its
-   *   spot runs with its hips turned (a crossover), nearer it faces the net.
+   *   `middleSprint` (m): from how far it runs (off the net; along it the footwork sets the pace,
+   *   `AI.footwork`).
    * - Skill (`blockerSkill`, 0-1; `s` is 1 - skill): the read of the set is `readErr[0] + s x
    *   readErr[1]` m off (1 sd), the jump `jumpErr[0] + s x jumpErr[1]` s off; a middle reacts to
    *   the set in `react.middle[0] + s x react.middle[1]` s, a pin blocker in `react.pin`. A
@@ -396,7 +396,6 @@ export const AI = {
    *   (m): a middle still on its way goes up this late, if this near.
    */
   blocking: {
-    jump: 1.1,
     armsTop: 0.05,
     peakAfter: 0.12,
     quickLate: 0.1,
@@ -414,7 +413,6 @@ export const AI = {
     homeArrive: 0.4,
     sprint: 1.2,
     middleSprint: 1.0,
-    turn: 1.2,
     readErr: [0.15, 0.7] as [number, number],
     jumpErr: [0.02, 0.09] as [number, number],
     react: { middle: [0.08, 0.15] as [number, number], pin: [0.12, 0.25] as [number, number] },
@@ -519,8 +517,8 @@ export const AI = {
    * hitter moves our wings' read of them `learn` of the way to inside (1) or out at the pin (0),
    * so the first inside ball after a run of pin sets is the one that beats them.
    *
-   * Along the net a wing faces the net: side steps, or a crossover (hips turned `hips` rad into the
-   * run) with more than `crossover` m to cover on the floor; never a turn and a sprint. Closing in
+   * Along the net a wing faces the net and steps its footwork (`AI.footwork`); never a turn and a
+   * sprint. Closing in
    * (beside the middle, the pipe, its own hitter inside) it holds its read until its last steps run
    * into the jump, and the jump carries it the rest of the way, its hands reaching into the middle
    * (a drift block: "one side step and then jump with their hands into the middle"). Late, it still
@@ -551,6 +549,32 @@ export const AI = {
    * that: as far off as every blocker's hands were before the read sharpened, 0.35 m mean on a high
    * pin set, 60 seeds).
    */
+  /**
+   * How an AI blocker moves along the net (issue #208): `NET_STEPS` has the feet and their speeds,
+   * src/ai/netFootwork.ts the choice. Which footwork and which arms, by the version that plays
+   * (`BLOCK_VERSION`, `?blockv=`):
+   * - 1, textbook: a slide up to `slideMax` m, a cross-step further (and a run when it keeps going);
+   *   the hands up in front of the shoulders (traditional) every time. Coaching: one or two slide
+   *   steps for a short move, the crossover beyond (USA Volleyball blocking footwork).
+   * - 2, the situation: the time there is chooses the step. Up to `slideMax` m a slide when it gets
+   *   there `rush` s before the jump at least, else a drive (one long step and the plant: Pinto et
+   *   al. 2019, most often on a fast set); further a cross-step; planting faster than `swingFrom` m/s along the net it swings its arms (a
+   *   middle closing on the run), slower it blocks traditional (Ficklin et al. 2014 and Neves et al.
+   *   2011 found both used; Pinto et al. 2019 counted the step by the set: a fast set, a drive).
+   * - 3, individual: 2, and each AI blocker's own arms (a hash of who it is): `style.swing` of them
+   *   swing when they plant on the move, `style.wing` use the chicken wing, the rest stay
+   *   traditional whatever their speed, each planting into the swing at its own speed, `swingVary`
+   *   (±, a fraction) from `swingFrom`. The shares are our estimate: no count of block arm styles in
+   *   men's play was found.
+   * `slideMax`, `rush` and `swingFrom` are first choices, to be judged by play.
+   */
+  footwork: {
+    slideMax: 1.2,
+    rush: 0.15,
+    swingFrom: 1.5,
+    style: { swing: 0.55, wing: 0.2 },
+    swingVary: 0.3,
+  },
   wing: {
     lateReach: 1.2,
     outMax: 4.3,
@@ -561,8 +585,6 @@ export const AI = {
     chase: 2.0,
     surprise: 0.25,
     learn: 0.4,
-    crossover: 1.5,
-    hips: 0.6,
     scout: 0.35,
     scoutStart: 0.5,
     readFloor: 0.6,

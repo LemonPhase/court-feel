@@ -1,4 +1,4 @@
-import { AI, BALL, PLAYER } from '../config';
+import { AI, PLAYER } from '../config';
 import { clamp } from '../core/mathx';
 import type { Athlete } from '../game/athlete';
 import type { Touch } from '../game/ballEntity';
@@ -7,6 +7,7 @@ import { laneFor, quickSpot, SETTER_SPOT } from '../game/plays';
 import type { V3 } from '../physics/ball';
 import { predictJump } from '../game/approach';
 import { atNet, moveTo, netYaw, stop } from './brain';
+import { blockPlant, blockRise, netFootwork } from './netFootwork';
 import { pinShade } from './defence';
 import { decoyFor, dumpHeld, greenFools } from './greenBite';
 import { BallRead, hitterRelease, hitterSeenUp, watchHitter } from './read';
@@ -32,9 +33,6 @@ interface Fooled {
   /** it has gone up again, for the attack */
   again: boolean;
 }
-
-/** how high a middle jumps to block (as `BlockerBrain`): a little over its standing jump */
-const blockJump = (a: Athlete): number => a.jumpMax * a.stats.standingJumpFrac * AI.blocking.jump;
 
 /**
  * The Mini Rally middle blocker. Before their set it lines up across from their middle, and off a
@@ -123,16 +121,15 @@ export class MiddleBlocker implements Brain {
         : 0;
     a.reachX += (want - a.reachX) * Math.min(1, dt / AI.middle.reachTime);
     if (a.state === 'ground' || a.state === 'land') {
-      // a long way along the net is run (hips turned: a crossover), squaring up to the net to jump
-      const d = Math.abs(this.targetX - a.pos.x);
+      // along the net it faces the net and steps its footwork: a slide, or a cross-step (the hips
+      // turning into it are the animator's) for a long way (netFootwork)
       // brake from the stopping distance, so a run along the net ends on the spot, not in the pin blocker
       const arrive = Math.max(AI.blocking.arrive, (a.speed * a.speed) / (2 * PLAYER.decel));
-      moveTo(a, this.targetX, a.side * AI.blocking.netOff, {
-        face: d > AI.blocking.turn ? undefined : face,
-        arrive,
-        sprintDist: AI.blocking.middleSprint,
-      });
+      moveTo(a, this.targetX, a.side * AI.blocking.netOff, { face, arrive, sprintDist: AI.blocking.middleSprint });
     } else stop(a, face);
+    // on their ball: in its blocking stance at the net, stepping along it
+    if (theirs)
+      netFootwork(a, g.blockVersion, this.targetX, this.tc > now ? this.pressFor(this.tc + AI.blocking.peakAfter) - now : Infinity);
   }
 
   /** their first ball: line up across from their middle, guess once it has been read */
@@ -373,8 +370,9 @@ export class MiddleBlocker implements Brain {
 
   /** when to press so the block's hands are at the top at `tHands` */
   private pressFor(tHands: number): number {
-    const vy = Math.sqrt(2 * BALL.gravity * blockJump(this.athlete));
-    return tHands - (vy / BALL.gravity + AI.blocking.armsTop) - PLAYER.loadMin;
+    const a = this.athlete;
+    const arms = a.cmd.blockArms ?? 'traditional';
+    return tHands - blockRise(a, arms) - blockPlant(a, arms);
   }
 
   private jump(now: number): void {

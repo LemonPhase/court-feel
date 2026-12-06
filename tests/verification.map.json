@@ -581,7 +581,10 @@
       "unit": ["blockHands", "defenceForms", "greenBite"]
     },
     "NET_STEPS": {
-      "unit": ["netSteps"]
+      "unit": ["netSteps", "netFootwork", "middleBlock", "wingBlock", "greenBite"]
+    },
+    "BLOCK_V": {
+      "unit": ["netFootwork"]
     },
     "CONTACT": {
       "unit": ["aiSetterHands", "attempt", "defenceForms", "float", "gameplay", "menu", "playerServe", "setting"],
