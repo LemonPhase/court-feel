@@ -16,7 +16,7 @@
     "src/game/blockShadow.ts": 6,
     "src/game/body.ts": 2,
     "src/game/callRuns.ts": 8,
-    "src/game/contact.ts": 145,
+    "src/game/contact.ts": 144,
     "src/game/intent.ts": 1,
     "src/game/modes/freePlay.ts": 1,
     "src/game/modes/miniRally.ts": 3,
