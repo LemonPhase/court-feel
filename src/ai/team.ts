@@ -67,6 +67,8 @@ export interface TeamPlay {
 
 /** the three who pass the serve (the two outsides and the libero) */
 export const PASSERS: ReadonlySet<Slot> = new Set<Slot>(['OH1', 'OH2', 'L']);
+/** the back row: the setter, the libero and the back-row outside (Mini Rally has no rotation) */
+export const BACK_ROW: ReadonlySet<Slot> = new Set<Slot>(['S', 'L', 'OH2']);
 
 type Spot = { x: number; z: number };
 /** formations for the home side (+z); mirrored for the away side */
@@ -151,7 +153,7 @@ export class TeamPlayer implements Brain {
   spot: Spot = { x: 0, z: 0 };
   /** in a hurry to get to `spot` (see `AI.chase`) */
   run = false;
-  /** when to be set at `spot` by (the hitter's contact: see `AI.pace`); 0: as soon as they get there */
+  /** when to be set at `spot` by (paced to it: `AI.pace`); 0: as soon as they get there */
   due = 0;
   /** this player's own habit this rally: how far off the book spot they stand (`AI.sit.personal`) */
   personal: Spot = { x: 0, z: 0 };
@@ -174,8 +176,17 @@ export class TeamPlayer implements Brain {
   coverT = -10;
   /** where the body means to face, eased (`watch`): its own, so a move's hips or run never feed back into it */
   private look: number | null = null;
-  /** turned to run to its spot (`AI.footwork.keep`) */
+  /** turned to run to its spot in play (`AI.footwork.keep`) */
   private running = false;
+  /** turned to jog back to its spot between points (`AI.between`) */
+  private jogging = false;
+  /** when `look` was last eased (s) */
+  private lookT = -Infinity;
+  /** what it was doing as the rally went on: kept for a reaction time after the whistle (`holding`) */
+  private readonly going: AthleteCmd = { moveX: 0, moveZ: 0, sprint: false, faceYaw: null };
+  /** scratch: where its eyes go between points (`gazeAt`), and its hands (`underTheHands`) */
+  private readonly gazeP = { x: 0, y: 0, z: 0 };
+  private readonly hp = new THREE.Vector3();
   /** where the set read put this defender: held while their attack flies (null: no read this rally) */
   readSpot: Spot | null = null;
 
@@ -261,7 +272,6 @@ export class TeamPlayer implements Brain {
     // (what it was doing as the rally went on: kept for a reaction time after the whistle)
     if (g.ballLive && !this.team.between) Object.assign(this.going, this.athlete.cmd);
   }
-  private readonly going: AthleteCmd = { moveX: 0, moveZ: 0, sprint: false, faceYaw: null };
 
   /**
    * Where the body faces with nothing else to face (`AI.watch`): towards the ball, at most `max` rad
@@ -278,7 +288,6 @@ export class TeamPlayer implements Brain {
     this.lookT = g.simTime;
     return this.look;
   }
-  private lookT = -Infinity;
 
   /**
    * the facing `watch` turns to: the ball, at most `max` rad off the net; on our own serve or with no
@@ -301,14 +310,14 @@ export class TeamPlayer implements Brain {
   }
 
   /**
-   * Defending their attack (`AI.pace`): a back-row player, or the off-blocker sent to its read spot,
-   * left to defend while their set flies or their attack is on its way. False: not defending (a
+   * Defending their attack (`AI.splitStep`): a back-row player, or the off-blocker sent to its read
+   * spot, left to defend while their set flies or their attack is on its way. False: not defending (a
    * blocker, someone sent to the ball, any other moment).
    */
   private digging(): boolean {
     const sit = this.team.situation;
     if (this.job !== 'base' || (sit !== 'theirSet' && sit !== 'theirHit')) return false;
-    const back = this.slot === 'S' || this.slot === 'L' || this.slot === 'OH2';
+    const back = BACK_ROW.has(this.slot);
     return back || (this.readSpot !== null && this.spot === this.readSpot);
   }
 
@@ -349,7 +358,6 @@ export class TeamPlayer implements Brain {
     this.gazeP.z = -a.side * G.depth;
     return this.gazeP;
   }
-  private readonly gazeP = { x: 0, y: 0, z: 0 };
 
   /** just after the whistle: still on the ball, then pulling up to watch it down (`AI.between`; each slot a little later than the one before) */
   private holding(g: AiHost): boolean {
@@ -448,60 +456,74 @@ export class TeamPlayer implements Brain {
       case 'base':
       default:
         if (a.action?.kind === 'pass' && a.action.resolved && g.simTime - a.action.contactT > 0.35) a.endAction();
-        if ((a.state === 'ground' || a.state === 'land') && this.team.between && this.job === 'base') {
-          // between points: a jog back facing the way, squaring up to the net over the last of it
-          // (`AI.between`; once turned, kept to `AI.footwork.keep` short of where it turned)
-          const d = Math.hypot(this.spot.x - a.pos.x, this.spot.z - a.pos.z);
-          const B = AI.between;
-          this.running = d > B.turn + (this.running ? -AI.footwork.keep : AI.footwork.keep);
-          const look = this.watch(g, dt, AI.watch.turn);
-          moveTo(a, this.spot.x, this.spot.z, {
-            face: this.running ? undefined : look,
-            arrive: B.arrive,
-            sprintDist: Infinity,
-            urgency: B.jog,
-          });
-        } else if (a.state === 'ground' || a.state === 'land') {
-          // eyes on the ball: the body faces it, off the net no more than AI.watch.turn (the setter
-          // all the way round); the footwork in moveTo turns the hips for a move that would
-          // otherwise be run backwards
-          // (the setter follows the ball round on its own side, in steps: `SetterBrain.aim`)
-          const setter = this.slot === 'S';
-          const look = setter ? this.setter.aim(g, this.watched(g, AI.watch.setter)) : this.watch(g, dt, AI.watch.turn);
-          const d = Math.hypot(this.spot.x - a.pos.x, this.spot.z - a.pos.z);
-          // defending their attack (`AI.pace`): there as fast as it can, facing the ball, never
-          // turned to run; a split step lands on their hitter's contact (the off-blocker's too: the
-          // team's split step, `TeamAI.splitStep`, leaves out the front row, which blocks)
-          const dig = this.digging();
-          const hit = dig ? this.team.hitAt() : null;
-          if (hit !== null) a.splitT = hit - AI.splitStep.dip - AI.splitStep.air;
-          // off the floor in the hop the feet can't push: it lands where it took off, on the contact,
-          // there or short of it ("stopped on or before contact")
-          if (hit !== null && g.simTime >= hit - AI.splitStep.air && g.simTime < hit) {
-            this.running = false;
-            stop(a, setter ? this.setter.side(look) : look);
-            break;
-          }
-          // a spot to be set at by a known moment is walked to at the pace that gets there on it,
-          // not sprinted to and then stood on (if a shuffle gets there in time)
-          const pace = this.run || dig ? 1 : paceFor(d, this.due - g.simTime, a.stats.shuffleSpeed);
-          // in a hurry: sent somewhere to be there now (running with a team-mate at a ball, the
-          // setter releasing to the net), or a moment a shuffle can't make
-          const hurry = this.run || (this.due > g.simTime && pace >= 1);
-          // from far off they turn and run, facing where they are going; with no hurry only from
-          // further than a shuffle is worth (#133: "they walk, because there is time"); once turned,
-          // they keep running until nearly there (`AI.footwork.keep`)
-          const turnAt = hurry ? AI.chase.turn : AI.footwork.run;
-          this.running = !dig && pace >= 1 && d > turnAt + (this.running ? -AI.footwork.keep : AI.footwork.keep);
-          if (pace < 1) moveTo(a, this.spot.x, this.spot.z, { face: look, arrive: 0.6, sprintDist: Infinity, urgency: pace });
-          else if (this.running) moveTo(a, this.spot.x, this.spot.z, { arrive: 0.6, sprintDist: turnAt });
-          // nearer, a shuffle or a side step, facing the ball (a defender from further off at full
-          // speed: hips open, a cross step, the eyes still on the ball)
-          else moveTo(a, this.spot.x, this.spot.z, { face: look, arrive: 0.6, sprintDist: dig ? 0 : Infinity });
-          if (setter && !this.running && a.cmd.faceYaw !== null) a.cmd.faceYaw = this.setter.side(a.cmd.faceYaw);
-        } else stop(a, face);
+        if ((a.state === 'ground' || a.state === 'land') && this.team.between && this.job === 'base') this.walkBack(g, dt);
+        else if (a.state === 'ground' || a.state === 'land') this.toSpot(g, dt);
+        else stop(a, face);
         break;
     }
+  }
+
+  /**
+   * Between points, to its spot for the next serve: a jog back facing the way, squaring up to the
+   * net over the last of it (`AI.between`; once turned, kept to `AI.footwork.keep` short of where it
+   * turned). Its own turn-to-run state, `jogging`: the walk's line is not live play's.
+   */
+  private walkBack(g: AiHost, dt: number): void {
+    const a = this.athlete;
+    this.running = false;
+    const d = Math.hypot(this.spot.x - a.pos.x, this.spot.z - a.pos.z);
+    const B = AI.between;
+    this.jogging = d > B.turn + (this.jogging ? -AI.footwork.keep : AI.footwork.keep);
+    const look = this.watch(g, dt, AI.watch.turn);
+    moveTo(a, this.spot.x, this.spot.z, {
+      face: this.jogging ? undefined : look,
+      arrive: B.arrive,
+      sprintDist: Infinity,
+      urgency: B.jog,
+    });
+  }
+
+  /** In play, to its spot (a base spot, a read, a cover): eyes on the ball, the feet as the moment asks. */
+  private toSpot(g: AiHost, dt: number): void {
+    const a = this.athlete;
+    this.jogging = false;
+    // eyes on the ball: the body faces it, off the net no more than AI.watch.turn (the setter
+    // all the way round); the footwork in moveTo turns the hips for a move that would
+    // otherwise be run backwards
+    // (the setter follows the ball round on its own side, in steps: `SetterBrain.aim`)
+    const setter = this.slot === 'S';
+    const look = setter ? this.setter.aim(g, this.watched(g, AI.watch.setter)) : this.watch(g, dt, AI.watch.turn);
+    const d = Math.hypot(this.spot.x - a.pos.x, this.spot.z - a.pos.z);
+    // defending their attack (`AI.splitStep`): there as fast as it can, facing the ball, never
+    // turned to run; a split step lands on their hitter's contact (the off-blocker's too: the
+    // team's split step, `TeamAI.splitStep`, leaves out the front row, which blocks)
+    const dig = this.digging();
+    const hit = dig ? this.team.hitAt() : null;
+    if (hit !== null) a.splitT = hit - AI.splitStep.dip - AI.splitStep.air;
+    // off the floor in the hop the feet can't push: it lands where it took off, on the contact,
+    // there or short of it ("stopped on or before contact")
+    if (hit !== null && g.simTime >= hit - AI.splitStep.air && g.simTime < hit) {
+      this.running = false;
+      stop(a, setter ? this.setter.side(look) : look);
+      return;
+    }
+    // a spot to be set at by a known moment is walked to at the pace that gets there on it,
+    // not sprinted to and then stood on (if a shuffle gets there in time)
+    const pace = this.run || dig ? 1 : paceFor(d, this.due - g.simTime, a.stats.shuffleSpeed);
+    // in a hurry: sent somewhere to be there now (running with a team-mate at a ball, the
+    // setter releasing to the net), or a moment a shuffle can't make
+    const hurry = this.run || (this.due > g.simTime && pace >= 1);
+    // from far off they turn and run, facing where they are going; with no hurry only from
+    // further than a shuffle is worth (#133: "they walk, because there is time"); once turned,
+    // they keep running until nearly there (`AI.footwork.keep`)
+    const turnAt = hurry ? AI.chase.turn : AI.footwork.run;
+    this.running = !dig && pace >= 1 && d > turnAt + (this.running ? -AI.footwork.keep : AI.footwork.keep);
+    if (pace < 1) moveTo(a, this.spot.x, this.spot.z, { face: look, arrive: 0.6, sprintDist: Infinity, urgency: pace });
+    else if (this.running) moveTo(a, this.spot.x, this.spot.z, { arrive: 0.6, sprintDist: turnAt });
+    // nearer, a shuffle or a side step, facing the ball (a defender reading their set: at full
+    // speed from any distance)
+    else moveTo(a, this.spot.x, this.spot.z, { face: look, arrive: 0.6, sprintDist: dig ? 0 : Infinity });
+    if (setter && !this.running && a.cmd.faceYaw !== null) a.cmd.faceYaw = this.setter.side(a.cmd.faceYaw);
   }
 
   /**
@@ -706,7 +728,6 @@ export class TeamPlayer implements Brain {
     if (g.simTime - lt.t < AI.reactionTime) return false;
     return this.setter.handsPoint(this.hp).distanceTo(ball.pos) > CONTACT.setRadius;
   }
-  private hp = new THREE.Vector3();
   private formFor: unknown = null;
   private hands = false;
   private low: V3 = { x: 0, y: 0, z: 0 };
@@ -2047,7 +2068,7 @@ export class TeamAI {
     if (this.attackFor !== set) {
       // where their hitter meets it: around 3.2 m on the way down, a quick at the top of its arc
       const pred = g.ball.ensurePrediction(g.env);
-      let tc = pred.descendThrough(3.25, now);
+      let tc = pred.descendThrough(AI.blocking.attackY, now);
       if (tc < 0) tc = pred.apex().t;
       pred.posAt(tc, this.ap);
       this.attackFor = set;
@@ -2067,7 +2088,7 @@ export class TeamAI {
       const x = b.setRead.x(atk.x, now, atk.t) * s;
       const off = Math.abs(atk.z);
       const spot = readSpots({ x, off, kind: attackKind(x, off), shade })[slot];
-      const back = slot === 'S' || slot === 'L' || slot === 'OH2';
+      const back = BACK_ROW.has(slot);
       if (spot) {
         b.readSpot = back ? { x: spot.x * s, z: spot.z * s } : this.offSpot(a, spot.x * s, spot.z * s, atk.t);
         setJob(a, 'base', b.readSpot, false, atk.t);
@@ -2197,7 +2218,7 @@ export class TeamAI {
     let x = base.x + (me?.personal.x ?? 0);
     let z = base.z + (me?.personal.z ?? 0);
     const sit = this.situation;
-    const back = slot === 'S' || slot === 'L' || slot === 'OH2';
+    const back = BACK_ROW.has(slot);
     // their jump serve, read off the toss: the passers start deeper
     if (form === 'receive' && this.jumpServe && PASSERS.has(slot)) z += this.side * C.jumpBack;
     if (form === 'defense' && back) x += this.shadeX;
@@ -2261,7 +2282,7 @@ export class TeamAI {
 
   /**
    * Their second ball, seen `AI.transition.read` s after it: can it only come back as a free ball?
-   * No set: yes. A set: if it comes down to where a hitter meets it (`AI.freeRead.hitY`) further than
+   * No set: yes. A set: if it comes down to where a hitter meets it (`AI.blocking.attackY`) further than
    * `offNet` m off the net, or it is less than `late` s from there with nobody of theirs on an
    * approach (running at `AI.freeRead.run` m/s or more towards the net). A set that never goes up to
    * `hitY` (its peak, read on the first look at it) is too low to hit: free. One already below it
@@ -2279,8 +2300,8 @@ export class TeamAI {
       this.fpFor = t;
       this.fpPeak = pred.apex().y;
     }
-    if (this.fpPeak < F.hitY) return true;
-    const th = pred.descendThrough(F.hitY, now);
+    if (this.fpPeak < AI.blocking.attackY) return true;
+    const th = pred.descendThrough(AI.blocking.attackY, now);
     if (th < 0) return false;
     pred.posAt(th, this.fp);
     if (Math.abs(this.fp.z) > F.offNet) return true;
@@ -2289,7 +2310,7 @@ export class TeamAI {
     const coming = g.athletes.some((o) => o.side !== this.side && o.grounded && o.vel.z * o.side < -F.run);
     return !coming;
   }
-  private fp: V3 = { x: 0, y: 0, z: 0 };
+  private readonly fp: V3 = { x: 0, y: 0, z: 0 };
   /** the set `freeRead` last looked at, and how high it goes (its peak, seen on the first look) */
   private fpFor: Touch | null = null;
   private fpPeak = 0;
@@ -2456,7 +2477,7 @@ export class TeamAI {
     const g = this.g;
     const pred = g.ball.ensurePrediction(g.env);
     // met around 3.2 m on the way down; a quick at the top of its arc
-    let tc = pred.descendThrough(3.25, g.simTime);
+    let tc = pred.descendThrough(AI.blocking.attackY, g.simTime);
     if (tc < 0) tc = pred.apex().t;
     const front = this.frontRow();
     for (const a of this.players.values()) if (!a.isUser && !front.includes(a)) a.splitT = tc - AI.splitStep.dip - AI.splitStep.air;

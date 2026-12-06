@@ -67,11 +67,21 @@ export const AI = {
    */
   giveWay: { room: 0.9, ahead: 0.5, push: 1.5, touch: 0.6 },
   /**
-   * Mini Rally defenders (the back row and the off-blocker) split-step on the other team's set: a `dip` s load, then `air` s off the floor
-   * (0.2 s is a ~5 cm hop), landing on their hitter's contact into a deeper stance for `settle` s
-   * (tennis players reached a ball ~0.1 s sooner with one). For now it is only the body's movement,
-   * not a faster reaction. The passers split-step on the other team's serve too, off the floor as
-   * it is served and landing as they read it (MatusGib, 2026-12-06: "potentially adding a split step").
+   * Mini Rally defenders reading their set (the back row, the off-blocker peeling off the net and
+   * the middle back stepping into a seam: `TeamPlayer.digging`) go to their read as fast as they
+   * can, facing the ball (a side shuffle, a backpedal, from further off a cross step with the hips
+   * open), never turned to run, and split-step on their hitter's contact: a `dip` s load, then `air`
+   * s off the floor (0.2 s is a ~5 cm hop), in which the feet stop, landing on the contact into a
+   * deeper stance for `settle` s, there or short of the spot. They get low as they play the ball,
+   * not before. (Coaches: defenders move while the set flies and time a split step to the
+   * attacker's contact, from a high ready stance, "hips loaded with their torso upright", lowering
+   * the body as they play the ball; tennis players reached a ball ~0.1 s sooner with one. For now
+   * it is only the body's movement, not a faster reaction.) The passers split-step on the other
+   * team's serve too, off the floor as it is served and landing as they read it. MatusGib,
+   * 2026-12-06: the off-blocker "get to position by turning and running ... real life there is a
+   * back pedal and side shuffle"; then, of defenders held to a shuffle's pace and stopped low a
+   * quarter second before the hit, "the players now look very slow and they stop too quickly ...
+   * potentially adding a split step, players should be quick enough to get into positions".
    */
   splitStep: { dip: 0.08, air: 0.2, settle: 0.3 },
   /**
@@ -717,21 +727,12 @@ export const AI = {
     personal: 0.15,
   },
   /**
-   * Arriving on the cue. A defender reading their set, and a team-mate covering our hitter, has
-   * to be set by the hitter's contact, not before: it shuffles there at the pace that arrives
-   * `early` s ahead of the contact (stopped and balanced for it), never slower than `min` of a
-   * shuffle's top speed, instead of sprinting there and standing. A coverer a shuffle would get
-   * there late goes as fast as it takes. A defender reading their set (the back row, and the
-   * off-blocker peeling off the net) is not paced: it goes as fast as it can, facing the ball (a
-   * side shuffle, a backpedal, from further off a cross step with the hips open), never turned to
-   * run, is there before the hit, and lands a split step on the contact (`splitStep`): in the air
-   * for its last `air` s the feet stop, so it is stopped on the contact, there or short of it. It
-   * gets low as it plays the ball. (Coaches: defenders move while the set flies and time a split step to the
-   * attacker's contact, from a high ready stance, "hips loaded with their torso upright", lowering
-   * the body as they play the ball. MatusGib, 2026-12-06: the off-blocker "get to position by
-   * turning and running ... real life there is a back pedal and side shuffle"; then, of defenders
-   * held to a shuffle's pace and stopped low `early` s before the hit, "the players now look very
-   * slow and they stop too quickly ... players should be quick enough to get into positions".)
+   * Arriving on the cue. A player with a moment to be ready by (a team-mate covering our hitter by
+   * its contact, a hitter backing off the net for the next ball, the back row walking to its
+   * free-ball spots) goes at the pace that arrives `early` s ahead of it (stopped and balanced for
+   * it), never slower than `min` of a shuffle's top speed, instead of sprinting there and standing.
+   * One a shuffle would get there late goes as fast as it takes. A defender reading their set is
+   * not paced: it goes as fast as it can (`splitStep`).
    */
   pace: { early: 0.25, min: 0.3 },
   /**
@@ -846,14 +847,14 @@ export const AI = {
   /**
    * Reading their free ball (#133): their second ball that was a set too, once seen (`AI.transition.read`
    * s after it), is called "FREE!" when nobody of theirs can attack it: it comes down to attack height
-   * (`hitY`, where the defence reads a hitter meeting a set) further than `offNet` m off the net
+   * (`blocking.attackY`, where every read takes a hitter to meet a set) further than `offNet` m off the net
    * (deeper than a back-row attack is hit from), or it is less than `late` s from attack height with
    * nobody of theirs on an approach to it (running at `run` m/s or more towards the net: a hitter is
    * on its last steps by then). The transition to it goes at the pace that is there by the time the
    * free ball comes down: their third touch about `play` m up, then a free ball's `flight` s over
    * the net (a free ball arcs to about 5 m: about 1.5 s). Our numbers, from the court.
    */
-  freeRead: { hitY: 3.25, offNet: 4.5, late: 0.6, run: 2.5, play: 1.0, flight: 1.4 },
+  freeRead: { offNet: 4.5, late: 0.6, run: 2.5, play: 1.0, flight: 1.4 },
   /**
    * Hearing a call. A team-mate sent to a ball who hears the libero call it ("MINE!") lets it go
    * `hear` s later: an auditory reaction (about 0.15 s) and the decision to give way. The setter then
