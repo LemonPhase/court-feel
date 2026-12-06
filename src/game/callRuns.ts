@@ -29,6 +29,8 @@ export function sideLane(lane: AttackLane, side: 1 | -1): AttackLane {
 export interface CallBrain {
   lane: AttackLane;
   inFront: number | undefined;
+  /** off a semi-system pass, where the setter takes it: a middle on its quick goes round them */
+  around: { x: number; z: number } | null;
   passToSetter: ((g: AiHost) => { t: number; x: number } | null) | null;
   missedRun: boolean;
   readonly releaseAt: number | undefined;
@@ -93,6 +95,8 @@ export function applyCalls(hitters: CallHitters, calls: SetterCalls, oos: boolea
     const quick = isQuick(p) && !goesHigh(calls, k, oos);
     h.brain.lane = sideLane(callLane(calls, k, oos), h.a.side);
     h.brain.inFront = quick ? p.inFront : undefined;
+    // (off a semi-system pass a middle on its quick goes round the setter: AI.semiMiddle)
+    h.brain.around = quick && calls.semi ? { x: calls.semi.x, z: calls.semi.z } : null;
     // only a quick runs on the pass by itself: your pins run when you call it (runFast)
     h.brain.passToSetter = quick ? (h.read ?? null) : null;
   }
