@@ -1900,7 +1900,7 @@ describe('the middle back reads our block as it goes up (Mini Rally)', () => {
     return { t, pinX, hold, upAt: () => up };
   }
 
-  it('a late middle leaves a seam: the middle back steps up and into it before their hitter swings', () => {
+  it('a late middle leaves a seam: the middle back goes for it flat out as soon as it sees it, and is still on its way into its split step on the hit', () => {
     const { t, pinX, hold, upAt } = blockUp(3.5 - 1.2);
     const OH2 = t.brain('OH2');
     const mb = t.team.players.get('OH2')!;
@@ -1913,24 +1913,35 @@ describe('the middle back reads our block as it goes up (Mini Rally)', () => {
     const offLine = (p: { x: number; z: number }) =>
       Math.abs((p.x - atk.x) * -atk.z - (p.z - atk.z) * (seam - atk.x)) / Math.hypot(seam - atk.x, atk.z);
     let nearest = offLine(deep);
-    t.run(0.55, () => {
+    let hitT = 0;
+    let hop = -1;
+    let atHit: { speed: number; splitT: number } | null = null;
+    t.run(0.75, () => {
       hold();
+      const hit = t.team.hitAt();
+      if (hit === null || atHit !== null) return;
+      const now = t.s.sim.simTime;
+      hitT = hit;
       nearest = Math.min(nearest, offLine(OH2.spot));
-      // never sent further ahead than it shuffles, eyes on their hitter
-      expect(Math.hypot(OH2.spot.x - mb.pos.x, OH2.spot.z - mb.pos.z)).toBeLessThanOrEqual(AI.chase.turn + 1e-6);
       expect(OH2.spot.z).toBeGreaterThanOrEqual(D.seamMin - 1e-9);
       expect(Math.abs(OH2.spot.x)).toBeLessThanOrEqual(COURT.halfWidth - D.sideIn + 1e-9);
+      if (hop < 0 && now >= hit - AI.splitStep.air - DT) hop = mb.speed;
+      if (now >= hit - DT) atHit = { speed: mb.speed, splitT: mb.splitT };
     });
+    // it sees the seam as the block goes up, before the hit, and is sent onto the seam ball's line
     expect(upAt()).toBeGreaterThan(0);
-    // still their set in the air: the step up comes before the hit
-    expect(t.ball.lastTouch?.kind).toBe('set');
-    // it sees the seam as the block goes up, half a second before the hit, and heads up and in
-    // towards the seam ball's line, as far as it shuffles in that
+    expect(upAt()).toBeLessThan(hitT);
     expect(deep.z).toBeCloseTo(D.middleBack, 1);
-    expect(nearest).toBeLessThan(offLine(deep) - 1);
+    expect(offLine(deep)).toBeGreaterThan(1);
+    // (on it, to the noise in its read of where their hitter meets the set)
+    expect(nearest).toBeLessThan(0.25);
     expect(mb.pos.z).toBeLessThan(D.middleBack - 0.3);
-    // and by the hit it has stopped (a split step, not a run through the hit)
-    expect(OH2.spot).toEqual({ x: mb.pos.x, z: mb.pos.z });
+    // still going as its split step leaves the floor (before: sent no further than a shuffle got it
+    // a quarter second before the hit, so it had stopped there, 0.17 m/s), and stopped on the contact
+    expect(hop).toBeGreaterThan(1.5);
+    expect(atHit).not.toBeNull();
+    expect(atHit!.speed).toBeLessThan(0.5);
+    expect(atHit!.splitT).toBeCloseTo(hitT - AI.splitStep.dip - AI.splitStep.air, 5);
   });
 
   it('a middle still far from the pin as their set goes up: the middle back reads the seam from its run, before any block goes up', () => {

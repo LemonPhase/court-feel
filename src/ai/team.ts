@@ -2334,7 +2334,8 @@ export class TeamAI {
    * if, going at the speed it is going (at least a shuffle's), the middle won't be beside the pin
    * blocker (`AI.middle.closeGap` inside it) by their hit, the block will leave a seam where the
    * middle's hands will be, and the middle back comes up and in onto the seam's line (`seamSpot`),
-   * paced to be there on the hit. Once the blockers are in the air it reads their hands (a late
+   * as fast as it goes, facing the ball, like every defender reading their set (`digging`): its split
+   * step on their hit stops it, there or short of it. Once the blockers are in the air it reads their hands (a late
    * middle's reach can close the seam). Before, it waited for both blockers to be in the air plus a
    * reaction time: after the hit, nearly always too late to move. It reads bodies it can see, not
    * the ball's future, and only while their set flies: after their contact it holds what it read,
@@ -2366,15 +2367,10 @@ export class TeamAI {
     const at = { x: mb.pos.x * s, z: mb.pos.z * s };
     const line = seamSpot({ x, off, kind: 'pin' }, wx * s, hx * s, at);
     if (!line) return;
-    // towards it as far as it gets by the hit, and no further ahead than it shuffles facing their
-    // hitter (`AI.chase.turn`: a defender who turns to run loses the hitter): a sharp seam ball across
-    // the court is the cross digger's, and the middle back only comes up and in towards it
-    const dx = line.x - at.x;
-    const dz = line.z - at.z;
-    const d = Math.hypot(dx, dz);
-    const go = Math.min(d, mb.stats.shuffleSpeed * Math.max(0, left - AI.pace.early), AI.chase.turn);
-    const k = d > 0 ? go / d : 0;
-    b.readSpot = { x: (at.x + dx * k) * s, z: (at.z + dz * k) * s };
+    // (before: sent no further than a shuffle got it by `AI.pace.early` s before the hit, nor 1.5 m
+    // ahead: slowed all the way and stopped dead a quarter second early, the one defender still
+    // held back when the rest went flat out (MatusGib, 2026-12-06: "they stop too quickly"))
+    b.readSpot = { x: line.x * s, z: line.z * s };
     setJob(mb, 'base', b.readSpot, false, atk.t);
   }
 
