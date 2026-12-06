@@ -370,19 +370,21 @@ export class BlockerBrain implements Brain {
     const inward = kind !== 'pin' || this.ownInside;
     this.handsTo = kind !== 'pin' && mateX === null ? this.b.x : want;
     const d = Math.abs(want - a.pos.x);
-    // along the net it faces the net: side steps, or a crossover (hips turned) for a long way.
+    // along the net it faces the net: side steps, or a crossover for a long way (running steps, the
+    // hips turned into the run and the shoulders to the net: as fast as a run that way).
     // Closing in it holds its read until its last steps run into the jump, which carries it the
     // rest of the way (a drift block); out at the line it gets there and goes straight up
     const yaw = netYaw(a.side);
     const side = a.stats.shuffleSpeed * PLAYER.sideScale;
-    const cross = d - (inward ? this.drift(side) : 0) > AI.wing.crossover;
+    // (running steps carry into the plant: already running faster than side steps go, it keeps running)
+    const cross = d - (inward ? this.drift(side) : 0) > AI.wing.crossover || (a.cmd.sprint && a.speed > side);
     const h = AI.wing.hips;
-    const v = cross ? a.stats.shuffleSpeed * (Math.sin(h) + Math.cos(h) * PLAYER.sideScale) : side;
+    const v = cross ? a.stats.approachSpeed * (Math.sin(h) ** 2 + Math.cos(h) ** 2 * PLAYER.sideScale) : side;
     const face = cross ? yaw + clamp(wrapAngle(yawFromDir(want - a.pos.x, 0) - yaw), -h, h) : yaw;
     if (inward && a.state === 'ground' && now < this.tJump - this.setOff(d, v)) stop(a, yaw);
     else {
       const arrive = Math.max(AI.blocking.arrive, (a.speed * a.speed) / (2 * PLAYER.decel));
-      moveTo(a, want, a.side * AI.blocking.netOff, { face, arrive, sprintDist: Infinity });
+      moveTo(a, want, a.side * AI.blocking.netOff, { face, arrive, sprintDist: cross ? 0 : Infinity });
     }
     // a block goes up together: beside our middle a wing goes up with it (its press for this ball,
     // near the wing's own time or later), waiting `wait` s for it at most, and never past the hit;

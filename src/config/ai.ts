@@ -519,8 +519,10 @@ export const AI = {
    * hitter moves our wings' read of them `learn` of the way to inside (1) or out at the pin (0),
    * so the first inside ball after a run of pin sets is the one that beats them.
    *
-   * Along the net a wing faces the net: side steps, or a crossover (hips turned `hips` rad into the
-   * run) with more than `crossover` m to cover on the floor; never a turn and a sprint. Closing in
+   * Along the net a wing faces the net: side steps, or a crossover (running steps, the hips turned
+   * `hips` rad into the run, the shoulders to the net) with more than `crossover` m to cover on the
+   * floor, which carries on into the plant while it is faster than side steps go; never a turn and
+   * a sprint with its back to the net. Closing in
    * (beside the middle, the pipe, its own hitter inside) it holds its read until its last steps run
    * into the jump, and the jump carries it the rest of the way, its hands reaching into the middle
    * (a drift block: "one side step and then jump with their hands into the middle"). Late, it still

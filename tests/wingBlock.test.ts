@@ -444,6 +444,18 @@ describe('our pin blockers on their pin hitter going inside, and closing in (Min
     }
   });
 
+  it('a crossover runs into the jump: a pin blocker crossing a long way plants faster than side steps go, never braking into side steps', () => {
+    let crossed = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const s = net(seed);
+      const r = s.set({ x: 0.6, off: 0.8, by: s.pin(-4.3) }, TWO_SHAPE);
+      if (r.at.get(s.left.a)!.state !== 'air') continue;
+      crossed++;
+      expect(s.left.run.pressVx).toBeGreaterThan(s.left.a.stats.shuffleSpeed * PLAYER.sideScale);
+    }
+    expect(crossed).toBeGreaterThan(2);
+  });
+
   it('in the air a pin blocker never reaches away from the ball (drifted past it, its hands come back to it)', () => {
     const sets = [
       { to: { x: 4.0, off: 0.9 }, shape: { apexAbove: 1.65 } },
