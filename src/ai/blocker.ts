@@ -1,6 +1,6 @@
 import { AI, BALL, COURT, PLAYER } from '../config';
 import { clamp, clamp01, wrapAngle, yawFromDir } from '../core/mathx';
-import type { Athlete } from '../game/athlete';
+import { moveScale, type Athlete } from '../game/athlete';
 import type { AiHost, Brain } from '../game/brains';
 import type { V3 } from '../physics/ball';
 import { atNet, moveTo, netYaw, stop } from './brain';
@@ -74,6 +74,8 @@ export class BlockerBrain implements Brain {
   /** the set a wing decided on, and whether it helps on that inside ball (it can get there in time) */
   private helpFor: unknown = null;
   private helps = false;
+  /** a wing set off on a crossover for this set: its running steps carry on into its plant */
+  private crossing = false;
   /** when our middle last pressed for a jump (a wing beside it goes up with it), and its state then */
   private midPressT = -1;
   private midWas = '';
@@ -114,6 +116,7 @@ export class BlockerBrain implements Brain {
     this.tJump = -1;
     this.handsTo = null;
     this.onPin = false;
+    this.crossing = false;
   }
 
   step(dt: number, g: AiHost): void {
@@ -137,6 +140,7 @@ export class BlockerBrain implements Brain {
     if (theirSet && lt !== this.setRef) {
       this.setRef = lt;
       this.setT = now;
+      this.crossing = false;
       const s = 1 - this.skill;
       this.readErr = g.rng.gauss() * (AI.blocking.readErr[0] + s * AI.blocking.readErr[1]);
       this.jumpErr = g.rng.gauss() * (AI.blocking.jumpErr[0] + s * AI.blocking.jumpErr[1]);
@@ -351,15 +355,23 @@ export class BlockerBrain implements Brain {
     // an inside ball (a quick) is the middle's, unless this wing gets near enough to go up with it
     // in time: decided once, on its read (it never runs at a quick and gives up half way). Which
     // ball it is, a quick in front of the setter or one it can get to, is plain to see: its read
-    // error only moves where it lines up. Its own hitter it always follows
+    // error only moves where it lines up. Its own hitter it always follows. Near enough is within
+    // `lateReach` of its spot by the last moment a press has its hands out at the hit, getting going
+    // from where it stands at the speed it would go there (a crossover if it is a long way): its
+    // body's own pace, not a guess at it. (Before: shuffleSpeed from a standing start, by the moment
+    // it would press on time, which gave up on long balls a crossover gets to and ran at short ones
+    // it got to too late.)
     if (spot !== null && this.helpFor !== this.setRef) {
       this.helpFor = this.setRef;
-      const run = a.stats.shuffleSpeed * Math.max(0, this.tJump - now);
-      this.helps = this.ownInside || kind !== 'middle' || Math.abs(spot - a.pos.x) - AI.wing.lateReach <= run;
+      const far = Math.abs(spot - a.pos.x);
+      const left = tc - PLAYER.loadMin - AI.middle.reachTime - now;
+      const steps = this.stepTime(Math.max(0, far - AI.wing.lateReach), this.pace(this.crossesOver(far, true)));
+      this.helps = this.ownInside || kind !== 'middle' || steps <= left;
     }
     if (want === null || !this.helps) {
       this.handsTo = null;
       this.onPin = false;
+      this.crossing = false;
       return false;
     }
     this.onPin = kind === 'pin';
@@ -370,19 +382,25 @@ export class BlockerBrain implements Brain {
     const inward = kind !== 'pin' || this.ownInside;
     this.handsTo = kind !== 'pin' && mateX === null ? this.b.x : want;
     const d = Math.abs(want - a.pos.x);
-    // along the net it faces the net: side steps, or a crossover (hips turned) for a long way.
+    // along the net it faces the net: side steps, or a crossover for a long way (running steps, the
+    // body turned `hips` rad into the run: as fast as a run that way).
     // Closing in it holds its read until its last steps run into the jump, which carries it the
     // rest of the way (a drift block); out at the line it gets there and goes straight up
     const yaw = netYaw(a.side);
-    const side = a.stats.shuffleSpeed * PLAYER.sideScale;
-    const cross = d - (inward ? this.drift(side) : 0) > AI.wing.crossover;
+    // running steps carry into the plant: a crossover it set off on keeps running for as long as it
+    // is still going its way (getting going, at full speed, or braking into its plant), never
+    // dropping into side steps part way. Its own flag, not the athlete's sprint: a wing that comes
+    // to the net at a run from somewhere else has not crossed over
+    if (this.crossesOver(d, inward)) this.crossing = true;
+    else if (a.vel.x * (want - a.pos.x) <= 0) this.crossing = false;
+    const cross = this.crossing;
     const h = AI.wing.hips;
-    const v = cross ? a.stats.shuffleSpeed * (Math.sin(h) + Math.cos(h) * PLAYER.sideScale) : side;
+    const v = this.pace(cross);
     const face = cross ? yaw + clamp(wrapAngle(yawFromDir(want - a.pos.x, 0) - yaw), -h, h) : yaw;
     if (inward && a.state === 'ground' && now < this.tJump - this.setOff(d, v)) stop(a, yaw);
     else {
       const arrive = Math.max(AI.blocking.arrive, (a.speed * a.speed) / (2 * PLAYER.decel));
-      moveTo(a, want, a.side * AI.blocking.netOff, { face, arrive, sprintDist: Infinity });
+      moveTo(a, want, a.side * AI.blocking.netOff, { face, arrive, sprintDist: cross ? 0 : Infinity });
     }
     // a block goes up together: beside our middle a wing goes up with it (its press for this ball,
     // near the wing's own time or later), waiting `wait` s for it at most, and never past the hit;
@@ -401,6 +419,28 @@ export class BlockerBrain implements Brain {
     const reach = this.ownInside ? AI.wing.chase : AI.wing.lateReach;
     if (a.canJump() && atNet(a) && go && this.hitterUp(quick) && d <= reach && (d < AI.blocking.upNear || now <= tc)) this.goUp(now);
     return true;
+  }
+
+  /**
+   * How fast this wing goes along the net, facing it (m/s): side steps, or a crossover (running
+   * steps, the body turned `AI.wing.hips` rad into the run), at its body's own speed that way
+   */
+  private pace(cross: boolean): number {
+    const st = this.athlete.stats;
+    const h = AI.wing.hips;
+    return cross ? st.approachSpeed * moveScale(Math.sin(h), Math.cos(h)) : st.shuffleSpeed * moveScale(0, 1);
+  }
+
+  /** does a wing `d` m from its spot cross over to it: a long way, less what its jump's drift carries it closing in (`inward`) */
+  private crossesOver(d: number, inward: boolean): boolean {
+    return d - (inward ? this.drift(this.pace(false)) : 0) > AI.wing.crossover;
+  }
+
+  /** how long a wing standing still takes to cover `d` m along the net, getting going up to `v` m/s (s) */
+  private stepTime(d: number, v: number): number {
+    const A = this.athlete.stats.accel;
+    const full = (v * v) / (2 * A);
+    return d <= full ? Math.sqrt((2 * d) / A) : v / A + (d - full) / v;
   }
 
   /** how long from the plant until a block jump's hands peak (s) */
