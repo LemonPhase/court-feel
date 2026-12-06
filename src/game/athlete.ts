@@ -292,19 +292,28 @@ export class Athlete {
     if (!this.canJump()) return false;
     // the plant of a block along the net is a step: with the legs crossed it is the lead foot's
     // coming round, so the jump waits for it (`NET_STEPS`)
-    if (this.cmd.netSteps && this.netFeet.tangled && this.state === 'ground') {
+    const block = this.plantSteps !== null;
+    if (block && this.netFeet.tangled && this.state === 'ground') {
       this.plantWait = true;
       this.plantWaitRelease = false;
       return true;
     }
-    this.plant();
+    this.plant(block);
     return true;
   }
 
-  /** the plant starts: the jump's load, and what the arms of a block jump will be */
-  private plant(): void {
+  /**
+   * The footwork a jump pressed now plants out of: the one asked for this step, or the one the feet
+   * were stepping (a brain reading the play may press before it asks for its footwork this step)
+   */
+  private get plantSteps(): NetStep | null {
+    return this.cmd.netSteps ?? (this.netFeet.on ? this.netFeet.kind : null);
+  }
+
+  /** the plant starts: the jump's load, and what the arms of a block jump (planted out of a footwork along the net) will be */
+  private plant(block: boolean): void {
     this.plantWait = false;
-    this.blockArms = this.cmd.netSteps ? (this.cmd.blockArms ?? 'traditional') : null;
+    this.blockArms = block ? (this.cmd.blockArms ?? 'traditional') : null;
     this.state = 'load';
     this.stateT = 0;
     this.loadT = 0;
@@ -590,7 +599,8 @@ export class Athlete {
     }
     if (!net || (this.state !== 'ground' && this.state !== 'land')) {
       f.off();
-      if (this.plantWait && this.state === 'ground') this.plant();
+      // (a plant waiting on crossed legs goes ahead: it was pressed out of the footwork)
+      if (this.plantWait && this.state === 'ground') this.plantNow();
       return;
     }
     if (!f.on) f.begin(this.pos.x, this.side, this.height);
@@ -603,11 +613,14 @@ export class Athlete {
       this.netBody,
       netTop(f.stepping, this.stats.shuffleSpeed, this.netBody, this.vel.x),
     );
-    if (this.plantWait && !f.tangled) {
-      const release = this.plantWaitRelease;
-      this.plant();
-      if (release) this.loadRelease = true;
-    }
+    if (this.plantWait && !f.tangled) this.plantNow();
+  }
+
+  /** the waiting plant goes ahead, released if the jump was let go while it waited */
+  private plantNow(): void {
+    const release = this.plantWaitRelease;
+    this.plant(true);
+    if (release) this.loadRelease = true;
   }
 
   /**

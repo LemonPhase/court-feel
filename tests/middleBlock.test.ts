@@ -131,7 +131,8 @@ function net(opts: { seed?: number; guess?: Guess | null; theirMiddleX?: number;
     let atContact = { x: 0, y: 0, air: false, reach: 0 };
     let closest = Infinity;
     let landedX = NaN;
-    while (sim.simTime < tc + 0.6) {
+    // (watched until a middle late on the hit has landed: a block jump planted out of a run brakes first, issue #208)
+    while (sim.simTime < tc + 1.2) {
       tick();
       if (Number.isNaN(movedT) && me.speed > 0.5) movedT = sim.simTime;
       if (sim.simTime >= tc && sim.simTime < tc + DT) atContact = { x: me.pos.x, y: me.pos.y, air: me.state === 'air', reach: me.reachX };
@@ -287,6 +288,33 @@ describe('the middle blocker (Mini Rally)', () => {
         expect(seam(s, good.wing!), `${to} seed ${seed}`).toBeLessThan(1.6);
       }
     }
+  });
+
+  it('goes up with its block: pressed with its legs crossed, it does not let go of the block while the lead foot comes round', () => {
+    let waited = 0;
+    for (const to of ['outside', 'opposite'] as const) {
+      for (let seed = 1; seed <= 6; seed++) {
+        const { me, pass, set } = net({ seed, wing: true });
+        let atTakeoff: string | null = null;
+        let waitedHere = false;
+        const was = me.onTakeoff;
+        me.onTakeoff = (a) => {
+          was?.(a);
+          atTakeoff = a.action?.kind === 'block' && a.action.held ? 'held' : (a.action?.kind ?? 'none');
+        };
+        const step = me.step.bind(me);
+        me.step = (dt, t) => {
+          if (me.plantWait) waitedHere = true;
+          step(dt, t);
+        };
+        pass(false);
+        set(to, true);
+        if (waitedHere) waited++;
+        expect(atTakeoff, `${to} seed ${seed}`).toBe('held');
+      }
+    }
+    // (the case it is about happened)
+    expect(waited).toBeGreaterThan(0);
   });
 
   it("a late middle drifts into the seam on its jump and stops at the pin blocker's shoulder", () => {

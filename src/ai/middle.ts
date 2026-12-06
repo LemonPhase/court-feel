@@ -101,7 +101,7 @@ export class MiddleBlocker implements Brain {
     // hands up: they play the ball while up, and come down once the feet are back on the floor
     if (a.action?.kind === 'block') {
       g.contact.tryBlock(a, a.action);
-      if (a.action.held && a.state !== 'air' && a.state !== 'load' && a.stateT > AI.blocking.handsDown) {
+      if (a.action.held && a.state !== 'air' && a.state !== 'load' && !a.plantWait && a.stateT > AI.blocking.handsDown) {
         a.action.held = false;
         a.action.releaseT = now;
       }

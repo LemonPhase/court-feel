@@ -131,7 +131,7 @@ export class BlockerBrain implements Brain {
       g.contact.tryBlock(a, a.action);
       // hands come down once the feet are back on the floor, whatever happened to the set
       // (the ball is usually hit while we are still up, so `jumped` cannot be the gate)
-      if (a.action.held && a.state !== 'air' && a.state !== 'load' && a.stateT > AI.blocking.handsDown) {
+      if (a.action.held && a.state !== 'air' && a.state !== 'load' && !a.plantWait && a.stateT > AI.blocking.handsDown) {
         a.action.held = false;
         a.action.releaseT = now;
       }

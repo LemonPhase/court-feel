@@ -216,4 +216,62 @@ describe('a blocker along the net', () => {
     // the wing's hands start at the chest: they are up before the swing's
     expect(NET_STEPS.arms.wing.up).toBeLessThan(NET_STEPS.arms.swing.up);
   });
+
+  it('a brain that presses before it asks for its footwork that step still plants a block jump, with its block arms, and keeps the release', () => {
+    // (the simulation clears the footwork before the brains run: a brain reading the play presses first)
+    for (const pressCrossed of [false, true]) {
+      const a = new Athlete('MB', 1);
+      a.place(0, 0.45, 0);
+      a.cmd.blockArms = 'swing';
+      let t = 0;
+      let pressed = -1;
+      let takeoff = -1;
+      for (; t < 3 && takeoff < 0; t += DT) {
+        const ready = pressCrossed ? a.netFeet.crossed : a.pos.x > 1.5;
+        if (pressed < 0 && ready && a.canJump()) {
+          a.cmd.netSteps = null;
+          a.jumpPress();
+          a.jumpRelease();
+          pressed = t;
+        } else {
+          a.cmd.netSteps = pressed < 0 ? 'cross' : null;
+          if (pressed < 0) moveTo(a, 4, 0.45, { face: 0, arrive: 0.3 });
+        }
+        a.step(DT, t);
+        if (a.state === 'air') takeoff = t;
+      }
+      expect(pressed).toBeGreaterThan(0);
+      expect(a.blockArms).toBe('swing');
+      // it braked to its arms' carry and went: not held in the plant until the longest load
+      expect(takeoff - pressed).toBeLessThan(PLAYER.loadMax + (pressCrossed ? NET_STEPS.step.cross.time + NET_STEPS.step.round.time : 0));
+      expect(Math.abs(a.vel.x)).toBeLessThan(1.0);
+    }
+  });
+
+  it('pressed in the middle of a run, the plant is the next step: the lead foot comes round and it goes, it never crosses over again', () => {
+    const a = new Athlete('MB', 1);
+    a.place(0, 0.45, 0);
+    let t = 0;
+    let pressed = -1;
+    let crossovers = -1;
+    let takeoff = -1;
+    for (; t < 3 && takeoff < 0; t += DT) {
+      a.cmd.netSteps = 'cross';
+      a.cmd.blockArms = 'traditional';
+      // (it keeps running: whoever presses, the feet have to stop for the plant)
+      if (a.state === 'ground') moveTo(a, 8, 0.45, { face: 0, arrive: 0.3 });
+      if (pressed < 0 && a.netFeet.crossovers >= 1 && a.netFeet.crossing && a.canJump()) {
+        a.jumpPress();
+        a.jumpRelease();
+        pressed = t;
+        crossovers = a.netFeet.crossovers;
+      }
+      a.step(DT, t);
+      if (a.state === 'air') takeoff = t;
+    }
+    expect(pressed).toBeGreaterThan(0);
+    expect(a.netFeet.crossovers).toBe(crossovers);
+    // the crossover in the air lands, the lead foot comes round, the plant
+    expect(takeoff - pressed).toBeLessThan(NET_STEPS.step.cross.time + NET_STEPS.step.round.time + PLAYER.loadMax);
+  });
 });
