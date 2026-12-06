@@ -66,13 +66,17 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
     about: 'Their setter sets one of three hitters. Every rep starts at the net in front of their middle, who runs a quick on every ball.',
     scored: 'stuffs, soft blocks and touches',
     keys: [
-      { k: 'A  D', a: 'Shuffle along the net' },
+      { k: 'A  D', a: 'Slide along the net' },
+      {
+        k: 'Shift + A  D',
+        a: 'Cross-step: further and faster. Keep going and it is a run. A jump with the legs crossed waits for the lead foot',
+      },
       { k: 'Right mouse', a: 'Hands up. Hold it in the air to press over.' },
       { k: 'Space', a: 'Block jump' },
       { k: '1  2  3  4', a: 'While you block: hands left, right, a wide Y, hidden. The same key again: the plain block' },
     ],
     touch: [
-      { k: 'Left thumb', a: 'Shuffle along the net' },
+      { k: 'Left thumb', a: 'Slide along the net. Push the stick out to cross-step' },
       { k: 'BLOCK', a: 'Hold: hands up and jump' },
       { k: 'Slide on BLOCK', a: 'Hands left, right, up for a wide Y, down to hide them. Back to the middle: the plain block' },
     ],
@@ -212,7 +216,7 @@ export const ALL_CONTROLS: { kb: KeyGroup[]; touch: KeyGroup[] } = {
       title: 'Move',
       rows: [
         { k: 'W A S D', a: 'Move. Forward is fastest, backpedal slowest.' },
-        { k: 'Shift', a: 'Approach / sprint' },
+        { k: 'Shift', a: 'Approach / sprint. Blocking at the net: cross-step' },
         { k: 'Mouse', a: 'Look. You aim where you look.' },
       ],
     },
