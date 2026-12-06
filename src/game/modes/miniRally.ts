@@ -69,6 +69,8 @@ export class MiniRally extends Mode {
   private hitters: CallHitters = new Map();
   /** the pass to the user setter is off the net: everything goes up high, no middle */
   private outOfSystem = false;
+  /** the first ball you called HELP on (said once) */
+  private helpFor: unknown = null;
   /** the floor ring at the spot the user is setting to */
   private pickRing!: RingMark;
 
@@ -167,6 +169,9 @@ export class MiniRally extends Mode {
    */
   private setterCall(r: SetterRead): void {
     const g = this.g;
+    // HELP called for you at the read (Settings: Auto help call): as if you had pressed H, which a
+    // lesson does not silence either (your hitters must still wait for a high ball)
+    if (r.setter === g.me && r.call === 'help') return this.callHelp();
     // tutorial reps are a quiet court: no setter bubble (the lesson is one coach line)
     if (g.tutorial.active) return;
     if (!this.hitter) return;
@@ -191,6 +196,20 @@ export class MiniRally extends Mode {
       out.set(s.rpos.x, s.rpos.y + s.height + 0.42, s.rpos.z),
     );
     g.events.emit('setterCall', { athlete: s, call: r.call });
+  }
+
+  /**
+   * You can't get to the second ball (H, or called for you at the read): a team-mate takes it, your
+   * hitters wait for a high ball, and you say so. Once per ball.
+   */
+  private callHelp(): void {
+    const g = this.g;
+    if (this.helpFor === g.ball.lastTouch) return;
+    this.helpFor = g.ball.lastTouch;
+    for (const k of SETTER_KEYS) holdForHigh(this.hitters, k);
+    applyCalls(this.hitters, this.setterCalls, true);
+    g.hud.call('YOU', 'HELP!', "can't get there", 'out', (out) => out.set(g.me.rpos.x, g.me.rpos.y + g.me.height + 0.42, g.me.rpos.z));
+    g.events.emit('setterCall', { athlete: g.me, call: 'help' });
   }
 
   /** who is setting for us: the setter, or the libero backing up when the setter played the first ball */
@@ -278,12 +297,7 @@ export class MiniRally extends Mode {
       c.canCall = this.userSetter;
       c.readKeys(this.keys);
       // H: you can't get to it. A team-mate takes the second ball, and your hitters wait for a high ball
-      if (g.keyPressed('KeyH') && this.userSetsNext() && this.home.askHelp()) {
-        for (const k of SETTER_KEYS) holdForHigh(this.hitters, k);
-        applyCalls(this.hitters, c, true);
-        g.hud.call('YOU', 'HELP!', "can't get there", 'out', (out) => out.set(g.me.rpos.x, g.me.rpos.y + g.me.height + 0.42, g.me.rpos.z));
-        g.events.emit('setterCall', { athlete: g.me, call: 'help' });
-      }
+      if (g.keyPressed('KeyH') && this.userSetsNext() && this.home.askHelp()) this.callHelp();
       if (c.takeLate()) g.hud.message('Too late to change it · they are committed', SET_PICK.late);
       const yours = this.userSetsNext();
       const oos = this.outOfSystem || !this.userSetter;
@@ -468,6 +482,7 @@ export class MiniRally extends Mode {
       this.tossT = g.ball.lastLaunchT;
       this.tossAfter = null;
     }
+    this.home.autoHelp = g.settings.autoHelp;
     this.home.step();
     this.away.step();
     // "your ball" cue (once per ball), also for the second ball when the user backs up the setter
