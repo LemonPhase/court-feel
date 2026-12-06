@@ -234,8 +234,12 @@ describe('the middle blocker (Mini Rally)', () => {
   // first step to the take-off (Ficklin et al. 2014; NET_STEPS). From the middle of the net it does
   // not close 3.5 m on a ball to the pin that is hit 1.3-1.4 s after the set: it goes up short of the
   // pin blocker, its hands stretching for the seam (issue #208: it used to run there at 4.5 m/s).
-  it('off a bad pass, on a high ball to either pin, it closes most of the way and goes up short of the pin blocker, its hands reaching for the spot', () => {
-    let up = 0;
+  // Off a bad pass the middle reads the set late and runs. At the speed a blocker really moves
+  // along the net, with a plant that waits for crossed legs (issue #208), it cannot be both closed
+  // and on time on the game's high ball: the block has a hole, in the line or in the timing.
+  it('off a bad pass, on a high ball to either pin, it goes for the spot, never past it: up on time short of it with its hands reaching for it, or closed and late', () => {
+    let onTime = 0;
+    let late = 0;
     for (const to of ['outside', 'opposite'] as const) {
       for (let seed = 1; seed <= 6; seed++) {
         const { me, jumps, pass, set } = net({ seed });
@@ -245,27 +249,29 @@ describe('the middle blocker (Mini Rally)', () => {
         // it went (a third of the way at least: a slow read gets no further), never past its spot
         const short = Math.abs(s.closeX) - Math.abs(s.atContact.x);
         expect(Math.abs(s.atContact.x), `${to} seed ${seed}`).toBeGreaterThan(Math.abs(s.closeX) / 3);
-        expect(short, `${to} seed ${seed}`).toBeGreaterThan(0.5);
-        // most of the time up as the hitter meets it, its hands out towards the spot
+        expect(short, `${to} seed ${seed}`).toBeGreaterThan(0);
         if (s.atContact.air && s.atContact.y > me.jumpH * 0.6) {
-          up++;
+          // on time: short of the spot, its hands out towards it
+          onTime++;
+          expect(short, `${to} seed ${seed}`).toBeGreaterThan(0.5);
           expect(s.atContact.reach * Math.sign(s.closeX), `${to} seed ${seed}`).toBeGreaterThan(0.2);
-        }
+        } else late++;
       }
     }
-    expect(up).toBeGreaterThanOrEqual(8);
+    expect(onTime).toBeGreaterThanOrEqual(3);
+    expect(late).toBeGreaterThanOrEqual(3);
   });
 
-  it('off a bad pass the block has a seam the hitter can hit through: the middle up beside the pin blocker, under a metre short of it', () => {
+  it('off a bad pass the block has a hole the hitter can hit through: a seam beside the pin blocker, or the middle closed beside it but still on its way up', () => {
     for (const to of ['outside', 'opposite'] as const) {
       for (let seed = 1; seed <= 6; seed++) {
         const { me, wing, pass, set } = net({ seed, wing: true });
         pass(false);
         const s = set(to, true);
-        expect(s.atContact.air, `${to} seed ${seed}`).toBe(true);
         // a blocker's hands stop a ball centre within handHalf of them: past that a ball goes through
         const seam = Math.abs(s.atContact.x - wing!.pos.x) - 2 * AI.defence.handHalf;
-        expect(seam, `${to} seed ${seed}`).toBeGreaterThan(0.3);
+        const up = s.atContact.air && s.atContact.y > me.jumpH * 0.6;
+        expect(seam > 0.3 || !up, `${to} seed ${seed}: seam ${seam.toFixed(2)}, up ${up}`).toBe(true);
         expect(seam, `${to} seed ${seed}`).toBeLessThan(1.0);
         expect(me.jumpH).toBeGreaterThan(0);
       }
