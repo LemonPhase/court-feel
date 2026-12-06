@@ -138,50 +138,66 @@ describe('the defence reads their set (Mini Rally, perimeter)', () => {
     expect(t.brain('OPP').job).toBe('block');
   });
 
-  it('the off-blocker peels off the net facing the ball, a side shuffle or a backpedal, never turned to run, and is stopped and low as their hitter meets the set (MatusGib, 2026-12-06)', () => {
+  it('the off-blocker peels off the net quickly, facing the ball, never its back to it, covers most of the way to its read spot, and lands a split step on the contact, stopping (MatusGib, 2026-12-06)', () => {
     const t = homeTeam();
     const oh1 = t.team.players.get('OH1')!;
-    const z0 = oh1.pos.z;
     setOutside(t);
     let moving = 0;
     let turned = 0;
-    let sprinted = false;
-    let atHit: { speed: number; low: number } | null = null;
+    let top = 0;
+    let from = 0;
+    let atHit: { off: number; speed: number; splitT: number; hit: number } | null = null;
     t.run(1.6, () => {
       const hit = t.team.hitAt();
-      if (t.brain('OH1').job !== 'base' || hit === null) return;
-      if (atHit === null && t.s.sim.simTime >= hit - DT) atHit = { speed: oh1.speed, low: oh1.low };
+      const b = t.brain('OH1');
+      if (b.job !== 'base' || hit === null) return;
+      from ||= Math.hypot(b.spot.x - oh1.pos.x, b.spot.z - oh1.pos.z);
+      if (atHit === null && t.s.sim.simTime >= hit - DT)
+        atHit = { off: Math.hypot(b.spot.x - oh1.pos.x, b.spot.z - oh1.pos.z), speed: oh1.speed, splitT: oh1.splitT, hit };
       if (atHit !== null || oh1.speed < 0.5) return;
       moving++;
-      sprinted ||= oh1.cmd.sprint;
+      top = Math.max(top, oh1.speed);
       // its back to the ball: turned and running away from it
       const fx = -Math.sin(oh1.yaw);
       const fz = -Math.cos(oh1.yaw);
       if (fx * (t.ball.pos.x - oh1.pos.x) + fz * (t.ball.pos.z - oh1.pos.z) < 0) turned++;
     });
-    expect(moving).toBeGreaterThan(30);
-    expect(oh1.pos.z - z0).toBeGreaterThan(0.6);
-    expect(sprinted).toBe(false);
+    expect(moving).toBeGreaterThan(10);
     expect(turned).toBe(0);
-    // (before: turned and running most of the way, and still going at the hit)
+    // faster than a shuffle (before: held to a shuffle's pace, and stopped short of the spot)
+    expect(top).toBeGreaterThan(oh1.stats.shuffleSpeed);
     expect(atHit).not.toBeNull();
-    expect(atHit!.speed).toBeLessThan(0.3);
-    expect(atHit!.low).toBe(1);
+    // more than two-thirds of a 2.8 m peel in the 1 s it has, then stopped on the contact by the
+    // split step (a coach: stopped on or before contact, there or short of it)
+    expect(atHit!.off).toBeLessThan(from / 3);
+    expect(atHit!.speed).toBeLessThan(0.5);
+    expect(atHit!.splitT).toBeCloseTo(atHit!.hit - AI.splitStep.dip - AI.splitStep.air, 5);
   });
 
-  it('the back row is stopped and low as their hitter meets the set', () => {
+  it('the back row goes to its read spots at full speed, not paced to the hit, is on them before their hitter meets the set, and lands a split step on the contact', () => {
     const t = homeTeam();
     setOutside(t);
-    const back = (['S', 'L', 'OH2'] as const).map((s) => t.team.players.get(s)!);
-    let atHit: { speed: number; low: number }[] | null = null;
+    const slots = ['S', 'L', 'OH2'] as const;
+    let atHit: { off: number; splitT: number }[] | null = null;
+    let hitT = 0;
+    const top = slots.map(() => 0);
     t.run(1.6, () => {
+      slots.forEach((s, i) => (top[i] = Math.max(top[i], t.team.players.get(s)!.speed)));
       const hit = t.team.hitAt();
-      if (atHit === null && hit !== null && t.s.sim.simTime >= hit - DT) atHit = back.map((a) => ({ speed: a.speed, low: a.low }));
+      if (atHit !== null || hit === null || t.s.sim.simTime < hit - DT) return;
+      hitT = hit;
+      atHit = slots.map((s) => {
+        const a = t.team.players.get(s)!;
+        const b = t.brain(s);
+        return { off: Math.hypot(b.spot.x - a.pos.x, b.spot.z - a.pos.z), splitT: a.splitT };
+      });
     });
     expect(atHit).not.toBeNull();
+    // (before: paced to arrive just ahead of the hit, the setter went at 1.4 m/s, the libero 1.6)
+    slots.forEach((s, i) => expect(top[i]).toBeGreaterThan(0.6 * t.team.players.get(s)!.stats.shuffleSpeed));
     for (const a of atHit!) {
-      expect(a.speed).toBeLessThan(0.3);
-      expect(a.low).toBe(1);
+      expect(a.off).toBeLessThan(0.5);
+      expect(a.splitT).toBeCloseTo(hitT - AI.splitStep.dip - AI.splitStep.air, 2);
     }
   });
 
@@ -301,6 +317,31 @@ describe('who takes the ball (Mini Rally)', () => {
     t.run(0.05);
     return t;
   };
+
+  it('the passers split-step on their serve, and the one it is coming to gets low behind it before the pass, upright while it moves (MatusGib, 2026-12-06)', () => {
+    const t = homeTeam();
+    t.place('receive');
+    // a float 1.5 m from where the libero stands
+    const L = t.team.players.get('L')!;
+    t.touch('serve', -1, { x: 0, y: 2.8, z: -10 }, { x: L.pos.x + 1.5, y: 0.75, z: L.pos.z }, 4.0);
+    const served = t.ball.lastTouch!.t;
+    let lowStill = false;
+    let lowMoving = false;
+    let lowBeforePass = false;
+    t.run(1.6, () => {
+      if (t.team.receiver !== L) return;
+      if (L.low === 1 && L.speed < 0.3) lowStill = true;
+      if (L.low === 1 && L.cmd.sprint) lowMoving = true;
+      if (L.low === 1 && L.action?.kind !== 'pass') lowBeforePass = true;
+    });
+    for (const slot of ['OH1', 'OH2', 'L'] as const) expect(t.team.players.get(slot)!.splitT).toBeCloseTo(served - AI.splitStep.dip, 5);
+    // (the setter and the middle don't pass: no split step)
+    expect(t.team.players.get('S')!.splitT).toBeLessThan(served - 1);
+    expect(t.team.receiver).toBe(L);
+    expect(lowStill).toBe(true);
+    expect(lowBeforePass).toBe(true);
+    expect(lowMoving).toBe(false);
+  });
 
   it('a serve that drops next to the middle passer is theirs, even when you are the libero beside them', () => {
     // 0.6 m from the back-row outside, 1.9 m from the libero
@@ -2479,7 +2520,7 @@ describe('between points (Mini Rally)', () => {
     let switched = 0;
     let lastServer = 0;
     play(
-      120,
+      180,
       (rally, phase) => {
         if (phase !== 'dead') return;
         const next = (rally as unknown as { servingSide: 1 | -1 }).servingSide;
@@ -2500,7 +2541,9 @@ describe('between points (Mini Rally)', () => {
     );
     expect(checked).toBeGreaterThan(1000);
     expect(switched).toBeGreaterThan(3);
-  });
+    // (three minutes of one game: it needs four changes of server, and two minutes gave three once
+    // the defence split-stepped on the hit, 2026-12-06)
+  }, 30_000);
 
   it('on the whistle nobody turns round: a player on the run keeps on its way for a reaction time, then pulls up, and only then walks to its next spot (MatusGib, 2026-12-05)', () => {
     const at = new Map<Athlete, { x: number; z: number }>();

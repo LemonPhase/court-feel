@@ -302,19 +302,14 @@ export class TeamPlayer implements Brain {
 
   /**
    * Defending their attack (`AI.pace`): a back-row player, or the off-blocker sent to its read spot,
-   * left to defend while their set flies or their attack is on its way. 'move' until `AI.pace.early`
-   * before their hitter's contact, then 'set': stopped and low until the ball is played. null: not
-   * defending (a blocker, someone sent to the ball, any other moment).
+   * left to defend while their set flies or their attack is on its way. False: not defending (a
+   * blocker, someone sent to the ball, any other moment).
    */
-  private digging(g: AiHost): 'move' | 'set' | null {
-    const T = this.team;
-    const sit = T.situation;
-    if (this.job !== 'base' || (sit !== 'theirSet' && sit !== 'theirHit')) return null;
+  private digging(): boolean {
+    const sit = this.team.situation;
+    if (this.job !== 'base' || (sit !== 'theirSet' && sit !== 'theirHit')) return false;
     const back = this.slot === 'S' || this.slot === 'L' || this.slot === 'OH2';
-    if (!back && (this.readSpot === null || this.spot !== this.readSpot)) return null;
-    if (sit === 'theirHit') return 'set';
-    const hit = T.hitAt();
-    return hit !== null && g.simTime >= hit - AI.pace.early ? 'set' : 'move';
+    return back || (this.readSpot !== null && this.spot === this.readSpot);
   }
 
   /** where the eyes go when not on the ball (`AI.gaze`); null: on the ball */
@@ -375,9 +370,12 @@ export class TeamPlayer implements Brain {
     // covering: low, hands ready, and still low as the ball comes off the block until it is read
     // (the animator eases into it and stands up on the run; no effect on movement)
     if (this.job === 'cover') this.coverT = g.simTime;
+    // a passer sent to a ball with the platform gets low behind it as it comes (MatusGib, 2026-12-06:
+    // "getting low before a pass"); the animator stands it up while it moves
     // (a player running a ball down is up and going flat out, never low)
     const chasing = (this.job === 'receive' || this.job === 'free' || this.job === 'set') && a.cmd.sprint;
-    a.low = !chasing && (g.simTime - this.coverT < AI.cover.react + 0.3 || this.digging(g) === 'set') ? 1 : 0;
+    const passing = (this.job === 'receive' || this.job === 'free') && !this.hands;
+    a.low = !chasing && (passing || g.simTime - this.coverT < AI.cover.react + 0.3) ? 1 : 0;
     // a platform put out for a ball this player is no longer sent to (someone else took it, it never
     // came, the rally is over) comes back in: nobody runs around in a passing crouch
     const open = a.action;
@@ -471,17 +469,22 @@ export class TeamPlayer implements Brain {
           const setter = this.slot === 'S';
           const look = setter ? this.setter.aim(g, this.watched(g, AI.watch.setter)) : this.watch(g, dt, AI.watch.turn);
           const d = Math.hypot(this.spot.x - a.pos.x, this.spot.z - a.pos.z);
-          // defending their attack: facing the ball, a side shuffle or a backpedal, never turned to run;
-          // stopped and low for the hit wherever it then is (`AI.pace`)
-          const dig = this.digging(g);
-          if (dig === 'set') {
+          // defending their attack (`AI.pace`): there as fast as it can, facing the ball, never
+          // turned to run; a split step lands on their hitter's contact (the off-blocker's too: the
+          // team's split step, `TeamAI.splitStep`, leaves out the front row, which blocks)
+          const dig = this.digging();
+          const hit = dig ? this.team.hitAt() : null;
+          if (hit !== null) a.splitT = hit - AI.splitStep.dip - AI.splitStep.air;
+          // off the floor in the hop the feet can't push: it lands where it took off, on the contact,
+          // there or short of it ("stopped on or before contact")
+          if (hit !== null && g.simTime >= hit - AI.splitStep.air && g.simTime < hit) {
             this.running = false;
             stop(a, setter ? this.setter.side(look) : look);
             break;
           }
           // a spot to be set at by a known moment is walked to at the pace that gets there on it,
           // not sprinted to and then stood on (if a shuffle gets there in time)
-          const pace = this.run ? 1 : paceFor(d, this.due - g.simTime, a.stats.shuffleSpeed);
+          const pace = this.run || dig ? 1 : paceFor(d, this.due - g.simTime, a.stats.shuffleSpeed);
           // in a hurry: sent somewhere to be there now (running with a team-mate at a ball, the
           // setter releasing to the net), or a moment a shuffle can't make
           const hurry = this.run || (this.due > g.simTime && pace >= 1);
@@ -492,8 +495,9 @@ export class TeamPlayer implements Brain {
           this.running = !dig && pace >= 1 && d > turnAt + (this.running ? -AI.footwork.keep : AI.footwork.keep);
           if (pace < 1) moveTo(a, this.spot.x, this.spot.z, { face: look, arrive: 0.6, sprintDist: Infinity, urgency: pace });
           else if (this.running) moveTo(a, this.spot.x, this.spot.z, { arrive: 0.6, sprintDist: turnAt });
-          // nearer, a shuffle or a side step, facing the ball
-          else moveTo(a, this.spot.x, this.spot.z, { face: look, arrive: 0.6, sprintDist: Infinity });
+          // nearer, a shuffle or a side step, facing the ball (a defender from further off at full
+          // speed: hips open, a cross step, the eyes still on the ball)
+          else moveTo(a, this.spot.x, this.spot.z, { face: look, arrive: 0.6, sprintDist: dig ? undefined : Infinity });
           if (setter && !this.running && a.cmd.faceYaw !== null) a.cmd.faceYaw = this.setter.side(a.cmd.faceYaw);
         } else stop(a, face);
         break;
@@ -1846,6 +1850,7 @@ export class TeamAI {
           !!free && comingToUs && tDown > 0 && [...this.players.values()].some((a) => a !== S && this.reachTime(a, p) <= tDown - now);
         receive(lt?.kind === 'serve', othersGet ? S : null);
         if (lt?.kind === 'serve') this.serveTransition(lt, setJob);
+        if (lt?.kind === 'serve' && this.splitFor !== lt) this.serveSplit(lt);
         if (free && comingToUs && tDown > 0) this.earlyTransition(lt, tDown, p, setJob);
         // their second ball nobody of theirs can attack: their third can only be a free ball, and
         // we get ready for it (#133)
@@ -2434,6 +2439,12 @@ export class TeamAI {
     for (const a of this.players.values()) if (!a.isUser && !front.includes(a)) a.splitT = tc - AI.splitStep.dip - AI.splitStep.air;
   }
   private splitFor: unknown = null;
+
+  /** the passers split-step on their serve: off the floor as it is served, landing as they read it (`AI.splitStep`) */
+  private serveSplit(serve: Touch): void {
+    this.splitFor = serve;
+    for (const [slot, a] of this.players) if (!a.isUser && PASSERS.has(slot)) a.splitT = serve.t - AI.splitStep.dip;
+  }
 
   slotOf(a: Athlete): Slot {
     for (const [s, x] of this.players) if (x === a) return s;

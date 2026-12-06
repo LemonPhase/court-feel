@@ -67,10 +67,11 @@ export const AI = {
    */
   giveWay: { room: 0.9, ahead: 0.5, push: 1.5, touch: 0.6 },
   /**
-   * Mini Rally defenders split-step on the other team's set: a `dip` s load, then `air` s off the floor
+   * Mini Rally defenders (the back row and the off-blocker) split-step on the other team's set: a `dip` s load, then `air` s off the floor
    * (0.2 s is a ~5 cm hop), landing on their hitter's contact into a deeper stance for `settle` s
    * (tennis players reached a ball ~0.1 s sooner with one). For now it is only the body's movement,
-   * not a faster reaction.
+   * not a faster reaction. The passers split-step on the other team's serve too, off the floor as
+   * it is served and landing as they read it (MatusGib, 2026-12-06: "potentially adding a split step").
    */
   splitStep: { dip: 0.08, air: 0.2, settle: 0.3 },
   /**
@@ -720,16 +721,17 @@ export const AI = {
    * to be set by the hitter's contact, not before: it shuffles there at the pace that arrives
    * `early` s ahead of the contact (stopped and balanced for it), never slower than `min` of a
    * shuffle's top speed, instead of sprinting there and standing. A coverer a shuffle would get
-   * there late goes as fast as it takes. A defender never turns to run there: the back row and the
-   * off-blocker peeling off the net go facing the ball, side-shuffling or backpedalling at a
-   * shuffle's speed at most, and from `early` s before the contact they stop where they are, short
-   * of the spot or not, low in the dig stance, until the ball is played. (Real defenders move with
-   * the set and stop for the hit: "be stopped and balanced at contact", the read sequence in section
-   * 9 of the AI movement notes; a coach: "when the opposing hitter is attacking the ball, the
-   * defender stops, even if out of position, and gets low". MatusGib, 2026-12-06: the off-blocker
-   * "get to position by turning and running ... real life there is a back pedal and side shuffle if
-   * needed getting low before a hit". Measured before: the off-blocker was turned and running 67% of
-   * the time it moved, and still going 2.8 m/s at the hit, 70% of the time.)
+   * there late goes as fast as it takes. A defender reading their set (the back row, and the
+   * off-blocker peeling off the net) is not paced: it goes as fast as it can, facing the ball (a
+   * side shuffle, a backpedal, from further off a cross step with the hips open), never turned to
+   * run, is there before the hit, and lands a split step on the contact (`splitStep`): in the air
+   * for its last `air` s the feet stop, so it is stopped on the contact, there or short of it. It
+   * gets low as it plays the ball. (Coaches: defenders move while the set flies and time a split step to the
+   * attacker's contact, from a high ready stance, "hips loaded with their torso upright", lowering
+   * the body as they play the ball. MatusGib, 2026-12-06: the off-blocker "get to position by
+   * turning and running ... real life there is a back pedal and side shuffle"; then, of defenders
+   * held to a shuffle's pace and stopped low `early` s before the hit, "the players now look very
+   * slow and they stop too quickly ... players should be quick enough to get into positions".)
    */
   pace: { early: 0.25, min: 0.3 },
   /**
