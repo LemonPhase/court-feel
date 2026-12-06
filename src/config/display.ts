@@ -623,6 +623,22 @@ export const CHARACTER = {
    *   them drop and pump with the steps on the move (`pump`, as a runner's), from `pumpFrom` x
    *   `AI.footwork.swingFrom` m/s; a chicken wing holds them at the chest, elbows back (`wing`:
    *   the reach of the wrist from the shoulder and the backswing, shares of a straight arm's).
+   *   In the sideways approach the swing blocker runs: its arms are a runner's (`run`), posed in the
+   *   turned chest's own frame, the elbows bent and behind, each wrist `low` under its shoulder and
+   *   swinging `swing` forward and back of `fwd` with the opposite leg, `lift` higher at the front
+   *   (as the drawn body's own running arms; Pinto et al. 2019: the approach is a run). `out` is
+   *   how far out from the shoulder the wrist goes; `pole` is where the elbow points.
+   * - `swing`: a swing block's arms through the plant and the take-off (Ficklin et al. 2014: swung
+   *   low and up "as an attacker's"; NET_STEPS.arms). Nearly straight (the wrist `radius` from the
+   *   shoulder, a straight arm is 0.332), the elbows square to them (`elbowOut` of the way out), `out` outside the
+   *   shoulders, in the chest's frame: down and back to `back` rad behind the vertical in `backTime`
+   *   s of the plant, then forward and up, at `take` rad (about the shoulders: the arm swing of a
+   *   countermovement jump, Lees et al. 2004) as the feet leave the floor, and at `top` (overhead,
+   *   a little in front) when the simulation has the hands up (`NET_STEPS.arms.swing.up` s after):
+   *   so the drawn arms meet its hands in front of the face, never through the shoulders. In front
+   *   of the body they come up close to it, `front` of the way out (a blocker is half a metre from
+   *   the net: its hands come up past its face, they do not reach out for the tape). The angles and the times are ours, by eye from slow-motion video of
+   *   swing blocks.
    * - `land`: a block jump that drifts lands on the lead foot first, the trail foot `trail` higher
    *   and `trailLat` behind, from two feet at `from` m/s of drift to the lead foot at `to`
    *   (Lobietti et al. 2010, J Sports Sci 28:1469, men's matches: 51.2% of block landings on two
@@ -645,6 +661,8 @@ export const CHARACTER = {
     pump: 0.11,
     pumpFrom: 0.6,
     wing: { reach: 0.6, back: 0.55 },
+    run: { out: 0.005, low: 0.17, lift: 0.06, swing: 0.17, fwd: 0.03, pole: [0.1, -0.1, -1] },
+    swing: { out: 0.03, radius: 0.31, back: 0.9, backTime: 0.05, take: 1.5, top: 2.7, front: 0.5, elbowOut: 0.1 },
     land: { from: 0.3, to: 0.7, trail: 0.06, trailLat: 0.04, time: 0.09 },
   },
 };

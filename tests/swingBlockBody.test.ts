@@ -8,8 +8,15 @@ import { makeKit } from '../src/character/kits';
 
 // A middle's swing block out of the sideways approach (issue #208), as the real court has it:
 //
+// - On the run the arms pump as a runner's do, the elbows bent, each hand swinging forward and back
+//   along the net with the opposite leg (Pinto et al. 2019: the approach is a run with the shoulders
+//   perpendicular to the net).
 // - The plant is a step: the lead foot lands braking, the trail foot closes beside it, and the body
 //   comes over the feet to take off from both, a stance apart. The planted feet do not slide.
+// - The arms swing down and back as the feet plant and come forward and up in front of the body
+//   through the take-off, as an attacker's do (Ficklin et al. 2014: the swing block's arm swing "as
+//   an attacker's"). They pass in front of the face, never out to the side with the elbows bent
+//   (that is the chicken wing, another block) and never behind the head.
 
 const DT = 1 / SIM.hz;
 const world = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3());
@@ -83,6 +90,13 @@ function swingBlock(onLift = false) {
   return { a, v, frames, pressT, takeoffT };
 }
 
+/** the body's left-to-right axis (the shoulders) and the way the chest faces, level */
+function chest(f: Frame): { side: THREE.Vector3; fwd: THREE.Vector3 } {
+  const side = f.shoulder[1].clone().sub(f.shoulder[0]).setY(0).normalize();
+  const fwd = new THREE.Vector3(0, 1, 0).cross(side).normalize();
+  return { side, fwd };
+}
+
 describe('a middle’s swing block out of the sideways approach, as the body shows it', () => {
   it('pressed as its trail foot lifts to cross, plants with it: the trail foot closes beside the lead, a stance apart at take-off', () => {
     const r = swingBlock(true);
@@ -117,5 +131,62 @@ describe('a middle’s swing block out of the sideways approach, as the body sho
       expect(atTake.x).toBeLessThan(last.r);
       expect(Math.abs(last.r - last.l - 2 * NET_STEPS.stance * r.a.height)).toBeLessThan(0.06);
     }
+  });
+
+  it('on the run the arms pump as a runner’s: the elbows bent, each hand swinging forward and back along the net', () => {
+    const r = swingBlock();
+    const run = r.frames.filter((f) => f.state === 'ground' && f.stepping === 'approach');
+    expect(run.length).toBeGreaterThan(10);
+    const d = r.v.rig.dims;
+    const arm = d.upperArm + d.foreArm;
+    for (const i of [0, 1]) {
+      const along = run.map((f) => f.hand[i].x - f.hips.x);
+      expect(Math.max(...along) - Math.min(...along)).toBeGreaterThan(0.3);
+      const reach = run.reduce((s, f) => s + f.hand[i].distanceTo(f.shoulder[i]), 0) / run.length;
+      expect(reach).toBeLessThan(0.85 * arm);
+    }
+  });
+
+  it('the arms swing down and back as the feet plant: both hands behind the body', () => {
+    const r = swingBlock();
+    const load = r.frames.filter((f) => f.state === 'load');
+    const back = load.filter((f) => {
+      const { fwd } = chest(f);
+      return f.hand.every((h, i) => h.clone().sub(f.hips).dot(fwd) < -0.08 && h.y < f.shoulder[i].y - 0.2);
+    });
+    expect(back.length).toBeGreaterThanOrEqual(2);
+  });
+
+  it('they swing through close to the body, never out to the side with the elbows bent like wings', () => {
+    for (const onLift of [false, true]) {
+      const r = swingBlock(onLift);
+      // from the plant until the hands are over the head
+      for (const f of r.frames.filter((f) => f.t >= r.pressT && (f.state === 'load' || f.state === 'air'))) {
+        if (f.hand.every((h) => h.y > f.head.y)) break;
+        const { side } = chest(f);
+        for (const i of [0, 1]) {
+          const out = f.elbow[i].clone().sub(f.shoulder[i]).dot(side) * (i === 0 ? -1 : 1);
+          expect(out).toBeLessThan(0.1);
+        }
+      }
+    }
+  });
+
+  it('coming up they pass in front of the face, not behind the head, and are over it soon after take-off', () => {
+    const r = swingBlock();
+    let passed = 0;
+    for (const f of r.frames.filter((f) => f.t >= r.pressT)) {
+      const { fwd } = chest(f);
+      for (const i of [0, 1]) {
+        const h = f.hand[i];
+        if (h.y > f.shoulder[i].y && h.y < f.head.y + 0.1) {
+          passed++;
+          expect(h.clone().sub(f.head).dot(fwd)).toBeGreaterThan(0.05);
+        }
+      }
+    }
+    expect(passed).toBeGreaterThan(0);
+    const up = r.frames.find((f) => f.t >= r.takeoffT + NET_STEPS.arms.swing.up + 0.05)!;
+    for (const i of [0, 1]) expect(up.hand[i].y).toBeGreaterThan(up.head.y);
   });
 });

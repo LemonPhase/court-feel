@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { AI, BALL, BLOCK, CHARACTER, CONTACT, COURT, PLAYER, TIMING } from '../config';
+import { AI, BALL, BLOCK, CHARACTER, CONTACT, COURT, NET_STEPS, PLAYER, TIMING } from '../config';
 import { approach, clamp, clamp01, damp, easeOutCubic, lerp, rightFromYaw, smooth01, smoothstep, wrapAngle } from '../core/mathx';
 import type { Athlete } from '../game/athlete';
 import { blockArmsUp, blockFacing, sideLean } from '../game/blockHands';
+import { plantTime } from '../game/netSteps';
 import { crossedFoot, leadLanding, netHips, netShoulders, stepFront, stepLift } from './netStepMotion';
 import { blockForm } from './blockForm';
 import { HANDS_FWD, HANDS_UP } from '../game/setJump';
@@ -173,6 +174,8 @@ export class AthleteView {
   readonly root: THREE.Group;
   private H: number;
   private arms: [ArmState, ArmState];
+  /** each wrist as last drawn on the floor, in the chest's own frame (a swing block's swing starts from it, turning with the chest) */
+  private armChest: [V, V] = [new THREE.Vector3(), new THREE.Vector3()];
   private feet: [FootState, FootState];
   /** per hand (left, right): each finger's base and tip bone, then the thumb's */
   private digits: [THREE.Bone[], THREE.Bone[]];
@@ -1392,6 +1395,11 @@ export class AthleteView {
         // the plant of a set jump: no arm swing, the hands come up in front of the chest
         this.key('setLoad', w, pole);
         rate = CHARACTER.setJumpArms.rate;
+      } else if (st === 'load' && a.blockArms === 'swing') {
+        // a swing block's plant: down and back, then forward and up in front
+        this.swingBlock(s, tr, w, pole);
+        // (posed as it goes: the swing is a path of its own, from where the arms were)
+        rate = 80;
       } else if (st === 'load') {
         // the plant: both arms go back, then start down past the hips and up in front
         this.jumpSwing(a.loadT, w, pole);
@@ -1407,10 +1415,11 @@ export class AthleteView {
         this.armsUp = 1;
       } else {
         // air: the two-arm swing carries on up, then each arm goes to what the jump is for
-        const up = this.jumpSwing(a.loadT + tSinceTake, w, pole);
-        rate = 30;
+        const swingBlock = a.blockArms === 'swing';
+        const up = swingBlock ? this.swingBlock(s, tr, w, pole) : this.jumpSwing(a.loadT + tSinceTake, w, pole);
+        rate = swingBlock ? 55 : 30;
         const intent = a.airIntent;
-        const blending = Math.max(smooth01((up - 0.55) / 0.4), smooth01((tSinceTake - 0.24) / 0.16));
+        const blending = swingBlock ? up : Math.max(smooth01((up - 0.55) / 0.4), smooth01((tSinceTake - 0.24) / 0.16));
         this.armsUp = blending;
         // a block let go of in the air: the arms come down (drawn back to spike, the hand went through the head)
         const last = act ?? a.lastAction;
@@ -1428,7 +1437,8 @@ export class AthleteView {
           this.key('airNeutral', _a, _b);
         }
         w.lerp(_a, blending);
-        pole.lerp(_b, blending);
+        // (a swing block's elbows stay under its arms until they are up: swingBlock)
+        pole.lerp(_b, swingBlock ? smooth01((blending - 0.6) / 0.4) : blending);
         // coming down without a swing: arms drift down for the landing
         if (a.vel.y < -2.5 && !(act && act.kind !== 'swing')) {
           const k = smooth01((-a.vel.y - 2.5) / 2.5) * (swingF >= 0 || swingS >= 0 ? 0 : 1);
@@ -1534,8 +1544,11 @@ export class AthleteView {
         w.lerp(_a, p);
         // letting go, the hands come down outside the shoulders (straight down past one, a folded elbow went into the net)
         if (!act.held) w.x += CHARACTER.blockPose.letGoOut * H * Math.sin(Math.PI * p);
-        pole.lerp(_b, p);
-        rate = 30;
+        // (a swing's come up in front, the elbows behind them: out to the block's only at the top)
+        const swung = act.held && a.blockArms === 'swing' && st !== 'ground';
+        pole.lerp(_b, swung ? smooth01((p - 0.6) / 0.4) : p);
+        // (a swing is posed as it goes until the simulation's hands have it: swingBlock)
+        rate = swung ? lerp(rate, 30, p) : 30;
         palmFwd = p;
         // the hands are where the simulation has them (src/game/blockHands.ts, docs/adr/0013): up with
         // the jump, pressed over the net at the top of it, turned to the ball's line, the outside one
@@ -1668,6 +1681,7 @@ export class AthleteView {
         setShape(arm.shape, shape);
       }
       arm.palm.set(0, 0, palmFwd);
+      if (st === 'ground' || st === 'land') this.toChest(s, this.armChest[i].copy(arm.w));
 
       // ---- shoulder shrug when the hand goes high
       const L = s < 0 ? 'L' : 'R';
@@ -1946,10 +1960,80 @@ export class AthleteView {
     this.key(style === 'wing' ? 'blockWing' : 'relaxed', _h1, _h2);
     // the arm opposite the foot in the air goes forward, as a runner's
     const k = nf.swing === 0 ? 0 : (nf.swing === s ? -1 : 1) * Math.sin(Math.PI * nf.u);
-    _h1.z += k * N.pump * this.H * (style === 'wing' ? N.wing.reach : 1);
+    if (style === 'swing' && nf.stepping === 'approach') {
+      // the sideways approach is a run, side-on: a runner's arms, along the way it runs
+      const R = N.run;
+      const H = this.H;
+      this.fromChest(s, _h1.set(R.out * H, (-R.low + Math.max(0, k) * R.lift) * H, (R.fwd + k * R.swing) * H));
+      this.fromChest(s, _h2.set(R.pole[0], R.pole[1], R.pole[2]));
+    } else _h1.z += k * N.pump * this.H * (style === 'wing' ? N.wing.reach : 1);
     out.lerp(_h1, pump);
     pole.lerp(_h2, pump);
     return pump;
+  }
+
+  /**
+   * A swing block's arms (`CHARACTER.netStep.swing`), posed for arm `s`: from where they were on the run
+   * down and back as the feet plant, then forward and up in front of the body, nearly straight, the
+   * elbows behind them, at the shoulders as the feet leave the floor and overhead when the
+   * simulation's hands are up (`NET_STEPS.arms.swing.up` s after: `blockArmsUp`). Returns how far
+   * up they are (0 to 1: 0 until the take-off).
+   */
+  private swingBlock(s: number, tr: number, w: V, pole: V): number {
+    const a = this.athlete;
+    const S = CHARACTER.netStep.swing;
+    const H = this.H;
+    const r = S.radius * H;
+    // (the whole plant once in the air: `loadT` stops at the take-off)
+    const tp = Math.max(plantTime(a.loadApproach, 'swing'), S.backTime + 0.02);
+    const fwd = smooth01((Math.min(a.loadT, tp) - S.backTime) / (tp - S.backTime));
+    const up = a.state === 'air' ? smooth01((tr - a.takeoffT) / NET_STEPS.arms.swing.up) : 0;
+    const th = lerp(lerp(-S.back, S.take, fwd), S.top, up);
+    // (behind the body the arms swing out to their length; in front they come up close to it)
+    this.fromChest(s, _a.set(S.out * H, -Math.cos(th) * r, Math.sin(th) * r * (th > 0 ? S.front : 1)));
+    // from where the arms were on the run, down past the hips (not straight through the shoulders)
+    const from = a.state === 'load' ? smooth01(a.loadT / S.backTime) : 1;
+    if (from < 1) {
+      // (from where they were in the chest as it turns: the arms go round with the shoulders)
+      this.fromChest(s, _ck1.copy(this.armChest[s < 0 ? 0 : 1]));
+      bezier(_ck1, this.fromChest(s, _ck2.set(S.out * H, -r, 0)), _a, from, w);
+    } else w.copy(_a);
+    // the elbows point square to the arm where the wrist is, the way it does not fold: behind it
+    // hanging, under it in front, up and back behind the body (along the arm it could go any way, and goes out)
+    this.toChest(s, _ck1.copy(w));
+    const at = Math.atan2(_ck1.z, -_ck1.y);
+    this.fromChest(s, pole.set(S.elbowOut, -Math.sin(at), -Math.cos(at)));
+    // (the elbows go out to the block's only as the hands get there)
+    this.key('block', _ck1, _ck2);
+    pole.lerp(_ck2, smooth01((up - 0.6) / 0.4));
+    return up;
+  }
+
+  /** the inverse of `fromChest`: a wrist offset of arm `s` in the body's frame, into the chest's own */
+  private toChest(s: number, v: V): V {
+    const phi = this.body.hipsY + this.body.chestY;
+    const c = Math.cos(phi);
+    const sn = Math.sin(phi);
+    const x = v.x * s;
+    const z = v.z;
+    v.x = s * (x * c + z * sn);
+    v.z = -x * sn + z * c;
+    return v;
+  }
+
+  /**
+   * An arm's wrist (or elbow pole) authored for arm `s` in the chest's own frame, turned into the body's
+   * frame the arms are posed in (the chest turns from it: the hips' turn and the chest's on them)
+   */
+  private fromChest(s: number, v: V): V {
+    const phi = this.body.hipsY + this.body.chestY;
+    const c = Math.cos(phi);
+    const sn = Math.sin(phi);
+    const x = v.x * s;
+    const z = v.z;
+    v.x = s * (x * c - z * sn);
+    v.z = x * sn + z * c;
+    return v;
   }
 
   /**
