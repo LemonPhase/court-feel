@@ -139,7 +139,8 @@ describe('the hand set, as the body shows it', () => {
         for (const f of frames.filter((x) => x.t > 0 && x.t < 0.3)) {
           for (const side of ['L', 'R'] as const) expect(back(f, side)).toBeGreaterThan(-0.05);
         }
-        // the finish: the push is done by 0.12 s, and a set from the floor lets go soon after (CHARACTER.set.floor)
+        // the finish: the push is done by 0.12 s, and a set from the floor lets go soon after (CHARACTER.set.floor).
+        // (runSet's setter stands on the floor: this was always a floor set. A jump set keeps the old hold and relax.)
         const f = at(frames, 0.15);
         // the hands push out from each other as well as after the ball
         expect(right(f.wristR) - right(f.wristL) - (right(touch.wristR) - right(touch.wristL))).toBeGreaterThan(0.08);
@@ -242,7 +243,7 @@ describe('the hand set, as the body shows it', () => {
     }
   });
 
-  it('a set from the floor does not hold the pose: by 0.45 s the hands are back below the head, the fingers no longer spread wide', () => {
+  it('a set from the floor does not hold the pose: by 0.45 s the hands are back below the head', () => {
     for (const id of SETTERS) {
       for (const out of [OUT.front, OUT.back, OUT.quick]) {
         const f = at(runSet({ out, id }).frames, 0.45);

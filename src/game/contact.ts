@@ -1294,6 +1294,7 @@ export class ContactSystem {
     act.absorbing = false;
     act.held = false;
     act.contactT = t;
+    act.airborne = !a.grounded;
     act.err = err;
     act.grade = 'Miss';
     act.note = note;
@@ -1435,6 +1436,7 @@ export class ContactSystem {
     act.absorbing = false;
     act.held = false;
     act.contactT = t;
+    act.airborne = !a.grounded;
     act.err = err;
     act.grade = g.grade;
     act.note = note;

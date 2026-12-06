@@ -38,6 +38,8 @@ export interface Action {
   pushT: number;
   overT: number;
   resolved: boolean;
+  /** a set: the feet were off the floor at the touch (a jump set). Undefined until a set is played */
+  airborne?: boolean;
   grade: Grade | null;
   /** extra info (tip, power, etc.) */
   tip: boolean;

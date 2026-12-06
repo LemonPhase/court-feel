@@ -2054,7 +2054,9 @@ export class AthleteView {
     sm.prep = setRaise(tr - this.setUpT, sm.style, a.isUser);
     const was = sm.released;
     sm.released = cur.resolved && cur.contactT > 0;
-    if (sm.released && !was) sm.floor = a.grounded;
+    // (where the feet were at the touch, as the simulation saw it: a view that first sees the set
+    // after a jump setter has landed still gives it a jump set's timing)
+    if (sm.released && !was) sm.floor = cur.airborne === undefined ? a.grounded : !cur.airborne;
     sm.absorbing = !sm.released && cur.absorbing;
     // (after the touch the load is kept as it was: the legs drive up out of the depth it sank them to)
     sm.absorb = sm.absorbing ? clamp01((tr - cur.arriveT) / TIMING.setLoad) : sm.released ? sm.absorb : 0;
