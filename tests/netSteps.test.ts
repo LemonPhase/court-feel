@@ -1,0 +1,185 @@
+import { describe, expect, it } from 'vitest';
+import { NET_STEPS, PLAYER, SIM } from '../src/config';
+import { moveTo } from '../src/ai/brain';
+import { Athlete } from '../src/game/athlete';
+import type { BlockArms, NetStep } from '../src/game/netSteps';
+
+// A blocker's feet along the net (issue #208). What the real court does, and where it was measured:
+//
+// - A slide (step-close) never crosses the feet: the lead foot steps, the other closes to it.
+// - A cross-step opens with the lead foot, the trail foot crosses over in front of it, and the lead
+//   foot comes round to plant: nobody jumps with the legs crossed. From the crossing foot landing to
+//   take-off is about half a second (Hernández-Hernández et al. 2020, Symmetry 12:1027: the third
+//   step and the plant, 0.14-0.16 s and 0.29-0.33 s).
+// - A 3 m cross-step block, standing start to take-off, takes 1.08-1.21 s (Ficklin et al. 2014,
+//   9 Division I blockers, 3.0 m to the right); the hip moves at about 2.3 m/s in its second and
+//   third steps (Wei et al. 2026, PeerJ, 22 youth men): a blocker along the net is far slower than
+//   the same body running.
+// - A traditional block (hands up in front of the shoulders) leaves the floor at 0.19 ± 0.13 m/s
+//   along the net, a swing block at 0.74 ± 0.24 m/s, and jumps higher (centre of mass 0.38 m against
+//   0.32 m: Ficklin et al. 2014).
+
+const DT = 1 / SIM.hz;
+
+interface Run {
+  a: Athlete;
+  t: number;
+  /** the fastest the body went along the net (m/s) */
+  peak: number;
+  /** when it left the floor (s from the start; -1: it did not) */
+  takeoff: number;
+  /** its speed along the net as it left the floor (m/s) */
+  vx: number;
+  /** the feet were crossed at some step */
+  crossedOnce: boolean;
+  /** the feet were crossed while the body was planting or leaving the floor */
+  crossedAtPlant: boolean;
+  /** when the jump was pressed, and when the crossing foot last landed before take-off */
+  pressT: number;
+  crossLandT: number;
+}
+
+interface Drive {
+  kind: NetStep;
+  arms?: BlockArms;
+  /** how far along the net to go (m, +x) */
+  dist: number;
+  /** press the jump when this near the spot (m) */
+  pressAt?: number;
+  /** press the jump the first time the feet are crossed */
+  pressCrossed?: boolean;
+  /** give up after this long (s) */
+  maxT?: number;
+}
+
+/** a middle at the net, standing still, sent `dist` m along it with this footwork */
+function drive(d: Drive): Run {
+  const a = new Athlete('MB', 1);
+  a.place(0, 0.45, 0);
+  const r: Run = { a, t: 0, peak: 0, takeoff: -1, vx: 0, crossedOnce: false, crossedAtPlant: false, pressT: -1, crossLandT: -1 };
+  let wasCrossing = false;
+  for (let t = 0; t < (d.maxT ?? 3); t += DT) {
+    r.t = t;
+    a.cmd.netSteps = d.kind;
+    a.cmd.blockArms = d.arms ?? 'traditional';
+    if (a.state === 'ground' || a.state === 'land') {
+      const arrive = Math.max(0.3, (a.speed * a.speed) / 40);
+      moveTo(a, d.dist, 0.45, { face: 0, arrive });
+    }
+    const left = Math.abs(d.dist - a.pos.x);
+    // (a blocker plants where the plant's braking stops it on the spot, not after creeping up to it)
+    const stopIn = (a.speed * a.speed) / (2 * PLAYER.plantBrake);
+    const press = d.pressCrossed ? a.netFeet.crossed : left < Math.max(d.pressAt ?? 0.08, stopIn);
+    if (r.pressT < 0 && press && a.canJump()) {
+      if (a.jumpPress()) {
+        a.jumpRelease();
+        r.pressT = t;
+      }
+    }
+    a.step(DT, t);
+    const f = a.netFeet;
+    if (f.crossed) r.crossedOnce = true;
+    if (wasCrossing && !f.crossing && f.crossed) r.crossLandT = t;
+    wasCrossing = f.crossing;
+    if ((a.state === 'load' || a.state === 'air') && a.stateT <= DT + 1e-9 && f.crossed) r.crossedAtPlant = true;
+    r.peak = Math.max(r.peak, Math.abs(a.vel.x));
+    if (a.state === 'air' && r.takeoff < 0) {
+      r.takeoff = t;
+      r.vx = Math.abs(a.vel.x);
+    }
+    if (r.takeoff >= 0 && t > r.takeoff + 0.2) break;
+  }
+  return r;
+}
+
+describe('a blocker along the net', () => {
+  it('slides without ever crossing the feet', () => {
+    const r = drive({ kind: 'slide', dist: 1.2, maxT: 1.6 });
+    expect(r.crossedOnce).toBe(false);
+    // and it got there: the slide moves the body
+    expect(r.a.pos.x).toBeGreaterThan(1.0);
+  });
+
+  it('crosses over on a cross-step, and never plants with the legs crossed', () => {
+    const r = drive({ kind: 'cross', dist: 3 });
+    expect(r.crossedOnce).toBe(true);
+    expect(r.takeoff).toBeGreaterThan(0);
+    expect(r.crossedAtPlant).toBe(false);
+  });
+
+  it('pressed with the legs crossed, the plant waits for the lead foot to come round: up about half a second after the crossing foot lands', () => {
+    const r = drive({ kind: 'cross', dist: 3, pressCrossed: true });
+    expect(r.pressT).toBeGreaterThan(0);
+    expect(r.crossedAtPlant).toBe(false);
+    expect(r.takeoff).toBeGreaterThan(r.pressT);
+    expect(r.crossLandT).toBeGreaterThan(0);
+    const fromCross = r.takeoff - r.crossLandT;
+    expect(fromCross).toBeGreaterThan(0.12);
+    expect(fromCross).toBeLessThan(0.55);
+  });
+
+  it('takes about 1.1-1.4 s from a standing start to leave the floor 3 m along the net on a cross-step', () => {
+    const r = drive({ kind: 'cross', dist: 3 });
+    expect(r.takeoff).toBeGreaterThan(1.0);
+    expect(r.takeoff).toBeLessThan(1.45);
+  });
+
+  it('moves along the net slower than it runs: a slide tops out near 2 m/s, a cross-step near 3.5 m/s', () => {
+    const slide = drive({ kind: 'slide', dist: 4, maxT: 2.5, pressAt: -1 });
+    const cross = drive({ kind: 'cross', dist: 3, pressAt: -1 });
+    expect(slide.peak).toBeLessThan(NET_STEPS.top.slide + 0.05);
+    expect(slide.peak).toBeGreaterThan(NET_STEPS.top.slide - 0.3);
+    expect(cross.peak).toBeLessThan(NET_STEPS.top.cross + 0.05);
+    expect(cross.peak).toBeGreaterThan(slide.peak + 0.5);
+    // a middle running along the net used to reach 4.5 m/s, nearly its sprint
+    expect(cross.peak).toBeLessThan(cross.a.stats.approachSpeed * 0.8);
+  });
+
+  it('leaves the floor almost still on a traditional block, and drifting on a swing block, higher', () => {
+    // (both planted at full speed, a metre short of the spot)
+    const trad = drive({ kind: 'cross', dist: 3, arms: 'traditional', pressAt: 1 });
+    const swing = drive({ kind: 'cross', dist: 3, arms: 'swing', pressAt: 1 });
+    expect(trad.vx).toBeLessThan(0.4);
+    expect(swing.vx).toBeGreaterThan(0.45);
+    expect(swing.vx).toBeLessThan(1.0);
+    expect(swing.a.jumpH / trad.a.jumpH).toBeGreaterThan(1.12);
+    expect(swing.a.jumpH / trad.a.jumpH).toBeLessThan(1.26);
+  });
+
+  it('standing still, the feet come back under the body, uncrossed', () => {
+    const a = new Athlete('MB', 1);
+    a.place(0, 0.45, 0);
+    let t = 0;
+    // a cross-step stopped short, mid-step
+    for (; t < 0.55; t += DT) {
+      a.cmd.netSteps = 'cross';
+      moveTo(a, 3, 0.45, { face: 0, arrive: 0.3 });
+      a.step(DT, t);
+    }
+    for (const end = t + 0.8; t < end; t += DT) {
+      a.cmd.netSteps = 'cross';
+      a.cmd.moveX = 0;
+      a.cmd.moveZ = 0;
+      a.step(DT, t);
+    }
+    const f = a.netFeet;
+    expect(f.crossed).toBe(false);
+    expect(f.swing).toBe(0);
+    const w = NET_STEPS.stance * a.height;
+    expect(Math.abs((f.l + f.r) / 2 - a.pos.x)).toBeLessThan(0.5 * w);
+    expect(Math.abs(Math.abs(f.r - f.l) - 2 * w)).toBeLessThan(0.5 * w);
+  });
+
+  it('away from the net (no footwork asked for) moves as before', () => {
+    const a = new Athlete('MB', 1);
+    a.place(0, 3, 0);
+    let peak = 0;
+    for (let t = 0; t < 1.5; t += DT) {
+      a.cmd.netSteps = null;
+      moveTo(a, 4, 3, { face: 0, arrive: 0.3, sprintDist: 0 });
+      a.step(DT, t);
+      peak = Math.max(peak, Math.abs(a.vel.x));
+    }
+    expect(peak).toBeGreaterThan(NET_STEPS.top.cross + 0.5);
+  });
+});

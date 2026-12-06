@@ -1,0 +1,253 @@
+import { NET_STEPS } from '../config';
+import { clamp, clamp01, hash01, lerp } from '../core/mathx';
+
+/**
+ * A blocker's feet along the net (issue #208, `NET_STEPS`). The body moves as every body does, at a
+ * speed and acceleration that depend on the footwork (`Athlete.step`); the feet are stepped here
+ * from where the body has got to, so a foot is in the air only while the body travels and the
+ * jump can ask whether the legs are crossed. What the feet look like (the lift, the crossover in
+ * front, the hips) is the animator's: it draws them from this.
+ */
+
+/** how a blocker moves along the net: a slide (step-close), a cross-step, a run (the cross-step kept up) */
+export type NetStep = 'slide' | 'cross' | 'run';
+
+/** the arms of a block jump: hands up from the start, a chicken wing, a full swing (`NET_STEPS.arms`) */
+export type BlockArms = 'traditional' | 'wing' | 'swing';
+
+/** what a step is: the slide's two, the cross-step's open, crossover and round, and the feet settling */
+export type StepRole = 'lead' | 'close' | 'open' | 'cross' | 'round' | 'settle';
+
+/** one blocker's own body along the net (the individual version; the plain one is all ones) */
+export interface NetBody {
+  /** x its top speeds */
+  speed: number;
+  /** x its step lengths */
+  step: number;
+  /** x its speed going to the world's +x and to -x (its right and its left depend on its side) */
+  plusX: number;
+  minusX: number;
+}
+
+export const PLAIN_BODY: Readonly<NetBody> = { speed: 1, step: 1, plusX: 1, minusX: 1 };
+
+/**
+ * The body an AI blocker moves along the net with, in the individual version: spread by `NET_STEPS.vary`
+ * from a hash of who it is (its role, side and shirt), so it is the same every rally and every run.
+ * Everyone faster to their right, by a share of their own (Hernández-Hernández et al. 2020).
+ */
+export function netBodyFor(id: string, side: 1 | -1): NetBody {
+  const V = NET_STEPS.vary;
+  const u = (k: string) => 2 * hash01(id + k) - 1;
+  // (half its share at least: every one of them was faster to the right)
+  const right = 1 + V.side * (1 + hash01(id + 'side')) * 0.5;
+  // (the body's right is world +x on the side facing -z)
+  return {
+    speed: 1 + V.speed * u('speed'),
+    step: 1 + V.step * u('step'),
+    plusX: side === 1 ? right : 1,
+    minusX: side === 1 ? 1 : right,
+  };
+}
+
+/** the top speed along the net (m/s) of a body whose shuffle is `shuffle` m/s, with this footwork */
+export function netTop(kind: NetStep, shuffle: number, body: Readonly<NetBody>, dir: number): number {
+  return NET_STEPS.top[kind] * (shuffle / NET_STEPS.refShuffle) * body.speed * (dir >= 0 ? body.plusX : body.minusX);
+}
+
+/**
+ * The feet of one athlete along the net: where each is (world x), which is in the air and how far
+ * through its step. Only stepped while the athlete is on its feet with footwork asked for; off, the
+ * feet are wherever the animator puts them, and the next footwork starts from a stance.
+ */
+export class NetFeet {
+  /** stepping along the net now */
+  on = false;
+  /** world x of the left and the right foot (where it is, in the air or on the floor) */
+  l = 0;
+  r = 0;
+  /** the foot in the air: -1 left, 1 right, 0 none */
+  swing: -1 | 0 | 1 = 0;
+  /** what the step in the air is, and how far through it (0..1) */
+  role: StepRole = 'settle';
+  u = 0;
+  /** how fast it goes through by the clock alone (1/s): its kind's `time`, or a settle's `settleT` */
+  private rate = 1;
+  /** where it lifted, where it lands (world x), and the body's x at its start and at its end */
+  from = 0;
+  to = 0;
+  private c0 = 0;
+  private c1 = 0;
+  /** the way the feet are going along the net (+1: world +x) */
+  dir: -1 | 1 = 1;
+  /** the footwork they step: a cross-step turns into a run after `NET_STEPS.runAfter` crossovers */
+  kind: NetStep = 'slide';
+  /** crossovers in this move */
+  crossovers = 0;
+  /** the last step that landed, for the next one */
+  last: StepRole | null = null;
+  /** the athlete's side: its right foot is at world +x facing -z (side 1) */
+  private side: 1 | -1 = 1;
+
+  /** the body's footwork now: what it asked for, a run once the crossovers have gone on */
+  get stepping(): NetStep {
+    return this.kind === 'cross' && this.crossovers > NET_STEPS.runAfter ? 'run' : this.kind;
+  }
+
+  /** the feet are crossed: the left foot on the right foot's side of it */
+  get crossed(): boolean {
+    return this.on && (this.r - this.l) * this.side < 0;
+  }
+
+  /** the foot in the air is crossing over the other (it will land crossed) */
+  get crossing(): boolean {
+    return this.on && this.swing !== 0 && this.role === 'cross';
+  }
+
+  /** a jump has to wait: the legs are crossed, or about to be */
+  get tangled(): boolean {
+    return this.crossed || this.crossing;
+  }
+
+  /** where each foot stands in a stance around `x` (world x of the left and right foot) */
+  private stanceL(x: number, w: number): number {
+    return x - this.side * w;
+  }
+  private stanceR(x: number, w: number): number {
+    return x + this.side * w;
+  }
+
+  /** start from a stance under the body */
+  begin(x: number, side: 1 | -1, height: number): void {
+    this.side = side;
+    const w = NET_STEPS.stance * height;
+    this.on = true;
+    this.l = this.stanceL(x, w);
+    this.r = this.stanceR(x, w);
+    this.swing = 0;
+    this.u = 0;
+    this.crossovers = 0;
+    this.last = null;
+  }
+
+  off(): void {
+    this.on = false;
+    this.swing = 0;
+  }
+
+  /**
+   * One step of the simulation: the foot in the air goes on with the body (and lands, at the latest,
+   * its kind's `time` after it lifted), then the next step starts if the body is going along the net.
+   * `x`, `vx`: the body's x and speed along it; `height`: its height; `body`: its own step length;
+   * `top`: how fast it can go along the net with this footwork (m/s).
+   */
+  step(dt: number, x: number, vx: number, kind: NetStep, height: number, body: Readonly<NetBody>, top: number): void {
+    const S = NET_STEPS;
+    const w = S.stance * height;
+    if (kind !== this.kind) {
+      // (a new footwork starts its own count: a cross-step after a slide opens again)
+      this.kind = kind;
+      this.crossovers = 0;
+      if (this.last === 'lead' || this.last === 'close') this.last = null;
+    }
+    if (this.swing !== 0) {
+      const span = this.c1 - this.c0;
+      const byBody = this.role === 'settle' ? 0 : (x - this.c0) / span;
+      this.u = clamp01(Math.max(this.u + dt * this.rate, byBody));
+      const p = this.u;
+      if (this.swing < 0) this.l = lerp(this.from, this.to, p);
+      else this.r = lerp(this.from, this.to, p);
+      if (this.u >= 1) {
+        this.last = this.role;
+        this.swing = 0;
+      } else return;
+    }
+    const moving = Math.abs(vx) > S.moveV;
+    if (!moving) {
+      this.settle(x, w);
+      return;
+    }
+    const dir: -1 | 1 = vx > 0 ? 1 : -1;
+    if (dir !== this.dir) {
+      // turned round: the move starts again
+      this.dir = dir;
+      this.crossovers = 0;
+      this.last = null;
+    }
+    // the lead foot is on the side it goes to
+    const leadIsR = dir * this.side > 0;
+    const v = Math.abs(vx);
+    // how far the body goes in a step of this kind: speeding up through it as far as it can
+    const len = (k: keyof typeof S.step) => {
+      const s = S.step[k];
+      const end = Math.min(Math.max(top, v), v + S.accel * s.time);
+      return clamp(((v + end) / 2) * s.time, s.min * height, s.max * height) * body.step;
+    };
+    if (this.crossed) {
+      // the foot behind comes round, uncrossing (the third step: the plant follows it)
+      this.start(leadIsR ? 1 : -1, 'round', x, x + dir * len('round'), dir * w);
+      return;
+    }
+    if (this.kind === 'slide') {
+      // step-close: lead, then the trail closes to it (never past it)
+      if (this.last === 'lead') this.start(leadIsR ? -1 : 1, 'close', x, x + dir * len('slide'), -dir * w);
+      else this.start(leadIsR ? 1 : -1, 'lead', x, x + dir * len('slide'), dir * w);
+      return;
+    }
+    // a cross-step: open with the lead foot from a stance, then the trail crosses over in front
+    if (this.last === null || this.last === 'settle' || this.last === 'lead' || this.last === 'close') {
+      this.start(leadIsR ? 1 : -1, 'open', x, x + dir * len('open'), dir * w);
+      return;
+    }
+    this.crossovers++;
+    this.start(leadIsR ? -1 : 1, 'cross', x, x + dir * len('cross'), dir * S.crossLand * height);
+  }
+
+  /** lift foot `f` (-1 left, 1 right) for a step that ends with the body at `c1`, the foot landing `land` m past it */
+  private start(f: -1 | 1, role: StepRole, c0: number, c1: number, land: number): void {
+    this.swing = f;
+    this.role = role;
+    this.u = 0;
+    const k = role === 'lead' || role === 'close' ? 'slide' : role === 'settle' ? 'round' : role;
+    this.rate = 1 / NET_STEPS.step[k].time;
+    this.c0 = c0;
+    this.c1 = c1;
+    this.from = f < 0 ? this.l : this.r;
+    this.to = c1 + land;
+  }
+
+  /** standing (or near it): a foot far from its place in the stance under the body steps back to it */
+  private settle(x: number, w: number): void {
+    const S = NET_STEPS;
+    const L = this.stanceL(x, w);
+    const R = this.stanceR(x, w);
+    const dl = Math.abs(this.l - L);
+    const dr = Math.abs(this.r - R);
+    // crossed, the foot that crossed goes back round first (it is the one in the wrong place)
+    if (!this.crossed && Math.max(dl, dr) <= S.settle * w) return;
+    const f: -1 | 1 = dl >= dr ? -1 : 1;
+    this.swing = f;
+    this.role = 'settle';
+    this.u = 0;
+    this.c0 = x;
+    this.c1 = x;
+    this.from = f < 0 ? this.l : this.r;
+    this.to = f < 0 ? L : R;
+    // (a settle is timed, not driven by the body)
+    this.rate = 1 / S.settleT;
+  }
+
+  /** the plant: both feet come down into a stance under the body, `p` (0..1) of the way */
+  plant(x: number, height: number, p: number): void {
+    const w = NET_STEPS.stance * height;
+    const k = clamp01(p);
+    this.l = lerp(this.l, this.stanceL(x, w), k);
+    this.r = lerp(this.r, this.stanceR(x, w), k);
+    this.swing = 0;
+  }
+}
+
+/** what a block jump's arms do with the plant: how much of the run it carries and how high it goes */
+export function armsOf(arms: BlockArms): { carry: number; jump: number } {
+  return NET_STEPS.arms[arms];
+}

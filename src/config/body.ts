@@ -13,6 +13,11 @@
 // the dive (`diveSpeed`, `divePush`, `diveAir`, `diveLand`, `diveDecel`, `diveHands`, `diveArm`, `diveDown`, `diveTime`), the walk back between
 // reps (`walkBack`: how long the jog may take before the player is put on the spot, how near counts
 // as back, when the game lets go of a player who walks themselves)
+//
+// `NET_STEPS`: A blocker's feet along the net (src/game/netSteps.ts): the slide, the cross-step and
+// the run, how fast each goes, how long its steps are, and the arms of the block jump (traditional,
+// chicken wing, swing: how much the jump drifts and how high it goes); `vary`, how much one blocker
+// differs from another (the individual version, `?blockv=3`)
 
 export type PositionId = 'OH' | 'OPP' | 'MB' | 'S' | 'L';
 
@@ -242,3 +247,104 @@ export const PLAYER = {
    */
   walkBack: { maxT: 2.6, near: 0.1, nearSteered: 0.9, giveUp: 2, idle: 0.05, ease: 0.6, sprintFrom: 2.5 },
 };
+
+/**
+ * A blocker's feet along the net (issue #208; src/game/netSteps.ts). Asked for by whoever moves the
+ * athlete (`AthleteCmd.netSteps`): an AI blocker on their set, the player at the net on the other
+ * team's ball. Three ways along it, as coaches teach them and as they are counted in matches (Pinto
+ * et al. 2019, 4,895 blocks of Portuguese first-division middles: slide 11%, drive 21%, crossover
+ * 22%, jab, a run with the shoulders turned, 17%, no step 18%):
+ *
+ * - `slide`: step-close. The lead foot steps, the other closes to it; the feet never cross.
+ * - `cross`: the cross-step. The lead foot opens, the trail foot crosses over in front of it (on the
+ *   net side), the lead foot comes round and plants; "the third step and the plant overlap" (Wei et
+ *   al. 2026). Kept up past `runAfter` crossovers it is a run (`run`): the shoulders turn to the
+ *   way it goes and the steps pass each other as a run's do (the "jab" or "running step":
+ *   Hernández-Hernández et al. 2020).
+ *
+ * Nobody jumps with the legs crossed: a jump pressed while they are waits for the lead foot to come
+ * round (`Athlete.jumpPress`), as the plant is that step.
+ *
+ * - `stance`: half the gap between the feet standing to block, x the body's height: shoulder width,
+ *   as the animator's ready stance has it (0.13 H, `stanceFoot`).
+ * - `top` (m/s): how fast the body goes along the net with each, for a body whose shuffle is
+ *   `refShuffle` m/s (a middle's; another position's is scaled by its own `shuffleSpeed`). The
+ *   cross-step's 3.5 is from Ficklin et al. 2014 (J Strength Cond Res 28:2190): Division I blockers
+ *   took 1.21 ± 0.11 s (traditional) and 1.08 ± 0.08 s (swing) from the first movement to the
+ *   take-off 3.0 m along the net: 2.5 m/s on average with the start and the plant in it, so a good
+ *   3 m/s and more in between (Wei et al. 2026, PeerJ, 22 youth men, 1.92 m, measured the hips at
+ *   2.26-2.35 m/s in the second and third steps of a shorter move). No study timed a slide or a run
+ *   along the net: the slide's 2.0 is a step-close's step (`step.slide`) at its cadence, and the
+ *   run's 4.0 is our estimate, a little over the cross-step (Kwak 1989: the crossover moves faster
+ *   than the slide; Pinto 2019: the jab is for the longest way). A middle running along the net
+ *   used to reach its sprint, 4.5 m/s, and was 2.7 m along it in 0.7 s: no real blocker is.
+ * - `accel` (m/s^2): how fast the body gets going along the net (not stopping: `PLAYER.decel`).
+ *   Set so a cross-step from standing to 3 m takes the 1.1-1.3 s measured (tests/netSteps.test.ts).
+ * - `step`: how long a step is (x height, the body's travel while that foot is in the air): a step
+ *   lasts about `time` s, the body speeding up through it as it can (`accel`, up to `top`), and is
+ *   at least `min` and at most `max` long. Each
+ *   kind: `slide` (both feet of a step-close), `open` (the cross-step's first step), `cross` (the
+ *   crossover, and each step of a run) and `round` (the lead foot coming round). Wei et al. 2026
+ *   measured the crossover foot travelling 1.17 ± 0.20 m (0.61 H): the foot goes from beside the
+ *   body to just past it, `crossLand` x H past the body, so the body travels a little under 0.4 H
+ *   on that step. The times are our estimates: a 3 m cross-step is three steps and the plant in
+ *   1.1-1.2 s (Ficklin), so about a quarter to a third of a second a step; Hernández-Hernández et
+ *   al. timed the lead foot's third step at 0.14-0.16 s and the plant after it at 0.29-0.33 s.
+ * - A foot in the air lands, at the latest, its step's `time` after it lifted (the body stopping
+ *   mid-step); `moveV` (m/s): slower than this along the net the feet stop stepping, and
+ *   come back under the body, uncrossed, one step of `settleT` s at a time if a foot is more than
+ *   `settle` x stance from its place; `runAfter`: crossovers before a cross-step is a run.
+ * - `arms`: the block jump's arms (Ficklin et al. 2014; Neves et al. 2011, 13 Division I women):
+ *   `traditional`, the hands up in front of the shoulders from the start; `swing`, the arms swung
+ *   low and up through the jump as an attacker's; `wing` (the chicken wing), the elbows bent at 90
+ *   degrees and swung. `carry` is the share of the speed along the net that goes through the plant
+ *   into the jump: Ficklin measured 0.19 ± 0.13 m/s (traditional) and 0.74 ± 0.24 m/s (swing) at
+ *   take-off, from about 2.75 m/s; the chicken wing, never measured, between them. `jump` is the
+ *   block jump against the standing jump (`standingJumpFrac` of the approach jump): a traditional
+ *   block goes to the standing jump (FIVB block reach is 0.70-0.75 of the approach jump above
+ *   standing reach, as `standingJumpFrac` has it), a swing block 19% higher (centre of mass 0.38
+ *   against 0.32 m: Ficklin), the chicken wing about half way (Neves: 2% against the swing's 3% on
+ *   jump reach). The plant brakes the body down to its carry before it leaves the floor: a blocker
+ *   cannot stop a run in the time an attacker's plant takes.
+ * - `vary` (the individual version only, `?blockv=3`): how much one AI blocker differs from
+ *   another, as ± fractions: `speed`, how fast it goes along the net (Wei et al.: 1.53 ± 0.20 m/s
+ *   approach, 13%); `step`, its step lengths (the crossover's 1.17 ± 0.20 m, 17%); `side`, how much
+ *   faster it goes one way than the other (Hernández-Hernández et al.: every one of their blockers
+ *   was faster to the right, the wing players 2.69 against 3.33 s over the whole move; 10% is ours).
+ *   The player's own body never varies.
+ */
+export const NET_STEPS = {
+  stance: 0.13,
+  top: { slide: 2.0, cross: 3.5, run: 4.0 },
+  refShuffle: 3.6,
+  accel: 10,
+  step: {
+    slide: { time: 0.16, min: 0.06, max: 0.16 },
+    open: { time: 0.28, min: 0.08, max: 0.3 },
+    cross: { time: 0.3, min: 0.15, max: 0.44 },
+    round: { time: 0.18, min: 0.1, max: 0.36 },
+  },
+  crossLand: 0.04,
+  moveV: 0.3,
+  settle: 0.35,
+  settleT: 0.18,
+  runAfter: 2,
+  arms: {
+    traditional: { carry: 0.07, jump: 1.0 },
+    wing: { carry: 0.17, jump: 1.11 },
+    swing: { carry: 0.27, jump: 1.19 },
+  },
+  vary: { speed: 0.13, step: 0.17, side: 0.1 },
+};
+
+/**
+ * Which version of the blockers' footwork plays (issue #208: three, for the owner to choose one; a
+ * link's `?blockv=` picks it for that visit): 1 textbook (one technique for each distance,
+ * traditional arms), 2 the situation (the time there is and the speed it arrives at choose the step
+ * and the arms), 3 individual (2, and each AI blocker a body of its own along the net, `NET_STEPS.vary`).
+ * `BLOCK_VERSION` plays when a link names none.
+ */
+export const BLOCK_VERSIONS = [1, 2, 3] as const;
+export type BlockVersion = (typeof BLOCK_VERSIONS)[number];
+export const BLOCK_VERSION: BlockVersion = 2;
+export const isBlockVersion = (v: unknown): v is BlockVersion => BLOCK_VERSIONS.includes(v as BlockVersion);

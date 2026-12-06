@@ -92,3 +92,13 @@ export const _v2 = new THREE.Vector3();
 export const _v3 = new THREE.Vector3();
 export const _q1 = new THREE.Quaternion();
 export const _q2 = new THREE.Quaternion();
+
+/** a number in [0, 1) for a string, the same every time (FNV-1a): something fixed about a thing, never a roll of the dice */
+export function hash01(s: string): number {
+  let h = 0x811c9dc5;
+  for (let i = 0; i < s.length; i++) {
+    h ^= s.charCodeAt(i);
+    h = Math.imul(h, 0x01000193);
+  }
+  return (h >>> 0) / 0x100000000;
+}
