@@ -22,6 +22,7 @@ import { blockPose, handGive, handPlates, handsHalfSpan, sideLean, type BlockHan
 import { DEFAULT_PICK, type SetPick } from './setterCalls';
 import {
   blendInto,
+  ballDifficulty,
   bounceShare,
   firstTouchDifficulty,
   passSpin,
@@ -1025,8 +1026,9 @@ export class ContactSystem {
     }
     const moving = clamp01(Math.hypot(a.vel.x, a.vel.z) / a.stats.approachSpeed);
     // how hard the ball is to pass, and the pass's draw from its aim (`CONTACT.firstTouch`)
-    const hardness = firstTouchDifficulty(this.firstTouchRead(a, form, dBest / r));
-    const sp = passSpread(grade, hardness, a.stats.ballControl, form, normals(h.rand), this._spread);
+    const read = this.firstTouchRead(a, form, dBest / r);
+    const hardness = firstTouchDifficulty(read);
+    const sp = passSpread(grade, hardness, ballDifficulty(read), a.stats.ballControl, form, normals(h.rand), this._spread);
     const T = h.passTarget(a);
     const target = { x: T.x, y: T.y, z: T.z };
     const out = { x: 0, y: 0, z: 0 };
