@@ -81,19 +81,6 @@ export function blockDrift(a: Athlete, arms: BlockArms, v: number): number {
 }
 
 /**
- * How far (m) a block jump pressed now at `v` m/s along the net carries the body before its hands
- * peak: on through the crossed legs coming round, braking through the plant, then the drift. A run
- * along the net ends in its plant (the plant is the brake), so a blocker closing in presses this far
- * from its spot.
- */
-export function plantTravel(a: Athlete, arms: BlockArms, v: number): number {
-  const c = NET_STEPS.arms[arms].carry;
-  const tb = (v * (1 - c)) / PLAYER.plantBrake;
-  const brake = (v * v * (1 - c * c)) / (2 * PLAYER.plantBrake) + c * v * Math.max(0, PLAYER.loadMin - tb);
-  return v * a.netFeet.untangleIn + brake + c * v * blockRise(a, arms);
-}
-
-/**
  * How long (s) from a block's press until it leaves the floor, planted now: the crossed legs
  * uncrossing first (`NetFeet.untangleIn`), then the plant, which brakes the run along the net down
  * to what its arms carry before it can go up (`NET_STEPS.arms`), and is never shorter than any load.
