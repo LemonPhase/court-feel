@@ -229,7 +229,7 @@ Settings → **Spike timing collar** turns it off (on by default).
 |---|---|
 | Mouse | Look (first person) / orbit (third person). Aim = where you look. |
 | W A S D | Move (accelerates and decelerates; forward is fastest, backpedal slowest) |
-| Shift | Approach / sprint. **Blocking at the net** (their ball): A / D alone is a slide (the feet never cross, about 2 m/s), with Shift a cross-step (the trail foot crosses in front, about 3.5 m/s), and a cross-step kept up is a run. A jump pressed with the legs crossed waits for the lead foot to come round. A blocker is no sprinter along the net. |
+| Shift | Approach / sprint. **Blocking at the net** (their ball): A / D alone is a slide (the feet never cross, about 2 m/s), with Shift the sideways approach (a jab of the lead foot, then a run along the net side-on, as fast as your attack approach). A jump pressed with the legs crossed plants on the next step: the lead foot brakes, the trail foot closes beside it. A blocker is no sprinter along the net. |
 | Space | Plant and jump. **Hold** to load a stronger jump, release to take off (auto at 0.3 s) |
 | Left mouse | Attack. **Press and hold** to wind up (the arm draws back and a ring around the crosshair fills: the longer you hold, the harder the hit, full power at ~0.3 s), **release** to swing — timing is graded on the release: Perfect from about 0.12 s to 0.025 s before the ball reaches your hand (a fully drawn arm comes through a touch faster), Good on either side, and the late side is the forgiving one: releasing just as the ball arrives is still Good. A quick **tap** = tip (short) or roll shot (deep). Landing without releasing drops the swing. Also hits your serve: release as the toss comes down (a toss still on its way up cannot be hit). |
 | Right mouse | Block (hands up, they press over the net in the air). When the ball is dropping onto you from your own side it **sets** instead: press as the ball reaches your hands (the catch), hold while the bar beside the ball fills, release in the green (the push). One press per ball. Off a pass in system your body jumps for it by itself (the jump set; Settings: **Auto jump set**). See "The timed set" below. |
@@ -361,7 +361,7 @@ screen show them. Only your player uses them; AI players keep the defaults.
    **TOOLED** (timing points + 50); a kill past the block scores as usual.
 3. **Block Drill** — the opponent setter sets one of three hitters. Every rep
    starts at the net in front of their middle; read the set, slide (A / D) or
-   cross-step (Shift + A / D) along the net, hands up, time the jump. The hitter your position blocks in a match (outside: their
+   run the sideways approach (Shift + A / D) along the net, hands up, time the jump. The hitter your position blocks in a match (outside: their
    opposite, opposite: their outside, middle: their middle) gets the most sets.
    Stuffs, soft blocks and touches score. The ball comes off your hands the
    way it met them: into the palms of hands pressed over the net it is driven
@@ -928,34 +928,44 @@ step one of three ways, at the speeds measured on real blockers:
   it, toward the net, and the lead foot comes round behind it to plant. The
   hips open toward where you go, the shoulders stay square to the net. About
   3.5 m/s; 3 m from standing to take-off takes about 1.2 s (Ficklin et al.
-  2014 measured 1.08 to 1.21 s). Kept up, it becomes a **run** (about 4 m/s)
-  and the shoulders turn too.
+  2014 measured 1.08 to 1.21 s). The pins' step: they stay square to the
+  hitter in front of them.
+* **Sideways approach**: a short jab of the lead foot, then the body runs along
+  the net side-on, hips and shoulders turned to where it goes, the legs passing
+  each other as a run's do, the arms pumping as a runner's. It is the attack
+  approach turned along the net, as fast and as quick to get going. The
+  middle's long move (more than 2 m: to the pins), and yours with Shift.
 * **Drive** (AI only): one long, fast step and the plant, when a slide would be
   late (most often on a fast set: Pinto et al. 2019).
 
 Nobody jumps with the legs crossed: a block pressed then waits for the lead foot
 to come round (about half a second from the crossing foot's landing to
-take-off, as Hernández-Hernández et al. 2020 timed it). The plant brakes the run
-before the feet leave the floor, down to what the arms carry. With the **hands up**
+take-off, as Hernández-Hernández et al. 2020 timed it). The plant is a step:
+the lead foot lands braking ahead of the body and stays put, the trail foot
+closes beside it a stance apart, and the body comes over the feet and leaves
+the floor from between them, braked down to what the arms carry. With the **hands up**
 in front of the shoulders (traditional) a blocker leaves the floor almost still
 (0.19 m/s) and goes no higher than a standing jump. With a **swing** (the arms
 swung down and back with the plant, up through the take-off, as an attacker's)
 it drifts on (0.74 m/s) and goes about a fifth higher, but its hands are down
 until it has left the floor and over the net a little later. A **chicken wing**
-(elbows bent) is in between. A block that drifts lands on the lead foot first;
-about half of men's block landings are on one foot (Lobietti et al. 2010).
+(elbows bent) is in between. A swing blocker's arms pass close to the body and
+in front of the face on the way up, never out to the side and never behind the
+head. A block that drifts lands on the lead foot first; about half of men's
+block landings are on one foot (Lobietti et al. 2010). The hands come down on
+the way down, before the feet are back on the floor, not after it.
 
 How the AI blockers choose, by the version that plays (`blockv=` on a link, 2 by
 default; `NET_STEPS` and `AI.footwork` in `src/config/`):
 
 | `blockv=` | Footwork | Arms |
 |---|---|---|
-| 1, textbook | A slide up to 1.2 m, a cross-step further | Hands up, always |
-| 2, the situation | The time there is chooses: a slide that would be late is a drive | A swing when it plants faster than 1.5 m/s along the net, else hands up |
+| 1, textbook | A slide up to 1.2 m, a cross-step further (a middle's move over 2 m: the sideways approach) | Hands up, always |
+| 2, the situation | The time there is chooses: a slide that would be late is a drive (a middle's move over 2 m: the sideways approach) | A swing when it plants faster than 1.5 m/s along the net, else hands up |
 | 3, individual | As 2 | Each AI blocker its own arms (swing, chicken wing or hands up) and its own speed, step and stronger side (everyone is faster to their right) |
 
-Your own blocker slides with A / D and cross-steps with Shift; it plants with the
-hands up in version 1 and swings on the move in 2 and 3. Your body is never
+Your own blocker slides with A / D and runs the sideways approach with Shift; it
+plants with the hands up in version 1 and swings on the move in 2 and 3. Your body is never
 varied: its speed is yours to learn.
 
 ### Replays
