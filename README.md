@@ -374,9 +374,10 @@ screen show them. Only your player uses them; AI players keep the defaults.
    Their middle runs a quick on every ball: to stop it, jump with them
    (commit) — if the set goes outside, you were fooled by the decoy.
 4. **Serve Receive / Dig** — float serves and attacks come at you; pass to the
-   green setter target. The floats move in the air (see the Serve Drill): the
-   landing marker shows where the ball was heading a moment ago, not where it
-   will break. Passes are rated 0–3; your setter and hitter finish
+   green setter target, and dig an attack high to the green ring 2.5 m off the
+   net (the dig target, shown on an attack rep). The floats move in the air
+   (see the Serve Drill): the landing marker shows where the ball was heading a
+   moment ago, not where it will break. Passes are rated 0–3; your setter and hitter finish
    good passes.
 5. **Setter Drill** — passes come in. Pick a hitter with **1 / 2 / 3 / 4**
    (outside, middle, opposite, pipe; a marker sits over the hitter and the
@@ -1005,6 +1006,22 @@ jump, the touch on their hands and the block shadow from your contact point.
   sets on the catch and the release of your push, in a window your touch and
   the level set (see "The timed set"); blocks on how high you were when the
   ball arrived.
+* **The first touch.** A pass, free ball or dig is aimed (the setter's target;
+  for an attack a dig target of its own, high and about 2.5 m off the net, and
+  the setter's target again for a slow tip or roll shot), then it varies with
+  the ball, the way real ones do: the harder the ball is to pass (its speed,
+  its topspin, a float that breaks, you still running, especially toward or
+  away from the net, a low ball, a reach to the side or a dive, the edge of the
+  arms) and the worse your timing, the more it spreads off the net, along it
+  and in height, and the more of it comes off the arms the way the ball really
+  bounces. A free ball (slow, no spin, no float) is the easiest ball there is:
+  timed only Good, it still comes off close to the setter. A topspin serve comes off higher and a little shorter than a float
+  (the spin kicks it up the arms), the pass keeps half the serve's spin, and a
+  hard spike dug well goes up high near you. No two Perfect passes are the
+  same, but a Perfect press is always a good ball: never shanked, never over
+  the net and never worse than semi-system. Tuned to elite men's reception
+  numbers with a gameplay allowance ([research](docs/first-touch/research.md),
+  [ADR 0017](docs/adr/0017-a-first-touch-is-aimed-then-spread-by-the-ball.md)).
 * **Buffering.** Presses that can't happen yet (e.g. jump while landing) are
   held for 120 ms.
 * **Assist.** Aim assist (settings, 0–100%) adds a little reach and a gentle

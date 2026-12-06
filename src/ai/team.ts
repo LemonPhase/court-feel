@@ -17,6 +17,7 @@ import { planSetJump, setHop } from '../game/setJump';
 import {
   attackHeight,
   BACKUP_TARGET,
+  firstBallAim,
   HUT_APEX,
   isQuick,
   laneFor,
@@ -25,7 +26,6 @@ import {
   SET_PLAYS,
   SETTER_PLAYS,
   SETTER_SPOT,
-  SETTER_TARGET,
   setterReachY,
   setterTouchY,
   type SetPlay,
@@ -995,12 +995,15 @@ export class TeamAI {
   }
   private view: { key: string; v: TeamPlayView } | null = null;
 
-  /** where a first ball (pass, dig) by `a` goes: the setter target, or high to the 3 m line when the setter plays it */
+  /**
+   * where a first ball (pass, dig) by `a` goes: the setter target, or for an attack the dig target
+   * (`firstBallAim`), or high to the 3 m line when the setter plays it
+   */
   firstBallTarget(a: Athlete): { x: number; y: number; z: number; apex: number } {
     const s = this.side;
     if (a === this.players.get('S'))
       return { x: BACKUP_TARGET.x * s, y: BACKUP_TARGET.y, z: BACKUP_TARGET.z * s, apex: BACKUP_TARGET.apex };
-    return { x: SETTER_TARGET.x * s, y: 2.35, z: SETTER_TARGET.z * s, apex: 4.1 };
+    return firstBallAim(s, this.g.ball.lastTouch, this.g.ball.speed());
   }
 
   /** set call for a specific hitter in a lane (the middle gets a quick timed to their jump) */
