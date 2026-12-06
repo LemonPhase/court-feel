@@ -11,7 +11,9 @@ import type { NetStep, StepRole } from '../src/game/netSteps';
 // - a cross-step opens the hips toward where it goes, the trail foot crosses over in front of the
 //   other (toward the net) and the lead foot comes round behind it to plant; the shoulders stay
 //   square ("hips open, shoulders square");
-// - a run turns the shoulders too;
+// - the sideways approach (a middle's long move, Pinto et al. 2019's jab) runs side-on: the hips
+//   and shoulders turned along the net, the legs passing under the body with a runner's knee lift,
+//   squaring up on the brake step and the plant;
 // - a block jump that drifts lands on the lead foot first (Lobietti et al. 2010: about half of
 //   men's block landings are on one foot, more after moving along the net).
 
@@ -92,7 +94,31 @@ describe('a blocker’s footwork along the net, drawn', () => {
     expect(crossedFoot(a.netFeet, 1)).toBe(-1);
   });
 
-  it('turns the shoulders only in a run, and never the player’s', () => {
+  it('runs the sideways approach side-on: the hips turned along the net, the shoulders with them, squaring up on the brake step', () => {
+    for (const side of [1, -1] as const) {
+      const { s } = samples('approach', 4, side);
+      const strides = s.filter((x) => x.swing !== 0 && x.role === 'cross' && x.stepping === 'approach');
+      expect(strides.length).toBeGreaterThan(0);
+      for (const x of strides) expect(x.hips).toBeCloseTo(-N.hips.approach, 5);
+      // more than a cross-step's: side-on, not hips-open-shoulders-square
+      expect(N.hips.approach).toBeGreaterThan(N.hips.cross);
+      const round = s.filter((x) => x.swing !== 0 && x.role === 'round' && x.stepping === 'approach');
+      expect(round.length).toBeGreaterThan(0);
+      const end = round[round.length - 1];
+      expect(Math.abs(end.hips)).toBeLessThan(N.hips.approach);
+    }
+    expect(N.shoulders).toBeGreaterThan(0.75);
+  });
+
+  it('strides like a runner on the approach: the knee higher than a cross-step’s, the feet passing under the body, not crossing in front', () => {
+    expect(stepLift('cross', 0.5, true)).toBeGreaterThan(stepLift('cross', 0.5));
+    expect(stepFront('cross', 1, 0, true)).toBeLessThan(stepFront('cross', 1, 0) / 2);
+    expect(stepFront('round', 0.5, 0, true)).toBeGreaterThan(stepFront('round', 0.5, 0));
+    // a slide is a slide whatever: the flag is the approach's
+    expect(stepLift('lead', 0.5, true)).toBe(stepLift('lead', 0.5));
+  });
+
+  it('turns the shoulders only in the approach, and never the player’s', () => {
     const a = new Athlete('MB', 1);
     a.place(0, 0.45, 0);
     let ran = false;
@@ -100,7 +126,7 @@ describe('a blocker’s footwork along the net, drawn', () => {
       a.cmd.netSteps = 'cross';
       moveTo(a, 6, 0.45, { face: 0, arrive: 0.3 });
       a.step(DT, t);
-      ran = a.netFeet.stepping === 'run';
+      ran = a.netFeet.stepping === 'approach';
     }
     expect(ran).toBe(true);
     expect(netShoulders(a.netFeet, false)).toBe(N.shoulders);

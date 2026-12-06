@@ -604,11 +604,16 @@ export const CHARACTER = {
    * - `front`: the crossing foot passes in front of the other, toward the net, and lands there
    *   (USA Volleyball: "the trail leg crosses over in front"); `behind`: the lead foot comes round
    *   behind the crossed leg to plant. A foot planted keeps where it is: it moves only in its step.
+   * - `stride`: the approach's steps (its jab, its strides, its brake step). The body is side-on, so
+   *   the legs pass under it as a runner's, barely in front or behind (`front`, `behind`), and the
+   *   knee drives higher than a cross-step's (`lift`). By eye, from coaching video of swing blocks.
    * - `toe` (rad): the lifted foot's toes down.
-   * - `hips` (rad): how far the hips open toward where the body goes, in a cross-step and in a run.
-   *   The shoulders stay square to the net through a cross-step ("hips open, shoulders square":
-   *   coaching, and Wei et al. 2026 film the pelvis turning against the trunk); in a run they turn
-   *   too, `shoulders` of the hips' turn, and come square on the plant. The feet point `feet` of it.
+   * - `hips` (rad): how far the hips open toward where the body goes, in a cross-step and in the
+   *   sideways approach. The shoulders stay square to the net through a cross-step ("hips open,
+   *   shoulders square": coaching, and Wei et al. 2026 film the pelvis turning against the trunk); in
+   *   the approach the body runs along the net side-on, the shoulders perpendicular to it (Pinto et
+   *   al. 2019's jab), `shoulders` of the hips' turn, and comes square on the plant (the head keeps
+   *   to the ball). The feet point `feet` of it.
    *   The player's own shoulders stay square (their eyes ride on them). A round step (the lead foot
    *   coming round) squares the hips `square` of the way, for it may cross again; the plant squares them.
    * - `under`: the feet's place under the hips, ahead of them (a walk's and a stance's: the gait's).
@@ -629,10 +634,11 @@ export const CHARACTER = {
     lift: { lead: 0.02, close: 0.015, open: 0.035, cross: 0.06, round: 0.045, settle: 0.02 },
     front: 0.08,
     behind: 0.05,
+    stride: { lift: 0.09, front: 0.015, behind: 0.02 },
     toe: 0.3,
-    hips: { cross: 0.55, run: 0.95 },
+    hips: { cross: 0.55, approach: 1.4 },
     square: 0.5,
-    shoulders: 0.4,
+    shoulders: 0.9,
     feet: 0.6,
     under: 0.02,
     blend: 0.12,

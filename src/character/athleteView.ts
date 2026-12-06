@@ -532,7 +532,8 @@ export class AthleteView {
       chestY = -twist * 1.4;
       chestZ = clamp(-vLocal.x / 12, -0.12, 0.12) * g;
       // along the net as a blocker, no running twist: the hips open toward where it goes on a
-      // cross-step, and the shoulders stay square to the net but in a run (netStepMotion.ts)
+      // cross-step, the shoulders square to the net; side-on, shoulders and all, in the approach
+      // (netStepMotion.ts)
       if (st === 'ground' && a.netFeet.on) {
         hipsY = netHips(a.netFeet, a.side);
         chestY = -hipsY * (1 - netShoulders(a.netFeet, a.isUser));
@@ -1157,17 +1158,18 @@ export class AthleteView {
     const plantStart = load && !this.netLoad;
     this.netLoad = load;
     const crossed = nf.crossed ? crossedFoot(nf, a.side) : 0;
+    const run = nf.stepping === 'approach';
     for (let i = 0; i < 2; i++) {
       const s = i === 0 ? -1 : 1;
       const f = this.feet[i];
       const swinging = !load && nf.swing === s;
       if (swinging && this.netSwing !== s) this.netFrom[i] = this.netFront[i];
       if (plantStart) this.netFrom[i] = this.netFront[i];
-      if (swinging) this.netFront[i] = stepFront(nf.role, nf.u, this.netFrom[i]);
+      if (swinging) this.netFront[i] = stepFront(nf.role, nf.u, this.netFrom[i], run);
       else if (load) this.netFront[i] = this.netFrom[i] * (1 - smooth01(a.loadT / PLAYER.loadMin));
       else if (start) this.netFront[i] = crossed === s ? N.front : 0;
       const fwd = (N.under + this.netFront[i]) * H;
-      const lift = swinging ? stepLift(nf.role, nf.u) * H : 0;
+      const lift = swinging ? stepLift(nf.role, nf.u, run) * H : 0;
       const t = _t4.set(
         (s < 0 ? nf.l : nf.r) + a.rpos.x - a.pos.x,
         ankleY + lift + this.hop + this.landTrail(i, tr),
