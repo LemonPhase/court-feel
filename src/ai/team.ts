@@ -180,6 +180,8 @@ export class TeamPlayer implements Brain {
   private running = false;
   /** turned to jog back to its spot between points (`AI.between`) */
   private jogging = false;
+  /** their hit it is to be stopped for, split step loaded, wherever it has got to (the middle back on a seam: `TeamAI.readBlockSeam`); 0: none */
+  settleFor = 0;
   /** when `look` was last eased (s) */
   private lookT = -Infinity;
   /** what it was doing as the rally went on: kept for a reaction time after the whistle (`holding`) */
@@ -505,6 +507,12 @@ export class TeamPlayer implements Brain {
     if (hit !== null && g.simTime >= hit - AI.splitStep.air && g.simTime < hit) {
       this.running = false;
       stop(a, setter ? this.setter.side(look) : look);
+      return;
+    }
+    // to be stopped as its split step loads: braking in time, wherever it has got to
+    if (hit !== null && this.settleFor === hit && g.simTime >= hit - AI.splitStep.air - AI.splitStep.dip - a.speed / PLAYER.decel) {
+      this.running = false;
+      stop(a, look);
       return;
     }
     // a spot to be set at by a known moment is walked to at the pace that gets there on it,
@@ -1535,8 +1543,11 @@ export class TeamAI {
       let t = this.reachTime(a, p, serve ? AI.pick.lane : 1);
       if (slot === 'S') t += AI.pick.setter; // the setter digs only if nobody else is close
       // the seam: the libero's, or the user's (one preference, not both added up); the user's only on
-      // a ball they get to, so "your ball" never goes across the court past the players beside it
-      if (slot === 'L' || (a.isUser && (down === undefined || t <= down))) t -= AI.pick.seam;
+      // a ball they get to, so "your ball" never goes across the court past the players beside it.
+      // A middle back that has stepped into the seam of the block, stopped for the hit, has it
+      // instead: that is what it stepped in for (`readBlockSeam`)
+      const seamer = serve ? null : this.seamBy;
+      if (a === seamer || (seamer === null && slot === 'L') || (a.isUser && (down === undefined || t <= down))) t -= AI.pick.seam;
       if (t < bestT) {
         bestT = t;
         best = a;
@@ -1774,6 +1785,8 @@ export class TeamAI {
       if (sit === 'ourServe' || sit === 'ourAttack' || sit === 'theirFirstBall')
         this.shadeX = clamp(ball.pos.x * AI.sit.ballSide, -AI.sit.ballSideMax, AI.sit.ballSideMax);
       else if (sit !== 'theirSet' && sit !== 'theirHit' && sit !== 'theirFree') this.shadeX = 0;
+      // (a seam read lasts through their set to the hit off it)
+      if (!lt || lt.side === this.side || (lt.kind !== 'set' && lt.kind !== 'spike')) this.seamBy = null;
       // a ball that will land clearly out is let go (judged where it lands, not where it is played)
       const land = pred.land;
       const inBounds = Math.abs(land.x) < COURT.halfWidth + AI.outJudge && Math.abs(land.z) < COURT.halfLength + AI.outJudge;
@@ -2354,29 +2367,44 @@ export class TeamAI {
    * read of their set (`AI.defence.react`) it watches our middle run to close on our pin blocker:
    * if, going at the speed it is going (at least a shuffle's), the middle won't be beside the pin
    * blocker (`AI.middle.closeGap` inside it) by their hit, the block will leave a seam where the
-   * middle's hands will be, and the middle back comes up and in onto the seam's line (`seamSpot`),
-   * as fast as it goes, facing the ball, like every defender reading their set (`digging`): its split
-   * step on their hit stops it, there or short of it. Once the blockers are in the air it reads their hands (a late
-   * middle's reach can close the seam). Before, it waited for both blockers to be in the air plus a
-   * reaction time: after the hit, nearly always too late to move. It reads bodies it can see, not
-   * the ball's future, and only while their set flies: after their contact it holds what it read,
-   * like every defender.
+   * middle's hands will be, and the middle back comes up and in towards the seam's line
+   * (`seamSpot`), as fast as it goes, facing the ball, but only as far as leaves it stopped, its
+   * split step loaded, by their hit (`seamStop`): a step in, set, digs; a long run still going at
+   * the hit doesn't (MatusGib, 2026-12-06: "they are usually running while the ball is being hit and
+   * dont attempt a dig because of it, they should be stationary with a split step ready to receive
+   * even if the total movement they make to the inside is not massive"). It holds that read to the
+   * hit, unless it sees the block close: once the blockers are in the air it reads their hands (a
+   * late middle's reach can close the seam). Before, it waited for both blockers to be in the air
+   * plus a reaction time: after the hit, nearly always too late to move. It reads bodies it can see,
+   * not the ball's future, and only while their set flies: after their contact it holds what it
+   * read, like every defender.
    */
-  private readBlockSeam(_set: Touch, setJob: SetJob): void {
+  private readBlockSeam(set: Touch, setJob: SetJob): void {
     const g = this.g;
     const now = g.simTime;
     const mb = this.players.get('OH2');
     const b = mb ? this.brains.get(mb) : null;
     if (!mb || !b || mb.isUser || !b.readSpot || !b.setRead.seen(now)) return;
+    if (this.seamFor !== set) {
+      this.seamFor = set;
+      this.seamAt = null;
+    }
     const s = this.side;
     const atk = this.attack;
+    // (the defence's read has just put it back on its deep spot: a seam it has read stays read)
+    const hold = () => {
+      b.settleFor = this.seamAt ? atk.t : 0;
+      this.seamBy = this.seamAt ? mb : null;
+      if (!this.seamAt) return;
+      b.readSpot = { x: this.seamAt.x * s, z: this.seamAt.z * s };
+      setJob(mb, 'base', b.readSpot, false, atk.t);
+    };
     const x = b.setRead.x(atk.x, now, atk.t) * s;
     const off = Math.abs(atk.z);
-    if (attackKind(x, off) !== 'pin') return;
     const wing = this.players.get(x >= 0 ? 'OPP' : 'OH1');
     const middle = this.players.get('MB');
     const left = atk.t - now;
-    if (!wing || !middle || left <= 0) return;
+    if (attackKind(x, off) !== 'pin' || !wing || !middle || left <= 0) return hold();
     const wx = wing.pos.x + wing.reachX;
     const mx = middle.pos.x + middle.reachX;
     // where the middle's hands will be at the hit: up already, where they are; else as far towards
@@ -2387,12 +2415,52 @@ export class TeamAI {
     const hx = middle.airborne ? mx : mx + way * Math.min(Math.abs(goal - mx), speed * left);
     const at = { x: mb.pos.x * s, z: mb.pos.z * s };
     const line = seamSpot({ x, off, kind: 'pin' }, wx * s, hx * s, at);
-    if (!line) return;
-    // (before: sent no further than a shuffle got it by `AI.pace.early` s before the hit, nor 1.5 m
-    // ahead: slowed all the way and stopped dead a quarter second early, the one defender still
-    // held back when the rest went flat out (MatusGib, 2026-12-06: "they stop too quickly"))
-    b.readSpot = { x: line.x * s, z: line.z * s };
-    setJob(mb, 'base', b.readSpot, false, atk.t);
+    // no seam: the hands it sees up have closed it, so it stays deep; a seam foreseen from the
+    // middle's run stays foreseen until the hands are up
+    if (!line) {
+      if (middle.airborne) this.seamAt = null;
+      return hold();
+    }
+    // towards the seam's line, worked out once: as far as it goes and is still stopped for its split
+    // step (before: re-aimed every step at the line itself, it was still running on the hit, and on
+    // a step where the read flickered the defence's deep spot sent it back)
+    this.seamAt ??= this.seamStop(mb, at, line, atk.t);
+    hold();
+  }
+  private seamFor: unknown = null;
+  /** the middle back stopped in the seam it read for their next hit: the seam ball is its (`pickReceiver`) */
+  private seamBy: Athlete | null = null;
+  /** where the middle back stops for the seam it read, in the defending team's frame (null: none read) */
+  private seamAt: Spot | null = null;
+
+  /**
+   * From `at` towards `to` (the defending team's frame), as far as `a` gets and is stopped by the
+   * moment its split step loads for the hit at `hit` (`AI.splitStep`): from the speed it has that way,
+   * up to a running side step facing the ball (`approachSpeed` × `PLAYER.sideScale`) and down again
+   * at `PLAYER.decel`.
+   */
+  private seamStop(a: Athlete, at: Spot, to: Spot, hit: number): Spot {
+    const dx = to.x - at.x;
+    const dz = to.z - at.z;
+    const d = Math.hypot(dx, dz);
+    if (d === 0) return { ...to };
+    const acc = a.stats.accel;
+    const D = PLAYER.decel;
+    const v = a.stats.approachSpeed * PLAYER.sideScale;
+    const vx = a.vel.x * this.side;
+    const vz = a.vel.z * this.side;
+    const along = (vx * dx + vz * dz) / d;
+    const v0 = clamp(along, 0, v);
+    // what it is going any other way it brakes first
+    const t = hit - this.g.simTime - AI.splitStep.air - AI.splitStep.dip - Math.hypot(vx - (v0 * dx) / d, vz - (v0 * dz) / d) / D;
+    // the top speed of the run that ends stopped on time; a run too short to reach that speed peaks lower
+    const peak = (t + v0 / acc) / (1 / acc + 1 / D);
+    let go: number;
+    if (t <= 0 || peak <= v0) go = (v0 * v0) / (2 * D);
+    else if (peak <= v) go = (peak * peak - v0 * v0) / (2 * acc) + (peak * peak) / (2 * D);
+    else go = (v * v - v0 * v0) / (2 * acc) + v * (t - (v - v0) / acc - v / D) + (v * v) / (2 * D);
+    const k = Math.min(1, go / d);
+    return { x: at.x + dx * k, z: at.z + dz * k };
   }
 
   /**

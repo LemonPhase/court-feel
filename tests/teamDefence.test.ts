@@ -1900,7 +1900,7 @@ describe('the middle back reads our block as it goes up (Mini Rally)', () => {
     return { t, pinX, hold, upAt: () => up };
   }
 
-  it('a late middle leaves a seam: the middle back goes for it flat out as soon as it sees it, and is still on its way into its split step on the hit', () => {
+  it('a late middle leaves a seam: the middle back steps in towards it as far as leaves it stopped, its split step loaded, for the hit (MatusGib, 2026-12-06)', () => {
     const { t, pinX, hold, upAt } = blockUp(3.5 - 1.2);
     const OH2 = t.brain('OH2');
     const mb = t.team.players.get('OH2')!;
@@ -1915,6 +1915,7 @@ describe('the middle back reads our block as it goes up (Mini Rally)', () => {
     let nearest = offLine(deep);
     let hitT = 0;
     let hop = -1;
+    let load = -1;
     let atHit: { speed: number; splitT: number } | null = null;
     t.run(0.75, () => {
       hold();
@@ -1925,23 +1926,59 @@ describe('the middle back reads our block as it goes up (Mini Rally)', () => {
       nearest = Math.min(nearest, offLine(OH2.spot));
       expect(OH2.spot.z).toBeGreaterThanOrEqual(D.seamMin - 1e-9);
       expect(Math.abs(OH2.spot.x)).toBeLessThanOrEqual(COURT.halfWidth - D.sideIn + 1e-9);
+      if (load < 0 && now >= hit - AI.splitStep.air - AI.splitStep.dip - DT) load = mb.speed;
       if (hop < 0 && now >= hit - AI.splitStep.air - DT) hop = mb.speed;
       if (now >= hit - DT) atHit = { speed: mb.speed, splitT: mb.splitT };
     });
-    // it sees the seam as the block goes up, before the hit, and is sent onto the seam ball's line
+    // it sees the seam as the block goes up, before the hit, and holds that read to the hit (before:
+    // on a step where the read flickered the defence's deep spot took it back)
     expect(upAt()).toBeGreaterThan(0);
     expect(upAt()).toBeLessThan(hitT);
     expect(deep.z).toBeCloseTo(D.middleBack, 1);
-    expect(offLine(deep)).toBeGreaterThan(1);
-    // (on it, to the noise in its read of where their hitter meets the set)
-    expect(nearest).toBeLessThan(0.25);
-    expect(mb.pos.z).toBeLessThan(D.middleBack - 0.3);
-    // still going as its split step leaves the floor (before: sent no further than a shuffle got it
-    // a quarter second before the hit, so it had stopped there, 0.17 m/s), and stopped on the contact
-    expect(hop).toBeGreaterThan(1.5);
+    expect(OH2.spot).not.toEqual(deep);
+    // in towards the seam ball's line, if not all the way: it first brakes the run to its deep spot
+    expect(nearest).toBeLessThan(offLine(deep) - 0.5);
+    // stopped as its split step loads, and on the contact (before: still going at 2.9 m/s as the
+    // hop left the floor, and so never dug: MatusGib, 2026-12-06, "they are usually running while
+    // the ball is being hit and dont attempt a dig because of it")
+    expect(load).toBeLessThan(0.3);
+    expect(hop).toBeLessThan(0.3);
     expect(atHit).not.toBeNull();
-    expect(atHit!.speed).toBeLessThan(0.5);
+    expect(atHit!.speed).toBeLessThan(0.3);
     expect(atHit!.splitT).toBeCloseTo(hitT - AI.splitStep.dip - AI.splitStep.air, 5);
+  });
+
+  it('the seam ball goes to the middle back that stepped into the seam, set for it, not to the libero beside it', () => {
+    const { t, hold } = blockUp(3.5 - 1.2);
+    const mb = t.team.players.get('OH2')!;
+    const L = t.team.players.get('L')!;
+    const S = t.team.players.get('S')!;
+    // to their hit: the middle back has stepped in and stopped
+    t.run(0.55, hold);
+    const atk = (t.team as unknown as { attack: { x: number; z: number } }).attack;
+    while (t.team.hitAt() === null || t.s.sim.simTime < t.team.hitAt()!) t.run(DT, hold);
+    // the libero digging in the right back (where the setter was)
+    const rb = { ...S.pos };
+    S.pos.x = L.pos.x;
+    S.pos.z = L.pos.z;
+    L.pos.x = rb.x;
+    L.pos.z = rb.z;
+    // driven through to dig height where the two of them get to it at the same moment (on the line between them)
+    const on = (f: number) => ({ x: L.pos.x + (mb.pos.x - L.pos.x) * f, y: 0.75, z: L.pos.z + (mb.pos.z - L.pos.z) * f });
+    let lo = 0;
+    let hi = 1;
+    for (let i = 0; i < 30; i++) {
+      const f = (lo + hi) / 2;
+      if (t.team.reachTime(L, on(f)) < t.team.reachTime(mb, on(f))) lo = f;
+      else hi = f;
+    }
+    t.spike({ x: atk.x, y: 3.25, z: atk.z }, on(lo), 25);
+    t.run(0.05);
+    // (the libero a step quicker to it: the seam is the middle back's, as it is the libero's when nobody has stepped in)
+    const at = (t.team as unknown as { receiverAt: { x: number; z: number } }).receiverAt;
+    const q = { x: at.x, y: 0.75, z: at.z };
+    expect(t.team.reachTime(L, q)).toBeLessThan(t.team.reachTime(mb, q));
+    expect(t.team.receiver).toBe(mb);
   });
 
   it('a middle still far from the pin as their set goes up: the middle back reads the seam from its run, before any block goes up', () => {
