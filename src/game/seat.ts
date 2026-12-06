@@ -1,8 +1,9 @@
-import { PLAYER, type ServeKind } from '../config';
+import { AI, BLOCK_V, PLAYER, type BlockVersion, type ServeKind } from '../config';
 import type { Athlete } from './athlete';
 import type { ContactSystem } from './contact';
 import { takeKey, type Intent } from './intent';
 import { setStepAssist } from './setAssist';
+import { PLAIN_BODY } from './netSteps';
 import { autoSetJump, takeoffSpot } from './setJump';
 import type { Tutorial } from './tutorial';
 import { UserActions } from './userActions';
@@ -42,6 +43,10 @@ export interface SeatSim {
    * (docs/adr/0011, not built).
    */
   readonly drill: { userSetsNext?(): boolean } | null;
+  /** the ball: whose it is says when the player's feet step along the net as a blocker's */
+  readonly ball: { readonly active: boolean; readonly lastTouch: { readonly side: 1 | -1 | 0 } | null };
+  /** which version of the blockers' footwork plays (`BLOCK_VERSIONS`) */
+  readonly blockVersion: BlockVersion;
 }
 
 /**
@@ -154,6 +159,26 @@ export class Seat {
     // what the arms get ready for in the air, chosen on the floor (a jump keeps what it went up for)
     if (me.grounded) me.airIntent = sets ? 'set' : 'attack';
     if (me.jumpSets) autoSetJump(me, this.sim.contact.setCatch(me)?.jump ?? null, this.sim.simTime);
+    this.netSteps();
+  }
+
+  /**
+   * The player's blocker along the net (issue #208, `NET_STEPS`): at the net on their ball the feet
+   * slide, and cross-step with Shift (a run once it keeps going), as the AI's do. A press with the
+   * legs crossed waits for the lead foot to come round. The block jump's arms: up in front of the
+   * shoulders in the textbook version, else a swing when it plants on the move, faster than
+   * `AI.footwork.swingFrom` m/s along the net. The player's own body is plain in every version:
+   * their speed is theirs to learn, not a hash. Anywhere else (their own team's ball: a hitter's
+   * approach, a setter going to the net) the body runs as anyone's does.
+   */
+  private netSteps(): void {
+    const me = this.body;
+    const lt = this.sim.ball.lastTouch;
+    const theirs = this.sim.ball.active && !!lt && lt.side === -me.side;
+    me.netBody = PLAIN_BODY;
+    me.cmd.netSteps = theirs && Math.abs(me.pos.z) <= AI.blockNet ? (me.cmd.sprint ? 'cross' : 'slide') : null;
+    const still = this.sim.blockVersion === BLOCK_V.textbook || Math.abs(me.vel.x) < AI.footwork.swingFrom;
+    me.cmd.blockArms = still ? 'traditional' : 'swing';
   }
 
   /** put the athlete on a spot, facing `yaw` (a teleport): their look turns with their body. Ends a walk back */
