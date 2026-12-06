@@ -497,7 +497,7 @@ export class TeamPlayer implements Brain {
           else if (this.running) moveTo(a, this.spot.x, this.spot.z, { arrive: 0.6, sprintDist: turnAt });
           // nearer, a shuffle or a side step, facing the ball (a defender from further off at full
           // speed: hips open, a cross step, the eyes still on the ball)
-          else moveTo(a, this.spot.x, this.spot.z, { face: look, arrive: 0.6, sprintDist: dig ? undefined : Infinity });
+          else moveTo(a, this.spot.x, this.spot.z, { face: look, arrive: 0.6, sprintDist: dig ? 0 : Infinity });
           if (setter && !this.running && a.cmd.faceYaw !== null) a.cmd.faceYaw = this.setter.side(a.cmd.faceYaw);
         } else stop(a, face);
         break;
@@ -2069,7 +2069,7 @@ export class TeamAI {
       const spot = readSpots({ x, off, kind: attackKind(x, off), shade })[slot];
       const back = slot === 'S' || slot === 'L' || slot === 'OH2';
       if (spot) {
-        b.readSpot = { x: spot.x * s, z: spot.z * s };
+        b.readSpot = back ? { x: spot.x * s, z: spot.z * s } : this.offSpot(a, spot.x * s, spot.z * s, atk.t);
         setJob(a, 'base', b.readSpot, false, atk.t);
       } else if (back) b.readSpot = this.anchor('defense', slot, a);
     }
@@ -2077,6 +2077,33 @@ export class TeamAI {
   }
   private attackFor: unknown = null;
   private attack = { x: 0, z: 0, t: 0 };
+
+  /**
+   * The off-blocker's spot: on the 3 m line (`AI.defence.offOff`), `offIn` in from its sideline when
+   * it gets there by its split step on their hit, else nearer its own sideline, as near it as puts
+   * it on the line in time. A late off-blocker drops straight back off the net to the line rather
+   * than heading for the middle and being caught short of it (MatusGib, 2026-12-06: "should be on
+   * the 3m line ... he can definitely make it in time"; coaches: the off-blocker drops straight back
+   * to the 10-foot line). Its run: from the speed it has, up to a running side step facing the ball
+   * (`approachSpeed` × `PLAYER.sideScale`), then the slide to a stop under the split step. (Measured before: off a set flying 1 s or more it reached
+   * the line, a median 3.1 m off the net; off one flying 0.8-0.97 s it was caught 1.3-2.6 m off it.)
+   */
+  private offSpot(a: Athlete, x: number, z: number, hit: number): Spot {
+    const t = hit - this.g.simTime - AI.splitStep.air;
+    const acc = a.stats.accel;
+    const v = a.stats.approachSpeed * PLAYER.sideScale;
+    const v0 = Math.min(a.speed, v);
+    const up = (v - v0) / acc;
+    // (then the feet stop for the hop, and it slides on to a stop as it lands)
+    const run = t <= 0 ? 0 : t < up ? v0 * t + 0.5 * acc * t * t : v * t - (v - v0) ** 2 / (2 * acc);
+    const end = t <= 0 ? v0 : Math.min(v, v0 + acc * t);
+    const reach = run + end ** 2 / (2 * PLAYER.decel);
+    const dx = x - a.pos.x;
+    const dz = z - a.pos.z;
+    if (Math.hypot(dx, dz) <= reach || dx === 0) return { x, z };
+    const u = Math.min(1, Math.sqrt(Math.max(0, reach * reach - dz * dz)) / Math.abs(dx));
+    return { x: a.pos.x + u * dx, z };
+  }
 
   /** when their hitter meets the set we are reading (null: no set of theirs read yet) */
   hitAt(): number | null {

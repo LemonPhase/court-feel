@@ -174,6 +174,37 @@ describe('the defence reads their set (Mini Rally, perimeter)', () => {
     expect(atHit!.splitT).toBeCloseTo(atHit!.hit - AI.splitStep.dip - AI.splitStep.air, 5);
   });
 
+  it('off a quicker set the off-blocker still gets to the 3 m line by the hit: it takes the spot it can reach, nearer its sideline, and drops straight back off a fast one (MatusGib, 2026-12-06)', () => {
+    const lane = laneFor('OH', -1);
+    /** where the off-blocker is, and is going, as their hitter meets a set with this apex */
+    const atHit = (apex: number) => {
+      const t = homeTeam();
+      const oh1 = t.team.players.get('OH1')!;
+      const from = oh1.pos.clone();
+      t.touch('set', -1, { x: -SETTER_SPOT.x, y: 2.6, z: -SETTER_SPOT.z }, { x: lane.x, y: 3.25, z: lane.z }, apex);
+      let at: { spot: { x: number; z: number }; pos: THREE.Vector3 } | null = null;
+      t.run(1.6, () => {
+        const hit = t.team.hitAt();
+        if (at === null && hit !== null && t.s.sim.simTime >= hit - DT) at = { spot: { ...t.brain('OH1').spot }, pos: oh1.pos.clone() };
+      });
+      expect(at).not.toBeNull();
+      return { from, ...at! };
+    };
+    // a set flying 1.1 s: the book spot, 3 m in from the sideline, is too far; the line nearer it is
+    // not (before: it headed for the book spot and was caught 2.64 m off the net, 0.4 m short)
+    const high = atHit(4.5);
+    expect(high.spot.z).toBeCloseTo(D.offOff, 5);
+    expect(high.spot.x).toBeLessThan(-(W - D.offIn));
+    expect(Math.hypot(high.spot.x - high.pos.x, high.spot.z - high.pos.z)).toBeLessThan(0.3);
+    expect(high.pos.z).toBeGreaterThan(D.offOff - 0.3);
+    // a set flying 0.9 s: nowhere on the line is in reach, so straight back, as far as it gets
+    const fast = atHit(4.0);
+    expect(fast.spot.z).toBeCloseTo(D.offOff, 5);
+    expect(fast.spot.x).toBeCloseTo(fast.from.x, 2);
+    expect(Math.abs(fast.pos.x - fast.from.x)).toBeLessThan(0.1);
+    expect(fast.pos.z - fast.from.z).toBeGreaterThan(1);
+  });
+
   it('the back row goes to its read spots at full speed, not paced to the hit, is on them before their hitter meets the set, and lands a split step on the contact', () => {
     const t = homeTeam();
     setOutside(t);
