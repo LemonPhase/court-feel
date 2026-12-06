@@ -138,6 +138,14 @@ describe('movement feel', () => {
       expect(top(deg), `${deg}°`).toBeGreaterThanOrEqual(run * PLAYER.sideScale - 1e-6);
     }
     expect(top(90)).toBeCloseTo(run * PLAYER.sideScale, 5);
+    // and backwards: between the side step and the backpedal, never faster than either
+    const lo = run * Math.min(PLAYER.sideScale, PLAYER.backpedalScale);
+    const hi = run * Math.max(PLAYER.sideScale, PLAYER.backpedalScale);
+    for (const deg of [105, 120, 135, 150, 165]) {
+      expect(top(deg), `${deg}°`).toBeLessThanOrEqual(hi + 1e-6);
+      expect(top(deg), `${deg}°`).toBeGreaterThanOrEqual(lo - 1e-6);
+    }
+    expect(top(180)).toBeCloseTo(run * PLAYER.backpedalScale, 5);
   });
 
   it('cannot cross the centre line', () => {
