@@ -790,19 +790,21 @@ describe("the Spike Drill's middle, closing on its pin blocker", () => {
       if (a.state === 'load' && was !== 'load') jumps.push(sim.simTime);
       if (sim.simTime >= tc && sim.simTime < tc + DT) atHit = { air: a.state === 'air', hands: a.pos.x + a.reachX, feet: a.pos.x };
     }
-    return { jumps, atHit };
+    return { jumps, atHit, tc };
   };
 
-  // A go is hit 0.8 s after the set, 3.4 m from the middle of the net: no blocker along the net gets
-  // there (3 m in 1.1-1.2 s to the take-off: Ficklin et al. 2014, NET_STEPS). It used to, at a sprint.
-  it('on a go it cannot get there: at the hit it is still on its way, under half way, and never up before it', () => {
+  // A go is hit 0.8 s after the set, 3.4 m from the middle of the net. The middle runs it flat out
+  // (the sideways approach, issue #208), more than half way, and plants for a late block from as near
+  // as it got: a run that fast takes its plant to brake, so it is off the floor a moment after the hit
+  // (on main, slower, it was just off the floor at the hit).
+  it('on a go it cannot get all the way there: it runs flat out and plants for a late block before the hit, off the floor a moment after it', () => {
     for (let seed = 1; seed <= 4; seed++) {
       const r = goBall(seed);
-      expect(r.jumps.length, `seed ${seed}`).toBeLessThanOrEqual(1);
-      expect(r.atHit.air, `seed ${seed}`).toBe(false);
-      // it went (it is a long way from where it started), not half way
-      expect(r.atHit.feet, `seed ${seed}`).toBeGreaterThan(0.8);
-      expect(r.atHit.feet, `seed ${seed}`).toBeLessThan(1.7);
+      expect(r.jumps, `seed ${seed}`).toHaveLength(1);
+      expect(r.jumps[0], `seed ${seed}`).toBeLessThan(r.tc);
+      // more than half way when it is hit, short of the spot
+      expect(r.atHit.feet, `seed ${seed}`).toBeGreaterThan(1.5);
+      expect(r.atHit.feet, `seed ${seed}`).toBeLessThan(3.4 - AI.defence.handHalf);
     }
   });
 });
