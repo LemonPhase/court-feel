@@ -25,15 +25,18 @@ function ownArms(a: Athlete): { arms: BlockArms; from: number } {
 const chosen = new WeakMap<Athlete, NetStep>();
 
 /**
- * How it goes `d` m along the net with `tLeft` s until it means to jump (Infinity: no hurry).
- * Version 1 by the distance alone; 2 and 3 by the time too: a slide that would be late is a cross-step.
+ * How it goes `d` m along the net with `tLeft` s until it means to jump (Infinity: no hurry): a
+ * middle's long way the sideways approach, in every version; a middling one, and any long one of a
+ * pin blocker's, a cross-step; a short one a slide, which in versions 2 and 3, if it would be late, is
+ * a drive.
  */
 export function pickFootwork(a: Athlete, v: BlockVersion, d: number, tLeft: number): NetStep {
   const F = AI.footwork;
+  if (d > F.approachFrom && a.role === 'MB') return 'approach';
   if (d > F.slideMax) return 'cross';
   if (v === BLOCK_V.textbook) return 'slide';
   // the slide's time: getting going, then at its top speed (from standing; a body already moving goes sooner)
-  const top = netTop('slide', a.stats.shuffleSpeed, a.netBody, 1);
+  const top = netTop('slide', a.stats, a.netBody, 1);
   const t = d / top + top / (2 * NET_STEPS.accel);
   return t + F.rush <= tLeft ? 'slide' : 'drive';
 }
@@ -75,6 +78,19 @@ export function blockRise(a: Athlete, arms: BlockArms): number {
 /** how far a block jump planted at `v` m/s along the net carries before its hands peak (m): a drift block */
 export function blockDrift(a: Athlete, arms: BlockArms, v: number): number {
   return v * NET_STEPS.arms[arms].carry * (PLAYER.loadMin + blockRise(a, arms));
+}
+
+/**
+ * How far (m) a block jump pressed now at `v` m/s along the net carries the body before its hands
+ * peak: on through the crossed legs coming round, braking through the plant, then the drift. A run
+ * along the net ends in its plant (the plant is the brake), so a blocker closing in presses this far
+ * from its spot.
+ */
+export function plantTravel(a: Athlete, arms: BlockArms, v: number): number {
+  const c = NET_STEPS.arms[arms].carry;
+  const tb = (v * (1 - c)) / PLAYER.plantBrake;
+  const brake = (v * v * (1 - c * c)) / (2 * PLAYER.plantBrake) + c * v * Math.max(0, PLAYER.loadMin - tb);
+  return v * a.netFeet.untangleIn + brake + c * v * blockRise(a, arms);
 }
 
 /**

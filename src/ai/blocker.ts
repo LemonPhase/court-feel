@@ -359,7 +359,7 @@ export class BlockerBrain implements Brain {
     // error only moves where it lines up. Its own hitter it always follows
     if (spot !== null && this.helpFor !== this.setRef) {
       this.helpFor = this.setRef;
-      const run = netTop('cross', a.stats.shuffleSpeed, a.netBody, spot - a.pos.x) * Math.max(0, this.tJump - now);
+      const run = netTop('cross', a.stats, a.netBody, spot - a.pos.x) * Math.max(0, this.tJump - now);
       this.helps = this.ownInside || kind !== 'middle' || Math.abs(spot - a.pos.x) - AI.wing.lateReach <= run;
     }
     if (want === null || !this.helps) {
@@ -380,8 +380,8 @@ export class BlockerBrain implements Brain {
     // its read until its last steps run into the jump, which carries it the rest of the way (a drift
     // block); out at the line it gets there and goes straight up
     const yaw = netYaw(a.side);
-    const toGo = d - (inward ? this.drift(netTop('slide', a.stats.shuffleSpeed, a.netBody, want - a.pos.x)) : 0);
-    const v = netTop(pickFootwork(a, g.blockVersion, toGo, this.tJump - now), a.stats.shuffleSpeed, a.netBody, want - a.pos.x);
+    const toGo = d - (inward ? this.drift(netTop('slide', a.stats, a.netBody, want - a.pos.x)) : 0);
+    const v = netTop(pickFootwork(a, g.blockVersion, toGo, this.tJump - now), a.stats, a.netBody, want - a.pos.x);
     if (inward && a.state === 'ground' && now < this.tJump - this.setOff(d, v)) stop(a, yaw);
     else {
       const arrive = Math.max(AI.blocking.arrive, (a.speed * a.speed) / (2 * PLAYER.decel));

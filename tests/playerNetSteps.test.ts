@@ -5,8 +5,9 @@ import { DT, scene } from './scene';
 
 // The player's own blocker moves along the net as the AI's do (issue #208): a blocker is no
 // sprinter there. Without Shift the feet slide (step-close, never crossed; about 2 m/s), with Shift
-// they cross-step, and a cross-step kept up becomes a run (Ficklin et al. 2014, Wei et al. 2026:
-// the hip at about 2.3 m/s in a 3 m cross-step). Only at the net, on their ball: anywhere else, and
+// it runs the sideways approach (a jab, then the legs passing each other side-on, the attack
+// approach run along the net: Pinto et al. 2019's jab), as fast as its attack approach. Short, it is
+// the three-step crossover. Only at the net, on their ball: anywhere else, and
 // on their own team's ball (a hitter's approach, a setter going to the net), the body runs as before.
 
 interface Moved {
@@ -52,12 +53,12 @@ describe('the player’s blocker along the net', () => {
     expect(r.peak).toBeGreaterThan(NET_STEPS.top.slide - 0.3);
   });
 
-  it('cross-steps with Shift, crossing over, and runs once it keeps going: faster than a slide, slower than a sprint', () => {
+  it('runs the sideways approach with Shift, the legs passing each other: as fast as its attack approach, no faster', () => {
     const r = move({ sprint: true });
+    expect(r.me.cmd.netSteps).toBe('approach');
     expect(r.crossedOnce).toBe(true);
-    expect(r.peak).toBeGreaterThan(NET_STEPS.top.slide + 0.5);
-    expect(r.peak).toBeLessThan(NET_STEPS.top.run + 0.05);
-    expect(r.peak).toBeLessThan(r.me.stats.approachSpeed * 0.9);
+    expect(r.peak).toBeGreaterThan(r.me.stats.approachSpeed * 0.9);
+    expect(r.peak).toBeLessThan(r.me.stats.approachSpeed + 0.05);
   });
 
   it('runs as before away from the net, and at the net on their own team’s ball', () => {
@@ -65,8 +66,8 @@ describe('the player’s blocker along the net', () => {
     const ours = move({ sprint: true, theirBall: false });
     expect(off.me.cmd.netSteps ?? null).toBeNull();
     expect(ours.me.cmd.netSteps ?? null).toBeNull();
-    expect(off.peak).toBeGreaterThan(NET_STEPS.top.run + 0.3);
-    expect(ours.peak).toBeGreaterThan(NET_STEPS.top.run + 0.3);
+    expect(off.peak).toBeGreaterThan(NET_STEPS.top.cross + 0.3);
+    expect(ours.peak).toBeGreaterThan(NET_STEPS.top.cross + 0.3);
   });
 
   it('plants with its hands up in the textbook version, and swings its arms planting on the move in the others', () => {

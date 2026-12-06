@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { NET_STEPS, PLAYER, SIM, TIMING } from '../src/config';
-import { moveTo } from '../src/ai/brain';
+import { moveTo, stop } from '../src/ai/brain';
 import { Athlete } from '../src/game/athlete';
 import { blockArmsUp } from '../src/game/blockHands';
 import type { BlockArms, NetStep } from '../src/game/netSteps';
@@ -19,6 +19,11 @@ import type { BlockArms, NetStep } from '../src/game/netSteps';
 // - A traditional block (hands up in front of the shoulders) leaves the floor at 0.19 ± 0.13 m/s
 //   along the net, a swing block at 0.74 ± 0.24 m/s, and jumps higher (centre of mass 0.38 m against
 //   0.32 m: Ficklin et al. 2014).
+// - A long move is a sideways approach (Pinto et al. 2019's jab step: the shoulders perpendicular to
+//   the net, running along it, and the plant turning square), an attack approach run along the
+//   net: as fast as that body's approach, and a middle gets from the middle of the net to the pin
+//   blocker in time to close a men's high ball (the owner's call, issue #208: the papers' blockers,
+//   youth men and college women, are slower than an elite middle).
 
 const DT = 1 / SIM.hz;
 
@@ -125,15 +130,46 @@ describe('a blocker along the net', () => {
     expect(r.takeoff).toBeLessThan(1.45);
   });
 
-  it('moves along the net slower than it runs: a slide tops out near 2 m/s, a cross-step near 3.5 m/s', () => {
+  it('moves along the net slower than it runs on a slide and a cross-step: a slide tops out near 2 m/s, a cross-step near 3.5 m/s', () => {
     const slide = drive({ kind: 'slide', dist: 4, maxT: 2.5, pressAt: -1 });
-    const cross = drive({ kind: 'cross', dist: 3, pressAt: -1 });
+    const cross = drive({ kind: 'cross', dist: 1.8, pressAt: -1 });
     expect(slide.peak).toBeLessThan(NET_STEPS.top.slide + 0.05);
     expect(slide.peak).toBeGreaterThan(NET_STEPS.top.slide - 0.3);
     expect(cross.peak).toBeLessThan(NET_STEPS.top.cross + 0.05);
     expect(cross.peak).toBeGreaterThan(slide.peak + 0.5);
-    // a middle running along the net used to reach 4.5 m/s, nearly its sprint
     expect(cross.peak).toBeLessThan(cross.a.stats.approachSpeed * 0.8);
+  });
+
+  it('runs a long move as a sideways approach, as fast as its attack approach: from a standing start 3.5 m along the net and off the floor in about a second', () => {
+    const r = drive({ kind: 'approach', dist: 3.5, arms: 'swing' });
+    expect(r.peak).toBeGreaterThan(r.a.stats.approachSpeed * 0.9);
+    expect(r.peak).toBeLessThan(r.a.stats.approachSpeed + 0.05);
+    expect(r.takeoff).toBeGreaterThan(0.8);
+    expect(r.takeoff).toBeLessThan(1.05);
+    // it runs: the legs pass each other, and it never plants them crossed
+    expect(r.crossedOnce).toBe(true);
+    expect(r.crossedAtPlant).toBe(false);
+    // a swing block out of it drifts on
+    expect(r.vx).toBeGreaterThan(0.6);
+    // far faster than a cross-step over the same way
+    const cross = drive({ kind: 'cross', dist: 3.5, arms: 'swing' });
+    expect(cross.takeoff - r.takeoff).toBeGreaterThan(0.2);
+  });
+
+  it('a cross-step kept up (past `NET_STEPS.runAfter` crossovers) turns into the sideways approach', () => {
+    const a = new Athlete('MB', 1);
+    a.place(0, 0.45, 0);
+    const seen: string[] = [];
+    for (let t = 0; t < 1.5; t += DT) {
+      a.cmd.netSteps = 'cross';
+      moveTo(a, 6, 0.45, { face: 0, arrive: 0.3 });
+      a.step(DT, t);
+      const k = a.netFeet.stepping;
+      if (seen[seen.length - 1] !== k) seen.push(k);
+      if (k === 'cross') expect(a.netFeet.crossovers).toBeLessThanOrEqual(NET_STEPS.runAfter);
+    }
+    expect(seen).toEqual(['cross', 'approach']);
+    expect(Math.abs(a.vel.x)).toBeGreaterThan(a.stats.approachSpeed * 0.9);
   });
 
   it('leaves the floor almost still on a traditional block, and drifting on a swing block, higher', () => {
@@ -266,6 +302,30 @@ describe('a blocker along the net', () => {
     // standing at the net it would plant traditional: the hands are up
     a.cmd.blockArms = 'traditional';
     expect(blockArmsUp(a, act, t)).toBe(1);
+  });
+
+  it('pressed with the legs crossed at speed and told to stop, it plants out of its steps at once (the lead foot coming round is the brake step)', () => {
+    const a = new Athlete('MB', 1);
+    a.place(0, 0.45, 0);
+    let t = 0;
+    let pressed = -1;
+    let takeoff = -1;
+    for (; t < 3 && takeoff < 0; t += DT) {
+      a.cmd.netSteps = 'approach';
+      a.cmd.blockArms = 'swing';
+      if (pressed < 0) moveTo(a, 8, 0.45, { face: 0, arrive: 0.3 });
+      else stop(a, 0);
+      if (pressed < 0 && Math.abs(a.vel.x) > 4 && a.netFeet.crossed && a.canJump()) {
+        a.jumpPress();
+        a.jumpRelease();
+        pressed = t;
+      }
+      a.step(DT, t);
+      if (a.state === 'air') takeoff = t;
+    }
+    expect(pressed).toBeGreaterThan(0);
+    // the lead foot comes round and the plant brakes it, at once
+    expect(takeoff - pressed).toBeLessThan(NET_STEPS.step.round.time + 0.25);
   });
 
   it('pressed in the middle of a run, the plant is the next step: the lead foot comes round and it goes, it never crosses over again', () => {

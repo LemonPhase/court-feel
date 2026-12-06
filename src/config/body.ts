@@ -260,9 +260,16 @@ export const PLAYER = {
  *   when a short move has to be quick (Pinto 2019: one or two steps, most often on a fast set).
  * - `cross`: the cross-step. The lead foot opens, the trail foot crosses over in front of it (on the
  *   net side), the lead foot comes round and plants; "the third step and the plant overlap" (Wei et
- *   al. 2026). Kept up past `runAfter` crossovers it is a run (`run`): the shoulders turn to the
- *   way it goes and the steps pass each other as a run's do (the "jab" or "running step":
- *   Hernández-Hernández et al. 2020).
+ *   al. 2026). Kept up past `runAfter` crossovers it is the sideways approach.
+ * - `approach`: the sideways approach (Pinto 2019's jab: "the athlete is parallel to the net and
+ *   there is a movement with the shoulders perpendicularly to the net, ending the motion as he
+ *   started it"; the swing block's footwork). A short jab of the lead foot, then the body runs along
+ *   the net with the hips and shoulders turned to where it goes, the legs passing each other as a
+ *   run's do (the "running step": Hernández-Hernández et al. 2020), the arms swinging; the lead foot
+ *   comes round to brake and the plant turns the body square to the net for the jump. It is an
+ *   attack approach run along the net, so it goes as fast as that body's attack approach and gets
+ *   going as quickly (`approach`, the athlete's `approachSpeed` and `accel`). A long move takes it:
+ *   a middle to the pins, a pin blocker coming in to the middle (`AI.footwork.approachFrom`).
  *
  * Nobody jumps with the legs crossed: a jump pressed while they are waits for the lead foot to come
  * round (`Athlete.jumpPress`), as the plant is that step.
@@ -277,17 +284,24 @@ export const PLAYER = {
  *   3 m/s and more in between (Wei et al. 2026, PeerJ, 22 youth men, 1.92 m, measured the hips at
  *   2.26-2.35 m/s in the second and third steps of a shorter move). No study timed a slide or a run
  *   along the net: the slide's 2.0 is a step-close's step (`step.slide`) at its cadence, the drive's
- *   3.0 a long lunge of a step (`step.drive`, our estimate) a little under the cross-step's, and the
- *   run's 4.0 is our estimate, a little over the cross-step (Kwak 1989: the crossover moves faster
- *   than the slide; Pinto 2019: the jab is for the longest way). A middle running along the net
- *   used to reach its sprint, 4.5 m/s, and was 2.7 m along it in 0.7 s: no real blocker is.
- * - `accel` (m/s^2): how fast the body gets going along the net (not stopping: `PLAYER.decel`).
- *   Set so a cross-step from standing to 3 m takes the 1.1-1.3 s measured (tests/netSteps.test.ts).
+ *   3.0 a long lunge of a step (`step.drive`, our estimate) a little under the cross-step's (Kwak
+ *   1989: the crossover moves faster than the slide).
+ * - `approach` (x the athlete's own `approachSpeed`): the sideways approach's top speed. 1: it is
+ *   the attack approach turned along the net. Bent from the papers, on purpose, and said here: the
+ *   blockers measured (Ficklin: college women; Wei: youth men) would leave an elite men's middle
+ *   1.2-1.5 m short of its pin blocker on an in-system high ball (set to hit 1.25 s), and the
+ *   owner, who plays, saw that as too slow (issue #208). Elite middles close that block; this is the
+ *   speed that lets ours, and it is no faster than the same body's run at a spike.
+ * - `accel` (m/s^2): how fast the body gets going along the net on a slide, a drive and a
+ *   cross-step (not stopping: `PLAYER.decel`; the approach's is the athlete's own `accel`). Set so a
+ *   cross-step from standing to 3 m takes the 1.1-1.3 s measured (tests/netSteps.test.ts).
  * - `step`: how long a step is (x height, the body's travel while that foot is in the air): a step
  *   lasts about `time` s, the body speeding up through it as it can (`accel`, up to `top`), and is
  *   at least `min` and at most `max` long. Each
  *   kind: `slide` (both feet of a step-close), `drive` (its long step and the close), `open` (the cross-step's first step), `cross` (the
- *   crossover, and each step of a run) and `round` (the lead foot coming round). Wei et al. 2026
+ *   crossover), `round` (the lead foot coming round), and the approach's `jab` (its first, short,
+ *   quick step) and `stride` (each running step after it: a run's stride, about 0.6 H at 4-5 m/s
+ *   and four steps a second, our estimate from the sprint). Wei et al. 2026
  *   measured the crossover foot travelling 1.17 ± 0.20 m (0.61 H): the foot goes from beside the
  *   body to just past it, `crossLand` x H past the body, so the body travels a little under 0.4 H
  *   on that step. The times are our estimates: a 3 m cross-step is three steps and the plant in
@@ -297,7 +311,7 @@ export const PLAYER = {
  *   mid-step, or sooner: the body stopping under it, it lands within `settleT` s, as far from the body
  *   as it was going to); `moveV` (m/s): slower than this along the net the feet stop stepping, and
  *   come back under the body, uncrossed, one step of `settleT` s at a time if a foot is more than
- *   `settle` x stance from its place; `runAfter`: crossovers before a cross-step is a run.
+ *   `settle` x stance from its place; `runAfter`: crossovers before a cross-step is the approach.
  * - `arms`: the block jump's arms (Ficklin et al. 2014; Neves et al. 2011, 13 Division I women):
  *   `traditional`, the hands up in front of the shoulders from the start; `swing`, the arms swung
  *   low and up through the jump as an attacker's; `wing` (the chicken wing), the elbows bent at 90
@@ -326,7 +340,8 @@ export const PLAYER = {
  */
 export const NET_STEPS = {
   stance: 0.13,
-  top: { slide: 2.0, drive: 3.0, cross: 3.5, run: 4.0 },
+  top: { slide: 2.0, drive: 3.0, cross: 3.5 },
+  approach: 1,
   refShuffle: 3.6,
   accel: 10,
   step: {
@@ -335,6 +350,8 @@ export const NET_STEPS = {
     open: { time: 0.28, min: 0.08, max: 0.3 },
     cross: { time: 0.3, min: 0.15, max: 0.44 },
     round: { time: 0.18, min: 0.1, max: 0.36 },
+    jab: { time: 0.14, min: 0.05, max: 0.18 },
+    stride: { time: 0.22, min: 0.15, max: 0.6 },
   },
   crossLand: 0.04,
   moveV: 0.3,

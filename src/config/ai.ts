@@ -552,7 +552,13 @@ export const AI = {
   /**
    * How an AI blocker moves along the net (issue #208): `NET_STEPS` has the feet and their speeds,
    * src/ai/netFootwork.ts the choice. Which footwork and which arms, by the version that plays
-   * (`BLOCK_VERSION`, `?blockv=`):
+   * (`BLOCK_VERSION`, `?blockv=`). In every version a middle's move longer than `approachFrom` m is
+   * the sideways approach (Pinto et al. 2019's jab, the swing block's footwork: the owner, who plays,
+   * asked for it, issue #208; 2 m is about where a crossover's three steps run out). A pin blocker
+   * (an outside, an opposite, a setter at the net) keeps the cross-step however far it goes: it
+   * stays square to the hitter in front of it, as coaching teaches and as Pinto counted the
+   * crossover most often at the pins. The owner's call; the side-on run was tried on the pins too,
+   * and their block on a pipe or an inside ball, timed for a square body, overran or stood.
    * - 1, textbook: a slide up to `slideMax` m, a cross-step further (and a run when it keeps going);
    *   the hands up in front of the shoulders (traditional) every time. Coaching: one or two slide
    *   steps for a short move, the crossover beyond (USA Volleyball blocking footwork).
@@ -566,10 +572,11 @@ export const AI = {
    *   traditional whatever their speed, each planting into the swing at its own speed, `swingVary`
    *   (±, a fraction) from `swingFrom`. The shares are our estimate: no count of block arm styles in
    *   men's play was found.
-   * `slideMax`, `rush` and `swingFrom` are first choices, to be judged by play.
+   * `slideMax`, `approachFrom`, `rush` and `swingFrom` are first choices, to be judged by play.
    */
   footwork: {
     slideMax: 1.2,
+    approachFrom: 2.0,
     rush: 0.15,
     swingFrom: 1.5,
     style: { swing: 0.55, wing: 0.2 },

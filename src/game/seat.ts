@@ -164,8 +164,9 @@ export class Seat {
 
   /**
    * The player's blocker along the net (issue #208, `NET_STEPS`): at the net on their ball the feet
-   * slide, and cross-step with Shift (a run once it keeps going), as the AI's do. A press with the
-   * legs crossed waits for the lead foot to come round. The block jump's arms: up in front of the
+   * slide, and with Shift run the sideways approach (the three-step crossover, run on: the legs
+   * passing each other side-on), as the AI's do. A press with the legs crossed waits for the lead
+   * foot to come round. The block jump's arms: up in front of the
    * shoulders in the textbook version, else a swing when it plants on the move, faster than
    * `AI.footwork.swingFrom` m/s along the net. The player's own body is plain in every version:
    * their speed is theirs to learn, not a hash. Anywhere else (their own team's ball: a hitter's
@@ -176,7 +177,7 @@ export class Seat {
     const lt = this.sim.ball.lastTouch;
     const theirs = this.sim.ball.active && !!lt && lt.side === -me.side;
     me.netBody = PLAIN_BODY;
-    me.cmd.netSteps = theirs && Math.abs(me.pos.z) <= AI.blockNet ? (me.cmd.sprint ? 'cross' : 'slide') : null;
+    me.cmd.netSteps = theirs && Math.abs(me.pos.z) <= AI.blockNet ? (me.cmd.sprint ? 'approach' : 'slide') : null;
     const still = this.sim.blockVersion === BLOCK_V.textbook || Math.abs(me.vel.x) < AI.footwork.swingFrom;
     me.cmd.blockArms = still ? 'traditional' : 'swing';
   }

@@ -9,8 +9,11 @@ import { clamp, clamp01, hash01, lerp } from '../core/mathx';
  * front, the hips) is the animator's: it draws them from this.
  */
 
-/** how a blocker moves along the net: a slide (step-close), a drive (the same with one long, fast step), a cross-step, a run (the cross-step kept up) */
-export type NetStep = 'slide' | 'drive' | 'cross' | 'run';
+/**
+ * how a blocker moves along the net: a slide (step-close), a drive (the same with one long, fast
+ * step), a cross-step, the sideways approach (a run along the net, side-on: also a cross-step kept up)
+ */
+export type NetStep = 'slide' | 'drive' | 'cross' | 'approach';
 
 /** the arms of a block jump: hands up from the start, a chicken wing, a full swing (`NET_STEPS.arms`) */
 export type BlockArms = 'traditional' | 'wing' | 'swing';
@@ -50,9 +53,26 @@ export function netBodyFor(id: string, side: 1 | -1): NetBody {
   };
 }
 
-/** the top speed along the net (m/s) of a body whose shuffle is `shuffle` m/s, with this footwork */
-export function netTop(kind: NetStep, shuffle: number, body: Readonly<NetBody>, dir: number): number {
-  return NET_STEPS.top[kind] * (shuffle / NET_STEPS.refShuffle) * body.speed * (dir >= 0 ? body.plusX : body.minusX);
+/** what of an athlete's own speed its footwork along the net goes by */
+export interface NetPace {
+  shuffleSpeed: number;
+  approachSpeed: number;
+  accel: number;
+}
+
+/**
+ * the top speed along the net (m/s) of a body with this pace, with this footwork: a slide, a drive or
+ * a cross-step scaled by its shuffle, the sideways approach its attack approach's
+ */
+export function netTop(kind: NetStep, pace: Readonly<NetPace>, body: Readonly<NetBody>, dir: number): number {
+  const top =
+    kind === 'approach' ? pace.approachSpeed * NET_STEPS.approach : NET_STEPS.top[kind] * (pace.shuffleSpeed / NET_STEPS.refShuffle);
+  return top * body.speed * (dir >= 0 ? body.plusX : body.minusX);
+}
+
+/** how fast (m/s^2) it gets going along the net with this footwork: the approach as it runs, the others stepping */
+export function netAccel(kind: NetStep, pace: Readonly<NetPace>): number {
+  return kind === 'approach' ? pace.accel : NET_STEPS.accel;
 }
 
 /**
@@ -80,7 +100,7 @@ export class NetFeet {
   private c1 = 0;
   /** the way the feet are going along the net (+1: world +x) */
   dir: -1 | 1 = 1;
-  /** the footwork they step: a cross-step turns into a run after `NET_STEPS.runAfter` crossovers */
+  /** the footwork they step: a cross-step turns into the approach after `NET_STEPS.runAfter` crossovers */
   kind: NetStep = 'slide';
   /** crossovers in this move */
   crossovers = 0;
@@ -91,7 +111,7 @@ export class NetFeet {
 
   /** the body's footwork now: what it asked for, a run once the crossovers have gone on */
   get stepping(): NetStep {
-    return this.kind === 'cross' && this.crossovers > NET_STEPS.runAfter ? 'run' : this.kind;
+    return this.kind === 'cross' && this.crossovers > NET_STEPS.runAfter ? 'approach' : this.kind;
   }
 
   /** the feet are crossed: the left foot on the right foot's side of it */
@@ -147,9 +167,9 @@ export class NetFeet {
    * One step of the simulation: the foot in the air goes on with the body (and lands, at the latest,
    * its kind's `time` after it lifted), then the next step starts if the body is going along the net.
    * `x`, `vx`: the body's x and speed along it; `height`: its height; `body`: its own step length;
-   * `top`: how fast it can go along the net with this footwork (m/s).
+   * `top`, `accel`: how fast it can go along the net with this footwork (m/s) and get going (m/s^2).
    */
-  step(dt: number, x: number, vx: number, kind: NetStep, height: number, body: Readonly<NetBody>, top: number): void {
+  step(dt: number, x: number, vx: number, kind: NetStep, height: number, body: Readonly<NetBody>, top: number, accel: number): void {
     const S = NET_STEPS;
     const w = S.stance * height;
     if (kind !== this.kind) {
@@ -195,7 +215,7 @@ export class NetFeet {
     // how far the body goes in a step of this kind: speeding up through it as far as it can
     const len = (k: keyof typeof S.step) => {
       const s = S.step[k];
-      const end = Math.min(Math.max(top, v), v + S.accel * s.time);
+      const end = Math.min(Math.max(top, v), v + accel * s.time);
       return clamp(((v + end) / 2) * s.time, s.min * height, s.max * height) * body.step;
     };
     if (this.crossed) {
@@ -210,13 +230,14 @@ export class NetFeet {
       else this.start(leadIsR ? 1 : -1, 'lead', x, x + dir * len(k), dir * w);
       return;
     }
-    // a cross-step: open with the lead foot from a stance, then the trail crosses over in front
+    // a cross-step: open with the lead foot from a stance, then the trail crosses over in front; the
+    // approach jabs, then runs (each crossover a stride)
     if (this.last === null || this.last === 'settle' || this.last === 'lead' || this.last === 'close') {
-      this.start(leadIsR ? 1 : -1, 'open', x, x + dir * len('open'), dir * w);
+      this.start(leadIsR ? 1 : -1, 'open', x, x + dir * len(this.kind === 'approach' ? 'jab' : 'open'), dir * w);
       return;
     }
     this.crossovers++;
-    this.start(leadIsR ? -1 : 1, 'cross', x, x + dir * len('cross'), dir * S.crossLand * height);
+    this.start(leadIsR ? -1 : 1, 'cross', x, x + dir * len(this.stepping === 'approach' ? 'stride' : 'cross'), dir * S.crossLand * height);
   }
 
   /** lift foot `f` (-1 left, 1 right) for a step that ends with the body at `c1`, the foot landing `land` m past it */
@@ -224,7 +245,19 @@ export class NetFeet {
     this.swing = f;
     this.role = role;
     this.u = 0;
-    const k = role === 'lead' || role === 'close' ? (this.kind === 'drive' ? 'drive' : 'slide') : role === 'settle' ? 'round' : role;
+    const run = this.stepping === 'approach';
+    const k =
+      role === 'lead' || role === 'close'
+        ? this.kind === 'drive'
+          ? 'drive'
+          : 'slide'
+        : role === 'settle'
+          ? 'round'
+          : run && role === 'open'
+            ? 'jab'
+            : run && role === 'cross'
+              ? 'stride'
+              : role;
     this.rate = 1 / NET_STEPS.step[k].time;
     this.c0 = c0;
     this.c1 = c1;

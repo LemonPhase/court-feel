@@ -4,7 +4,9 @@ import { netFootwork, pickArms, pickFootwork } from '../src/ai/netFootwork';
 import { Athlete } from '../src/game/athlete';
 import { netBodyFor, PLAIN_BODY } from '../src/game/netSteps';
 
-// The three versions of an AI blocker's footwork and arms (issue #208, `AI.footwork`):
+// The three versions of an AI blocker's footwork and arms (issue #208, `AI.footwork`). In all of
+// them a middle's long move is the sideways approach (Pinto et al. 2019's jab), a pin blocker's the
+// cross-step:
 // - 1, textbook: a slide for a short move, a cross-step for a long one, the hands up every time.
 // - 2, the situation: the time there is chooses the step (a slide that would be late is a drive:
 //   one long step and the plant, Pinto et al. 2019, most often on a fast set), and planting on the
@@ -15,7 +17,7 @@ import { netBodyFor, PLAIN_BODY } from '../src/game/netSteps';
 const F = AI.footwork;
 const { textbook, situation, individual } = BLOCK_V;
 
-function blocker(role: 'MB' | 'OH' | 'OPP' = 'MB', side: 1 | -1 = 1, number = 1, name = 'A'): Athlete {
+function blocker(role: 'MB' | 'OH' | 'OPP' | 'S' = 'MB', side: 1 | -1 = 1, number = 1, name = 'A'): Athlete {
   const a = new Athlete(role, side);
   a.number = number;
   a.name = name;
@@ -28,6 +30,14 @@ describe('the footwork an AI blocker chooses', () => {
     for (const v of [textbook, situation, individual]) {
       expect(pickFootwork(blocker(), v, F.slideMax + 0.5, Infinity)).toBe('cross');
       expect(pickFootwork(blocker(), v, F.slideMax + 0.5, 0.1)).toBe('cross');
+    }
+  });
+
+  it('runs a middle’s long move as the sideways approach in every version; a pin blocker keeps the cross-step, square to its hitter', () => {
+    for (const v of [textbook, situation, individual]) {
+      expect(pickFootwork(blocker('MB'), v, F.approachFrom + 0.5, Infinity)).toBe('approach');
+      expect(pickFootwork(blocker('MB'), v, F.approachFrom - 0.2, Infinity)).toBe('cross');
+      for (const role of ['OH', 'OPP', 'S'] as const) expect(pickFootwork(blocker(role), v, F.approachFrom + 1.5, Infinity)).toBe('cross');
     }
   });
 
@@ -67,7 +77,7 @@ describe('the footwork an AI blocker chooses', () => {
 describe('the arms of an AI block jump', () => {
   it('are up in front of the shoulders every time in the textbook version', () => {
     expect(pickArms(blocker(), textbook, 0)).toBe('traditional');
-    expect(pickArms(blocker(), textbook, NET_STEPS.top.run)).toBe('traditional');
+    expect(pickArms(blocker(), textbook, NET_STEPS.top.cross)).toBe('traditional');
   });
 
   it('swing when it plants on the move, and stay up when it plants still (the situation)', () => {
@@ -84,7 +94,7 @@ describe('the arms of an AI block jump', () => {
         for (let number = 1; number <= 12; number++) {
           const a = blocker(role, side, number, `P${number}`);
           expect(pickArms(a, individual, 0)).toBe('traditional');
-          seen.add(pickArms(a, individual, NET_STEPS.top.run));
+          seen.add(pickArms(a, individual, NET_STEPS.top.cross));
           n++;
         }
     expect(n).toBeGreaterThan(50);

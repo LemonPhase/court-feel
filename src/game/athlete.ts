@@ -6,7 +6,7 @@ import { standingReach } from './proportions';
 import { bodyStats, type CustomBody } from './body';
 import { clearBlockShape, plainShape, type BlockShape, type ShapeTravel } from './blockShape';
 import { diveSpeedAfter, diveStop } from './dive';
-import { NetFeet, netTop, PLAIN_BODY, type BlockArms, type NetBody, type NetStep } from './netSteps';
+import { NetFeet, netAccel, netTop, PLAIN_BODY, type BlockArms, type NetBody, type NetStep } from './netSteps';
 import type { SetTouch } from './setTiming';
 import { angleLerp, clamp, clamp01, damp, dirFromYaw, lerp, rightFromYaw, wrapAngle, yawFromDir } from '../core/mathx';
 
@@ -468,11 +468,12 @@ export class Athlete {
       topSpeed *= recover;
       // along the net a blocker steps its footwork: as fast as that goes, and no faster (`NET_STEPS`)
       const net = cmd.netSteps;
-      const topX = net ? netTop(this.netFeet.on ? this.netFeet.stepping : net, st.shuffleSpeed, this.netBody, mx) * recover : topSpeed;
+      const netKind = net ? (this.netFeet.on ? this.netFeet.stepping : net) : null;
+      const topX = netKind ? netTop(netKind, st, this.netBody, mx) * recover : topSpeed;
       const dvx = mx * topX - this.vel.x;
       const dvz = mz * topSpeed - this.vel.z;
       const want = Math.hypot(mx * topX, mz * topSpeed);
-      const accel = want > this.speed + 0.05 ? (net ? NET_STEPS.accel : st.accel) : PLAYER.decel;
+      const accel = want > this.speed + 0.05 ? (netKind ? netAccel(netKind, st) : st.accel) : PLAYER.decel;
       const dl = Math.hypot(dvx, dvz);
       const maxD = accel * dt;
       if (dl > maxD) {
@@ -611,7 +612,8 @@ export class Athlete {
       net,
       this.height,
       this.netBody,
-      netTop(f.stepping, this.stats.shuffleSpeed, this.netBody, this.vel.x),
+      netTop(f.stepping, this.stats, this.netBody, this.vel.x),
+      netAccel(f.stepping, this.stats),
     );
     if (this.plantWait && !f.tangled) this.plantNow();
   }
