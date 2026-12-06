@@ -680,10 +680,13 @@ screen show them. Only your player uses them; AI players keep the defaults.
    set in time. If you can't get to the ball at all, **H** calls for help: the
    libero sets it if it can, else a team-mate bumps it up. With **Auto help
    call** on (Settings, on by default) a pass you can't get to is called HELP
-   for you as a setter reads it (0.2 s after it is played), by the test an AI
-   setter uses: from where you are then, running flat out, you would not get
-   your hands to it before it drops through them. A pass only you could get to
-   (or nobody) stays yours. It is judged once; H still calls it any time.
+   for you as a setter reads it (0.2 s after it is played), by the reach test
+   an AI setter is given: from where you are then, running flat out, you would
+   not get your hands to it before it drops through them. (An AI setter is
+   judged as the pass leaves, so the two are close, not the same.) It is only
+   called when a team-mate gets there on their feet: a pass only a dive reaches,
+   yours or theirs, stays yours, and so does one nobody reaches. It is judged
+   once; H still calls it any time.
 
 The HUD shows the timing grade, ball speed in km/h, your streak and a key hint.
 

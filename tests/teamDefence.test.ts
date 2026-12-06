@@ -903,7 +903,7 @@ describe('you set and cannot get there: HELP is called for you (Mini Rally)', ()
   const yourPass = (to: { x: number; z: number }, o: { you?: Slot; autoHelp?: boolean } = {}) => {
     const t = homeTeam({ you: o.you ?? 'S' });
     t.place('offense');
-    if (o.autoHelp !== undefined) t.team.autoHelp = o.autoHelp;
+    t.team.autoHelp = o.autoHelp ?? true;
     const L = t.team.players.get('L')!;
     t.touch('pass', 1, { x: L.pos.x, y: 0.8, z: L.pos.z }, { x: to.x, y: 0.75, z: to.z }, 5.5, L);
     return { t, you: t.team.players.get(o.you ?? 'S')! };
@@ -941,6 +941,36 @@ describe('you set and cannot get there: HELP is called for you (Mini Rally)', ()
     expect(t.team.secondBy).toBe(you);
   });
 
+  it('a pass only a dive gets to, yours or a team-mate’s, stays yours: nobody is sent sprawling for a ball taken from you', () => {
+    // a low pass, the libero's, down in our left back court
+    const t = homeTeam({ you: 'S' });
+    t.place('offense');
+    t.team.autoHelp = true;
+    const L = t.team.players.get('L')!;
+    const to = { x: -2.5, y: 0.75, z: 4 };
+    t.touch('pass', 1, { x: L.pos.x, y: 0.8, z: L.pos.z }, to, 3.5, L);
+    t.run(AI.setterRead - 0.01);
+    // as a setter reads it: you a long way off across the court, one team-mate as far off behind
+    // it, the rest at the net on the right
+    const you = t.team.players.get('S')!;
+    const oh2 = t.team.players.get('OH2')!;
+    you.place(to.x + 5.6, to.z, 0);
+    oh2.place(to.x - 1.2, to.z + 5.4, 0);
+    for (const slot of ['OH1', 'MB', 'OPP'] as const) t.team.players.get(slot)!.place(4, 0.6, 0);
+    const pred = t.ball.ensurePrediction(t.s.sim.env);
+    const tDown = pred.descendThrough(0.75, t.s.sim.simTime);
+    const p = pred.posAt(tDown, { x: 0, y: 0, z: 0 });
+    const budget = tDown - t.s.sim.simTime;
+    // (the court this is about: on foot neither of you is there in time, with a dive both of you are)
+    for (const a of [you, oh2]) {
+      expect(t.team.reachTime(a, p)).toBeGreaterThan(budget);
+      expect(t.team.reachTime(a, p)).toBeLessThan(budget + AI.pick.dive);
+    }
+    t.run(0.02);
+    expect(t.team.read?.call).toBeUndefined();
+    expect(t.team.secondBy).toBe(you);
+  });
+
   it('with Auto help call off the shank stays yours, until you press H', () => {
     const { t, you } = yourPass(shank, { autoHelp: false });
     t.run(AI.setterRead + 0.2);
@@ -961,6 +991,7 @@ describe('you set and cannot get there: HELP is called for you (Mini Rally)', ()
   it('you as the libero, backing up a setter who dug the first ball: HELP is called for you on one you cannot get to', () => {
     const t = homeTeam({ you: 'L' });
     t.place('offense');
+    t.team.autoHelp = true;
     const S = t.team.players.get('S')!;
     const you = t.team.players.get('L')!;
     you.place(3.8, 8.4, 0);
