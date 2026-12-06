@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import { AI, BALL, PLAYER, SIM } from '../config';
+import { yawFromDir } from '../core/mathx';
 import { Athlete } from './athlete';
 import type { BallPredictor } from '../physics/predict';
 import type { V3 } from '../physics/ball';
@@ -29,6 +30,11 @@ export interface ApproachPlan {
   /** body yaw during the run and in the air */
   runYaw: number;
   airYaw: number;
+  /**
+   * A run round a setter (`ArcRun`): how far (rad) the body is turned from where it runs, toward the
+   * setter, the inside of the turn (`runFace`). 0: it faces `runYaw`.
+   */
+  open: number;
   /** ball centre at contact */
   contact: THREE.Vector3;
   /** simulated feet at contact */
@@ -64,6 +70,47 @@ export function bendFor(dir: THREE.Vector3, side: 1 | -1, total: number): number
 export function isInsideRun(dir: THREE.Vector3, side: 1 | -1, total: number): boolean {
   const I = AI.insideRun;
   return total >= I.minRun && Math.abs(Math.atan2(side * dir.x, -side * dir.z)) > I.angle;
+}
+
+/**
+ * A run round a point (a middle going with a setter pulled off the net, `AI.semiMiddle`): it curves
+ * round `around` and its body is turned `open` rad from where it runs, toward that point.
+ */
+export interface ArcRun {
+  around: { x: number; z: number };
+  open: number;
+}
+
+/**
+ * The bend (see `bendFor`) of a run from `from` to `to` that goes round `centre`: half the angle the
+ * run turns through round it, signed so the run curves toward it (an arc of a circle about
+ * `centre` turns its heading by that angle, half of it either side of the straight line). At most
+ * half of `AI.semiMiddle.maxTurn`.
+ */
+export function arcBend(from: { x: number; z: number }, to: { x: number; z: number }, centre: { x: number; z: number }): number {
+  const ax = from.x - centre.x;
+  const az = from.z - centre.z;
+  const bx = to.x - centre.x;
+  const bz = to.z - centre.z;
+  const turn = Math.abs(Math.atan2(ax * bz - az * bx, ax * bx + az * bz));
+  // (the centre is to the side of the straight line that a turn of +phi in runDir goes toward)
+  const dx = bx - ax;
+  const dz = bz - az;
+  const side = dx * (-(az + bz) / 2) - dz * (-(ax + bx) / 2);
+  return Math.sign(side) * Math.min(turn / 2, AI.semiMiddle.maxTurn / 2);
+}
+
+/**
+ * Where the body faces on a plan's run while heading along `d`: `runYaw`, or on a run round a
+ * setter (`open`) turned `open` rad from `d` toward the inside of the turn, where the setter is.
+ */
+export function runFace(p: { runYaw: number; open: number; bend: number }, d: { x: number; z: number }): number {
+  if (!p.open || !p.bend) return p.runYaw;
+  // (the inside of the turn: `d` turned a right angle the way runDir turns it)
+  const k = Math.sign(p.bend);
+  const c = Math.cos(p.open);
+  const s = Math.sin(p.open);
+  return yawFromDir(d.x * c - d.z * s * k, d.z * c + d.x * s * k);
 }
 
 /** how much of a curved run is on the floor, where it turns: less when the jump is a broad jump (AI.insideRun) */
@@ -104,6 +151,7 @@ export function simulateApproach(
   bend = 0,
   total = 0,
   carry = me.plantCarry,
+  open = 0,
 ): Athlete {
   const key = me.role + me.side;
   let a = _sim.get(key);
@@ -127,14 +175,14 @@ export function simulateApproach(
   let pressed = false;
   let released = false;
   // (a broad jump leaves the floor sooner: the turn is done sooner too)
-  const run = { dir, from: me.pos, total, bend, ground: groundFor(carry) };
+  const run = { dir, from: me.pos, total, bend, ground: groundFor(carry), runYaw, open };
   while (t < tc - 1e-9) {
     const running = t >= tStart && !pressed;
-    if (running) runDir(run, a.pos, _d);
+    runDir(run, a.pos, _d);
     a.cmd.moveX = running ? _d.x : 0;
     a.cmd.moveZ = running ? _d.z : 0;
     a.cmd.sprint = running;
-    a.cmd.faceYaw = a.state === 'air' ? airYaw : runYaw;
+    a.cmd.faceYaw = a.state === 'air' ? airYaw : runFace(run, _d);
     if (!pressed && t >= tPress - 1e-9) {
       a.jumpPress();
       pressed = true;
@@ -174,8 +222,10 @@ function planTo(
   target: (H: number) => { tc: number; contact: THREE.Vector3 } | null,
   behind = 0,
   curved = false,
+  arc?: ArcRun,
 ): ApproachPlan | null {
   const off = new THREE.Vector3();
+  const open = arc?.open ?? 0;
   const prevYaw = me.yaw;
   me.yaw = runYaw;
   me.idealContact(off, new THREE.Vector3(0, 0, 0));
@@ -208,7 +258,7 @@ function planTo(
       else dir.set(0, 0, -me.side);
       // (decided on the first line to the feet: the aim corrections must not flip it)
       if (k === 0) {
-        bend = curved ? bendFor(dir, me.side, total) : 0;
+        bend = arc ? arcBend(me.pos, aim, arc.around) : curved ? bendFor(dir, me.side, total) : 0;
         inside = curved && isInsideRun(dir, me.side, total);
         carry = inside ? AI.insideRun.carry : PLAYER.plantCarry;
       }
@@ -216,12 +266,12 @@ function planTo(
       let hi = tPress;
       for (let i = 0; i < 11; i++) {
         const mid = (lo + hi) / 2;
-        const s = simulateApproach(me, now, mid, tPress, hold, dir, runYaw, airYaw, tc, bend, total, carry);
+        const s = simulateApproach(me, now, mid, tPress, hold, dir, runYaw, airYaw, tc, bend, total, carry, open);
         const along = (s.pos.x - me.pos.x) * dir.x + (s.pos.z - me.pos.z) * dir.z;
         if (along > total) lo = mid;
         else hi = mid;
       }
-      r = simulateApproach(me, now, lo, tPress, hold, dir, runYaw, airYaw, tc, bend, total, carry);
+      r = simulateApproach(me, now, lo, tPress, hold, dir, runYaw, airYaw, tc, bend, total, carry, open);
       const mx = r.pos.x - feet.x;
       const mz = r.pos.z - feet.z;
       if (!bend || Math.hypot(mx, mz) < 0.04) break;
@@ -242,6 +292,7 @@ function planTo(
       ground: groundFor(carry),
       runYaw,
       airYaw,
+      open,
       contact,
       feet: r.pos.clone(),
       error: Math.hypot(r.pos.x - feet.x, r.pos.z - feet.z),
@@ -250,7 +301,7 @@ function planTo(
     // with the feet that much further back
     let short = 0;
     if (behind > 0) {
-      const tk = simulateApproach(me, now, lo, tPress, hold, dir, runYaw, airYaw, tPress + hold, bend, total, carry);
+      const tk = simulateApproach(me, now, lo, tPress, hold, dir, runYaw, airYaw, tPress + hold, bend, total, carry, open);
       short = behind - tk.pos.z * me.side;
     }
     if (short > 0.01) back += short + 0.02;
@@ -308,6 +359,7 @@ export function planQuick(
   airYaw: number,
   hold = PLAYER.loadMax - 0.02,
   curved = false,
+  arc?: ArcRun,
 ): ApproachPlan | null {
   const reachY = me.standReach - 0.16;
   return planTo(
@@ -322,6 +374,7 @@ export function planQuick(
     }),
     0,
     curved,
+    arc,
   );
 }
 
