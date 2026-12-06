@@ -561,6 +561,12 @@ export class TeamAI {
   private freeFor: unknown = null;
   /** the first ball the user (our setter, or the libero backing up) called HELP on: a team-mate takes the second */
   private userHelpFor: unknown = null;
+  /**
+   * The user sets our second ball and can't get to it: HELP is called for them at the read, as an AI
+   * setter calls it (Settings: Auto help call). `autoHelpRead`: the first ball it was judged on (once).
+   */
+  autoHelp = true;
+  private autoHelpRead: unknown = null;
 
   /**
    * The user can't get to the second ball and calls for help: the libero sets it if it can get
@@ -1286,9 +1292,9 @@ export class TeamAI {
     return best;
   }
 
-  /** someone (not `exclude`) gets to a ball dropping at p within `budget` s, or is a dive short of it (`AI.pick.dive` s) */
-  private anyoneGets(p: V3, budget: number, exclude: Athlete | null): boolean {
-    for (const a of this.players.values()) if (a !== exclude && this.reachTime(a, p) <= budget + AI.pick.dive) return true;
+  /** someone (not `exclude`, nor `also`) gets to a ball dropping at p within `budget` s, or is a dive short of it (`AI.pick.dive` s) */
+  private anyoneGets(p: V3, budget: number, exclude: Athlete | null, also: Athlete | null = null): boolean {
+    for (const a of this.players.values()) if (a !== exclude && a !== also && this.reachTime(a, p) <= budget + AI.pick.dive) return true;
     return false;
   }
 
@@ -1656,6 +1662,13 @@ export class TeamAI {
           if (sDug) setJob(S, 'base', this.formSpot('defense', 'S'));
           // (who calls the pass: the setter, or the libero backing up a setter who dug it)
           const caller = sDug ? L : S;
+          // the user is to set it: at the read, a ball they can't get to (by an AI setter's test, from
+          // where they are then) that a team-mate can is called HELP for them. Judged once
+          if (caller?.isUser && this.autoHelp && lt && this.autoHelpRead !== lt && now - lt.t >= AI.setterRead) {
+            this.autoHelpRead = lt;
+            if (comingToUs && tDown > 0 && this.spareFor(caller, tDown, p) < 0 && this.anyoneGets(p, tDown - now, caller, lt.athlete))
+              this.userHelpFor = lt;
+          }
           // the user called HELP on this ball: it is decided as for an AI setter who can't get there
           const helped = !!caller?.isUser && this.userHelpFor === lt;
           this.secondBy = caller ?? null;

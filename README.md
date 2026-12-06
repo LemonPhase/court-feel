@@ -246,7 +246,7 @@ Settings → **Spike timing collar** turns it off (on by default).
 | C | When you set: the play wheel. Hold C, move the mouse towards a play and let go (or press C, then the play's number or click). It calls a combination for all your hitters at once; before the pass only. In the Mini Rally it opens from the end of a point until our next pass (the serve waits while it is open; in a rally it sits at the side and the game does not slow for it). |
 | Plays (start screen, top bar) | Make your own play (one set for each hitter), name it, and put it on the play wheel in place of one of the built-in ones. |
 | G | Setter Drill: front row or back row. Front row, the opposite hits the D from the back row and you may dump. |
-| H | Mini Rally, when the second ball is yours and you can't get to it: HELP. The libero sets it if it can, else a team-mate bumps it up. |
+| H | Mini Rally, when the second ball is yours and you can't get to it: HELP. The libero sets it if it can, else a team-mate bumps it up. A pass you can't reach is called for you (Settings: **Auto help call**). |
 | B | Spike Drill: opposing block off / single / double, with its shadow drawn on their floor (see below) |
 | Esc | Pause / settings |
 | F3 | Debug overlay: FPS, physics step time, ball state, timing window, contact gizmos; in the Mini Rally, the situation each team is in |
@@ -678,7 +678,12 @@ screen show them. Only your player uses them; AI players keep the defaults.
    you are setting to. Off a pass far off
    the net everything goes up high, unless you ask a hitter for their fast
    set in time. If you can't get to the ball at all, **H** calls for help: the
-   libero sets it if it can, else a team-mate bumps it up.
+   libero sets it if it can, else a team-mate bumps it up. With **Auto help
+   call** on (Settings, on by default) a pass you can't get to is called HELP
+   for you as a setter reads it (0.2 s after it is played), by the test an AI
+   setter uses: from where you are then, running flat out, you would not get
+   your hands to it before it drops through them. A pass only you could get to
+   (or nobody) stays yours. It is judged once; H still calls it any time.
 
 The HUD shows the timing grade, ball speed in km/h, your streak and a key hint.
 

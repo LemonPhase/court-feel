@@ -468,6 +468,8 @@ export const TUTORIAL = {
 export interface DrillSettings {
   /** your body jumps by itself to set a pass in system (the jump set; on by default). Off: the jump is yours (Space) */
   autoJumpSet: boolean;
+  /** Mini Rally, when you set: a second ball you can't get to is called HELP for you at the read (on by default). Off: only H calls it */
+  autoHelp: boolean;
   /** when you set: the hitter you picked stays picked for the next ball (off: back to the outside) */
   keepSetPick: boolean;
   /** when you set: rings on the floor where your hitters hit from (off by default: the marker over the hitter and the arc say it) */

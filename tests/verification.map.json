@@ -339,6 +339,10 @@
       "e2e": ["keys"],
       "note": "Measured: with its default changed (true to false), this is the first run of the trace to play differently."
     },
+    "autoHelp": {
+      "unit": ["teamDefence"],
+      "note": "The unit tests hold that a pass you cannot get to is called HELP for you at the read, that one you can (or nobody can) stays yours, that it is judged once, that the libero backing up gets it too, and that with it off only H calls it."
+    },
     "setRing": {
       "unit": ["setting"],
       "trace": ["setter/S/good"],
