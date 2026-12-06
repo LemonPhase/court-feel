@@ -7,7 +7,7 @@ import { laneFor, quickSpot, SETTER_SPOT } from '../game/plays';
 import type { V3 } from '../physics/ball';
 import { predictJump } from '../game/approach';
 import { atNet, moveTo, netYaw, stop } from './brain';
-import { blockPlant, blockRise, netFootwork } from './netFootwork';
+import { blockPlant, blockRise, handsDown, netFootwork } from './netFootwork';
 import { pinShade } from './defence';
 import { decoyFor, dumpHeld, greenFools } from './greenBite';
 import { BallRead, hitterRelease, hitterSeenUp, watchHitter } from './read';
@@ -98,10 +98,10 @@ export class MiddleBlocker implements Brain {
     const a = this.athlete;
     const now = g.simTime;
     const face = netYaw(a.side);
-    // hands up: they play the ball while up, and come down once the feet are back on the floor
+    // hands up: they play the ball while up, and come down on the way down
     if (a.action?.kind === 'block') {
       g.contact.tryBlock(a, a.action);
-      if (a.action.held && a.state !== 'air' && a.state !== 'load' && !a.plantWait && a.stateT > AI.blocking.handsDown) {
+      if (a.action.held && handsDown(a)) {
         a.action.held = false;
         a.action.releaseT = now;
       }

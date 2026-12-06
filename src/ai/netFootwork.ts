@@ -69,6 +69,15 @@ export function netFootwork(a: Athlete, v: BlockVersion, toX: number, tLeft: num
   a.cmd.blockArms = pickArms(a, v, Math.abs(a.vel.x));
 }
 
+/**
+ * Its block is over: the hands come down on the way down, once the feet are within
+ * `AI.blocking.handsDown` of the floor, and on the floor at once (not while a plant waits on its legs)
+ */
+export function handsDown(a: Athlete): boolean {
+  if (a.state === 'air') return a.vel.y < 0 && a.pos.y < AI.blocking.handsDown;
+  return a.state !== 'load' && !a.plantWait;
+}
+
 /** how high its block jump goes with these arms, and how long from the plant until its hands peak (s) */
 export function blockRise(a: Athlete, arms: BlockArms): number {
   const H = blockJumpHeight(a, arms);

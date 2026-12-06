@@ -372,7 +372,10 @@ export const AI = {
    *   block goes up with the hitter and is this much later on top, a touch late more often than
    *   not. `commitAfter` (s): a middle committed on the quick has its hands top out this long after
    *   their middle's hand.
-   * - `handsDown` (s): the hands come down this long after the feet are back on the floor.
+   * - `handsDown` (m): the hands come down on the way down, once the feet are this high: a blocker
+   *   brings its hands back from over the net and down as it falls, and lands with them coming down
+   *   in front of it for balance, about at its head (blocks in slow-motion video; our estimate, not
+   *   measured). Before issue #208 they stayed up until 0.15 s after the feet were back on the floor.
    * - `attackY` (m): a set is taken to be hit as it comes down through this height (until the
    *   hitter is read, `hitterRead`); a set that never comes down that high (a quick, a shoot) is
    *   hit at the top of its arc, if that is over `quickApex` (m). `passY` (m): a middle reads where
@@ -400,7 +403,7 @@ export const AI = {
     peakAfter: 0.12,
     quickLate: 0.1,
     commitAfter: 0.05,
-    handsDown: 0.15,
+    handsDown: 0.3,
     attackY: 3.25,
     quickApex: 2.4,
     passY: 2.6,

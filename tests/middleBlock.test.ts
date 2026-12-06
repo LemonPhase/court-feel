@@ -306,6 +306,30 @@ describe('the middle blocker (Mini Rally)', () => {
     expect(waited).toBeGreaterThan(0);
   });
 
+  // A blocker brings its hands back from over the net and down as it comes down, and lands with them
+  // coming down in front of it for balance: it does not stand on the floor with its arms overhead.
+  it('brings its hands down on the way down: let go before its feet are back on the floor, after the top of the jump', () => {
+    for (const to of ['outside', 'opposite'] as const) {
+      for (let seed = 1; seed <= 6; seed++) {
+        const { me, jumps, pass, set } = net({ seed, wing: true });
+        let letGoT = -1;
+        const step = me.step.bind(me);
+        let t0 = -1;
+        me.step = (dt, t) => {
+          step(dt, t);
+          if (me.state === 'land' && t0 < 0) t0 = t;
+          if (letGoT < 0 && me.action?.kind === 'block' && !me.action.held) letGoT = t;
+        };
+        pass(true);
+        set(to);
+        expect(jumps, `${to} seed ${seed}`).toHaveLength(1);
+        expect(t0, `${to} seed ${seed}`).toBeGreaterThan(0);
+        expect(letGoT, `${to} seed ${seed}`).toBeGreaterThan(jumps[0].peakT);
+        expect(letGoT, `${to} seed ${seed}`).toBeLessThan(t0);
+      }
+    }
+  });
+
   it("a late middle drifts into the seam on its jump and stops at the pin blocker's shoulder", () => {
     // cheated the wrong way: it goes up late, still moving towards the pin blocker
     const { me, wing, jumps, pass, set } = net({ guess: 'outside', wing: true });
