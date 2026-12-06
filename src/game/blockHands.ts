@@ -107,14 +107,17 @@ function facing(a: Athlete, ctx: HandsContext, f: V3, k: number): V3 {
  * How far up a blocker's arms are (0 to 1): `TIMING.blockArmTime` from the press with the hands up
  * in front of the shoulders (a traditional block, or no block jump: hands up standing). A swing or a
  * chicken wing (`Athlete.blockArms`) has them down and back while it plants, and up
- * `NET_STEPS.arms[..].up` s after the take-off.
+ * `NET_STEPS.arms[..].up` s after the take-off. Before the plant the arms are the ones it would plant
+ * with now (`AthleteCmd.blockArms`, while it steps along the net): running into a swing, the hands
+ * stay down, as a runner's.
  */
 export function blockArmsUp(a: Athlete, act: Action, t: number): number {
   const T = TIMING.blockArmTime;
   const up = smooth01((t - act.t0) / T);
-  const arms = a.blockArms;
+  const ground = a.state === 'ground' || a.state === 'land';
+  const arms = ground ? (a.netFeet.on ? (a.cmd.blockArms ?? null) : null) : a.blockArms;
   if (!arms || arms === 'traditional') return up;
-  if (a.state === 'load') return 0;
+  if (ground || a.state === 'load') return 0;
   return Math.min(up, smooth01((t - a.takeoffT - NET_STEPS.arms[arms].up + T) / T));
 }
 

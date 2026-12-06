@@ -248,6 +248,26 @@ describe('a blocker along the net', () => {
     }
   });
 
+  it('a blocker who will swing keeps its hands down while it runs along the net, block pressed or not; standing, they go up', () => {
+    const a = new Athlete('MB', 1);
+    a.place(0, 0.45, 0);
+    const act = a.startAction('block', 0);
+    let t = 0;
+    let upRunning = 0;
+    for (; t < 0.6; t += DT) {
+      a.cmd.netSteps = 'cross';
+      a.cmd.blockArms = 'swing';
+      moveTo(a, 4, 0.45, { face: 0, arrive: 0.3 });
+      a.step(DT, t);
+      if (t > TIMING.blockArmTime) upRunning = Math.max(upRunning, blockArmsUp(a, act, t));
+    }
+    expect(Math.abs(a.vel.x)).toBeGreaterThan(2);
+    expect(upRunning).toBe(0);
+    // standing at the net it would plant traditional: the hands are up
+    a.cmd.blockArms = 'traditional';
+    expect(blockArmsUp(a, act, t)).toBe(1);
+  });
+
   it('pressed in the middle of a run, the plant is the next step: the lead foot comes round and it goes, it never crosses over again', () => {
     const a = new Athlete('MB', 1);
     a.place(0, 0.45, 0);
