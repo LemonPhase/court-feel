@@ -30,6 +30,7 @@ describe.skipIf(!process.env.PROBE)('first touch probe', () => {
     const grades: Record<string, Record<string, number>> = {};
     const attacks: Record<string, number> = { kill: 0, kept: 0, error: 0, covered: 0 };
     const passShape: { kind: string; apex: number; off: number; x: number; grade: string }[] = [];
+    const freeShape: { apex: number; off: number; x: number; grade: string; zone: string }[] = [];
     const digShape: { speed: number; apex: number; off: number; x: number; dx: number; grade: string }[] = [];
     let rallies = 0;
     const real = ServerBrain.prototype.serve;
@@ -49,7 +50,13 @@ describe.skipIf(!process.env.PROBE)('first touch probe', () => {
         let attack: { side: 1 | -1 } | null = null;
         let last: Ev | null = null;
         let inSpeed = 0;
-        let pendingShape: { kind: 'pass' | 'dig'; side: 1 | -1; speed: number; grade: string; at: { x: number; z: number } } | null = null;
+        let pendingShape: {
+          kind: 'pass' | 'dig' | 'free';
+          side: 1 | -1;
+          speed: number;
+          grade: string;
+          at: { x: number; z: number };
+        } | null = null;
         const add = (t: Record<string, Record<string, number>>, b: string, k: string) => {
           t[b] ??= {};
           t[b][k] = (t[b][k] ?? 0) + 1;
@@ -109,7 +116,18 @@ describe.skipIf(!process.env.PROBE)('first touch probe', () => {
             dig = { bucket: digBucket(inSpeed), side: e.side, zone: '' };
             if (e.note !== 'Shanked')
               pendingShape = { kind: 'dig', side: e.side, speed: inSpeed, grade: e.grade ?? '', at: { x: e.a.pos.x, z: e.a.pos.z } };
-          }
+          } else if (
+            prev &&
+            prev.side !== e.side &&
+            prev.kind !== 'serve' &&
+            prev.kind !== 'spike' &&
+            prev.kind !== 'tip' &&
+            prev.kind !== 'block' &&
+            (e.kind === 'pass' || e.kind === 'dig') &&
+            e.note !== 'Shanked'
+          )
+            // a free ball: one the other team sent over without attacking it
+            pendingShape = { kind: 'free', side: e.side, speed: inSpeed, grade: e.grade ?? '', at: { x: e.a.pos.x, z: e.a.pos.z } };
           if (e.kind === 'spike' || e.kind === 'tip') attack = { side: e.side };
         };
         const onOutcome = (o: Outcome) => {
@@ -160,7 +178,8 @@ describe.skipIf(!process.env.PROBE)('first touch probe', () => {
               if (t > 0) pred.posAt(t, at);
               const off = t > 0 ? at.z * p.side : NaN;
               const zone = t < 0 ? 'out' : off < 0 ? 'over' : passZone(at, p.side) === 'tight' ? 'in' : passZone(at, p.side);
-              if (p.kind === 'pass') {
+              if (p.kind === 'free') freeShape.push({ apex: ap.y, off, x: at.x * p.side, grade: p.grade, zone });
+              else if (p.kind === 'pass') {
                 if (reception && reception.zone === 'pending') reception.zone = zone;
                 passShape.push({ kind: serve ? bucketOf(serve.kind, serve.kmh) : '?', apex: ap.y, off, x: at.x * p.side, grade: p.grade });
               } else {
@@ -245,7 +264,7 @@ describe.skipIf(!process.env.PROBE)('first touch probe', () => {
     if (process.env.PROBE_JSON)
       writeFileSync(
         process.env.PROBE_JSON,
-        JSON.stringify({ rallies, recv, recvPerfect, digs, attacks, passShape, digShape, arrivals, grades }),
+        JSON.stringify({ rallies, recv, recvPerfect, digs, attacks, passShape, digShape, freeShape, arrivals, grades }),
       );
     console.log(out);
     if (process.env.PROBE_OUT) writeFileSync(process.env.PROBE_OUT, out + '\n');
