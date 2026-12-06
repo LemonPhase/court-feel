@@ -6,7 +6,7 @@ import { bounceOffHand, meetHand, touchAt, type HandHit } from '../physics/handC
 import { flyUntilY, netClearance, solveApex, solveFixedTime, solveSpeedToFloor } from '../physics/solve';
 import { Athlete, FEET_OFF_NET, type Action, type Grade, type PassForm } from './athlete';
 import type { BallEntity, Touch, TouchKind } from './ballEntity';
-import { blockPose, handGive, handPlates, handsHalfSpan, sideLean, type BlockHand, type HandsContext } from './blockHands';
+import { blockArmsUp, blockPose, handGive, handPlates, handsHalfSpan, sideLean, type BlockHand, type HandsContext } from './blockHands';
 import { DEFAULT_PICK, type SetPick } from './setterCalls';
 import { dimsFor } from './proportions';
 import { HANDS_FWD, HANDS_UP, planSetJump, type SetJumpPlan } from './setJump';
@@ -1684,7 +1684,7 @@ export class ContactSystem {
     if (!bounceOffHand(v, w, hit, give.mass, give.rest, BLOCK.friction)) return false;
     this.lastBlock = { hit, mass: give.mass, rest: give.rest };
     // ---- grade: where in the jump the hands met it (the coach's word; the ball went where the hands sent it)
-    const ext = smooth01((t - act.t0) / TIMING.blockArmTime);
+    const ext = blockArmsUp(a, act, t);
     let grade: Grade;
     let note = '';
     if (a.state === 'air' && a.jumpH > 0.1) {

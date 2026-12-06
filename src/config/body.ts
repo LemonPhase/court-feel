@@ -309,7 +309,14 @@ export const PLAYER = {
  *   standing reach, as `standingJumpFrac` has it), a swing block 19% higher (centre of mass 0.38
  *   against 0.32 m: Ficklin), the chicken wing about half way (Neves: 2% against the swing's 3% on
  *   jump reach). The plant brakes the body down to its carry before it leaves the floor: a blocker
- *   cannot stop a run in the time an attacker's plant takes.
+ *   cannot stop a run in the time an attacker's plant takes. `up` (s): how long after the take-off
+ *   the hands are up (`blockArmsUp`). A traditional block's are up from the press, before it leaves
+ *   the floor. A swing's go down and back with the plant and come up through the take-off: arms
+ *   swung from below pass the shoulders about as the feet leave the floor and are overhead a little
+ *   after (the arm swing of a countermovement jump, Lees et al. 2004, J Biomech 37:1929). The chicken
+ *   wing's start at the chest and are up sooner. The two lags are our estimate from that, not
+ *   measured on blockers. So a swing block cannot touch the ball from the floor, and its hands get
+ *   over the net later than a traditional block's from the same plant: what it buys with the height.
  * - `vary` (the individual version only, `?blockv=3`): how much one AI blocker differs from
  *   another, as ± fractions: `speed`, how fast it goes along the net (Wei et al.: 1.53 ± 0.20 m/s
  *   approach, 13%); `step`, its step lengths (the crossover's 1.17 ± 0.20 m, 17%); `side`, how much
@@ -335,9 +342,9 @@ export const NET_STEPS = {
   settleT: 0.18,
   runAfter: 2,
   arms: {
-    traditional: { carry: 0.07, jump: 1.0 },
-    wing: { carry: 0.17, jump: 1.11 },
-    swing: { carry: 0.27, jump: 1.19 },
+    traditional: { carry: 0.07, jump: 1.0, up: 0 },
+    wing: { carry: 0.17, jump: 1.11, up: 0.05 },
+    swing: { carry: 0.27, jump: 1.19, up: 0.1 },
   },
   vary: { speed: 0.13, step: 0.17, side: 0.1 },
 };

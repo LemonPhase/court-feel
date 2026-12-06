@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { NET_STEPS, PLAYER, SIM } from '../src/config';
+import { NET_STEPS, PLAYER, SIM, TIMING } from '../src/config';
 import { moveTo } from '../src/ai/brain';
 import { Athlete } from '../src/game/athlete';
+import { blockArmsUp } from '../src/game/blockHands';
 import type { BlockArms, NetStep } from '../src/game/netSteps';
 
 // A blocker's feet along the net (issue #208). What the real court does, and where it was measured:
@@ -181,5 +182,38 @@ describe('a blocker along the net', () => {
       peak = Math.max(peak, Math.abs(a.vel.x));
     }
     expect(peak).toBeGreaterThan(NET_STEPS.top.cross + 0.5);
+  });
+
+  it('a swing or a chicken-wing block has its hands down and back while it plants, and up only after the take-off; a traditional block has them up from the press', () => {
+    const at: Record<BlockArms, { load: number; takeoff: number; after: number }> = {} as never;
+    for (const arms of ['traditional', 'wing', 'swing'] as const) {
+      const a = new Athlete('MB', 1);
+      a.place(0, 0.45, 0);
+      a.cmd.netSteps = 'slide';
+      a.cmd.blockArms = arms;
+      // (the block pressed first, standing, and the jump after the arms would be up)
+      const act = a.startAction('block', 0);
+      let t = 0;
+      for (; t < 2 * TIMING.blockArmTime; t += DT) a.step(DT, t);
+      a.jumpPress();
+      a.jumpRelease();
+      let load = 1;
+      for (; a.state !== 'air' && t < 1; t += DT) {
+        a.step(DT, t);
+        if (a.state === 'load') load = Math.min(load, blockArmsUp(a, act, t));
+      }
+      const takeoff = blockArmsUp(a, act, a.takeoffT);
+      const lag = arms === 'traditional' ? 0 : NET_STEPS.arms[arms].up;
+      at[arms] = { load, takeoff, after: blockArmsUp(a, act, a.takeoffT + lag + DT) };
+    }
+    expect(at.traditional.load).toBe(1);
+    expect(at.traditional.takeoff).toBe(1);
+    for (const arms of ['wing', 'swing'] as const) {
+      expect(at[arms].load).toBe(0);
+      expect(at[arms].takeoff).toBeLessThan(at.traditional.takeoff);
+      expect(at[arms].after).toBe(1);
+    }
+    // the wing's hands start at the chest: they are up before the swing's
+    expect(NET_STEPS.arms.wing.up).toBeLessThan(NET_STEPS.arms.swing.up);
   });
 });
