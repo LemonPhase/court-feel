@@ -247,6 +247,15 @@ function diveControl(edge: number): number {
   return (1 - clamp01(edge)) ** 2;
 }
 
+/**
+ * How far out on a dive's arms (reach `r`) a ball met `d` m from their middle is, 0-1. A touch is
+ * met as soon as the ball is `CONTACT.centred` m from the middle, so a ball met that close is in
+ * the middle of the arms: 0.
+ */
+function diveEdge(d: number, r: number): number {
+  return d <= CONTACT.centred ? 0 : clamp01(d / r);
+}
+
 const GRADE_RANK: Record<Grade, number> = { Perfect: 3, Good: 2, Early: 1, Late: 1, Miss: 0 };
 
 /**
@@ -960,7 +969,7 @@ export class ContactSystem {
     // for the floor, and the dive then dug a ball that was already down, a step late. (A standing
     // platform is not on the floor: a ball that drops short of it has dropped.)
     const lands = diving && this.landsThisStep();
-    if (d < act.minD - 1e-4 && d > 0.08 && !lands) {
+    if (d < act.minD - 1e-4 && d > CONTACT.centred && !lands) {
       act.minD = d;
       return false;
     }
@@ -994,7 +1003,7 @@ export class ContactSystem {
     if (form === 'side' && grade === 'Perfect') grade = 'Good';
     // a dive is about getting there at all: Good only when the ball is mostly under control (see
     // `diveOut`), a scrape is late
-    if (form === 'dive') grade = diveControl(dBest / r) >= CONTACT.diveOut.good ? 'Good' : 'Late';
+    if (form === 'dive') grade = diveControl(diveEdge(dBest, r)) >= CONTACT.diveOut.good ? 'Good' : 'Late';
     // the hands can't hold a hard ball
     if (form === 'hands' && incoming > CONTACT.handsMaxSpeed) grade = downgrade(grade, false);
     if (form !== 'platform') note = form === 'side' ? 'Side dig' : form === 'dive' ? 'Dive' : note || 'Overhand';
@@ -1045,7 +1054,7 @@ export class ContactSystem {
       if (stuffed) target.y = lerp(CONTACT.covered.stuff.floor, T.y, control);
       passSpin(ball.state.w, normals(h.rand), this._w);
       solveApex(from, target, lerp(coverUp, Math.max(T.apex + sp.apex, bp.y + 0.6), control), this._w, out);
-      if (form === 'dive') this.diveOut(a, ball.vel, dBest / r, out);
+      if (form === 'dive') this.diveOut(a, ball.vel, diveEdge(dBest, r), out);
       this.passPower(a, form, bp.y, incoming, out);
     } else {
       // a Perfect press is always a good ball: one the spread and the bounce would take past
@@ -1056,10 +1065,10 @@ export class ContactSystem {
       passSpin(ball.state.w, normals(h.rand), this._w);
       let k = 1;
       for (let i = 0; ; i++) {
-        this.firstTouchOut(a, form, from, T, sp, k, share, dBest / r, incoming, out);
+        this.firstTouchOut(a, form, from, T, sp, k, share, diveEdge(dBest, r), incoming, out);
         if (!capped || this.passStaysUp(from, out, this._w, T.y, a.side)) break;
         if (i >= F.cap.tries) {
-          this.firstTouchOut(a, form, from, T, sp, 0, 0, dBest / r, incoming, out);
+          this.firstTouchOut(a, form, from, T, sp, 0, 0, diveEdge(dBest, r), incoming, out);
           break;
         }
         k *= F.cap.shrink;
