@@ -112,7 +112,7 @@ function play(opts: {
     }
     if (state.p.y <= BALL.radius + 0.01) break;
   }
-  return { e, off: e ? Math.hypot(e.target.x - TARGET.x, e.target.z - TARGET.z) : NaN, vy: v.y, v, up: top - at.y, over };
+  return { e, off: e ? Math.hypot(e.target.x - TARGET.x, e.target.z - TARGET.z) : NaN, vy: v.y, v, up: top - at.y, top, over };
 }
 
 /** a spike from their outside at 20 m/s, met by our defender's platform `side` m to their right */
@@ -270,8 +270,11 @@ describe('a dive (PLAYER.dive*, CONTACT.diveOut)', () => {
   it('an AI dive is aimed no higher than a dive can send it: a clean one goes up as high as it was aimed (AI.diveUp, CONTACT.passPower.dive)', () => {
     const hands = handsAt(PLAYER.diveDown * 1.5, -1, 0);
     const high = AI.diveUp.apex[1];
-    const x = diveAt(0, { x: hands.x + 1.5, y: 0.9, z: hands.z - 1.5, apex: hands.y + high });
-    expect(x.up).toBeGreaterThan(high - 0.1);
+    const aim = { x: hands.x + 1.5, y: 0.9, z: hands.z - 1.5, apex: hands.y + high };
+    const x = diveAt(0, aim);
+    // (its peak against the apex it was aimed at: the touch is met a little above the hands, as the
+    // ball comes within `CONTACT.centred` of them, and the rise from there is that much less)
+    expect(x.top).toBeGreaterThan(aim.apex - 0.1);
   });
 });
 
