@@ -4,7 +4,7 @@ import { AI, CONTACT, COURT, TIMING } from '../src/config';
 import { lerp, Rng } from '../src/core/mathx';
 import type { Brain } from '../src/game/brains';
 import type { TouchKind } from '../src/game/ballEntity';
-import { firstTouchDifficulty, passSpread, type FirstTouchRead, type PassSpread } from '../src/game/firstTouch';
+import { ballDifficulty, firstTouchDifficulty, passSpread, type FirstTouchRead, type PassSpread } from '../src/game/firstTouch';
 import { firstBallAim, SETTER_TARGET } from '../src/game/plays';
 import { offNet, passZone } from '../src/game/passZone';
 import type { V3 } from '../src/physics/ball';
@@ -119,9 +119,12 @@ describe('first touch: a free ball is the easiest ball', () => {
     const rng = new Rng(7);
     const out: PassSpread = { depth: 0, side: 0, apex: 0 };
     const d = firstTouchDifficulty(r);
-    return sd(Array.from({ length: 4000 }, () => passSpread('Good', d, 1, 'platform', () => rng.gauss(), out).depth));
+    const ball = ballDifficulty(r);
+    return sd(Array.from({ length: 4000 }, () => passSpread('Good', d, ball, 1, 'platform', () => rng.gauss(), out).depth));
   };
-  const set: FirstTouchRead = { speed: 10, topspin: 0, float: 0, forward: 0, sideways: 0, low: 0, form: 'platform', off: 0.1 };
+  // (met half way out on the arms: where the game's passers meet a free ball, about as often nearer
+  // the middle as nearer the rim)
+  const set: FirstTouchRead = { speed: 10, topspin: 0, float: 0, forward: 0, sideways: 0, low: 0, form: 'platform', off: 0.5 };
 
   it('a free ball timed only Good still comes off close to its aim; a float serve timed Good spreads well wider', () => {
     // (a high, slow ball with no float is a gift: a passer under it in time is off only by the arms' angle)

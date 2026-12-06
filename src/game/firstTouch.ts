@@ -28,13 +28,21 @@ export interface FirstTouchRead {
   off: number;
 }
 
-/** how hard the ball is to pass: 0 an easy ball, about 1 the hardest serve a passer meets, more off a dive (`CONTACT.firstTouch`) */
-export function firstTouchDifficulty(r: FirstTouchRead): number {
+/** how hard the ball itself is, its pace, spin and float, whoever meets it and however (`CONTACT.firstTouch`) */
+export function ballDifficulty(r: FirstTouchRead): number {
   const F = CONTACT.firstTouch;
   return (
     F.speedW * clamp((r.speed - F.speed[0]) / (F.speed[1] - F.speed[0]), 0, F.speedTop) +
     F.topspinW * clamp01(r.topspin / F.topspinFull) +
-    clamp01(r.float) * (F.floatW + F.floatBreakW * clamp01(r.breaking ?? 0)) +
+    clamp01(r.float) * (F.floatW + F.floatBreakW * clamp01(r.breaking ?? 0))
+  );
+}
+
+/** how hard the ball is to pass: 0 an easy ball, about 1 the hardest serve a passer meets, more off a dive (`CONTACT.firstTouch`) */
+export function firstTouchDifficulty(r: FirstTouchRead): number {
+  const F = CONTACT.firstTouch;
+  return (
+    ballDifficulty(r) +
     F.forwardW * clamp01(r.forward) +
     F.sidewaysW * clamp01(r.sideways) +
     F.lowW * clamp01(r.low) +
@@ -51,15 +59,24 @@ export interface PassSpread {
 }
 
 /**
- * The spread of a pass from its aim, drawn: by the grade of the touch, how hard the ball was
- * (`d`), the passer's ball control (0-1) and the form (the hands are the most accurate). `gauss` is a
- * standard normal draw.
+ * The spread of a pass from its aim, drawn: by the grade of the touch, how hard it was to pass
+ * (`d`, `firstTouchDifficulty`) and how hard the ball itself was (`ball`, `ballDifficulty`), the
+ * passer's ball control (0-1) and the form (the hands are the most accurate). `gauss` is a standard
+ * normal draw.
  */
-export function passSpread(grade: Grade, d: number, control: number, form: PassForm, gauss: () => number, out: PassSpread): PassSpread {
+export function passSpread(
+  grade: Grade,
+  d: number,
+  ball: number,
+  control: number,
+  form: PassForm,
+  gauss: () => number,
+  out: PassSpread,
+): PassSpread {
   const F = CONTACT.firstTouch;
   const S = F.spread[grade];
-  // (an easy ball, a free ball most of all, is passed tighter: `easy`)
-  const easy = grade === 'Perfect' ? 1 : lerp(F.easy.share, 1, clamp01(d / F.easy.d));
+  // (an easy ball, a free ball most of all, is passed tighter, however it is met: `easy`)
+  const easy = grade === 'Perfect' ? 1 : lerp(F.easy.share, 1, clamp01(ball / F.easy.d));
   const k = (1 + S.grow * d * d) * easy * (F.skill[0] - F.skill[1] * control) * (form === 'hands' ? F.handsSpread : 1);
   const g = gauss();
   // (a miss toward the net is a smaller one: a passer keeps it off the net)
