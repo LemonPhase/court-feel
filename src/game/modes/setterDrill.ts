@@ -240,6 +240,10 @@ export class SetterDrill extends Mode {
     if (!this.calls.locked) applyCalls(this.hitters, this.calls, false);
     syncRuns(this.hitters, this.calls);
     const D = TIMING.setterDrill;
+    // the defence plays every frame, the dead ball too: after a rep it pulls up, watches the ball
+    // down and walks back to its spot (`AI.between`), and nobody keeps the last stride of the rep
+    // going through the result and the next pass
+    this.defence.step();
     switch (this.phase) {
       case 'intro':
         if (this.t > D.intro) this.toPhase('feed');
@@ -283,7 +287,6 @@ export class SetterDrill extends Mode {
         }
         break;
       case 'live':
-        this.defence.step();
         if (g.ball.state.rest || this.t > D.live) this.finish(null);
         break;
       case 'result':

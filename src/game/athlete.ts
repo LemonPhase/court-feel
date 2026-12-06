@@ -165,7 +165,7 @@ export class Athlete {
   shapeTravel: ShapeTravel = plainShape();
   /** when the last split step started (the animator hops and lands into a deeper stance; no effect on movement) */
   splitT = -10;
-  /** a low covering stance, 0..1 (set by the AI while it covers its hitter; the animator eases into it, no effect on movement) */
+  /** a low stance, 0..1 (set by the AI while it covers its hitter, or waits behind a ball it is sent to pass; the animator eases into it, no effect on movement) */
   low = 0;
   /** a ball is in play, 0..1 (set by the game; the animator's ready stance: `CHARACTER.loose`, no effect on movement) */
   alert = 0;
@@ -175,6 +175,8 @@ export class Athlete {
   readyAmount = 1;
   /** look target for head IK (set by game) */
   readonly lookAt = new THREE.Vector3(0, 2, 0);
+  /** where an AI player looks instead of at the ball (between points, our own serve: `AI.gaze`); null: the ball */
+  gaze: { x: number; y: number; z: number } | null = null;
   /** what the arms prepare for while airborne */
   airIntent: 'attack' | 'block' | 'set' | 'neutral' = 'attack';
   /** AI attack / pass target */
@@ -237,6 +239,11 @@ export class Athlete {
     this.rpos.copy(this.pos);
     this.vel.set(0, 0, 0);
     if (yaw !== undefined) this.yaw = this.prevYaw = this.ryaw = yaw;
+    this.settle();
+  }
+
+  /** ready for a new rally where it stands: on its feet, nothing left over from the last one */
+  settle(): void {
     this.state = 'ground';
     this.stateT = 0;
     this.action = null;
@@ -295,6 +302,14 @@ export class Athlete {
 
   jumpRelease(): void {
     if (this.state === 'load') this.loadRelease = true;
+  }
+
+  /** stopping at the plant instead of going up (an AI hitter that saw the set go to someone else) */
+  pullUp(): void {
+    if (this.state !== 'load') return;
+    this.state = 'ground';
+    this.stateT = 0;
+    this.loadRelease = false;
   }
 
   /** standing jump height as a function of load and approach */
@@ -396,7 +411,15 @@ export class Athlete {
         want = this.takeoffYaw + d;
         rate = PLAYER.airTurnRate;
       }
-      this.yaw = wrapAngle(angleLerp(this.yaw, want, damp(rate, dt)));
+      let turn = wrapAngle(angleLerp(this.yaw, want, damp(rate, dt)) - this.yaw);
+      // (an AI body pivots no faster than a player does: no spin on a sudden change of facing. A
+      // block's plant is not a pivot: a blocker running along the net squares its hips as it takes
+      // off, the last step of a swing block, at the body's own rate. With the cap on it a late
+      // middle left the floor still turned along the net: all-AI, 15% of blockers more than 0.35 rad
+      // off square at the hit, against 2% without the cap)
+      const plant = this.state === 'load' && this.action?.kind === 'block';
+      if (!this.isUser && this.state !== 'air' && !plant) turn = clamp(turn, -PLAYER.bodyTurnMax * dt, PLAYER.bodyTurnMax * dt);
+      this.yaw = wrapAngle(this.yaw + turn);
     }
 
     // ---- horizontal movement
