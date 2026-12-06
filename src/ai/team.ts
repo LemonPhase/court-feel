@@ -642,11 +642,52 @@ export class TeamAI {
   get userPlay(): SetPlay | null {
     return this.ownCall;
   }
-  /** your call wins whenever you make it: a play already called is fitted round it again (`fitPlay`) */
+  /**
+   * Your call wins whenever you make it: a play already called is fitted round it again (`fitPlay`).
+   * Once the setter has called the pass (`read`) the set is decided: a call you make after it is
+   * for the next ball (MatusGib, 2026-12-05: the setter sets the ball they called, not your new one).
+   */
   set userPlay(p: SetPlay | null) {
+    if (this.callLocked) {
+      this.nextCall = p === this.ownCall ? undefined : p;
+      return;
+    }
+    this.nextCall = undefined;
     if (p === this.ownCall) return;
     this.ownCall = p;
     this.fitPlay();
+  }
+  /** your call made after the setter called the pass we are on: it is the next ball's (undefined: none) */
+  private nextCall: SetPlay | null | undefined = undefined;
+  /** the call you have made for the next ball while this one's is fixed (undefined: none) */
+  get queuedCall(): SetPlay | null | undefined {
+    return this.nextCall;
+  }
+  /** the pass our setter called, while the ball played off it is still ours to attack (null: none) */
+  private calledOn: unknown = null;
+  /**
+   * Your call for this ball is fixed: from the setter's call on the pass (in system or high) until
+   * the ball leaves our side (their touch, a block) or is dead. Not only until the set: the hitter
+   * they set is still running in, and a new call taking effect then would pull a team-mate in your
+   * way out of an approach to a ball already in the air (`fitPlay`).
+   */
+  get callLocked(): boolean {
+    const r = this.read;
+    const lt = this.g.ball.lastTouch;
+    if (r && r.touch === lt) return r.call !== 'help';
+    return this.calledOn !== null && this.ballOurs();
+  }
+  /** the ball is live and the last touch was ours (not a block): the attack is still ours to play */
+  private ballOurs(): boolean {
+    const lt = this.g.ball.lastTouch;
+    return this.g.ballLive && !!lt && lt.side === this.side && lt.kind !== 'block';
+  }
+  /** keep `calledOn` up to date, and once the ball the setter called is played out, put your newer call on */
+  private stepCall(): void {
+    const r = this.read;
+    if (r && r.touch === this.g.ball.lastTouch) this.calledOn = r.call === 'help' ? null : r.touch;
+    else if (!this.ballOurs()) this.calledOn = null;
+    if (this.nextCall !== undefined && !this.callLocked) this.userPlay = this.nextCall;
   }
   /** our AI setter runs combination plays (`AI.plays`; the Mini Rally turns it on) */
   playsOn = false;
@@ -1081,6 +1122,7 @@ export class TeamAI {
     const tight = !!at && at.z * s < AI.tightPass;
     const call = help ? 'help' : backup || tight || off > AI.outOfSystem ? 'out' : 'in';
     this.read = { touch: lt, setter, call, at: at ?? { x: setter.pos.x, z: setter.pos.z }, off };
+    this.calledOn = call === 'help' ? null : lt;
     if (call !== r?.call) this.onRead?.(this.read);
   }
 
@@ -1445,6 +1487,8 @@ export class TeamAI {
     shoulderToShoulder([...this.players.values()]);
     const live = ball.active && !ball.state.rest && g.ballLive;
     this.stepPlay(live);
+    // (after the play: at their touch it is over, so your newer call fits round no play of the last ball)
+    this.stepCall();
     const lt = ball.lastTouch;
     const jobs = new Map<Athlete, { job: Job; spot: Spot; run: boolean; due: number }>();
     const setJob: SetJob = (a, job, spot, run = false, due = 0) => {

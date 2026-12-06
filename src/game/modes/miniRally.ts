@@ -61,7 +61,10 @@ export class MiniRally extends Mode {
   private userTouches = 0;
   /** the routes the user's position calls for themselves (keys 1-5), if it has any */
   private plays: readonly SetPlay[] | null = null;
+  /** the route you last called (keys 1-5): this ball's, or the next ball's when this one's is fixed (`TeamAI.callLocked`) */
   private callIdx = 0;
+  /** the calls the score line last showed (this ball's and the next's), to redraw it when the next comes on */
+  private scoreCall = '';
   /** the user setter's pick (keys 1-4: outside, middle, opposite, pipe) and calls (the picked key again) */
   private setterCalls = new SetterCalls();
   private callsFor: unknown = null;
@@ -147,12 +150,28 @@ export class MiniRally extends Mode {
     this.callIdx = i;
     const play = this.plays[i];
     this.home.userPlay = play;
-    this.g.hud.message(`Calling ${i + 1}: ${play.name}`, MINI_RALLY.say.call);
+    // (the setter has called this pass already: they set what they called, and yours is the next ball's;
+    // calling again the route they are setting takes the next ball's call back, so it is this ball's)
+    const next = this.home.queuedCall !== undefined ? ' · next ball' : '';
+    this.g.hud.message(`Calling ${i + 1}: ${play.name}${next}`, MINI_RALLY.say.call);
     this.updateScore();
   }
 
+  /** the route the setter sets you on this ball (an index into `plays`): your call, unless it is the next ball's */
+  private get callOn(): number {
+    const p = this.home.userPlay;
+    const i = this.plays && p ? this.plays.indexOf(p) : 0;
+    return i >= 0 ? i : this.callIdx;
+  }
+
+  /** the route you have called for the next ball while this one's is fixed, if any */
+  private get callNext(): number | undefined {
+    return this.home.queuedCall !== undefined ? this.callIdx : undefined;
+  }
+
+  /** your route on this ball (the hint and the score line say this one: it is what the setter sets) */
   private get play(): SetPlay | null {
-    return this.plays ? this.plays[this.callIdx] : null;
+    return this.plays ? this.plays[this.callOn] : null;
   }
 
   /** the user plays a position the setter sets (outside, middle, opposite) */
@@ -261,7 +280,10 @@ export class MiniRally extends Mode {
   }
 
   private updateScore(): void {
-    const call = this.play ? ` · call ${this.callIdx + 1}: ${this.play.name}` : '';
+    const n = this.callNext;
+    const next = this.plays && n !== undefined ? ` · next: ${this.plays[n].name}` : '';
+    const call = this.play ? ` · call ${this.callOn + 1}: ${this.play.name}${next}` : '';
+    this.scoreCall = `${this.callOn}/${n}`;
     // the bare score marks the serving side with ● on its side of the score, as a scoreboard's serve light does
     const serve = this.servingSide === 1;
     this.g.hud.setScore(
@@ -307,6 +329,8 @@ export class MiniRally extends Mode {
     }
     if (!this.plays) return;
     for (let i = 0; i < this.plays.length; i++) if (this.g.keyPressed('Digit' + (i + 1))) this.selectCall(i);
+    // the ball the setter called is played out: your next-ball call is this ball's now
+    if (this.scoreCall !== `${this.callOn}/${this.callNext}`) this.updateScore();
   }
 
   /** your routes as a hitter, and the play our setter has called (the route strip and panel) */
@@ -316,7 +340,8 @@ export class MiniRally extends Mode {
     return {
       position: this.position as RouteView['position'],
       plays: this.plays,
-      on: this.callIdx,
+      on: this.callOn,
+      next: this.callNext,
       play: this.home.playView(),
       high: read?.call === 'out',
     };
