@@ -168,8 +168,13 @@ describe("the setter's call on the pass (Mini Rally)", () => {
     const set = team.callSet(sim, setter);
     expect(set.hitter).toBe(me);
     expect(set.apex - attackHeight(me)).toBeCloseTo(LANES.OH.apexAbove, 6);
-    // the ball is set: your go is the next ball's
+    // the ball is set: it is still ours to attack, and your go waits for the next ball
     ball.lastTouch = { athlete: setter, kind: 'set', t: sim.simTime, side: 1 };
+    s.step(1);
+    expect(team.callLocked).toBe(true);
+    expect(team.userPlay).toBe(high);
+    // their touch: the ball the setter called is played out, and your go is on
+    ball.lastTouch = { athlete: null, kind: 'dig', t: sim.simTime, side: -1 };
     s.step(1);
     expect(team.callLocked).toBe(false);
     expect(team.userPlay).toBe(go);
