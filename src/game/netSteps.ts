@@ -1,5 +1,5 @@
-import { NET_STEPS } from '../config';
-import { clamp, clamp01, hash01, lerp } from '../core/mathx';
+import { NET_STEPS, PLAYER } from '../config';
+import { clamp, clamp01, hash01, lerp, smooth01 } from '../core/mathx';
 
 /**
  * A blocker's feet along the net (issue #208, `NET_STEPS`). The body moves as every body does, at a
@@ -108,6 +108,12 @@ export class NetFeet {
   last: StepRole | null = null;
   /** the athlete's side: its right foot is at world +x facing -z (side 1) */
   private side: 1 | -1 = 1;
+  /** a plant has started: where each foot was then, and where it plants (world x) */
+  private planting = false;
+  /** where the left and the right foot were as the plant started */
+  plantFrom: [number, number] = [0, 0];
+  /** where the left and the right foot plant */
+  plantTo: [number, number] = [0, 0];
 
   /** the body's footwork now: what it asked for, a run once the crossovers have gone on */
   get stepping(): NetStep {
@@ -156,11 +162,13 @@ export class NetFeet {
     this.u = 0;
     this.crossovers = 0;
     this.last = null;
+    this.planting = false;
   }
 
   off(): void {
     this.on = false;
     this.swing = 0;
+    this.planting = false;
   }
 
   /**
@@ -172,6 +180,7 @@ export class NetFeet {
   step(dt: number, x: number, vx: number, kind: NetStep, height: number, body: Readonly<NetBody>, top: number, accel: number): void {
     const S = NET_STEPS;
     const w = S.stance * height;
+    this.planting = false;
     if (kind !== this.kind) {
       // (a new footwork starts its own count: a cross-step after a slide opens again)
       this.kind = kind;
@@ -286,14 +295,35 @@ export class NetFeet {
     this.rate = 1 / S.settleT;
   }
 
-  /** the plant: both feet come down into a stance under the body, `p` (0..1) of the way */
-  plant(x: number, height: number, p: number): void {
-    const w = NET_STEPS.stance * height;
-    const k = clamp01(p);
-    this.l = lerp(this.l, this.stanceL(x, w), k);
-    this.r = lerp(this.r, this.stanceR(x, w), k);
+  /**
+   * The plant (`loadT` s into it): a step. The lead foot (on the side it goes to) steps to its place
+   * in a stance around `stop`, where the brake stops the body, by the shortest plant
+   * (`PLAYER.loadMin`): the foot it brakes on, ahead of the body. The trail foot closes beside it by
+   * `plantT`, the take-off. Where each lands it stays: the body comes over the feet, they do not
+   * slide with it.
+   */
+  plant(stop: number, height: number, loadT: number, plantT: number): void {
+    if (!this.planting) {
+      const w = NET_STEPS.stance * height;
+      this.planting = true;
+      this.plantFrom = [this.l, this.r];
+      this.plantTo = [this.stanceL(stop, w), this.stanceR(stop, w)];
+    }
+    const leadIsR = this.dir * this.side > 0;
+    const lead = smooth01(loadT / PLAYER.loadMin);
+    const trail = smooth01(loadT / Math.max(plantT, PLAYER.loadMin));
+    this.l = lerp(this.plantFrom[0], this.plantTo[0], leadIsR ? trail : lead);
+    this.r = lerp(this.plantFrom[1], this.plantTo[1], leadIsR ? lead : trail);
     this.swing = 0;
   }
+}
+
+/**
+ * How long (s) the plant of a block jump started at `v` m/s along the net lasts with these arms: it
+ * brakes the run down to the arms' carry at `PLAYER.plantBrake`, and is never shorter than `PLAYER.loadMin`
+ */
+export function plantTime(v: number, arms: BlockArms): number {
+  return Math.max(PLAYER.loadMin, (Math.abs(v) * (1 - NET_STEPS.arms[arms].carry)) / PLAYER.plantBrake);
 }
 
 /** what a block jump's arms do with the plant: how much of the run it carries and how high it goes */

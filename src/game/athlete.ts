@@ -6,7 +6,7 @@ import { standingReach } from './proportions';
 import { bodyStats, type CustomBody } from './body';
 import { clearBlockShape, plainShape, type BlockShape, type ShapeTravel } from './blockShape';
 import { diveSpeedAfter, diveStop } from './dive';
-import { NetFeet, netAccel, netTop, PLAIN_BODY, type BlockArms, type NetBody, type NetStep } from './netSteps';
+import { NetFeet, netAccel, netTop, PLAIN_BODY, plantTime, type BlockArms, type NetBody, type NetStep } from './netSteps';
 import type { SetTouch } from './setTiming';
 import { angleLerp, clamp, clamp01, damp, dirFromYaw, lerp, rightFromYaw, wrapAngle, yawFromDir } from '../core/mathx';
 
@@ -595,12 +595,16 @@ export class Athlete {
     const f = this.netFeet;
     const net = this.cmd.netSteps;
     if (this.state === 'load' && f.on) {
-      f.plant(this.pos.x, this.height, this.loadT / PLAYER.loadMin);
+      f.plant(this.plantStop(), this.height, this.loadT, plantTime(this.loadApproach, this.blockArms ?? 'traditional'));
+      return;
+    }
+    // (a plant waiting on crossed legs goes ahead: it was pressed out of the footwork. Its feet plant with it)
+    if (!net && this.plantWait && this.state === 'ground' && f.on) {
+      this.plantNow();
       return;
     }
     if (!net || (this.state !== 'ground' && this.state !== 'land')) {
       f.off();
-      // (a plant waiting on crossed legs goes ahead: it was pressed out of the footwork)
       if (this.plantWait && this.state === 'ground') this.plantNow();
       return;
     }
@@ -616,6 +620,15 @@ export class Athlete {
       netAccel(f.stepping, this.stats),
     );
     if (this.plantWait && !f.tangled) this.plantNow();
+  }
+
+  /** where along the net the brake of this plant stops the body (world x): what it carries goes on into the jump */
+  private plantStop(): number {
+    const sp = this.speed;
+    const carry = this.blockArms ? NET_STEPS.arms[this.blockArms].carry : this.plantCarry;
+    const target = this.loadApproach * carry;
+    if (sp <= target) return this.pos.x;
+    return this.pos.x + ((this.vel.x / sp) * (sp * sp - target * target)) / (2 * PLAYER.plantBrake);
   }
 
   /** the waiting plant goes ahead, released if the jump was let go while it waited */

@@ -1,7 +1,7 @@
 import { AI, BALL, BLOCK_V, NET_STEPS, PLAYER, type BlockVersion } from '../config';
 import { hash01 } from '../core/mathx';
 import { blockJumpHeight, type Athlete } from '../game/athlete';
-import { netBodyFor, netTop, PLAIN_BODY, type BlockArms, type NetStep } from '../game/netSteps';
+import { netBodyFor, netTop, PLAIN_BODY, plantTime, type BlockArms, type NetStep } from '../game/netSteps';
 import { atNet } from './brain';
 
 /**
@@ -99,7 +99,5 @@ export function plantTravel(a: Athlete, arms: BlockArms, v: number): number {
  * to what its arms carry before it can go up (`NET_STEPS.arms`), and is never shorter than any load.
  */
 export function blockPlant(a: Athlete, arms: BlockArms): number {
-  const v = Math.abs(a.vel.x);
-  const brake = (v * (1 - NET_STEPS.arms[arms].carry)) / PLAYER.plantBrake;
-  return a.netFeet.untangleIn + Math.max(PLAYER.loadMin, brake);
+  return a.netFeet.untangleIn + plantTime(a.vel.x, arms);
 }
