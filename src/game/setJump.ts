@@ -107,9 +107,13 @@ export function planSetJump(a: Athlete, flight: Flight, now: number, touch: SetT
   return { pressT, catchT, feetY: hop.feetY, vy: hop.vy, at, hop };
 }
 
-/** where the feet take off from so the hop lands the hands on the ball: the catch spot, less what the run carries */
-export function takeoffSpot(a: Athlete, plan: SetJumpPlan, out: { x: number; z: number }): { x: number; z: number } {
-  const f = dirFromYaw(a.yaw, _f);
+/**
+ * Where the feet take off from so the hop lands the hands on the ball: the catch spot, less what
+ * the run carries. The hands are in front of the body as it will face in the air (`yaw`): an AI
+ * setter still open to the pass has squared up to its set by the time it leaves the floor.
+ */
+export function takeoffSpot(a: Athlete, plan: SetJumpPlan, out: { x: number; z: number }, yaw = a.yaw): { x: number; z: number } {
+  const f = dirFromYaw(yaw, _f);
   const d = hopDrift(a.speed, plan.hop, a.plantCarry);
   const k = a.speed > 1e-6 ? d.dist / a.speed : 0;
   out.x = plan.at.x - f.x * HANDS_FWD - a.vel.x * k;
@@ -120,14 +124,14 @@ export function takeoffSpot(a: Athlete, plan: SetJumpPlan, out: { x: number; z: 
 /**
  * The body goes up for its set jump: once the moment to plant has come, if the hop takes the
  * hands to the ball (within PLAYER.setJump.near) without flying through it (maxDrift). Otherwise
- * the setter stays on the floor. Returns whether it jumped.
+ * the setter stays on the floor. Returns whether it jumped. (`yaw`: as `takeoffSpot`.)
  */
-export function autoSetJump(a: Athlete, plan: SetJumpPlan | null, now: number): boolean {
+export function autoSetJump(a: Athlete, plan: SetJumpPlan | null, now: number, yaw = a.yaw): boolean {
   if (!plan || a.state !== 'ground' || now < plan.pressT - 0.5 / SIM.hz) return false;
   const J = PLAYER.setJump;
   const hop = plan.hop;
   if (hopDrift(a.speed, hop, a.plantCarry).carry > J.maxDrift) return false;
-  const spot = takeoffSpot(a, plan, _s);
+  const spot = takeoffSpot(a, plan, _s, yaw);
   if (Math.hypot(a.pos.x - spot.x, a.pos.z - spot.z) > J.near) return false;
   return a.hop(hop.H);
 }

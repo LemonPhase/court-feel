@@ -4,7 +4,7 @@ import { netFootwork, pickArms, pickFootwork } from '../src/ai/netFootwork';
 import { Athlete } from '../src/game/athlete';
 import { netBodyFor, PLAIN_BODY } from '../src/game/netSteps';
 
-// The three versions of an AI blocker's footwork and arms (issue #208, `AI.footwork`). In all of
+// The three versions of an AI blocker's footwork and arms (issue #208, `AI.blockFootwork`). In all of
 // them a middle's long move is the sideways approach (Pinto et al. 2019's jab), a pin blocker's the
 // cross-step:
 // - 1, textbook: a slide for a short move, a cross-step for a long one, the hands up every time.
@@ -14,7 +14,7 @@ import { netBodyFor, PLAIN_BODY } from '../src/game/netSteps';
 // - 3, individual: 2, and each blocker its own: its own speed, step and stronger side
 //   (Hernández-Hernández et al. 2020: every blocker faster to the right), its own arms.
 
-const F = AI.footwork;
+const F = AI.blockFootwork;
 const { textbook, situation, individual } = BLOCK_V;
 
 function blocker(role: 'MB' | 'OH' | 'OPP' | 'S' = 'MB', side: 1 | -1 = 1, number = 1, name = 'A'): Athlete {

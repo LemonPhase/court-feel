@@ -260,7 +260,7 @@ export const ALL_CONTROLS: { kb: KeyGroup[]; touch: KeyGroup[] } = {
           a: 'The play wheel when you set: hold, move to a play, let go (Setter Drill, Mini Rally). Plays in the top bar makes your own',
         },
         { k: 'G   5', a: 'Front row, and your dump there (Setter Drill)' },
-        { k: 'H', a: "Help: you can't get to the second ball (Mini Rally)" },
+        { k: 'H', a: "Help: you can't get to the second ball (Mini Rally; called for you on one you can't reach)" },
         { k: '1  2  3', a: 'Standing float, jump float, jump serve (Serve Drill)' },
         { k: 'B', a: 'Opposing block: off, single, double (Spike Drill)' },
         { k: '1 to 4', a: 'Feed type (Free Play)' },

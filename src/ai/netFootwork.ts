@@ -5,7 +5,7 @@ import { netBodyFor, netTop, PLAIN_BODY, plantTime, type BlockArms, type NetStep
 import { atNet } from './brain';
 
 /**
- * An AI blocker's footwork along the net and the arms of its block jump (issue #208, `AI.footwork`),
+ * An AI blocker's footwork along the net and the arms of its block jump (issue #208, `AI.blockFootwork`),
  * by the version that plays. Set on the athlete's command every step it blocks at the net; the
  * simulation steps the feet and plants the jump with them (`NET_STEPS`).
  */
@@ -15,7 +15,7 @@ const who = (a: Athlete): string => `${a.role}|${a.side}|${a.number}|${a.name}`;
 
 /** the arms an AI blocker of the individual version swings with when it plants on the move, and from what speed */
 function ownArms(a: Athlete): { arms: BlockArms; from: number } {
-  const F = AI.footwork;
+  const F = AI.blockFootwork;
   const u = hash01(who(a) + 'arms');
   const arms: BlockArms = u < F.style.swing ? 'swing' : u < F.style.swing + F.style.wing ? 'wing' : 'traditional';
   return { arms, from: F.swingFrom * (1 + F.swingVary * (2 * hash01(who(a) + 'from') - 1)) };
@@ -31,7 +31,7 @@ const chosen = new WeakMap<Athlete, NetStep>();
  * a drive.
  */
 export function pickFootwork(a: Athlete, v: BlockVersion, d: number, tLeft: number): NetStep {
-  const F = AI.footwork;
+  const F = AI.blockFootwork;
   if (d > F.approachFrom && a.role === 'MB') return 'approach';
   if (d > F.slideMax) return 'cross';
   if (v === BLOCK_V.textbook) return 'slide';
@@ -44,7 +44,7 @@ export function pickFootwork(a: Athlete, v: BlockVersion, d: number, tLeft: numb
 /** the arms its block jump goes up with if it plants now, at `speed` m/s along the net */
 export function pickArms(a: Athlete, v: BlockVersion, speed: number): BlockArms {
   if (v === BLOCK_V.textbook) return 'traditional';
-  if (v === BLOCK_V.situation) return speed >= AI.footwork.swingFrom ? 'swing' : 'traditional';
+  if (v === BLOCK_V.situation) return speed >= AI.blockFootwork.swingFrom ? 'swing' : 'traditional';
   const own = ownArms(a);
   return speed >= own.from ? own.arms : 'traditional';
 }

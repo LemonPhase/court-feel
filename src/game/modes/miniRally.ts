@@ -1,5 +1,4 @@
 import { AI, MINI_RALLY, SET_PICK } from '../../config';
-import { netYaw } from '../../ai/brain';
 import { serveAim } from '../../ai/server';
 import { PASSERS, SLOT_ROLE, SLOTS, TeamAI, USER_SLOT, type SetterRead } from '../../ai/team';
 import { Athlete } from '../athlete';
@@ -69,6 +68,8 @@ export class MiniRally extends Mode {
   private hitters: CallHitters = new Map();
   /** the pass to the user setter is off the net: everything goes up high, no middle */
   private outOfSystem = false;
+  /** the first ball you called HELP on (said once) */
+  private helpFor: unknown = null;
   /** the floor ring at the spot the user is setting to */
   private pickRing!: RingMark;
 
@@ -167,6 +168,9 @@ export class MiniRally extends Mode {
    */
   private setterCall(r: SetterRead): void {
     const g = this.g;
+    // HELP called for you at the read (Settings: Auto help call): as if you had pressed H, which a
+    // lesson does not silence either (your hitters must still wait for a high ball)
+    if (r.setter === g.me && r.call === 'help') return this.callHelp();
     // tutorial reps are a quiet court: no setter bubble (the lesson is one coach line)
     if (g.tutorial.active) return;
     if (!this.hitter) return;
@@ -191,6 +195,20 @@ export class MiniRally extends Mode {
       out.set(s.rpos.x, s.rpos.y + s.height + 0.42, s.rpos.z),
     );
     g.events.emit('setterCall', { athlete: s, call: r.call });
+  }
+
+  /**
+   * You can't get to the second ball (H, or called for you at the read): a team-mate takes it, your
+   * hitters wait for a high ball, and you say so. Once per ball.
+   */
+  private callHelp(): void {
+    const g = this.g;
+    if (this.helpFor === g.ball.lastTouch) return;
+    this.helpFor = g.ball.lastTouch;
+    for (const k of SETTER_KEYS) holdForHigh(this.hitters, k);
+    applyCalls(this.hitters, this.setterCalls, true);
+    g.hud.call('YOU', 'HELP!', "can't get there", 'out', (out) => out.set(g.me.rpos.x, g.me.rpos.y + g.me.height + 0.42, g.me.rpos.z));
+    g.events.emit('setterCall', { athlete: g.me, call: 'help' });
   }
 
   /** who is setting for us: the setter, or the libero backing up when the setter played the first ball */
@@ -224,8 +242,9 @@ export class MiniRally extends Mode {
     const awayForm = this.servingSide === -1 ? 'defense' : 'receive';
     this.home.serving = this.servingSide === 1;
     this.away.serving = this.servingSide === -1;
-    this.home.place(homeForm);
-    this.away.place(awayForm);
+    // (after a point everyone on its feet walks the rest: only a straggler is put on its spot, as the serve goes: `straggle`)
+    this.home.place(homeForm, first ? 0 : Infinity);
+    this.away.place(awayForm, first ? 0 : Infinity);
     const spot = this.home.formSpot(homeForm, USER_SLOT[this.position]);
     const me = g.me;
     if (first) g.placeUser(spot.x, spot.z, 0);
@@ -278,12 +297,7 @@ export class MiniRally extends Mode {
       c.canCall = this.userSetter;
       c.readKeys(this.keys);
       // H: you can't get to it. A team-mate takes the second ball, and your hitters wait for a high ball
-      if (g.keyPressed('KeyH') && this.userSetsNext() && this.home.askHelp()) {
-        for (const k of SETTER_KEYS) holdForHigh(this.hitters, k);
-        applyCalls(this.hitters, c, true);
-        g.hud.call('YOU', 'HELP!', "can't get there", 'out', (out) => out.set(g.me.rpos.x, g.me.rpos.y + g.me.height + 0.42, g.me.rpos.z));
-        g.events.emit('setterCall', { athlete: g.me, call: 'help' });
-      }
+      if (g.keyPressed('KeyH') && this.userSetsNext() && this.home.askHelp()) this.callHelp();
       if (c.takeLate()) g.hud.message('Too late to change it · they are committed', SET_PICK.late);
       const yours = this.userSetsNext();
       const oos = this.outOfSystem || !this.userSetter;
@@ -468,6 +482,7 @@ export class MiniRally extends Mode {
       this.tossT = g.ball.lastLaunchT;
       this.tossAfter = null;
     }
+    this.home.autoHelp = g.settings.autoHelp;
     this.home.step();
     this.away.step();
     // "your ball" cue (once per ball), also for the second ball when the user backs up the setter
@@ -526,6 +541,8 @@ export class MiniRally extends Mode {
     switch (this.phase) {
       case 'prepare':
         if (this.t > T.prepare && !g.wheelOpen) {
+          this.home.straggle(this.servingSide === 1 ? 'defense' : 'receive', AI.between.keep);
+          this.away.straggle(this.servingSide === -1 ? 'defense' : 'receive', AI.between.keep);
           this.phase = 'serve';
           this.t = 0;
           this.tossAfter = g.ball.lastLaunchT;
@@ -627,17 +644,9 @@ export class MiniRally extends Mode {
     const C = MINI_RALLY.crowd;
     g.crowd(mine ? (this.reason === 'YOUR KILL' ? C.yourKill : C.yours) : C.theirs, mine);
     this.updateScore();
-    // everyone relaxes towards their spots while the banner shows
-    for (const team of [this.home, this.away]) {
-      for (const [slot, a] of team.players) {
-        if (a.isUser) continue;
-        const b = team.brains.get(a);
-        if (b) {
-          b.job = 'base';
-          b.spot = team.formSpot('defense', slot);
-        }
-        a.cmd.faceYaw = netYaw(a.side);
-      }
-    }
+    // while the banner shows everyone jogs to where the next serve puts them (no jump into place
+    // when it is set up, and no snap of the body to the net: each brain turns it)
+    this.home.nextServe(winner === 1);
+    this.away.nextServe(winner === -1);
   }
 }

@@ -42,11 +42,11 @@
 // hard swing through it); a backup's set off a hard ball (`backupSet`: the libero's or anyone's,
 // how hard it is by time, distance and the run under it, how much it misses, the one barely reached
 // that is bumped instead; never a set to the user), what an AI dive does with the ball (`diveUp`: a
-// bit up, toward the middle) and when a free ball is aimed (`freeOver.aimSpeed`), a setter too late
-// for the hands digging it (`lateSet`); how far out a ball must land before a receiver lets it go
-// (`outJudge`) and how much a hard ball rushes an AI passer's timing (`passPressure`); first balls
-// overhand (`overhand`), dives (`dive`, `stretch`: a last-ditch dive at a ball just past the hands;
-// `anyway`, `anywayFar`: now and then a dive at one out of reach; `react`: none before a reaction
+// bit up, toward the middle) and when a free ball is aimed (`freeOver.aimSpeed`); how far out a
+// ball must land before a receiver lets it go (`outJudge`) and how much a hard ball rushes an AI
+// passer's timing (`passPressure`); first balls overhand (`overhand`), dives (`dive`, `stretch`: a
+// last-ditch dive at a ball just past the hands; `anyway`, `anywayFar`: now and then a dive at one
+// out of reach; `react`: none before a reaction
 // to the touch; `back`, `chase`, `quick`: backwards only at the end of a chase, at a ball that
 // isn't fast) and a second player running at a ball the first may not reach (`scramble`); your
 // green set as a point (their middle's wrong guess, the wings' late read, the diggers' late start:
@@ -67,10 +67,21 @@ export const AI = {
    */
   giveWay: { room: 0.9, ahead: 0.5, push: 1.5, touch: 0.6 },
   /**
-   * Mini Rally defenders split-step on the other team's set: a `dip` s load, then `air` s off the floor
-   * (0.2 s is a ~5 cm hop), landing on their hitter's contact into a deeper stance for `settle` s
-   * (tennis players reached a ball ~0.1 s sooner with one). For now it is only the body's movement,
-   * not a faster reaction.
+   * Mini Rally defenders reading their set (the back row, the off-blocker peeling off the net and
+   * the middle back stepping into a seam: `TeamPlayer.digging`) go to their read as fast as they
+   * can, facing the ball (a side shuffle, a backpedal, from further off a cross step with the hips
+   * open), never turned to run, and split-step on their hitter's contact: a `dip` s load, then `air`
+   * s off the floor (0.2 s is a ~5 cm hop), in which the feet stop, landing on the contact into a
+   * deeper stance for `settle` s, there or short of the spot. They get low as they play the ball,
+   * not before. (Coaches: defenders move while the set flies and time a split step to the
+   * attacker's contact, from a high ready stance, "hips loaded with their torso upright", lowering
+   * the body as they play the ball; tennis players reached a ball ~0.1 s sooner with one. For now
+   * it is only the body's movement, not a faster reaction.) The passers split-step on the other
+   * team's serve too, off the floor as it is served and landing as they read it. MatusGib,
+   * 2026-12-06: the off-blocker "get to position by turning and running ... real life there is a
+   * back pedal and side shuffle"; then, of defenders held to a shuffle's pace and stopped low a
+   * quarter second before the hit, "the players now look very slow and they stop too quickly ...
+   * potentially adding a split step, players should be quick enough to get into positions".
    */
   splitStep: { dip: 0.08, air: 0.2, settle: 0.3 },
   /**
@@ -109,10 +120,18 @@ export const AI = {
      * `middleBackMaxX` from the middle (MatusGib: deeper, around 9 m, beside a closed block). Against a
      * block that leaves a seam it steps up onto the seam's line at `middleBackSeam`: a ball through a
      * seam is a hard, straight ball that lands shorter than a deep cross shot over a closed block
-     * (MatusGib, 2026-11-10).
+     * (MatusGib, 2026-11-10). When it sees our block will leave one (our middle still too far from
+     * our pin blocker to close by the hit, `TeamAI.readBlockSeam`) it comes up and in to the point
+     * on the seam's line nearest it, no shallower than `seamMin` and `sideIn` inside the sideline
+     * (MatusGib, 2026-12-03: "if there is a gap in the block the player in 6 should recognise this
+     * and come closer and more into the gap"). Before, it stepped to `middleBackSeam` deep on the
+     * line, but no more than `middleBackMaxX` from the middle: off a pin the line runs across the
+     * court, so that spot was metres off it. `seamMin`: about the 3 m line plus a step, where a
+     * ball through the seam is the cross digger's or the off-blocker's anyway. Our numbers.
      */
     middleBack: 8.8,
     middleBackSeam: 7.0,
+    seamMin: 4.0,
     middleBackCross: 1.0,
     middleBackMaxX: 3.0,
     /** off-blocker: this far off the net, this far in from its sideline */
@@ -386,7 +405,7 @@ export const AI = {
    * - `netOff` (m): how far off the net a blocker stands to block; `homeOff` (m): back home
    *   between balls. `arrive`, `homeArrive` (m): how near its spot it stops; `sprint`,
    *   `middleSprint` (m): from how far it runs (off the net; along it the footwork sets the pace,
-   *   `AI.footwork`).
+   *   `AI.blockFootwork`).
    * - Skill (`blockerSkill`, 0-1; `s` is 1 - skill): the read of the set is `readErr[0] + s x
    *   readErr[1]` m off (1 sd), the jump `jumpErr[0] + s x jumpErr[1]` s off; a middle reacts to
    *   the set in `react.middle[0] + s x react.middle[1]` s, a pin blocker in `react.pin`. A
@@ -488,7 +507,9 @@ export const AI = {
    * The Mini Rally pin blockers (`BlockerBrain.wing`, `wingSpot`). Each blocks every attack on its
    * half of the net, wherever its hitter goes: a pin set, inside or out, on the hitter's hitting
    * shoulder taking the line (out to `outMax` at most); an inside ball (a 3, a shoot) beside the
-   * middle, a double, if it can get there in time (a quick in front of the setter is the middle's).
+   * middle, a double, if it can get there in time (a quick in front of the setter is the middle's):
+   * within `lateReach` of its spot by the last press that has its hands out at the hit, reckoned at
+   * its body's own pace, getting going from a stand (a crossover if it is a long way).
    * A back-row attack (the pipe) is blocked by all three at the net, both wings closing on the
    * middle's shoulders (MatusGib, 2026-11-17: "Pipe block should be attempted by all players at the
    * net"). Beside the middle a wing closes on the middle it sees, not on its read of the ball; on its
@@ -520,7 +541,7 @@ export const AI = {
    * hitter moves our wings' read of them `learn` of the way to inside (1) or out at the pin (0),
    * so the first inside ball after a run of pin sets is the one that beats them.
    *
-   * Along the net a wing faces the net and steps its footwork (`AI.footwork`); never a turn and a
+   * Along the net a wing faces the net and steps its footwork (`AI.blockFootwork`); never a turn and a
    * sprint. Closing in
    * (beside the middle, the pipe, its own hitter inside) it holds its read until its last steps run
    * into the jump, and the jump carries it the rest of the way, its hands reaching into the middle
@@ -577,7 +598,7 @@ export const AI = {
    *   men's play was found.
    * `slideMax`, `approachFrom`, `rush` and `swingFrom` are first choices, to be judged by play.
    */
-  footwork: {
+  blockFootwork: {
     slideMax: 1.2,
     approachFrom: 2.0,
     rush: 0.15,
@@ -636,9 +657,14 @@ export const AI = {
    * The dive starts when the hands would land within `fit` m of where the ball comes down low, or
    * up to `stretch` m short of it: a last-ditch dive at a ball just beyond the hands, which the
    * contact system grades by how close it really got (at the edge of the platform: a scrape, up and
-   * not much more), and one arm reaches `CONTACT.diveOut.reach` m further than that. A ball further
-   * out than that (up to `anywayFar` m beyond the hands), run at flat out, is dived for anyway
-   * `anyway` of the time: they mostly don't get it, but nobody watches a ball drop (MatusGib,
+   * not much more), and one arm reaches `CONTACT.diveOut.reach` m further than that. A ball out of
+   * reach by less than `close` m more is always dived for, from a run or from where they stand: on
+   * the court nobody knows they won't get a ball that close, and they miss it trying (MatusGib,
+   * 2026-12-05: "if they indeed can't make it but its close the player should still attempt the
+   * dive". Measured before, 16 all-AI rallies of 300 s: of 17 balls the one sent was 0.9-1.9 m
+   * short of, after a reaction, 4 were dived for; most of the rest were stood at, shuffling). A
+   * ball further out than that (up to `anywayFar` m beyond the hands), run at flat out, is dived for
+   * anyway `anyway` of the time: they mostly don't get it, but nobody watches a ball drop (MatusGib,
    * 2026-11-14; 2026-11-20: they "should still try to dive and fully run and get balls they might
    * not be able to get", so it went from half the time to three in four).
    * A dive is the whole body thrown at the ball, so it waits for a real reaction to the touch: none
@@ -661,7 +687,12 @@ export const AI = {
    * a spike leaves the hand at 17-28 m/s, and a deflection off the block keeps much of that.
    * Nor does anyone dive into the net: a ball coming down within `net` m of it, or beyond it, is not
    * dived for or run at through the net (MatusGib, 2026-11-15: a setter diving into the net after a
-   * pass that went over).
+   * pass that went over). Along the net it is: a dive that goes no more than `along` of its way
+   * toward the net (the share of it pointing at the net: 0.3, about 17 degrees off parallel to it)
+   * keeps the body off it (measured: two balls off the block at the net, 0.2-0.7 m inside the
+   * dive's reach and side on to the one sent, dropped untouched). It is its own number, not `back`:
+   * how far a dive may lean into the net and how far one may go backwards are two facts about the
+   * court, and one is tuned without the other.
    */
   dive: {
     low: 0.35,
@@ -669,6 +700,7 @@ export const AI = {
     minDist: 1.0,
     fit: 0.35,
     stretch: 0.6,
+    close: 1.0,
     anyway: 0.75,
     anywayFar: 2.5,
     react: 0.3,
@@ -676,6 +708,7 @@ export const AI = {
     chase: 0.7,
     quick: 14,
     net: 0.6,
+    along: 0.3,
   },
   /** a platform put out for a ball the player is no longer sent to is dropped after this long (s) */
   passDrop: 0.35,
@@ -728,12 +761,12 @@ export const AI = {
     personal: 0.15,
   },
   /**
-   * Arriving on the cue. A defender reading their set, and a team-mate covering our hitter, has
-   * to be set by the hitter's contact, not before: it shuffles there at the pace that arrives
-   * `early` s ahead of the contact (stopped and balanced for it), never slower than `min` of a
-   * shuffle's top speed, instead of sprinting there and standing. If a shuffle would be late it
-   * goes as fast as it takes. (Real defenders move with the set and stop for the hit: "be stopped
-   * and balanced at contact", the read sequence in section 9 of the AI movement notes.)
+   * Arriving on the cue. A player with a moment to be ready by (a team-mate covering our hitter by
+   * its contact, a hitter backing off the net for the next ball, the back row walking to its
+   * free-ball spots) goes at the pace that arrives `early` s ahead of it (stopped and balanced for
+   * it), never slower than `min` of a shuffle's top speed, instead of sprinting there and standing.
+   * One a shuffle would get there late goes as fast as it takes. A defender reading their set is
+   * not paced: it goes as fast as it can (`splitStep`).
    */
   pace: { early: 0.25, min: 0.3 },
   /**
@@ -746,6 +779,123 @@ export const AI = {
    */
   chase: { turn: 1.5 },
   /**
+   * Footwork: nobody runs backwards (MatusGib, 2026-12-03: "running backwards on serve receive
+   * should not be a thing, and in serve receive + defence lateral and slight backwards movement
+   * should be done with a side step"). A player moving to a spot whose way is more than `back` rad
+   * (about 100°) from where they want to face turns the hips just enough to side-step or cross-step
+   * it, eyes still on the ball, on the side nearer that facing; over the last `square` m to twice that
+   * they square up to it, and settle (Japanese coaching sources: for a ball one or two steps
+   * back, small steps with the chest to the front; further back, "turn diagonally and cross-step,
+   * eyes on the ball", get behind it, stop and face it to play it; a lateral move of about 2 m is
+   * side-stepped, faster than a crossover: abc-volleyball.com back-pedal-technique,
+   * hari-kyu-conditioningroom-re, 2020-03). A walk to a spot with no moment to be there by goes at a
+   * shuffle, and only further than `run` m turns and runs (#133: "they walk, because there is time;
+   * they only run if they couldn't get there otherwise"; 4 m is our call, about two shuffle seconds).
+   * One that has turned to run keeps running until `keep` m short of where it turned (and one
+   * shuffling keeps shuffling until it is that much past it), so a spot sliding to and fro across the
+   * line doesn't flip the body between its run and the ball every few ticks (MatusGib, 2026-12-03:
+   * "players seem to teleport in place"). Our number: half a stride either side.
+   */
+  footwork: { back: 1.75, square: 0.5, run: 4.0, keep: 0.5 },
+  /**
+   * Eyes on the ball (MatusGib, 2026-12-03: "players should always look at the ball, unless that is
+   * physically unrealistic"). A player with no reason to face anywhere else turns the body towards
+   * the ball, at most `turn` rad off the net (the head turns `CHARACTER`'s 1.2 rad further, so the
+   * ball is seen almost all round), and no faster than `rate` rad/s: the head follows a fast ball,
+   * the hips do not whip round after it. A hitter waiting at its approach start opens up `hitter`
+   * rad at most (to see the pass and the setter, and still be ready to run in). The setter turns all
+   * the way (`setter`): at the net, it follows the serve over its head to the passer behind it and
+   * faces the pass as it is played (MatusGib, 2026-12-03). A blocker faces the
+   * net, and so does a front-row player sent to a spot within `net` m of it while the ball is on the
+   * other side: shoulders along the net, ready to block either way, only the head on the ball
+   * (MatusGib, 2026-12-05: the pin blockers faced the inside instead of parallel to the net. Their
+   * base spots, shaded along and off the net with the ball, are 0.7-1.0 m off it; an approach start
+   * is 3 m or more). A player on an approach faces its run; on our own serve nobody turns round to watch it
+   * (they watch the other team). A defender's body faces where the ball comes from: before their
+   * hit, the hitter; at the dig, the ball's way in. Our numbers: about 75° of hips, 4 rad/s is a
+   * relaxed turn (the body can do 14).
+   */
+  watch: { turn: 1.3, hitter: 0.9, setter: 3.2, rate: 4, net: 1.5 },
+  /**
+   * Between points (MatusGib, 2026-12-03: "in between points the players now look at where the ball
+   * was"; "they should look, smoothly and slightly randomly, at the other side, then before a player
+   * is supposed to serve look at the server"; "players should just look straight ahead when their
+   * team is serving: no reason to be looking behind at your own server"). With no ball in play a
+   * player's eyes drift over the other side of the net, `depth` m beyond it at `height` m, across
+   * about `spread` m either side, unhurried (a wave of `rate` rad/s, and one `faster` times quicker
+   * at `second` of its size, from a start of each player's own: no rng, so the rally is the same, and
+   * no two players' eyes move together); once their server has the
+   * ball they watch the server, and the toss. On our own serve they look ahead at the other side
+   * until the ball is over the net. Players jog back (`jog` of a shuffle's speed, as you are walked
+   * back) facing their way, slowing over the last `arrive` m and turning to the net over the last
+   * `turn` m; one still more than `keep`
+   * m off its spot when the next serve is set up is put on it (a jog in the dead time covers about
+   * 5 m, so nearly nobody).
+   * The point is not over for a player the moment the whistle goes (MatusGib, 2026-12-05: "when a
+   * player can't reach a ball but is moving towards it, the ball drops and they immediately move to
+   * the position for the next play: it looks as if the player gives up on the ball and casually
+   * walks to the new position"). After the whistle a player keeps going the way it was for a
+   * reaction time (`AI.reactionTime`), pulls up and watches the ball down for `pause` s more (and up
+   * to `spread` s more, each player its own), and only then walks back. A ball sent over that will
+   * land `obvious` m or more past a line is read as out `read` s after it was played (a reaction and
+   * the read of its flight: "if a ball is obviously flying very out the AI should identify it and
+   * start the transition, with reaction and processing time"): from then both teams walk to where
+   * the next serve puts them, eyes on the ball. Nearer the line nobody is that sure: it plays on to
+   * the whistle. Our numbers.
+   */
+  gaze: { depth: 5, height: 1.6, spread: 2.5, rate: 0.35, faster: 1.7, second: 0.5 },
+  between: { jog: 0.6, arrive: 0.6, turn: 1.5, keep: 1.5, pause: 0.45, spread: 0.3, obvious: 1.0, read: 0.5 },
+  /**
+   * The setter opens to the pass (MatusGib, 2026-12-03: "he should follow the ball with his body and
+   * head when it crosses the net, at the moment of the pass be facing the person who is passing the
+   * ball and then rotate to be sideways to the net, right side to the net always"; "the movement is
+   * a bit too smooth, it looks forced, like he is turning exactly at the rate the ball is"; "the
+   * setter sometimes turns in the wrong direction").
+   * - Its facing is an angle from its set facing that never goes round through the other side: from
+   *   facing the net to facing a passer behind it, it turns through its set facing, right side to
+   *   the net, never left side; it faces no nearer than `edge` rad to straight away from its set
+   *   (the head turns the rest).
+   * - The body does not track the ball: it holds a facing while the eyes follow the ball, and once
+   *   the ball has moved `step` rad off it, pivots to `lead` rad past where the ball now is (a few
+   *   quick steps of the feet, not a steady swivel).
+   * - At the pass it faces the passer; `react` s later (the pass is read) it pivots side on, and
+   *   is square to its set `square` s before the touch (a set jump leaves the floor about 0.4 s
+   *   before it, and in the air the body turns no more than `PLAYER.airTurnMax`), starting the
+   *   pivot no later than `pivot` s before that, whatever the read.
+   * Our numbers.
+   */
+  setterOpen: { edge: 0.35, step: 0.6, lead: 0.3, react: 0.3, square: 0.7, pivot: 0.35 },
+  /**
+   * A hitter whose set went to someone else doesn't jump for it (MatusGib, 2026-12-03: "unless the
+   * hitter is running a ball where they need to jump when the setter has the ball in their hands, ie
+   * they can't not jump, they should not: it looks goofy; the hitter should do the full approach but
+   * not jump"). It runs the whole approach and pulls up at the plant if, `read` s before it would
+   * leave the floor, it saw the set leave the setter's hands for someone else (a visual reaction
+   * time, as `AI.reactionTime` with a little more for the decision). The plant is where it stops: a
+   * pin on a fast run plants as the set leaves and still pulls up before its take-off (MatusGib,
+   * 2026-12-03: pins still jumped after the set was made, when the check was made only as the plant
+   * began). A first-tempo hitter is in the air before that: it jumps.
+   * Once it is down to `still` m/s it gets on with the play (covers, transitions).
+   */
+  decoy: { read: 0.2, still: 0.5 },
+  /**
+   * Reading their free ball (#133): their second ball that was a set too, once seen (`AI.transition.read`
+   * s after it), is called "FREE!" when nobody of theirs can attack it: it comes down to attack height
+   * (`blocking.attackY`, where every read takes a hitter to meet a set) further than `offNet` m off the net
+   * (deeper than a back-row attack is hit from), or it is less than `late` s from attack height with
+   * nobody of theirs on an approach to it (running at `run` m/s or more towards the net: a hitter is
+   * on its last steps by then). The transition to it goes at the pace that is there by the time the
+   * free ball comes down: their third touch about `play` m up, then a free ball's `flight` s over
+   * the net (a free ball arcs to about 5 m: about 1.5 s). Our numbers, from the court.
+   */
+  freeRead: { offNet: 4.5, late: 0.6, run: 2.5, play: 1.0, flight: 1.4 },
+  /**
+   * Hearing a call. A team-mate sent to a ball who hears the libero call it ("MINE!") lets it go
+   * `hear` s later: an auditory reaction (about 0.15 s) and the decision to give way. The setter then
+   * goes straight to its spot at the net (MatusGib, 2026-12-03).
+   */
+  hear: 0.25,
+  /**
    * The 3 m line. A back-row player may attack above the net only after taking off behind the
    * attack line, and a libero's overhand set from the front zone can't be attacked above the net;
    * the line is part of the front zone (FIVB rules 13.2.3, 19.3.1.4, 1.3.4). So an AI back-row
@@ -756,8 +906,6 @@ export const AI = {
    * pipe took off 2-15 cm behind the line every time, 13 of 13.)
    */
   backRow: { clear: 0.25 },
-  /** an AI setter whose ball has dropped this far (m) below their standing hands, not under them, digs it instead (platform or dive) */
-  lateSet: 0.15,
   /** a ball the defender sent for would reach with less than this (s) to spare: a team-mate runs at it too */
   scramble: 0.1,
   /**

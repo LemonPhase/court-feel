@@ -228,6 +228,14 @@ export const PLAYER = {
   diveGetUp: 0.6,
   bodyTurnRate: 14,
   /**
+   * An AI player's body turns no faster than this (rad/s) on the floor: the body eases to its
+   * facing at `bodyTurnRate`, which on its own turns a big change of facing at whatever speed the
+   * gap asks for (a half turn at over 40 rad/s: on screen a spin, the player seeming to jump in
+   * place; MatusGib, 2026-12-03). A quick pivot turns a player round in about a third of a second:
+   * 9 rad/s, a half turn in 0.35 s. Our number. Your own body follows your camera, as before.
+   */
+  bodyTurnMax: 9,
+  /**
    * airborne: max body rotation from the takeoff yaw, and its rate. In the air the arm aims,
    * not the hips: with a free turn, aiming cross-court swung the contact point away from the
    * ball and the timing felt random.
@@ -269,7 +277,7 @@ export const PLAYER = {
  *   comes round to brake and the plant turns the body square to the net for the jump. It is an
  *   attack approach run along the net, so it goes as fast as that body's attack approach and gets
  *   going as quickly (`approach`, the athlete's `approachSpeed` and `accel`). A long move takes it:
- *   a middle to the pins, a pin blocker coming in to the middle (`AI.footwork.approachFrom`).
+ *   a middle to the pins, a pin blocker coming in to the middle (`AI.blockFootwork.approachFrom`).
  *
  * Nobody jumps with the legs crossed: a jump pressed while they are waits for the lead foot to come
  * round (`Athlete.jumpPress`), as the plant is that step.

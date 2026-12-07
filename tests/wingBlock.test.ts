@@ -3,6 +3,7 @@ import { AI, NET_STEPS, BALL, COURT, PLAYER, SIM } from '../src/config';
 import { wrapAngle } from '../src/core/mathx';
 import { predictJump } from '../src/game/approach';
 import { Athlete } from '../src/game/athlete';
+import { netTop } from '../src/game/netSteps';
 import { LANES, SETTER_TARGET } from '../src/game/plays';
 import { Simulation } from '../src/game/simulation';
 import type { V3 } from '../src/physics/ball';
@@ -42,10 +43,11 @@ function net(seed = 1, midX: number | null = null, wing = true) {
     const presses: number[] = [];
     /**
      * how far it turned from facing the net while moving along it, its speed along the net as it
-     * planted, the moments in the air its hands went further away from the ball, and when its
-     * jump topped out (-1: it never went up)
+     * planted and its fastest on the floor, the footwork its feet stepped while moving, the moments
+     * in the air its hands went further away from the ball, when it left the floor and when its jump
+     * topped out (-1: it never went up)
      */
-    const run = { turn: 0, pressVx: 0, away: 0, peak: -1 };
+    const run = { turn: 0, pressVx: 0, top: 0, steps: new Set<string>(), away: 0, peak: -1, take: -1 };
     return { a, brain, presses, run };
   };
   const wings = [blocker(3), blocker(-3)];
@@ -74,8 +76,11 @@ function net(seed = 1, midX: number | null = null, wing = true) {
     for (const w of wings) {
       w.presses.length = 0;
       w.run.turn = 0;
+      w.run.top = 0;
+      w.run.steps.clear();
       w.run.away = 0;
       w.run.peak = -1;
+      w.run.take = -1;
     }
     const from = { x: SETTER_TARGET.x * THEM, y: 2.5, z: SETTER_TARGET.z * THEM };
     const target = { x: to.x, y: MEET, z: to.off * THEM };
@@ -156,7 +161,10 @@ function net(seed = 1, midX: number | null = null, wing = true) {
           w.run.pressVx = w.a.vel.x;
         }
         if (w.a.state === 'air' && w.a.vel.y <= 0 && w.run.peak < 0) w.run.peak = sim.simTime;
+        if (w.a.state === 'air' && w.run.take < 0) w.run.take = sim.simTime;
         if (w.a.state === 'ground' && Math.abs(w.a.vel.x) > 0.3) w.run.turn = Math.max(w.run.turn, Math.abs(wrapAngle(w.a.yaw)));
+        if (w.a.state === 'ground') w.run.top = Math.max(w.run.top, Math.abs(w.a.vel.x));
+        if (w.a.state === 'ground' && Math.abs(w.a.vel.x) > 0.3 && w.a.netFeet.on) w.run.steps.add(w.a.netFeet.stepping);
         was.set(w.a, w.a.state);
         if (sim.simTime >= tc && sim.simTime < tc + DT)
           at.set(w.a, { state: w.a.state, x: w.a.pos.x, reach: w.a.reachX, hands: w.a.pos.x + w.a.reachX });
@@ -388,6 +396,57 @@ describe('our pin blockers against their set (Mini Rally)', () => {
     expect(reached).toBeGreaterThanOrEqual(up - 1);
   });
 
+  it('an inside ball on its half it can get near enough to block in time, it goes for, a crossover if it is a long way; one it cannot, it leaves to the middle', () => {
+    // their 2 in front of the setter, met at the middle of the net or a little our way of it, from a
+    // quick (just over the hitter's hand) to a high one: our right pin is 2-3 m from its spot
+    // beside the middle. It goes when it can be in the air within lateReach of its spot at the hit
+    // (a forced run, below, says when that is); it never runs at one and arrives too late to go up.
+    // (A blocker who reads well: a poor one's misread and late jump are its own, not its legs.)
+    // Its cross-step plants as the lead foot comes round (NET_STEPS), and how long a press waits on
+    // its crossed legs hangs on where in its step it is, which nobody plans from 2 m away: a ball
+    // whose forced take-off is within `line` s of the hit is too close to call, and only the clear
+    // ones are counted (issue #208: restated from main's press-by-loadMin count for this footwork)
+    const line = 0.1;
+    let went = 0;
+    let lateRuns = 0;
+    let stayed = 0;
+    let wrong = 0;
+    for (const x of [0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4]) {
+      for (const apexAbove of [0.05, 0.15, 0.25, 0.35, 0.45, 0.55, 0.7, 0.85, 1.0, 1.2]) {
+        for (let seed = 1; seed <= 3; seed++) {
+          const s = net(seed);
+          s.right.brain.skill = 1;
+          const r = s.set({ x, off: 0.7 }, { apexAbove });
+          const w = s.right;
+          const spot = wingSpot(r.ball.x, 0.7, 1)!;
+          const at = r.at.get(w.a)!;
+          const tried = Math.abs(at.x - r.startX.get(w.a)!) > 0.15 || w.presses.length > 0;
+          // could it have? The same set, the same wing, told to go whatever it thinks
+          const f = net(seed);
+          f.right.brain.skill = 1;
+          Object.defineProperty(f.right.brain, 'helps', { get: () => true, set: () => {}, configurable: true });
+          const fr = f.set({ x, off: 0.7 }, { apexAbove });
+          const fat = fr.at.get(f.right.a)!;
+          // (in the air at the hit, within lateReach of its spot)
+          const could = fat.state === 'air' && Math.abs(fat.x - spot) <= AI.wing.lateReach;
+          const clear = f.right.run.take < 0 || Math.abs(f.right.run.take - fr.tc) > line;
+          if (tried) went++;
+          if (tried !== could) wrong++;
+          if (clear && tried && !could) lateRuns++;
+          if (clear && !tried && could) stayed++;
+        }
+      }
+    }
+    expect(went).toBeGreaterThan(100);
+    // it never runs at a ball it clearly gets to too late (main's fix: it used to run at short ones)...
+    expect(lateRuns).toBe(0);
+    // ...and stays on few it could clearly have got up for (the ones it can only by jumping early
+    // from a metre away, as its legs would be crossed at the last moment)
+    expect(stayed).toBeLessThanOrEqual(16);
+    // and with those too close to call: right on 5 in 6 of 240
+    expect(wrong).toBeLessThanOrEqual(40);
+  });
+
   it('a quick in front of the setter is the middle alone: the pin stays with its own hitter, no run and no jump', () => {
     for (let seed = 1; seed <= 6; seed++) {
       const s = net(seed);
@@ -465,6 +524,43 @@ describe('our pin blockers on their pin hitter going inside, and closing in (Min
       // (its body faces the net all the way: the hips turning into a crossover are drawn, not steered)
       expect(s.left.run.turn).toBeLessThanOrEqual(0.05);
       expect(at.reach).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it('a crossover runs into the plant: a pin blocker crossing a long way goes faster than its slide, never dropping into a slide', () => {
+    // (restated for the footwork along the net, issue #208: a blocker's slide is NET_STEPS', not the
+    // open-court side shuffle, which goes faster than a blocker's cross-step; and its plant is a
+    // step, the lead foot coming round to brake it over its spot, so the speed it leaves the floor
+    // with is the plant's, not the run's)
+    let crossed = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const s = net(seed);
+      s.set({ x: 0.6, off: 0.8, by: s.pin(-4.3) }, TWO_SHAPE);
+      // (on this fast set it is a step behind them: it goes up late, still moving in)
+      if (s.left.presses.length === 0) continue;
+      crossed++;
+      const a = s.left.a;
+      expect(s.left.run.top).toBeGreaterThan(netTop('slide', a.stats, a.netBody, 1) * 1.2);
+      expect(s.left.run.steps.has('slide')).toBe(false);
+    }
+    expect(crossed).toBeGreaterThan(2);
+  });
+
+  it('a crossover from a standing start stays a cross-step as it gets going: it never drops into a slide part way', () => {
+    // their 2 in the middle of the net, high enough for our right pin to get there: 2.2 m from its
+    // spot beside the middle, it crosses over. Its cross-step (NET_STEPS) gets up to well over its
+    // slide's speed, the feet crossing all the way, the body square to the net (pins stay square:
+    // the hips turn, drawn; restated from main's turned run, issue #208), before it plants
+    for (let seed = 1; seed <= 3; seed++) {
+      const s = net(seed);
+      // (a blocker who reads it at once)
+      s.right.brain.skill = 1;
+      s.set({ x: 0.2, off: 0.7 }, { apexAbove: 1.0 });
+      const w = s.right;
+      expect(w.presses.length).toBe(1);
+      expect(w.run.top).toBeGreaterThan(netTop('slide', w.a.stats, w.a.netBody, 1) * 1.2);
+      expect([...w.run.steps]).toEqual(['cross']);
+      expect(w.run.turn).toBeLessThanOrEqual(0.05);
     }
   });
 

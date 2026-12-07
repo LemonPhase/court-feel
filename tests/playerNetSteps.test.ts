@@ -74,7 +74,7 @@ describe('the player’s blocker along the net', () => {
     expect(move({ sprint: true, v: BLOCK_V.textbook }).armsAtPeak).toBe('traditional');
     for (const v of [BLOCK_V.situation, BLOCK_V.individual]) {
       const r = move({ sprint: true, v });
-      expect(r.peak).toBeGreaterThan(AI.footwork.swingFrom);
+      expect(r.peak).toBeGreaterThan(AI.blockFootwork.swingFrom);
       expect(r.armsAtPeak).toBe('swing');
       // standing, the hands go up
       expect(move({ sprint: false, v, t: DT }).armsAtPeak ?? 'traditional').toBe('traditional');
