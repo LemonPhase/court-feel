@@ -1,4 +1,4 @@
-import { BALL, BLOCK, TIMING } from '../config';
+import { BALL, BLOCK, NET_STEPS, TIMING } from '../config';
 import { clamp, clamp01, invLerp, lerp, smooth01, smooth01Rate, smoothstep, wrapAngle } from '../core/mathx';
 import type { V3 } from '../physics/ball';
 import type { HandHit, HandPlate } from '../physics/handContact';
@@ -104,6 +104,24 @@ function facing(a: Athlete, ctx: HandsContext, f: V3, k: number): V3 {
 }
 
 /**
+ * How far up a blocker's arms are (0 to 1): `TIMING.blockArmTime` from the press with the hands up
+ * in front of the shoulders (a traditional block, or no block jump: hands up standing). A swing or a
+ * chicken wing (`Athlete.blockArms`) has them down and back while it plants, and up
+ * `NET_STEPS.arms[..].up` s after the take-off. Before the plant the arms are the ones it would plant
+ * with now (`AthleteCmd.blockArms`, while it steps along the net): running into a swing, the hands
+ * stay down, as a runner's.
+ */
+export function blockArmsUp(a: Athlete, act: Action, t: number): number {
+  const T = TIMING.blockArmTime;
+  const up = smooth01((t - act.t0) / T);
+  const ground = a.state === 'ground' || a.state === 'land';
+  const arms = ground ? (a.netFeet.on ? (a.cmd.blockArms ?? null) : null) : a.blockArms;
+  if (!arms || arms === 'traditional') return up;
+  if (ground || a.state === 'load') return 0;
+  return Math.min(up, smooth01((t - a.takeoffT - NET_STEPS.arms[arms].up + T) / T));
+}
+
+/**
  * How far into its press a blocker is (0 to 1): none until the arms are up and the jump is
  * `BLOCK.pressFrom` of the way up, nearly all of it well before the top and all of it at the top,
  * and held over the net coming down until `BLOCK.pressDown` (the shoulders' lean, the arms' angle
@@ -111,7 +129,7 @@ function facing(a: Athlete, ctx: HandsContext, f: V3, k: number): V3 {
  */
 export function blockPress(a: Athlete, act: Action, t: number): number {
   if (a.state !== 'air' || a.jumpH <= 0) return 0;
-  const ext = smooth01((t - act.t0) / TIMING.blockArmTime);
+  const ext = blockArmsUp(a, act, t);
   // going up the hands press from `pressFrom` of the jump's height; coming down they let go between `pressDown`'s two
   const [from, to] = a.vel.y < 0 ? BLOCK.pressDown : [BLOCK.pressFrom, 1];
   return smooth01((clamp01(a.pos.y / a.jumpH) - from) / (to - from)) * ext;
@@ -233,7 +251,7 @@ export interface BlockPose {
 }
 
 export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext): BlockPose {
-  const ext = smooth01((t - act.t0) / TIMING.blockArmTime);
+  const ext = blockArmsUp(a, act, t);
   if (ext < BLOCK.armsUp) return { plates: [], press: 0, push: 0, flap: 0 };
   const d = dimsFor(a.height);
   const arm = d.upperArm + d.foreArm;

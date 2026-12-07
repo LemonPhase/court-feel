@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { AI, PLAYER, SET_LEVELS } from '../src/config';
+import { AI, NET_STEPS, PLAYER, SET_LEVELS } from '../src/config';
 import { Rng } from '../src/core/mathx';
 import { Athlete } from '../src/game/athlete';
-import { attackHeight, laneFor, quickSpot, SETTER_PLAYS, SETTER_SPOT, SETTER_TARGET } from '../src/game/plays';
+import { attackHeight, laneFor, outOfSystemLift, quickSpot, SETTER_PLAYS, SETTER_SPOT, SETTER_TARGET } from '../src/game/plays';
 import { BallRead } from '../src/ai/read';
 import { MiddleBlocker, type Guess } from '../src/ai/middle';
 import { shoulderToShoulder } from '../src/ai/giveWay';
@@ -68,8 +68,8 @@ function net(opts: { seed?: number; guess?: Guess | null; theirMiddleX?: number;
   const setter = s.athlete('S', THEM, { x: SETTER_SPOT.x * THEM, z: SETTER_SPOT.z * THEM }, { user: opts.held });
 
   /** our middle's take-offs, and the top of each jump */
-  const jumps: { t: number; x: number; peakT: number }[] = [];
-  me.onTakeoff = (a) => jumps.push({ t: sim.simTime, x: a.pos.x, peakT: -1 });
+  const jumps: { t: number; x: number; vx: number; arms: string | null; peakT: number }[] = [];
+  me.onTakeoff = (a) => jumps.push({ t: sim.simTime, x: a.pos.x, vx: a.vel.x, arms: a.blockArms, peakT: -1 });
   /** their middle's quick: plant before the setter's touch, take off with it */
   let quickAt = -1;
   let theirTakeoff = -1;
@@ -85,12 +85,15 @@ function net(opts: { seed?: number; guess?: Guess | null; theirMiddleX?: number;
     if (j && j.peakT < 0 && me.state === 'air' && me.vel.y <= 0) j.peakT = sim.simTime;
   };
 
-  /** their first ball: from the back court to their setter (in system) or 2.6 m off the net (out) */
-  const pass = (inSystem: boolean) => {
+  /**
+   * their first ball: from the back court to their setter (in system) or 2.6 m off the net (out);
+   * `atX`, out of system: to there along the net (pulled towards a pin)
+   */
+  const pass = (inSystem: boolean, atX?: number) => {
     const from = { x: -2.4, y: 0.85, z: -6.0 };
     const to = inSystem
       ? { x: SETTER_TARGET.x * THEM, y: 2.5, z: SETTER_TARGET.z * THEM }
-      : { x: (SETTER_SPOT.x + 0.4) * THEM, y: 2.5, z: (SETTER_SPOT.z + 2.6) * THEM };
+      : { x: atX ?? (SETTER_SPOT.x + 0.4) * THEM, y: 2.5, z: (SETTER_SPOT.z + 2.6) * THEM };
     // their setter is under it
     setter.place(to.x, to.z);
     s.send({ from, to, apex: 4.1 }, { athlete: passer, kind: 'pass', side: THEM });
@@ -117,7 +120,7 @@ function net(opts: { seed?: number; guess?: Guess | null; theirMiddleX?: number;
       const lane = laneFor(to === 'outside' ? 'OH' : 'OPP', THEM);
       // (the height their pin hitter would meet it at: that hitter is not on the court)
       const y = attackHeight(new Athlete(to === 'outside' ? 'OH' : 'OPP', THEM));
-      s.send({ from, to: { x: lane.x, y, z: lane.z }, apex: y + lane.apexAbove + (outOfSystem ? AI.outOfSystemApex : 0) }, by);
+      s.send({ from, to: { x: lane.x, y, z: lane.z }, apex: y + lane.apexAbove + (outOfSystem ? outOfSystemLift(from, lane) : 0) }, by);
       tc = ball.ensurePrediction(sim.env).descendThrough(y, sim.simTime);
       attackX = lane.x;
       wing?.place(lane.x + Math.sign(lane.x) * AI.defence.shade, 0.45, 0);
@@ -131,7 +134,8 @@ function net(opts: { seed?: number; guess?: Guess | null; theirMiddleX?: number;
     let atContact = { x: 0, y: 0, air: false, reach: 0 };
     let closest = Infinity;
     let landedX = NaN;
-    while (sim.simTime < tc + 0.6) {
+    // (watched until a middle late on the hit has landed: a block jump planted out of a run brakes first, issue #208)
+    while (sim.simTime < tc + 1.2) {
       tick();
       if (Number.isNaN(movedT) && me.speed > 0.5) movedT = sim.simTime;
       if (sim.simTime >= tc && sim.simTime < tc + DT) atContact = { x: me.pos.x, y: me.pos.y, air: me.state === 'air', reach: me.reachX };
@@ -229,6 +233,9 @@ describe('the middle blocker (Mini Rally)', () => {
     }
   });
 
+  // A middle runs a long way along the net as the sideways approach, at its attack approach's speed
+  // (NET_STEPS.approach, issue #208): from the middle of the net it closes on the pin blocker on a
+  // high ball, as an elite middle does.
   it('off a bad pass it closes the block next to the pin blocker on a high ball to either pin, in time', () => {
     for (const to of ['outside', 'opposite'] as const) {
       for (let seed = 1; seed <= 6; seed++) {
@@ -241,6 +248,41 @@ describe('the middle blocker (Mini Rally)', () => {
         // ... within half a metre of the spot next to the pin blocker: a double block
         expect(Math.abs(s.atContact.x - s.closeX), `${to} seed ${seed}`).toBeLessThan(0.5);
         expect(s.atContact.y, `${to} seed ${seed}`).toBeGreaterThan(me.jumpH * 0.6);
+      }
+    }
+  });
+
+  // Where the ball is set from: a pass pulled towards a pin is set from there. A middle lines up
+  // across from it (the owner, who plays, PR 212: "they should be close to where the ball is being set since
+  // even if the ball is set to the other side it takes longer to reach so they have time to close
+  // the block"): a set back across the net flies further and longer, and a set to the near pin is
+  // short and quick, so the middle starts nearer that one.
+  it('off a pass pulled towards a pin, before the set it moves towards where the ball is set from, not all the way, and not in the middle of the net', () => {
+    for (const atX of [-2.6, -1.8, 1.8, 2.6]) {
+      const { me, pass } = net({ seed: 1 });
+      pass(false, atX);
+      // (by the setter's touch it has had the pass's flight to get there)
+      // towards it, not all the way: it stays inside the setter, nearer the middle of the net than they are
+      const want = Math.sign(atX) * Math.min(AI.middle.setFrom.share * Math.abs(atX), AI.middle.setFrom.max);
+      expect(Math.abs(me.pos.x - want), `pass at ${atX}`).toBeLessThan(0.3);
+      expect(me.pos.x * Math.sign(atX), `pass at ${atX}`).toBeGreaterThan(0.5 * Math.abs(want));
+      expect(me.pos.x * Math.sign(atX), `pass at ${atX}`).toBeLessThan(Math.abs(atX) - 0.5);
+    }
+  });
+
+  it('lined up across from a setter pulled towards a pin, it still closes the block on a high ball to either pin, in time', () => {
+    for (const atX of [-2.6, 2.6]) {
+      for (const to of ['outside', 'opposite'] as const) {
+        for (let seed = 1; seed <= 4; seed++) {
+          const { me, jumps, pass, set } = net({ seed });
+          pass(false, atX);
+          const s = set(to, true);
+          const tag = `pass at ${atX}, ${to}, seed ${seed}`;
+          expect(jumps, tag).toHaveLength(1);
+          expect(s.atContact.air, tag).toBe(true);
+          expect(Math.abs(s.atContact.x - s.closeX), tag).toBeLessThan(0.5);
+          expect(s.atContact.y, tag).toBeGreaterThan(me.jumpH * 0.6);
+        }
       }
     }
   });
@@ -260,6 +302,78 @@ describe('the middle blocker (Mini Rally)', () => {
     }
   });
 
+  // Late to the pin (the owner, who plays, PR 212: "on balls where the middle is going to be late to
+  // the pin ie leave a gap they jump too late ... they should jump earlier since they are a lot
+  // late, this also might help to close the gap since they perform a last ditch very strong jump
+  // sideways to close the block"). Reading from the middle of the net, a high ball to a pin off a
+  // good pass is the one it is a lot late on: it goes up on time all the same, and its jump carries
+  // its run on sideways (NET_STEPS.arms.lunge), lower than a swing block.
+  it('a lot late to the pin, it goes up on time and lunges: its run carries on into the jump, and the block closes', () => {
+    let lunged = 0;
+    for (const to of ['outside', 'opposite'] as const) {
+      for (let seed = 1; seed <= 6; seed++) {
+        const { me, jumps, pass, set } = net({ seed, wing: true, guess: 'read' });
+        pass(true);
+        const s = set(to);
+        const tag = `${to} seed ${seed}`;
+        expect(jumps, tag).toHaveLength(1);
+        if (jumps[0].arms !== 'lunge') continue;
+        lunged++;
+        // it leaves the floor faster along the net than any plant that brakes into a swing block
+        expect(Math.abs(jumps[0].vx), tag).toBeGreaterThan(NET_STEPS.arms.swing.carry * me.stats.approachSpeed * 1.5);
+        // up on time: in the air at the hit, its hands near the top of its (lower) jump ...
+        expect(s.atContact.air, tag).toBe(true);
+        expect(s.atContact.y, tag).toBeGreaterThan(me.jumpH * 0.8);
+        // ... and the jump carried it to the pin blocker: the block closes
+        expect(Math.abs(s.atContact.x - s.closeX), tag).toBeLessThan(0.2);
+        expect(Math.abs(s.atContact.x - jumps[0].x), tag).toBeGreaterThan(0.5);
+      }
+    }
+    expect(lunged).toBeGreaterThanOrEqual(8);
+  });
+
+  it('to a pin it runs into its jump, in system or out: it opens and runs, and never shuffles (a step-close and then another step)', () => {
+    // (the owner, who plays, PR 212: "it seems like the middle is shuffling, shuffling is always
+    // slower than the footwork for a swing block, it is missing the opening and running steps")
+    for (const sys of [true, false]) {
+      for (const to of ['outside', 'opposite'] as const) {
+        for (let seed = 1; seed <= 3; seed++) {
+          const { me, pass, set } = net({ seed, wing: true, guess: sys ? 'read' : undefined });
+          const steps: string[] = [];
+          let last: string | null = null;
+          const step = me.step.bind(me);
+          me.step = (dt, t) => {
+            step(dt, t);
+            const f = me.netFeet;
+            if (me.state === 'ground' && f.last !== last && f.last) steps.push(f.last);
+            last = f.last;
+          };
+          pass(sys);
+          set(to, !sys);
+          const tag = `${sys ? 'in system' : 'out of system'}, ${to}, seed ${seed}: ${steps.join(' ')}`;
+          // (from its first step to the pin: a slide before the set, to its read, is its own)
+          const run = steps.slice(steps.indexOf('open'));
+          expect(steps.includes('open'), tag).toBe(true);
+          expect(run.includes('cross'), tag).toBe(true);
+          for (let i = 1; i < run.length; i++) expect(run[i - 1] === 'close' && run[i] !== 'settle', tag).toBe(false);
+        }
+      }
+    }
+  });
+
+  it('on time, it never lunges: it plants and goes up where it is', () => {
+    for (const atX of [undefined, -2.6, 2.6]) {
+      for (const to of ['outside', 'opposite'] as const) {
+        for (let seed = 1; seed <= 6; seed++) {
+          const { jumps, pass, set } = net({ seed, wing: true });
+          pass(false, atX);
+          set(to, true);
+          expect(jumps[0]?.arms, `pass at ${atX ?? 'the setter'}, ${to}, seed ${seed}`).not.toBe('lunge');
+        }
+      }
+    }
+  });
+
   it('on an in-system high ball the seam is rare and thin: closed or under 10 cm', () => {
     let closed = 0;
     for (const to of ['outside', 'opposite'] as const) {
@@ -273,6 +387,60 @@ describe('the middle blocker (Mini Rally)', () => {
       }
     }
     expect(closed).toBeGreaterThanOrEqual(6);
+  });
+
+  it('goes up with its block: pressed with its legs crossed, it does not let go of the block while the lead foot comes round', () => {
+    let waited = 0;
+    for (const to of ['outside', 'opposite'] as const) {
+      for (let seed = 1; seed <= 6; seed++) {
+        const { me, pass, set } = net({ seed, wing: true });
+        let atTakeoff: string | null = null;
+        let waitedHere = false;
+        const was = me.onTakeoff;
+        me.onTakeoff = (a) => {
+          was?.(a);
+          atTakeoff = a.action?.kind === 'block' && a.action.held ? 'held' : (a.action?.kind ?? 'none');
+        };
+        const step = me.step.bind(me);
+        me.step = (dt, t) => {
+          // (a middle told when it will jump never crosses over into its press: this one is not
+          // told, so the case it is about comes up)
+          me.cmd.plantIn = undefined;
+          if (me.plantWait) waitedHere = true;
+          step(dt, t);
+        };
+        pass(false);
+        set(to, true);
+        if (waitedHere) waited++;
+        expect(atTakeoff, `${to} seed ${seed}`).toBe('held');
+      }
+    }
+    // (the case it is about happened)
+    expect(waited).toBeGreaterThan(0);
+  });
+
+  // A blocker brings its hands back from over the net and down as it comes down, and lands with them
+  // coming down in front of it for balance: it does not stand on the floor with its arms overhead.
+  it('brings its hands down on the way down: let go before its feet are back on the floor, after the top of the jump', () => {
+    for (const to of ['outside', 'opposite'] as const) {
+      for (let seed = 1; seed <= 6; seed++) {
+        const { me, jumps, pass, set } = net({ seed, wing: true });
+        let letGoT = -1;
+        const step = me.step.bind(me);
+        let t0 = -1;
+        me.step = (dt, t) => {
+          step(dt, t);
+          if (me.state === 'land' && t0 < 0) t0 = t;
+          if (letGoT < 0 && me.action?.kind === 'block' && !me.action.held) letGoT = t;
+        };
+        pass(true);
+        set(to);
+        expect(jumps, `${to} seed ${seed}`).toHaveLength(1);
+        expect(t0, `${to} seed ${seed}`).toBeGreaterThan(0);
+        expect(letGoT, `${to} seed ${seed}`).toBeGreaterThan(jumps[0].peakT);
+        expect(letGoT, `${to} seed ${seed}`).toBeLessThan(t0);
+      }
+    }
   });
 
   it("a late middle drifts into the seam on its jump and stops at the pin blocker's shoulder", () => {

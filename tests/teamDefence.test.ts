@@ -2032,6 +2032,10 @@ describe('the middle back reads our block as it goes up (Mini Rally)', () => {
         a.state = 'air';
         a.pos.x = x;
         a.pos.y = 0.8;
+        // (held where it is, blocking: no run along the net carried into the air, and its brain keeps
+        // its hands where it sends them, as a real block's. Issue #208's middle is still running here)
+        a.vel.x = 0;
+        if (a.action?.kind !== 'block') a.startAction('block', t.s.sim.simTime);
         a.reachX = r;
       }
     };

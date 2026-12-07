@@ -1,7 +1,7 @@
 import './ui/styles.css';
 import { BUILD_ID } from './core/build';
 import { ErrorReporter, type ErrorReport } from './core/errors';
-import { parseLaunchParams, parseVenueParam } from './app/launch';
+import { parseBlockVersionParam, parseLaunchParams, parseVenueParam } from './app/launch';
 import { defaultSettings, loadSettings, saveSettings, systemPrefersReducedMotion } from './app/settings';
 import { lessonStore } from './app/lessonStore';
 import { playbookStorage } from './app/playbook';
@@ -48,6 +48,9 @@ usePlaybookStore(playbookStorage);
 const settings = loadSettings();
 const game = new Game(app, settings, parseVenueParam(location.search), saveSettings);
 window.__court = game;
+// a link's footwork version for the blockers (issue #208): to play the versions side by side
+const blockVersion = parseBlockVersionParam(location.search);
+if (blockVersion) game.sim.blockVersion = blockVersion;
 // game keys stay with the browser while a menu or the crash screen is up (Tab, Space and the arrows work on its controls)
 game.input.captureKeys = () => flow.capturesKeys();
 // reduced motion: a still menu camera (shake and replays default off in loadSettings, CSS animations in styles.css)

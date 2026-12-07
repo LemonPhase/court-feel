@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS, isPositionId, SETTING_RANGES, VENUE_IDS, VENUES } from '../src/config';
-import { parseLaunchParams, parseVenueParam } from '../src/app/launch';
+import { parseBlockVersionParam, parseLaunchParams, parseVenueParam } from '../src/app/launch';
 import { defaultSettings, loadSettings, sanitizeSettings, VALIDATED_KEYS } from '../src/app/settings';
 import { isModeId } from '../src/game/modes/mode';
 
@@ -183,6 +183,15 @@ describe('the venue', () => {
     expect(parseVenueParam('?mode=rally&pos=OH&venue=games')).toBe('games');
     expect(parseVenueParam('?venue=toString')).toBeNull();
     expect(parseVenueParam('?mode=spike')).toBeNull();
+  });
+
+  it('a link can pick the version of the blockers’ footwork (issue #208); anything else plays the default', () => {
+    expect(parseBlockVersionParam('?blockv=1')).toBe(1);
+    expect(parseBlockVersionParam('?mode=block&pos=MB&blockv=3')).toBe(3);
+    expect(parseBlockVersionParam('?blockv=4')).toBeNull();
+    expect(parseBlockVersionParam('?blockv=2.0')).toBeNull();
+    expect(parseBlockVersionParam('?blockv=')).toBeNull();
+    expect(parseBlockVersionParam('?mode=spike')).toBeNull();
   });
 
   it('only the open-air venues have no ceiling, and only the empty gym has no crowd', () => {

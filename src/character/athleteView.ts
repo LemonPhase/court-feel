@@ -1,8 +1,10 @@
 import * as THREE from 'three';
-import { AI, BALL, BLOCK, CHARACTER, CONTACT, COURT, PLAYER, TIMING } from '../config';
+import { AI, BALL, BLOCK, CHARACTER, CONTACT, COURT, NET_STEPS, PLAYER, TIMING } from '../config';
 import { approach, clamp, clamp01, damp, easeOutCubic, lerp, rightFromYaw, smooth01, smoothstep, wrapAngle } from '../core/mathx';
 import type { Athlete } from '../game/athlete';
-import { blockFacing, sideLean } from '../game/blockHands';
+import { blockArmsUp, blockFacing, sideLean } from '../game/blockHands';
+import { plantTime, swings } from '../game/netSteps';
+import { crossedFoot, leadLanding, netHips, netShoulders, stepFront, stepLift } from './netStepMotion';
 import { blockForm } from './blockForm';
 import { HANDS_FWD, HANDS_UP } from '../game/setJump';
 import { DIGITS, FINGERS, THUMB_JOINT, thumbPath } from './hand';
@@ -131,6 +133,10 @@ const ARM_KEYS = {
   followDeep: { w: [-0.19, -0.3, 0.09], pole: [1, 0.1, -0.3] },
   followMid: { w: [-0.02, 0.06, 0.3], pole: [1, 0, -0.5] },
   offFollow: { w: [0.03, -0.18, 0.07], pole: [0.6, 0, -1] },
+  /** at the net on their ball (issue #208): the hands up in front of the shoulders, palms to the net, the elbows out and down */
+  blockReady: { w: [-0.03, 0.02, 0.15], pole: [1, -0.9, -0.1] },
+  /** a chicken wing on the move: the hands at the chest, the elbows bent and back */
+  blockWing: { w: [0.01, -0.1, 0.08], pole: [0.7, -0.4, -1] },
   /** hands together over the net: wrists inside the shoulder line, under a ball-width apart */
   block: { w: [-0.04, 0.305, 0.07], pole: [1, -0.35, -0.6] },
   pass: { w: [-0.098, -0.24, 0.19], pole: [1, -0.8, 0.2] },
@@ -156,6 +162,7 @@ type ArmKey = keyof typeof ARM_KEYS;
  */
 const FP_KEYS: Partial<Record<ArmKey, { w: readonly number[]; pole: readonly number[] }>> = {
   block: { w: [-0.035, 0.2, 0.25], pole: [1, -0.45, -0.4] },
+  blockReady: { w: [-0.03, 0.08, 0.24], pole: [1, -0.8, -0.1] },
   cock: { w: [0.04, 0.17, 0.06], pole: [1, 0.4, -0.5] },
   cockDeep: { w: [0.075, 0.215, 0.015], pole: [1, 0.7, -0.4] },
   lag: { w: [0.05, 0.16, -0.05], pole: [0.5, 1, 0.4] },
@@ -171,6 +178,8 @@ export class AthleteView {
   readonly root: THREE.Group;
   private H: number;
   private arms: [ArmState, ArmState];
+  /** each wrist as last drawn on the floor, in the chest's own frame (a swing block's swing starts from it, turning with the chest) */
+  private armChest: [V, V] = [new THREE.Vector3(), new THREE.Vector3()];
   private feet: [FootState, FootState];
   /** per hand (left, right): each finger's base and tip bone, then the thumb's */
   private digits: [THREE.Bone[], THREE.Bone[]];
@@ -291,6 +300,23 @@ export class AthleteView {
   /** height of the net's top edge (the game keeps it current): hands stay off the net below it */
   netTop: number = COURT.netHeightMen;
   private stepToggle = 0;
+  /**
+   * Along the net (issue #208, netStepMotion.ts): the drawn feet are on the simulation's, each
+   * still `netOff` from it as the footwork starts (eased out over `CHARACTER.netStep.blend`), and
+   * `netFront` toward the net (body heights), from `netFrom` where its step lifted. `netSwing` is the
+   * foot that was in the air, `netLoad` whether the plant has started, `netArms` how far the arms are
+   * in their footwork pose, `footTurn` how far the feet point with the hips (rad).
+   */
+  private netOn = false;
+  private netOff: [V, V] = [v3(), v3()];
+  private netFront: [number, number] = [0, 0];
+  private netFrom: [number, number] = [0, 0];
+  private netSwing: -1 | 0 | 1 = 0;
+  private netLoad = false;
+  private netArms = 0;
+  private footTurn = 0;
+  /** how high above the floor each foot was as the body landed (m): a drifting block's trail foot comes down after the lead */
+  private landLift: [number, number] = [0, 0];
   /** world position of each palm (for FX: hand flashes, contact) */
   readonly palmR = v3();
   readonly palmL = v3();
@@ -462,8 +488,10 @@ export class AthleteView {
       if (st === 'land') {
         this.landT = tr;
         this.landImpact = clamp01(a.landImpact / 4.5);
-        // feet touch down where they are
-        for (const f of this.feet) {
+        // feet touch down where they are (one still in the air comes down after the other: a drifting block's trail foot)
+        for (let i = 0; i < 2; i++) {
+          const f = this.feet[i];
+          this.landLift[i] = Math.max(0, f.cur.y - rig.dims.ankleY);
           f.plant.set(f.cur.x, rig.dims.ankleY, f.cur.z);
           f.stepping = false;
         }
@@ -498,6 +526,7 @@ export class AthleteView {
       }
     }
     this.setNow(tr);
+    this.netArms = lerp(this.netArms, st === 'ground' && a.netFeet.on ? 1 : 0, damp(1 / CHARACTER.netStep.blend, dt));
     // the attack twists are authored for a righty: a lefty turns the other way
     const hs = a.hand;
 
@@ -543,6 +572,13 @@ export class AthleteView {
       hipsY += open;
       chestY -= open;
       chestZ = clamp(-vLocal.x / 12, -0.12, 0.12) * g;
+      // along the net as a blocker, no running twist: the hips open toward where it goes on a
+      // cross-step, the shoulders square to the net; side-on, shoulders and all, in the approach
+      // (netStepMotion.ts)
+      if (st === 'ground' && a.netFeet.on) {
+        hipsY = netHips(a.netFeet, a.side);
+        chestY = -hipsY * (1 - netShoulders(a.netFeet, a.isUser));
+      }
       // split step: a quick load before the hop, then landing into a deeper stance on the contact
       if (ssT > -SS.dip && ssT < 0) drop += 0.025 * H * Math.sin((Math.PI * (ssT + SS.dip)) / SS.dip);
       const settle = ssT - SS.air;
@@ -875,6 +911,10 @@ export class AthleteView {
     const ankleY = d.ankleY;
     // the hitting side's leg (right for a righty): plants first, tucks most in the air
     const hs = a.hand;
+    // along the net as a blocker (issue #208): the feet are the simulation's, and point with the hips
+    const net = (st === 'ground' || st === 'load') && a.netFeet.on && !this.sm.on;
+    if (!net) this.netOn = false;
+    this.footTurn = net ? this.body.hipsY * CHARACTER.netStep.feet : 0;
 
     if (st === 'dive') {
       this.diveLegs(dt);
@@ -919,6 +959,10 @@ export class AthleteView {
         pike = sw.charge * smooth01(ts / 0.07) * (1 - smooth01((ts - 0.1) / 0.25));
       }
       const descending = a.vel.y < -1.5 ? smooth01((-a.vel.y - 1.5) / 2) : 0;
+      // a block jump that drifts lands on the lead foot first (netStepMotion.ts)
+      const blockJump = !!a.blockArms || a.action?.kind === 'block' || a.lastAction?.kind === 'block';
+      const leadFirst = blockJump ? leadLanding(a.vel.x) : 0;
+      const driftLat = Math.sign(a.vel.x) * a.side;
       // the last of the drop: the legs open and the feet reach down, so they meet the floor as the body arrives
       const reachDown = a.vel.y < 0 ? 1 - smoothstep(0.06, 0.5, a.rpos.y) : 0;
       for (let i = 0; i < 2; i++) {
@@ -955,6 +999,11 @@ export class AthleteView {
           fwd = lerp(fwd, ahead * Math.cos(this.body.hipsY), blocking);
           lat -= ahead * Math.sin(this.body.hipsY) * blocking;
         }
+        if (leadFirst > 0 && s !== driftLat) {
+          const L = CHARACTER.netStep.land;
+          up += L.trail * H * leadFirst * reachDown;
+          lat -= driftLat * L.trailLat * H * leadFirst * reachDown;
+        }
         this.bodyToWorld(lat, 0, fwd, _t3);
         const target = _t4.set(a.rpos.x + _t3.x, a.rpos.y + up, a.rpos.z + _t3.z);
         // the feet travel with the body and ease towards their pose from there (easing in the world
@@ -965,6 +1014,8 @@ export class AthleteView {
         f.plant.copy(f.cur);
         f.stepping = false;
       }
+    } else if (net) {
+      this.netLegs(dt, tr, speed, st === 'load');
     } else if (st === 'load') {
       // two-step plant: the hitting-side foot lands first (right for a righty), the other closes slightly ahead
       if (!this.loadFeetInit) {
@@ -1069,7 +1120,7 @@ export class AthleteView {
           } else {
             f.cur.lerp(f.plant, damp(25, dt));
             // (up on the balls of the feet at the end of a long set: the ankle rises, the toes stay down)
-            f.cur.y = ankleY + this.hop + this.setLift;
+            f.cur.y = ankleY + this.hop + this.setLift + this.landTrail(i, tr);
           }
           // (only a set's heels come up and down this quickly: any other planted foot flattens as it did)
           const toes = Math.asin(clamp01(this.setLift / (CHARACTER.set.toeLever * (d.footLen - d.heel))));
@@ -1157,8 +1208,9 @@ export class AthleteView {
         thigh.quaternion.identity();
         shin.quaternion.identity();
         thigh.updateMatrixWorld(true);
-        // knee points forward and slightly out
-        this.bodyToWorld(s * 0.25, 0.05, 1, _pole);
+        // knee points forward and slightly out (along the net, the way the hips are turned)
+        const ht = this.netOn ? this.body.hipsY : 0;
+        this.bodyToWorld(s * 0.25 * Math.cos(ht) - Math.sin(ht), 0.05, s * 0.25 * Math.sin(ht) + Math.cos(ht), _pole);
         if (st === 'dive') this.kneeAhead(s, f.cur, thigh, _pole);
         if (st === 'hurdle' && s !== a.hurdleLead) {
           // the trail knee turns out to the side to come over the boards
@@ -1167,7 +1219,7 @@ export class AthleteView {
         }
         twoBoneIK(thigh, shin, foot.position, f.cur, _pole);
         // foot orientation: yaw with body (+ slight toe-out), pitch from gait/air
-        const yaw = this.athlete.ryaw - s * 0.12;
+        const yaw = this.athlete.ryaw - s * 0.12 + this.footTurn;
         _q.setFromEuler(_e.set(-f.pitch, yaw, 0, 'YXZ'));
         parentInv(foot, _pq);
         foot.quaternion.copy(_pq.multiply(_q));
@@ -1192,6 +1244,59 @@ export class AthleteView {
       this.netSitApplied = this.netSit;
       solve();
     }
+  }
+
+  /**
+   * The feet along the net (issue #208): each where the simulation's step has it along the net
+   * (`NetFeet`), lifted in its step, the crossover going in front of the other foot and the lead
+   * foot coming round behind it (netStepMotion.ts). A foot on the floor stays where it is. In the
+   * plant the feet come into the simulation's stance, level with each other.
+   */
+  private netLegs(dt: number, tr: number, speed: number, load: boolean): void {
+    const a = this.athlete;
+    const nf = a.netFeet;
+    const H = this.H;
+    const N = CHARACTER.netStep;
+    const ankleY = this.rig.dims.ankleY;
+    const start = !this.netOn;
+    this.netOn = true;
+    const plantStart = load && !this.netLoad;
+    this.netLoad = load;
+    const crossed = nf.crossed ? crossedFoot(nf, a.side) : 0;
+    const run = nf.stepping === 'approach';
+    for (let i = 0; i < 2; i++) {
+      const s = i === 0 ? -1 : 1;
+      const f = this.feet[i];
+      const swinging = !load && nf.swing === s;
+      if (swinging && this.netSwing !== s) this.netFrom[i] = this.netFront[i];
+      if (plantStart) this.netFrom[i] = this.netFront[i];
+      if (swinging) this.netFront[i] = stepFront(nf.role, nf.u, this.netFrom[i], run);
+      else if (load) this.netFront[i] = this.netFrom[i] * (1 - smooth01(a.loadT / PLAYER.loadMin));
+      else if (start) this.netFront[i] = crossed === s ? N.front : 0;
+      const fwd = (N.under + this.netFront[i]) * H;
+      const lift = swinging ? stepLift(nf.role, nf.u, run) * H : 0;
+      const t = _t4.set(
+        (s < 0 ? nf.l : nf.r) + a.rpos.x - a.pos.x,
+        ankleY + lift + this.hop + this.landTrail(i, tr),
+        a.rpos.z - a.side * fwd,
+      );
+      // as the footwork starts the drawn feet go over to it from where they are
+      if (start) this.netOff[i].set(f.cur.x - t.x, 0, f.cur.z - t.z);
+      else this.netOff[i].multiplyScalar(1 - clamp01(dt / N.blend));
+      f.cur.set(t.x + this.netOff[i].x, t.y, t.z + this.netOff[i].z);
+      f.pitch = lerp(f.pitch, swinging ? N.toe * Math.sin(Math.PI * nf.u) : 0, damp(15, dt));
+      f.plant.set(f.cur.x, ankleY, f.cur.z);
+      f.stepping = false;
+    }
+    // a foot down: a footstep
+    const swing = load ? 0 : nf.swing;
+    if (this.netSwing !== 0 && swing !== this.netSwing) this.onFootstep?.(a, speed);
+    this.netSwing = swing;
+  }
+
+  /** how high (m) a foot still in the air as the body landed is now: it comes down over `CHARACTER.netStep.land.time` */
+  private landTrail(i: number, tr: number): number {
+    return this.landLift[i] * (1 - smooth01((tr - this.landT) / CHARACTER.netStep.land.time));
   }
 
   /**
@@ -1380,6 +1485,13 @@ export class AthleteView {
           w.lerp(_a, g);
           pole.lerp(_b.set(0.25, -0.1, -1), g);
         }
+        // at the net on their ball: a blocker's arms (issue #208)
+        if (this.netArms > 0.01) {
+          const pump = this.netArmPose(s, _a, _b);
+          w.lerp(_a, this.netArms);
+          pole.lerp(_b, this.netArms);
+          palmFwd = this.netArms * (1 - pump);
+        }
         if (st === 'land' || tSinceLand < 0.35) {
           const k = Math.exp(-Math.max(0, tSinceLand) * 6);
           this.key('land', _a, _b);
@@ -1390,6 +1502,11 @@ export class AthleteView {
         // the plant of a set jump: no arm swing, the hands come up in front of the chest
         this.key('setLoad', w, pole);
         rate = CHARACTER.setJumpArms.rate;
+      } else if (st === 'load' && swings(a.blockArms)) {
+        // a swing block's plant: down and back, then forward and up in front
+        this.swingBlock(s, tr, w, pole);
+        // (posed as it goes: the swing is a path of its own, from where the arms were)
+        rate = 80;
       } else if (st === 'load') {
         // the plant: both arms go back, then start down past the hips and up in front
         this.jumpSwing(a.loadT, w, pole);
@@ -1405,10 +1522,11 @@ export class AthleteView {
         this.armsUp = 1;
       } else {
         // air: the two-arm swing carries on up, then each arm goes to what the jump is for
-        const up = this.jumpSwing(a.loadT + tSinceTake, w, pole);
-        rate = 30;
+        const swingBlock = swings(a.blockArms);
+        const up = swingBlock ? this.swingBlock(s, tr, w, pole) : this.jumpSwing(a.loadT + tSinceTake, w, pole);
+        rate = swingBlock ? 55 : 30;
         const intent = a.airIntent;
-        const blending = Math.max(smooth01((up - 0.55) / 0.4), smooth01((tSinceTake - 0.24) / 0.16));
+        const blending = swingBlock ? up : Math.max(smooth01((up - 0.55) / 0.4), smooth01((tSinceTake - 0.24) / 0.16));
         this.armsUp = blending;
         // a block let go of in the air: the arms come down (drawn back to spike, the hand went through the head)
         const last = act ?? a.lastAction;
@@ -1426,7 +1544,8 @@ export class AthleteView {
           this.key('airNeutral', _a, _b);
         }
         w.lerp(_a, blending);
-        pole.lerp(_b, blending);
+        // (a swing block's elbows stay under its arms until they are up: swingBlock)
+        pole.lerp(_b, swingBlock ? smooth01((blending - 0.6) / 0.4) : blending);
         // coming down without a swing: arms drift down for the landing
         if (a.vel.y < -2.5 && !(act && act.kind !== 'swing')) {
           const k = smooth01((-a.vel.y - 2.5) / 2.5) * (swingF >= 0 || swingS >= 0 ? 0 : 1);
@@ -1522,7 +1641,8 @@ export class AthleteView {
         }
       }
       if (act && act.kind === 'block') {
-        const p = act.held ? smooth01((tr - act.t0) / 0.1) : 1 - smooth01((tr - act.releaseT) / 0.2);
+        // (up as the simulation's arms are: a swing block's come up through the take-off, `blockArmsUp`)
+        const p = act.held ? blockArmsUp(a, act, tr) : 1 - smooth01((tr - act.releaseT) / 0.2);
         this.key('block', _a, _b);
         if (st === 'air') _a.z += 0.06 * H * smooth01((tr - act.t0) / 0.18); // press over the net
         _a.x += 0.012 * H;
@@ -1531,8 +1651,11 @@ export class AthleteView {
         w.lerp(_a, p);
         // letting go, the hands come down outside the shoulders (straight down past one, a folded elbow went into the net)
         if (!act.held) w.x += CHARACTER.blockPose.letGoOut * H * Math.sin(Math.PI * p);
-        pole.lerp(_b, p);
-        rate = 30;
+        // (a swing's come up in front, the elbows behind them: out to the block's only at the top)
+        const swung = act.held && swings(a.blockArms) && st !== 'ground';
+        pole.lerp(_b, swung ? smooth01((p - 0.6) / 0.4) : p);
+        // (a swing is posed as it goes until the simulation's hands have it: swingBlock)
+        rate = swung ? lerp(rate, 30, p) : 30;
         palmFwd = p;
         // the hands are where the simulation has them (src/game/blockHands.ts, docs/adr/0013): up with
         // the jump, pressed over the net at the top of it, turned to the ball's line, the outside one
@@ -1665,6 +1788,7 @@ export class AthleteView {
         setShape(arm.shape, shape);
       }
       arm.palm.set(0, 0, palmFwd);
+      if (st === 'ground' || st === 'land') this.toChest(s, this.armChest[i].copy(arm.w));
 
       // ---- shoulder shrug when the hand goes high
       const L = s < 0 ? 'L' : 'R';
@@ -1899,21 +2023,124 @@ export class AthleteView {
     const a = this.athlete;
     const J = CHARACTER.jumpSwing;
     const reach = J.radius * this.H;
-    // a block's hands stay in front of the chest: they go straight up from there
-    const blockJump = !!a.action && a.action.kind === 'block';
+    // a traditional block's hands stay in front of the chest: they go straight up from there. A swing
+    // block's swing as an attacker's; a chicken wing's are bent at the elbow, a shorter swing (issue #208)
+    const arms = a.blockArms;
+    const blockJump = !!a.action && a.action.kind === 'block' && (!arms || arms === 'traditional');
+    const wing = arms === 'wing' ? CHARACTER.netStep.wing : null;
     const run = blockJump ? 0 : clamp01(a.loadApproach / J.fullRun);
     const back = smooth01(t / J.backTime);
     const up = smooth01((t - J.upStart) / J.upTime);
     // angle of the arm in the plane it swings in: 0 hangs straight down, negative is behind the body
-    const th = lerp(-(J.backStanding + (J.backRun - J.backStanding) * run), J.top, up);
+    const th = lerp(-(J.backStanding + (J.backRun - J.backStanding) * run) * (wing?.back ?? 1), J.top, up);
+    const r = reach * (wing ? lerp(wing.reach, 1, up) : 1);
     this.key('ready', w, pole);
-    _a.set((0.03 + 0.03 * up) * this.H, -Math.cos(th) * reach, Math.sin(th) * reach);
+    _a.set((0.03 + 0.03 * up) * this.H, -Math.cos(th) * r, Math.sin(th) * r);
     // from where the hands were, down past the hip and back (not straight through the shoulder)
     if (blockJump) w.lerp(_a, up);
     else bezier(_ck1.copy(w), _ck2.set(0.04 * this.H, -0.92 * reach, 0.02 * this.H), _a, back, w);
-    // the elbow trails the swing: behind the arm on the way back, under it on the way up
+    // the elbow trails the swing: behind the arm on the way back, under it on the way up (a wing's out and back)
     pole.lerp(_b.set(0.5, lerp(0.6, -0.4, up), lerp(-0.4, -0.9, up)), back);
+    if (wing) {
+      this.key('blockWing', _ck1, _ck2);
+      pole.lerp(_ck2, 1 - up);
+    }
     return up;
+  }
+
+  /**
+   * A blocker's arms at the net on their ball (issue #208, `CHARACTER.netStep`): the hands up in front
+   * of the shoulders, palms to the net. One who will swing (`Athlete.cmd.blockArms`, what it would
+   * plant with now) lets them drop and pump with its steps on the move; a chicken wing holds them at
+   * the chest. Returns how far into the pump they are (0: up, palms to the net).
+   */
+  private netArmPose(s: number, out: V, pole: V): number {
+    const a = this.athlete;
+    const nf = a.netFeet;
+    const N = CHARACTER.netStep;
+    const style = a.cmd.blockArms ?? 'traditional';
+    this.key('blockReady', out, pole);
+    if (style === 'traditional') return 0;
+    const F = AI.blockFootwork.swingFrom;
+    const pump = smoothstep(N.pumpFrom * F, F, Math.abs(a.vel.x));
+    if (pump <= 0) return 0;
+    this.key(style === 'wing' ? 'blockWing' : 'relaxed', _h1, _h2);
+    // the arm opposite the foot in the air goes forward, as a runner's
+    const k = nf.swing === 0 ? 0 : (nf.swing === s ? -1 : 1) * Math.sin(Math.PI * nf.u);
+    if (style === 'swing' && nf.stepping === 'approach') {
+      // the sideways approach is a run, side-on: a runner's arms, along the way it runs
+      const R = N.run;
+      const H = this.H;
+      this.fromChest(s, _h1.set(R.out * H, (-R.low + Math.max(0, k) * R.lift) * H, (R.fwd + k * R.swing) * H));
+      this.fromChest(s, _h2.set(R.pole[0], R.pole[1], R.pole[2]));
+    } else _h1.z += k * N.pump * this.H * (style === 'wing' ? N.wing.reach : 1);
+    out.lerp(_h1, pump);
+    pole.lerp(_h2, pump);
+    return pump;
+  }
+
+  /**
+   * A swing block's arms (`CHARACTER.netStep.swing`), posed for arm `s`: from where they were on the run
+   * down and back as the feet plant, then forward and up in front of the body, nearly straight, the
+   * elbows behind them, at the shoulders as the feet leave the floor and overhead when the
+   * simulation's hands are up (`NET_STEPS.arms.swing.up` s after: `blockArmsUp`). Returns how far
+   * up they are (0 to 1: 0 until the take-off).
+   */
+  private swingBlock(s: number, tr: number, w: V, pole: V): number {
+    const a = this.athlete;
+    const S = CHARACTER.netStep.swing;
+    const H = this.H;
+    const r = S.radius * H;
+    // (the whole plant once in the air: `loadT` stops at the take-off)
+    const tp = Math.max(plantTime(a.loadApproach, a.blockArms ?? 'swing'), S.backTime + 0.02);
+    const fwd = smooth01((Math.min(a.loadT, tp) - S.backTime) / (tp - S.backTime));
+    const up = a.state === 'air' ? smooth01((tr - a.takeoffT) / NET_STEPS.arms[a.blockArms ?? 'swing'].up) : 0;
+    const th = lerp(lerp(-S.back, S.take, fwd), S.top, up);
+    // (behind the body the arms swing out to their length; in front they come up close to it)
+    this.fromChest(s, _a.set(S.out * H, -Math.cos(th) * r, Math.sin(th) * r * (th > 0 ? S.front : 1)));
+    // from where the arms were on the run, down past the hips (not straight through the shoulders)
+    const from = a.state === 'load' ? smooth01(a.loadT / S.backTime) : 1;
+    if (from < 1) {
+      // (from where they were in the chest as it turns: the arms go round with the shoulders)
+      this.fromChest(s, _ck1.copy(this.armChest[s < 0 ? 0 : 1]));
+      bezier(_ck1, this.fromChest(s, _ck2.set(S.out * H, -r, 0)), _a, from, w);
+    } else w.copy(_a);
+    // the elbows point square to the arm where the wrist is, the way it does not fold: behind it
+    // hanging, under it in front, up and back behind the body (along the arm it could go any way, and goes out)
+    this.toChest(s, _ck1.copy(w));
+    const at = Math.atan2(_ck1.z, -_ck1.y);
+    this.fromChest(s, pole.set(S.elbowOut, -Math.sin(at), -Math.cos(at)));
+    // (the elbows go out to the block's only as the hands get there)
+    this.key('block', _ck1, _ck2);
+    pole.lerp(_ck2, smooth01((up - 0.6) / 0.4));
+    return up;
+  }
+
+  /** the inverse of `fromChest`: a wrist offset of arm `s` in the body's frame, into the chest's own */
+  private toChest(s: number, v: V): V {
+    const phi = this.body.hipsY + this.body.chestY;
+    const c = Math.cos(phi);
+    const sn = Math.sin(phi);
+    const x = v.x * s;
+    const z = v.z;
+    v.x = s * (x * c + z * sn);
+    v.z = -x * sn + z * c;
+    return v;
+  }
+
+  /**
+   * An arm's wrist (or elbow pole) authored for arm `s` in the chest's own frame, turned into the body's
+   * frame the arms are posed in (the chest turns from it: the hips' turn and the chest's on them)
+   */
+  private fromChest(s: number, v: V): V {
+    const phi = this.body.hipsY + this.body.chestY;
+    const c = Math.cos(phi);
+    const sn = Math.sin(phi);
+    const x = v.x * s;
+    const z = v.z;
+    v.x = s * (x * c - z * sn);
+    v.z = x * sn + z * c;
+    return v;
   }
 
   /**

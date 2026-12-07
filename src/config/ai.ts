@@ -382,8 +382,8 @@ export const AI = {
    * tuned and a level can change them. Unless said otherwise each is a first guess from the first
    * version of the AI block (before 0.2.0), never measured against a source: tune by play and the
    * block sweep.
-   * - `jump`: a block jump is this x the standing jump (`standingJumpFrac`): a standing jump with
-   *   the arms swinging up into it. `armsTop` (s): the hands top out this long after the body.
+   * - `armsTop` (s): the hands top out this long after the body (how high a block jump goes is its
+   *   arms': `NET_STEPS.arms`).
    * - `peakAfter` (s): an AI times its block so its hands top out this long after the hit. Nothing
    *   says why: the hands are then still rising as the ball arrives (at the hit the pin blocker is
    *   about at its top in the Spike Drill recordings, a middle 0.1 s short of it). Timed 0.04 s
@@ -391,7 +391,10 @@ export const AI = {
    *   block goes up with the hitter and is this much later on top, a touch late more often than
    *   not. `commitAfter` (s): a middle committed on the quick has its hands top out this long after
    *   their middle's hand.
-   * - `handsDown` (s): the hands come down this long after the feet are back on the floor.
+   * - `handsDown` (m): the hands come down on the way down, once the feet are this high: a blocker
+   *   brings its hands back from over the net and down as it falls, and lands with them coming down
+   *   in front of it for balance, about at its head (blocks in slow-motion video; our estimate, not
+   *   measured). Before issue #208 they stayed up until 0.15 s after the feet were back on the floor.
    * - `attackY` (m): a set is taken to be hit as it comes down through this height (until the
    *   hitter is read, `hitterRead`); a set that never comes down that high (a quick, a shoot) is
    *   hit at the top of its arc, if that is over `quickApex` (m). `passY` (m): a middle reads where
@@ -401,8 +404,8 @@ export const AI = {
    *   only within this of the net; `wingNear` (m): a pin blocker within this of the net is at it.
    * - `netOff` (m): how far off the net a blocker stands to block; `homeOff` (m): back home
    *   between balls. `arrive`, `homeArrive` (m): how near its spot it stops; `sprint`,
-   *   `middleSprint` (m): from how far it runs; `turn` (m): a middle further than this from its
-   *   spot runs with its hips turned (a crossover), nearer it faces the net.
+   *   `middleSprint` (m): from how far it runs (off the net; along it the footwork sets the pace,
+   *   `AI.blockFootwork`).
    * - Skill (`blockerSkill`, 0-1; `s` is 1 - skill): the read of the set is `readErr[0] + s x
    *   readErr[1]` m off (1 sd), the jump `jumpErr[0] + s x jumpErr[1]` s off; a middle reacts to
    *   the set in `react.middle[0] + s x react.middle[1]` s, a pin blocker in `react.pin`. A
@@ -415,12 +418,11 @@ export const AI = {
    *   (m): a middle still on its way goes up this late, if this near.
    */
   blocking: {
-    jump: 1.1,
     armsTop: 0.05,
     peakAfter: 0.12,
     quickLate: 0.1,
     commitAfter: 0.05,
-    handsDown: 0.15,
+    handsDown: 0.3,
     attackY: 3.25,
     quickApex: 2.4,
     passY: 2.6,
@@ -433,7 +435,6 @@ export const AI = {
     homeArrive: 0.4,
     sprint: 1.2,
     middleSprint: 1.0,
-    turn: 1.2,
     readErr: [0.15, 0.7] as [number, number],
     jumpErr: [0.02, 0.09] as [number, number],
     react: { middle: [0.08, 0.15] as [number, number], pin: [0.12, 0.25] as [number, number] },
@@ -485,6 +486,17 @@ export const AI = {
     lineUpMax: 0.3,
     follow: 0.5,
     followMax: 1.0,
+    /**
+     * With no quick to line up on (out of system, or their middle not at the net) it moves towards
+     * where the ball will be set from, `share` of the way and at most `max` m from the middle of the
+     * net: near the setter but inside them, never lined up on them (the owner, who plays, PR 212:
+     * "the middle is close to the pin but not exactly where the setter is, they move towards where
+     * the setter is but don't exactly align"). A set to the near pin is short and quick, so it starts
+     * nearer it; a set back across goes higher and flies longer (`AI.outOfSystemFar`), so it still
+     * has time to close on that pin. `share` and `max` are first choices, set by how often it still
+     * closes the far pin (tests/middleBlock.test.ts). (Before: in the middle of the net whatever the pass.)
+     */
+    setFrom: { share: 0.6, max: 1.6 },
     /**
      * An attack further than this (m) from the middle of the net is a pin set: the middle closes on
      * our pin blocker, `closeGap` m inside it (centre to centre). A blocker's hands stop a ball within
@@ -540,10 +552,8 @@ export const AI = {
    * hitter moves our wings' read of them `learn` of the way to inside (1) or out at the pin (0),
    * so the first inside ball after a run of pin sets is the one that beats them.
    *
-   * Along the net a wing faces the net: side steps, or a crossover (running steps, the body turned
-   * `hips` rad into the run, as fast as a run goes that way) with more than `crossover` m to cover
-   * on the floor, which carries on into the plant for as long as it is still going its way; never
-   * a turn and a sprint with its back to the net. Closing in
+   * Along the net a wing faces the net and steps its footwork (`AI.blockFootwork`); never a turn and a
+   * sprint. Closing in
    * (beside the middle, the pipe, its own hitter inside) it holds its read until its last steps run
    * into the jump, and the jump carries it the rest of the way, its hands reaching into the middle
    * (a drift block: "one side step and then jump with their hands into the middle"). Late, it still
@@ -574,6 +584,43 @@ export const AI = {
    * that: as far off as every blocker's hands were before the read sharpened, 0.35 m mean on a high
    * pin set, 60 seeds).
    */
+  /**
+   * How an AI blocker moves along the net (issue #208): `NET_STEPS` has the feet and their speeds,
+   * src/ai/netFootwork.ts the choice. Which footwork and which arms, by the version that plays
+   * (`BLOCK_VERSION`, `?blockv=`). In every version a middle's move longer than `approachFrom` m is
+   * the sideways approach (Pinto et al. 2019's jab, the swing block's footwork: the owner, who plays,
+   * asked for it, issue #208; 2 m is about where a crossover's three steps run out). A pin blocker
+   * (an outside, an opposite, a setter at the net) keeps the cross-step however far it goes: it
+   * stays square to the hitter in front of it, as coaching teaches and as Pinto counted the
+   * crossover most often at the pins. The owner's call; the side-on run was tried on the pins too,
+   * and their block on a pipe or an inside ball, timed for a square body, overran or stood.
+   * - 1, textbook: a slide up to `slideMax` m, a cross-step further (and a run when it keeps going);
+   *   the hands up in front of the shoulders (traditional) every time. Coaching: one or two slide
+   *   steps for a short move, the crossover beyond (USA Volleyball blocking footwork).
+   * - 2, the situation: the time there is chooses the step. Up to `slideMax` m a slide when it gets
+   *   there `rush` s before the jump at least, else a drive (one long step and the plant: Pinto et
+   *   al. 2019, most often on a fast set); further a cross-step; planting faster than `swingFrom`
+   *   m/s along the net it swings its arms, slower it blocks traditional (Ficklin et al. 2014 and
+   *   Neves et al. 2011 found both used; Pinto et al. 2019 counted the step by the set: a fast set,
+   *   a drive). In men's play the swing block is the block: anyone stepping into the jump swings,
+   *   at a step's pace, about the swing block's own 0.74 m/s drift (Ficklin), and only a blocker
+   *   planted still keeps its hands up (the owner, who plays, PR 212: "more pronounced as it is in
+   *   men's volleyball"; before, 1.5 m/s: only a middle closing on the run swung).
+   * - 3, individual: 2, and each AI blocker's own arms (a hash of who it is): `style.swing` of them
+   *   swing when they plant on the move, `style.wing` use the chicken wing, the rest stay
+   *   traditional whatever their speed, each planting into the swing at its own speed, `swingVary`
+   *   (±, a fraction) from `swingFrom`. The shares are our estimate: no count of block arm styles in
+   *   men's play was found.
+   * `slideMax`, `approachFrom`, `rush` and `swingFrom` are first choices, to be judged by play.
+   */
+  blockFootwork: {
+    slideMax: 1.2,
+    approachFrom: 2.0,
+    rush: 0.15,
+    swingFrom: 0.6,
+    style: { swing: 0.7, wing: 0.15 },
+    swingVary: 0.3,
+  },
   wing: {
     lateReach: 1.2,
     outMax: 4.3,
@@ -584,8 +631,6 @@ export const AI = {
     chase: 2.0,
     surprise: 0.25,
     learn: 0.4,
-    crossover: 1.5,
-    hips: 0.6,
     scout: 0.35,
     scoutStart: 0.5,
     readFloor: 0.6,
@@ -1043,6 +1088,19 @@ export const AI = {
   transitionLatest: 0.95,
   /** an out-of-system set (and a backup's set, when the setter played the first ball) goes this much (m) higher */
   outOfSystemApex: 0.4,
+  /**
+   * An out-of-system high ball set further than `from` m goes `per` m higher for each metre more,
+   * so it flies longer: a setter pulled towards one pin who sets the other has the whole net to
+   * cross, and sets it higher to give the hitter, and the block, the time a high ball across the
+   * court takes (the owner, who plays, PR 212: "even if the ball is set to the other side it takes
+   * longer to reach so they have time to close the block"). `from`: shorter than the setter's own
+   * spot to a pin (about 5.2 m), so any long set out of system gets some of it. `per` is our
+   * estimate, the least that has a middle lined up towards the setter (`AI.middle.setFrom`) still
+   * close the far pin (tests/middleBlock.test.ts): a set from one pin to the other (about 7 m) goes
+   * about 1.6 m higher than an in-system high ball, its top about 6.5 m above the floor, a men's
+   * out-of-system high ball.
+   */
+  outOfSystemFar: { from: 4.5, per: 0.5 },
   /**
    * An AI hitter's run across the court curves (src/game/approach.ts, bendFor): a run more than
    * `straight` rad off square to the net bends by `share` of the excess, at most `maxBend` rad,

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { AI, CONTACT, COURT, type PositionId } from '../src/config';
+import { AI, BALL, CONTACT, COURT, type PositionId } from '../src/config';
 import { Athlete } from '../src/game/athlete';
 import { attackHeight, handSetAllowed, laneFor, LANES, needsGoodPass, SET_PLAYS, SETTER_SPOT, SETTER_TARGET } from '../src/game/plays';
 import { HitterBrain } from '../src/ai/hitter';
@@ -149,6 +149,27 @@ describe("the setter's call on the pass (Mini Rally)", () => {
         if (out) expect(set.apex - attackHeight(me)).toBeGreaterThanOrEqual(pin.apexAbove + AI.outOfSystemApex - 1e-6);
       }
     }
+  });
+
+  it('off a bad pass pulled towards one pin, a high ball set back across to the other goes higher and flies longer', () => {
+    // (the owner, who plays, PR 212: a set to the other side "takes longer to reach", so the block
+    // has time to close: AI.outOfSystemFar). The outside's pin is at -x: a pass pulled to +2.6, by
+    // the opposite's pin, against one to the setter's own spot
+    const flightOf = (x: number) => {
+      const { sim, team, pass, flight } = homeTeam('OH');
+      pass(x, SETTER_SPOT.z + 2.6);
+      flight();
+      const setter = team.players.get('S')!;
+      setter.place(sim.ball.pos.x, sim.ball.pos.z, 0);
+      const set = team.callSet(sim, setter);
+      const y0 = sim.ball.pos.y;
+      const g = BALL.gravity;
+      return { apex: set.apex, t: Math.sqrt((2 * (set.apex - y0)) / g) + Math.sqrt((2 * (set.apex - set.target.y)) / g) };
+    };
+    const near = flightOf(SETTER_TARGET.x);
+    const across = flightOf(2.6);
+    expect(across.apex).toBeGreaterThan(near.apex + 0.3);
+    expect(across.t).toBeGreaterThan(near.t + 0.08);
   });
 
   it('the setter running down a bad pass does not change the call that was made', () => {

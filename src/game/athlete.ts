@@ -1,11 +1,12 @@
 import * as THREE from 'three';
-import { BALL, COURT, PLAYER, SIM, TIMING, type Hand, type PositionId, type PositionStats } from '../config';
+import { BALL, COURT, NET_STEPS, PLAYER, SIM, TIMING, type Hand, type PositionId, type PositionStats } from '../config';
 import { BOARD_X, BOARD_Z } from '../physics/ball';
 import type { HandPlate } from '../physics/handContact';
 import { standingReach } from './proportions';
 import { bodyStats, type CustomBody } from './body';
 import { clearBlockShape, plainShape, type BlockShape, type ShapeTravel } from './blockShape';
 import { diveSpeedAfter, diveStop } from './dive';
+import { NetFeet, netAccel, netTop, PLAIN_BODY, plantTime, type BlockArms, type NetBody, type NetStep } from './netSteps';
 import type { SetTouch } from './setTiming';
 import { angleLerp, clamp, clamp01, damp, dirFromYaw, lerp, rightFromYaw, wrapAngle, yawFromDir } from '../core/mathx';
 
@@ -81,6 +82,18 @@ export interface AthleteCmd {
   moveZ: number;
   sprint: boolean;
   faceYaw: number | null;
+  /**
+   * Blocking footwork along the net (`NET_STEPS`): the speed and steps of a slide or a cross-step
+   * along it, and a jump planted from them is a block jump. Null or missing: an ordinary move.
+   */
+  netSteps?: NetStep | null;
+  /** the arms a block jump planted now goes up with (only with `netSteps`; traditional when missing) */
+  blockArms?: BlockArms;
+  /**
+   * How long (s) until its block jump is meant to be pressed (only with `netSteps`; missing: not
+   * known). The feet never start a crossover they could not finish by then (`NetFeet.step`)
+   */
+  plantIn?: number;
 }
 
 let nextId = 1;
@@ -140,6 +153,15 @@ export class Athlete {
   standReach: number;
   jumpMax: number;
   cmd: AthleteCmd = { moveX: 0, moveZ: 0, sprint: false, faceYaw: null };
+  /** the feet along the net while it steps a blocking footwork (`NET_STEPS`; the animator draws them) */
+  readonly netFeet = new NetFeet();
+  /** this body along the net: the same for everyone but in the individual version (`netBodyFor`) */
+  netBody: Readonly<NetBody> = PLAIN_BODY;
+  /** the arms of the block jump under way (null: the jump under way is not a block's) */
+  blockArms: BlockArms | null = null;
+  /** a block jump pressed with the legs crossed: it plants once the lead foot has come round, released or not */
+  plantWait = false;
+  private plantWaitRelease = false;
   // jump
   loadT = 0;
   loadApproach = 0;
@@ -265,6 +287,9 @@ export class Athlete {
     this.airNudge.set(0, 0, 0);
     clearBlockShape(this);
     this.hopH = null;
+    this.netFeet.off();
+    this.plantWait = false;
+    this.blockArms = null;
   }
 
   get grounded(): boolean {
@@ -282,6 +307,7 @@ export class Athlete {
 
   /** can a jump start right now? */
   canJump(): boolean {
+    if (this.plantWait) return false;
     if (this.state === 'ground') return true;
     if (this.state === 'land' && this.stateT > PLAYER.landRecover * 0.6) return true;
     return false;
@@ -290,6 +316,30 @@ export class Athlete {
   /** Space pressed: start the plant / load. Returns false if not possible now. */
   jumpPress(): boolean {
     if (!this.canJump()) return false;
+    // the plant of a block along the net is a step: with the legs crossed it is the lead foot's
+    // coming round, so the jump waits for it (`NET_STEPS`)
+    const block = this.plantSteps !== null;
+    if (block && this.netFeet.tangled && this.state === 'ground') {
+      this.plantWait = true;
+      this.plantWaitRelease = false;
+      return true;
+    }
+    this.plant(block);
+    return true;
+  }
+
+  /**
+   * The footwork a jump pressed now plants out of: the one asked for this step, or the one the feet
+   * were stepping (a brain reading the play may press before it asks for its footwork this step)
+   */
+  private get plantSteps(): NetStep | null {
+    return this.cmd.netSteps ?? (this.netFeet.on ? this.netFeet.kind : null);
+  }
+
+  /** the plant starts: the jump's load, and what the arms of a block jump (planted out of a footwork along the net) will be */
+  private plant(block: boolean): void {
+    this.plantWait = false;
+    this.blockArms = block ? (this.cmd.blockArms ?? 'traditional') : null;
     this.state = 'load';
     this.stateT = 0;
     this.loadT = 0;
@@ -297,7 +347,6 @@ export class Athlete {
     this.hopH = null;
     this.loadApproach = this.speed;
     this.onStep?.(this, true);
-    return true;
   }
 
   /** a set jump: a controlled hop to `h` m, off the shortest plant. Returns false if a jump can't start now. */
@@ -316,6 +365,7 @@ export class Athlete {
 
   jumpRelease(): void {
     if (this.state === 'load') this.loadRelease = true;
+    if (this.plantWait) this.plantWaitRelease = true;
   }
 
   /** stopping at the plant instead of going up (an AI hitter that saw the set go to someone else) */
@@ -329,6 +379,7 @@ export class Athlete {
   /** standing jump height as a function of load and approach */
   computeJumpHeight(): number {
     const st = this.stats;
+    if (this.blockArms) return blockJumpHeight(this, this.blockArms, this.loadT);
     const appr = clamp01(this.loadApproach / (st.approachSpeed * 0.85));
     const load = clamp01((this.loadT - PLAYER.loadMin) / (PLAYER.loadMax - PLAYER.loadMin));
     const f = st.standingJumpFrac + (1 - st.standingJumpFrac) * (PLAYER.jumpFromApproach * appr + PLAYER.jumpFromLoad * load);
@@ -452,11 +503,16 @@ export class Athlete {
       const lr = mx * right.x + mz * right.z;
       const top = cmd.sprint ? st.approachSpeed : st.shuffleSpeed;
       let topSpeed = top * moveScale(lf, lr);
-      if (this.state === 'land') topSpeed *= 0.45 + 0.55 * clamp01(this.stateT / PLAYER.landRecover);
-      const dvx = mx * topSpeed - this.vel.x;
+      const recover = this.state === 'land' ? 0.45 + 0.55 * clamp01(this.stateT / PLAYER.landRecover) : 1;
+      topSpeed *= recover;
+      // along the net a blocker steps its footwork: as fast as that goes, and no faster (`NET_STEPS`)
+      const net = cmd.netSteps;
+      const netKind = net ? (this.netFeet.on ? this.netFeet.stepping : net) : null;
+      const topX = netKind ? netTop(netKind, st, this.netBody, mx) * recover : topSpeed;
+      const dvx = mx * topX - this.vel.x;
       const dvz = mz * topSpeed - this.vel.z;
-      const want = Math.hypot(mx * topSpeed, mz * topSpeed);
-      const accel = want > this.speed + 0.05 ? st.accel : PLAYER.decel;
+      const want = Math.hypot(mx * topX, mz * topSpeed);
+      const accel = want > this.speed + 0.05 ? (netKind ? netAccel(netKind, st) : st.accel) : PLAYER.decel;
       const dl = Math.hypot(dvx, dvz);
       const maxD = accel * dt;
       if (dl > maxD) {
@@ -472,8 +528,10 @@ export class Athlete {
       }
     } else if (this.state === 'load') {
       this.loadT += dt;
-      // plant: brake hard down to the carried fraction of approach speed
-      const target = this.loadApproach * this.plantCarry;
+      // plant: brake hard down to the carried fraction of approach speed (a block's: its arms', and it
+      // does not leave the floor before it has braked: NET_STEPS.arms)
+      const carry = this.blockArms ? NET_STEPS.arms[this.blockArms].carry : this.plantCarry;
+      const target = this.loadApproach * carry;
       const sp = this.speed;
       if (sp > target) {
         const ns = Math.max(target, sp - PLAYER.plantBrake * dt);
@@ -481,7 +539,8 @@ export class Athlete {
         this.vel.x *= k;
         this.vel.z *= k;
       }
-      const ready = this.loadT >= PLAYER.loadMin;
+      const braked = !this.blockArms || sp - PLAYER.plantBrake * dt <= target;
+      const ready = this.loadT >= PLAYER.loadMin && braked;
       if ((this.loadRelease && ready) || this.loadT >= PLAYER.loadMax) this.takeoff();
     } else if (this.state === 'dive') {
       // hands-first to the floor and along it: the slide brakes to a stop, then the player gets up
@@ -552,6 +611,7 @@ export class Athlete {
       if (this.vel.z > 0) this.vel.z = 0;
     }
     this.keepToBoards();
+    this.stepFeet(dt);
 
     // ---- gait
     const sp = this.speed;
@@ -563,6 +623,59 @@ export class Athlete {
     }
     const sprintTarget = cmd.sprint && sp > 2.5 ? clamp01(sp / st.approachSpeed) : 0;
     this.sprint = lerp(this.sprint, this.state === 'air' || this.state === 'load' ? this.sprint : sprintTarget, damp(5, dt));
+  }
+
+  /**
+   * The feet along the net (`NetFeet`): stepped while the body moves with a blocking footwork on the
+   * floor, brought together under the body by the plant, and let go in the air (the animator has
+   * them there). A block jump waiting on crossed legs plants as soon as they are not.
+   */
+  private stepFeet(dt: number): void {
+    const f = this.netFeet;
+    const net = this.cmd.netSteps;
+    if (this.state === 'load' && f.on) {
+      f.plant(this.plantStop(), this.height, this.loadT, plantTime(this.loadApproach, this.blockArms ?? 'traditional'));
+      return;
+    }
+    // (a plant waiting on crossed legs goes ahead: it was pressed out of the footwork. Its feet plant with it)
+    if (!net && this.plantWait && this.state === 'ground' && f.on) {
+      this.plantNow();
+      return;
+    }
+    if (!net || (this.state !== 'ground' && this.state !== 'land')) {
+      f.off();
+      if (this.plantWait && this.state === 'ground') this.plantNow();
+      return;
+    }
+    if (!f.on) f.begin(this.pos.x, this.side, this.height);
+    f.step(
+      dt,
+      this.pos.x,
+      this.vel.x,
+      net,
+      this.height,
+      this.netBody,
+      netTop(f.stepping, this.stats, this.netBody, this.vel.x),
+      netAccel(f.stepping, this.stats),
+      this.cmd.plantIn ?? Infinity,
+    );
+    if (this.plantWait && !f.tangled) this.plantNow();
+  }
+
+  /** where along the net the brake of this plant stops the body (world x): what it carries goes on into the jump */
+  private plantStop(): number {
+    const sp = this.speed;
+    const carry = this.blockArms ? NET_STEPS.arms[this.blockArms].carry : this.plantCarry;
+    const target = this.loadApproach * carry;
+    if (sp <= target) return this.pos.x;
+    return this.pos.x + ((this.vel.x / sp) * (sp * sp - target * target)) / (2 * PLAYER.plantBrake);
+  }
+
+  /** the waiting plant goes ahead, released if the jump was let go while it waited */
+  private plantNow(): void {
+    const release = this.plantWaitRelease;
+    this.plant(true);
+    if (release) this.loadRelease = true;
   }
 
   /**
@@ -777,3 +890,16 @@ export function handSign(hand?: Hand): 1 | -1 {
 
 const _f = new THREE.Vector3();
 const _r = new THREE.Vector3();
+
+/**
+ * How high a block jump goes (m): the standing jump times its arms' share (`NET_STEPS.arms`), and
+ * what a longer load adds to it as to any jump (`PLAYER.jumpFromLoad`). The run along the net adds
+ * nothing of its own: a traditional block planted from a cross-step goes no higher than one from
+ * standing (Ficklin et al. 2014 measured the arms making the difference, not the run).
+ */
+export function blockJumpHeight(a: Athlete, arms: BlockArms, loadT: number = PLAYER.loadMin): number {
+  const st = a.stats;
+  const load = clamp01((loadT - PLAYER.loadMin) / (PLAYER.loadMax - PLAYER.loadMin));
+  const f = st.standingJumpFrac * NET_STEPS.arms[arms].jump + (1 - st.standingJumpFrac) * PLAYER.jumpFromLoad * load;
+  return a.jumpMax * clamp01(f);
+}

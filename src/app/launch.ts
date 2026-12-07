@@ -1,4 +1,4 @@
-import { isPositionId, isVenueId, type Hand, type PositionId, type VenueId } from '../config';
+import { isBlockVersion, isPositionId, isVenueId, type BlockVersion, type Hand, type PositionId, type VenueId } from '../config';
 import { isBotQuality, type BotQuality } from './bot';
 import { isModeId, type ModeId } from '../game/modes/mode';
 
@@ -40,4 +40,16 @@ export function parseLaunchParams(search: string): LaunchParams | null {
 export function parseVenueParam(search: string): VenueId | null {
   const venue = new URLSearchParams(search).get('venue');
   return isVenueId(venue) ? venue : null;
+}
+
+/**
+ * `blockv=1|2|3` on any link plays that version of the blockers' footwork for this visit (issue #208,
+ * `BLOCK_VERSION`: 1 textbook, 2 the situation, 3 individual), so the versions can be played side by
+ * side. Anything else plays the default.
+ */
+export function parseBlockVersionParam(search: string): BlockVersion | null {
+  const v = new URLSearchParams(search).get('blockv');
+  if (!v || !/^\d$/.test(v)) return null;
+  const n = Number(v);
+  return isBlockVersion(n) ? n : null;
 }

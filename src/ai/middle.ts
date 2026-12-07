@@ -1,4 +1,4 @@
-import { AI, BALL, PLAYER } from '../config';
+import { AI, BALL, NET_STEPS, PLAYER } from '../config';
 import { clamp } from '../core/mathx';
 import type { Athlete } from '../game/athlete';
 import type { Touch } from '../game/ballEntity';
@@ -7,6 +7,8 @@ import { laneFor, quickSpot, SETTER_SPOT } from '../game/plays';
 import type { V3 } from '../physics/ball';
 import { predictJump } from '../game/approach';
 import { atNet, moveTo, netYaw, stop } from './brain';
+import { blockPlant, blockRise, handsDown, netFootwork } from './netFootwork';
+import { plantTime, type BlockArms } from '../game/netSteps';
 import { pinShade } from './defence';
 import { decoyFor, dumpHeld, greenFools } from './greenBite';
 import { BallRead, hitterRelease, hitterSeenUp, watchHitter } from './read';
@@ -33,9 +35,6 @@ interface Fooled {
   again: boolean;
 }
 
-/** how high a middle jumps to block (as `BlockerBrain`): a little over its standing jump */
-const blockJump = (a: Athlete): number => a.jumpMax * a.stats.standingJumpFrac * AI.blocking.jump;
-
 /**
  * The Mini Rally middle blocker. Before their set it lines up across from their middle, and off a
  * good pass with their middle coming it sometimes guesses: commits on the quick (jumps with their
@@ -53,6 +52,10 @@ export class MiddleBlocker implements Brain {
   private readonly passRead = new BallRead({ react: AI.middle.react, reactSd: AI.middle.reactSd, err: 0 });
   private readonly setRead = new BallRead({ react: AI.middle.react, reactSd: AI.middle.reactSd, err: AI.middle.readErr });
   private guessFor: unknown = null;
+  /** the set it lunges on: a lot late to the pin, its run carries on into the jump (NET_STEPS.arms.lunge) */
+  private lungeFor: unknown = null;
+  /** where along the net their pass will be set from (world x): read off the pass with the guess */
+  private setFromX = 0;
   /** their pass was good enough to run a quick off */
   private inSystem = false;
   /** the pass this middle commit-jumped on, and the set it blocked */
@@ -100,10 +103,10 @@ export class MiddleBlocker implements Brain {
     const a = this.athlete;
     const now = g.simTime;
     const face = netYaw(a.side);
-    // hands up: they play the ball while up, and come down once the feet are back on the floor
+    // hands up: they play the ball while up, and come down on the way down
     if (a.action?.kind === 'block') {
       g.contact.tryBlock(a, a.action);
-      if (a.action.held && a.state !== 'air' && a.state !== 'load' && a.stateT > AI.blocking.handsDown) {
+      if (a.action.held && handsDown(a)) {
         a.action.held = false;
         a.action.releaseT = now;
       }
@@ -123,16 +126,20 @@ export class MiddleBlocker implements Brain {
         : 0;
     a.reachX += (want - a.reachX) * Math.min(1, dt / AI.middle.reachTime);
     if (a.state === 'ground' || a.state === 'land') {
-      // a long way along the net is run (hips turned: a crossover), squaring up to the net to jump
-      const d = Math.abs(this.targetX - a.pos.x);
+      // along the net it faces the net and steps its footwork: a slide, or a cross-step (the hips
+      // turning into it are the animator's) for a long way (netFootwork)
       // brake from the stopping distance, so a run along the net ends on the spot, not in the pin blocker
       const arrive = Math.max(AI.blocking.arrive, (a.speed * a.speed) / (2 * PLAYER.decel));
-      moveTo(a, this.targetX, a.side * AI.blocking.netOff, {
-        face: d > AI.blocking.turn ? undefined : face,
-        arrive,
-        sprintDist: AI.blocking.middleSprint,
-      });
+      moveTo(a, this.targetX, a.side * AI.blocking.netOff, { face, arrive, sprintDist: AI.blocking.middleSprint });
     } else stop(a, face);
+    // on their ball: in its blocking stance at the net, stepping along it
+    if (theirs) {
+      const tLeft = this.tc > now ? this.pressFor(this.tc + AI.blocking.peakAfter) - now : Infinity;
+      netFootwork(a, g.blockVersion, this.targetX, tLeft);
+      // it knows when it will jump: its feet do not start a crossover they cannot finish by then
+      a.cmd.plantIn = tLeft;
+      if (this.lungeFor === lt) a.cmd.blockArms = 'lunge';
+    }
   }
 
   /** their first ball: line up across from their middle, guess once it has been read */
@@ -145,6 +152,7 @@ export class MiddleBlocker implements Brain {
     const them = this.theirMiddle();
     if (this.guessFor !== lt) {
       this.guessFor = lt;
+      this.setFromX = this.homeX;
       this.inSystem = this.passGood(g);
       // a quick needs a good pass and their middle near the net to run it
       const threat = this.inSystem && !!them && Math.abs(them.pos.z) < AI.blocking.backCourt;
@@ -155,7 +163,12 @@ export class MiddleBlocker implements Brain {
     // it lines up on their middle as they come in: near the middle of the net right across from them,
     // further out (a back 1, a shoot) `follow` of the rest of the way, never past `followMax`, so both
     // pins stay in reach. Committed on them, it goes all the way: it blocks them, wherever they go
-    const lineX = !there ? this.homeX : this.guess === 'quick' ? them!.pos.x : this.lineUp(them!.pos.x);
+    // With no quick on, towards where the ball will be set from (`setFrom`)
+    const lineX = !there
+      ? clamp(this.setFromX * M.setFrom.share, -M.setFrom.max, M.setFrom.max)
+      : this.guess === 'quick'
+        ? them!.pos.x
+        : this.lineUp(them!.pos.x);
     const theirSide = a.side === 1 ? -1 : 1;
     const pin = this.guess === 'outside' ? laneFor('OH', theirSide).x : this.guess === 'opposite' ? laneFor('OPP', theirSide).x : 0;
     this.targetX = lineX + Math.sign(pin) * M.cheatShift;
@@ -183,6 +196,7 @@ export class MiddleBlocker implements Brain {
     const t = pred.descendThrough(AI.blocking.passY, now);
     if (t < 0) return false;
     pred.posAt(t, this.b);
+    this.setFromX = this.b.x;
     const s = -this.athlete.side;
     return Math.hypot(this.b.x - SETTER_SPOT.x * s, this.b.z - SETTER_SPOT.z * s) <= AI.outOfSystem;
   }
@@ -231,6 +245,15 @@ export class MiddleBlocker implements Brain {
       this.hitterUp() &&
       Math.abs(a.pos.x - spot) <= AI.middle.lateReach
     ) {
+      // A lot late (planted as it is, its jump would leave it short of the spot by more than a ball
+      // gets through), it goes up on time all the same, and does not brake: it lunges, the jump
+      // carrying its run on sideways to close the block (NET_STEPS.arms.lunge)
+      // (running at it: standing, a jump carries nothing whatever the arms)
+      const running = a.vel.x * Math.sign(spot - a.pos.x) >= AI.blockFootwork.swingFrom;
+      if (running && Math.abs(spot - a.pos.x) > this.carries(a.cmd.blockArms ?? 'traditional', now) + BALL.radius) {
+        a.cmd.blockArms = 'lunge';
+        this.lungeFor = lt;
+      }
       this.jump(now);
       this.blockedFor = lt;
     }
@@ -371,10 +394,24 @@ export class MiddleBlocker implements Brain {
     return top ? this.pressFor(top.t + AI.blocking.commitAfter) : Infinity;
   }
 
+  /**
+   * How far (m) along the net a block jump pressed now with these arms carries it by the hit at
+   * `tc`: running on while its legs come round (a press with them crossed waits for the lead foot),
+   * the plant braking it to what the arms carry, then that drift in the air
+   */
+  private carries(arms: BlockArms, now: number): number {
+    const v = Math.abs(this.athlete.vel.x);
+    const wait = this.athlete.netFeet.untangleIn;
+    const keep = v * NET_STEPS.arms[arms].carry;
+    const air = Math.max(0, this.tc - now - wait - plantTime(v, arms));
+    return v * wait + Math.max(0, v * v - keep * keep) / (2 * PLAYER.plantBrake) + keep * air;
+  }
+
   /** when to press so the block's hands are at the top at `tHands` */
   private pressFor(tHands: number): number {
-    const vy = Math.sqrt(2 * BALL.gravity * blockJump(this.athlete));
-    return tHands - (vy / BALL.gravity + AI.blocking.armsTop) - PLAYER.loadMin;
+    const a = this.athlete;
+    const arms = a.cmd.blockArms ?? 'traditional';
+    return tHands - blockRise(a, arms) - blockPlant(a, arms);
   }
 
   private jump(now: number): void {

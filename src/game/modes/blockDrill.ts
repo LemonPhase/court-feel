@@ -24,7 +24,7 @@ const MY_HITTER: Record<PositionId, 'OH' | 'MB' | 'OPP'> = { OH: 'OPP', OPP: 'OH
 
 /**
  * Block drill: the opponent setter sets one of three hitters; read the set,
- * shuffle, and time the jump + hands. Stuffs, soft blocks and touches score.
+ * slide or run the sideways approach along the net, and time the jump + hands. Stuffs, soft blocks and touches score.
  */
 export class BlockDrill extends Mode {
   readonly id = 'block' as const;
@@ -87,7 +87,7 @@ export class BlockDrill extends Mode {
     g.hud.message(
       this.position === 'MB'
         ? 'Their middle hits quicks: if they jump with the setter, jump with them · otherwise read the set'
-        : 'Read the set · shuffle A/D · hold RMB for hands · Space to jump',
+        : 'Read the set · slide A/D, Shift to run along the net · hold RMB for hands · Space to jump',
       BLOCK_DRILL.say.intro,
       true,
     );
@@ -104,7 +104,7 @@ export class BlockDrill extends Mode {
   hint(): string {
     const me = this.g.me;
     if (me.state === 'air') return `hold ${kbd('RMB')} hands over the net · ${kbd('1 2 3 4')} left, right, wide, hide`;
-    return `${kbd('A')}${kbd('D')} shuffle · ${kbd('RMB')} hands up · ${kbd('Space')} block jump (vs the quick: go up with their middle) · ${kbd('V')} camera · ${kbd('N')} reset`;
+    return `${kbd('A')}${kbd('D')} slide · ${kbd('Shift')} sideways approach · ${kbd('RMB')} hands up · ${kbd('Space')} block jump (vs the quick: go up with their middle) · ${kbd('V')} camera · ${kbd('N')} reset`;
   }
 
   private updateScore(): void {

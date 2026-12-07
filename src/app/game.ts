@@ -10,6 +10,7 @@ import {
   SIM,
   TIMING,
   TUTORIAL,
+  type BlockVersion,
   type GraphicsLevel,
   type GraphicsSetting,
   type PositionId,
@@ -401,6 +402,9 @@ export class Game implements AiHost {
   }
   set simTime(t: number) {
     this.sim.simTime = t;
+  }
+  get blockVersion(): BlockVersion {
+    return this.sim.blockVersion;
   }
   /** rally modes: is the ball in play (AI teams read this) */
   get ballLive(): boolean {

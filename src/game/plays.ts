@@ -69,6 +69,16 @@ export function laneFor(pos: PositionId, side: 1 | -1): AttackLane {
 }
 
 /**
+ * How much higher (m) than its lane's own an out-of-system high ball from `from` to `to` goes: the
+ * high ball's lift (`AI.outOfSystemApex`), and more for a long set across the court
+ * (`AI.outOfSystemFar`)
+ */
+export function outOfSystemLift(from: { x: number; z: number }, to: { x: number; z: number }): number {
+  const F = AI.outOfSystemFar;
+  return AI.outOfSystemApex + F.per * Math.max(0, Math.hypot(to.x - from.x, to.z - from.z) - F.from);
+}
+
+/**
  * first-tempo set timing (seconds of ball flight from the setter's hands). The set goes to
  * where the hitter's hand will be at the top of the jump, in a fixed flight time.
  */

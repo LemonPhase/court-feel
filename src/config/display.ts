@@ -692,6 +692,79 @@ export const CHARACTER = {
     headHeight: 0.86,
     headLever: 0.36,
   },
+  /**
+   * A blocker along the net (issue #208), drawn from the simulation's feet (`NET_STEPS`,
+   * src/game/netSteps.ts: where each foot is along the net, which is in the air and how far through
+   * its step). What the simulation does not say is drawn here: how high a foot lifts, where it goes
+   * toward or away from the net, the hips, the arms, the landing. Body heights unless said.
+   * - `lift`: the top of each step's arc. A slide stays low (the feet skim, nobody bounds along the
+   *   net); the crossover drives the knee across, the highest. By eye, from coaching video.
+   * - `front`: the crossing foot passes in front of the other, toward the net, and lands there
+   *   (USA Volleyball: "the trail leg crosses over in front"); `behind`: the lead foot comes round
+   *   behind the crossed leg to plant. A foot planted keeps where it is: it moves only in its step.
+   * - `stride`: the approach's steps (its jab, its strides, its brake step). The body is side-on, so
+   *   the legs pass under it as a runner's, barely in front or behind (`front`, `behind`), and the
+   *   knee drives higher than a cross-step's (`lift`). By eye, from coaching video of swing blocks.
+   * - `toe` (rad): the lifted foot's toes down.
+   * - `hips` (rad): how far the hips open toward where the body goes, in a cross-step and in the
+   *   sideways approach. The shoulders stay square to the net through a cross-step ("hips open,
+   *   shoulders square": coaching, and Wei et al. 2026 film the pelvis turning against the trunk); in
+   *   the approach the body runs along the net side-on, the shoulders perpendicular to it (Pinto et
+   *   al. 2019's jab), `shoulders` of the hips' turn, and comes square on the plant (the head keeps
+   *   to the ball). The feet point `feet` of it.
+   *   The player's own shoulders stay square (their eyes ride on them). A round step (the lead foot
+   *   coming round) squares the hips `square` of the way, for it may cross again; the plant squares them.
+   * - `under`: the feet's place under the hips, ahead of them (a walk's and a stance's: the gait's).
+   * - `blend` (s): how long the drawn feet and arms take to go over to the footwork's when it starts.
+   * - The arms: at the net on their ball a blocker's hands wait up in front of the shoulders, palms
+   *   to the net (the ready position every coaching text gives). A blocker who will swing lets
+   *   them drop and pump with the steps on the move (`pump`, as a runner's), from `pumpFrom` x
+   *   `AI.blockFootwork.swingFrom` m/s; a chicken wing holds them at the chest, elbows back (`wing`:
+   *   the reach of the wrist from the shoulder and the backswing, shares of a straight arm's).
+   *   In the sideways approach the swing blocker runs: its arms are a runner's (`run`), posed in the
+   *   turned chest's own frame, the elbows bent and behind, each wrist `low` under its shoulder and
+   *   swinging `swing` forward and back of `fwd` with the opposite leg, `lift` higher at the front
+   *   (as the drawn body's own running arms; Pinto et al. 2019: the approach is a run). `out` is
+   *   how far out from the shoulder the wrist goes; `pole` is where the elbow points.
+   * - `swing`: a swing block's arms through the plant and the take-off (Ficklin et al. 2014: swung
+   *   low and up "as an attacker's"; NET_STEPS.arms). Nearly straight (the wrist `radius` from the
+   *   shoulder, a straight arm is 0.332), the elbows square to them (`elbowOut` of the way out), `out` outside the
+   *   shoulders, in the chest's frame: down and back to `back` rad behind the vertical in `backTime`
+   *   s of the plant, then forward and up, at `take` rad (about the shoulders: the arm swing of a
+   *   countermovement jump, Lees et al. 2004) as the feet leave the floor, and at `top` (overhead,
+   *   a little in front) when the simulation has the hands up (`NET_STEPS.arms.swing.up` s after):
+   *   so the drawn arms meet its hands in front of the face, never through the shoulders. In front
+   *   of the body they come up close to it, `front` of the way out (a blocker is half a metre from
+   *   the net: its hands come up past its face, they do not reach out for the tape). The angles and
+   *   the times are ours, by eye from slow-motion video of swing blocks. `back` is a men's swing,
+   *   as far back as an attacker's approach, near level behind the body (the owner, who plays, PR
+   *   212: "more pronounced as it is in men's volleyball"; before, 0.9 rad, a short drop).
+   * - `land`: a block jump that drifts lands on the lead foot first, the trail foot `trail` higher
+   *   and `trailLat` behind, from two feet at `from` m/s of drift to the lead foot at `to`
+   *   (Lobietti et al. 2010, J Sports Sci 28:1469, men's matches: 51.2% of block landings on two
+   *   feet, 48.8% on one; middles, who move furthest along the net, only 30.5% on two; the studies tie
+   *   one-foot landings to moving along the net). The speeds are ours, either side of Ficklin's
+   *   0.19 m/s traditional and 0.74 m/s swing drift. The trail foot comes down over `time` s.
+   */
+  netStep: {
+    lift: { lead: 0.02, close: 0.015, open: 0.035, cross: 0.06, round: 0.045, settle: 0.02 },
+    front: 0.08,
+    behind: 0.05,
+    stride: { lift: 0.09, front: 0.015, behind: 0.02 },
+    toe: 0.3,
+    hips: { cross: 0.55, approach: 1.4 },
+    square: 0.5,
+    shoulders: 0.9,
+    feet: 0.6,
+    under: 0.02,
+    blend: 0.12,
+    pump: 0.11,
+    pumpFrom: 0.6,
+    wing: { reach: 0.6, back: 0.55 },
+    run: { out: 0.005, low: 0.17, lift: 0.06, swing: 0.17, fwd: 0.03, pole: [0.1, -0.1, -1] },
+    swing: { out: 0.03, radius: 0.31, back: 1.4, backTime: 0.05, take: 1.5, top: 2.7, front: 0.5, elbowOut: 0.1 },
+    land: { from: 0.3, to: 0.7, trail: 0.06, trailLat: 0.04, time: 0.09 },
+  },
 };
 
 export const FX = {
