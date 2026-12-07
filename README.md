@@ -552,10 +552,14 @@ screen show them. Only your player uses them; AI players keep the defaults.
    it guesses: it commits on your quick (follows your middle wherever their quick is
    and jumps with them) or cheats towards a pin; otherwise it reads the
    setter's hands and runs to close the block on the pin blocker, hands to hands. Out
-   of system the block is closed: no seam. On a fast set or after a wrong guess it is
-   late: it drifts into the seam on its jump (stopping at the pin blocker's shoulder)
-   and stretches its hands sideways, lower and softer, so a seam can open. Your own
-   middle blocks the same way.
+   of system there is no quick to line up on: it moves towards where the ball will be
+   set from, part of the way, near your setter but inside them, and the block is
+   closed: no seam (a high ball back across the court goes higher and flies longer, so
+   it still gets to the far pin). A lot late to the pin, it goes up on time all the
+   same and lunges: its run carries on into a lower jump sideways that closes the
+   block. On a fast set or after a wrong guess it is late: it drifts into the seam on
+   its jump (stopping at the pin blocker's shoulder) and stretches its hands sideways,
+   lower and softer, so a seam can open. Your own middle blocks the same way.
 
    **Their pin blockers follow the hitter.** A pin blocker blocks every attack on its
    half of the net: out at the pin it lines up on you, and it doesn't slide in to close
@@ -948,13 +952,16 @@ step one of three ways, at the speeds measured on real blockers:
 
 Nobody jumps with the legs crossed: a block pressed then waits for the lead foot
 to come round (about half a second from the crossing foot's landing to
-take-off, as Hernández-Hernández et al. 2020 timed it). The plant is a step:
+take-off, as Hernández-Hernández et al. 2020 timed it). An AI middle knows when
+it will jump and never starts a crossover it cannot finish by then: its last
+steps are a step and a close, and it goes up on time. The plant is a step:
 the lead foot lands braking ahead of the body and stays put, the trail foot
 closes beside it a stance apart, and the body comes over the feet and leaves
 the floor from between them, braked down to what the arms carry. With the **hands up**
 in front of the shoulders (traditional) a blocker leaves the floor almost still
 (0.19 m/s) and goes no higher than a standing jump. With a **swing** (the arms
-swung down and back with the plant, up through the take-off, as an attacker's)
+swung down and back with the plant, near level behind the body as a men's swing
+is, up through the take-off, as an attacker's)
 it drifts on (0.74 m/s) and goes about a fifth higher, but its hands are down
 until it has left the floor and over the net a little later. A **chicken wing**
 (elbows bent) is in between. A swing blocker's arms pass close to the body and
@@ -969,8 +976,8 @@ default; `NET_STEPS` and `AI.blockFootwork` in `src/config/`):
 | `blockv=` | Footwork | Arms |
 |---|---|---|
 | 1, textbook | A slide up to 1.2 m, a cross-step further (a middle's move over 2 m: the sideways approach) | Hands up, always |
-| 2, the situation | The time there is chooses: a slide that would be late is a drive (a middle's move over 2 m: the sideways approach) | A swing when it plants faster than 1.5 m/s along the net, else hands up |
-| 3, individual | As 2 | Each AI blocker its own arms (swing, chicken wing or hands up) and its own speed, step and stronger side (everyone is faster to their right) |
+| 2, the situation | The time there is chooses: a slide that would be late is a drive (a middle's move over 2 m: the sideways approach) | A swing when it steps into the jump (faster than 0.6 m/s along the net), else hands up |
+| 3, individual | As 2 | Each AI blocker its own arms (most swing, some chicken wing or hands up) and its own speed, step and stronger side (everyone is faster to their right) |
 
 Your own blocker slides with A / D and runs the sideways approach with Shift; it
 plants with the hands up in version 1 and swings on the move in 2 and 3. Your body is never
