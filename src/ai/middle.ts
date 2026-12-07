@@ -248,7 +248,9 @@ export class MiddleBlocker implements Brain {
       // A lot late (planted as it is, its jump would leave it short of the spot by more than a ball
       // gets through), it goes up on time all the same, and does not brake: it lunges, the jump
       // carrying its run on sideways to close the block (NET_STEPS.arms.lunge)
-      if (Math.abs(spot - a.pos.x) > this.carries(a.cmd.blockArms ?? 'traditional', now) + BALL.radius) {
+      // (running at it: standing, a jump carries nothing whatever the arms)
+      const running = a.vel.x * Math.sign(spot - a.pos.x) >= AI.blockFootwork.swingFrom;
+      if (running && Math.abs(spot - a.pos.x) > this.carries(a.cmd.blockArms ?? 'traditional', now) + BALL.radius) {
         a.cmd.blockArms = 'lunge';
         this.lungeFor = lt;
       }
