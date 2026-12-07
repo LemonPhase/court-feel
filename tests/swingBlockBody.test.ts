@@ -157,6 +157,23 @@ describe('a middle’s swing block out of the sideways approach, as the body sho
     expect(back.length).toBeGreaterThanOrEqual(2);
   });
 
+  // A men's swing block swings the arms back as far as an attacker's approach does, near level
+  // behind the body (the owner, who plays, PR 212: "the swing blocking should be more pronounced as
+  // it is in men's volleyball"; by eye from slow-motion video of men's swing blocks): not a short
+  // drop of the hands beside the hips.
+  it('at the bottom of the swing the arms are well back, as an attacker’s: more than 70° behind the vertical', () => {
+    const r = swingBlock();
+    let most = 0;
+    for (const f of r.frames.filter((f) => f.state === 'load')) {
+      const { fwd } = chest(f);
+      for (const i of [0, 1]) {
+        const d = f.hand[i].clone().sub(f.shoulder[i]);
+        most = Math.max(most, Math.atan2(-d.dot(fwd), -d.y));
+      }
+    }
+    expect(most).toBeGreaterThan((70 * Math.PI) / 180);
+  });
+
   it('they swing through close to the body, never out to the side with the elbows bent like wings', () => {
     for (const onLift of [false, true]) {
       const r = swingBlock(onLift);

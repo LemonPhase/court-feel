@@ -735,8 +735,10 @@ export const CHARACTER = {
    *   a little in front) when the simulation has the hands up (`NET_STEPS.arms.swing.up` s after):
    *   so the drawn arms meet its hands in front of the face, never through the shoulders. In front
    *   of the body they come up close to it, `front` of the way out (a blocker is half a metre from
-   *   the net: its hands come up past its face, they do not reach out for the tape). The angles and the times are ours, by eye from slow-motion video of
-   *   swing blocks.
+   *   the net: its hands come up past its face, they do not reach out for the tape). The angles and
+   *   the times are ours, by eye from slow-motion video of swing blocks. `back` is a men's swing,
+   *   as far back as an attacker's approach, near level behind the body (the owner, who plays, PR
+   *   212: "more pronounced as it is in men's volleyball"; before, 0.9 rad, a short drop).
    * - `land`: a block jump that drifts lands on the lead foot first, the trail foot `trail` higher
    *   and `trailLat` behind, from two feet at `from` m/s of drift to the lead foot at `to`
    *   (Lobietti et al. 2010, J Sports Sci 28:1469, men's matches: 51.2% of block landings on two
@@ -760,7 +762,7 @@ export const CHARACTER = {
     pumpFrom: 0.6,
     wing: { reach: 0.6, back: 0.55 },
     run: { out: 0.005, low: 0.17, lift: 0.06, swing: 0.17, fwd: 0.03, pole: [0.1, -0.1, -1] },
-    swing: { out: 0.03, radius: 0.31, back: 0.9, backTime: 0.05, take: 1.5, top: 2.7, front: 0.5, elbowOut: 0.1 },
+    swing: { out: 0.03, radius: 0.31, back: 1.4, backTime: 0.05, take: 1.5, top: 2.7, front: 0.5, elbowOut: 0.1 },
     land: { from: 0.3, to: 0.7, trail: 0.06, trailLat: 0.04, time: 0.09 },
   },
 };
