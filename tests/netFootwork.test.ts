@@ -86,6 +86,26 @@ describe('the arms of an AI block jump', () => {
     expect(pickArms(blocker(), situation, F.swingFrom + 0.1)).toBe('swing');
   });
 
+  // In men's play the swing block is the block (the owner, who plays, PR 212: "the swing blocking
+  // should be more pronounced as it is in men's volleyball"): a blocker who steps into its jump
+  // swings, and only one planted still keeps its hands up from the start.
+  it('swing when the blocker steps into the jump at all, at a step’s pace (the situation): about the swing block’s own drift, Ficklin’s 0.74 m/s', () => {
+    expect(pickArms(blocker(), situation, 0.74)).toBe('swing');
+    expect(pickArms(blocker(), situation, 0.2)).toBe('traditional');
+  });
+
+  it('swing for most blockers in the individual version, as in men’s play', () => {
+    let swing = 0;
+    let n = 0;
+    for (const side of [1, -1] as const)
+      for (const role of ['MB', 'OH', 'OPP'] as const)
+        for (let number = 1; number <= 12; number++) {
+          if (pickArms(blocker(role, side, number, `P${number}`), individual, NET_STEPS.top.cross) === 'swing') swing++;
+          n++;
+        }
+    expect(swing / n).toBeGreaterThan(0.6);
+  });
+
   it('are each blocker’s own in the individual version: some swing, some wing, some stay up, and planting still all stay up', () => {
     const seen = new Set<string>();
     let n = 0;

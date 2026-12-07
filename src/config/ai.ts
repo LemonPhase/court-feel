@@ -599,9 +599,13 @@ export const AI = {
    *   steps for a short move, the crossover beyond (USA Volleyball blocking footwork).
    * - 2, the situation: the time there is chooses the step. Up to `slideMax` m a slide when it gets
    *   there `rush` s before the jump at least, else a drive (one long step and the plant: Pinto et
-   *   al. 2019, most often on a fast set); further a cross-step; planting faster than `swingFrom` m/s along the net it swings its arms (a
-   *   middle closing on the run), slower it blocks traditional (Ficklin et al. 2014 and Neves et al.
-   *   2011 found both used; Pinto et al. 2019 counted the step by the set: a fast set, a drive).
+   *   al. 2019, most often on a fast set); further a cross-step; planting faster than `swingFrom`
+   *   m/s along the net it swings its arms, slower it blocks traditional (Ficklin et al. 2014 and
+   *   Neves et al. 2011 found both used; Pinto et al. 2019 counted the step by the set: a fast set,
+   *   a drive). In men's play the swing block is the block: anyone stepping into the jump swings,
+   *   at a step's pace, about the swing block's own 0.74 m/s drift (Ficklin), and only a blocker
+   *   planted still keeps its hands up (the owner, who plays, PR 212: "more pronounced as it is in
+   *   men's volleyball"; before, 1.5 m/s: only a middle closing on the run swung).
    * - 3, individual: 2, and each AI blocker's own arms (a hash of who it is): `style.swing` of them
    *   swing when they plant on the move, `style.wing` use the chicken wing, the rest stay
    *   traditional whatever their speed, each planting into the swing at its own speed, `swingVary`
@@ -613,8 +617,8 @@ export const AI = {
     slideMax: 1.2,
     approachFrom: 2.0,
     rush: 0.15,
-    swingFrom: 1.5,
-    style: { swing: 0.55, wing: 0.2 },
+    swingFrom: 0.6,
+    style: { swing: 0.7, wing: 0.15 },
     swingVary: 0.3,
   },
   wing: {
