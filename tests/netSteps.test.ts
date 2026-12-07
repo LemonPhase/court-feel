@@ -333,7 +333,10 @@ describe('a blocker along the net', () => {
   // a second, Hernández-Hernández et al. 2020). With less time than that left it steps its lead foot
   // and closes to it, and the press plants at once. (Before: it crossed over again just before its
   // jump, and waited up to half a second for its legs, its hands late to the ball.)
-  it('told when it will jump, it never starts a crossover it cannot finish by then: it steps and closes, and the press plants at once', () => {
+  it('told when it will jump, it runs into it: its last crossover is quicker to fit, it never shuffles, and the press plants at once', () => {
+    // (restated, PR 212: it used to step and close, and step and close again, when a crossover did
+    // not fit: a shuffle. The owner, who plays: "shuffling is always slower than the footwork for a
+    // swing block, it is missing the opening and running steps")
     for (const kind of ['cross', 'approach'] as const) {
       for (const jumpAt of [0.9, 1.0, 1.1, 1.2, 1.3, 1.4]) {
         const a = new Athlete('MB', 1);
@@ -357,16 +360,18 @@ describe('a blocker along the net', () => {
             pressed = t;
           }
           a.step(DT, t);
-          if (a.netFeet.crossovers > before && jumpAt - t < cycle) lateCross = true;
+          // (a crossover it starts fits before the press at its quickest)
+          if (a.netFeet.crossovers > before && jumpAt - t < cycle * NET_STEPS.quickest - DT) lateCross = true;
           if (a.netFeet.last !== lastBefore && a.netFeet.last) steps.push(a.netFeet.last);
           if (a.state === 'air') takeoff = t;
         }
-        const tag = `${kind}, jump at ${jumpAt}`;
+        const tag = `${kind}, jump at ${jumpAt}: ${steps.join(' ')}`;
         expect(pressed, tag).toBeGreaterThan(0);
         expect(lateCross, tag).toBe(false);
-        // (the trail foot closes between the lead foot's steps: the feet never spread apart)
-        const lead = (r: string) => r === 'open' || r === 'lead';
-        for (let i = 1; i < steps.length; i++) expect(lead(steps[i]) && lead(steps[i - 1]), `${tag}: ${steps.join(' ')}`).toBe(false);
+        // it opens and crosses over, and never steps again after a close: no shuffle
+        expect(steps[0], tag).toBe('open');
+        expect(steps.includes('cross'), tag).toBe(true);
+        for (let i = 1; i < steps.length; i++) expect(steps[i - 1] === 'close', tag).toBe(false);
         // not tangled at the press: no wait for the legs, only the plant
         expect(takeoff - pressed, tag).toBeLessThan(PLAYER.loadMax + DT);
       }

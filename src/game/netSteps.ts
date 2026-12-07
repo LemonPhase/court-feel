@@ -96,6 +96,8 @@ export class NetFeet {
   u = 0;
   /** how fast it goes through by the clock alone (1/s): its kind's `time`, or a settle's `settleT` */
   private rate = 1;
+  /** the last crossover's pace, and the lead foot's coming round after it: 1, or quicker to fit before the press (`NET_STEPS.quickest`) */
+  private pace = 1;
   /** where it lifted, where it lands (world x), and the body's x at its start and at its end */
   from = 0;
   to = 0;
@@ -142,7 +144,7 @@ export class NetFeet {
   get untangleIn(): number {
     if (!this.tangled) return 0;
     const rest = this.swing !== 0 ? (1 - this.u) / this.rate : 0;
-    const round = this.swing !== 0 && this.role === 'round' ? 0 : NET_STEPS.step.round.time;
+    const round = this.swing !== 0 && this.role === 'round' ? 0 : NET_STEPS.step.round.time * this.pace;
     return rest + round;
   }
 
@@ -166,6 +168,7 @@ export class NetFeet {
     this.crossovers = 0;
     this.last = null;
     this.planting = false;
+    this.pace = 1;
   }
 
   off(): void {
@@ -243,7 +246,7 @@ export class NetFeet {
     };
     if (this.crossed) {
       // the foot behind comes round, uncrossing (the third step: the plant follows it)
-      this.start(leadIsR ? 1 : -1, 'round', x, x + dir * len('round'), dir * w);
+      this.start(leadIsR ? 1 : -1, 'round', x, x + dir * len('round') * this.pace, dir * w);
       return;
     }
     if (this.kind === 'slide' || this.kind === 'drive') {
@@ -253,22 +256,31 @@ export class NetFeet {
       else this.start(leadIsR ? 1 : -1, 'lead', x, x + dir * len(k), dir * w);
       return;
     }
+    // The press is near (`plantIn`): it runs into the jump. Its last crossover goes quicker to fit
+    // before it, the lead foot coming round as quickly after it; with no time even for that, the trail
+    // foot closes to the lead foot, its last step before the plant, and the feet wait there for the
+    // press: it never steps on after it (step, close and step again is a shuffle, slower than a run;
+    // the owner, who plays, PR 212)
+    const crossK = this.stepping === 'approach' ? 'stride' : 'cross';
+    const cycle = S.step[crossK].time + S.step.round.time;
+    const near = plantIn > 0 && plantIn < cycle;
+    if (near && this.last === 'close') return;
     // a cross-step: open with the lead foot from a stance, then the trail crosses over in front; the
     // approach jabs, then runs (each crossover a stride)
     if (this.last === null || this.last === 'settle' || this.last === 'lead' || this.last === 'close') {
+      this.pace = 1;
       this.start(leadIsR ? 1 : -1, 'open', x, x + dir * len(this.kind === 'approach' ? 'jab' : 'open'), dir * w);
       return;
     }
-    // The last step before the jump is the plant: with less time to it than a crossover and the lead
-    // foot coming round take, it does not cross over again: the trail foot closes to the lead foot
-    // (`step.slide`'s pace), the lead foot opens again, and the legs are free when the press comes
-    const cycle = S.step[this.stepping === 'approach' ? 'stride' : 'cross'].time + S.step.round.time;
-    if (plantIn < cycle) {
+    const pace = near ? plantIn / cycle : 1;
+    if (pace < S.quickest) {
+      this.pace = 1;
       this.start(leadIsR ? -1 : 1, 'close', x, x + dir * len('slide'), -dir * w);
       return;
     }
     this.crossovers++;
-    this.start(leadIsR ? -1 : 1, 'cross', x, x + dir * len(this.stepping === 'approach' ? 'stride' : 'cross'), dir * S.crossLand * height);
+    this.pace = pace;
+    this.start(leadIsR ? -1 : 1, 'cross', x, x + dir * len(crossK) * pace, dir * S.crossLand * height);
   }
 
   /** lift foot `f` (-1 left, 1 right) for a step that ends with the body at `c1`, the foot landing `land` m past it */
@@ -289,7 +301,7 @@ export class NetFeet {
             : run && role === 'cross'
               ? 'stride'
               : role;
-    this.rate = 1 / NET_STEPS.step[k].time;
+    this.rate = 1 / (NET_STEPS.step[k].time * (role === 'cross' || role === 'round' ? this.pace : 1));
     this.c0 = c0;
     this.c1 = c1;
     this.from = f < 0 ? this.l : this.r;

@@ -320,6 +320,14 @@ export const PLAYER = {
  *   as it was going to); `moveV` (m/s): slower than this along the net the feet stop stepping, and
  *   come back under the body, uncrossed, one step of `settleT` s at a time if a foot is more than
  *   `settle` x stance from its place; `runAfter`: crossovers before a cross-step is the approach.
+ * - `quickest`: how much quicker than its `time` the last crossover (or stride) and the lead foot
+ *   coming round after it can go, to fit before a press that is near: a blocker runs into its jump,
+ *   its last steps quicker, and never shuffles there (the owner, who plays, PR 212: "shuffling is
+ *   always slower than the footwork for a swing block, it is missing the opening and running
+ *   steps"). With less time than that, the trail foot closes to the lead foot and the plant follows.
+ *   0.6: our estimate. A run's last two steps before a jump are its quickest (an attack approach's
+ *   penultimate and last steps, 0.15-0.2 s against 0.25-0.3 s before them), and 0.6 of a stride and
+ *   a round is 0.24 s for the two.
  * - `arms`: the block jump's arms (Ficklin et al. 2014; Neves et al. 2011, 13 Division I women):
  *   `traditional`, the hands up in front of the shoulders from the start; `swing`, the arms swung
  *   low and up through the jump as an attacker's; `wing` (the chicken wing), the elbows bent at 90
@@ -374,6 +382,7 @@ export const NET_STEPS = {
   settle: 0.35,
   settleT: 0.18,
   runAfter: 2,
+  quickest: 0.6,
   arms: {
     traditional: { carry: 0.07, jump: 1.0, up: 0 },
     wing: { carry: 0.17, jump: 1.11, up: 0.05 },

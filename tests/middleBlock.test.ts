@@ -332,6 +332,35 @@ describe('the middle blocker (Mini Rally)', () => {
     expect(lunged).toBeGreaterThanOrEqual(8);
   });
 
+  it('to a pin it runs into its jump, in system or out: it opens and runs, and never shuffles (a step-close and then another step)', () => {
+    // (the owner, who plays, PR 212: "it seems like the middle is shuffling, shuffling is always
+    // slower than the footwork for a swing block, it is missing the opening and running steps")
+    for (const sys of [true, false]) {
+      for (const to of ['outside', 'opposite'] as const) {
+        for (let seed = 1; seed <= 3; seed++) {
+          const { me, pass, set } = net({ seed, wing: true, guess: sys ? 'read' : undefined });
+          const steps: string[] = [];
+          let last: string | null = null;
+          const step = me.step.bind(me);
+          me.step = (dt, t) => {
+            step(dt, t);
+            const f = me.netFeet;
+            if (me.state === 'ground' && f.last !== last && f.last) steps.push(f.last);
+            last = f.last;
+          };
+          pass(sys);
+          set(to, !sys);
+          const tag = `${sys ? 'in system' : 'out of system'}, ${to}, seed ${seed}: ${steps.join(' ')}`;
+          // (from its first step to the pin: a slide before the set, to its read, is its own)
+          const run = steps.slice(steps.indexOf('open'));
+          expect(steps.includes('open'), tag).toBe(true);
+          expect(run.includes('cross'), tag).toBe(true);
+          for (let i = 1; i < run.length; i++) expect(run[i - 1] === 'close' && run[i] !== 'settle', tag).toBe(false);
+        }
+      }
+    }
+  });
+
   it('on time, it never lunges: it plants and goes up where it is', () => {
     for (const atX of [undefined, -2.6, 2.6]) {
       for (const to of ['outside', 'opposite'] as const) {

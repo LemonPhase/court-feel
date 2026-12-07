@@ -396,13 +396,15 @@ export class MiddleBlocker implements Brain {
 
   /**
    * How far (m) along the net a block jump pressed now with these arms carries it by the hit at
-   * `tc`: the plant braking it to what the arms carry, then that drift in the air
+   * `tc`: running on while its legs come round (a press with them crossed waits for the lead foot),
+   * the plant braking it to what the arms carry, then that drift in the air
    */
   private carries(arms: BlockArms, now: number): number {
     const v = Math.abs(this.athlete.vel.x);
+    const wait = this.athlete.netFeet.untangleIn;
     const keep = v * NET_STEPS.arms[arms].carry;
-    const air = Math.max(0, this.tc - now - plantTime(v, arms));
-    return Math.max(0, v * v - keep * keep) / (2 * PLAYER.plantBrake) + keep * air;
+    const air = Math.max(0, this.tc - now - wait - plantTime(v, arms));
+    return v * wait + Math.max(0, v * v - keep * keep) / (2 * PLAYER.plantBrake) + keep * air;
   }
 
   /** when to press so the block's hands are at the top at `tHands` */
