@@ -54,6 +54,8 @@ export class MiddleBlocker implements Brain {
   private guessFor: unknown = null;
   /** the set it lunges on: a lot late to the pin, its run carries on into the jump (NET_STEPS.arms.lunge) */
   private lungeFor: unknown = null;
+  /** where along the net their pass will be set from (world x): read off the pass with the guess */
+  private setFromX = 0;
   /** their pass was good enough to run a quick off */
   private inSystem = false;
   /** the pass this middle commit-jumped on, and the set it blocked */
@@ -150,6 +152,7 @@ export class MiddleBlocker implements Brain {
     const them = this.theirMiddle();
     if (this.guessFor !== lt) {
       this.guessFor = lt;
+      this.setFromX = this.homeX;
       this.inSystem = this.passGood(g);
       // a quick needs a good pass and their middle near the net to run it
       const threat = this.inSystem && !!them && Math.abs(them.pos.z) < AI.blocking.backCourt;
@@ -160,7 +163,12 @@ export class MiddleBlocker implements Brain {
     // it lines up on their middle as they come in: near the middle of the net right across from them,
     // further out (a back 1, a shoot) `follow` of the rest of the way, never past `followMax`, so both
     // pins stay in reach. Committed on them, it goes all the way: it blocks them, wherever they go
-    const lineX = !there ? this.homeX : this.guess === 'quick' ? them!.pos.x : this.lineUp(them!.pos.x);
+    // With no quick on, towards where the ball will be set from (`setFrom`)
+    const lineX = !there
+      ? clamp(this.setFromX * M.setFrom.share, -M.setFrom.max, M.setFrom.max)
+      : this.guess === 'quick'
+        ? them!.pos.x
+        : this.lineUp(them!.pos.x);
     const theirSide = a.side === 1 ? -1 : 1;
     const pin = this.guess === 'outside' ? laneFor('OH', theirSide).x : this.guess === 'opposite' ? laneFor('OPP', theirSide).x : 0;
     this.targetX = lineX + Math.sign(pin) * M.cheatShift;
@@ -188,6 +196,7 @@ export class MiddleBlocker implements Brain {
     const t = pred.descendThrough(AI.blocking.passY, now);
     if (t < 0) return false;
     pred.posAt(t, this.b);
+    this.setFromX = this.b.x;
     const s = -this.athlete.side;
     return Math.hypot(this.b.x - SETTER_SPOT.x * s, this.b.z - SETTER_SPOT.z * s) <= AI.outOfSystem;
   }

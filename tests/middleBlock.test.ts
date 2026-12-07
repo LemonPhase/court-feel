@@ -85,12 +85,15 @@ function net(opts: { seed?: number; guess?: Guess | null; theirMiddleX?: number;
     if (j && j.peakT < 0 && me.state === 'air' && me.vel.y <= 0) j.peakT = sim.simTime;
   };
 
-  /** their first ball: from the back court to their setter (in system) or 2.6 m off the net (out) */
-  const pass = (inSystem: boolean) => {
+  /**
+   * their first ball: from the back court to their setter (in system) or 2.6 m off the net (out);
+   * `atX`, out of system: to there along the net (pulled towards a pin)
+   */
+  const pass = (inSystem: boolean, atX?: number) => {
     const from = { x: -2.4, y: 0.85, z: -6.0 };
     const to = inSystem
       ? { x: SETTER_TARGET.x * THEM, y: 2.5, z: SETTER_TARGET.z * THEM }
-      : { x: (SETTER_SPOT.x + 0.4) * THEM, y: 2.5, z: (SETTER_SPOT.z + 2.6) * THEM };
+      : { x: atX ?? (SETTER_SPOT.x + 0.4) * THEM, y: 2.5, z: (SETTER_SPOT.z + 2.6) * THEM };
     // their setter is under it
     setter.place(to.x, to.z);
     s.send({ from, to, apex: 4.1 }, { athlete: passer, kind: 'pass', side: THEM });
@@ -249,6 +252,41 @@ describe('the middle blocker (Mini Rally)', () => {
     }
   });
 
+  // Where the ball is set from: a pass pulled towards a pin is set from there. A middle lines up
+  // across from it (the owner, who plays, PR 212: "they should be close to where the ball is being set since
+  // even if the ball is set to the other side it takes longer to reach so they have time to close
+  // the block"): a set back across the net flies further and longer, and a set to the near pin is
+  // short and quick, so the middle starts nearer that one.
+  it('off a pass pulled towards a pin, before the set it moves towards where the ball is set from, not all the way, and not in the middle of the net', () => {
+    for (const atX of [-2.6, -1.8, 1.8, 2.6]) {
+      const { me, pass } = net({ seed: 1 });
+      pass(false, atX);
+      // (by the setter's touch it has had the pass's flight to get there)
+      // towards it, not all the way: it stays inside the setter, nearer the middle of the net than they are
+      const want = Math.sign(atX) * Math.min(AI.middle.setFrom.share * Math.abs(atX), AI.middle.setFrom.max);
+      expect(Math.abs(me.pos.x - want), `pass at ${atX}`).toBeLessThan(0.3);
+      expect(me.pos.x * Math.sign(atX), `pass at ${atX}`).toBeGreaterThan(0.5 * Math.abs(want));
+      expect(me.pos.x * Math.sign(atX), `pass at ${atX}`).toBeLessThan(Math.abs(atX) - 0.5);
+    }
+  });
+
+  it('lined up across from a setter pulled towards a pin, it still closes the block on a high ball to either pin, in time', () => {
+    for (const atX of [-2.6, 2.6]) {
+      for (const to of ['outside', 'opposite'] as const) {
+        for (let seed = 1; seed <= 4; seed++) {
+          const { me, jumps, pass, set } = net({ seed });
+          pass(false, atX);
+          const s = set(to, true);
+          const tag = `pass at ${atX}, ${to}, seed ${seed}`;
+          expect(jumps, tag).toHaveLength(1);
+          expect(s.atContact.air, tag).toBe(true);
+          expect(Math.abs(s.atContact.x - s.closeX), tag).toBeLessThan(0.5);
+          expect(s.atContact.y, tag).toBeGreaterThan(me.jumpH * 0.6);
+        }
+      }
+    }
+  });
+
   it('off a bad pass the block has no seam: the middle closes hands to hands with the pin blocker', () => {
     for (const to of ['outside', 'opposite'] as const) {
       for (let seed = 1; seed <= 6; seed++) {
@@ -295,12 +333,14 @@ describe('the middle blocker (Mini Rally)', () => {
   });
 
   it('on time, it never lunges: it plants and goes up where it is', () => {
-    for (const to of ['outside', 'opposite'] as const) {
-      for (let seed = 1; seed <= 6; seed++) {
-        const { jumps, pass, set } = net({ seed, wing: true });
-        pass(false);
-        set(to, true);
-        expect(jumps[0]?.arms, `${to} seed ${seed}`).not.toBe('lunge');
+    for (const atX of [undefined, -2.6, 2.6]) {
+      for (const to of ['outside', 'opposite'] as const) {
+        for (let seed = 1; seed <= 6; seed++) {
+          const { jumps, pass, set } = net({ seed, wing: true });
+          pass(false, atX);
+          set(to, true);
+          expect(jumps[0]?.arms, `pass at ${atX ?? 'the setter'}, ${to}, seed ${seed}`).not.toBe('lunge');
+        }
       }
     }
   });

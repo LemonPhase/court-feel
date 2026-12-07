@@ -487,6 +487,17 @@ export const AI = {
     follow: 0.5,
     followMax: 1.0,
     /**
+     * With no quick to line up on (out of system, or their middle not at the net) it moves towards
+     * where the ball will be set from, `share` of the way and at most `max` m from the middle of the
+     * net: near the setter but inside them, never lined up on them (the owner, who plays, PR 212:
+     * "the middle is close to the pin but not exactly where the setter is, they move towards where
+     * the setter is but don't exactly align"). A set to the near pin is short and quick, so it starts
+     * nearer it; a set back across goes higher and flies longer (`AI.outOfSystemFar`), so it still
+     * has time to close on that pin. `share` and `max` are first choices, set by how often it still
+     * closes the far pin (tests/middleBlock.test.ts). (Before: in the middle of the net whatever the pass.)
+     */
+    setFrom: { share: 0.6, max: 1.6 },
+    /**
      * An attack further than this (m) from the middle of the net is a pin set: the middle closes on
      * our pin blocker, `closeGap` m inside it (centre to centre). A blocker's hands stop a ball within
      * `AI.defence.handHalf` (0.325 m) of them, so 0.6 leaves no seam: a seam is the middle being late.
@@ -1080,8 +1091,10 @@ export const AI = {
    * court takes (the owner, who plays, PR 212: "even if the ball is set to the other side it takes
    * longer to reach so they have time to close the block"). `from`: shorter than the setter's own
    * spot to a pin (about 5.2 m), so any long set out of system gets some of it. `per` is our
-   * estimate: a set from one pin to the other (about 7 m) goes about 1.6 m higher than an in-system
-   * high ball, its top about 6.5 m above the floor, a men's out-of-system high ball.
+   * estimate, the least that has a middle lined up towards the setter (`AI.middle.setFrom`) still
+   * close the far pin (tests/middleBlock.test.ts): a set from one pin to the other (about 7 m) goes
+   * about 1.6 m higher than an in-system high ball, its top about 6.5 m above the floor, a men's
+   * out-of-system high ball.
    */
   outOfSystemFar: { from: 4.5, per: 0.5 },
   /**
