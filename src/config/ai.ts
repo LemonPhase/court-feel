@@ -1074,6 +1074,17 @@ export const AI = {
   /** an out-of-system set (and a backup's set, when the setter played the first ball) goes this much (m) higher */
   outOfSystemApex: 0.4,
   /**
+   * An out-of-system high ball set further than `from` m goes `per` m higher for each metre more,
+   * so it flies longer: a setter pulled towards one pin who sets the other has the whole net to
+   * cross, and sets it higher to give the hitter, and the block, the time a high ball across the
+   * court takes (the owner, who plays, PR 212: "even if the ball is set to the other side it takes
+   * longer to reach so they have time to close the block"). `from`: shorter than the setter's own
+   * spot to a pin (about 5.2 m), so any long set out of system gets some of it. `per` is our
+   * estimate: a set from one pin to the other (about 7 m) goes about 1.6 m higher than an in-system
+   * high ball, its top about 6.5 m above the floor, a men's out-of-system high ball.
+   */
+  outOfSystemFar: { from: 4.5, per: 0.5 },
+  /**
    * An AI hitter's run across the court curves (src/game/approach.ts, bendFor): a run more than
    * `straight` rad off square to the net bends by `share` of the excess, at most `maxBend` rad,
    * leaving that much flatter along the net and arriving that much squarer to it. Runs shorter

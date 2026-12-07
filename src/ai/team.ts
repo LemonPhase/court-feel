@@ -16,6 +16,7 @@ import {
   BACKUP_TARGET,
   isQuick,
   laneFor,
+  outOfSystemLift,
   PIPE_HIGH_Z,
   quickSetFor,
   SET_PLAYS,
@@ -1265,7 +1266,11 @@ export class TeamAI {
     if (lanePos === 'MB') return this.quickFor(h);
     const lane = laneFor(lanePos, this.side);
     const y = attackHeight(h);
-    return { target: { x: lane.x, y, z: lane.z }, apex: y + lane.apexAbove + (outOfSystem ? AI.outOfSystemApex : 0), hitter: h };
+    return {
+      target: { x: lane.x, y, z: lane.z },
+      apex: y + lane.apexAbove + (outOfSystem ? outOfSystemLift(this.g.ball.pos, lane) : 0),
+      hitter: h,
+    };
   }
 
   /** the quick for our middle, met at the top of their jump if they are up */
@@ -1447,10 +1452,10 @@ export class TeamAI {
     const lane = call ?? base;
     const y = attackHeight(pick.a);
     // off a bad pass the setter can only put up a high ball
-    const apexBoost = outOfSystem ? AI.outOfSystemApex : 0;
     const apexAbove = outOfSystem ? Math.max(lane.apexAbove, base.apexAbove) : lane.apexAbove;
     // a back-row set off a bad pass stays well behind the 3 m line (in front of where its hitter waits)
     const z = outOfSystem && pick.lane === 'L' ? PIPE_HIGH_Z * s : lane.z;
+    const apexBoost = outOfSystem ? outOfSystemLift(this.g.ball.pos, { x: lane.x, z }) : 0;
     return { target: { x: lane.x, y, z }, apex: y + apexAbove + apexBoost, hitter: pick.a };
   }
 
