@@ -89,6 +89,11 @@ export interface AthleteCmd {
   netSteps?: NetStep | null;
   /** the arms a block jump planted now goes up with (only with `netSteps`; traditional when missing) */
   blockArms?: BlockArms;
+  /**
+   * How long (s) until its block jump is meant to be pressed (only with `netSteps`; missing: not
+   * known). The feet never start a crossover they could not finish by then (`NetFeet.step`)
+   */
+  plantIn?: number;
 }
 
 let nextId = 1;
@@ -652,6 +657,7 @@ export class Athlete {
       this.netBody,
       netTop(f.stepping, this.stats, this.netBody, this.vel.x),
       netAccel(f.stepping, this.stats),
+      this.cmd.plantIn ?? Infinity,
     );
     if (this.plantWait && !f.tangled) this.plantNow();
   }

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AI, PLAYER, SET_LEVELS } from '../src/config';
+import { AI, NET_STEPS, PLAYER, SET_LEVELS } from '../src/config';
 import { Rng } from '../src/core/mathx';
 import { Athlete } from '../src/game/athlete';
 import { attackHeight, laneFor, quickSpot, SETTER_PLAYS, SETTER_SPOT, SETTER_TARGET } from '../src/game/plays';
@@ -68,8 +68,8 @@ function net(opts: { seed?: number; guess?: Guess | null; theirMiddleX?: number;
   const setter = s.athlete('S', THEM, { x: SETTER_SPOT.x * THEM, z: SETTER_SPOT.z * THEM }, { user: opts.held });
 
   /** our middle's take-offs, and the top of each jump */
-  const jumps: { t: number; x: number; peakT: number }[] = [];
-  me.onTakeoff = (a) => jumps.push({ t: sim.simTime, x: a.pos.x, peakT: -1 });
+  const jumps: { t: number; x: number; vx: number; arms: string | null; peakT: number }[] = [];
+  me.onTakeoff = (a) => jumps.push({ t: sim.simTime, x: a.pos.x, vx: a.vel.x, arms: a.blockArms, peakT: -1 });
   /** their middle's quick: plant before the setter's touch, take off with it */
   let quickAt = -1;
   let theirTakeoff = -1;
@@ -264,6 +264,47 @@ describe('the middle blocker (Mini Rally)', () => {
     }
   });
 
+  // Late to the pin (the owner, who plays, PR 212: "on balls where the middle is going to be late to
+  // the pin ie leave a gap they jump too late ... they should jump earlier since they are a lot
+  // late, this also might help to close the gap since they perform a last ditch very strong jump
+  // sideways to close the block"). Reading from the middle of the net, a high ball to a pin off a
+  // good pass is the one it is a lot late on: it goes up on time all the same, and its jump carries
+  // its run on sideways (NET_STEPS.arms.lunge), lower than a swing block.
+  it('a lot late to the pin, it goes up on time and lunges: its run carries on into the jump, and the block closes', () => {
+    let lunged = 0;
+    for (const to of ['outside', 'opposite'] as const) {
+      for (let seed = 1; seed <= 6; seed++) {
+        const { me, jumps, pass, set } = net({ seed, wing: true, guess: 'read' });
+        pass(true);
+        const s = set(to);
+        const tag = `${to} seed ${seed}`;
+        expect(jumps, tag).toHaveLength(1);
+        if (jumps[0].arms !== 'lunge') continue;
+        lunged++;
+        // it leaves the floor faster along the net than any plant that brakes into a swing block
+        expect(Math.abs(jumps[0].vx), tag).toBeGreaterThan(NET_STEPS.arms.swing.carry * me.stats.approachSpeed * 1.5);
+        // up on time: in the air at the hit, its hands near the top of its (lower) jump ...
+        expect(s.atContact.air, tag).toBe(true);
+        expect(s.atContact.y, tag).toBeGreaterThan(me.jumpH * 0.8);
+        // ... and the jump carried it to the pin blocker: the block closes
+        expect(Math.abs(s.atContact.x - s.closeX), tag).toBeLessThan(0.2);
+        expect(Math.abs(s.atContact.x - jumps[0].x), tag).toBeGreaterThan(0.5);
+      }
+    }
+    expect(lunged).toBeGreaterThanOrEqual(8);
+  });
+
+  it('on time, it never lunges: it plants and goes up where it is', () => {
+    for (const to of ['outside', 'opposite'] as const) {
+      for (let seed = 1; seed <= 6; seed++) {
+        const { jumps, pass, set } = net({ seed, wing: true });
+        pass(false);
+        set(to, true);
+        expect(jumps[0]?.arms, `${to} seed ${seed}`).not.toBe('lunge');
+      }
+    }
+  });
+
   it('on an in-system high ball the seam is rare and thin: closed or under 10 cm', () => {
     let closed = 0;
     for (const to of ['outside', 'opposite'] as const) {
@@ -293,6 +334,9 @@ describe('the middle blocker (Mini Rally)', () => {
         };
         const step = me.step.bind(me);
         me.step = (dt, t) => {
+          // (a middle told when it will jump never crosses over into its press: this one is not
+          // told, so the case it is about comes up)
+          me.cmd.plantIn = undefined;
           if (me.plantWait) waitedHere = true;
           step(dt, t);
         };

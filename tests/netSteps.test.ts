@@ -328,6 +328,51 @@ describe('a blocker along the net', () => {
     expect(takeoff - pressed).toBeLessThan(NET_STEPS.step.round.time + 0.25);
   });
 
+  // The last step before a block jump is its plant: a blocker who knows when it will jump does not
+  // start a crossover it cannot finish by then (the trail foot over, the lead foot round: about half
+  // a second, Hernández-Hernández et al. 2020). With less time than that left it steps its lead foot
+  // and closes to it, and the press plants at once. (Before: it crossed over again just before its
+  // jump, and waited up to half a second for its legs, its hands late to the ball.)
+  it('told when it will jump, it never starts a crossover it cannot finish by then: it steps and closes, and the press plants at once', () => {
+    for (const kind of ['cross', 'approach'] as const) {
+      for (const jumpAt of [0.9, 1.0, 1.1, 1.2, 1.3, 1.4]) {
+        const a = new Athlete('MB', 1);
+        a.place(0, 0.45, 0);
+        let pressed = -1;
+        let takeoff = -1;
+        let lateCross = false;
+        const steps: string[] = [];
+        const S = NET_STEPS.step;
+        const cycle = (kind === 'approach' ? S.stride.time : S.cross.time) + S.round.time;
+        for (let t = 0; t < 3 && takeoff < 0; t += DT) {
+          a.cmd.netSteps = kind;
+          a.cmd.blockArms = 'swing';
+          a.cmd.plantIn = jumpAt - t;
+          if (a.state === 'ground') moveTo(a, 8, 0.45, { face: 0, arrive: 0.3 });
+          const before = a.netFeet.crossovers;
+          const lastBefore = a.netFeet.last;
+          if (pressed < 0 && t >= jumpAt && a.canJump()) {
+            a.jumpPress();
+            a.jumpRelease();
+            pressed = t;
+          }
+          a.step(DT, t);
+          if (a.netFeet.crossovers > before && jumpAt - t < cycle) lateCross = true;
+          if (a.netFeet.last !== lastBefore && a.netFeet.last) steps.push(a.netFeet.last);
+          if (a.state === 'air') takeoff = t;
+        }
+        const tag = `${kind}, jump at ${jumpAt}`;
+        expect(pressed, tag).toBeGreaterThan(0);
+        expect(lateCross, tag).toBe(false);
+        // (the trail foot closes between the lead foot's steps: the feet never spread apart)
+        const lead = (r: string) => r === 'open' || r === 'lead';
+        for (let i = 1; i < steps.length; i++) expect(lead(steps[i]) && lead(steps[i - 1]), `${tag}: ${steps.join(' ')}`).toBe(false);
+        // not tangled at the press: no wait for the legs, only the plant
+        expect(takeoff - pressed, tag).toBeLessThan(PLAYER.loadMax + DT);
+      }
+    }
+  });
+
   it('pressed in the middle of a run, the plant is the next step: the lead foot comes round and it goes, it never crosses over again', () => {
     const a = new Athlete('MB', 1);
     a.place(0, 0.45, 0);

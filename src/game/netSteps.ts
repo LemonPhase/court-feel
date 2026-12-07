@@ -16,7 +16,10 @@ import { clamp, clamp01, hash01, lerp, smooth01 } from '../core/mathx';
 export type NetStep = 'slide' | 'drive' | 'cross' | 'approach';
 
 /** the arms of a block jump: hands up from the start, a chicken wing, a full swing (`NET_STEPS.arms`) */
-export type BlockArms = 'traditional' | 'wing' | 'swing';
+export type BlockArms = 'traditional' | 'wing' | 'swing' | 'lunge';
+
+/** arms that swing down and back in the plant and up through the take-off: a swing block, and a late middle's lunge */
+export const swings = (arms: BlockArms | null | undefined): boolean => arms === 'swing' || arms === 'lunge';
 
 /** what a step is: the slide's two, the cross-step's open, crossover and round, and the feet settling */
 export type StepRole = 'lead' | 'close' | 'open' | 'cross' | 'round' | 'settle';
@@ -176,8 +179,19 @@ export class NetFeet {
    * its kind's `time` after it lifted), then the next step starts if the body is going along the net.
    * `x`, `vx`: the body's x and speed along it; `height`: its height; `body`: its own step length;
    * `top`, `accel`: how fast it can go along the net with this footwork (m/s) and get going (m/s^2).
+   * `plantIn`: how long (s) until its jump is pressed.
    */
-  step(dt: number, x: number, vx: number, kind: NetStep, height: number, body: Readonly<NetBody>, top: number, accel: number): void {
+  step(
+    dt: number,
+    x: number,
+    vx: number,
+    kind: NetStep,
+    height: number,
+    body: Readonly<NetBody>,
+    top: number,
+    accel: number,
+    plantIn = Infinity,
+  ): void {
     const S = NET_STEPS;
     const w = S.stance * height;
     this.planting = false;
@@ -243,6 +257,14 @@ export class NetFeet {
     // approach jabs, then runs (each crossover a stride)
     if (this.last === null || this.last === 'settle' || this.last === 'lead' || this.last === 'close') {
       this.start(leadIsR ? 1 : -1, 'open', x, x + dir * len(this.kind === 'approach' ? 'jab' : 'open'), dir * w);
+      return;
+    }
+    // The last step before the jump is the plant: with less time to it than a crossover and the lead
+    // foot coming round take, it does not cross over again: the trail foot closes to the lead foot
+    // (`step.slide`'s pace), the lead foot opens again, and the legs are free when the press comes
+    const cycle = S.step[this.stepping === 'approach' ? 'stride' : 'cross'].time + S.step.round.time;
+    if (plantIn < cycle) {
+      this.start(leadIsR ? -1 : 1, 'close', x, x + dir * len('slide'), -dir * w);
       return;
     }
     this.crossovers++;

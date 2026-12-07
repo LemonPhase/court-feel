@@ -57,6 +57,7 @@ export function netFootwork(a: Athlete, v: BlockVersion, toX: number, tLeft: num
   a.netBody = v === BLOCK_V.individual && !a.isUser ? netBodyFor(who(a), a.side) : PLAIN_BODY;
   if (!atNet(a)) {
     a.cmd.netSteps = null;
+    a.cmd.plantIn = undefined;
     chosen.delete(a);
     return;
   }

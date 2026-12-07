@@ -1,4 +1,4 @@
-import { AI, PLAYER } from '../config';
+import { AI, BALL, NET_STEPS, PLAYER } from '../config';
 import { clamp } from '../core/mathx';
 import type { Athlete } from '../game/athlete';
 import type { Touch } from '../game/ballEntity';
@@ -8,6 +8,7 @@ import type { V3 } from '../physics/ball';
 import { predictJump } from '../game/approach';
 import { atNet, moveTo, netYaw, stop } from './brain';
 import { blockPlant, blockRise, handsDown, netFootwork } from './netFootwork';
+import { plantTime, type BlockArms } from '../game/netSteps';
 import { pinShade } from './defence';
 import { decoyFor, dumpHeld, greenFools } from './greenBite';
 import { BallRead, hitterRelease, hitterSeenUp, watchHitter } from './read';
@@ -51,6 +52,8 @@ export class MiddleBlocker implements Brain {
   private readonly passRead = new BallRead({ react: AI.middle.react, reactSd: AI.middle.reactSd, err: 0 });
   private readonly setRead = new BallRead({ react: AI.middle.react, reactSd: AI.middle.reactSd, err: AI.middle.readErr });
   private guessFor: unknown = null;
+  /** the set it lunges on: a lot late to the pin, its run carries on into the jump (NET_STEPS.arms.lunge) */
+  private lungeFor: unknown = null;
   /** their pass was good enough to run a quick off */
   private inSystem = false;
   /** the pass this middle commit-jumped on, and the set it blocked */
@@ -128,8 +131,13 @@ export class MiddleBlocker implements Brain {
       moveTo(a, this.targetX, a.side * AI.blocking.netOff, { face, arrive, sprintDist: AI.blocking.middleSprint });
     } else stop(a, face);
     // on their ball: in its blocking stance at the net, stepping along it
-    if (theirs)
-      netFootwork(a, g.blockVersion, this.targetX, this.tc > now ? this.pressFor(this.tc + AI.blocking.peakAfter) - now : Infinity);
+    if (theirs) {
+      const tLeft = this.tc > now ? this.pressFor(this.tc + AI.blocking.peakAfter) - now : Infinity;
+      netFootwork(a, g.blockVersion, this.targetX, tLeft);
+      // it knows when it will jump: its feet do not start a crossover they cannot finish by then
+      a.cmd.plantIn = tLeft;
+      if (this.lungeFor === lt) a.cmd.blockArms = 'lunge';
+    }
   }
 
   /** their first ball: line up across from their middle, guess once it has been read */
@@ -228,6 +236,13 @@ export class MiddleBlocker implements Brain {
       this.hitterUp() &&
       Math.abs(a.pos.x - spot) <= AI.middle.lateReach
     ) {
+      // A lot late (planted as it is, its jump would leave it short of the spot by more than a ball
+      // gets through), it goes up on time all the same, and does not brake: it lunges, the jump
+      // carrying its run on sideways to close the block (NET_STEPS.arms.lunge)
+      if (Math.abs(spot - a.pos.x) > this.carries(a.cmd.blockArms ?? 'traditional', now) + BALL.radius) {
+        a.cmd.blockArms = 'lunge';
+        this.lungeFor = lt;
+      }
       this.jump(now);
       this.blockedFor = lt;
     }
@@ -366,6 +381,17 @@ export class MiddleBlocker implements Brain {
     if (!who || !(who.state === 'air' || who.state === 'load')) return Infinity;
     const top = predictJump(who, now, hitterRelease(who, now));
     return top ? this.pressFor(top.t + AI.blocking.commitAfter) : Infinity;
+  }
+
+  /**
+   * How far (m) along the net a block jump pressed now with these arms carries it by the hit at
+   * `tc`: the plant braking it to what the arms carry, then that drift in the air
+   */
+  private carries(arms: BlockArms, now: number): number {
+    const v = Math.abs(this.athlete.vel.x);
+    const keep = v * NET_STEPS.arms[arms].carry;
+    const air = Math.max(0, this.tc - now - plantTime(v, arms));
+    return Math.max(0, v * v - keep * keep) / (2 * PLAYER.plantBrake) + keep * air;
   }
 
   /** when to press so the block's hands are at the top at `tHands` */

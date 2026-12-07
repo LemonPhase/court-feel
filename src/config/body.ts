@@ -339,6 +339,14 @@ export const PLAYER = {
  *   wing's start at the chest and are up sooner. The two lags are our estimate from that, not
  *   measured on blockers. So a swing block cannot touch the ball from the floor, and its hands get
  *   over the net later than a traditional block's from the same plant: what it buys with the height.
+ *   `lunge`: a middle a lot late to the pin goes up on time all the same, and does not brake into
+ *   its plant (src/ai/middle.ts): its arms swing as a swing block's, and the jump carries most of
+ *   its run on sideways, the last-ditch jump that closes a block (the owner, who plays, PR 212: "a
+ *   last ditch very strong jump sideways to close the block"). As high as a standing block (`jump`
+ *   1), lower than a swing: a jump that turns the run sideways puts less of it into height, as a
+ *   broad jump does. Both numbers are our estimate; nobody has measured a late middle's lunge.
+ *   `carry` 0.6 is the least that closes the block reading from the middle of the net on an
+ *   in-system high ball (tests/middleBlock.test.ts): about 2.9 m/s off a 4.8 m/s run.
  * - `vary` (the individual version only, `?blockv=3`): how much one AI blocker differs from
  *   another, as ± fractions: `speed`, how fast it goes along the net (Wei et al.: 1.53 ± 0.20 m/s
  *   approach, 13%); `step`, its step lengths (the crossover's 1.17 ± 0.20 m, 17%); `side`, how much
@@ -370,6 +378,7 @@ export const NET_STEPS = {
     traditional: { carry: 0.07, jump: 1.0, up: 0 },
     wing: { carry: 0.17, jump: 1.11, up: 0.05 },
     swing: { carry: 0.27, jump: 1.19, up: 0.1 },
+    lunge: { carry: 0.6, jump: 1.0, up: 0.1 },
   },
   vary: { speed: 0.13, step: 0.17, side: 0.1 },
 };

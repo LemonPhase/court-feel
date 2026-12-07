@@ -3,7 +3,7 @@ import { AI, BALL, BLOCK, CHARACTER, CONTACT, COURT, NET_STEPS, PLAYER, TIMING }
 import { approach, clamp, clamp01, damp, easeOutCubic, lerp, rightFromYaw, smooth01, smoothstep, wrapAngle } from '../core/mathx';
 import type { Athlete } from '../game/athlete';
 import { blockArmsUp, blockFacing, sideLean } from '../game/blockHands';
-import { plantTime } from '../game/netSteps';
+import { plantTime, swings } from '../game/netSteps';
 import { crossedFoot, leadLanding, netHips, netShoulders, stepFront, stepLift } from './netStepMotion';
 import { blockForm } from './blockForm';
 import { HANDS_FWD, HANDS_UP } from '../game/setJump';
@@ -1502,7 +1502,7 @@ export class AthleteView {
         // the plant of a set jump: no arm swing, the hands come up in front of the chest
         this.key('setLoad', w, pole);
         rate = CHARACTER.setJumpArms.rate;
-      } else if (st === 'load' && a.blockArms === 'swing') {
+      } else if (st === 'load' && swings(a.blockArms)) {
         // a swing block's plant: down and back, then forward and up in front
         this.swingBlock(s, tr, w, pole);
         // (posed as it goes: the swing is a path of its own, from where the arms were)
@@ -1522,7 +1522,7 @@ export class AthleteView {
         this.armsUp = 1;
       } else {
         // air: the two-arm swing carries on up, then each arm goes to what the jump is for
-        const swingBlock = a.blockArms === 'swing';
+        const swingBlock = swings(a.blockArms);
         const up = swingBlock ? this.swingBlock(s, tr, w, pole) : this.jumpSwing(a.loadT + tSinceTake, w, pole);
         rate = swingBlock ? 55 : 30;
         const intent = a.airIntent;
@@ -1652,7 +1652,7 @@ export class AthleteView {
         // letting go, the hands come down outside the shoulders (straight down past one, a folded elbow went into the net)
         if (!act.held) w.x += CHARACTER.blockPose.letGoOut * H * Math.sin(Math.PI * p);
         // (a swing's come up in front, the elbows behind them: out to the block's only at the top)
-        const swung = act.held && a.blockArms === 'swing' && st !== 'ground';
+        const swung = act.held && swings(a.blockArms) && st !== 'ground';
         pole.lerp(_b, swung ? smooth01((p - 0.6) / 0.4) : p);
         // (a swing is posed as it goes until the simulation's hands have it: swingBlock)
         rate = swung ? lerp(rate, 30, p) : 30;
@@ -2092,9 +2092,9 @@ export class AthleteView {
     const H = this.H;
     const r = S.radius * H;
     // (the whole plant once in the air: `loadT` stops at the take-off)
-    const tp = Math.max(plantTime(a.loadApproach, 'swing'), S.backTime + 0.02);
+    const tp = Math.max(plantTime(a.loadApproach, a.blockArms ?? 'swing'), S.backTime + 0.02);
     const fwd = smooth01((Math.min(a.loadT, tp) - S.backTime) / (tp - S.backTime));
-    const up = a.state === 'air' ? smooth01((tr - a.takeoffT) / NET_STEPS.arms.swing.up) : 0;
+    const up = a.state === 'air' ? smooth01((tr - a.takeoffT) / NET_STEPS.arms[a.blockArms ?? 'swing'].up) : 0;
     const th = lerp(lerp(-S.back, S.take, fwd), S.top, up);
     // (behind the body the arms swing out to their length; in front they come up close to it)
     this.fromChest(s, _a.set(S.out * H, -Math.cos(th) * r, Math.sin(th) * r * (th > 0 ? S.front : 1)));
