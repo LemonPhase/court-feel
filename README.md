@@ -489,7 +489,10 @@ screen show them. Only your player uses them; AI players keep the defaults.
    ball off a block, a soft block too) every ball the libero gets its arms to in
    time is the libero's, even one dropping beside you at the net, so you can
    turn and transition to hit. It calls "MINE!" on every free ball it takes and
-   on every ball it takes off a team-mate (you too) who was nearer. A second
+   on every ball it takes off a team-mate (you too) who was nearer. A team-mate
+   it calls off gives way: a moment later it goes to where it starts its attack
+   (the middle back to its pipe start), taking the pass as good, keeping clear of
+   the libero on the way. A second
    ball the setter can't get to is the libero's too (it calls off whoever was
    sent, you too, and sets a high ball to a pin); when the libero can't get there
    either, whoever is closest and gets under it in time sets it. Out of system
@@ -546,7 +549,10 @@ screen show them. Only your player uses them; AI players keep the defaults.
    | **GO!**, **1!**, **FAST!**... (cyan) | In system (within 1.5 m of the net, from the middle of the left half to the right sideline; a ball on the tape too: the setter jumps for it), and your call needs the good pass (a quick or a fast set): it is on, start your approach. |
    | **HELP!** (orange) | The setter cannot get there; someone else plays the second ball, no set. |
 
-   The call is the decision, not a guess: the set always follows it.
+   The call is the decision, not a guess: the set always follows it. A setter
+   calls only a ball it can set: one that never comes up to its hands (a low
+   dig) it can only get up with the platform, and it says nothing. Your hitters
+   wait for the high ball that comes off its arms.
 
    **Their middle blocker reads you.** Before the set it lines up on your middle as
    they come in: right across from them near the middle of the net, part of the way
