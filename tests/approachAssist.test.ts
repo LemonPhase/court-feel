@@ -378,3 +378,61 @@ describe('the spike lesson asks how much help you want with your run', () => {
     expect(recommendedApproachAssist(false)).toBe(0.6);
   });
 });
+
+describe('the approach assist: once you have gone up, and how fast it lets you go', () => {
+  it('after you land, the assist leaves that ball alone', () => {
+    const a = hitter();
+    const assist = new ApproachAssist();
+    const target = highBall(a);
+    let t = 0;
+    let pressed = false;
+    let released = false;
+    let wasUp = false;
+    let afterLanding = 0;
+    let steeredAfter = false;
+    for (let i = 0; i < SIM.hz * 4; i++) {
+      if (i % 2 === 0) {
+        a.cmd = { moveX: 0, moveZ: 0, sprint: false, faceYaw: 0 };
+        const steered = assist.frame(a, a.cmd, target, 0.6, t, NO_BALL);
+        if (wasUp && a.state === 'ground') {
+          afterLanding++;
+          steeredAfter ||= steered;
+        }
+      }
+      const p = assist.plan;
+      if (p && !pressed && t >= p.tPress) {
+        a.jumpPress();
+        pressed = true;
+      }
+      if (pressed && !released && t >= assist.plan!.tPress + assist.plan!.hold) {
+        a.jumpRelease();
+        released = true;
+      }
+      t += DT;
+      a.step(DT, t);
+      if (a.state === 'air') wasUp = true;
+    }
+    expect(wasUp).toBe(true);
+    expect(afterLanding).toBeGreaterThan(10);
+    expect(steeredAfter).toBe(false);
+  });
+
+  it('a low strength never turns a walk into a sprint', () => {
+    const a = hitter(-4.05, 0.7);
+    const start: AttackTarget = { kind: 'start', x: -4.85, z: 6.5, key: 'pass' };
+    const assist = new ApproachAssist();
+    let t = 0;
+    let top = 0;
+    for (let i = 0; i < SIM.hz * 1.5; i++) {
+      if (i % 2 === 0) {
+        // walking (no Shift) the way the assist wants to go
+        a.cmd = { moveX: 0, moveZ: 1, sprint: false, faceYaw: 0 };
+        assist.frame(a, a.cmd, start, 0.05, t, NO_BALL);
+      }
+      t += DT;
+      a.step(DT, t);
+      top = Math.max(top, a.speed);
+    }
+    expect(top).toBeLessThan(a.stats.shuffleSpeed * 1.15);
+  });
+});

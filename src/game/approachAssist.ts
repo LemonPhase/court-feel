@@ -84,6 +84,8 @@ export class ApproachAssist {
   private track: GhostSample[] = [];
   private key: unknown = undefined;
   private plannedAt = -Infinity;
+  /** the ball the player has gone up for (planted or jumped): the run to it is over, also once they land */
+  private upFor: unknown = undefined;
 
   /** forget the run (a new rep) */
   reset(): void {
@@ -101,6 +103,10 @@ export class ApproachAssist {
   frame(me: Athlete, cmd: Cmd, target: AttackTarget | null, s: number, now: number, pred: () => BallPredictor): boolean {
     const A = ASSIST.approach;
     const kind = me.action?.kind;
+    if (target && target.kind !== 'start') {
+      if (me.state === 'load' || me.state === 'air') this.upFor = target.key;
+      if (target.key === this.upFor) return false;
+    }
     if (s <= 0 || !target || me.state !== 'ground' || kind === 'pass' || kind === 'set' || kind === 'block') return false;
     let ax = 0;
     let az = 0;
@@ -138,10 +144,19 @@ export class ApproachAssist {
         ax /= l;
         az /= l;
       }
-      sprint = h.sprint || Math.hypot(px, pz) > 0.5;
+      sprint = h.sprint || Math.hypot(px, pz) > A.pullSprint;
     }
-    cmd.moveX = (1 - s) * cmd.moveX + s * ax;
-    cmd.moveZ = (1 - s) * cmd.moveZ + s * az;
+    // the blend is of speeds: when only one of the two sprints, the other's command is scaled to
+    // its own top speed, so a low strength never makes a walk a sprint
+    let ku = 1;
+    let ka = 1;
+    if (cmd.sprint !== sprint) {
+      const shuffle = me.stats.shuffleSpeed / me.stats.approachSpeed;
+      if (sprint) ku = shuffle;
+      else ka = shuffle;
+    }
+    cmd.moveX = (1 - s) * ku * cmd.moveX + s * ka * ax;
+    cmd.moveZ = (1 - s) * ku * cmd.moveZ + s * ka * az;
     cmd.sprint = cmd.sprint || sprint;
     return true;
   }
