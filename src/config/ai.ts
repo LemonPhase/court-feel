@@ -860,12 +860,13 @@ export const AI = {
    */
   hear: 0.25,
   /**
-   * Giving way. A hitter the libero calls off a ball goes, once it has heard the call, to where it
+   * Called off a ball. A hitter the libero calls off a ball goes, once it has heard the call, to where it
    * starts its attack, taking the pass as good (the middle back to its pipe start), and keeps at
-   * least `makeWay` m off where the libero plays it on the way: a stride and a passer's arms
-   * (MatusGib, 2026-12-08). Our number, from the court.
+   * least `clear` m off where the libero plays it on the way: a stride and a passer's arms
+   * (MatusGib, 2026-12-08). A way there that passes nearer goes round it instead, heading `turn` rad
+   * round that circle at a time. Our numbers, from the court.
    */
-  makeWay: 1.5,
+  calledOff: { clear: 1.5, turn: 0.5 },
   /**
    * The 3 m line. A back-row player may attack above the net only after taking off behind the
    * attack line, and a libero's overhand set from the front zone can't be attacked above the net;

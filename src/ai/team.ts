@@ -1750,14 +1750,29 @@ export class TeamAI {
   private liberoCalls(p: V3, serve: boolean, free: boolean, exclude: Athlete | null): boolean {
     const L = this.players.get('L');
     if (!L || L.isUser) return false;
-    if (free) return true;
+    return free || this.liberoTakesFrom(p, serve, exclude, false) !== null;
+  }
+
+  /**
+   * The team-mate (not `exclude`; on a serve, a passer) who would get to a ball dropping at p before
+   * the libero does, the first of them: the one the libero takes it from. `hitter`: the first
+   * of them who is not the setter (it has its own way to the net: `setterRelease`)
+   */
+  private liberoTakesFrom(p: V3, serve: boolean, exclude: Athlete | null, hitter: boolean): Athlete | null {
+    const L = this.players.get('L');
+    if (!L) return null;
     const lane = serve ? AI.pick.lane : 1;
-    const mine = this.reachTime(L, p, lane);
+    let best = this.reachTime(L, p, lane);
+    let from: Athlete | null = null;
     for (const [slot, a] of this.players) {
-      if (a === L || a === exclude || (serve && (slot === 'S' || slot === 'MB' || slot === 'OPP'))) continue;
-      if (this.reachTime(a, p, lane) < mine) return true;
+      if (a === L || a === exclude || (serve && (slot === 'S' || slot === 'MB' || slot === 'OPP')) || (hitter && slot === 'S')) continue;
+      const t = this.reachTime(a, p, lane);
+      if (t < best) {
+        best = t;
+        from = a;
+      }
     }
-    return false;
+    return from;
   }
 
   /**
@@ -2025,7 +2040,9 @@ export class TeamAI {
           ) {
             this.liberoCall = lt;
             this.liberoCallT = now;
-            this.liberoFrom = was && was !== L ? was : null;
+            // (who it takes it from: whoever was sent, or the first who would have got there; a hitter
+            // gives way to its attack, `liberoRelease`)
+            this.liberoFrom = was && was !== L ? was : this.liberoTakesFrom(p, serve, exclude, true);
           }
           this.receiver = r;
           this.receiverFor = lt;
@@ -2546,9 +2563,9 @@ export class TeamAI {
    * pass, taking the pass as good: to where it starts its attack (the back-row outside in the middle
    * back to its pipe start, a front-row player to its approach start), there as the pass is made
    * (`due`). Until it has heard the call (`AI.hear`) it pulls up where it is. On its way it keeps
-   * `AI.makeWay` m off where the libero plays the ball: an attack start nearer the pass than that is
-   * gone to only once the pass is made (the team sends it on then), and until then it waits just
-   * clear of it (MatusGib, 2026-12-08: "once the lib takes the ball the player assumes the pass will
+   * `AI.calledOff.clear` m off where the libero plays the ball, going round it rather than past it; an
+   * attack start nearer the pass than that is gone to only once the pass is made (the team sends it
+   * on then), and until then it waits just clear of it (MatusGib, 2026-12-08: "once the lib takes the ball the player assumes the pass will
    * be good and goes to what they will be doing after the pass"). Before, it went back to its
    * defensive spot, beside the ball. The setter has its own: `setterRelease`.
    */
@@ -2561,19 +2578,32 @@ export class TeamAI {
       setJob(a, 'base', { x: a.pos.x, z: a.pos.z });
       return;
     }
+    const W = AI.calledOff;
     const start = this.formSpot('offense', slot);
-    const dx = start.x - p.x;
-    const dz = start.z - p.z;
-    const d = Math.hypot(dx, dz);
-    if (d >= AI.makeWay) {
-      setJob(a, 'attack', start, false, due);
+    // (an attack start nearer the pass than `clear`: just clear of it on that side, until the pass)
+    let bx = start.x - p.x;
+    let bz = start.z - p.z;
+    const db = Math.hypot(bx, bz);
+    const near = db < W.clear;
+    if (near) {
+      bx = db > 0 ? (bx / db) * W.clear : (a.pos.x - p.x) * W.clear;
+      bz = db > 0 ? (bz / db) * W.clear : (a.pos.z - p.z) * W.clear;
+    }
+    // the way there passes the libero playing it: round it instead, a step round the circle at a time
+    const ax = a.pos.x - p.x;
+    const az = a.pos.z - p.z;
+    const ra = Math.hypot(ax, az);
+    const vx = bx - ax;
+    const vz = bz - az;
+    const along = clamp(-(ax * vx + az * vz) / (vx * vx + vz * vz || 1), 0, 1);
+    if (ra > 0 && Math.hypot(ax + vx * along, az + vz * along) < W.clear) {
+      const ang = Math.atan2(az, ax) + (ax * bz - az * bx < 0 ? -W.turn : W.turn);
+      const r = Math.max(W.clear, ra);
+      setJob(a, 'base', { x: p.x + Math.cos(ang) * r, z: p.z + Math.sin(ang) * r }, false, due);
       return;
     }
-    // (just clear of the pass, on the side of it its attack start is; one right on it, on its own side)
-    const ux = d > 0 ? dx / d : a.pos.x - p.x;
-    const uz = d > 0 ? dz / d : a.pos.z - p.z;
-    const u = Math.hypot(ux, uz) || 1;
-    setJob(a, 'base', { x: p.x + (ux / u) * AI.makeWay, z: p.z + (uz / u) * AI.makeWay }, false, due);
+    if (near) setJob(a, 'base', { x: p.x + bx, z: p.z + bz }, false, due);
+    else setJob(a, 'attack', start, false, due);
   }
 
   /**
