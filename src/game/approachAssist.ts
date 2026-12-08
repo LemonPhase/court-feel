@@ -1,0 +1,126 @@
+import type * as THREE from 'three';
+import { ASSIST, SIM } from '../config';
+import { wrapAngle } from '../core/mathx';
+import type { BallPredictor } from '../physics/predict';
+import { ghostTrack, planApproach, planQuick, planToPoint, type ApproachPlan, type GhostSample } from './approach';
+import type { Athlete } from './athlete';
+
+/**
+ * What the player's attack is heading for, as the drill sees it. `key` is the touch it was worked
+ * out from: a new key is a new ball, planned afresh.
+ */
+export type AttackTarget =
+  /** not yet a set: wait at the run's start (off the net) */
+  | { kind: 'start'; x: number; z: number; key: unknown }
+  /** the set is in the air: meet it at the top of the jump (the ball's prediction) */
+  | { kind: 'ball'; key: unknown }
+  /** a fast set not yet made: it will be at `contact` at sim time `tc` */
+  | { kind: 'point'; contact: THREE.Vector3; tc: number; key: unknown }
+  /** a quick: leave the floor at `tTakeoff` (the setter's touch) and meet it over `spot` */
+  | { kind: 'quick'; spot: { x: number; z: number }; tTakeoff: number; key: unknown };
+
+type Cmd = { moveX: number; moveZ: number; sprint: boolean };
+
+/**
+ * The approach assist (Settings: Approach assist, issue #117). For a new player, being in the right
+ * place at the right time for a set is a lot at once: this takes some or all of the run off them.
+ * The run a perfect hitter would make to the ball is planned with the planner the AI hitters use,
+ * and followed: what that hitter is told to do now, plus a pull back onto where they would be now.
+ * Early, the pull holds you back; late, it pushes you on; standing still, it runs for you. It is
+ * blended with your own stick by the setting: `(1 - s) * yours + s * the perfect run's`. At a low
+ * setting it moves you slowly and you do most of the running; at 1 it runs the whole approach.
+ *
+ * Like the other assists it helps the body, never the ball: it never turns you (you face, and so
+ * aim, where you look), never plants, jumps or swings. The run is planned for the way you face,
+ * as the ball is met in front of your hitting shoulder. Pure: no scene, no DOM.
+ */
+export class ApproachAssist {
+  /** the run being followed (null: none) */
+  plan: ApproachPlan | null = null;
+  private track: GhostSample[] = [];
+  private key: unknown = undefined;
+  private plannedAt = -Infinity;
+
+  /** forget the run (a new rep) */
+  reset(): void {
+    this.plan = null;
+    this.track = [];
+    this.key = undefined;
+    this.plannedAt = -Infinity;
+  }
+
+  /**
+   * Steer `cmd`, the player's move command for this frame (changed in place), towards `target`
+   * at strength `s` (0..1). `pred` gives the ball's prediction, asked only for a ball in the air.
+   * Returns whether it steered.
+   */
+  frame(me: Athlete, cmd: Cmd, target: AttackTarget | null, s: number, now: number, pred: () => BallPredictor): boolean {
+    const A = ASSIST.approach;
+    const kind = me.action?.kind;
+    if (s <= 0 || !target || me.state !== 'ground' || kind === 'pass' || kind === 'set' || kind === 'block') return false;
+    let ax = 0;
+    let az = 0;
+    let sprint: boolean;
+    if (target.kind === 'start') {
+      this.plan = null;
+      this.key = target.key;
+      // arrive: full pace from `arrive` m out, easing to a stop on the spot
+      const dx = target.x - me.pos.x;
+      const dz = target.z - me.pos.z;
+      const d = Math.hypot(dx, dz);
+      const m = d <= A.stop ? 0 : Math.min(1, d / A.arrive);
+      if (d > 0) {
+        ax = (dx / d) * m;
+        az = (dz / d) * m;
+      }
+      sprint = d > A.arrive;
+    } else {
+      const fresh = target.key !== this.key;
+      const g = this.plan ? this.ghostAt(now) : null;
+      const off = !g || Math.hypot(g.x - me.pos.x, g.z - me.pos.z) > A.replanDist;
+      const turned = !!this.plan && Math.abs(wrapAngle(me.yaw - this.plan.runYaw)) > A.replanYaw;
+      if (fresh || ((off || turned) && now - this.plannedAt >= A.replanGap)) this.replan(me, target, now, pred);
+      const p = this.plan;
+      if (!p) return false;
+      const h = this.ghostAt(now)!;
+      // what the perfect hitter is told now, and a pull back onto where they are now
+      const k = A.gain / me.stats.approachSpeed;
+      const px = (h.x - me.pos.x) * k;
+      const pz = (h.z - me.pos.z) * k;
+      ax = h.moveX + px;
+      az = h.moveZ + pz;
+      const l = Math.hypot(ax, az);
+      if (l > 1) {
+        ax /= l;
+        az /= l;
+      }
+      sprint = h.sprint || Math.hypot(px, pz) > 0.5;
+    }
+    cmd.moveX = (1 - s) * cmd.moveX + s * ax;
+    cmd.moveZ = (1 - s) * cmd.moveZ + s * az;
+    cmd.sprint = cmd.sprint || sprint;
+    return true;
+  }
+
+  private replan(me: Athlete, target: Exclude<AttackTarget, { kind: 'start' }>, now: number, pred: () => BallPredictor): void {
+    const yaw = me.yaw;
+    const p =
+      target.kind === 'ball'
+        ? planApproach(me, pred(), now, yaw, yaw, undefined, 0, 'bend')
+        : target.kind === 'point'
+          ? planToPoint(me, now, target.contact, target.tc, yaw, yaw, undefined, 0, 'bend')
+          : planQuick(me, now, target.spot, target.tTakeoff, yaw, yaw, undefined, 'bend');
+    this.key = target.key;
+    this.plannedAt = now;
+    this.plan = p && p.error < ASSIST.approach.miss ? p : null;
+    this.track = this.plan ? ghostTrack(me, this.plan, now) : [];
+  }
+
+  /** where the perfect hitter is at `now`, and what they are told (past the plant: where it ended) */
+  private ghostAt(now: number): GhostSample | null {
+    const tr = this.track;
+    if (!tr.length) return null;
+    const i = Math.round((now - tr[0].t) * SIM.hz);
+    return tr[Math.max(0, Math.min(tr.length - 1, i))];
+  }
+}

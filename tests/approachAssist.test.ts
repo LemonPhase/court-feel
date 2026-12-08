@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { PLAYER } from '../src/config';
-import { ghostTrack, isInsideRun, planToPoint, simulateApproach } from '../src/game/approach';
+import { ASSIST, PLAYER, SIM } from '../src/config';
+import { ghostTrack, isInsideRun, planToPoint, simulateApproach, type ApproachPlan } from '../src/game/approach';
+import { ApproachAssist, type AttackTarget } from '../src/game/approachAssist';
 import { Athlete } from '../src/game/athlete';
 
 /** an outside hitter at their run's start, facing the net */
@@ -49,5 +50,169 @@ describe('the planner hands the player a run to follow', () => {
     const last = track[track.length - 1];
     expect(Math.hypot(last.x - plant.pos.x, last.z - plant.pos.z)).toBeLessThan(0.02);
     expect(track.some((s) => s.sprint && Math.hypot(s.moveX, s.moveZ) > 0.9)).toBe(true);
+  });
+});
+
+// ---------------------------------------------------------------- the assist
+
+const DT = 1 / SIM.hz;
+const NO_BALL = (): never => {
+  throw new Error('no ball in these runs');
+};
+type Stick = (t: number, a: Athlete) => { x: number; z: number };
+const IDLE: Stick = () => ({ x: 0, z: 0 });
+
+/**
+ * A hitter run for `sec` with the assist at `s`, the game's way: the seat's frame (the stick, then
+ * the assist) once every two sim steps. `stick` is what the player holds.
+ */
+function runWith(a: Athlete, target: AttackTarget | null, s: number, sec: number, stick: Stick = IDLE) {
+  const assist = new ApproachAssist();
+  let t = 0;
+  let steered = false;
+  let firstPlan: ApproachPlan | null = null;
+  let firstMove = -1;
+  let topSpeed = 0;
+  const at = new Map<number, { x: number; z: number }>();
+  const start = a.pos.clone();
+  for (let i = 0; i < SIM.hz * sec; i++) {
+    if (i % 2 === 0) {
+      const st = stick(t, a);
+      a.cmd = { moveX: st.x, moveZ: st.z, sprint: Math.hypot(st.x, st.z) > 0.5, faceYaw: 0 };
+      steered = assist.frame(a, a.cmd, target, s, t, NO_BALL) || steered;
+      firstPlan ??= assist.plan;
+    }
+    t += DT;
+    a.step(DT, t);
+    if (firstMove < 0 && Math.hypot(a.pos.x - start.x, a.pos.z - start.z) > 0.01) firstMove = t;
+    topSpeed = Math.max(topSpeed, a.speed);
+    at.set(i, { x: a.pos.x, z: a.pos.z });
+  }
+  /** where the feet were at sim time `time` */
+  const feetAt = (time: number) => at.get(Math.min(at.size - 1, Math.max(0, Math.round(time / DT) - 1)))!;
+  return { a, steered, plan: firstPlan, firstMove, topSpeed, feetAt };
+}
+
+/** the plant of a plan, as its own body simulation has it */
+function plantOf(a: Athlete, p: ApproachPlan, from: THREE.Vector3) {
+  const b = hitter(from.x, from.z, a.hand);
+  return simulateApproach(b, 0, p.tStart, p.tPress, p.hold, p.dir, p.runYaw, p.airYaw, p.tPress, p.bend, p.total, p.carry).pos.clone();
+}
+
+const towards =
+  (x: number, z: number): Stick =>
+  (_t, a) => {
+    const d = Math.hypot(x - a.pos.x, z - a.pos.z) || 1;
+    return { x: (x - a.pos.x) / d, z: (z - a.pos.z) / d };
+  };
+
+/** an outside's high ball over (-4.05, 0.9) at the top of the jump, 2.2 s from now */
+function highBall(a: Athlete): AttackTarget {
+  const { contact, tc } = contactAt(a, -4.05, 2.2);
+  return { kind: 'point', contact, tc, key: 'ball 1' };
+}
+
+describe('the approach assist moves the body along the perfect run, never the ball', () => {
+  it('at 0 the run is all yours: the command is untouched', () => {
+    const a = hitter();
+    const cmd = { moveX: 0.3, moveZ: -0.4, sprint: true };
+    expect(new ApproachAssist().frame(a, cmd, highBall(a), 0, 0, NO_BALL)).toBe(false);
+    expect(cmd).toEqual({ moveX: 0.3, moveZ: -0.4, sprint: true });
+  });
+
+  it('at full strength a hitter who touches nothing is run to the take-off spot on time', () => {
+    const a = hitter();
+    const from = a.pos.clone();
+    const r = runWith(a, highBall(a), 1, 2);
+    const p = r.plan!;
+    expect(r.steered).toBe(true);
+    const plant = plantOf(a, p, from);
+    const feet = r.feetAt(p.tPress);
+    expect(Math.hypot(feet.x - plant.x, feet.z - plant.z)).toBeLessThan(0.15);
+    // the run starts when a perfect one does
+    expect(Math.abs(r.firstMove - p.tStart)).toBeLessThan(0.05);
+  });
+
+  it('at 0.3 a hitter who touches nothing moves at about 0.3 of the run', () => {
+    const a = hitter();
+    const r = runWith(a, highBall(a), 0.3, 2);
+    expect(r.topSpeed).toBeGreaterThan(0.5);
+    expect(r.topSpeed).toBeLessThan(0.4 * a.stats.approachSpeed);
+  });
+
+  it('one who runs early is held back', () => {
+    const go = (s: number) => {
+      const a = hitter();
+      const spot = highBall(a) as { contact: THREE.Vector3 };
+      const r = runWith(a, highBall(a), s, 2, towards(spot.contact.x, spot.contact.z));
+      return r;
+    };
+    const free = go(0);
+    const held = go(0.6);
+    const tStart = held.plan!.tStart;
+    const moved = (r: ReturnType<typeof go>) => Math.hypot(r.feetAt(tStart).x + 4.85, r.feetAt(tStart).z - 3.7);
+    expect(moved(held)).toBeLessThan(moved(free) * 0.7);
+  });
+
+  it('one who is late is pushed on', () => {
+    const go = (s: number) => {
+      const a = hitter();
+      const plan = runWith(hitter(), highBall(a), 1, 0.05).plan!;
+      const late = plan.tStart + 0.2;
+      const spot = plantOf(a, plan, a.pos.clone());
+      const r = runWith(a, highBall(a), s, 2, (t, b) => (t < late ? { x: 0, z: 0 } : towards(spot.x, spot.z)(t, b)));
+      const feet = r.feetAt(plan.tPress);
+      return Math.hypot(feet.x - spot.x, feet.z - spot.z);
+    };
+    expect(go(0.6)).toBeLessThan(go(0) - 0.2);
+  });
+
+  it('a left-handed hitter is run to the take-off spot on their side', () => {
+    const right = runWith(hitter(), highBall(hitter()), 1, 2);
+    const lefty = hitter(-4.85, 3.7, -1);
+    const from = lefty.pos.clone();
+    const left = runWith(lefty, highBall(lefty), 1, 2);
+    const p = left.plan!;
+    const plant = plantOf(lefty, p, from);
+    const feet = left.feetAt(p.tPress);
+    expect(Math.hypot(feet.x - plant.x, feet.z - plant.z)).toBeLessThan(0.15);
+    // the ball is met in front of the hitting shoulder: a lefty's feet are on the other side of it
+    expect(Math.sign(right.plan!.feet.x - -4.05)).toBe(-Math.sign(p.feet.x - -4.05));
+  });
+
+  it("off the net, the hitter drifts back to the run's start and stops there", () => {
+    const a = hitter(-4.05, 0.7);
+    const start: AttackTarget = { kind: 'start', x: -4.85, z: 3.7, key: 'pass' };
+    let overshoot = 0;
+    const r = runWith(a, start, 1, 3, (_t, b) => {
+      overshoot = Math.max(overshoot, b.pos.z - 3.7);
+      return { x: 0, z: 0 };
+    });
+    expect(Math.hypot(r.a.pos.x + 4.85, r.a.pos.z - 3.7)).toBeLessThan(ASSIST.approach.stop + 0.05);
+    expect(overshoot).toBeLessThan(0.1);
+  });
+
+  it('at a low strength your stick wins: push the other way and you go the other way', () => {
+    const a = hitter(-4.05, 0.7);
+    const start: AttackTarget = { kind: 'start', x: -4.85, z: 3.7, key: 'pass' };
+    const r = runWith(a, start, 0.2, 1, () => ({ x: 1, z: 0 }));
+    expect(r.a.pos.x).toBeGreaterThan(-4.05 + 1);
+  });
+
+  it('a ball the hitter cannot get to is let go', () => {
+    const a = hitter();
+    const far: AttackTarget = { kind: 'point', contact: new THREE.Vector3(10, 3, 0.9), tc: 0.5, key: 'far' };
+    const cmd = { moveX: 0.2, moveZ: 0, sprint: false };
+    expect(new ApproachAssist().frame(a, cmd, far, 1, 0, NO_BALL)).toBe(false);
+    expect(cmd).toEqual({ moveX: 0.2, moveZ: 0, sprint: false });
+  });
+
+  it('the plant is yours: once loading, the assist lets go', () => {
+    const a = hitter();
+    a.jumpPress();
+    a.step(DT, DT);
+    expect(a.state).toBe('load');
+    const cmd = { moveX: 0, moveZ: 0, sprint: false };
+    expect(new ApproachAssist().frame(a, cmd, highBall(a), 1, DT, NO_BALL)).toBe(false);
   });
 });
