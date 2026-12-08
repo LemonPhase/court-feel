@@ -406,14 +406,18 @@ export class SpikeDrill extends Mode {
     this.line.spot.z = spot.z - off.z;
     this.line.start.x = lane.sx;
     this.line.start.z = lane.sz;
-    // the timing rings: when a perfect approach would start, and when it plants
+    // the timing rings: when a perfect approach would start, and when it plants. Every run is timed
+    // off the coach's toss, before the set (where the setter's arc will meet you), so the rings are
+    // closing as the toss goes up; a high ball is timed again off the set itself. (The setter
+    // attacks the toss.)
     const lt = g.ball.lastTouch;
-    const setUp = g.ball.active && lt && (early ? lt.kind === 'feed' : lt.kind === 'set' || (this.position === 'S' && lt.kind === 'feed'));
+    const setter = this.position === 'S';
+    const setUp = g.ball.active && lt && (lt.kind === 'feed' || (!early && !setter && lt.kind === 'set'));
     if (setUp && lt !== this.plannedFor && me.state === 'ground') {
       this.plannedFor = lt;
       const pred = g.ball.ensurePrediction(g.env);
       let plan: ApproachPlan | null = null;
-      if (early) {
+      if (lt.kind === 'feed' && !setter) {
         const tSet = pred.descendThrough(setterTouchY(this.setter), g.simTime);
         if (tSet > 0) {
           pred.posAt(tSet, this.tmp);
@@ -428,11 +432,14 @@ export class SpikeDrill extends Mode {
             const v = { x: 0, y: 0, z: 0 };
             const arc = solveApex({ ...this.tmp }, contact, y + lane.apexAbove, { x: 0, y: 0, z: 0 }, v);
             plan = planToPoint(me, g.simTime, contact, tSet + arc.T, 0, 0);
-            this.attack = { kind: 'point', contact, tc: tSet + arc.T, key: lt };
+            // (a high ball's run is planned again off the set: the assist and the autopilot wait for it)
+            if (early) this.attack = { kind: 'point', contact, tc: tSet + arc.T, key: lt };
           }
         }
-        this.earlyPlan = plan;
-        this.earlyFor = lt;
+        if (early) {
+          this.earlyPlan = plan;
+          this.earlyFor = lt;
+        }
       } else {
         plan = planApproach(me, pred, g.simTime, 0, 0);
         this.attack = { kind: 'ball', key: lt };
@@ -489,7 +496,8 @@ export class SpikeDrill extends Mode {
     this.guide.update(
       {
         spot: shown ? this.line.spot : null,
-        from: teach && g.tutorial.showPath() ? this.line.start : null,
+        // the path of your run, on the floor from the start of the rep (the lesson shows it when it teaches it)
+        from: (teach ? g.tutorial.showPath() : shown) ? this.line.start : null,
         plant: this.line.plant,
         feet: g.me.rpos,
         pulse: 0,

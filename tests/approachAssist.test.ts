@@ -520,14 +520,91 @@ describe('the timing rings: when to start your run and when to press jump', () =
     expect(cue.update(a, target, p.tStart + 0.05, NO_BALL)!.tStart).toBe(p.tStart);
   });
 
+  it('a set that comes after your run has begun is timed again, but never calls the run again', () => {
+    const a = hitter();
+    const { contact, tc } = contactAt(a, -4.05, 2.2);
+    const cue = new RunCue();
+    const p = cue.update(a, { kind: 'point', contact, tc, key: 'pass' }, 0, NO_BALL)!;
+    // running for 0.2 s, then the set comes (a new ball to time)
+    let t = 0;
+    while (t < p.tStart + 0.2) {
+      a.cmd = { moveX: t >= p.tStart ? p.dir.x : 0, moveZ: t >= p.tStart ? p.dir.z : 0, sprint: t >= p.tStart, faceYaw: 0 };
+      t += DT;
+      a.step(DT, t);
+    }
+    const q = cue.update(a, { kind: 'point', contact, tc, key: 'set' }, t, NO_BALL)!;
+    expect(q).not.toBe(null);
+    expect(q.tStart).toBeLessThanOrEqual(t);
+  });
+
   it('a ring shows for its last moments, lights its moment, and none once you have left the floor', () => {
     const L = RUN_RINGS.lead;
-    expect(runRings(1, 1.5, 0.2, true)).toEqual({ run: 0.8, jump: null });
-    expect(runRings(1, 1.5, 1, true)).toEqual({ run: 0, jump: 0.5 });
-    expect(runRings(1, 1.5, 1 + RUN_RINGS.flash + 0.01, true).run).toBe(null);
-    expect(runRings(1, 1.5, 1.5 - L - 0.01, true).jump).toBe(null);
-    expect(runRings(1, 1.5, 1, false)).toEqual({ run: null, jump: null });
-    expect(runRings(-1, -1, 1, true)).toEqual({ run: null, jump: null });
+    expect(runRings(5, 5.5, 5 - L - 0.01, true).run).toBe(null);
+    const early = runRings(5, 5.5, 5 - L + 0.25, true);
+    expect(early.run).toBeCloseTo(L - 0.25, 9);
+    expect(early.jump).toBe(null);
+    expect(runRings(5, 5.5, 5, true)).toEqual({ run: 0, jump: 0.5 });
+    expect(runRings(5, 5.5, 5 + RUN_RINGS.flash + 0.01, true).run).toBe(null);
+    expect(runRings(5, 5.5, 5, false)).toEqual({ run: null, jump: null });
+    expect(runRings(-1, -1, 5, true)).toEqual({ run: null, jump: null });
+  });
+
+  it("the Spike Drill times your run off the coach's toss: the run ring is closing on you before the set goes up", () => {
+    const game = headlessGame('spike', 'OH');
+    const line = (game.mode as unknown as { line: { tGo: number; tPlant: number } }).line;
+    // the rings on the last frame before the setter's touch
+    let before: { run: number | null } | null = null;
+    let sawSet = false;
+    for (let f = 0; f < 12 * 60 && !sawSet; f++) {
+      game.frame();
+      const lt = game.sim.ball.lastTouch;
+      if (lt?.kind === 'set') sawSet = true;
+      else if (lt?.kind === 'feed') before = runRings(line.tGo, line.tPlant, game.sim.simTime, true);
+    }
+    expect(sawSet).toBe(true);
+    expect(before?.run).not.toBe(null);
+  });
+
+  it('as our pass leaves the passer, the run ring is already closing on you for the set your call would get', () => {
+    const game = headlessGame('rally', 'OH');
+    (game.host.settings as Settings).approachAssist = 1;
+    const mode = game.mode as MiniRally;
+    const me = game.seat.athlete;
+    let checked = false;
+    for (let f = 0; f < 60 * 60 && !checked; f++) {
+      game.frame();
+      const lt = game.sim.ball.lastTouch;
+      // our pass, on the frame it leaves the passer's arms
+      if (lt?.side === 1 && lt.athlete !== me && lt.kind !== 'serve' && mode.home.touches === 1) {
+        const p = mode.runCue.plan;
+        if (!p) continue;
+        expect(runRings(p.tStart, p.tPress, game.sim.simTime, me.state === 'ground').run).not.toBe(null);
+        checked = true;
+      }
+    }
+    expect(checked).toBe(true);
+  });
+
+  it("a set to someone else: your run still plays out, and its path runs from your run's start", () => {
+    // (seed 1000: our setter's first set to the middle comes 26 s in)
+    const game = headlessGame('rally', 'OH', 1000);
+    (game.host.settings as Settings).approachAssist = 1;
+    const mode = game.mode as MiniRally;
+    const me = game.seat.athlete;
+    const lane = laneFor('OH', 1);
+    let checked = false;
+    for (let f = 0; f < 40 * 60 && !checked; f++) {
+      game.frame();
+      const lt = game.sim.ball.lastTouch;
+      if (lt?.kind === 'set' && lt.side === 1 && mode.home.touches === 2 && mode.home.setFor !== me && me.state === 'ground') {
+        const run = mode.runGuide();
+        if (!mode.runCue.plan) continue;
+        expect(run?.from).toEqual({ x: lane.sx, z: lane.sz });
+        expect(run?.target.kind).not.toBe('ball');
+        checked = true;
+      }
+    }
+    expect(checked).toBe(true);
   });
 
   it('while our pass goes up the spot shows where your run starts; once your run is planned, where you take off', () => {

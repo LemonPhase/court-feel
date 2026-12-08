@@ -811,7 +811,7 @@ export const FX = {
    * (px) from `hud.from` to `hud.to` (the crosshair is 7 px). The run ring is white, the jump ring
    * gold (the action colour); each lights green at its moment.
    */
-  runRings: { floor: { from: 1.8, to: 0.42 }, hud: { from: 120, to: 13 } },
+  runRings: { floor: { from: 2.8, to: 0.42 }, hud: { from: 180, to: 13 } },
   hitStopPerfect: 0.07,
   /** extra hit-stop for a Perfect at full power (scaled by the ball speed) */
   hitStopPower: 0.035,

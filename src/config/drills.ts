@@ -100,12 +100,14 @@ export const RUN_UP_GO = { fade: 2.5 } as const;
  * you, the first as a straight full sprint from where you stand must start (Shift+W), the second as
  * you must press jump for the plant. Each shows for the last `lead` s before its moment, closing at
  * one speed, so the gap between them is the run's own rhythm; at its moment it lights and is gone
- * `flash` s later. While you wait for the run the moment is worked out again when you have moved
- * `replan.dist` m or turned `replan.yaw` rad, at most every `replan.gap` s; once the run is under
- * way it holds. A run that would still be `miss` m off the spot shows no rings (the ball is too far
- * to get to). Our calls, not yet played: 1 s is about a three-step approach's rhythm.
+ * `flash` s later. The run is timed off the toss or our pass, before the set: 2 s puts the run ring
+ * up as the pass leaves the passer (the run starts about 1.1 s later in the Mini Rally), so you see
+ * it coming (MatusGib, 2026-12-08: 1 s began too late). While you wait for the run the moment is
+ * worked out again when you have moved `replan.dist` m or turned `replan.yaw` rad, at most every
+ * `replan.gap` s; once the run is under way it holds. A run that would still be `miss` m off the
+ * spot shows no rings (the ball is too far to get to).
  */
-export const RUN_RINGS = { lead: 1, flash: 0.3, replan: { dist: 0.3, yaw: 0.35, gap: 0.1 }, miss: 0.6 } as const;
+export const RUN_RINGS = { lead: 2, flash: 0.3, replan: { dist: 0.3, yaw: 0.35, gap: 0.1 }, miss: 0.6 } as const;
 
 /**
  * Your pick as the setter, in the Setter drill and in the Mini Rally (as its setter, or as the

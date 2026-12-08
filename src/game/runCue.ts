@@ -1,7 +1,7 @@
 import { RUN_RINGS } from '../config';
 import { wrapAngle } from '../core/mathx';
 import type { BallPredictor } from '../physics/predict';
-import type { ApproachPlan } from './approach';
+import { simulateApproach, type ApproachPlan } from './approach';
 import { planFor, type AttackTarget } from './approachAssist';
 import type { Athlete } from './athlete';
 
@@ -15,6 +15,8 @@ import type { Athlete } from './athlete';
 export class RunCue {
   /** the run the rings are timed for (null: none) */
   plan: ApproachPlan | null = null;
+  /** where that run plants: the line to jump from (null: no run) */
+  plant: { x: number; z: number } | null = null;
   private key: unknown = undefined;
   private fromX = 0;
   private fromZ = 0;
@@ -25,6 +27,7 @@ export class RunCue {
   update(me: Athlete, target: AttackTarget | null, now: number, pred: () => BallPredictor): ApproachPlan | null {
     if (!target || target.kind === 'start') {
       this.plan = null;
+      this.plant = null;
       this.key = undefined;
       return null;
     }
@@ -35,6 +38,9 @@ export class RunCue {
     if (target.key !== this.key || (waiting && moved && now - this.plannedAt >= R.gap)) {
       const next = planFor(me, target, now, pred, false);
       this.plan = next && next.error < RUN_RINGS.miss ? next : null;
+      const q = this.plan;
+      const at = q ? simulateApproach(me, now, q.tStart, q.tPress, q.hold, q.dir, q.runYaw, q.airYaw, q.tPress).pos : null;
+      this.plant = at ? { x: at.x, z: at.z } : null;
       this.key = target.key;
       this.fromX = me.pos.x;
       this.fromZ = me.pos.z;

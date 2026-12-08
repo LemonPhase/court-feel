@@ -347,10 +347,14 @@ screen show them. Only your player uses them; AI players keep the defaults.
    where to take off, and two rings close in on you (on the floor round your
    feet in third person, round the crosshair in first person): the white one
    as a straight sprint (Shift+W) from where you stand must start, the gold one
-   as you must press jump; each lights green at its moment. For fast sets they
-   come off the pass, because the run has to start before the setter touches
-   the ball. The Mini Rally has them too, for any set to you (off your own pass
-   or dig as well); while our pass goes up the spot shows where your run starts. Target zones follow your position: line
+   as you must press jump; each lights green at its moment. They begin 2 s
+   before their moment, timed off the coach's toss (in the Mini Rally, off our
+   pass, for the set your call would get), so the run is shown before the
+   setter touches the ball, and the path to the spot is on the floor from then
+   too. The Mini Rally has them for any set to you (off your own pass or dig as
+   well); when the set goes to someone else, your run still plays out, as a
+   hitter's decoy run would. A pass that won't reach the setter shows only
+   where your run starts. Target zones follow your position: line
    and cross are mirrored for the opposite, and the middle aims at zone 1 or 5.
 
    Press **B** to practise hitting around a block: **single** puts an opposing

@@ -267,23 +267,67 @@ export class MiniRally extends Mode {
     });
     if (phase === 'set') return { kind: 'ball', key: lt };
     if (phase !== 'start') return null;
-    const play = home.userPlay ?? SET_PLAYS[this.position]?.[0] ?? null;
-    const lane = play?.lane ?? laneFor(this.position, 1);
-    const ps = home.passToSetter(g);
-    if (play && ps) {
-      if (isQuick(play)) return { kind: 'quick', spot: quickSpot(ps.x, 1, play.inFront), tTakeoff: ps.t, key: lt };
-      if (lane.apexAbove < SPIKE_DRILL.guide.fastSetApex) {
-        // a fast set: where the setter's arc meets the hand, from where the pass meets the setter
-        const pred = g.ball.ensurePrediction(g.env);
-        const from = { x: 0, y: 0, z: 0 };
-        pred.posAt(ps.t, from);
-        const y = attackHeight(me);
-        const contact = new THREE.Vector3(lane.x, y, lane.z);
-        const arc = solveApex(from, contact, y + lane.apexAbove, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
-        return { kind: 'point', contact, tc: ps.t + arc.T, key: lt };
-      }
+    const { play, lane } = this.yourCall();
+    if (play && isQuick(play)) {
+      const ps = home.passToSetter(g);
+      if (ps) return { kind: 'quick', spot: quickSpot(ps.x, 1, play.inFront), tTakeoff: ps.t, key: lt };
     }
-    return { kind: 'start', x: lane.sx, z: lane.sz, key: lt };
+    // a fast set: where the setter's arc meets the hand, from where the pass meets the setter
+    const fast = play && lane.apexAbove < SPIKE_DRILL.guide.fastSetApex ? this.expectedSet(lane, lt) : null;
+    return fast ?? { kind: 'start', x: lane.sx, z: lane.sz, key: lt };
+  }
+
+  /** your call (or your position's first) and its lane */
+  private yourCall(): { play: SetPlay | null; lane: ReturnType<typeof laneFor> } {
+    const play = this.home.userPlay ?? SET_PLAYS[this.position]?.[0] ?? null;
+    return { play, lane: play?.lane ?? laneFor(this.position, 1) };
+  }
+
+  /** the set to `lane` off our pass (`key`), as the setter's arc will send it: where and when it meets your hand (null: the pass is not to the setter) */
+  private expectedSet(lane: ReturnType<typeof laneFor>, key: unknown): AttackTarget | null {
+    const g = this.g;
+    const ps = this.home.passToSetter(g);
+    if (!ps) return null;
+    const from = { x: 0, y: 0, z: 0 };
+    g.ball.ensurePrediction(g.env).posAt(ps.t, from);
+    const y = attackHeight(g.me);
+    const contact = new THREE.Vector3(lane.x, y, lane.z);
+    const arc = solveApex(from, contact, y + lane.apexAbove, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
+    return { kind: 'point', contact, tc: ps.t + arc.T, key };
+  }
+
+  /** the run the run-up guide shows, worked out once per pass of ours */
+  private expected: { key: unknown; target: AttackTarget } | null = null;
+
+  /**
+   * The run the run-up guide shows (the take-off spot, the path from your run's start, the timing
+   * rings), and where that run starts. As our pass goes up it is the set your call would get off
+   * it, timed off the pass, so the rings are closing before the setter's touch; once a set is
+   * yours it is that ball. A set to someone else does not stop it: you run your approach anyway, as
+   * every hitter does (it holds their block), and the rings play out.
+   */
+  runGuide(): { target: AttackTarget; from: { x: number; z: number } } | null {
+    const g = this.g;
+    const lt = g.ball.lastTouch;
+    const home = this.home;
+    if (g.autoUser || !lt || lt.side !== 1 || lt.kind === 'serve' || lt.kind === 'feed') {
+      this.expected = null;
+      return null;
+    }
+    const { lane } = this.yourCall();
+    const from = { x: lane.sx, z: lane.sz };
+    const attack = this.userAttack();
+    if (attack?.kind === 'ball') return { target: attack, from };
+    if (home.touches === 1 && attack) {
+      if (this.expected?.key !== lt) {
+        const t = attack.kind === 'start' ? (this.expectedSet(lane, lt) ?? attack) : attack;
+        this.expected = { key: lt, target: t };
+      }
+      return { target: this.expected.target, from };
+    }
+    // the set went to someone else: your run plays out
+    if (home.touches === 2 && lt.athlete !== g.me && this.expected) return { target: this.expected.target, from };
+    return null;
   }
 
   /** the setter played our first ball and the second is the user's to set (the user is the libero) */
@@ -400,16 +444,16 @@ export class MiniRally extends Mode {
   }
 
   /**
-   * The run-up guide (Settings), for the attack coming to you (`userAttack`: a set to you, or the
-   * fast set or quick you will get off our pass): the take-off spot, and the timing rings for a
-   * straight sprint from where you are (on the floor round your feet, or round the crosshair in
-   * first person). While our pass goes up and there is no run to time yet, the spot is where your
-   * run starts.
+   * The run-up guide (Settings), for your run (`runGuide`): the take-off spot, the path to it from
+   * your run's start with the line to jump from, and the timing rings for a straight sprint from
+   * where you are (on the floor round your feet, or round the crosshair in first person). With no
+   * run to time yet (the pass is not to the setter), the spot is where your run starts.
    */
   private drawRun(dt: number): void {
     const g = this.g;
     const me = g.me;
-    const target = g.settings.runUpGuide ? this.userAttack() : null;
+    const run = g.settings.runUpGuide ? this.runGuide() : null;
+    const target = run?.target ?? null;
     const plan = this.runCue.update(me, target, g.simTime, () => g.ball.ensurePrediction(g.env));
     const rings = runRings(plan ? plan.tStart : -1, plan ? plan.tPress : -1, g.simTime, me.state === 'ground');
     const fp = g.rig.mode === 'fp';
@@ -417,8 +461,8 @@ export class MiniRally extends Mode {
     this.guide.update(
       {
         spot: guideSpot(target, plan),
-        from: null,
-        plant: null,
+        from: run && plan ? run.from : null,
+        plant: plan ? this.runCue.plant : null,
         feet: me.rpos,
         pulse: 0,
         urge: false,
