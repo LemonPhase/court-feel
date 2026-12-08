@@ -156,6 +156,12 @@ export interface SetterRead {
   /** where the setter will take the ball (their feet), and how far that is from their spot */
   at: Spot;
   off: number;
+  /**
+   * The ball never comes up to the setter's hands (a low dig): they can only get it up, with the
+   * platform or a dive, and call no set. The call is `out`, so their hitters wait for the high ball
+   * that comes off the arms; nothing is said (MatusGib, 2026-12-08)
+   */
+  bumps?: boolean;
 }
 
 /** a setter's calls from best to worst: a call is only ever changed for a worse one */
@@ -1388,9 +1394,20 @@ export class TeamAI {
     // still set it from the floor, the quick too)
     const late =
       !!at && !help && offNet(at, s) > AI.zones.semiQuickMax && this.spareFor(setter, -1, { x: at.x, y: 0, z: at.z }) < AI.zones.late;
-    let call: SetterRead['call'] = help ? 'help' : backup || late || zone === 'out' ? 'out' : zone === 'semi' ? 'semi' : 'in';
+    // a ball that never comes up to the hands (judged where it comes down, not where it is set) can
+    // only be got up, as the setter plays it (`underTheHands`): no set to call
+    const bumps = r ? !!r.bumps : g.ball.ensurePrediction(g.env).descendThrough(setterTouchY(setter), g.simTime) <= 0;
+    let call: SetterRead['call'] = help ? 'help' : bumps || backup || late || zone === 'out' ? 'out' : zone === 'semi' ? 'semi' : 'in';
     if (r && CALL_ORDER.indexOf(call) < CALL_ORDER.indexOf(r.call)) call = r.call;
-    this.read = { touch: lt, setter, call, zone, at: at ?? { x: setter.pos.x, z: setter.pos.z }, off };
+    this.read = {
+      touch: lt,
+      setter,
+      call,
+      zone,
+      at: at ?? { x: setter.pos.x, z: setter.pos.z },
+      off,
+      ...(bumps && !help ? { bumps } : {}),
+    };
     this.semiMiddle(this.read);
     if (call !== r?.call) this.onRead?.(this.read);
   }

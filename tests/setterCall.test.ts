@@ -530,6 +530,17 @@ describe('semi-system, the tape ball and the late setter (Mini Rally)', () => {
     expect(said('OH', 'High', SETTER_SPOT.x, 2.5)).toBe('');
   });
 
+  it('a setter who can only get the ball up (it never comes to the hands) calls no set: no bubble (nor its shout, said with it) (MatusGib, 2026-12-08)', () => {
+    const g = headlessGame('rally', 'OH');
+    const mode = g.mode as unknown as { home: { onRead: (r: SetterRead) => void; players: Map<string, Athlete> } };
+    const setter = mode.home.players.get('S')!;
+    mode.home.onRead({ touch: null, setter, call: 'out', zone: 'semi', at: { x: SETTER_SPOT.x, z: 1.2 }, off: 1, bumps: true });
+    expect(g.said.filter((l) => l.startsWith('call')).join(' | ')).toBe('');
+    // (the same ball the setter can set is a HIGH! out of system, and is said)
+    mode.home.onRead({ touch: null, setter, call: 'out', zone: 'out', at: { x: SETTER_SPOT.x, z: 4 }, off: 4 });
+    expect(g.said.filter((l) => l.startsWith('call')).join(' | ')).toBe('call SETTER HIGH! out of system out');
+  });
+
   it('off a semi-system pass the set is at least twice as hard to put on the spot as off a perfect pass', () => {
     const inSys = rep('High', SETTER_TARGET.x, SETTER_TARGET.z);
     expect(inSys.set.err).toBeCloseTo(1, 6);

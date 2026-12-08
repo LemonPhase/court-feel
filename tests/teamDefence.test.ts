@@ -1206,6 +1206,31 @@ describe('the second ball (Mini Rally)', () => {
     expect(t.team.read).toBeNull();
   });
 
+  // A setter calls a set only on a ball it can set. A low first ball that never comes up to its
+  // hands can only be got up, with the platform (or a dive): no "GO!", "HUT!" or "HIGH!" on it, and
+  // its hitters wait for the high ball that comes off its arms (MatusGib, 2026-12-08). Not: read
+  // where it comes down and called as a pass in system, semi-system or out.
+  it('a first ball that never comes up to the setter’s hands: the setter calls no set on it (it can only get it up), and its hitters wait for a high ball', () => {
+    const low = (apex: number) => {
+      const t = homeTeam();
+      t.team.place('offense');
+      const S = t.team.players.get('S')!;
+      const L = t.team.players.get('L')!;
+      // a low dig from the back court, down by the setter's spot
+      t.touch('dig', 1, { x: L.pos.x, y: 0.8, z: L.pos.z }, { x: SETTER_SPOT.x + 0.3, y: 0.75, z: SETTER_SPOT.z + 0.8 }, apex, L);
+      t.run(AI.setterRead + 0.05);
+      return { read: t.team.read, hands: setterTouchY(S) };
+    };
+    const under = low(1.6);
+    expect(1.6, 'the dig tops out under the hands').toBeLessThan(under.hands);
+    expect(under.read?.bumps, 'the setter can only get it up').toBe(true);
+    expect(under.read?.call, 'its hitters wait for a high ball').toBe('out');
+    // (the same ball high, coming down through the hands: a pass the setter sets, and calls)
+    const up = low(4.1);
+    expect(up.read?.bumps).toBeFalsy();
+    expect(['in', 'semi']).toContain(up.read?.call);
+  });
+
   /** a pass from the back-row outside the setter (away right, at the net) can't get to, down at `to` */
   const helpBall = (to: { x: number; z: number }, apex: number) => {
     const t = homeTeam();

@@ -180,6 +180,8 @@ export class MiniRally extends Mode {
     // HELP called for you at the read (Settings: Auto help call): as if you had pressed H, which a
     // lesson does not silence either (your hitters must still wait for a high ball)
     if (r.setter === g.me && r.call === 'help') return this.callHelp();
+    // a ball the setter can only get up (it never comes to the hands): no set, so no call
+    if (r.bumps) return;
     // tutorial reps are a quiet court: no setter bubble (the lesson is one coach line)
     if (g.tutorial.active) return;
     if (!this.hitter) return;
