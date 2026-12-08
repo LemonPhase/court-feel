@@ -695,10 +695,9 @@ phase('touch');
     pts.set(id, { x, y });
     return cdp.send('Input.dispatchTouchEvent', { type, touchPoints: [...pts.entries()].map(([id, p]) => ({ x: p.x, y: p.y, id })) });
   };
-  const wait = (ms) => new Promise((r) => setTimeout(r, ms));
   await comeUp(tp, '?mode=spike&pos=OH&touch=1', () => window.__court && window.__touch?.enabled);
-  // from here the page draws by itself, as on a phone: the touches below go through its real frame loop
-  // (its first two frames are drawn when this returns, which is what a fixed 2.5 s wait here stood in for)
+  // from here the page draws by itself, as on a phone (its first two frames are drawn when this returns,
+  // which is what a fixed 2.5 s wait here stood in for)
   await startRendering(tp);
   const tshot = async (name) => {
     await tp.evaluate(() => {
@@ -712,36 +711,45 @@ phase('touch');
     await tp.evaluate(() => (window.__court.holdRender = false));
   };
   await tshot('20_touch_layout');
-  const snap = () =>
-    tp.evaluate(() => {
-      const g = window.__court;
-      return {
-        state: g.me.state,
-        sprint: g.me.cmd.sprint,
-        stick: g.input.stick.active,
-        held: [...g.input.held],
-        action: g.me.action?.kind ?? null,
-        yaw: g.rig.yaw,
-      };
-    });
+  // The game's time is the test's from here: the page still draws every frame, but the game only moves
+  // when it is stepped, at a fixed 1/60 s, as everywhere else in this run. The touches are real touch
+  // events, read by the game on its next step as on a phone. On the page's own clock the jump, the wind-up
+  // and the swing raced the round trips of the touches: where a frame took about half a second, the
+  // athlete had landed (which drops a wind-up) before the touch that winds up was seen.
+  await tp.evaluate(() => (window.__court.manual = true));
   const btn = (sel) =>
     tp.evaluate((s) => {
       const r = document.querySelector(s).getBoundingClientRect();
       return { x: r.left + r.width / 2, y: r.top + r.height / 2 };
     }, sel);
-  // the software renderer runs the sim slower than real time: wait for each state rather than a fixed time
-  // (a step needs a frame or a few, and a slow runner takes seconds to draw one: the limit is there for a
-  // state that never comes, and how long each step took is printed)
-  const stepMs = [];
-  const untilSnap = async (pred, ms = 30000) => {
-    const t0 = Date.now();
-    let s = await snap();
-    while (!pred(s) && Date.now() - t0 < ms) {
-      await wait(50);
-      s = await snap();
-    }
-    stepMs.push(Date.now() - t0);
-    return s;
+  // step the game until `pred` holds of what the touches did, up to `max` steps (2 s: a state that never
+  // comes); how many steps each took is printed
+  const steps = [];
+  const untilSnap = async (pred, max = 120) => {
+    const r = await tp.evaluate(
+      ({ pred, max }) => {
+        const g = window.__court;
+        const holds = (0, eval)(pred);
+        const snap = () => ({
+          state: g.me.state,
+          sprint: g.me.cmd.sprint,
+          stick: g.input.stick.active,
+          held: [...g.input.held],
+          action: g.me.action?.kind ?? null,
+          yaw: g.rig.yaw,
+        });
+        let s = snap();
+        let n = 0;
+        for (; !holds(s) && n < max; n++) {
+          g.play(1 / 60);
+          s = snap();
+        }
+        return { s, n };
+      },
+      { pred: String(pred), max },
+    );
+    steps.push(r.n);
+    return r.s;
   };
   const t = { ok: true, steps: {} };
   await touch('touchStart', 1, 160, 300);
@@ -773,7 +781,7 @@ phase('touch');
     !s.swing.held.includes('Mouse0');
   report.touch = t;
   console.log('touch', t.ok ? 'ok' : 'FAILED', JSON.stringify(s));
-  console.log('touch step ms', JSON.stringify(stepMs));
+  console.log('touch steps of 1/60 s', JSON.stringify(steps));
   check(t.ok, 'touch controls drive run, load, jump, wind-up and swing', s);
   await closeIdle(tctx, tp);
 }
