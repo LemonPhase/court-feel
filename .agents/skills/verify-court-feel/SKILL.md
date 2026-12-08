@@ -195,7 +195,7 @@ Do not kill `vite`, `node` or `chrome` by name: a developer's own dev server and
 - The start screen plays a spike drill in the background. While `screen` is `start`, `game.mode` in `state` is that background drill, not a selection. Read `start.section`, `start.position` and `start.drill`.
 - Screenshots can show a grade or a banner fading out that `state` no longer reports. CSS fades run in real time even on the manual clock. `state` is the truth.
 - The first `shot` after `open --manual` takes a few seconds, because it draws the first frame and compiles the shaders.
-- The autopilot is reliable in the drills. In Mini Rally it sometimes misses. Assert on what `events` shows, not on a kill.
+- The autopilot is reliable in the drills and hits its sets in Mini Rally, but there it does not pass a serve that comes to a hitter, and its spikes are often blocked. Assert on what `events` shows, not on a kill.
 - Saved settings persist across `open` inside a session. Start a recipe with `open --fresh` unless it is about persistence.
 - After `open --fresh` with no link Home shows the welcome, not Continue. Click `Skip to the drills` to land on Train. `state` then shows `saved.tutorial` as `skipped`, and later loads without `--fresh` open on Home with its Continue card. A quick-start link starts its drill directly, welcome or not.
 - The gold buttons carry a key cap, so on a desktop session their accessible names are `PLAY ENTER`, `CONTINUE ENTER` and `RESUME ESC`: `role=button[name="PLAY"]` finds nothing. Use the class selectors in the table. `state` reports the label without the cap (`start.button`, `pauseMenu.buttons`).
