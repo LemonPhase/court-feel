@@ -261,6 +261,7 @@ export class MiniRally extends Mode {
       playingIt: this.userSetsNext() || this.yourBackupSet || this.yourFreeBall,
       ourSide: lt.side === 1,
       touches: home.touches,
+      overpass: home.overpass(g),
       byMe: lt.athlete === me,
       setForMe: home.setFor === me,
       setForThisTouch: home.setForTouch === lt,

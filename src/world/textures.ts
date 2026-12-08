@@ -357,8 +357,8 @@ export function makeChevronTexture(): THREE.CanvasTexture {
     ctx.lineTo(s * 0.8, s * 0.68);
     ctx.stroke();
   };
-  draw(s * 0.3, 'rgba(5,7,12,0.6)');
-  draw(s * 0.16, 'rgba(255,255,255,1)');
+  draw(s * 0.2, 'rgba(5,7,12,0.5)');
+  draw(s * 0.1, 'rgba(255,255,255,1)');
   return new THREE.CanvasTexture(c);
 }
 

@@ -328,6 +328,7 @@ describe('the approach assist in the Mini Rally: off the net on every pass, and 
     playingIt: false,
     ourSide: true,
     touches: 1,
+    overpass: false,
     byMe: false,
     setForMe: false,
     setForThisTouch: false,
@@ -392,6 +393,38 @@ describe('the approach assist in the Mini Rally: off the net on every pass, and 
     }
     expect(before).toBeGreaterThan(2);
     expect(after).toBeLessThan(before - 1.5);
+  });
+
+  it('an overpass is nothing to run: the hitter is left free at the net for it', () => {
+    expect(rallyAttackPhase({ ...facts, overpass: true })).toBe(null);
+    expect(rallyAttackPhase({ ...facts, byMe: true, overpass: true })).toBe(null);
+  });
+
+  it("an outside at the net as our pass goes over is not pulled back to their run's start", () => {
+    // (seed 30: the libero's pass of the first serve goes over the net)
+    const game = headlessGame('rally', 'OH', 30);
+    (game.host.settings as Settings).approachAssist = 1;
+    const mode = game.mode as MiniRally;
+    const home = mode.home;
+    const me = game.seat.athlete;
+    const lane = laneFor('OH', 1);
+    let at: { x: number; z: number } | null = null;
+    for (let f = 0; f < 60 * 12 && !at; f++) {
+      game.frame();
+      const lt = game.sim.ball.lastTouch;
+      if (lt?.side === 1 && home.touches === 1 && lt.kind !== 'serve' && home.overpass(game.sim)) {
+        game.seat.place(lane.x, 0.8, 0);
+        at = { x: me.pos.x, z: me.pos.z };
+      }
+    }
+    expect(at).not.toBeNull();
+    let runs = 0;
+    for (let f = 0; f < 40; f++) {
+      game.frame();
+      if (mode.userAttack()) runs++;
+    }
+    expect(runs).toBe(0);
+    expect(Math.hypot(me.pos.x - at!.x, me.pos.z - at!.z)).toBeLessThan(0.2);
   });
 });
 

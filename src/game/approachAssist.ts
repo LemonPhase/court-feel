@@ -44,6 +44,8 @@ export interface RallyFacts {
   ourSide: boolean;
   /** our touches this side of the net */
   touches: number;
+  /** our first ball is going over the net (`TeamAI.overpass`): no second ball of ours to come */
+  overpass: boolean;
   /** the last touch was the player's (their own pass or dig, on touch 1) */
   byMe: boolean;
   /** our team's second ball was sent to the player to attack */
@@ -56,13 +58,14 @@ export interface RallyFacts {
  * What a Mini Rally hitter's run is heading for. On every ball our side passes, a front-row hitter
  * who isn't playing it goes to their run's start, as every real hitter transitions off the net on
  * every pass ('start'); so does one who passed or dug it themselves, once it is away (they get to
- * their run from wherever they played it). Any second ball a team-mate sends them to attack (the
+ * their run from wherever they played it). A pass going over the net is no set to come: the hitter
+ * is left free for it (to block it or joust it at the net), never held at their run's start. Any second ball a team-mate sends them to attack (the
  * setter's set, the libero's, a bump set, a high ball out of system) is a set to run ('set').
  * Anything else: none.
  */
 export function rallyAttackPhase(f: RallyFacts): 'start' | 'set' | null {
   if (!f.ourSide) return null;
-  if (f.touches === 1) return f.frontRowHitter && !f.playingIt ? 'start' : null;
+  if (f.touches === 1) return f.frontRowHitter && !f.playingIt && !f.overpass ? 'start' : null;
   if (f.touches === 2) return !f.byMe && f.setForMe && f.setForThisTouch ? 'set' : null;
   return null;
 }
