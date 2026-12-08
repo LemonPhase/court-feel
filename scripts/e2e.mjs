@@ -436,6 +436,29 @@ for (const pos of ['OH', 'MB', 'OPP']) {
   );
 }
 
+// ---- the spike autopilot as a hitter in the Mini Rally: it hits most of the sets it gets, as it does in the
+// Spike Drill. A set there comes off a pass, so the hitter has to have gone to the start of its approach on
+// the pass; one still on its serve-receive spot is 6 m off the net when the set is up, and swings late.
+phase('rallySpikes');
+{
+  const r = await page.evaluate(() => {
+    window.start('rally', 'OH', false, 'perfect', 0);
+    const g = window.__court;
+    for (let i = 0; i < 60 * 150; i++) g.play(1 / 60);
+    const spikes = window.log.filter((l) => l.who === 'me' && l.kind === 'spike');
+    return {
+      spikes: spikes.length,
+      missed: spikes.filter((l) => l.grade === 'Miss').length,
+      home: g.mode.scoreHome,
+      away: g.mode.scoreAway,
+    };
+  });
+  report.rallySpikes = r;
+  console.log('rally OH spikes', JSON.stringify(r));
+  check(r.spikes >= 4, 'mini rally OH: the perfect bot is set at least 4 times in 150 s', r);
+  check(r.missed * 2 < r.spikes, 'mini rally OH: the perfect bot hits most of the sets it gets (fewer than half are a Miss)', r);
+}
+
 // ---- what the game does for a person and not for an autopilot: the last steps onto a set, the jump set, the walk back
 // An autopilot says where its feet go outright, so none of this runs in a drill it plays. Here nobody
 // plays for the player: no autopilot, and real keys where there are any. These are the facts that hold

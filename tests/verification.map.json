@@ -224,7 +224,8 @@
     "rally/OH": {
       "unit": ["drills", "replay", "teamDefence"],
       "trace": ["rally/OH/good"],
-      "note": "Read from a recording of the trace (main at 8b4c78e), the player's own athlete touches the ball once in rally/OH/good (1 spike)."
+      "e2e": ["rallySpikes"],
+      "note": "Read from a recording of the trace (main at 8b4c78e), the player's own athlete touches the ball once in rally/OH/good (1 spike). The end-to-end run's rallySpikes phase plays 150 s as OH with the perfect autopilot and checks it is set and hits most of its sets."
     },
     "rally/OPP": {
       "manual": "No check plays the Mini Rally as an opposite. The trace has a run of it, rally/OPP/good, and in its 60 s the player's own athlete never touches the ball (read from a recording of main at 8b4c78e), so the run shows only that six play six with the player on the court. A person plays a few rallies as opposite and sees that they are set, and that their spike and their block count."
