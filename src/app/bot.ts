@@ -10,6 +10,7 @@ import { quickSpot, setterTouchY } from '../game/plays';
 import type { AiHost } from '../game/brains';
 import type { Intent } from '../game/intent';
 import { SETTER_KEYS, type SetterKey } from '../game/setterCalls';
+import type { RouteView } from '../game/routes';
 
 /**
  * What the autopilots read from the current drill, when it has it: the Mini Rally's team
@@ -32,6 +33,8 @@ interface DrillView {
   earlyFor?: unknown;
   setOptions?(a: Athlete): { target: V3; key?: SetterKey }[];
   canServe?(a: Athlete): boolean;
+  /** the hitter's routes and the one it is calling (the Mini Rally): where its run starts */
+  routes?(): RouteView | null;
 }
 const drillView = (g: Game): DrillView | null => g.mode as unknown as DrillView | null;
 
@@ -145,8 +148,7 @@ export class SpikeBot {
       // let go of the attack button only on the floor (in the plant or the air it would swing)
       if ((me.state === 'ground' || me.state === 'land') && g.input.isDown('Mouse0')) g.input.up('Mouse0');
       this.holding = false;
-      this.mx = this.mz = 0;
-      this.sprint = false;
+      this.toRunStart();
       g.rig.yaw = 0;
       g.rig.pitch = g.rig.mode === 'fp' ? 0.25 : -0.3;
       return;
@@ -239,6 +241,35 @@ export class SpikeBot {
         this.mx = this.mz = 0;
         break;
     }
+  }
+
+  /**
+   * Waiting for a set in a rally: once our team has the ball (the pass or the dig is up), go to
+   * where the called route's run starts, as a hitter transitions off the pass. The set then finds
+   * the feet 3 to 4 m off the net, as in the Spike Drill, not on the serve-receive spot 6 m back,
+   * where no run gets to the ball in time. Otherwise the feet stay where they are.
+   */
+  private toRunStart(): void {
+    const g = this.g;
+    const me = g.me;
+    const lt = g.ball.lastTouch;
+    const drill = drillView(g);
+    const team = drill?.home;
+    const view = drill?.routes?.();
+    const route = view?.plays[view.on];
+    this.mx = this.mz = 0;
+    this.sprint = false;
+    if (!team || !route || !g.ball.active || !lt || lt.side !== me.side || lt.kind === 'set' || team.touches < 1) return;
+    if (me.state !== 'ground') return;
+    // a route is drawn on the home side (+z): the other side's is turned through the net
+    const dx = route.lane.sx * me.side - me.pos.x;
+    const dz = route.lane.sz * me.side - me.pos.z;
+    const d = Math.hypot(dx, dz);
+    if (d <= 0.05) return;
+    const m = Math.min(1, d / 0.5);
+    this.mx = (dx / d) * m;
+    this.mz = (dz / d) * m;
+    this.sprint = m > 0.9;
   }
 
   /** override the keyboard movement mapping */
