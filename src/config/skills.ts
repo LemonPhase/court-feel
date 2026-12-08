@@ -831,13 +831,15 @@ export const ASSIST = {
    * again once you are more than `replanDist` m off it or have turned more than `replanYaw` rad
    * (the take-off spot moves with the hitting shoulder), at most once in `replanGap` s; a plan
    * that misses the ball by more than `miss` m (AI.approachMiss) is no plan. To the run's start:
-   * full pace from `arrive` m out, easing to a stop within `stop` m. Tuned by measurement (#117).
+   * full pace from `arrive` m out, easing to a stop within `stop` m. `gain` measured (#117, Spike
+   * Drill, a player who runs 0.4 s early at 0.3: 3 gain met 1/10 outside sets, 10 met 6/10; full
+   * strength met every set at both).
    * At the end of the spike lesson the player is asked how much of it they want (`choices`), and
    * one is recommended: `light` after a clean lesson (its last ball Good or Perfect), else
    * `medium` (Claude's call, 2026-12-08, for MatusGib to check on players).
    */
   approach: {
-    gain: 3,
+    gain: 10,
     replanDist: 0.5,
     replanYaw: 0.35,
     replanGap: 0.1,

@@ -66,6 +66,7 @@ These are user-facing and have no feature file. A proof that touches one must sa
 - Serve Receive / Dig beyond the ace and the dead ball ([its file](./receive-drill.md)): pass ratings 0 to 3, the setter and hitter finishing a good pass.
 - Setter Drill: picking a hitter with `1` to `4` (the same key again steps their call), the catch and the bar (right mouse), the play wheel (`C`), the front row and the dump (`G`, `5`), and the far side's defence after a rep (it pulls up after a reaction time, watches the ball down and walks back to its spots; nobody keeps running through the result).
 - Plays (the start screen's top bar): the play designer, a saved play on the wheel and the call strip.
+- Approach assist (Settings → Assists → Hitting, a slider, 0 by default; `g.settings.approachAssist`, `g.seat.approach.plan`): the body follows the perfect run to a set to you in the Spike Drill and the Mini Rally; at 100% a hitter who only jumps meets the ball. The spike lesson's end dialog asks Off / Light / Medium / Full, one marked recommended.
 - The set settings in Settings → Assists → Setting (difficulty, ring and bar, set slow-mo, auto jump set, auto help call, set aim assist, arc and marker, hitter spots, keep my pick).
 - The setter's touch chips (`OH`, `MB`, `OPP`, `PIPE`, `DUMP`, `PLAY`, `ROW`, `HELP`): `PLAY` by touch has a recipe in [touch controls](./touch-controls.md).
 - Crash screen and error reports: `RELOAD`, `Copy details`, the lost-graphics-context message.

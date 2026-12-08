@@ -43,8 +43,9 @@ working on it until it's fun and right. In practice:
 3. **The physics is honest.** The ball goes where your contact sends it, and
    the simulation, not a script, decides whether it clears the net. Aim assist
    only helps your body (a little reach, a gentle drift towards the ball; set
-   aim assist: the last steps onto the spot when you set). You can see both in
-   the settings, and at 0 each is off.
+   aim assist: the last steps onto the spot when you set; approach assist: your
+   run to a set to you). You can see them all in the settings, and at 0 each is
+   off.
 4. **Effects amplify, they never replace.** A Perfect spike gets a freeze
    frame, sparks and a floor boom because that is how it feels, and all of it
    scales with how well and how hard you hit. Nothing hides the ball, and
@@ -1006,6 +1007,17 @@ jump, the touch on their hands and the block shadow from your contact point.
   are near the spot (within 1.2 m at 100%, about 0.65 m at the default), your
   body takes the last steps onto it and stops, so the centring is not a
   fiddle; push the stick and you still walk off it. At 0 it is completely off.
+  **Approach assist** (0–100%, off by default; the spike lesson asks at its end,
+  with a value recommended by how the lesson went) is for a new player, for whom
+  the run to a set is a lot at once: the game plans the run a perfect hitter
+  would make to the ball (the AI hitters' planner, for the way you face) and
+  your body follows it, blended with your stick by the setting. Early, it holds
+  you back; late or standing still, it pushes you on; off the line, it pulls you
+  onto it. At a low value it only moves you slowly, so the run is mostly yours;
+  at 100% it runs the whole approach for you. In the Mini Rally it also takes a
+  front-row hitter off the net to their run's start on every pass of ours, and
+  runs any ball a team-mate sends you to attack. The jump, the swing and where
+  you face and aim stay yours, and the ball is never helped.
 * **Cues.** The ball's ground shadow tightens and darkens as it drops; the
   optional landing ring shrinks with time-to-land.
 * **Physics.** Fixed 120 Hz simulation with interpolated rendering: gravity,
@@ -1140,7 +1152,7 @@ folder (`import { AI } from '../config'`), which is its [`index.ts`](src/config/
 | [`app.ts`](src/config/app.ts) | `GRAPHICS_LEVEL_IDS`, `GRAPHICS_SETTINGS`, `QUALITY`, `RESUME`, `DEFAULT_SETTINGS`, `SETTING_RANGES`, `TOUCH_CONTROL_MODES` | The app: the count back into a live rally, the graphics levels and their governor, and the player's stored settings |
 
 Player-facing settings (sensitivity, FOV, invert Y, key hints, net height; under
-Assists, for hitting, passing and blocking: aim assist, spike timing collar, spike
+Assists, for hitting, passing and blocking: aim assist, approach assist, spike timing collar, spike
 slow-mo, run-up spot and GO, landing marker; for setting: set difficulty, set ring
 and bar, set slow-mo, auto jump set, set aim assist, set arc and hitter marker,
 hitter spots on the floor, keep my pick; replays, camera shake, graphics, volume, the venue, your
@@ -1193,7 +1205,7 @@ a new trace run, or a line `Unchecked: <reason>` that says why no check can hold
   the 3 m line, the user libero's set), a backup set scaling with its difficulty, the free ball
   called before it is sent, covers that come off the arms by how hard the ball came, a hitter under
   the ball playing it off-speed, the setter releasing on every ball that isn't its own, your ball
-  or the libero's, the step back for a jump serve, no dive backwards at a serve or a spike (nor at any hard ball: only at the end of a chase), no dive before a reaction to the touch, the setter never taking a free ball, the 3 m line kept clear by the pipe's take-off and the libero's hand set, a stuff kept up coming off the arms anywhere, a scramble's ups never to the same place twice, a free ball over from deep bumped, no set to a hitter on the floor and no jump beside a set out of reach, the spike timing grades driven through the real
+  or the libero's, the step back for a jump serve, no dive backwards at a serve or a spike (nor at any hard ball: only at the end of a chase), no dive before a reaction to the touch, the setter never taking a free ball, the 3 m line kept clear by the pipe's take-off and the libero's hand set, a stuff kept up coming off the arms anywhere, a scramble's ups never to the same place twice, a free ball over from deep bumped, no set to a hitter on the floor and no jump beside a set out of reach, the approach assist (off at 0 and for an autopilot, a hitter who only jumps run onto a high ball and a quick, an early run held back and a late one pushed on, a lefty's take-off spot, the Mini Rally's move off the net on our pass and any set to you, never a set from an earlier ball), the spike timing grades driven through the real
   contact system (press, hold, release), the jump set (met higher and sooner than
   off the floor, the top of the jump in the middle of the touch, the cue true before the body
   moves, a pass off the net set from the floor, a pass into the net that drops back on our side
