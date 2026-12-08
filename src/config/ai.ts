@@ -860,6 +860,13 @@ export const AI = {
    */
   hear: 0.25,
   /**
+   * Giving way. A hitter the libero calls off a ball goes, once it has heard the call, to where it
+   * starts its attack, taking the pass as good (the middle back to its pipe start), and keeps at
+   * least `makeWay` m off where the libero plays it on the way: a stride and a passer's arms
+   * (MatusGib, 2026-12-08). Our number, from the court.
+   */
+  makeWay: 1.5,
+  /**
    * The 3 m line. A back-row player may attack above the net only after taking off behind the
    * attack line, and a libero's overhand set from the front zone can't be attacked above the net;
    * the line is part of the front zone (FIVB rules 13.2.3, 19.3.1.4, 1.3.4). So an AI back-row

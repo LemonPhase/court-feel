@@ -761,6 +761,60 @@ describe('the body follows the ball (Mini Rally)', () => {
   });
 });
 
+describe('the libero calls a hitter off a ball ("MINE!"): it gets out of the way, to its attack (Mini Rally)', () => {
+  // Once the libero calls a ball it was sent to, the player called off gives way and goes to what
+  // it does after the pass, taking the pass as good: the middle back to where it starts its pipe,
+  // a front-row player to its approach start. It hears the call first (`AI.hear`), and on its way
+  // keeps `AI.makeWay` m off where the libero plays it (MatusGib, 2026-12-08). Not: back to its
+  // defensive spot, beside the ball, until the pass is made.
+  const CASES: [Slot, string, { x: number; z: number }][] = [
+    ['OH2', 'the middle back, to its pipe start', { x: 0.5, z: 7.4 }],
+    ['OH1', 'the outside at the net, to its approach start', { x: -2.4, z: 3.2 }],
+  ];
+  for (const [slot, what, to] of CASES) {
+    it(`${what}`, () => {
+      const t = homeTeam();
+      t.team.place('defense');
+      const a = t.team.players.get(slot)!;
+      const L = t.team.players.get('L')!;
+      // their tip drops in front of it; the libero is away, up at the net on the far side
+      L.place(4.2, 1.5, 0);
+      t.touch('tip', -1, { x: 1.5, y: 3.0, z: -0.5 }, { x: to.x, y: 0.75, z: to.z }, 4.2);
+      t.run(D.hitReact + 3 * D.hitReactSd + 0.05);
+      expect(t.team.receiver, 'it is sent to the ball').toBe(a);
+      // the libero, coming across, gets there first and calls it
+      L.place(to.x + 0.5, to.z + 0.4, 0);
+      t.run(0.02);
+      expect(t.team.receiver).toBe(L);
+      expect(t.team.liberoCall).toBe(t.ball.lastTouch);
+      // until it has heard the call it pulls up where it is
+      let looked = 0;
+      t.run(AI.hear - 0.04, () => {
+        looked++;
+        const b = t.brain(slot);
+        expect(b.job).not.toBe('receive');
+        expect(Math.hypot(b.spot.x - a.pos.x, b.spot.z - a.pos.z)).toBeLessThan(0.3);
+      });
+      expect(looked).toBeGreaterThan(0);
+      // then to its attack: where it starts it, clear of the pass
+      t.run(0.1);
+      const b = t.brain(slot);
+      const start = t.team.formSpot('offense', slot);
+      // (its attack, or, while its attack start is too near the pass, just clear of it on that side)
+      expect(['attack', 'base']).toContain(b.job);
+      expect(Math.hypot(b.spot.x - start.x, b.spot.z - start.z), 'at its attack start, or just clear of the pass').toBeLessThan(AI.makeWay);
+      expect(Math.hypot(b.spot.x - to.x, b.spot.z - to.z), 'clear of where the libero plays it').toBeGreaterThan(AI.makeWay - 0.25);
+      // and it goes there, never back at the ball
+      const d0 = Math.hypot(a.pos.x - to.x, a.pos.z - to.z);
+      const go0 = Math.hypot(a.pos.x - b.spot.x, a.pos.z - b.spot.z);
+      let nearest = d0;
+      t.run(0.6, () => (nearest = Math.min(nearest, Math.hypot(a.pos.x - to.x, a.pos.z - to.z))));
+      expect(nearest, 'never closer to the pass than when it gave way').toBeGreaterThan(Math.min(d0, AI.makeWay) - 0.3);
+      expect(Math.hypot(a.pos.x - b.spot.x, a.pos.z - b.spot.z), 'on its way').toBeLessThan(go0 - 0.5);
+    });
+  }
+});
+
 describe('moving with the play: the situations (Mini Rally)', () => {
   const BACK = ['S', 'L', 'OH2'] as const;
   const dist = (a: { x: number; z: number }, b: { x: number; z: number }) => Math.hypot(a.x - b.x, a.z - b.z);

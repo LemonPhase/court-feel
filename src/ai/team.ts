@@ -2061,6 +2061,8 @@ export class TeamAI {
         if (free && ((comingToUs && tDown > 0) || this.freeCall)) this.freePlay();
         // the setter releases to the net once it reads that the ball coming over isn't its own to play
         if (lt && lt.kind !== 'serve') this.setterRelease(lt, jobs, setJob);
+        // a hitter the libero called off gives way, to its attack
+        if (lt && comingToUs && tDown > 0) this.liberoRelease(lt, p, tDown, setJob);
         // blockers read their set (one we have called a free ball, we don't)
         if (lt?.kind === 'set' && !onOurSide && !this.freeCall) {
           for (const a of this.frontRow()) setJob(a, 'block', this.formSpot('defense', this.slotOf(a)));
@@ -2537,6 +2539,41 @@ export class TeamAI {
     read.look(t, t.t, this.g.rng);
     if (!read.seen(now)) return;
     setJob(S, 'base', this.formSpot('offense', 'S'), true);
+  }
+
+  /**
+   * A hitter the libero has called off a ball ("MINE!") gives way and goes to what it does after the
+   * pass, taking the pass as good: to where it starts its attack (the back-row outside in the middle
+   * back to its pipe start, a front-row player to its approach start), there as the pass is made
+   * (`due`). Until it has heard the call (`AI.hear`) it pulls up where it is. On its way it keeps
+   * `AI.makeWay` m off where the libero plays the ball: an attack start nearer the pass than that is
+   * gone to only once the pass is made (the team sends it on then), and until then it waits just
+   * clear of it (MatusGib, 2026-12-08: "once the lib takes the ball the player assumes the pass will
+   * be good and goes to what they will be doing after the pass"). Before, it went back to its
+   * defensive spot, beside the ball. The setter has its own: `setterRelease`.
+   */
+  private liberoRelease(t: Touch, p: V3, due: number, setJob: SetJob): void {
+    const a = this.liberoFrom;
+    if (this.liberoCall !== t || !a || a.isUser || this.receiver === a || a === this.players.get('S')) return;
+    const slot = this.slotOf(a);
+    if (slot !== 'OH1' && slot !== 'MB' && slot !== 'OPP' && slot !== 'OH2') return;
+    if (this.g.simTime - this.liberoCallT < AI.hear) {
+      setJob(a, 'base', { x: a.pos.x, z: a.pos.z });
+      return;
+    }
+    const start = this.formSpot('offense', slot);
+    const dx = start.x - p.x;
+    const dz = start.z - p.z;
+    const d = Math.hypot(dx, dz);
+    if (d >= AI.makeWay) {
+      setJob(a, 'attack', start, false, due);
+      return;
+    }
+    // (just clear of the pass, on the side of it its attack start is; one right on it, on its own side)
+    const ux = d > 0 ? dx / d : a.pos.x - p.x;
+    const uz = d > 0 ? dz / d : a.pos.z - p.z;
+    const u = Math.hypot(ux, uz) || 1;
+    setJob(a, 'base', { x: p.x + (ux / u) * AI.makeWay, z: p.z + (uz / u) * AI.makeWay }, false, due);
   }
 
   /**
