@@ -454,6 +454,22 @@ export const CONTACT = {
   setTight: 0.3,
   setReachUp: 0.17,
   /**
+   * The one-hand set: a ball whose centre is more than `over` m past the net when it comes to the
+   * hands can't be taken with two (the far hand would have to go over the net), so a setter who
+   * gets to it sets it with the net hand: a short push to the middle in front, or a flick back to a
+   * middle behind (src/game/oneHand.ts). Never a high ball. Coaches teach it as the save after the
+   * jump set: "much harder to execute", the hand stiff (JVA; Art of Coaching; Steve Pike).
+   * Off the hand the AI's set misses by `err` times a two-hand set's off the same ball, `pinErr`
+   * to a pin (only when the middle can't be set; at most `pinApex` m over the hitter's hand: a
+   * short ball). By eye; MatusGib, 2026-12-05: "extremely difficult", the middle by default.
+   * Your one-hand set has no load: the ball leaves as you press (the catch is the release), graded
+   * on the catch in a green `share` of the level's best two-hand green (one hand is harder than
+   * two on every level), `pinWindow` of that to a pin you picked once the ball was over the net
+   * (the middle is picked for you). Never under `minGreen` s each side: a 60 fps frame of game time
+   * at the catch's slow-mo (ASSIST.setSlowmoCatch), so it is never luck. Never a lift.
+   */
+  oneHand: { over: 0.03, err: 2.5, pinErr: 4, pinApex: 0.8, share: 0.5, pinWindow: 0.35, minGreen: 0.0042 },
+  /**
    * A button pressed with no ball near is not a rep: an action that never met the ball counts as
    * an attempt only if the ball came this close to where it would have met it (m, about one step and a reach)
    */
@@ -464,7 +480,7 @@ export const CONTACT = {
    * Your touch scales the set's green window: each part multiplies it, down to these floors.
    * Feet still moving, an early or late catch, the ball off-centre on the hands (beyond
    * `setCentreOk` m, up to the edge of the reach), the kind of set (`window`), and a pass far
-   * off the net (`AI.outOfSystem`).
+   * off the net (out of system, HIGH!: `AI.zones`).
    */
   setTouch: {
     feetMin: 0.65,

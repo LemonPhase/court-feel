@@ -1,0 +1,55 @@
+import { describe, expect, it } from 'vitest';
+import { SIM } from '../src/config';
+import { SetterBrain } from '../src/ai/setter';
+import { laneFor } from '../src/game/plays';
+import { makeBall, stepBall } from '../src/physics/ball';
+import { DT, scene } from './scene';
+
+const avg = (m: number[]) => m.reduce((a, b) => a + b, 0) / m.length;
+
+/**
+ * `n` sets by a setter standing still at their spot to the outside's pin, each `err` times as hard
+ * to put on the spot as one off a perfect pass (`toUser`: the outside is you): how far each passes
+ * from where it was meant to meet the hitter's hand.
+ */
+function sets(err: number, toUser: boolean, n = 40): number[] {
+  const s = scene({ seed: 5 });
+  const lane = laneFor('OH', 1);
+  const target = { x: lane.x, y: 3.25, z: lane.z };
+  const hitter = s.athlete('OH', 1, { x: lane.sx, z: lane.sz }, { user: toUser });
+  const passer = s.athlete('L', 1, { x: 0, z: 7 });
+  const at = { x: 1.1, z: 0.9 };
+  const S = s.athlete('S', 1, at, {
+    brain: (a) => {
+      const sb = new SetterBrain(a, at, Math.PI / 2);
+      sb.call = () => ({ target, apex: target.y + lane.apexAbove, hitter, err });
+      return sb;
+    },
+  });
+  const misses: number[] = [];
+  for (let i = 0; i < n; i++) {
+    S.place(at.x, at.z);
+    s.send({ from: { x: at.x - 0.14, y: S.height + 0.22, z: at.z }, v: { x: 0, y: -2, z: 0 } }, { athlete: passer, kind: 'pass', side: 1 });
+    s.run(0.2, () => s.sim.ball.lastTouch?.athlete === S);
+    expect(s.sim.ball.lastTouch?.athlete).toBe(S);
+    const b = makeBall();
+    Object.assign(b.p, s.sim.ball.state.p);
+    Object.assign(b.v, s.sim.ball.state.v);
+    for (let k = 0; k < 4 * SIM.hz && !(b.v.y < 0 && b.p.y < target.y); k++) stepBall(b, DT, s.sim.env, []);
+    misses.push(Math.hypot(b.p.x - target.x, b.p.z - target.z));
+  }
+  return misses;
+}
+
+describe("the setter's accuracy follows the pass", () => {
+  it('a set twice as hard (a HUT! pass) misses its hitter by about twice as far', () => {
+    const easy = avg(sets(1, false));
+    const hard = avg(sets(2, false));
+    expect(easy).toBeGreaterThan(0.02);
+    expect(hard).toBeGreaterThan(1.6 * easy);
+  });
+
+  it('a set to you is never less accurate, whatever the pass', () => {
+    expect(sets(3, true)).toEqual(sets(1, true));
+  });
+});
