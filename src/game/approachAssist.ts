@@ -21,6 +21,19 @@ export type AttackTarget =
 
 type Cmd = { moveX: number; moveZ: number; sprint: boolean };
 
+/** the strengths the spike lesson offers at its end, in order */
+export const APPROACH_CHOICES: readonly { label: string; value: number }[] = [
+  { label: 'Off', value: ASSIST.approach.choices.off },
+  { label: 'Light', value: ASSIST.approach.choices.light },
+  { label: 'Medium', value: ASSIST.approach.choices.medium },
+  { label: 'Full', value: ASSIST.approach.choices.full },
+];
+
+/** the strength the spike lesson recommends: a light hand after a clean lesson, more after a hard one */
+export function recommendedApproachAssist(clean: boolean): number {
+  return clean ? ASSIST.approach.choices.light : ASSIST.approach.choices.medium;
+}
+
 /** the facts of the ball a Mini Rally hitter's run is read from (`rallyAttackPhase`) */
 export interface RallyFacts {
   /** the player's position attacks from the front row (an outside, an opposite, a middle) */

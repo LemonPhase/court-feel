@@ -25,6 +25,7 @@ import { BUILD_LABEL } from '../core/build';
 import { isCustomBody, resolveBody, setBodyValue, spikeReach, topSpikeKmh } from '../game/body';
 import { isModeId, MODE_INFO, type ModeId } from '../game/modes/mode';
 import type { Lesson } from '../game/tutorial';
+import { APPROACH_CHOICES, recommendedApproachAssist } from '../game/approachAssist';
 import { athleteStats } from './athleteStats';
 import { ALL_CONTROLS, COMING_FORMATS, DRILL_INFO, HITTERS, PLAY_MODES, SETTER_CALLS, TRAIN_MODES, type KeyHint } from './drillInfo';
 import { ICONS, type IconName } from './icons';
@@ -213,6 +214,9 @@ export class Menu {
   private pauseSub!: HTMLElement;
   private pauseBody!: HTMLElement;
   private pauseNote!: HTMLElement;
+  /** the end of the spike lesson: how much help with the run (Approach assist), and the choice made here (-1: none yet) */
+  private pauseAsk!: HTMLElement;
+  private runPick = -1;
   private pauseSide!: HTMLElement;
   /** the pause menu's buttons that the end of the lesson leaves out */
   private pauseOnly: HTMLElement[] = [];
@@ -865,6 +869,8 @@ export class Menu {
     this.pauseSub = h('div', 'pause-s');
     this.pauseBody = h('div', 'pause-b');
     this.pauseNote = h('div', 'pause-n');
+    this.pauseAsk = h('div', 'pause-ask');
+    this.pauseAsk.style.display = 'none';
     this.resumeBtn = h('button', 'play-btn');
     this.resumeBtn.type = 'button';
     this.resumeBtn.onclick = () => this.cb.resume();
@@ -882,6 +888,7 @@ export class Menu {
       this.pauseTitle,
       this.pauseSub,
       this.pauseBody,
+      this.pauseAsk,
       this.resumeBtn,
       restart,
       sett,
@@ -997,6 +1004,7 @@ export class Menu {
   showFinished(clean: boolean, lesson: Lesson = 'spike'): void {
     this.finished = clean ? 'clean' : 'done';
     this.finishedLesson = lesson;
+    if (lesson === 'spike') this.drawRunAsk(clean);
     // "Choose another drill" lands on the drills
     this.setView('train');
     this.showPause(true);
@@ -1024,9 +1032,40 @@ export class Menu {
       ? 'The <b>Serve Drill</b> is under Train, with all three serves, and the other serve lessons under Learn.'
       : 'The <b>Spike Drill</b> is under Train, and the <b>tutorial</b> under Learn.';
     this.pauseNote.style.display = f ? '' : 'none';
+    this.pauseAsk.style.display = f && !serve ? '' : 'none';
     this.resumeBtn.innerHTML = f ? (serve ? 'KEEP SERVING' : 'KEEP HITTING') : 'RESUME<kbd class="only-kb">ESC</kbd>';
     this.quitBtn.textContent = f ? 'Choose another drill' : 'Quit to menu';
     for (const b of this.pauseOnly) b.style.display = f ? 'none' : '';
+  }
+
+  /**
+   * The end of the spike lesson asks how much help the player wants with their run (Settings:
+   * Approach assist, 0 until they choose), with one recommended by how the lesson went. Nothing is
+   * chosen for them: the setting stays as it is until they pick.
+   */
+  private drawRunAsk(clean: boolean): void {
+    const rec = recommendedApproachAssist(clean);
+    this.runPick = -1;
+    const chips = this.chipGroup(
+      'Help with your run',
+      APPROACH_CHOICES.map((c) => (c.value === rec ? `${c.label} · recommended` : c.label)),
+      () => this.runPick,
+      (i) => {
+        this.runPick = i;
+        this.settings.approachAssist = APPROACH_CHOICES[i].value;
+        this.cb.settingsChanged();
+      },
+      false,
+    );
+    this.pauseAsk.replaceChildren(
+      txt('div', 'pause-ask-q', 'How much help do you want with your run to the ball?'),
+      chips,
+      txt(
+        'div',
+        'pause-n',
+        'Your body follows the perfect approach: a little at Light, all of it at Full. The jump and the swing stay yours. Change it any time in Settings, Assists.',
+      ),
+    );
   }
 
   /** Home's welcome or its Continue, Learn's lesson button and the pause-menu skip, from the stored flag and the live session */
@@ -1294,6 +1333,13 @@ export class Menu {
             percent,
             '',
             'Your body only: a little more reach, a drift towards the ball in the air, and a dive turned and timed for it. 0 is off.',
+          ),
+          this.sliderRow(
+            'Approach assist',
+            'approachAssist',
+            percent,
+            '',
+            'Your run to a set to you: your body follows the perfect approach, slowly at low values, all of it at 100%. The jump and the swing stay yours. 0 is off.',
           ),
           sw('Spike timing collar', 'spikeCollar', 'In the air, the arc around the crosshair: gold when a swing now is Perfect.'),
           sw('Spike slow-mo', 'slowmoAssist', 'Time slows as the ball reaches you in the air.'),

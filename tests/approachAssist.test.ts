@@ -3,7 +3,13 @@ import { describe, expect, it } from 'vitest';
 import { sanitizeSettings } from '../src/app/settings';
 import { ASSIST, CONTACT, DEFAULT_SETTINGS, PLAYER, SIM, type Settings } from '../src/config';
 import { ghostTrack, isInsideRun, planToPoint, simulateApproach, type ApproachPlan } from '../src/game/approach';
-import { ApproachAssist, rallyAttackPhase, type AttackTarget } from '../src/game/approachAssist';
+import {
+  APPROACH_CHOICES,
+  ApproachAssist,
+  rallyAttackPhase,
+  recommendedApproachAssist,
+  type AttackTarget,
+} from '../src/game/approachAssist';
 import type { MiniRally } from '../src/game/modes/miniRally';
 import { laneFor } from '../src/game/plays';
 import { Athlete } from '../src/game/athlete';
@@ -360,5 +366,15 @@ describe('the approach assist in the Mini Rally: off the net on every pass, and 
     }
     expect(before).toBeGreaterThan(2);
     expect(after).toBeLessThan(before - 1.5);
+  });
+});
+
+describe('the spike lesson asks how much help you want with your run', () => {
+  it('a clean lesson recommends a light hand on the run, a hard one more', () => {
+    const labels = APPROACH_CHOICES.map((c) => c.label);
+    expect(labels).toEqual(['Off', 'Light', 'Medium', 'Full']);
+    expect(APPROACH_CHOICES.map((c) => c.value)).toEqual([0, 0.3, 0.6, 1]);
+    expect(recommendedApproachAssist(true)).toBe(0.3);
+    expect(recommendedApproachAssist(false)).toBe(0.6);
   });
 });

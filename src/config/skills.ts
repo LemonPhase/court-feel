@@ -832,8 +832,20 @@ export const ASSIST = {
    * (the take-off spot moves with the hitting shoulder), at most once in `replanGap` s; a plan
    * that misses the ball by more than `miss` m (AI.approachMiss) is no plan. To the run's start:
    * full pace from `arrive` m out, easing to a stop within `stop` m. Tuned by measurement (#117).
+   * At the end of the spike lesson the player is asked how much of it they want (`choices`), and
+   * one is recommended: `light` after a clean lesson (its last ball Good or Perfect), else
+   * `medium` (Claude's call, 2026-12-08, for MatusGib to check on players).
    */
-  approach: { gain: 3, replanDist: 0.5, replanYaw: 0.35, replanGap: 0.1, miss: 0.6, arrive: 0.6, stop: 0.05 },
+  approach: {
+    gain: 3,
+    replanDist: 0.5,
+    replanYaw: 0.35,
+    replanGap: 0.1,
+    miss: 0.6,
+    arrive: 0.6,
+    stop: 0.05,
+    choices: { off: 0, light: 0.3, medium: 0.6, full: 1 },
+  },
   /**
    * The player's dive (aim assist, `src/game/dive.ts`): the body turns at the ball, up to `turn` rad
    * to either side of the way the player sent it, and a dive up to `wait` s early is held back until
