@@ -149,19 +149,20 @@ export interface SetAfter {
   legs: number;
 }
 
-/** how long (s) the arms stay up after a push, for this set */
-export function setHold(style: SetStyle): number {
-  const h = CHARACTER.set.hold;
+/** how long (s) the arms stay up after a push, for this set (`floor`: played with the feet on the floor) */
+export function setHold(style: SetStyle, floor = false): number {
+  const h = floor ? CHARACTER.set.floor.hold : CHARACTER.set.hold;
   return lerp(h[0], h[1], style.hold);
 }
 
-/** `ts` s after the ball left the hands (one arm `lagS` s behind the set's own time) */
-export function setAfter(ts: number, push: SetPush, style: SetStyle, out: SetAfter, lagS = 0): SetAfter {
+/** `ts` s after the ball left the hands (one arm `lagS` s behind the set's own time; `floor`: a set from the floor) */
+export function setAfter(ts: number, push: SetPush, style: SetStyle, out: SetAfter, lagS = 0, floor = false): SetAfter {
   const S = CHARACTER.set;
   const t = ts - lagS;
   out.push = t <= 0 ? 0 : easeOutCubic(t / push.time);
-  const hold = setHold(style);
-  out.relax = smooth01((t - push.time - hold) / (S.relax * (1 + S.vary.relax * style.relax)));
+  const hold = setHold(style, floor);
+  const relax = floor ? S.floor.relax : S.relax;
+  out.relax = smooth01((t - push.time - hold) / (relax * (1 + S.vary.relax * style.relax)));
   // the legs finish their drive with the arms (a little after: they are slower), and let go with them
   const b = CHARACTER.set.driveShare;
   out.legs = lerp(b, 1, smooth01(t / (push.time * S.legsSlow))) * (1 - out.relax);

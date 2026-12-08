@@ -484,10 +484,15 @@ export const CHARACTER = {
     /**
      * Then the arms stay up `hold` (s, each set somewhere in the range) and come down over `relax` (s),
      * the elbows bending first. The set is over for the body `tail` (s) after the touch (longer than
-     * the slowest push, hold and relax together).
+     * the slowest push, hold and relax together). A set from the floor (`floor`) finishes quicker: its
+     * hands stayed up with the palms open after the ball, held like a pose (MatusGib, 2026-12-05: the
+     * palms stay "flared out for an extended period"). By eye on rendered frames, then measured on 29
+     * all-AI Mini Rally floor sets (one seed): the arms start down at a median 0.22 s after the ball
+     * left (0.3 s before) and are down at 0.44 s (0.66 s before). Jump sets keep `hold` and `relax`.
      */
     hold: [0.02, 0.24] as const,
     relax: 0.38,
+    floor: { hold: [0.02, 0.1] as const, relax: 0.28 },
     tail: 1,
     /**
      * Letting go on the way down: the wrist is handed back from the set's path to the arm's own pose

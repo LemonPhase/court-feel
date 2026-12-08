@@ -912,7 +912,10 @@ in the Mini Rally the play your setter has called and whether it is on. **C**
 opens the route panel at the side: your half of the court from above, the run
 and the hit spot of every route (yours in your colour), your team-mates' routes
 in the setter's play, and the list with each route's tempo and whether it needs
-a good pass.
+a good pass. In the Mini Rally, once your setter has called the pass the set is
+decided: they set the route you had called, and a route you call after that is
+for the next ball, once this one has gone over. The HUD says "next ball", and the
+route strip and score line show this ball's route with the next one beside it.
 
 **Their setters run plays too** (Mini Rally, both teams; `AI.plays`). On a free
 ball the setter calls a combination from the play wheel 60% of the time, and it

@@ -26,8 +26,10 @@ export interface TeamPlayView {
 export interface RouteView {
   position: 'OH' | 'MB' | 'OPP';
   plays: readonly SetPlay[];
-  /** the route you are calling (an index into `plays`) */
+  /** the route you are calling (an index into `plays`): the one the setter sets you on this ball */
   on: number;
+  /** the route you have called for the next ball, once the setter has called this one (Mini Rally: `TeamAI.callLocked`) */
+  next?: number;
   /** the play your setter has called, if any */
   play: TeamPlayView | null;
   /** the setter called this pass out of system: every set goes up high */

@@ -151,6 +151,11 @@ body.touchmode .play-wheel .pw-slice { pointer-events: auto; }
 .rs-pips { display: inline-flex; gap: 3px; }
 .rs-pips em { width: 5px; height: 5px; border-radius: 50%; background: rgba(255,255,255,0.25); }
 .rs-pips em.on { background: var(--c); }
+/* a route called once the setter had called this ball: the next ball's, outlined beside this one's */
+.rs-pips em.next { background: transparent; box-shadow: inset 0 0 0 1px var(--c); }
+.rs-next { display: inline-flex; align-items: center; gap: 5px; padding: 2px 6px; border-radius: 4px; border: 1px dashed var(--c);
+  font-weight: 800; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--c); }
+.rs-next small { font-weight: 700; font-size: 9px; letter-spacing: 0.18em; color: #aab1c0; }
 .rs-play { display: inline-flex; align-items: center; gap: 7px; padding-left: 10px; border-left: 1px solid rgba(255,255,255,0.16); }
 .rs-play small, .rp-play small { font-weight: 700; font-size: 9.5px; letter-spacing: 0.18em; text-transform: uppercase; color: #aab1c0; }
 .rs-play strong { font-weight: 800; letter-spacing: 0.04em; }
@@ -202,6 +207,7 @@ body.touchmode .play-wheel .pw-slice { pointer-events: auto; }
 .rp-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .rp-list li { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 9px; padding: 5px 6px; border-radius: 7px; }
 .rp-list li.on { background: color-mix(in srgb, var(--c) 17%, transparent); }
+.rp-list li.next { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 55%, transparent); }
 .rp-list b { display: grid; place-items: center; height: 22px; border-radius: 5px; border: 1px solid rgba(255,255,255,0.25);
   font: 800 11px/1 ui-monospace, Menlo, monospace; color: #dfe3ec; }
 .rp-list li.on b { background: var(--c); border-color: var(--c); color: var(--ink); }
@@ -210,6 +216,7 @@ body.touchmode .play-wheel .pw-slice { pointer-events: auto; }
 .rp-name small { display: block; margin-top: 2px; font-weight: 500; font-size: 10.5px; letter-spacing: 0; text-transform: none; color: #aeb5c4; }
 .rp-t { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
 .rp-t u { text-decoration: none; font-weight: 700; font-size: 8.5px; letter-spacing: 0.14em; text-transform: uppercase; color: #8f97a8; }
+.rp-t u.rp-next { color: var(--c); }
 .hud-hint:empty { display: none; }
 .hud-hint kbd { display: inline-block; min-width: 18px; padding: 1px 5px; margin: 0 2px; border-radius: 4px; background: rgba(255,255,255,0.14);
   border: 1px solid rgba(255,255,255,0.25); font: 600 11px/1.4 ui-monospace, Menlo, monospace; text-align: center; }

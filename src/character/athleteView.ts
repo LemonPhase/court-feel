@@ -90,6 +90,8 @@ interface SetMoment {
   absorb: number;
   /** 0..1 the legs' drive */
   legs: number;
+  /** the ball left the hands with the feet on the floor (not a jump set): the arms come down sooner */
+  floor: boolean;
   push: SetPush;
   after: SetAfter;
   style: SetStyle;
@@ -235,6 +237,7 @@ export class AthleteView {
     absorbing: false,
     absorb: 0,
     legs: 0,
+    floor: true,
     push: { back: 0, long: 0, reach: 0, time: 0.1 },
     after: { push: 0, relax: 0, legs: 0 },
     style: newSetStyle(),
@@ -2156,7 +2159,11 @@ export class AthleteView {
     }
     sm.act = cur;
     sm.prep = setRaise(tr - this.setUpT, sm.style, a.isUser);
+    const was = sm.released;
     sm.released = cur.resolved && cur.contactT > 0;
+    // (where the feet were at the touch, as the simulation saw it: a view that first sees the set
+    // after a jump setter has landed still gives it a jump set's timing)
+    if (sm.released && !was) sm.floor = cur.airborne === undefined ? a.grounded : !cur.airborne;
     sm.absorbing = !sm.released && cur.absorbing;
     // (after the touch the load is kept as it was: the legs drive up out of the depth it sank them to)
     sm.absorb = sm.absorbing ? clamp01((tr - cur.arriveT) / TIMING.setLoad) : sm.released ? sm.absorb : 0;
@@ -2192,7 +2199,7 @@ export class AthleteView {
     setPush(_s1.z, this.ballOutSpeed, sm.style, sm.push);
     // a ball that did not go up (a lift: it drops out of the hands) is not pushed: the arms just come down
     if (this.ballOut.y < S.liftBelow) sm.push.reach = 0;
-    setAfter(sm.ts, sm.push, sm.style, sm.after);
+    setAfter(sm.ts, sm.push, sm.style, sm.after, 0, sm.floor);
     sm.legs = sm.after.legs;
     sm.w = sm.prep * (1 - sm.after.relax);
   }
@@ -2292,7 +2299,7 @@ export class AthleteView {
     // there late) pushes from the window, loaded, not from where the last set's hands were.
     if (!this.setPlaced[i]) this.placePalm(i, s, this.setWin, 1);
     const lag = V.lag * sty.lag;
-    const af = setAfter(sm.ts, sm.push, sty, _aft, s * lag > 0 ? Math.abs(lag) : 0);
+    const af = setAfter(sm.ts, sm.push, sty, _aft, s * lag > 0 ? Math.abs(lag) : 0, sm.floor);
     // the way the arms go: the ball's, but a back set's arms go up over the head (the arched back does the rest)
     const out = this.worldToBody(this.ballOut, _s5);
     if (out.z < 0) out.z *= S.backUp;
