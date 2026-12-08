@@ -183,6 +183,8 @@ export abstract class Mode {
   playCalls?(): import('../setterCalls').SetterCalls | null;
   /** the ball in flight is the user's to set (shows where to stand for it) */
   userSetsNext?(): boolean;
+  /** what the user's attack is heading for: the approach assist runs them along the perfect run to it (null: no attack of theirs) */
+  userAttack?(): import('../approachAssist').AttackTarget | null;
   canServe?(a: Athlete): boolean;
   /** redraw the title and the score line (the first-run lesson shortens them, and has just ended) */
   refreshHud?(): void;

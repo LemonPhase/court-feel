@@ -159,6 +159,11 @@ export interface Settings extends DrillSettings {
   setLevel: SetLevel;
   /** aim assist (0..1) for every touch but your set: a little more reach, a drift towards the ball in the air */
   aimAssist: number;
+  /**
+   * the approach assist (0..1): your body follows the perfect run to a set to you, blended with
+   * your stick (0 off, the default: the spike lesson asks at its end; 1 runs it all for you)
+   */
+  approachAssist: number;
   /** the ring where the ball will land */
   landingMarker: boolean;
   /** in the air, the collar around the crosshair: where a swing now would land in the timing window */
@@ -202,6 +207,7 @@ export const DEFAULT_SETTINGS: Settings = {
   keepSetPick: false,
   hitterSpots: false,
   aimAssist: ASSIST.aim,
+  approachAssist: 0,
   landingMarker: true,
   runUpGuide: true,
   spikeCollar: true,
@@ -233,6 +239,7 @@ export const SETTING_RANGES: Record<NumericSettingKey, { min: number; max: numbe
   touchFov: { min: 50, max: 100, step: 1 },
   aimAssist: { min: 0, max: 1, step: 0.05 },
   setAimAssist: { min: 0, max: 1, step: 0.05 },
+  approachAssist: { min: 0, max: 1, step: 0.05 },
   shake: { min: 0, max: 1.5, step: 0.05 },
   volume: { min: 0, max: 1, step: 0.05 },
 };

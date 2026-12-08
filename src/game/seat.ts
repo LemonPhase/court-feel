@@ -1,5 +1,8 @@
 import { PLAYER, type ServeKind } from '../config';
+import type { BallEnv } from '../physics/ball';
+import { ApproachAssist, type AttackTarget } from './approachAssist';
 import type { Athlete } from './athlete';
+import type { BallEntity } from './ballEntity';
 import type { ContactSystem } from './contact';
 import { takeKey, type Intent } from './intent';
 import { setStepAssist } from './setAssist';
@@ -23,6 +26,8 @@ export interface SeatHost {
   notePress?(err: number, contactT: number): void;
   /** the body goes up for a set by itself (Settings: Auto jump set). Off without an answer */
   autoJumpSet?(): boolean;
+  /** how much of the run to a set to them the game makes for the player (Settings: Approach assist, 0..1). Off without an answer */
+  approachAssist?(): number;
   /**
    * The athlete was put on a spot, facing `yaw`: the camera turns with them. `snapped`: a walk back
    * that ran out of time (the screen dips), not a drill placing its player.
@@ -36,12 +41,15 @@ const NO_LESSON: Pick<Tutorial, 'ownsButtons' | 'quiet' | 'drive'> = { ownsButto
 export interface SeatSim {
   readonly simTime: number;
   readonly contact: ContactSystem;
+  /** the ball and the court it flies in (the approach assist plans onto the ball's prediction) */
+  readonly ball: BallEntity;
+  readonly env: BallEnv;
   /**
    * The drill being played: it says when the next ball is the player's to set. It answers for one
    * player, as the drills have one: with a second seat it has to be asked about an athlete
    * (docs/adr/0011, not built).
    */
-  readonly drill: { userSetsNext?(): boolean } | null;
+  readonly drill: { userSetsNext?(): boolean; userAttack?(): AttackTarget | null } | null;
 }
 
 /**
@@ -132,6 +140,7 @@ export class Seat {
     this.controller.frame(dt);
     this.actions.shapeBlock();
     this.assistSetStep();
+    this.assistApproach();
     // the lesson's together rep: the coach holds the player's line (what they hold decides whether time runs)
     this.lesson.drive(this.body);
     this.stepWalk(dt);
@@ -226,4 +235,21 @@ export class Seat {
     if (spot) setStepAssist(me.cmd, me.pos, spot, assist);
   }
   private readonly stepP = { x: 0, y: 0, z: 0 };
+
+  /** the approach assist: the run this player's body follows to a set to them (Settings: Approach assist) */
+  readonly approach = new ApproachAssist();
+
+  /**
+   * The approach assist for this player's run (`ApproachAssist`): the drill says what their attack
+   * is heading for, and the body follows the perfect run to it, blended with their stick by the
+   * setting. Off at 0 and for hands that say where they go outright (an autopilot: `Intent.helped`).
+   */
+  private assistApproach(): void {
+    const s = this.host.approachAssist?.() ?? 0;
+    if (!this.intent.helped || s <= 0) return;
+    const sim = this.sim;
+    this.approach.frame(this.body, this.body.cmd, sim.drill?.userAttack?.() ?? null, s, sim.simTime, () =>
+      sim.ball.ensurePrediction(sim.env),
+    );
+  }
 }

@@ -1,9 +1,12 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { ASSIST, PLAYER, SIM } from '../src/config';
+import { sanitizeSettings } from '../src/app/settings';
+import { ASSIST, CONTACT, DEFAULT_SETTINGS, PLAYER, SIM, type Settings } from '../src/config';
 import { ghostTrack, isInsideRun, planToPoint, simulateApproach, type ApproachPlan } from '../src/game/approach';
 import { ApproachAssist, type AttackTarget } from '../src/game/approachAssist';
 import { Athlete } from '../src/game/athlete';
+import { idleIntent } from '../src/game/intent';
+import { headlessGame } from './headlessGame';
 
 /** an outside hitter at their run's start, facing the net */
 function hitter(x = -4.85, z = 3.7, hand: 1 | -1 = 1): Athlete {
@@ -214,5 +217,74 @@ describe('the approach assist moves the body along the perfect run, never the ba
     expect(a.state).toBe('load');
     const cmd = { moveX: 0, moveZ: 0, sprint: false };
     expect(new ApproachAssist().frame(a, cmd, highBall(a), 1, DT, NO_BALL)).toBe(false);
+  });
+});
+
+// ---------------------------------------------------------------- in the game
+
+/**
+ * A Spike Drill rep played with the approach assist at `s`: the player's hands only jump, at the
+ * moment the run being followed plants, and hold the load as long as it does. Returns how far
+ * the ball is from the hitting hand's ideal point at the top of the jump (Infinity: no jump), and
+ * how far the feet went from the start.
+ */
+function assistedRep(pos: 'OH' | 'MB', s: number, helped = true) {
+  const game = headlessGame('spike', pos);
+  // (the drill sees only its own settings; the seat reads this one)
+  (game.host.settings as Settings).approachAssist = s;
+  const me = game.seat.athlete;
+  const start = me.pos.clone();
+  let moved = 0;
+  let pressAt = -1;
+  let releaseAt = -1;
+  let atTop = Infinity;
+  let rising = false;
+  const ideal = new THREE.Vector3();
+  for (let f = 0; f < 12 * 60; f++) {
+    const hands = { ...idleIntent(), yaw: game.seat.intent.yaw, helped };
+    const p = game.seat.approach.plan;
+    if (p && pressAt < 0 && me.state === 'ground' && game.sim.simTime >= p.tPress - 1 / 120) {
+      pressAt = game.sim.simTime;
+      releaseAt = pressAt + p.hold;
+      hands.pressed = ['jump'];
+      hands.held = ['jump'];
+    } else if (pressAt >= 0 && releaseAt > 0 && game.sim.simTime < releaseAt) hands.held = ['jump'];
+    else if (releaseAt > 0) {
+      hands.released = ['jump'];
+      releaseAt = 0;
+    }
+    game.frame(hands);
+    moved = Math.max(moved, Math.hypot(me.pos.x - start.x, me.pos.z - start.z));
+    if (me.state === 'air') {
+      if (me.vel.y > 0) rising = true;
+      else if (rising) {
+        me.idealContact(ideal);
+        const b = game.sim.ball.pos;
+        atTop = Math.hypot(b.x - ideal.x, b.y - ideal.y, b.z - ideal.z);
+        break;
+      }
+    }
+    if (game.sim.ball.state.rest) break;
+  }
+  return { atTop, moved };
+}
+
+describe('the approach assist in the Spike Drill', () => {
+  it('with full approach assist a hitter who only jumps meets a high ball to the outside at the top of the jump', () => {
+    expect(assistedRep('OH', 1).atTop).toBeLessThan(CONTACT.spikeReach);
+  });
+  it('with full approach assist the middle who only jumps meets the quick', () => {
+    expect(assistedRep('MB', 1).atTop).toBeLessThan(CONTACT.spikeReach);
+  });
+  it('at 0 a hitter who touches nothing stays at the start', () => {
+    expect(assistedRep('OH', 0).moved).toBeLessThan(0.05);
+  });
+  it('an autopilot is never helped', () => {
+    expect(assistedRep('OH', 1, false).moved).toBeLessThan(0.05);
+  });
+  it('the approach assist is a number from 0 to 1, off for a new player', () => {
+    expect(DEFAULT_SETTINGS.approachAssist).toBe(0);
+    expect(sanitizeSettings({ approachAssist: 2 }).approachAssist).toBe(1);
+    expect(sanitizeSettings({ approachAssist: 'x' }).approachAssist).toBe(0);
   });
 });

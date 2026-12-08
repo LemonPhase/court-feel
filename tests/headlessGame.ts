@@ -72,7 +72,12 @@ export function headlessGame(id: ModeId, pos: PositionId, seed = 2024) {
     },
   });
   const { sim } = s;
-  const me = s.athlete(pos, 1, { x: -3.2, z: 4.5, yaw: 0 }, { user: { autoJumpSet: () => settings.autoJumpSet } });
+  const me = s.athlete(
+    pos,
+    1,
+    { x: -3.2, z: 4.5, yaw: 0 },
+    { user: { autoJumpSet: () => settings.autoJumpSet, approachAssist: () => settings.approachAssist } },
+  );
   const seat = sim.seatOf(me)!;
 
   const host: DrillHost = {

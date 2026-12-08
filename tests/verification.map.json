@@ -328,6 +328,9 @@
       "trace": ["setter/S/good"],
       "note": "Measured: with its default changed (true to false), this is the first run of the trace to play differently."
     },
+    "approachAssist": {
+      "unit": ["approachAssist"]
+    },
     "autoJumpSet": {
       "unit": ["drills", "jumpSet", "seatRules"],
       "trace": [

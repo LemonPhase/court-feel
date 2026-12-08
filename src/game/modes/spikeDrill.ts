@@ -19,6 +19,7 @@ import {
   type SetPlay,
 } from '../plays';
 import type { ApproachLine } from '../tutorial';
+import type { AttackTarget } from '../approachAssist';
 import { kbd } from '../../core/kbd';
 import type { GuideMark, ShadowMark, ZoneMark } from './markers';
 import { Mode } from './mode';
@@ -82,6 +83,8 @@ export class SpikeDrill extends Mode {
   /** when a perfect approach would start for the current set (the GO cue) */
   private goAt = -1;
   private plannedFor: unknown = null;
+  /** what the user's attack is heading for this rep, once the drill has worked it out (`userAttack`) */
+  private attack: AttackTarget | null = null;
   private ringPulse = 0;
   private tmp = { x: 0, y: 0, z: 0 };
   /** the routes this position calls (keys 1-5), if it has any */
@@ -414,19 +417,26 @@ export class SpikeDrill extends Mode {
         const tSet = pred.descendThrough(setterTouchY(this.setter), g.simTime);
         if (tSet > 0) {
           pred.posAt(tSet, this.tmp);
-          if (quick) plan = planQuick(me, g.simTime, quickSpot(this.tmp.x, 1, play!.inFront), tSet, 0, 0);
-          else {
+          if (quick) {
+            const spot = quickSpot(this.tmp.x, 1, play!.inFront);
+            plan = planQuick(me, g.simTime, spot, tSet, 0, 0);
+            this.attack = { kind: 'quick', spot, tTakeoff: tSet, key: lt };
+          } else {
             // where and when the set will meet you (the setter's solved arc)
             const y = attackHeight(me);
             const contact = new THREE.Vector3(lane.x, y, lane.z);
             const v = { x: 0, y: 0, z: 0 };
             const arc = solveApex({ ...this.tmp }, contact, y + lane.apexAbove, { x: 0, y: 0, z: 0 }, v);
             plan = planToPoint(me, g.simTime, contact, tSet + arc.T, 0, 0);
+            this.attack = { kind: 'point', contact, tc: tSet + arc.T, key: lt };
           }
         }
         this.earlyPlan = plan;
         this.earlyFor = lt;
-      } else plan = planApproach(me, pred, g.simTime, 0, 0);
+      } else {
+        plan = planApproach(me, pred, g.simTime, 0, 0);
+        this.attack = { kind: 'ball', key: lt };
+      }
       this.goAt = plan && plan.error < SPIKE_DRILL.guide.goError ? plan.tStart : -1;
       if (plan) {
         const l = this.line;
@@ -456,6 +466,20 @@ export class SpikeDrill extends Mode {
   refreshHud(): void {
     this.setTitle();
     this.updateScore();
+  }
+
+  /**
+   * What the user's attack is heading for (the approach assist): the run's start until the drill
+   * knows the set, then the set (a quick or a fast set from the toss, like the GO cue). Nothing in
+   * the lesson (it teaches the run), for the setter, between reps, or once they have played it.
+   */
+  userAttack(): AttackTarget | null {
+    const g = this.g;
+    if (g.tutorial.active || this.position === 'S' || g.userReturning) return null;
+    if (this.phase !== 'feed' && this.phase !== 'live') return null;
+    if (g.ball.lastTouch?.athlete === g.me) return null;
+    const lane = this.lane;
+    return this.attack ?? { kind: 'start', x: lane.sx, z: lane.sz, key: null };
   }
 
   /** the approach for the set in the air (the first-run lesson reads it) */
@@ -594,6 +618,7 @@ export class SpikeDrill extends Mode {
     g.judge.disarm();
     const lane = this.lane;
     const me = g.me;
+    this.attack = null;
     g.ball.hide();
     if (this.setter) this.setter.place(SETTER_SPOT.x, SETTER_SPOT.z, Math.PI / 2);
     this.placeBlockers();
