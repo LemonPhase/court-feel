@@ -1,8 +1,9 @@
 import { AI, CONTACT, COURT, PLAYER, type PositionId, type SetTier } from '../config';
-import { clamp } from '../core/mathx';
+import { clamp, clamp01, lerp } from '../core/mathx';
 import type { V3 } from '../physics/ball';
 import { predictJump } from './approach';
 import type { Athlete } from './athlete';
+import type { Touch } from './ballEntity';
 import type { SetOption } from './contact';
 
 /**
@@ -44,8 +45,11 @@ export const PIPE_HIGH_Z = 3.75;
 
 /** the setter's home spot (right of centre, close to the net) */
 export const SETTER_SPOT = { x: 1.1, z: 0.65 };
-/** target for passes / free balls: where the setter wants the ball */
-export const SETTER_TARGET = { x: 1.0, z: 0.9, height: 3.6 };
+/**
+ * Target for passes / free balls: where the setter wants the ball, met at `y` m (the setter's
+ * hands), over an apex of `apex` m (a coach's toss to the setter goes to `height`)
+ */
+export const SETTER_TARGET = { x: 1.0, z: 0.9, y: 2.35, apex: 4.1, height: 3.6 };
 /**
  * Target for a dig by the setter himself: high to the middle of the court, behind the 3 m line
  * with room to spare, so the backup (the libero) has time to get there and may hand-set it with
@@ -340,9 +344,38 @@ export function attackHeight(a: Athlete): number {
 /** a typical hitter's contact height when no specific hitter is known */
 export const GENERIC_ATTACK_HEIGHT = 3.15;
 
-export function defaultPassTarget(a: Athlete): { x: number; y: number; z: number; apex: number } {
-  const s = a.side;
-  return { x: SETTER_TARGET.x * s, y: 2.35, z: SETTER_TARGET.z * s, apex: 4.1 };
+/** the first touch's aim when the drill has none of its own (see `firstBallAim`) */
+export function defaultPassTarget(
+  a: Athlete,
+  ball: { lastTouch: Touch | null; speed(): number },
+): { x: number; y: number; z: number; apex: number } {
+  return firstBallAim(a.side, ball.lastTouch, ball.speed());
+}
+
+/** the ball coming to `side` is an attack: the other team's spike or tip, or one off our own block */
+export function isAttackOn(side: 1 | -1, lt: Pick<Touch, 'kind' | 'side'> | null | undefined): boolean {
+  return !!lt && ((lt.side !== side && (lt.kind === 'spike' || lt.kind === 'tip')) || (lt.kind === 'block' && lt.side === side));
+}
+
+/**
+ * Where a first ball by `side` is aimed (`CONTACT.firstTouch.dig`): the setter's target for a
+ * serve or a free ball; for an attack (the other team's spike or tip, or one off our own block)
+ * the dig target, high and off the net, from `dig.hard` m/s at the platform (`speed`), and the
+ * setter's target for a slow one (a tip, a roll shot, up to `dig.slow`), part way in between.
+ */
+export function firstBallAim(
+  side: 1 | -1,
+  lt: Pick<Touch, 'kind' | 'side'> | null | undefined,
+  speed: number,
+): { x: number; y: number; z: number; apex: number } {
+  const D = CONTACT.firstTouch.dig;
+  const k = isAttackOn(side, lt) ? clamp01((speed - D.slow) / (D.hard - D.slow)) : 0;
+  return {
+    x: lerp(SETTER_TARGET.x, D.x, k) * side,
+    y: lerp(SETTER_TARGET.y, D.y, k),
+    z: lerp(SETTER_TARGET.z, D.z, k) * side,
+    apex: lerp(SETTER_TARGET.apex, D.apex, k),
+  };
 }
 
 /** front-row options for a setter on `a`'s side: outside, middle quick, opposite */

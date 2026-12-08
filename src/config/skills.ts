@@ -29,8 +29,9 @@
 // and how hard a fast set off the net is (`setTouch.oosFast`); A stuff kept up comes off the arms
 // anywhere (`covered.stuff`) while a recycled ball keeps its shape; an AI hitter's mistimed swing
 // still meets the ball (`aiSwingShift`); Reach radii, spike/tip/serve speeds and spin, power at
-// minimum charge (`chargePowerMin`), pass error by grade and how much it grows with ball speed and
-// a moving passer (`passSpeedErr`, `passMoveErr`), the lunge at a hard-driven ball (`digLunge`),
+// minimum charge (`chargePowerMin`), the first touch (`firstTouch`: how hard the ball is to pass,
+// the pass's spread by grade, the ball's own bounce and spin off the arms, a Perfect press capped at
+// semi-system, the dig target), the lunge at a hard-driven ball (`digLunge`),
 // what a dive does with the ball (`diveOut`: one arm's extra reach, how high and which way a ball
 // met at full stretch goes, how much under control reads Good), how hard a pass can be
 // (`passPower`) and how much of a fast third ball sent over goes the way it bounces
@@ -38,8 +39,8 @@
 // hard spike `userSpikeShank`),
 // how wide one blocker's hands are as the AI reads them (`blockHalfWidth`, from `BLOCK`), a jump
 // serve met early loses its topspin (`serveEarlySpin`; the player's three serves are under
-// `SERVE`), the side dig, the dive and the overhand first ball (`sideReach`, `sideErr`, `diveLow`,
-// `diveErr`, `handsErr`, `handsMaxSpeed`), the AI hitter's push into the hands (`pushSpeed`,
+// `SERVE`), the side dig, the dive and the overhand first ball (`sideReach`, `diveLow`,
+// `handsMaxSpeed`), the AI hitter's push into the hands (`pushSpeed`,
 // `pushDrop`), how a ball off their block comes off the cover's arms (`covered`: how much of it the
 // coverer controls, by the ball's speed, the platform's timing, its edge, moving feet and reaching;
 // the rest pops up near them), the AI's serves always in (`serveSafe`, and `serveSafeApex` for one
@@ -555,26 +556,15 @@ export const CONTACT = {
    * topspin: it flies flat and sails long rather than looping up (this share of `serveJumpSpin` is left)
    */
   serveEarlySpin: 0.35,
-  /** pass target error (m) by grade */
-  passErrPerfect: 0.15,
-  passErrGood: 0.6,
-  passErrOk: 1.6,
-  /**
-   * The pass error grows with the ball's speed (x (1 + `passSpeedErr`) for a ball arriving at 22 m/s
-   * or more, from 12 m/s up) and with the passer still moving (x (1 + `passMoveErr`) at a full run):
-   * faster jump serves give clearly worse receptions (pro men, Masaryk University 2024).
-   */
-  passSpeedErr: 1.5,
-  passMoveErr: 1.0,
   /** a hard-driven ball (passing or digging) gives this much extra reach (m): a lunge, the same for the AI and you */
   digLunge: 0.12,
   /**
    * Pass forms other than the platform in front. Sideways: the arms swing the platform out to one
-   * side (`sideReach` m) without the feet getting there; it is never Perfect and its error is x
-   * `sideErr`. A dive digs the ball `diveLow` m off the floor, never better than Good, error x
-   * `diveErr` (the ball goes up, roughly at the setter: keeping it alive is the job). Overhand (the
-   * hands, a first ball that comes down at head height): x `handsErr` the platform's error, and a
-   * ball faster than `handsMaxSpeed` m/s is too hard to play with the hands (the AI digs it).
+   * side (`sideReach` m) without the feet getting there; it is never Perfect. A dive digs the ball
+   * `diveLow` m off the floor, never better than Good (the ball goes up, roughly at the setter:
+   * keeping it alive is the job). Overhand (the hands, a first ball that comes down at head height):
+   * a ball faster than `handsMaxSpeed` m/s is too hard to play with the hands (the AI digs it). How
+   * much harder each form makes the ball to pass: `firstTouch.form`.
    */
   /** an AI hitter playing it off the block pushes it at the hands at `pushSpeed` m/s, `pushDrop` m below the contact */
   pushSpeed: 7,
@@ -651,9 +641,9 @@ export const CONTACT = {
   floatSafeCut: 0.5,
   floatSafeMin: 0.1,
   sideReach: 0.6,
-  sideErr: 1.4,
   diveLow: 0.25,
-  diveErr: 2.2,
+  /** a ball this close (m) to the middle of the platform or the hands is met at once, not waited for to come nearer: it is in the middle (a dive's control counts from here, `diveOut`) */
+  centred: 0.08,
   /**
    * What a dive does with the ball. Its reach is the platform's (`passRadius`) and `reach` m more: one
    * arm out, the hand flat on the floor (a pancake). How much of the ball the diver controls falls
@@ -690,7 +680,6 @@ export const CONTACT = {
    * its height alone, and it is the easiest one to get under. Our own estimates.
    */
   overControl: { easy: 10, hard: 20, loss: 0.8, rebound: 0.5, slide: 0.7 },
-  handsErr: 0.7,
   handsMaxSpeed: 15,
   /**
    * Shanks: a ball arriving at 22 m/s or more (from 12 m/s up) off a mistimed platform (Late / Early;
@@ -707,6 +696,119 @@ export const CONTACT = {
   shankSpeed: [0.35, 0.6] as [number, number],
   shankTurn: 1.7,
   userSpikeShank: 0.6,
+  /**
+   * The first touch: serve receive, a free ball, a dig (src/game/firstTouch.ts, ADR 0017). A pass
+   * is aimed (the setter's target, or for an attack the dig target, `dig`), then varies the way a
+   * real one does: by how hard the ball is to pass, how it was timed and the passer's skill, and
+   * partly the way the ball itself comes off the arms. Research and the targets it is tuned to:
+   * docs/first-touch/research.md (elite men; MatusGib, 2026-12-05).
+   *
+   * How hard (`difficulty`, 0 an easy ball, about 1 the hardest serve a passer meets, more off a
+   * dive): the sum of
+   * - `speed`: the ball's speed at the platform, 0 at `speed[0]` m/s, `speedW` at `speed[1]` (a
+   *   standing float arrives at about 12-13 m/s, an elite jump serve at 19-23). Reception falls
+   *   steeply above 84-92 km/h off the hand (Petr & Vencúrik 2024): the largest term. It runs on
+   *   past `speed[1]` up to `speedTop` times `speedW` (about 26 m/s): a spike met at 25 m/s is
+   *   harder to dig than the hardest serve is to pass.
+   * - `topspin`: its topspin (rad/s, about the axis square to its flight), `topspinW` at `topspinFull`
+   *   (a jump serve leaves the hand at `serveJumpSpin` and keeps most of it). A spin serve dips late
+   *   and kicks off the arms (`spinKick`).
+   * - `float`: a float still floating (its `knuckle`, 0-1), `floatW`, and `floatBreakW` more while it
+   *   is breaking at the touch: the late break puts the ball off the middle of the arms.
+   * - the passer still moving, `forwardW` at a full run toward or away from the net and `sidewaysW`
+   *   along it: moving forward/back predicts a bad pass far more than moving sideways (Paulo et al.
+   *   2016: OR 10.6 per m).
+   * - `lowW` at a ball met down at the floor (none at a standing platform's height).
+   * - the form (`form`): a platform swung out to the side, a dive. The hands add nothing: a ball
+   *   played overhand is one slow enough to take there, and they place it better than the arms,
+   *   their spread x `handsSpread` (a serve passed overhand is a point or free ball 2.1% of the
+   *   time, with the forearms 10%: Valhondo et al. 2018).
+   * - `offW` at a ball met at the rim of the reach (none in the middle of the arms).
+   *
+   * The spread of the aim (`spread`), by the grade of the touch: 1 sd (m) of where it comes down off
+   * the net (`depth`) and along it (`side`), and of its apex (`apex`), each times (1 + `grow` x
+   * difficulty²) and the passer's skill (x (`skill[0]` - `skill[1]` x ball control)). Squared,
+   * because reception does not fall evenly with the serve: it holds up to about 84 km/h and then
+   * breaks (63% perfect under 69 km/h, 14% over 98, Petr & Vencúrik 2024). A miss toward the net
+   * is `tight` of one away from it: a passer keeps the ball off the net. Perfect on a float: about
+   * 0.3 m and 0.3 m up or down (never the same ball twice, MatusGib 2026-12-05); on a 100 km/h jump
+   * serve about a metre. Its pace follows from where it comes down and how high: a landing and an
+   * apex fix the flight, so there is no third draw for it. Below `easy.d` of the ball's own
+   * difficulty (its pace, spin and float, not how it is met; a float that barely floats) a pass that
+   * is not Perfect spreads less, down to `easy.share` of it at none: a free ball (high, slow, no
+   * float) is the easiest first ball there is, and a passer under it in time is off only by the
+   * arms' angle (MatusGib, 2026-12-06: "the free ball passing needs to be better"). The ball's,
+   * because the game's passers meet a free ball about half way out on the arms: on the whole
+   * difficulty the ramp was spent before it helped. `share` 0.2 brings a Good free ball back to what it was before the
+   * first touch: about 0.3 m off its aim (1 sd), 93% in system in the all-AI probe (68% with no
+   * ramp, 94% before the first touch). A float that does not float is an easy ball too, and is eased
+   * a little (about 3 points more in system on a standing float). A Perfect pass is already tight
+   * and keeps its own spread, so no two are the same.
+   *
+   * The ball's own bounce (`bounce`): the ball rebounds off a platform turned to send it to the aim
+   * (its face square to the line between the ball coming in and the pass going out, as a mirror),
+   * the part into the arms back at `rebound` of its speed (a passer gives with the ball: below a
+   * free bounce), the part across them on at `slide` (as `overControl`). `share` of that comes off
+   * the arms instead of the aim, by grade, times the difficulty, at most `max`: almost none off an
+   * easy ball, a large part off a hard spike or a mistimed platform. The spin's kick is the rest of
+   * the physics: a ball's topspin slides its surface down the arms and the arms' friction sends it
+   * back up and toward the passer, `spinKick` of the surface's slip, whatever the timing (a hollow
+   * ball rolling off a surface keeps 2/5 of it; arms that give keep less). The part of the kick
+   * along the floor is `kickFloor` of it: a passer who knows a spin serve kicks angles that out, and
+   * what is left is the height. So a topspin serve comes off higher and a little shorter than a
+   * float of the same speed (VolleyballXL; MatusGib: "a spin serve usually results in a higher
+   * receive").
+   *
+   * The pass's spin: `spinKeep` of the ball's own (the platform takes the rest; a topspin serve
+   * comes off with the same turn, now backspin on a ball going back toward the net), plus a little
+   * of the contact's own (`spinNoise` rad/s, 1 sd). Before, every pass had a random +-3 rad/s.
+   *
+   * A Perfect press is always a good ball (MatusGib, 2026-12-05): never shanked, never over the net
+   * and never worse than semi-system (`AI.zones.semiMax`, inside the sidelines), with `cap.margin` m
+   * to spare so the setter takes it inside the line wherever they meet it. One whose spread and
+   * bounce would take it further is drawn again with `cap.shrink` of both, up to `cap.tries` times,
+   * then aimed with neither. Bent on purpose (ADR 0017): a real pro's perfectly timed platform
+   * still shanks a 100 km/h serve now and then.
+   *
+   * The dig (`dig`): an attack is dug at a target of its own, not the setter's spot: high (`apex`),
+   * `z` m off the net, `x` along it (home-side coordinates: the setter's side of the middle), met at
+   * `y`. Coaches dig 4.6-6.1 m up, 2.1-3.6 m off the net, to the middle: a high ball gives the setter
+   * time to get there and a dig off the net does not go over. A slow attack (a tip, a roll shot)
+   * is played like a free ball: at the setter's target up to `slow` m/s at the platform, the dig
+   * target from `hard`, in between part way.
+   */
+  firstTouch: {
+    speed: [12, 21] as [number, number],
+    speedW: 0.65,
+    speedTop: 1.6,
+    topspinFull: 40,
+    topspinW: 0.3,
+    floatW: 0.15,
+    floatBreakW: 0.2,
+    forwardW: 0.6,
+    sidewaysW: 0.35,
+    lowW: 0.25,
+    form: { platform: 0, side: 0.3, dive: 0.5, hands: 0 },
+    handsSpread: 0.7,
+    offW: 0.35,
+    spread: {
+      Perfect: { depth: 0.2, side: 0.15, apex: 0.15, grow: 15 },
+      Good: { depth: 1.7, side: 1, apex: 0.45, grow: 1.2 },
+      Early: { depth: 1.7, side: 1.3, apex: 0.6, grow: 0.8 },
+      Late: { depth: 1.7, side: 1.3, apex: 0.6, grow: 0.8 },
+      Miss: { depth: 2.1, side: 1.7, apex: 0.8, grow: 0.8 },
+    },
+    tight: 0.5,
+    easy: { d: 0.1, share: 0.2 },
+    skill: [1.3, 0.5] as [number, number],
+    bounce: { rebound: 0.38, slide: 0.7, share: { Perfect: 0.04, Good: 0.15, Early: 0.35, Late: 0.4, Miss: 0.5 }, max: 0.6 },
+    spinKick: 0.25,
+    kickFloor: 0.3,
+    spinKeep: 0.5,
+    spinNoise: 1.5,
+    cap: { tries: 4, shrink: 0.5, margin: 0.3 },
+    dig: { x: 0.5, y: 2.35, z: 2.5, apex: 5.5, slow: 12, hard: 20 },
+  },
 };
 
 /** the three serves, in the order of the keys that pick them (1-3) */

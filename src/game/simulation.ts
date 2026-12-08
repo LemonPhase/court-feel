@@ -97,7 +97,7 @@ export class Simulation implements AiHost {
       aimTargetFor: (a, out) => hooks.aimTargetFor(a, out),
       emitContact: (ev) => this.touched(ev),
       rand: () => this.rng.next(),
-      passTarget: (a) => this.drill?.passTarget?.(a) ?? defaultPassTarget(a),
+      passTarget: (a) => this.drill?.passTarget?.(a) ?? defaultPassTarget(a, this.ball),
       setOptions: (a) => this.drill?.setOptions?.(a) ?? defaultSetOptions(a),
       setPick: (a) => this.drill?.setPick?.(a) ?? null,
       setLevel: () => hooks.setLevel?.() ?? 'easy',

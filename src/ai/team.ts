@@ -17,6 +17,7 @@ import { planSetJump, setHop } from '../game/setJump';
 import {
   attackHeight,
   BACKUP_TARGET,
+  firstBallAim,
   HUT_APEX,
   isQuick,
   laneFor,
@@ -25,7 +26,6 @@ import {
   SET_PLAYS,
   SETTER_PLAYS,
   SETTER_SPOT,
-  SETTER_TARGET,
   setterReachY,
   setterTouchY,
   type SetPlay,
@@ -258,6 +258,7 @@ export class TeamPlayer implements Brain {
     if (!h || !role) return;
     h.lane = laneFor(role, this.athlete.side);
     h.inFront = undefined;
+    h.around = null;
     h.missedRun = false;
     h.passToSetter = this.slot === 'OH2' ? null : (g) => this.team.passToSetter(g);
   }
@@ -1128,6 +1129,7 @@ export class TeamAI {
       h.brain.holdRun();
       h.brain.lane = sideLane(p.calls.highLane(k), this.side);
       h.brain.inFront = undefined;
+      h.brain.around = null;
       h.brain.passToSetter = null;
     }
   }
@@ -1270,12 +1272,15 @@ export class TeamAI {
   }
   private view: { key: string; v: TeamPlayView } | null = null;
 
-  /** where a first ball (pass, dig) by `a` goes: the setter target, or high to the 3 m line when the setter plays it */
+  /**
+   * where a first ball (pass, dig) by `a` goes: the setter target, or for an attack the dig target
+   * (`firstBallAim`), or high to the 3 m line when the setter plays it
+   */
   firstBallTarget(a: Athlete): { x: number; y: number; z: number; apex: number } {
     const s = this.side;
     if (a === this.players.get('S'))
       return { x: BACKUP_TARGET.x * s, y: BACKUP_TARGET.y, z: BACKUP_TARGET.z * s, apex: BACKUP_TARGET.apex };
-    return { x: SETTER_TARGET.x * s, y: 2.35, z: SETTER_TARGET.z * s, apex: 4.1 };
+    return firstBallAim(s, this.g.ball.lastTouch, this.g.ball.speed());
   }
 
   /** set call for a specific hitter in a lane (the middle gets a quick timed to their jump) */
@@ -1392,13 +1397,16 @@ export class TeamAI {
 
   /**
    * Off a semi-system pass our AI middle (on its own run, no play on) runs the quick the pass allows:
-   * a shoot, or a back 1 with the setter pulled past the middle (semiPlay); back to the 1 otherwise.
+   * a shoot, or a back 1 with the setter pulled past the middle (semiPlay), round the setter
+   * (`AI.semiMiddle`); back to the 1 otherwise.
    */
   private semiMiddle(r: SetterRead): void {
     const mb = this.players.get('MB');
     const h = mb && !mb.isUser ? this.brains.get(mb)?.hitter : null;
     if (!h || this.play?.state === 'running') return;
     h.inFront = r.call === 'semi' ? semiPlay('MB', SETTER_PLAYS.MB[0], r.at, this.side)?.inFront : undefined;
+    // (going with the setter: round where they take it, AI.semiMiddle)
+    h.around = h.inFront !== undefined ? { x: r.at.x, z: r.at.z } : null;
   }
 
   /** the user's call as they run it on this ball: off a semi-system pass, the set it allows (semiPlay) */
