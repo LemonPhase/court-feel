@@ -21,6 +21,37 @@ export type AttackTarget =
 
 type Cmd = { moveX: number; moveZ: number; sprint: boolean };
 
+/** the facts of the ball a Mini Rally hitter's run is read from (`rallyAttackPhase`) */
+export interface RallyFacts {
+  /** the player's position attacks from the front row (an outside, an opposite, a middle) */
+  frontRowHitter: boolean;
+  /** the player is playing this ball themselves (they set it, back the setter up, or were given it) */
+  playingIt: boolean;
+  /** the last touch was our side's */
+  ourSide: boolean;
+  /** our touches this side of the net */
+  touches: number;
+  /** the last touch was the player's */
+  byMe: boolean;
+  /** our team's second ball was sent to the player to attack */
+  setForMe: boolean;
+  /** ... and that was written for this touch, not one from an earlier rally */
+  setForThisTouch: boolean;
+}
+
+/**
+ * What a Mini Rally hitter's run is heading for. On every ball our side passes, a front-row hitter
+ * who isn't playing it goes to their run's start, as every real hitter transitions off the net on
+ * every pass ('start'). Any second ball a team-mate sends them to attack (the setter's set, the
+ * libero's, a bump set, a high ball out of system) is a set to run ('set'). Anything else: none.
+ */
+export function rallyAttackPhase(f: RallyFacts): 'start' | 'set' | null {
+  if (!f.ourSide || f.byMe) return null;
+  if (f.touches === 1) return f.frontRowHitter && !f.playingIt ? 'start' : null;
+  if (f.touches === 2) return f.setForMe && f.setForThisTouch ? 'set' : null;
+  return null;
+}
+
 /**
  * The approach assist (Settings: Approach assist, issue #117). For a new player, being in the right
  * place at the right time for a set is a lot at once: this takes some or all of the run off them.

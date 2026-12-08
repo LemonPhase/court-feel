@@ -3,7 +3,9 @@ import { describe, expect, it } from 'vitest';
 import { sanitizeSettings } from '../src/app/settings';
 import { ASSIST, CONTACT, DEFAULT_SETTINGS, PLAYER, SIM, type Settings } from '../src/config';
 import { ghostTrack, isInsideRun, planToPoint, simulateApproach, type ApproachPlan } from '../src/game/approach';
-import { ApproachAssist, type AttackTarget } from '../src/game/approachAssist';
+import { ApproachAssist, rallyAttackPhase, type AttackTarget } from '../src/game/approachAssist';
+import type { MiniRally } from '../src/game/modes/miniRally';
+import { laneFor } from '../src/game/plays';
 import { Athlete } from '../src/game/athlete';
 import { idleIntent } from '../src/game/intent';
 import { headlessGame } from './headlessGame';
@@ -286,5 +288,77 @@ describe('the approach assist in the Spike Drill', () => {
     expect(DEFAULT_SETTINGS.approachAssist).toBe(0);
     expect(sanitizeSettings({ approachAssist: 2 }).approachAssist).toBe(1);
     expect(sanitizeSettings({ approachAssist: 'x' }).approachAssist).toBe(0);
+  });
+});
+
+// ---------------------------------------------------------------- the Mini Rally
+
+describe('the approach assist in the Mini Rally: off the net on every pass, and any set to you', () => {
+  const facts = {
+    frontRowHitter: true,
+    playingIt: false,
+    ourSide: true,
+    touches: 1,
+    byMe: false,
+    setForMe: false,
+    setForThisTouch: false,
+  };
+  it("when our pass goes up, a front-row hitter who isn't playing it goes to their run's start", () => {
+    expect(rallyAttackPhase(facts)).toBe('start');
+  });
+  it('the passer is not sent anywhere while they play it', () => {
+    expect(rallyAttackPhase({ ...facts, byMe: true })).toBe(null);
+    expect(rallyAttackPhase({ ...facts, playingIt: true })).toBe(null);
+  });
+  it("a libero's second ball to you is a set to run", () => {
+    expect(rallyAttackPhase({ ...facts, touches: 2, setForMe: true, setForThisTouch: true })).toBe('set');
+  });
+  it('a set for you from an earlier rally is not this one', () => {
+    expect(rallyAttackPhase({ ...facts, touches: 2, setForMe: true, setForThisTouch: false })).toBe(null);
+  });
+  it('your own second ball is not a set to you', () => {
+    expect(rallyAttackPhase({ ...facts, touches: 2, byMe: true, setForMe: true, setForThisTouch: true })).toBe(null);
+  });
+  it('a ball on their side, or a set to someone else, is nothing to run', () => {
+    expect(rallyAttackPhase({ ...facts, ourSide: false })).toBe(null);
+    expect(rallyAttackPhase({ ...facts, touches: 2, setForThisTouch: true })).toBe(null);
+  });
+
+  it('the setter writes down which touch their set was for', () => {
+    const game = headlessGame('rally', 'OH');
+    (game.host.settings as Settings).approachAssist = 1;
+    const home = (game.mode as MiniRally).home;
+    let checked = false;
+    for (let f = 0; f < 40 * 60 && !checked; f++) {
+      game.frame();
+      const lt = game.sim.ball.lastTouch;
+      if (lt?.kind === 'set' && lt.side === 1 && !lt.athlete?.isUser && home.touches === 2) {
+        expect(home.setForTouch).toBe(lt);
+        checked = true;
+      }
+    }
+    expect(checked).toBe(true);
+  });
+
+  it('an outside put at the net as our pass goes up is taken back off it towards their run', () => {
+    const game = headlessGame('rally', 'OH');
+    (game.host.settings as Settings).approachAssist = 1;
+    const home = (game.mode as MiniRally).home;
+    const me = game.seat.athlete;
+    const lane = laneFor('OH', 1);
+    let before = -1;
+    let after = -1;
+    for (let f = 0; f < 60 * 60 && after < 0; f++) {
+      const lt = game.sim.ball.lastTouch;
+      const pass = lt?.side === 1 && home.touches === 1 && lt.athlete !== me && lt.kind !== 'serve';
+      if (pass && before < 0 && me.state === 'ground') {
+        game.seat.place(lane.x, 0.8, 0);
+        before = Math.hypot(me.pos.x - lane.sx, me.pos.z - lane.sz);
+      }
+      game.frame();
+      if (before >= 0 && home.touches !== 1) after = Math.hypot(me.pos.x - lane.sx, me.pos.z - lane.sz);
+    }
+    expect(before).toBeGreaterThan(2);
+    expect(after).toBeLessThan(before - 1.5);
   });
 });

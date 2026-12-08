@@ -1,4 +1,5 @@
-import { AI, MINI_RALLY, SET_PICK } from '../../config';
+import * as THREE from 'three';
+import { AI, MINI_RALLY, SET_PICK, SPIKE_DRILL } from '../../config';
 import { serveAim } from '../../ai/server';
 import { PASSERS, SLOT_ROLE, SLOTS, TeamAI, USER_SLOT, type SetterRead } from '../../ai/team';
 import { Athlete } from '../athlete';
@@ -19,7 +20,9 @@ import {
 import type { ContactEvent } from '../contact';
 import type { AiHost } from '../brains';
 import type { Outcome } from '../judge';
-import { BACKUP_TARGET, isQuick, needsGoodPass, SET_PLAYS, SETTER_SPOT, type SetPlay } from '../plays';
+import { attackHeight, BACKUP_TARGET, isQuick, laneFor, needsGoodPass, quickSpot, SET_PLAYS, SETTER_SPOT, type SetPlay } from '../plays';
+import { rallyAttackPhase, type AttackTarget } from '../approachAssist';
+import { solveApex } from '../../physics/solve';
 import { wheelPlays } from '../playbook';
 import type { RouteView } from '../routes';
 import { DEFAULT_PICK, SETTER_KEYS, SetterCalls, type SetPick, type SetterKey } from '../setterCalls';
@@ -233,6 +236,48 @@ export class MiniRally extends Mode {
   /** who is setting for us: the setter, or the libero backing up when the setter played the first ball */
   private setterName(a: Athlete): string {
     return a === this.home.players.get('S') ? 'SETTER' : 'LIBERO';
+  }
+
+  /**
+   * What the user's attack is heading for (the approach assist, `rallyAttackPhase`). On our pass:
+   * the run's start of the route they called (or their position's), or, for a called quick or fast
+   * set, the run to it from the pass, as the AI hitters plan theirs. Then any set to them.
+   */
+  userAttack(): AttackTarget | null {
+    const g = this.g;
+    const me = g.me;
+    if (g.autoUser) return null;
+    const lt = g.ball.lastTouch;
+    if (!lt || lt.kind === 'serve' || lt.kind === 'feed') return null;
+    const home = this.home;
+    const phase = rallyAttackPhase({
+      frontRowHitter: this.position === 'OH' || this.position === 'OPP' || this.position === 'MB',
+      playingIt: this.userSetsNext() || this.yourBackupSet || this.yourFreeBall,
+      ourSide: lt.side === 1,
+      touches: home.touches,
+      byMe: lt.athlete === me,
+      setForMe: home.setFor === me,
+      setForThisTouch: home.setForTouch === lt,
+    });
+    if (phase === 'set') return { kind: 'ball', key: lt };
+    if (phase !== 'start') return null;
+    const play = home.userPlay ?? SET_PLAYS[this.position]?.[0] ?? null;
+    const lane = play?.lane ?? laneFor(this.position, 1);
+    const ps = home.passToSetter(g);
+    if (play && ps) {
+      if (isQuick(play)) return { kind: 'quick', spot: quickSpot(ps.x, 1, play.inFront), tTakeoff: ps.t, key: lt };
+      if (lane.apexAbove < SPIKE_DRILL.guide.fastSetApex) {
+        // a fast set: where the setter's arc meets the hand, from where the pass meets the setter
+        const pred = g.ball.ensurePrediction(g.env);
+        const from = { x: 0, y: 0, z: 0 };
+        pred.posAt(ps.t, from);
+        const y = attackHeight(me);
+        const contact = new THREE.Vector3(lane.x, y, lane.z);
+        const arc = solveApex(from, contact, y + lane.apexAbove, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
+        return { kind: 'point', contact, tc: ps.t + arc.T, key: lt };
+      }
+    }
+    return { kind: 'start', x: lane.sx, z: lane.sz, key: lt };
   }
 
   /** the setter played our first ball and the second is the user's to set (the user is the libero) */
