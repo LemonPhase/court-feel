@@ -343,8 +343,14 @@ screen show them. Only your player uses them; AI players keep the defaults.
    | Middle | 1: quick in front of the setter | Shoot (31): out towards the outside, fired flat | Back quick: behind the setter |
    | Opposite | Back set to the pin | Fast back set | Back 2: close behind the setter |
 
-   For fast sets the GO cue comes off the pass, because the run has to start
-   before the setter touches the ball. Target zones follow your position: line
+   With **Run-up spot and timing** on (Settings, on by default) a spot shows
+   where to take off, and two rings close in on you (on the floor round your
+   feet in third person, round the crosshair in first person): the white one
+   as a straight sprint (Shift+W) from where you stand must start, the gold one
+   as you must press jump; each lights green at its moment. For fast sets they
+   come off the pass, because the run has to start before the setter touches
+   the ball. The Mini Rally has them too, for any set to you (off your own pass
+   or dig as well); while our pass goes up the spot shows where your run starts. Target zones follow your position: line
    and cross are mirrored for the opposite, and the middle aims at zone 1 or 5.
 
    Press **B** to practise hitting around a block: **single** puts an opposing
@@ -415,7 +421,7 @@ screen show them. Only your player uses them; AI players keep the defaults.
    the spike's controls and the spike's timing windows. The toss is hit at its top or on
    its way down. The spin comes from the serve you picked, the height and pace
    from your body: a float hit off a hop is a small jump float, a jump serve
-   hit off the floor is a slow topspin serve. With **Run-up spot and GO** on
+   hit off the floor is a slow topspin serve. With **Run-up spot and timing** on
    (Settings, on by default), a spot shows where your feet should be at the hit
    and GO says when a full run-up starts.
 
@@ -1015,8 +1021,10 @@ jump, the touch on their hands and the block shadow from your contact point.
   you back; late or standing still, it pushes you on; off the line, it pulls you
   onto it. At a low value it only moves you slowly, so the run is mostly yours;
   at 100% it runs the whole approach for you. In the Mini Rally it also takes a
-  front-row hitter off the net to their run's start on every pass of ours, and
-  runs any ball a team-mate sends you to attack. The jump, the swing and where
+  front-row hitter off the net to their run's start on every pass of ours (your
+  own pass or dig too, once it is away), and runs any ball a team-mate sends you
+  to attack; a run that starts while you are still moving is aimed off your
+  momentum. The jump, the swing and where
   you face and aim stay yours, and the ball is never helped.
 * **Cues.** The ball's ground shadow tightens and darkens as it drops; the
   optional landing ring shrinks with time-to-land.
@@ -1153,7 +1161,7 @@ folder (`import { AI } from '../config'`), which is its [`index.ts`](src/config/
 
 Player-facing settings (sensitivity, FOV, invert Y, key hints, net height; under
 Assists, for hitting, passing and blocking: aim assist, approach assist, spike timing collar, spike
-slow-mo, run-up spot and GO, landing marker; for setting: set difficulty, set ring
+slow-mo, run-up spot and timing, landing marker; for setting: set difficulty, set ring
 and bar, set slow-mo, auto jump set, set aim assist, set arc and hitter marker,
 hitter spots on the floor, keep my pick; replays, camera shake, graphics, volume, the venue, your
 hitting hand, and your custom height / vert / spike power per position) are in the pause menu and
@@ -1205,7 +1213,7 @@ a new trace run, or a line `Unchecked: <reason>` that says why no check can hold
   the 3 m line, the user libero's set), a backup set scaling with its difficulty, the free ball
   called before it is sent, covers that come off the arms by how hard the ball came, a hitter under
   the ball playing it off-speed, the setter releasing on every ball that isn't its own, your ball
-  or the libero's, the step back for a jump serve, no dive backwards at a serve or a spike (nor at any hard ball: only at the end of a chase), no dive before a reaction to the touch, the setter never taking a free ball, the 3 m line kept clear by the pipe's take-off and the libero's hand set, a stuff kept up coming off the arms anywhere, a scramble's ups never to the same place twice, a free ball over from deep bumped, no set to a hitter on the floor and no jump beside a set out of reach, the approach assist (off at 0 and for an autopilot, a hitter who only jumps run onto a high ball and a quick, an early run held back and a late one pushed on, a lefty's take-off spot, the Mini Rally's move off the net on our pass and any set to you, never a set from an earlier ball), the spike timing grades driven through the real
+  or the libero's, the step back for a jump serve, no dive backwards at a serve or a spike (nor at any hard ball: only at the end of a chase), no dive before a reaction to the touch, the setter never taking a free ball, the 3 m line kept clear by the pipe's take-off and the libero's hand set, a stuff kept up coming off the arms anywhere, a scramble's ups never to the same place twice, a free ball over from deep bumped, no set to a hitter on the floor and no jump beside a set out of reach, the approach assist (off at 0 and for an autopilot, a hitter who only jumps run onto a high ball and a quick, an early run held back and a late one pushed on, a lefty's take-off spot, the Mini Rally's move off the net on our pass, yours included, and any set to you, never a set from an earlier ball, a set off your own pass met; the timing rings: following them with a straight sprint meets the ball, they move as you do before the run and hold during it, GO gone from the Spike Drill), the spike timing grades driven through the real
   contact system (press, hold, release), the jump set (met higher and sooner than
   off the floor, the top of the jump in the middle of the touch, the cue true before the body
   moves, a pass off the net set from the floor, a pass into the net that drops back on our side

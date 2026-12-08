@@ -23,6 +23,7 @@ function silentHud(said: string[]): DrillHud {
     showBanner: say('banner'),
     message: say('message'),
     go: say('go'),
+    runRings: () => {},
     call: say('call'),
     clearCall: () => {},
     topCall: (text: string | null) => said.push(text ? `topCall ${text}` : 'topCall off'),

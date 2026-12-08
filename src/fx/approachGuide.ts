@@ -2,10 +2,12 @@ import * as THREE from 'three';
 import type { ApproachGuideState } from '../game/modes/markers';
 import { FX } from '../config';
 import { damp } from '../core/mathx';
+import { ringFade, ringSize } from '../game/runCue';
 import { makeChevronTexture, makeRingTexture } from '../world/textures';
 
 const OFF = new THREE.Color(0xffffff);
 const ON = new THREE.Color(0x3ddc84);
+const GOLD = new THREE.Color(0xffd23f);
 
 /**
  * The court and its lines are pulled towards the camera with a polygon offset, so a flat marker
@@ -29,7 +31,9 @@ function floorMaterial(color: THREE.Color | number, map: THREE.Texture | null): 
  * Where your feet go on an approach: the spot you hit from, which fills green once you are on
  * it. In the first-run lesson there is also the run: a row of arrows flowing from your start, and
  * the line to jump from. You plant on the line and the jump carries you forward onto the spot
- * (a spike approach is a broad jump), so the line is a good stride short of it.
+ * (a spike approach is a broad jump), so the line is a good stride short of it. In third person
+ * the timing rings close in on your feet too: white as you must start the run, gold as you must
+ * press jump (first person has them round the crosshair, as the floor at your feet is off screen).
  *
  * The spot is the Setter Drill's "where to stand" spot (SetSpot, by MatusGib, PR #33): a white
  * ring and disc over a dark outline, readable on the bright wood, green when your feet are on
@@ -43,6 +47,8 @@ export class ApproachGuide {
   private arrows: THREE.Mesh[] = [];
   private lineBack: THREE.Mesh;
   private line: THREE.Mesh;
+  /** the timing rings round your feet: start the run, press jump (each with a dark rim under it) */
+  private rings: { back: THREE.Mesh; ring: THREE.Mesh; colour: THREE.Color }[] = [];
   private lineFade = 0;
   private fade = 0;
   private arrowFade = 0;
@@ -68,11 +74,42 @@ export class ApproachGuide {
     const chevron = makeChevronTexture();
     const a = FX.floorSpot.arrowSize;
     for (let i = 0; i < FX.floorSpot.arrows; i++) this.arrows.push(flat(new THREE.PlaneGeometry(a, a), floorMaterial(OFF, chevron), 4));
+    // (a 2 m plane: its ring is 1 m across the middle of the band, scaled to the radius)
+    const timingTex = makeRingTexture(0.14);
+    for (const colour of [OFF, GOLD]) {
+      this.rings.push({
+        back: flat(new THREE.PlaneGeometry(2.12, 2.12), floorMaterial(0x05070c, timingTex), 5),
+        ring: flat(new THREE.PlaneGeometry(2, 2), floorMaterial(colour, timingTex), 6),
+        colour,
+      });
+    }
+  }
+
+  /** the timing rings: each closes on your feet, lights green at its moment, and fades */
+  private updateRings(s: ApproachGuideState): void {
+    const R = FX.runRings.floor;
+    [s.untilRun, s.untilJump].forEach((until, i) => {
+      const r = this.rings[i];
+      const show = until !== null;
+      r.ring.visible = r.back.visible = show;
+      if (until === null) return;
+      const size = ringSize(until, R.from, R.to);
+      const fade = ringFade(until);
+      r.ring.position.set(s.feet.x, 0.016, s.feet.z);
+      r.back.position.set(s.feet.x, 0.015, s.feet.z);
+      r.ring.scale.setScalar(size);
+      r.back.scale.setScalar(size);
+      const mat = r.ring.material as THREE.MeshBasicMaterial;
+      mat.color.copy(until <= 0 ? ON : r.colour);
+      mat.opacity = fade;
+      (r.back.material as THREE.MeshBasicMaterial).opacity = 0.5 * fade;
+    });
   }
 
   /** once per render frame; `dt` in real seconds */
   update(s: ApproachGuideState, dt: number): void {
     this.t += dt;
+    this.updateRings(s);
     this.fade += ((s.spot ? 1 : 0) - this.fade) * damp(10, dt);
     this.arrowFade += ((s.spot && s.from ? 1 : 0) - this.arrowFade) * damp(8, dt);
     const show = this.fade > 0.02;

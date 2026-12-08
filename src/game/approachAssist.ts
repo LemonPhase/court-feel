@@ -2,7 +2,7 @@ import type * as THREE from 'three';
 import { ASSIST, SIM } from '../config';
 import { wrapAngle } from '../core/mathx';
 import type { BallPredictor } from '../physics/predict';
-import { ghostTrack, planApproach, planQuick, planToPoint, type ApproachPlan, type GhostSample } from './approach';
+import { ghostTrack, planApproach, planQuick, planToPoint, type ApproachPlan, type GhostSample, type RunShape } from './approach';
 import type { Athlete } from './athlete';
 
 /**
@@ -44,7 +44,7 @@ export interface RallyFacts {
   ourSide: boolean;
   /** our touches this side of the net */
   touches: number;
-  /** the last touch was the player's */
+  /** the last touch was the player's (their own pass or dig, on touch 1) */
   byMe: boolean;
   /** our team's second ball was sent to the player to attack */
   setForMe: boolean;
@@ -55,14 +55,36 @@ export interface RallyFacts {
 /**
  * What a Mini Rally hitter's run is heading for. On every ball our side passes, a front-row hitter
  * who isn't playing it goes to their run's start, as every real hitter transitions off the net on
- * every pass ('start'). Any second ball a team-mate sends them to attack (the setter's set, the
- * libero's, a bump set, a high ball out of system) is a set to run ('set'). Anything else: none.
+ * every pass ('start'); so does one who passed or dug it themselves, once it is away (they get to
+ * their run from wherever they played it). Any second ball a team-mate sends them to attack (the
+ * setter's set, the libero's, a bump set, a high ball out of system) is a set to run ('set').
+ * Anything else: none.
  */
 export function rallyAttackPhase(f: RallyFacts): 'start' | 'set' | null {
-  if (!f.ourSide || f.byMe) return null;
+  if (!f.ourSide) return null;
   if (f.touches === 1) return f.frontRowHitter && !f.playingIt ? 'start' : null;
-  if (f.touches === 2) return f.setForMe && f.setForThisTouch ? 'set' : null;
+  if (f.touches === 2) return !f.byMe && f.setForMe && f.setForThisTouch ? 'set' : null;
   return null;
+}
+
+/**
+ * The run to an attack target from where the player stands, for the way they face (the ball is
+ * met in front of the hitting shoulder): `shape` 'bend' for the assist's run, `false` for a
+ * straight sprint (the timing rings).
+ */
+export function planFor(
+  me: Athlete,
+  target: Exclude<AttackTarget, { kind: 'start' }>,
+  now: number,
+  pred: () => BallPredictor,
+  shape: RunShape,
+): ApproachPlan | null {
+  const yaw = me.yaw;
+  return target.kind === 'ball'
+    ? planApproach(me, pred(), now, yaw, yaw, undefined, 0, shape)
+    : target.kind === 'point'
+      ? planToPoint(me, now, target.contact, target.tc, yaw, yaw, undefined, 0, shape)
+      : planQuick(me, now, target.spot, target.tTakeoff, yaw, yaw, undefined, shape);
 }
 
 /**
@@ -107,7 +129,9 @@ export class ApproachAssist {
       if (me.state === 'load' || me.state === 'air') this.upFor = target.key;
       if (target.key === this.upFor) return false;
     }
-    if (s <= 0 || !target || me.state !== 'ground' || kind === 'pass' || kind === 'set' || kind === 'block') return false;
+    // (a pass is yours until it is played; once it is away, the run is on)
+    const passing = kind === 'pass' && !me.action?.resolved;
+    if (s <= 0 || !target || me.state !== 'ground' || passing || kind === 'set' || kind === 'block') return false;
     let ax = 0;
     let az = 0;
     let sprint: boolean;
@@ -162,13 +186,7 @@ export class ApproachAssist {
   }
 
   private replan(me: Athlete, target: Exclude<AttackTarget, { kind: 'start' }>, now: number, pred: () => BallPredictor): void {
-    const yaw = me.yaw;
-    const p =
-      target.kind === 'ball'
-        ? planApproach(me, pred(), now, yaw, yaw, undefined, 0, 'bend')
-        : target.kind === 'point'
-          ? planToPoint(me, now, target.contact, target.tc, yaw, yaw, undefined, 0, 'bend')
-          : planQuick(me, now, target.spot, target.tTakeoff, yaw, yaw, undefined, 'bend');
+    const p = planFor(me, target, now, pred, 'bend');
     this.key = target.key;
     this.plannedAt = now;
     this.plan = p && p.error < ASSIST.approach.miss ? p : null;

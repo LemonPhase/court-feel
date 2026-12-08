@@ -27,7 +27,8 @@ import { wheelPlays } from '../playbook';
 import type { RouteView } from '../routes';
 import { DEFAULT_PICK, SETTER_KEYS, SetterCalls, type SetPick, type SetterKey } from '../setterCalls';
 import { kbd } from '../../core/kbd';
-import type { RingMark } from './markers';
+import type { GuideMark, RingMark } from './markers';
+import { guideSpot, RunCue, runRings } from '../runCue';
 import { Mode } from './mode';
 
 type Phase = 'prepare' | 'serve' | 'live' | 'dead';
@@ -78,6 +79,10 @@ export class MiniRally extends Mode {
   private helpFor: unknown = null;
   /** the floor ring at the spot the user is setting to */
   private pickRing!: RingMark;
+  /** the run-up guide: when to start your run and press jump for the attack coming to you */
+  readonly runCue = new RunCue();
+  /** ... and the take-off spot and the timing rings on the floor */
+  private guide!: GuideMark;
 
   setup(): void {
     const g = this.g;
@@ -134,6 +139,7 @@ export class MiniRally extends Mode {
     }
     this.pickRing = g.markers.ring(MINI_RALLY.ring.colour, MINI_RALLY.ring.size);
     this.pickRing.visible = false;
+    this.guide = g.markers.approachGuide();
     g.hud.setTitle('Mini Rally · you are the ' + g.me.stats.name);
     this.plays = g.autoUser ? null : (SET_PLAYS[this.position] ?? null);
     this.callIdx = 0;
@@ -386,10 +392,41 @@ export class MiniRally extends Mode {
         this.pickRing.fade(SET_PICK.ring.lit, dt);
       }
     }
+    this.drawRun(dt);
     if (!this.plays) return;
     for (let i = 0; i < this.plays.length; i++) if (this.g.keyPressed('Digit' + (i + 1))) this.selectCall(i);
     // the ball the setter called is played out: your next-ball call is this ball's now
     if (this.scoreCall !== `${this.callOn}/${this.callNext}`) this.updateScore();
+  }
+
+  /**
+   * The run-up guide (Settings), for the attack coming to you (`userAttack`: a set to you, or the
+   * fast set or quick you will get off our pass): the take-off spot, and the timing rings for a
+   * straight sprint from where you are (on the floor round your feet, or round the crosshair in
+   * first person). While our pass goes up and there is no run to time yet, the spot is where your
+   * run starts.
+   */
+  private drawRun(dt: number): void {
+    const g = this.g;
+    const me = g.me;
+    const target = g.settings.runUpGuide ? this.userAttack() : null;
+    const plan = this.runCue.update(me, target, g.simTime, () => g.ball.ensurePrediction(g.env));
+    const rings = runRings(plan ? plan.tStart : -1, plan ? plan.tPress : -1, g.simTime, me.state === 'ground');
+    const fp = g.rig.mode === 'fp';
+    g.hud.runRings(fp ? rings.run : null, fp ? rings.jump : null);
+    this.guide.update(
+      {
+        spot: guideSpot(target, plan),
+        from: null,
+        plant: null,
+        feet: me.rpos,
+        pulse: 0,
+        urge: false,
+        untilRun: fp ? null : rings.run,
+        untilJump: fp ? null : rings.jump,
+      },
+      dt,
+    );
   }
 
   /** your routes as a hitter, and the play our setter has called (the route strip and panel) */

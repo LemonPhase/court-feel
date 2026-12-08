@@ -87,7 +87,7 @@ export const TEXT = {
   click: 'Click to swing',
   tap: 'Tap to swing',
   slowIntro: 'Now you drive, in slow motion. Nothing waits this time.',
-  soloIntro: 'Full speed. Run when you see GO.',
+  soloIntro: 'Full speed. Run as the white ring closes on you.',
   again: "Let's take that one again.",
   aim: 'You aim with where you look: higher is deeper.',
   toss: 'Hold to toss',

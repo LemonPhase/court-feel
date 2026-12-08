@@ -1343,7 +1343,11 @@ export class Menu {
           ),
           sw('Spike timing collar', 'spikeCollar', 'In the air, the arc around the crosshair: gold when a swing now is Perfect.'),
           sw('Spike slow-mo', 'slowmoAssist', 'Time slows as the ball reaches you in the air.'),
-          sw('Run-up spot and GO', 'runUpGuide', 'Spike and Serve Drills: where to take off, and GO when to start your run.'),
+          sw(
+            'Run-up spot and timing',
+            'runUpGuide',
+            'Where to take off, and two rings that close in on you: start your run (white), press jump (gold). Spike Drill and Mini Rally; the Serve Drill shows GO.',
+          ),
           sw('Landing marker', 'landingMarker', 'A ring where the ball will land. It closes in as the ball drops.'),
         ]),
         part('Setting', [

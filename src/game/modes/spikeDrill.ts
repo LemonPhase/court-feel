@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COACH_TOSS, COURT, RUN_UP_GO, SPIKE_DRILL, type PositionId } from '../../config';
+import { COACH_TOSS, COURT, SPIKE_DRILL, type PositionId } from '../../config';
 import { R } from '../../physics/ball';
 import { solveApex } from '../../physics/solve';
 import { SetterBrain } from '../../ai/setter';
@@ -20,6 +20,7 @@ import {
 } from '../plays';
 import type { ApproachLine } from '../tutorial';
 import type { AttackTarget } from '../approachAssist';
+import { runRings } from '../runCue';
 import { kbd } from '../../core/kbd';
 import type { GuideMark, ShadowMark, ZoneMark } from './markers';
 import { Mode } from './mode';
@@ -80,12 +81,11 @@ export class SpikeDrill extends Mode {
   private lastGrade: ContactEvent | null = null;
   private userTouched = false;
   private tossed = false;
-  /** when a perfect approach would start for the current set (the GO cue) */
-  private goAt = -1;
+  /** the approach line's run is one the timing rings show (it gets to the ball) */
+  private cued = false;
   private plannedFor: unknown = null;
   /** what the user's attack is heading for this rep, once the drill has worked it out (`userAttack`) */
   private attack: AttackTarget | null = null;
-  private ringPulse = 0;
   private tmp = { x: 0, y: 0, z: 0 };
   /** the routes this position calls (keys 1-5), if it has any */
   private plays: readonly SetPlay[] | null = null;
@@ -406,7 +406,7 @@ export class SpikeDrill extends Mode {
     this.line.spot.z = spot.z - off.z;
     this.line.start.x = lane.sx;
     this.line.start.z = lane.sz;
-    // GO cue: when a perfect approach would start
+    // the timing rings: when a perfect approach would start, and when it plants
     const lt = g.ball.lastTouch;
     const setUp = g.ball.active && lt && (early ? lt.kind === 'feed' : lt.kind === 'set' || (this.position === 'S' && lt.kind === 'feed'));
     if (setUp && lt !== this.plannedFor && me.state === 'ground') {
@@ -437,7 +437,7 @@ export class SpikeDrill extends Mode {
         plan = planApproach(me, pred, g.simTime, 0, 0);
         this.attack = { kind: 'ball', key: lt };
       }
-      this.goAt = plan && plan.error < SPIKE_DRILL.guide.goError ? plan.tStart : -1;
+      this.cued = !!plan && plan.error < SPIKE_DRILL.guide.goError;
       if (plan) {
         const l = this.line;
         l.tGo = plan.tStart;
@@ -451,15 +451,6 @@ export class SpikeDrill extends Mode {
         l.plant = { x: at.pos.x, z: at.pos.z };
       }
     }
-    const showRing = g.settings.runUpGuide || g.tutorial.active;
-    if (this.goAt > 0 && g.simTime >= this.goAt) {
-      this.goAt = -1;
-      if (showRing) {
-        g.hud.go();
-        this.ringPulse = 1;
-      }
-    }
-    this.ringPulse = Math.max(0, this.ringPulse - dt * RUN_UP_GO.fade);
     this.updateShadow();
   }
 
@@ -491,14 +482,20 @@ export class SpikeDrill extends Mode {
     this.zoneMarker.update(dt);
     const g = this.g;
     const teach = g.tutorial.active;
+    const shown = g.settings.runUpGuide || teach;
+    const rings = runRings(this.cued && shown ? this.line.tGo : -1, this.line.tPlant, g.simTime, g.me.state === 'ground');
+    const fp = g.rig.mode === 'fp';
+    g.hud.runRings(fp ? rings.run : null, fp ? rings.jump : null);
     this.guide.update(
       {
-        spot: g.settings.runUpGuide || teach ? this.line.spot : null,
+        spot: shown ? this.line.spot : null,
         from: teach && g.tutorial.showPath() ? this.line.start : null,
         plant: this.line.plant,
         feet: g.me.rpos,
-        pulse: this.ringPulse,
+        pulse: 0,
         urge: g.tutorial.urgeRun(),
+        untilRun: fp ? null : rings.run,
+        untilJump: fp ? null : rings.jump,
       },
       dt,
     );
@@ -639,6 +636,7 @@ export class SpikeDrill extends Mode {
     if (p === 'feed') {
       this.tossed = false;
       this.line.tGo = this.line.tPlant = -1;
+      this.cued = false;
       this.g.tutorial.noteFeed();
     }
   }

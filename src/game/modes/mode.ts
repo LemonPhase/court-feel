@@ -48,6 +48,11 @@ export interface DrillHud {
   /** a call at the very top of the screen, clear of the ball, until `topCall(null)` (their jump serve, until the server leaves the floor) */
   topCall(text: string | null): void;
   go(): void;
+  /**
+   * The timing rings around the crosshair (first person): s until the run ring closes (start the
+   * run) and until the jump ring closes (press jump); null hides a ring.
+   */
+  runRings(untilRun: number | null, untilJump: number | null): void;
   call(
     who: string,
     word: string,

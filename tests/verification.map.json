@@ -606,7 +606,10 @@
       "note": "Measured: with every number of the section moved by 2%, this is the first run of the trace to play differently. Others may too: the comparison explains only the first."
     },
     "RUN_UP_GO": {
-      "manual": "How long the GO cue takes to fade. No unit test went red and the trace played the same with it changed: a person watches the cue in the Spike Drill."
+      "manual": "How long the GO cue takes to fade. No unit test went red and the trace played the same with it changed: a person watches the cue in the Serve Drill."
+    },
+    "RUN_RINGS": {
+      "unit": ["approachAssist"]
     },
     "SET_PICK": {
       "trace": ["setter/S/good"],

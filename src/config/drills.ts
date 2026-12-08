@@ -9,7 +9,8 @@
 // long the drill's lines stay up (`say`) and how far off the start spot you may end a rep before
 // you are walked back (`slack`). `COACH_TOSS`: the coach's toss to the setter, one toss for the
 // Spike, Block and Receive drills. `RUN_UP_GO`: how fast the run-up guide's GO pulse dies away
-// (Spike and Serve drills). `SET_PICK`: the ring at the spot your set goes to and the line for a
+// (Serve drill). `RUN_RINGS`: the run-up guide's timing rings, when to start your run and when to
+// press jump (Spike drill and Mini Rally). `SET_PICK`: the ring at the spot your set goes to and the line for a
 // call that comes too late (Setter drill and Mini Rally)
 //
 // `TUTORIAL`: The first-run lesson and the serve lessons: their speeds (together, slow motion), how
@@ -87,12 +88,24 @@ export const COACH_TOSS = {
 } as const;
 
 /**
- * The GO of the run-up guide, in the Spike drill and under the toss of the Serve drill's two jump
- * serves: at the moment a full run-up would start, the guide at your plant spot pulses, and the
- * pulse dies away at `fade` a second (it is gone in 0.4 s). Tuned by play: first seen in the Spike
- * drill (659dff6, 2026-11-02) and written again for the Serve drill (40cb538, 2026-11-14).
+ * The GO of the run-up guide, under the toss of the Serve drill's two jump serves: at the moment a
+ * full run-up would start, the guide at your plant spot pulses, and the pulse dies away at `fade` a
+ * second (it is gone in 0.4 s). Tuned by play: first seen in the Spike drill (659dff6, 2026-11-02)
+ * and written again for the Serve drill (40cb538, 2026-11-14); the Spike drill has `RUN_RINGS` now.
  */
 export const RUN_UP_GO = { fade: 2.5 } as const;
+
+/**
+ * The run-up guide's timing rings (Spike drill and Mini Rally, issue #117): two rings close in on
+ * you, the first as a straight full sprint from where you stand must start (Shift+W), the second as
+ * you must press jump for the plant. Each shows for the last `lead` s before its moment, closing at
+ * one speed, so the gap between them is the run's own rhythm; at its moment it lights and is gone
+ * `flash` s later. While you wait for the run the moment is worked out again when you have moved
+ * `replan.dist` m or turned `replan.yaw` rad, at most every `replan.gap` s; once the run is under
+ * way it holds. A run that would still be `miss` m off the spot shows no rings (the ball is too far
+ * to get to). Our calls, not yet played: 1 s is about a three-step approach's rhythm.
+ */
+export const RUN_RINGS = { lead: 1, flash: 0.3, replan: { dist: 0.3, yaw: 0.35, gap: 0.1 }, miss: 0.6 } as const;
 
 /**
  * Your pick as the setter, in the Setter drill and in the Mini Rally (as its setter, or as the

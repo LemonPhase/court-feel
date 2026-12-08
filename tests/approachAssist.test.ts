@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { sanitizeSettings } from '../src/app/settings';
-import { ASSIST, CONTACT, DEFAULT_SETTINGS, PLAYER, SIM, type Settings } from '../src/config';
+import { ASSIST, CONTACT, DEFAULT_SETTINGS, PLAYER, RUN_RINGS, SIM, TIMING, type Settings } from '../src/config';
 import { ghostTrack, isInsideRun, planToPoint, simulateApproach, type ApproachPlan } from '../src/game/approach';
 import {
   APPROACH_CHOICES,
@@ -12,6 +12,7 @@ import {
 } from '../src/game/approachAssist';
 import type { MiniRally } from '../src/game/modes/miniRally';
 import { laneFor } from '../src/game/plays';
+import { guideSpot, RunCue, runRings } from '../src/game/runCue';
 import { Athlete } from '../src/game/athlete';
 import { idleIntent } from '../src/game/intent';
 import { headlessGame } from './headlessGame';
@@ -42,6 +43,14 @@ describe('the planner hands the player a run to follow', () => {
     expect(p.inside).toBe(false);
     expect(p.carry).toBe(PLAYER.plantCarry);
     expect(p.bend).not.toBe(0);
+  });
+
+  it("a player's run planned while they are still moving across the court is aimed off their momentum onto the spot", () => {
+    const a = hitter(4.3, 3.6);
+    a.vel.set(4.16, 0, -2.56);
+    const { contact, tc } = contactAt(a, 4.05, 1.2);
+    const p = planToPoint(a, 0, contact, tc, 0, 0, undefined, 0, 'bend')!;
+    expect(p.error).toBeLessThan(0.15);
   });
 
   it('the ghost stands still until the run starts and ends where the plan plants', () => {
@@ -218,6 +227,20 @@ describe('the approach assist moves the body along the perfect run, never the ba
     expect(cmd).toEqual({ moveX: 0.2, moveZ: 0, sprint: false });
   });
 
+  it('a pass already played is no reason to stand still: the assist runs you on', () => {
+    const a = hitter();
+    a.startAction('pass', 0).resolved = true;
+    const cmd = { moveX: 0, moveZ: 0, sprint: false };
+    expect(new ApproachAssist().frame(a, cmd, highBall(a), 1, 0, NO_BALL)).toBe(true);
+  });
+
+  it('a pass still to be played is yours: the assist waits', () => {
+    const a = hitter();
+    a.startAction('pass', 0);
+    const cmd = { moveX: 0, moveZ: 0, sprint: false };
+    expect(new ApproachAssist().frame(a, cmd, highBall(a), 1, 0, NO_BALL)).toBe(false);
+  });
+
   it('the plant is yours: once loading, the assist lets go', () => {
     const a = hitter();
     a.jumpPress();
@@ -313,8 +336,11 @@ describe('the approach assist in the Mini Rally: off the net on every pass, and 
     expect(rallyAttackPhase(facts)).toBe('start');
   });
   it('the passer is not sent anywhere while they play it', () => {
-    expect(rallyAttackPhase({ ...facts, byMe: true })).toBe(null);
     expect(rallyAttackPhase({ ...facts, playingIt: true })).toBe(null);
+  });
+  it("a hitter who passed or dug the first ball goes to their run's start like the rest", () => {
+    expect(rallyAttackPhase({ ...facts, byMe: true })).toBe('start');
+    expect(rallyAttackPhase({ ...facts, byMe: true, frontRowHitter: false })).toBe(null);
   });
   it("a libero's second ball to you is a set to run", () => {
     expect(rallyAttackPhase({ ...facts, touches: 2, setForMe: true, setForThisTouch: true })).toBe('set');
@@ -366,6 +392,161 @@ describe('the approach assist in the Mini Rally: off the net on every pass, and 
     }
     expect(before).toBeGreaterThan(2);
     expect(after).toBeLessThan(before - 1.5);
+  });
+});
+
+/**
+ * A Mini Rally where the player passes the first serve that comes their way (put under it, pass
+ * pressed on time), then has only hands that jump at the followed run's plant. Returns how far the
+ * ball is from the hitting hand at the top of that jump (Infinity: none), and whether a set came.
+ */
+function passThenHit(pos: 'OH' | 'OPP', seed: number) {
+  const game = headlessGame('rally', pos, seed);
+  (game.host.settings as Settings).approachAssist = 1;
+  const home = (game.mode as MiniRally).home;
+  const me = game.seat.athlete;
+  const ideal = new THREE.Vector3();
+  const b = { x: 0, y: 0, z: 0 };
+  let passAt = -1;
+  let passed = false;
+  let set = false;
+  let cued = false;
+  let pressAt = -1;
+  let releaseAt = -1;
+  let rising = false;
+  for (let f = 0; f < 30 * 60; f++) {
+    const now = game.sim.simTime;
+    const lt = game.sim.ball.lastTouch;
+    const hands = { ...idleIntent(), yaw: 0 };
+    if (passAt < 0 && !passed && lt?.kind === 'serve' && lt.side === -1 && game.sim.ball.active) {
+      const pred = game.sim.ball.ensurePrediction(game.sim.env);
+      const t = pred.descendThrough(me.height * 0.34 + 0.05, now);
+      if (t > 0 && pred.posAt(t, b) && b.z > 0.5) {
+        game.seat.place(b.x, b.z + 0.45, 0);
+        passAt = t - TIMING.passLead;
+      }
+    }
+    if (passAt > 0 && now >= passAt) {
+      hands.pressed = ['pass'];
+      passAt = 0;
+    }
+    if (lt?.athlete === me && lt.kind === 'pass') passed = true;
+    if (passed && lt?.kind === 'set' && lt.side === 1 && home.setFor === me) set = true;
+    if (set && me.state === 'ground' && (game.mode as MiniRally).runCue.plan) cued = true;
+    const p = game.seat.approach.plan;
+    if (set && p && pressAt < 0 && me.state === 'ground' && now >= p.tPress - 1 / 120) {
+      pressAt = now;
+      releaseAt = now + p.hold;
+      hands.pressed = ['jump'];
+      hands.held = ['jump'];
+    } else if (pressAt >= 0 && releaseAt > 0 && now < releaseAt) hands.held = ['jump'];
+    else if (releaseAt > 0) {
+      hands.released = ['jump'];
+      releaseAt = 0;
+    }
+    game.frame(hands);
+    if (me.state === 'air' && pressAt >= 0) {
+      if (me.vel.y > 0) rising = true;
+      else if (rising) {
+        me.idealContact(ideal);
+        const bp = game.sim.ball.pos;
+        return { set, cued, atTop: Math.hypot(bp.x - ideal.x, bp.y - ideal.y, bp.z - ideal.z) };
+      }
+    }
+    if (passed && (lt?.side === -1 || game.sim.ball.state.rest)) break;
+  }
+  return { set, cued, atTop: Infinity };
+}
+
+describe('the approach assist after your own first touch', () => {
+  it('an outside who passes the serve is run from the pass to the set and meets it at the top of the jump', () => {
+    const r = passThenHit('OH', 3000);
+    expect(r.set).toBe(true);
+    expect(r.atTop).toBeLessThan(CONTACT.spikeReach);
+  });
+});
+
+describe('the timing rings: when to start your run and when to press jump', () => {
+  it('a player who sprints straight at the spot as the run ring closes, and presses jump as the jump ring closes, meets the ball at the top of the jump', () => {
+    const a = hitter();
+    const { contact, tc } = contactAt(a, -4.05, 2.2);
+    const p = new RunCue().update(a, { kind: 'point', contact, tc, key: 'b' }, 0, NO_BALL)!;
+    expect(p).not.toBe(null);
+    const ideal = new THREE.Vector3();
+    let t = 0;
+    let rising = false;
+    let top: { t: number; miss: number } | null = null;
+    for (let i = 0; i < SIM.hz * 4 && !top; i++) {
+      if (i % 2 === 0) {
+        // the player's hands: Shift+W at the spot once the run ring has closed, Space on the jump ring
+        const dx = p.feet.x - a.pos.x;
+        const dz = p.feet.z - a.pos.z;
+        const d = Math.hypot(dx, dz) || 1;
+        const run = t >= p.tStart - 1e-9;
+        a.cmd = { moveX: run ? dx / d : 0, moveZ: run ? dz / d : 0, sprint: run, faceYaw: 0 };
+        if (a.state === 'ground' && t >= p.tPress - 1e-9) a.jumpPress();
+        if (a.state === 'load' && t >= p.tPress + p.hold - 1e-9) a.jumpRelease();
+      }
+      t += DT;
+      a.step(DT, t);
+      if (a.state === 'air') {
+        if (a.vel.y > 0) rising = true;
+        else if (rising) top = { t, miss: a.idealContact(ideal).distanceTo(contact) };
+      }
+    }
+    expect(top).not.toBe(null);
+    expect(top!.miss).toBeLessThan(CONTACT.spikeReach);
+    expect(Math.abs(top!.t - tc)).toBeLessThan(0.05);
+  });
+
+  it('standing further back before the run, the run ring closes earlier', () => {
+    const a = hitter();
+    const { contact, tc } = contactAt(a, -4.05, 2.2);
+    const target: AttackTarget = { kind: 'point', contact, tc, key: 'b' };
+    const cue = new RunCue();
+    const first = cue.update(a, target, 0, NO_BALL)!.tStart;
+    a.place(a.pos.x, a.pos.z + 1, 0);
+    const later = cue.update(a, target, RUN_RINGS.replan.gap, NO_BALL)!.tStart;
+    expect(later).toBeLessThan(first - 0.1);
+  });
+
+  it('once the run is under way the rings hold still', () => {
+    const a = hitter();
+    const { contact, tc } = contactAt(a, -4.05, 2.2);
+    const target: AttackTarget = { kind: 'point', contact, tc, key: 'b' };
+    const cue = new RunCue();
+    const p = cue.update(a, target, 0, NO_BALL)!;
+    a.place(a.pos.x, a.pos.z + 1, 0);
+    expect(cue.update(a, target, p.tStart + 0.05, NO_BALL)!.tStart).toBe(p.tStart);
+  });
+
+  it('a ring shows for its last moments, lights its moment, and none once you have left the floor', () => {
+    const L = RUN_RINGS.lead;
+    expect(runRings(1, 1.5, 0.2, true)).toEqual({ run: 0.8, jump: null });
+    expect(runRings(1, 1.5, 1, true)).toEqual({ run: 0, jump: 0.5 });
+    expect(runRings(1, 1.5, 1 + RUN_RINGS.flash + 0.01, true).run).toBe(null);
+    expect(runRings(1, 1.5, 1.5 - L - 0.01, true).jump).toBe(null);
+    expect(runRings(1, 1.5, 1, false)).toEqual({ run: null, jump: null });
+    expect(runRings(-1, -1, 1, true)).toEqual({ run: null, jump: null });
+  });
+
+  it('while our pass goes up the spot shows where your run starts; once your run is planned, where you take off', () => {
+    const a = hitter(0, 6);
+    expect(guideSpot({ kind: 'start', x: -4.85, z: 3.7, key: 'p' }, null)).toEqual({ x: -4.85, z: 3.7 });
+    const { contact, tc } = contactAt(a, -4.05, 2.2);
+    const p = new RunCue().update(hitter(), { kind: 'point', contact, tc, key: 'b' }, 0, NO_BALL)!;
+    expect(guideSpot({ kind: 'point', contact, tc, key: 'b' }, p)).toEqual({ x: p.feet.x, z: p.feet.z });
+    expect(guideSpot(null, null)).toBe(null);
+  });
+
+  it('the Spike Drill no longer flashes GO: the rings say when', () => {
+    const game = headlessGame('spike', 'OH');
+    for (let f = 0; f < 8 * 60; f++) game.frame();
+    expect(game.said.filter((x) => x === 'go')).toEqual([]);
+  });
+
+  it('after your own pass, the rings are up for the set to you in the Mini Rally', () => {
+    expect(passThenHit('OH', 3000).cued).toBe(true);
   });
 });
 

@@ -240,7 +240,9 @@ function planTo(
     const tPress = Math.max(now + 0.02, tc - riseTime(H) - hold);
     // where the run is aimed. A straight run is aimed at the feet. A curved one is flown off its
     // last heading, to one side of the line it started on: it is aimed a little to the other side,
-    // corrected from the simulated miss until the feet come down where they must
+    // corrected from the simulated miss until the feet come down where they must. So is the
+    // player's run ('bend'), straight or not: a player still moving across the court as the set
+    // goes up (off their own pass) carries that way, and is aimed off it
     const aim = feet.clone();
     const dir = new THREE.Vector3();
     let total = 0;
@@ -272,7 +274,7 @@ function planTo(
       r = simulateApproach(me, now, lo, tPress, hold, dir, runYaw, airYaw, tc, bend, total, carry);
       const mx = r.pos.x - feet.x;
       const mz = r.pos.z - feet.z;
-      if (!bend || Math.hypot(mx, mz) < 0.04) break;
+      if ((!bend && curved !== 'bend') || Math.hypot(mx, mz) < 0.04) break;
       aim.x -= mx;
       aim.z -= mz;
     }

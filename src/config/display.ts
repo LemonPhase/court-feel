@@ -805,6 +805,13 @@ export const FX = {
     /** the line to jump from: its size (m), and how close the feet are (m) when it lights green */
     line: { width: 1.1, depth: 0.11, on: 0.4 },
   },
+  /**
+   * The timing rings (`RUN_RINGS`): on the floor around your feet in third person, radius (m) from
+   * `floor.from` closing to `floor.to` at the moment; around the crosshair in first person, radius
+   * (px) from `hud.from` to `hud.to` (the crosshair is 7 px). The run ring is white, the jump ring
+   * gold (the action colour); each lights green at its moment.
+   */
+  runRings: { floor: { from: 1.8, to: 0.42 }, hud: { from: 120, to: 13 } },
   hitStopPerfect: 0.07,
   /** extra hit-stop for a Perfect at full power (scaled by the ball speed) */
   hitStopPower: 0.035,

@@ -3,6 +3,7 @@ import type { Grade } from '../game/athlete';
 import { FX, TIMING } from '../config';
 import { COLLAR_DEG_PER_S, collarDegrees, collarZone, CUE_NAMES, CUE_ORDER, type Cue, type CueId } from '../game/tutorial';
 import type { CallSheetView } from '../game/callRuns';
+import { ringFade, ringSize } from '../game/runCue';
 
 const GRADE_CLASS: Record<Grade, string> = {
   Perfect: 'g-perfect',
@@ -75,6 +76,8 @@ export class Hud {
   /** a tick on the ring, outside its mask so it reads over the court: where to let go of a held toss */
   private chargeMark: HTMLDivElement;
   private goCue: HTMLDivElement;
+  private runRing: HTMLDivElement;
+  private jumpRing: HTMLDivElement;
   private callout: HTMLDivElement;
   private callWho: HTMLDivElement;
   private callWord: HTMLDivElement;
@@ -159,6 +162,8 @@ export class Hud {
     this.coachKeys = el('span', 'coach-keys', this.coachCue);
     this.coachText = el('span', 'coach-text', this.coachCue);
     this.goCue = el('div', 'go-cue', this.root, 'GO');
+    this.runRing = el('div', 'run-ring', this.root);
+    this.jumpRing = el('div', 'run-ring jump', this.root);
     this.callout = el('div', 'callout', this.root);
     const bubble = el('div', 'callout-bubble', this.callout);
     this.callWho = el('div', 'callout-who', bubble);
@@ -480,7 +485,28 @@ export class Hud {
     if (mark !== null) this.chargeMark.style.setProperty('--m', `${180 + mark * 360}deg`);
   }
 
-  /** approach timing cue */
+  /**
+   * The timing rings round the crosshair (first person): each closes on it at its moment (start
+   * the run; press jump), lights green and fades. `null` hides a ring.
+   */
+  runRings(untilRun: number | null, untilJump: number | null): void {
+    const H = FX.runRings.hud;
+    const draw = (ring: HTMLDivElement, until: number | null) => {
+      if (until === null) {
+        ring.style.opacity = '0';
+        return;
+      }
+      const r = ringSize(until, H.from, H.to);
+      ring.style.width = ring.style.height = `${2 * r}px`;
+      ring.style.margin = `${-r}px 0 0 ${-r}px`;
+      ring.style.opacity = `${ringFade(until)}`;
+      ring.classList.toggle('now', until <= 0);
+    };
+    draw(this.runRing, untilRun);
+    draw(this.jumpRing, untilJump);
+  }
+
+  /** approach timing cue (the Serve drill's GO) */
   go(): void {
     this.goCue.classList.remove('show');
     void this.goCue.offsetWidth;
