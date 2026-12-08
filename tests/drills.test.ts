@@ -204,8 +204,11 @@ describe('Mini Rally: back to your place for the next point', () => {
   it('a player too far away to be back in the drill’s own time is put on their spot when it is up', () => {
     const game = headlessGame('rally', 'L');
     const me = game.seat.athlete;
-    // the first point is played out, and the drill sends its libero back to their place
-    for (let f = 0; f < 60 * 60 && !game.host.userReturning; f++) game.frame();
+    // points are played out until the drill sends its libero back to their place. That needs a point
+    // the libero ran for, and a run of the other team's aces sends nobody back: it is given three
+    // minutes, not one (on this seed the first came at 30 s, and at 110 s once the middle went with the
+    // setter off a semi-system pass, 2026-12-08: over twelve seeds the libero is sent back as often as before)
+    for (let f = 0; f < 180 * 60 && !game.host.userReturning; f++) game.frame();
     expect(game.host.userReturning).toBe(true);
     // they are at the far end of the hall: no jog covers 20 m in the time there is
     me.place(12, 22, 0);

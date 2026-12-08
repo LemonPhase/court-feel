@@ -2748,7 +2748,7 @@ describe('between points (Mini Rally)', () => {
     let switched = 0;
     let lastServer = 0;
     play(
-      180,
+      240,
       (rally, phase) => {
         if (phase !== 'dead') return;
         const next = (rally as unknown as { servingSide: 1 | -1 }).servingSide;
@@ -2769,8 +2769,10 @@ describe('between points (Mini Rally)', () => {
     );
     expect(checked).toBeGreaterThan(1000);
     expect(switched).toBeGreaterThan(3);
-    // (three minutes of one game: it needs four changes of server, and two minutes gave three once
-    // the defence split-stepped on the hit, 2026-12-06)
+    // (four minutes of one game: it needs four changes of server. Two minutes gave three once the
+    // defence split-stepped on the hit, 2026-12-06; three gave three once the middle went with the
+    // setter off a semi-system pass: the other team's server then won every point from 12 s to 126 s,
+    // five of them aces, 2026-12-08. Over twelve seeds the server changes as often as before)
   }, 30_000);
 
   it('on the whistle nobody turns round: a player on the run keeps on its way for a reaction time, then pulls up, and only then walks to its next spot (MatusGib, 2026-12-05)', () => {
