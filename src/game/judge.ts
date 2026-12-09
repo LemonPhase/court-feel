@@ -71,7 +71,7 @@ export class Judge {
   arm(ball: BallEntity): void {
     if (!this.armed) this.wide = null;
     this.armed = true;
-    this.count(ball);
+    this.see(ball);
     this.prevZ = ball.pos.z;
     this.prevX = ball.pos.x;
     this.prevY = ball.pos.y;
@@ -97,15 +97,15 @@ export class Judge {
    * (11.1.1) or the team's chase of its own ball out wide (10.1.2). Called on the next step.
    */
   played(ball: BallEntity): void {
-    this.count(ball);
+    this.see(ball);
     const lt = ball.lastTouch;
     if (!lt || lt.side === 0 || lt.kind === 'block') return;
     const w = this.armed ? this.wide : null;
     if (ball.pos.z * lt.side < -R && !(w && w.team === lt.side)) this.fault = this.make('their-space', ball.pos.x, ball.pos.z, lt.side);
   }
 
-  /** a new touch: the team's hits (each touch is counted once, whether or not it arms the judge) */
-  private count(ball: BallEntity): void {
+  /** a new touch: the team's hits (each touch is counted once, whether or not it arms the judge, whoever asks first) */
+  see(ball: BallEntity): void {
     const lt = ball.lastTouch;
     if (!lt || lt === this.counted) return;
     this.counted = lt;
@@ -132,7 +132,7 @@ export class Judge {
   /** call after each ball step */
   step(ball: BallEntity, events: CollisionEvent[], netTop: number): Outcome | null {
     if (!this.armed || !ball.active) return null;
-    this.count(ball);
+    this.see(ball);
     const p = ball.pos;
     const lastSide: 1 | -1 = (ball.lastTouch?.side || (this.prevZ >= 0 ? 1 : -1)) as 1 | -1;
     let res: Outcome | null = this.fault;

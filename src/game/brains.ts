@@ -3,6 +3,7 @@ import type { BallEnv } from '../physics/ball';
 import type { Athlete } from './athlete';
 import type { BallEntity, TouchKind } from './ballEntity';
 import type { ContactSystem } from './contact';
+import type { Chase } from './wideChase';
 
 /**
  * What a brain may use of the game: the clock, the random stream, the ball, the net, the contact
@@ -24,6 +25,8 @@ export interface AiHost {
   readonly athletes: readonly Athlete[];
   /** rally modes: is the ball in play */
   readonly ballLive: boolean;
+  /** a ball one team may chase into the other free zone and play back outside the antenna (FIVB 10.1.2), or null */
+  readonly chase: Chase | null;
   /** give an athlete its brain (a team adding a player) */
   setBrain(a: Athlete, b: Brain): void;
   /** a touch the brain made without the contact system (the AI setter's set) */

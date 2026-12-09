@@ -65,6 +65,7 @@ import { pixelRatioFor, QualityGovernor } from './quality';
 import { BlockBot, isBotQuality, ServeBot, SpikeBot, TouchBot, type BotQuality } from './bot';
 import { Effects } from '../fx/effects';
 import { reached, Tutorial, type Lesson, type TutorialBegin } from '../game/tutorial';
+import type { Chase } from '../game/wideChase';
 
 /** consecutive frames that throw before the game stops and shows the crash screen */
 const MAX_FAILED_FRAMES = 10;
@@ -408,6 +409,10 @@ export class Game implements AiHost {
   }
   set ballLive(live: boolean) {
     this.sim.ballLive = live;
+  }
+  /** a ball one team may chase into the other free zone (`Simulation.chase`) */
+  get chase(): Chase | null {
+    return this.sim.chase;
   }
   /** the drill being played: the simulation steps it */
   get mode(): Mode | null {

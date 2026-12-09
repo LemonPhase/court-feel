@@ -674,6 +674,15 @@ export const CONTACT = {
    * its height alone, and it is the easiest one to get under. Our own estimates.
    */
   overControl: { easy: 10, hard: 20, loss: 0.8, rebound: 0.5, slide: 0.7 },
+  /**
+   * A ball chased back from the other team's free zone (FIVB 10.1.2): it has to cross the net's line
+   * again outside the antenna it went out past, so it is aimed to cross `out` m outside that antenna
+   * (room for the pass's own error: one off by more than that comes back inside it, out) and on, along
+   * the same line, `depth` m into our side, kept at least `near` m off the net and `edge` m inside the
+   * boards; `y` m up, peaking at `apex` m: high, so a team-mate has time to get under it for the third
+   * ball. Our own estimates: a chaser plays it back as a high bump towards their own court, no study.
+   */
+  playBack: { out: 0.9, depth: 3.5, near: 1.5, edge: 1.5, y: 2.4, apex: 5.0 },
   handsErr: 0.7,
   handsMaxSpeed: 15,
   /**

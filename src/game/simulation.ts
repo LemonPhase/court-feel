@@ -9,6 +9,7 @@ import { ContactSystem, type ContactEvent, type SetOption } from './contact';
 import { Judge, type Outcome } from './judge';
 import { defaultPassTarget, defaultSetOptions } from './plays';
 import { Seat, type SeatHost } from './seat';
+import { chaseOf, playBackTarget, type Chase } from './wideChase';
 import type { SetPick } from './setterCalls';
 
 /**
@@ -79,6 +80,8 @@ export class Simulation implements AiHost {
   simTime = 0;
   /** rally modes: is the ball in play (AI teams read this) */
   ballLive = false;
+  /** a ball one team may chase into the other free zone and play back outside the antenna (FIVB 10.1.2), worked out at the start of each step */
+  chase: Chase | null = null;
 
   constructor(private hooks: SimulationHooks) {
     // eslint-disable-next-line @typescript-eslint/no-this-alias
@@ -97,7 +100,7 @@ export class Simulation implements AiHost {
       aimTargetFor: (a, out) => hooks.aimTargetFor(a, out),
       emitContact: (ev) => this.touched(ev),
       rand: () => this.rng.next(),
-      passTarget: (a) => this.drill?.passTarget?.(a) ?? defaultPassTarget(a),
+      passTarget: (a) => this.playBack(a) ?? this.drill?.passTarget?.(a) ?? defaultPassTarget(a),
       setOptions: (a) => this.drill?.setOptions?.(a) ?? defaultSetOptions(a),
       setPick: (a) => this.drill?.setPick?.(a) ?? null,
       setLevel: () => hooks.setLevel?.() ?? 'easy',
@@ -151,6 +154,13 @@ export class Simulation implements AiHost {
     this.hooks.contact(ev);
   }
 
+  /** a chaser's touch on the ball over there goes back outside the same antenna (a dive's too) */
+  private playBack(a: Athlete): { x: number; y: number; z: number; apex: number } | null {
+    const c = this.chase;
+    if (!c || c.team !== a.side || this.ball.pos.z * a.side >= 0) return null;
+    return playBackTarget(this.ball.pos, c.sx, a.side);
+  }
+
   onAiContact(a: Athlete, kind: TouchKind, speed: number): void {
     this.hooks.aiContact(a, kind, speed);
   }
@@ -179,6 +189,7 @@ export class Simulation implements AiHost {
   /** one fixed step: brains, each player's seat (the auto jump set), athletes, the players' actions, contacts, the ball, the judge, the drill, in that order */
   step(dt: number): void {
     this.simTime += dt;
+    this.chase = chaseOf(this.judge, this.ball, this.env);
     for (const [, b] of this.brains) b.step(dt, this);
     // each player's arms get ready, and their body goes up for a set by itself (Auto jump set)
     for (const seat of this.seats) seat.beforeStep();
