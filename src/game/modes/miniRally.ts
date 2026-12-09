@@ -643,7 +643,17 @@ export class MiniRally extends Mode {
       else this.reason = 'BALL DOWN';
     } else
       this.reason =
-        o.kind === 'out' ? 'OUT' : o.kind === 'antenna' ? 'ANTENNA' : o.kind === 'under-net' ? 'UNDER THE NET' : 'OUTSIDE ANTENNA';
+        o.kind === 'out'
+          ? 'OUT'
+          : o.kind === 'antenna'
+            ? 'ANTENNA'
+            : o.kind === 'under-net'
+              ? 'UNDER THE NET'
+              : o.kind === 'their-space'
+                ? 'IN THEIR SPACE'
+                : o.kind === 'interference'
+                  ? 'INTERFERENCE'
+                  : 'OUTSIDE ANTENNA';
     this.endPoint(o.winner);
   }
 

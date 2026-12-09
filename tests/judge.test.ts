@@ -2,20 +2,23 @@ import { describe, expect, it } from 'vitest';
 import { COURT } from '../src/config';
 import { Judge, outcomeLabel, type Outcome } from '../src/game/judge';
 import { R, type CollisionEvent } from '../src/physics/ball';
+import type { TouchKind } from '../src/game/ballEntity';
 
-// The line judge on a ball that goes outside the antennae (FIVB 8.4, 10.1). A ball that crosses the
-// net's plane outside the crossing space is not dead there: the team that sent it may chase it into
-// the other team's free zone and play it back outside the antenna on the same side (10.1.2). It is
-// called when it can no longer be saved: where it lands, when the other team plays it, or when it comes
-// back between the antennae. An antenna is only ever called when the ball touched one.
+// The line judge on a ball that goes outside the antennae (FIVB 2025-2028 rules 8.4, 10.1, 12.6.2.2 and
+// the 2025 casebook). A first ball (or a ball off a block) that crosses the net's plane outside the
+// crossing space is not dead there: the team that sent it may chase it into the other team's free zone
+// and play it back outside the antenna on the same side (10.1.2). It is called when it can no longer be
+// saved: where it lands, when it comes over their court (casebook 3.1), or when it comes back between
+// the antennae; the other team may not stop it (3.13). Off a team's second or third hit, or a serve,
+// it is out the moment it crosses (10.1.2.3). An antenna is only ever called when the ball touched one.
 
 type Side = 1 | -1;
 const TOP = COURT.netHeightMen;
 
 /** a ball the judge watches, moved by hand */
-function watch(x: number, y: number, z: number, side: Side) {
+function watch(x: number, y: number, z: number, side: Side, kind: TouchKind = 'pass') {
   const j = new Judge();
-  const ball = { pos: { x, y, z }, active: true, lastTouch: { side, t: 0, kind: 'pass' } } as any;
+  const ball = { pos: { x, y, z }, active: true, lastTouch: { side, t: 0, kind } } as any;
   j.arm(ball);
   let t = 0;
   return {
@@ -30,6 +33,7 @@ function watch(x: number, y: number, z: number, side: Side) {
     /** a player of `by` plays it where it is (the game arms the judge on every clean touch) */
     touch(by: Side): void {
       ball.lastTouch = { side: by, t: t, kind: 'dig' };
+      j.played(ball);
       j.arm(ball);
     },
     land(): Outcome | null {
@@ -51,11 +55,13 @@ describe('the line judge, outside the antennae', () => {
     expect(outcomeLabel(o, 1)).toBe('OUT');
   });
 
-  it('a ball sent over the antenna that comes down in the other court is out: it crossed outside the antenna', () => {
+  it('a ball sent over the antenna is out as it comes over their court: it crossed outside the antenna', () => {
     const b = watch(4.6, 3.6, 0.3, 1);
     expect(b.to(4.6, 3.6, -0.3)).toBeNull();
-    b.to(3.8, 1.2, -4.0);
-    const o = b.land()!;
+    // still above their free zone: in play
+    expect(b.to(4.5, 3.2, -1.2)).toBeNull();
+    // wholly over their court: it can no longer come back outside the antenna (casebook 3.1)
+    const o = b.to(3.8, 2.4, -2.5)!;
     expect(o.kind).toBe('outside-antenna');
     expect(o.winner).toBe(-1);
   });
@@ -86,14 +92,15 @@ describe('the line judge, outside the antennae', () => {
     expect(o!.winner).toBe(-1);
   });
 
-  it('the other team playing a ball that crossed outside the antenna does not save it', () => {
+  it('the other team may not stop the chase: their touch on it in their free zone is their fault', () => {
     const b = watch(4.8, 3.0, 0.4, 1);
-    b.to(4.8, 3.0, -0.4);
-    b.to(4.2, 2.0, -2.5);
+    b.to(4.9, 3.0, -0.4);
+    expect(b.to(5.6, 2.0, -2.5)).toBeNull();
     b.touch(-1);
-    const o = b.to(4.1, 2.1, -2.6)!;
-    expect(o.kind).toBe('outside-antenna');
-    expect(o.winner).toBe(-1);
+    const o = b.to(5.6, 2.1, -2.6)!;
+    expect(o.kind).toBe('interference');
+    expect(o.winner).toBe(1);
+    expect(outcomeLabel(o, 1)).toBe('INTERFERENCE');
   });
 
   it('a ball crossing between the antennae is not out, however close to one', () => {
@@ -113,7 +120,7 @@ describe('the line judge, outside the antennae', () => {
   it('chased back outside the other antenna it is out: it has to come back on the side it went out', () => {
     const b = watch(5.5, 3.0, 0.5, 1);
     b.to(5.8, 3.0, -0.5);
-    b.to(4.0, 2.5, -4.0);
+    expect(b.to(7.0, 2.5, -4.0)).toBeNull();
     b.touch(1);
     // round the far post: back over the net's line outside the left antenna
     b.to(-5.6, 2.5, -0.5);
@@ -148,8 +155,82 @@ describe('the line judge, outside the antennae', () => {
     expect(b.land()!.kind).toBe('in');
   });
 
+  it('a wide ball off the second hit is out the moment it crosses (10.1.2.3): nobody may chase it', () => {
+    const b = watch(5.5, 2.0, 1.5, 1);
+    // their second hit, a set gone wide over the net
+    b.touch(1);
+    const o = b.to(5.8, 2.0, -0.4)!;
+    expect(o).not.toBeNull();
+    expect(o.kind).toBe('outside-antenna');
+    expect(o.winner).toBe(-1);
+    expect(b.j.outWide).toBeNull();
+  });
+
+  it('off the first hit it is still in play, and the judge says which side it went out', () => {
+    const b = watch(-5.5, 2.0, 0.5, 1);
+    expect(b.to(-5.8, 2.0, -0.4)).toBeNull();
+    expect(b.j.outWide).toBe(1);
+    expect(b.j.wideSide).toBe(-1);
+  });
+
+  it('off a block it is still in play: a block is not one of the three hits (casebook 3.9)', () => {
+    const b = watch(5.2, 3.0, 0.3, 1, 'block');
+    expect(b.j.hits).toBe(0);
+    expect(b.to(5.4, 3.0, -0.4)).toBeNull();
+    expect(b.j.outWide).toBe(1);
+  });
+
+  it('a serve that crosses outside the antenna is out at the net (12.6.2.2)', () => {
+    const b = watch(5.2, 3.0, 2.0, 1, 'serve');
+    const o = b.to(5.4, 3.0, -0.4)!;
+    expect(o.kind).toBe('outside-antenna');
+    expect(o.winner).toBe(-1);
+  });
+
+  it('a ball off your own block that goes back over outside the antenna is out at once: it is your side, not theirs', () => {
+    // blocked over their side, it flies back over the net outside the antenna into our own free zone
+    const b = watch(5.2, 3.0, -0.3, 1, 'block');
+    const o = b.to(5.4, 3.0, 0.4)!;
+    expect(o.kind).toBe('outside-antenna');
+    expect(o.winner).toBe(-1);
+  });
+
+  it('a ball that came over between the antennae is theirs: played in their free zone it is a fault (IN THEIR SPACE)', () => {
+    const b = watch(3.0, 3.0, 0.5, 1);
+    expect(b.to(3.4, 3.0, -0.5)).toBeNull();
+    // it drifts on into their free zone, out wide
+    expect(b.to(5.8, 1.5, -3.0)).toBeNull();
+    // one of ours ran round the post and plays it there
+    b.touch(1);
+    const o = b.to(5.7, 1.7, -2.9)!;
+    expect(o.kind).toBe('their-space');
+    expect(o.winner).toBe(-1);
+    expect(outcomeLabel(o, 1)).toBe('IN THEIR SPACE');
+  });
+
+  it('a block over their side is never IN THEIR SPACE: blocking beyond the net is allowed (11.1.1)', () => {
+    const b = watch(1.0, 3.2, 0.6, -1, 'spike');
+    b.to(1.0, 3.1, -0.3);
+    b.ball.lastTouch = { side: 1, t: 1, kind: 'block' };
+    b.j.played(b.ball);
+    b.j.arm(b.ball);
+    expect(b.to(1.0, 3.0, -0.4)).toBeNull();
+  });
+
+  it('counts each team’s hits: a block is not one, the other team starts again at one', () => {
+    const b = watch(0, 2, 3, 1);
+    expect([b.j.hitsBy, b.j.hits]).toEqual([1, 1]);
+    b.touch(1);
+    expect([b.j.hitsBy, b.j.hits]).toEqual([1, 2]);
+    b.touch(-1);
+    expect([b.j.hitsBy, b.j.hits]).toEqual([-1, 1]);
+    b.ball.lastTouch = { side: 1, t: 1, kind: 'block' };
+    b.j.arm(b.ball);
+    expect([b.j.hitsBy, b.j.hits]).toEqual([1, 0]);
+  });
+
   it('a ball that touches an antenna is called antenna at once', () => {
-    const b = watch(COURT.antennaX - 0.1, TOP + 0.4, 0.2, -1);
+    const b = watch(COURT.antennaX - 0.1, TOP + 0.4, -0.2, -1);
     const o = b.to(COURT.antennaX - 0.1, TOP + 0.4, 0.05, [
       { kind: 'antenna', x: COURT.antennaX - 0.1, y: TOP + 0.4, z: 0.05, impact: 4 },
     ])!;

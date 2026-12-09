@@ -143,7 +143,10 @@ export class Simulation implements AiHost {
    */
   private touched(ev: ContactEvent): void {
     this.hooks.touched?.(ev);
-    if (ev.grade !== 'Miss' && ev.speed > 0) this.judge.arm(this.ball);
+    if (ev.grade !== 'Miss' && ev.speed > 0) {
+      this.judge.played(this.ball);
+      this.judge.arm(this.ball);
+    }
     this.drill?.onContact?.(ev);
     this.hooks.contact(ev);
   }
