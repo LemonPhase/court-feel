@@ -10,6 +10,7 @@ import { Judge, type Outcome } from './judge';
 import { defaultPassTarget, defaultSetOptions } from './plays';
 import { Seat, type SeatHost } from './seat';
 import { chaseOf, playBackTarget, type Chase } from './wideChase';
+import { keepApart } from './rightOfWay';
 import type { SetPick } from './setterCalls';
 
 /**
@@ -199,6 +200,8 @@ export class Simulation implements AiHost {
     for (const seat of this.seats) this.contact.magnet(seat.athlete);
     this.openBoards();
     for (const a of this.athletes) a.step(dt, this.simTime);
+    // out wide, nobody stands in the way of the team whose ball it is
+    keepApart(this.athletes, this.chase);
     // each player's held actions (a pass, a set, a block waiting on its moment)
     for (const seat of this.seats) seat.actions.step(dt);
     this.contact.step(this.athletes);
