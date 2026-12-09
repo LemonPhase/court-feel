@@ -1006,6 +1006,21 @@ jump, the touch on their hands and the block shadow from your contact point.
   are near the spot (within 1.2 m at 100%, about 0.65 m at the default), your
   body takes the last steps onto it and stops, so the centring is not a
   fiddle; push the stick and you still walk off it. At 0 it is completely off.
+* **Out wide (FIVB 10.1.2, the 2025 rules).** A team's first ball (or one off
+  its block) that goes over the net outside an antenna is not dead yet: go
+  after it into their free zone and play it back outside the same antenna (the
+  pass aims there by itself), and a team-mate plays the third ball. Off the
+  second or third hit, or a serve, it is out the moment it crosses. Out wide
+  you may go round the post any time, and under the net or its cable only on
+  your team's chase, on that side: you duck (a crouched, slower run, the head
+  under the net's bottom band, your eyes too in first person). In the court
+  nothing changes: your feet stop short of the centre line. Over there your
+  whole foot stays off their court, the posts and the referee's stand are
+  solid, and nobody stands in the way of the team whose ball it is: in their
+  half their players have the right of way, on your chase you do (except
+  against one standing in their own court). Their touch on your chase is
+  INTERFERENCE; your touch on a ball in their space that is not yours to chase
+  is IN THEIR SPACE. The AI chases its own wide first balls the same way.
 * **Cues.** The ball's ground shadow tightens and darkens as it drops; the
   optional landing ring shrinks with time-to-land.
 * **Physics.** Fixed 120 Hz simulation with interpolated rendering: gravity,
@@ -1182,9 +1197,12 @@ a new trace run, or a line `Unchecked: <reason>` that says why no check can hold
   stretch; the side of the net moves away, more for a harder ball; a ball 3 mm clear is
   not touched; a brush is called once), the net's top shaking, women's net, floor bounce, determinism,
   predictor == simulation, per-position jump heights and hang time, movement
-  acceleration, aim mapping, line judge (a ball out wide of the antenna stays in play until
-  it lands, is played by the other team or comes back between the antennae, and the drills
-  wait for that call), pin set lanes, quick-set timing (the
+  acceleration, aim mapping, line judge (a first ball out wide of the antenna stays in play until
+  it lands, comes over their court or comes back between the antennae, and the drills
+  wait for that call; off the second or third hit, or a serve, it is out as it crosses;
+  their touch on it is INTERFERENCE, a touch in their space that is not your chase IN THEIR
+  SPACE), out wide (round the post any time, under the net only on your chase, ducking; never
+  on their court; the right of way; the AI chases its first ball and plays it back), pin set lanes, quick-set timing (the
   middle leaves the floor on the setter's touch and the set meets the hand at
   the top of the jump), the setter's call on the pass (in / out of system,
   made once, early, and the set follows it), the serve (not one of the serving team's touches,
