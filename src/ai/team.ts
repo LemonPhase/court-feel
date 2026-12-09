@@ -1569,9 +1569,10 @@ export class TeamAI {
   reachTime(a: Athlete, p: V3, lane = 1, reach = 0): number {
     const standZ = p.z - this.side * 0.4;
     const dz = a.pos.z - standZ;
-    // (a ball over in their free zone, out wide: the way there goes under the net or round the post)
-    const via = routeVia(a.pos, { x: p.x, z: standZ }, this.side, a.chaseSide);
-    const d = Math.max(0, (via.gate ? via.length : Math.hypot(a.pos.x - p.x, dz * this.side > 0 ? dz * lane : dz)) - reach);
+    // (a ball over in their free zone, out wide: the way there goes under the net or round the post;
+    // one dropping on our side by the net is played from our side, never by going round)
+    const via = p.z * this.side < 0 ? routeVia(a.pos, { x: p.x, z: standZ }, this.side, a.chaseSide) : null;
+    const d = Math.max(0, (via?.gate ? via.length : Math.hypot(a.pos.x - p.x, dz * this.side > 0 ? dz * lane : dz)) - reach);
     // the first steps are shuffled, the rest of a long way is run (never quicker from further away)
     const sh = AI.pick.shuffle;
     let t = Math.min(d, sh) / (a.stats.shuffleSpeed * 0.9) + Math.max(0, d - sh) / (a.stats.approachSpeed * 0.8) + AI.reactionTime;
@@ -1972,8 +1973,12 @@ export class TeamAI {
         form = 'defense';
         if (this.chaseFor !== lt) {
           this.chaseFor = lt;
-          // (whoever gets there first, by their way there; not the one who just played it, a block apart)
-          this.chaser = this.pickReceiver(p, false, lt?.kind === 'block' ? null : (lt?.athlete ?? null));
+          // (whoever gets there first, by their way there; not the one who just played it, a block apart;
+          // the user only for a ball they get to in time, and then it is their ball: "Your ball!")
+          const down = tDown > 0 ? tDown - now : undefined;
+          this.chaser = this.pickReceiver(p, false, lt?.kind === 'block' ? null : (lt?.athlete ?? null), null, undefined, undefined, down);
+          this.receiver = this.chaser;
+          this.receiverFor = lt;
         }
         setJob(this.chaser ?? undefined, 'free');
       } else if (theirBall || (lt?.kind === 'block' && lt.side !== this.side)) {

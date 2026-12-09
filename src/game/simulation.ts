@@ -195,6 +195,8 @@ export class Simulation implements AiHost {
   /** one fixed step: brains, each player's seat (the auto jump set), athletes, the players' actions, contacts, the ball, the judge, the drill, in that order */
   step(dt: number): void {
     this.simTime += dt;
+    // every new touch is counted, armed or not (an AI setter's set does not arm the judge)
+    this.judge.see(this.ball);
     this.chase = chaseOf(this.judge, this.ball, this.env);
     for (const [, b] of this.brains) b.step(dt, this);
     // each player's arms get ready, and their body goes up for a set by itself (Auto jump set)

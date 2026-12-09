@@ -229,6 +229,26 @@ describe('the line judge, outside the antennae', () => {
     expect([b.j.hitsBy, b.j.hits]).toEqual([1, 0]);
   });
 
+  it('a new rep starts the count at none: the hits of the last one do not carry over', () => {
+    const b = watch(0, 2, 3, 1);
+    b.touch(1);
+    expect([b.j.hitsBy, b.j.hits]).toEqual([1, 2]);
+    b.j.disarm();
+    expect([b.j.hitsBy, b.j.hits]).toEqual([0, 0]);
+    // the next rep's first ball, a pass, is the team's first hit
+    b.ball.lastTouch = { side: 1, t: 2, kind: 'pass' };
+    b.j.see(b.ball);
+    expect([b.j.hitsBy, b.j.hits]).toEqual([1, 1]);
+  });
+
+  it('a drill feed that crosses outside the antenna is out at the net, like a serve: nobody chases a machine ball', () => {
+    const b = watch(5.2, 3.0, -2.0, -1, 'feed');
+    const o = b.to(5.4, 3.0, 0.4)!;
+    expect(o).not.toBeNull();
+    expect(o.kind).toBe('outside-antenna');
+    expect(o.winner).toBe(1);
+  });
+
   it('a ball that touches an antenna is called antenna at once', () => {
     const b = watch(COURT.antennaX - 0.1, TOP + 0.4, -0.2, -1);
     const o = b.to(COURT.antennaX - 0.1, TOP + 0.4, 0.05, [

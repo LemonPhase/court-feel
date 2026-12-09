@@ -40,6 +40,42 @@ function watch(s: Scene, seconds: number) {
 const playedBy = (s: Scene, side: 1 | -1) => s.touches.filter((t) => t.ev.athlete.side === side && t.ev.grade !== 'Miss');
 
 describe('the AI chases its first ball out wide', () => {
+  it('a set that does not arm the judge still counts: the spike off it is the third hit, out at once if it crosses wide', () => {
+    const s = scene({ seed: 3 });
+    const home = s.team(1);
+    s.team(-1);
+    s.run(0.1);
+    const ball = s.sim.ball;
+    ball.lastTouch = { athlete: home.players.get('OH1')!, kind: 'pass', t: s.sim.simTime, side: 1 };
+    s.sim.judge.played(ball);
+    s.sim.judge.arm(ball);
+    // the AI setter's set: no arming
+    ball.lastTouch = { athlete: home.players.get('S')!, kind: 'set', t: s.sim.simTime, side: 1 };
+    s.run(1 / 60);
+    expect([s.sim.judge.hitsBy, s.sim.judge.hits]).toEqual([1, 2]);
+    s.sim.judge.disarm();
+    // and unarmed, between reps: a drill's set with nothing armed is still the team's first hit
+    ball.lastTouch = { athlete: home.players.get('S')!, kind: 'set', t: s.sim.simTime, side: 1 };
+    s.run(1 / 60);
+    expect([s.sim.judge.hitsBy, s.sim.judge.hits]).toEqual([1, 1]);
+  });
+
+  it('a ball dropping by the net on our side is played from our side: the player under it is nearest, nobody goes round the post', () => {
+    const s = scene({ seed: 3 });
+    const home = s.team(1);
+    s.team(-1);
+    const a = home.players.get('OH1')!;
+    const b = home.players.get('OPP')!;
+    a.place(0.5, 1);
+    b.place(4, 1);
+    for (const z of [0.05, 0.2, 0.35]) {
+      const p = { x: 0, y: 0, z };
+      expect(home.reachTime(a, p)).toBeLessThan(home.reachTime(b, p));
+      // the old straight way: well under a second from 1 m away
+      expect(home.reachTime(a, p)).toBeLessThan(1);
+    }
+  });
+
   for (const sx of [1, -1] as const)
     it(`a first ball shanked wide is chased into their free zone and played back outside the same antenna (${sx > 0 ? 'right' : 'left'})`, () => {
       const { s } = rally({ x: sx * 4.0, z: 3.0 }, { x: sx * 6.2, z: -3.0 }, 'dig', 7.5);

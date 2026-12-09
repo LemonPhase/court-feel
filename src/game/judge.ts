@@ -79,11 +79,13 @@ export class Judge {
     this.crossings = 0;
   }
 
-  /** the ball is dead or thrown away: a crossing it made out wide goes with it */
+  /** the ball is dead or thrown away: a crossing it made out wide goes with it, and so does the count of hits (the next rep starts at none) */
   disarm(): void {
     this.armed = false;
     this.wide = null;
     this.fault = null;
+    this.hitsBy = 0;
+    this.hits = 0;
   }
 
   /** the side (along x) a live ball out wide went past its antenna, or 0 */
@@ -156,10 +158,12 @@ export class Judge {
       } else if (cy < netTop - COURT.netDepth && !pastNet) {
         res = this.make('under-net', p.x, p.z, lastSide);
       } else if (outside) {
-        // a serve, a second or third hit, or a ball going back over to its own side: out here; a
-        // first hit (or a ball off a block) may still be chased back
+        // a serve (a drill's feed, the coach's or the machine's, is one too), a second or third hit, or a
+        // ball going back over to its own side: out here; a first hit (or a ball off a block) may still
+        // be chased back
         const hits = this.hitsBy === lastSide ? this.hits : 0;
-        if (lt?.kind === 'serve' || hits >= 2 || to === lastSide) res = this.make('outside-antenna', p.x, p.z, lastSide);
+        if (lt?.kind === 'serve' || lt?.kind === 'feed' || hits >= 2 || to === lastSide)
+          res = this.make('outside-antenna', p.x, p.z, lastSide);
         else this.wide = { team: lastSide, to, sx: cx >= 0 ? 1 : -1, t: lt?.t ?? 0 };
       }
     }
