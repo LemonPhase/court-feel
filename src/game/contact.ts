@@ -747,7 +747,8 @@ export class ContactSystem {
     const t = pred.descendThrough(CONTACT.diveLow, h.simTime);
     if (t < 0) return null;
     const p = pred.posAt(t, this._b);
-    if (p.z * a.side <= 0) return null;
+    // (on their side only on a chase of our ball out wide: FIVB 10.1.2)
+    if (p.z * a.side <= 0 && !a.chaseSide) return null;
     return { x: p.x, z: p.z, t: t - h.simTime, assist };
   }
 
