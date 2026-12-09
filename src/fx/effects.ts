@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BALL, FX, type Settings } from '../config';
+import { BALL, COURT, FX, type Settings } from '../config';
 import { clamp, clamp01, damp, lerp, smooth01, wrapAngle, yawFromDir } from '../core/mathx';
 import type { Emitter } from '../core/events';
 import type { Input } from '../core/input';
@@ -1085,6 +1085,7 @@ export class Effects {
     f.eye.copy(this.replayCam.eye);
     f.height = g.me.height;
     f.side = g.me.side;
+    f.freeOfNet = !!root && Math.abs(root.x) > COURT.halfWidth && root.z * g.me.side < 0;
     return f;
   }
 

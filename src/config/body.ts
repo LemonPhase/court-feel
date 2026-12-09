@@ -152,6 +152,13 @@ export const PLAYER = {
   /** how near (m) a player's centre comes to the centre line in the court: the foot may touch it, never pass it (11.2.2.1) */
   feetOffNet: 0.22,
   /**
+   * Under the net out wide (FIVB 10.1.2): a player going under the net or its cable bends low from
+   * `from` m off the net's line, all the way down by `full` m (half a stride, the shoulders reaching
+   * it), and runs at `speed` of their pace bent like that. Our own estimates (a crouched run is about
+   * two thirds of a run; nobody has timed it).
+   */
+  duck: { from: 0.9, full: 0.35, speed: 0.65 },
+  /**
    * Over the boards (`Athlete` state `hurdle`): a player running at the boards while the live ball is
    * past them, or will come down past them, on their half (`Athlete.openBoard`) hurdles them by
    * themselves, as a player chasing a shanked ball into the stands does. They take off within

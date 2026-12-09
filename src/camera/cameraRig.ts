@@ -15,6 +15,8 @@ export interface FollowTarget {
   height: number;
   /** team side sign: +1 user plays on +z */
   side: number;
+  /** the body is going under the net out wide, or is over on the other side: the lens goes with it, past the net's line */
+  freeOfNet?: boolean;
 }
 
 const _q = new THREE.Quaternion();
@@ -57,9 +59,10 @@ export class SteadyEye {
   /**
    * `eyes`: where the body has its eyes (the head, posed); `feet`: the athlete's position on the
    * floor; `yaw`: which way the body faces (as drawn); `height`: standing height; `air`: off the floor
-   * (followed faster).
+   * (followed faster); `ducking`: bent under the net out wide, followed as fast and the dip in full (the
+   * eyes go under the net's bottom band with the head).
    */
-  update(eyes: THREE.Vector3, feet: THREE.Vector3, yaw: number, height: number, air: boolean, dt: number): THREE.Vector3 {
+  update(eyes: THREE.Vector3, feet: THREE.Vector3, yaw: number, height: number, air: boolean, dt: number, ducking = false): THREE.Vector3 {
     const F = CAMERA.fpFollow;
     // the body's forward and right on the floor (as `dirFromYaw` and `rightFromYaw`)
     const fx = -Math.sin(yaw);
@@ -75,7 +78,7 @@ export class SteadyEye {
       this.init = true;
       return this.at;
     }
-    const k = 1 - Math.exp(-dt * (air ? F.air : F.ground));
+    const k = 1 - Math.exp(-dt * (air || ducking ? F.air : F.ground));
     this.fwd += (fwd - this.fwd) * k;
     this.side += (side - this.side) * k;
     this.at.x = feet.x + this.fwd * fx - this.side * fz;
@@ -83,7 +86,7 @@ export class SteadyEye {
     const stand = feet.y + height * F.stand;
     // follow crouch/landing dips fully, filter the small head sway (no motion sickness)
     const dy = eyes.y - stand;
-    const ty = stand + (dy < -F.dip ? dy * F.dipFollow : dy * CAMERA.fpBobScale);
+    const ty = stand + (dy < -F.dip ? dy * (ducking ? 1 : F.dipFollow) : dy * CAMERA.fpBobScale);
     this.at.y += (ty - this.at.y) * k;
     return this.at;
   }
@@ -238,7 +241,7 @@ export class CameraRig {
       // standing (or blocking) right at the net, the lens would get closer to the net than the near
       // plane and the net would be clipped away: you would seem to see from their side. Hold it back.
       const minZ = CAMERA.fpNear + CAMERA.fpNetGap;
-      if (Math.abs(cam.position.x) < COURT.postX + 0.5 && cam.position.z * t.side < minZ) cam.position.z = t.side * minZ;
+      if (!t.freeOfNet && Math.abs(cam.position.x) < COURT.postX + 0.5 && cam.position.z * t.side < minZ) cam.position.z = t.side * minZ;
       cam.rotation.set(this.pitch, this.yaw, 0, 'YXZ');
       this.setFov(this.baseFov + this.fovBoost + this.fovKick, dt, false);
       this.applyShake(CAMERA.fpShakeScale);

@@ -1,4 +1,5 @@
 import { COURT, PLAYER } from '../config';
+import { smoothstep } from '../core/mathx';
 
 /** a player's centre stops this far (m) short of the centre line on their own court (the foot may touch it, never pass it) */
 export const FEET_OFF_NET = PLAYER.feetOffNet;
@@ -11,6 +12,16 @@ export function crossingAt(x: number): 'court' | 'under' | 'round' {
   const ax = Math.abs(x);
   if (ax < COURT.halfWidth + PLAYER.courtFoot) return 'court';
   return ax < COURT.postX ? 'under' : 'round';
+}
+
+/**
+ * How low (0..1) a body has to be bent where it is (`PLAYER.duck`): out wide, near the net's line,
+ * and going under it (its team's chase on that side) or coming back from over there. Anywhere else 0.
+ */
+export function duckAt(a: NetBody): number {
+  if (crossingAt(a.pos.x) !== 'under' || !a.canDuck) return 0;
+  if (a.chaseSide !== Math.sign(a.pos.x) && a.pos.z * a.side >= 0) return 0;
+  return smoothstep(PLAYER.duck.from, PLAYER.duck.full, Math.abs(a.pos.z));
 }
 
 /** what the limits need of a body */

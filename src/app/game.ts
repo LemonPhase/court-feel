@@ -1153,7 +1153,7 @@ export class Game implements AiHost {
     const v = this.views.get(this.me);
     if (!v) return;
     const me = this.me;
-    this.steadyEye.update(v.eyePos, me.rpos, me.ryaw, me.height, me.state === 'air', dt);
+    this.steadyEye.update(v.eyePos, me.rpos, me.ryaw, me.height, me.state === 'air', dt, me.duck > 0);
   }
 
   private follow: FollowTarget = { root: new THREE.Vector3(), eye: new THREE.Vector3(), sprint: 0, height: 1.95, side: 1 };
@@ -1197,6 +1197,7 @@ export class Game implements AiHost {
     f.sprint = me.sprint;
     f.height = me.height;
     f.side = me.side;
+    f.freeOfNet = Math.abs(me.rpos.x) > COURT.halfWidth && (me.duck > 0 || me.rpos.z * me.side < 0);
     this.rig.frozen = this.hitStop > 0;
     // a phone has its own field of view (the touch controls can come on mid-game, at the first touch)
     this.rig.baseFov = this.input.touch ? this.settings.touchFov : this.settings.fov;

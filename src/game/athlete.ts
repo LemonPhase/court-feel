@@ -15,7 +15,7 @@ export type Grade = 'Perfect' | 'Good' | 'Early' | 'Late' | 'Miss';
 /** how a first ball is played: the platform in front, the platform out to one side, overhand, or diving */
 export type PassForm = 'platform' | 'side' | 'hands' | 'dive';
 
-import { keepToNet } from './netLimits';
+import { duckAt, keepToNet } from './netLimits';
 /** how near (m) the feet come to the centre line: a player stays on their own side of it */
 export { FEET_OFF_NET } from './netLimits';
 
@@ -129,6 +129,8 @@ export class Athlete {
   openBoard: { x: number; z: number } | null = null;
   /** the side (along x) this athlete's team may chase the live ball under the net to (`Simulation.chase`, FIVB 10.1.2), or 0 */
   chaseSide: 1 | -1 | 0 = 0;
+  /** 0..1 how low the body is bent to go under the net out wide (`PLAYER.duck`): drawn by `duckMotion.ts`, and it slows the run */
+  duck = 0;
   /** a hurdle under way (`PLAYER.hurdle`): the way it goes over the boards (unit, world x/z), how long (s) it is in the air, which leg leads (-1 left, +1 right) */
   readonly hurdleDir = { x: 0, z: 0 };
   hurdleT = 0;
@@ -463,6 +465,7 @@ export class Athlete {
       const top = cmd.sprint ? st.approachSpeed : st.shuffleSpeed;
       let topSpeed = top * moveScale(lf, lr);
       if (this.state === 'land') topSpeed *= 0.45 + 0.55 * clamp01(this.stateT / PLAYER.landRecover);
+      topSpeed *= lerp(1, PLAYER.duck.speed, this.duck);
       const dvx = mx * topSpeed - this.vel.x;
       const dvz = mz * topSpeed - this.vel.z;
       const want = Math.hypot(mx * topSpeed, mz * topSpeed);
@@ -555,6 +558,7 @@ export class Athlete {
     // ---- court constraints: the centre line, the net and the posts, the other team's court
     keepToNet(this);
     this.keepToBoards();
+    this.duck = duckAt(this);
 
     // ---- gait
     const sp = this.speed;
