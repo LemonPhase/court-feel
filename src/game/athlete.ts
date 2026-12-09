@@ -15,8 +15,9 @@ export type Grade = 'Perfect' | 'Good' | 'Early' | 'Late' | 'Miss';
 /** how a first ball is played: the platform in front, the platform out to one side, overhand, or diving */
 export type PassForm = 'platform' | 'side' | 'hands' | 'dive';
 
+import { keepToNet } from './netLimits';
 /** how near (m) the feet come to the centre line: a player stays on their own side of it */
-export const FEET_OFF_NET = 0.22;
+export { FEET_OFF_NET } from './netLimits';
 
 export interface Action {
   kind: ActionKind;
@@ -126,6 +127,8 @@ export class Athlete {
    * (set by the simulation every step; null: no ball past them). Only boards it is past are hurdled.
    */
   openBoard: { x: number; z: number } | null = null;
+  /** the side (along x) this athlete's team may chase the live ball under the net to (`Simulation.chase`, FIVB 10.1.2), or 0 */
+  chaseSide: 1 | -1 | 0 = 0;
   /** a hurdle under way (`PLAYER.hurdle`): the way it goes over the boards (unit, world x/z), how long (s) it is in the air, which leg leads (-1 left, +1 right) */
   readonly hurdleDir = { x: 0, z: 0 };
   hurdleT = 0;
@@ -246,6 +249,11 @@ export class Athlete {
     this.standReach = from.standReach;
     this.jumpMax = from.jumpMax;
     this.hand = from.hand;
+  }
+
+  /** running on the floor, or sliding along it in a dive: a body that can go under the net */
+  get canDuck(): boolean {
+    return this.state === 'ground' || this.state === 'land' || this.state === 'dive';
   }
 
   /** teleport (no interpolation streak) */
@@ -544,15 +552,8 @@ export class Athlete {
     this.pos.x += this.vel.x * dt;
     this.pos.z += this.vel.z * dt;
 
-    // ---- court constraints: stay on own side of the centre line (small allowance)
-    const minZ = FEET_OFF_NET;
-    if (this.side === 1 && this.pos.z < minZ) {
-      this.pos.z = minZ;
-      if (this.vel.z < 0) this.vel.z = 0;
-    } else if (this.side === -1 && this.pos.z > -minZ) {
-      this.pos.z = -minZ;
-      if (this.vel.z > 0) this.vel.z = 0;
-    }
+    // ---- court constraints: the centre line, the net and the posts, the other team's court
+    keepToNet(this);
     this.keepToBoards();
 
     // ---- gait

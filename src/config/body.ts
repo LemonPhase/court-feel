@@ -144,6 +144,14 @@ export const PLAYER = {
   /** a player's centre stops this far (m) short of the middle of the boards round the free zone: half the 0.25 m board and a bit more than half a body's width, so a player who runs at them meets them and does not go through */
   boardRoom: 0.4,
   /**
+   * From a player's centre to the outer edge of their foot (m): over on the other team's side, out
+   * wide, the whole foot stays off their court, lines included (FIVB 11.2.2.2, casebook 3.18), so the
+   * centre stays this far outside them. Our own estimate (half a stance and a shoe).
+   */
+  courtFoot: 0.2,
+  /** how near (m) a player's centre comes to the centre line in the court: the foot may touch it, never pass it (11.2.2.1) */
+  feetOffNet: 0.22,
+  /**
    * Over the boards (`Athlete` state `hurdle`): a player running at the boards while the live ball is
    * past them, or will come down past them, on their half (`Athlete.openBoard`) hurdles them by
    * themselves, as a player chasing a shanked ball into the stands does. They take off within

@@ -84,7 +84,7 @@ export const INV_I_TERM = (R * R) / ((2 / 3) * R * R); // r^2 * m / I  = 1.5
 export const BOARD_X = COURT.halfWidth + COURT.freeZoneSide + 0.6;
 export const BOARD_Z = COURT.halfLength + COURT.freeZoneEnd + 0.6;
 export const BOARD_H = 0.9;
-const PAD_R = 0.16;
+const PAD_R = COURT.padRadius;
 const PAD_H = 1.9;
 const POST_H = 2.6;
 
