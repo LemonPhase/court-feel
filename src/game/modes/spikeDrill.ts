@@ -468,12 +468,13 @@ export class SpikeDrill extends Mode {
 
   /**
    * What the user's attack is heading for (the approach assist): the run's start until the drill
-   * knows the set, then the set (a quick or a fast set from the toss, like the GO cue). Nothing in
-   * the lesson (it teaches the run), for the setter, between reps, or once they have played it.
+   * knows the set, then the set (a quick or a fast set from the toss). In the lesson only in the
+   * reps the player drives (the coach runs them through the first; the lesson says what the assist
+   * does); nothing for the setter, between reps, or once they have played it.
    */
   userAttack(): AttackTarget | null {
     const g = this.g;
-    if (g.tutorial.active || this.position === 'S' || g.userReturning) return null;
+    if ((g.tutorial.active && g.tutorial.step < 2) || this.position === 'S' || g.userReturning) return null;
     if (this.phase !== 'feed' && this.phase !== 'live') return null;
     if (g.ball.lastTouch?.athlete === g.me) return null;
     const lane = this.lane;

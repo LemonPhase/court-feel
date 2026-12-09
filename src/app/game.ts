@@ -472,6 +472,11 @@ export class Game implements AiHost {
     return this.seat.walking;
   }
 
+  /** the player's approach assist, for the lesson's lines */
+  get approachAssist(): number {
+    return this.settings.approachAssist;
+  }
+
   /**
    * The seat put the user's athlete on a spot: the camera turns with them and starts from there.
    * A walk back that ran out of time (`snapped`) dips the screen softly, it does not cut to black.

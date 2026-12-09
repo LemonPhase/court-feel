@@ -521,6 +521,25 @@ describe('the lesson moves on', () => {
     expect(d.clean).toBe(false);
   });
 
+  it('the lesson keeps how the reps alone went: how many were clean, and how many at the first try', () => {
+    const d = new TutorialDirector();
+    d.begin(1);
+    // (the together rep is not counted: the ball waited)
+    rep(d, 'Perfect');
+    rep(d, 'Late');
+    rep(d, 'Good');
+    rep(d, 'Perfect');
+    expect(d.solo).toEqual({ clean: 2, firstTry: 1 });
+  });
+
+  it('a lesson taken again starts its record afresh', () => {
+    const d = new TutorialDirector();
+    d.begin(3);
+    rep(d, 'Perfect');
+    d.begin(2);
+    expect(d.solo).toEqual({ clean: 0, firstTry: 0 });
+  });
+
   it('a rep that did not come off is taken once more, then the lesson moves on anyway', () => {
     const d = new TutorialDirector();
     d.begin(2);
@@ -608,5 +627,42 @@ describe('tutorial touch labels', () => {
     c.held = { jump: true };
     c.until(() => c.d.beat === 'draw' && c.out.waiting);
     expect(translateKeyMarkup(c.d.cue!.keys, TOUCH_KEY_LABELS)).toBe('<kbd>HIT</kbd>');
+  });
+});
+
+describe('the lesson says what the helpers on the screen are', () => {
+  it('as the set goes up in the together rep, the white ring closing on you is when to run', () => {
+    const d = new TutorialDirector();
+    d.begin(1);
+    expect(d.hint()).toMatch(/white ring/);
+  });
+
+  it('the jump cue names the gold ring', () => {
+    expect(TEXT.jump).toMatch(/gold ring/);
+  });
+
+  it('when you drive, slow and at full speed, the lesson names both rings', () => {
+    for (const step of [2, 3] as const) {
+      const d = new TutorialDirector();
+      d.begin(step);
+      expect(d.hint(), `step ${step}`).toMatch(/white/);
+      expect(d.hint(), `step ${step}`).toMatch(/gold/);
+    }
+  });
+
+  it('with the approach assist on, the reps you drive say it runs you in; off, they do not', () => {
+    const d = new TutorialDirector();
+    d.runHelp = 0.6;
+    d.begin(2);
+    expect(d.hint()).toMatch(/approach assist/i);
+    d.runHelp = 0;
+    expect(d.hint()).not.toMatch(/approach assist/i);
+  });
+
+  it('the serve lessons keep their own lines', () => {
+    const d = new TutorialDirector();
+    d.runHelp = 1;
+    d.begin(3, 'float');
+    expect(d.hint()).not.toMatch(/approach assist|white ring/i);
   });
 });

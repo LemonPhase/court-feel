@@ -161,7 +161,7 @@ export interface Settings extends DrillSettings {
   aimAssist: number;
   /**
    * the approach assist (0..1): your body follows the perfect run to a set to you, blended with
-   * your stick (0 off, the default: the spike lesson asks at its end; 1 runs it all for you)
+   * your stick (0 off, the default; the spike lesson's help level sets it, `HELP_LEVELS`; 1 runs it all for you)
    */
   approachAssist: number;
   /** the ring where the ball will land */
@@ -222,6 +222,96 @@ export const DEFAULT_SETTINGS: Settings = {
   venue: 'hall',
   hand: 'right',
   graphics: 'auto',
+};
+
+/** how much a player has played games like this: the spike lesson asks first, and each sets every assist (`HELP_LEVELS`) */
+export type HelpLevel = 'new' | 'some' | 'comfortable' | 'expert';
+
+/** the levels in order, the most help first */
+export const HELP_LEVEL_IDS: readonly HelpLevel[] = ['new', 'some', 'comfortable', 'expert'];
+
+/** the settings a help level sets: every assist, for hitting and for setting, and nothing else */
+export type HelpPreset = Pick<
+  Settings,
+  | 'approachAssist'
+  | 'aimAssist'
+  | 'slowmoAssist'
+  | 'spikeCollar'
+  | 'runUpGuide'
+  | 'landingMarker'
+  | 'setLevel'
+  | 'setRing'
+  | 'setSlowmo'
+  | 'setAimAssist'
+  | 'autoJumpSet'
+  | 'autoHelp'
+>;
+
+/**
+ * The help levels (MatusGib, 2026-12-09, after Gran Turismo 7's assist presets): the spike lesson
+ * first asks how much the player has played games like this (game experience, not volleyball:
+ * a good player new to games still wants the help) and sets every assist from the answer. Nothing
+ * else is stored: the level is read back from the settings, and one assist changed is Custom.
+ * `some` is the game as it comes (`DEFAULT_SETTINGS`) with a medium hand on the run; each level
+ * gives less help than the one before. The numbers are Claude's call, for players to check.
+ */
+export const HELP_LEVELS: Record<HelpLevel, HelpPreset> = {
+  new: {
+    approachAssist: ASSIST.approach.choices.full,
+    aimAssist: 0.8,
+    slowmoAssist: true,
+    spikeCollar: true,
+    runUpGuide: true,
+    landingMarker: true,
+    setLevel: 'easy',
+    setRing: true,
+    setSlowmo: true,
+    setAimAssist: 0.8,
+    autoJumpSet: true,
+    autoHelp: true,
+  },
+  some: {
+    approachAssist: ASSIST.approach.choices.medium,
+    aimAssist: ASSIST.aim,
+    slowmoAssist: false,
+    spikeCollar: true,
+    runUpGuide: true,
+    landingMarker: true,
+    setLevel: 'easy',
+    setRing: true,
+    setSlowmo: true,
+    setAimAssist: ASSIST.aim,
+    autoJumpSet: true,
+    autoHelp: true,
+  },
+  comfortable: {
+    approachAssist: ASSIST.approach.choices.light,
+    aimAssist: 0.4,
+    slowmoAssist: false,
+    spikeCollar: true,
+    runUpGuide: true,
+    landingMarker: true,
+    setLevel: 'normal',
+    setRing: true,
+    setSlowmo: true,
+    setAimAssist: 0.4,
+    autoJumpSet: true,
+    autoHelp: true,
+  },
+  expert: {
+    approachAssist: ASSIST.approach.choices.off,
+    aimAssist: 0,
+    slowmoAssist: false,
+    spikeCollar: false,
+    runUpGuide: false,
+    landingMarker: false,
+    setLevel: 'hard',
+    setRing: false,
+    setSlowmo: false,
+    setAimAssist: 0,
+    autoJumpSet: false,
+    autoHelp: false,
+  },
 };
 
 export type NumericSettingKey = { [K in keyof Settings]: Settings[K] extends number ? K : never }[keyof Settings];

@@ -33,6 +33,7 @@ function silentHud(said: string[]): DrillHud {
 /** no lesson is being taken */
 const NO_LESSON: DrillHost['tutorial'] = {
   active: false,
+  step: 0,
   serving: false,
   lesson: 'spike',
   holdingFeed: () => false,

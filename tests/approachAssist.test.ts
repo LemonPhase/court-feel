@@ -1,16 +1,22 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { sanitizeSettings } from '../src/app/settings';
-import { ASSIST, CONTACT, DEFAULT_SETTINGS, PLAYER, RUN_RINGS, SIM, TIMING, type Settings } from '../src/config';
-import { ghostTrack, isInsideRun, planToPoint, simulateApproach, type ApproachPlan } from '../src/game/approach';
 import {
-  APPROACH_CHOICES,
-  ApproachAssist,
-  rallyAttackPhase,
-  recommendedApproachAssist,
-  type AttackTarget,
-} from '../src/game/approachAssist';
+  ASSIST,
+  CONTACT,
+  DEFAULT_SETTINGS,
+  HELP_LEVEL_IDS,
+  HELP_LEVELS,
+  PLAYER,
+  RUN_RINGS,
+  SIM,
+  TIMING,
+  type Settings,
+} from '../src/config';
+import { ghostTrack, isInsideRun, planToPoint, simulateApproach, type ApproachPlan } from '../src/game/approach';
+import { ApproachAssist, rallyAttackPhase, type AttackTarget } from '../src/game/approachAssist';
 import type { MiniRally } from '../src/game/modes/miniRally';
+import type { SpikeDrill } from '../src/game/modes/spikeDrill';
 import { laneFor } from '../src/game/plays';
 import { guideSpot, RunCue, runRings } from '../src/game/runCue';
 import { Athlete } from '../src/game/athlete';
@@ -660,13 +666,29 @@ describe('the timing rings: when to start your run and when to press jump', () =
   });
 });
 
-describe('the spike lesson asks how much help you want with your run', () => {
-  it('a clean lesson recommends a light hand on the run, a hard one more', () => {
-    const labels = APPROACH_CHOICES.map((c) => c.label);
-    expect(labels).toEqual(['Off', 'Light', 'Medium', 'Full']);
-    expect(APPROACH_CHOICES.map((c) => c.value)).toEqual([0, 0.3, 0.6, 1]);
-    expect(recommendedApproachAssist(true)).toBe(0.3);
-    expect(recommendedApproachAssist(false)).toBe(0.6);
+describe('the spike lesson: your help level sets the run, and the reps you drive use it', () => {
+  it('the help levels run from the whole run to none: full, medium, light, off', () => {
+    expect(HELP_LEVEL_IDS.map((id) => HELP_LEVELS[id].approachAssist)).toEqual([1, 0.6, 0.3, 0]);
+  });
+
+  it('in the lesson the approach assist helps in the reps you drive, never in the one the coach runs you through', () => {
+    for (const [step, helped] of [
+      [1, false],
+      [2, true],
+      [3, true],
+    ] as const) {
+      const game = headlessGame('spike', 'OH');
+      (game.host.settings as Settings).approachAssist = 1;
+      const host = game.host as unknown as { tutorial: object };
+      host.tutorial = { ...host.tutorial, active: true, step };
+      let fed = false;
+      for (let f = 0; f < 8 * 60 && !fed; f++) {
+        game.frame();
+        fed = game.sim.ball.lastTouch?.kind === 'feed';
+      }
+      expect(fed).toBe(true);
+      expect((game.mode as SpikeDrill).userAttack() !== null, `step ${step}`).toBe(helped);
+    }
   });
 });
 

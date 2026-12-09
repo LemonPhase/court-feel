@@ -835,9 +835,9 @@ export const ASSIST = {
    * full pace from `arrive` m out, easing to a stop within `stop` m. `gain` measured (#117, Spike
    * Drill, a player who runs 0.4 s early at 0.3: 3 gain met 1/10 outside sets, 10 met 6/10; full
    * strength met every set at both).
-   * At the end of the spike lesson the player is asked how much of it they want (`choices`), and
-   * one is recommended: `light` after a clean lesson (its last ball Good or Perfect), else
-   * `medium` (Claude's call, 2026-12-08, for MatusGib to check on players).
+   * The strengths the help levels give it (`choices`, `HELP_LEVELS`): full for a player new to
+   * games like this, then medium, light, and off for an expert (Claude's call, 2026-12-08, for
+   * MatusGib to check on players).
    */
   approach: {
     gain: 10,

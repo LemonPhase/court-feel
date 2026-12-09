@@ -611,6 +611,9 @@
     "RUN_RINGS": {
       "unit": ["approachAssist"]
     },
+    "HELP_LEVELS": {
+      "unit": ["helpLevel", "approachAssist"]
+    },
     "SET_PICK": {
       "trace": ["setter/S/good"],
       "note": "Measured: with every number of the section moved by 2%, this is the first run of the trace that is drawn or shown differently (the play is the same). Others may too: the comparison explains only the first."

@@ -97,7 +97,17 @@ export interface DrillHost extends AiHost {
   readonly wheelOpen: boolean;
   readonly tutorial: Pick<
     Tutorial,
-    'active' | 'serving' | 'lesson' | 'holdingFeed' | 'holdingResult' | 'showPath' | 'urgeRun' | 'noteFeed' | 'noteContact' | 'noteRepEnd'
+    | 'active'
+    | 'step'
+    | 'serving'
+    | 'lesson'
+    | 'holdingFeed'
+    | 'holdingResult'
+    | 'showPath'
+    | 'urgeRun'
+    | 'noteFeed'
+    | 'noteContact'
+    | 'noteRepEnd'
   >;
 
   // ---- what a drill still tells the display itself

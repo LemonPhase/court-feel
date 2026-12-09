@@ -73,11 +73,11 @@ const KEYS: Record<CueId, string> = {
 
 export const TEXT = {
   welcome: "Three balls. We'll hit the first one together.",
-  watch: 'Watch the set go up. The ball waits for you.',
+  watch: 'Watch the set go up. The white ring closing on you says when to run.',
   run: 'Hold to run in',
   sprint: `Hold ${kbd('Shift')} as well: an approach is a sprint`,
   sprintTouch: 'Push the stick all the way: an approach is a sprint',
-  jump: 'Hold at the line to jump',
+  jump: 'Hold at the line as the gold ring closes',
   load: 'Keep holding',
   draw: 'Hold to draw your arm back',
   fill: 'Keep holding: fill the ring',
@@ -86,8 +86,12 @@ export const TEXT = {
   now: 'Let go!',
   click: 'Click to swing',
   tap: 'Tap to swing',
-  slowIntro: 'Now you drive, in slow motion. Nothing waits this time.',
-  soloIntro: 'Full speed. Run as the white ring closes on you.',
+  slowIntro: 'Now you drive, in slow motion: run on the white ring, jump on the gold.',
+  serveSlow: 'Now you drive, in slow motion. Nothing waits this time.',
+  soloIntro: 'Full speed: run on the white ring, jump on the gold.',
+  /** the approach assist, when it is on, in the reps you drive: all of the run, or some of it */
+  assistFull: 'The approach assist runs you in: you jump and swing.',
+  assistSome: 'The approach assist helps you along the run.',
   again: "Let's take that one again.",
   aim: 'You aim with where you look: higher is deeper.',
   toss: 'Hold to toss',
@@ -336,6 +340,10 @@ export class TutorialDirector {
   onStep: ((step: TutorialStep) => void) | null = null;
   /** the last rep played was a clean hit (Perfect or Good) */
   clean = false;
+  /** the reps you drive (slow and full speed): how many came off clean, and how many at the first try */
+  solo = { clean: 0, firstTry: 0 };
+  /** the approach assist (0..1) the player has on: the reps they drive say what it does */
+  runHelp = 0;
   onStuck: (() => void) | null = null;
 
   private stepT = 0;
@@ -356,6 +364,7 @@ export class TutorialDirector {
     this.step = step;
     this.tries = 0;
     this.clean = false;
+    this.solo = { clean: 0, firstTry: 0 };
     this.stuck = false;
     this.swallowFor = 0;
     this.stepT = 0;
@@ -439,6 +448,10 @@ export class TutorialDirector {
     const ok = this.step === 1 ? r.swung && r.grade !== 'Miss' : clean;
     this.tries += 1;
     this.clean = clean;
+    if (this.step >= 2 && clean) {
+      this.solo.clean += 1;
+      if (this.tries === 1) this.solo.firstTry += 1;
+    }
     this.next = ok || this.tries >= T.tries ? ((this.step + 1) as TutorialStep) : this.step;
     this.line = this.verdict(kill) + (this.next === this.step && this.step !== 1 ? ' One more.' : '');
     this.beat = 'result';
@@ -508,8 +521,10 @@ export class TutorialDirector {
     if (this.step === 1 && this.serving && this.beat === 'watch' && !this.cue) return TEXT.watchToss;
     if (this.stage === 0 && !this.cue) {
       if (this.step === 1) return this.serving ? TEXT.toss : TEXT.watch;
-      if (this.step === 2) return TEXT.slowIntro;
-      return this.serving ? (this.standing ? TEXT.floatSolo : TEXT.serveSolo) : TEXT.soloIntro;
+      if (this.serving) return this.step === 2 ? TEXT.serveSlow : this.standing ? TEXT.floatSolo : TEXT.serveSolo;
+      const intro = this.step === 2 ? TEXT.slowIntro : TEXT.soloIntro;
+      const help = this.runHelp >= 1 ? TEXT.assistFull : this.runHelp > 0 ? TEXT.assistSome : '';
+      return help ? `${intro} ${help}` : intro;
     }
     return '';
   }
@@ -970,6 +985,8 @@ export interface TutorialHost {
   readonly lessonStore: TutorialStorage | null;
   /** the user is being walked back to their spot: the coach leaves them alone */
   readonly userReturning: boolean;
+  /** the player's approach assist (0..1): the reps they drive say what it does */
+  readonly approachAssist: number;
   readonly onTutorialDone: ((clean: boolean, lesson: Lesson) => void) | null;
   readonly onTutorialSkipped: ((where: 'menu' | 'drill') => void) | null;
   /** the lesson's hold on the clock ends at once, not eased out over a frame */
@@ -1254,6 +1271,7 @@ export class Tutorial {
   }
 
   hint(): string {
+    this.director.runHelp = this.g.approachAssist;
     return this.director.hint();
   }
 

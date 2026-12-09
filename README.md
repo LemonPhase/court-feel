@@ -173,6 +173,23 @@ On a first visit Home offers the lesson: **Start the tutorial**, or
 **Continue the tutorial**.) After that Home is **Continue**, PLAY always plays
 the drill you picked, and the lesson can be taken again under **Learn**.
 
+Before the lesson starts from the top it asks **how much you have played games
+like this** (game experience, not volleyball): **New to games like this**,
+**Played a few** (recommended), **Comfortable with games** or **Expert**. Each
+sets every assist at once, for hitting and for setting (`HELP_LEVELS` in
+[`app.ts`](src/config/app.ts)); Settings › Assists shows the level as **Help
+level**, and any one assist changed after it is **Custom**. A lesson picked up
+part-way, a serve lesson and `?tutorial=` start at once.
+
+| | New | Played a few | Comfortable | Expert |
+|---|---|---|---|---|
+| Approach assist | 100% | 60% | 30% | off |
+| Aim assist, set aim assist | 80% | 55% | 40% | off |
+| Spike slow-mo | on | off | off | off |
+| Run-up spot and rings, timing collar, landing marker | on | on | on | off |
+| Set difficulty | Easy | Easy | Normal | Hard |
+| Set ring and bar, set slow-mo, auto jump set, auto help | on | on | on | off |
+
 The lesson teaches one Outside spike in three balls, with less help each time. A strip names the four parts (**RUN › JUMP › DRAW ›
 HIT**) and a cue under the action shows the one key to hold now.
 
@@ -180,17 +197,23 @@ HIT**) and a cue under the action shows the one key to hold now.
    arm, hit) time eases down and stops until you do it. Do it on time and
    nothing stops. A button you are already holding when its moment comes
    counts, so you never have to let go and press again. The coach holds your
-   line to the spot and aims the ball; you hold the keys.
+   line to the spot and aims the ball; you hold the keys. As the set goes up
+   the lesson points at the **white ring** closing on you: when it meets you,
+   run. The jump cue names the **gold ring**.
 2. **Slow motion: you drive.** The same cues, slowed down. Nothing waits and
-   the result is real.
-3. **Full speed.** The drill as it is played.
+   the result is real: run on the white ring, jump on the gold. If your level
+   has the approach assist on, it works here and the lesson says what it does
+   (all of the run, or help along it).
+3. **Full speed.** The drill as it is played, the assist included.
 
 After each ball the coach says one thing about it: the first thing that went
 wrong, or that it was right. A rep that didn't come off is taken once more,
 then the lesson moves on anyway. After the third ball the game stops and says
 the tutorial is done: **Keep hitting** carries on in the Spike Drill you are
 standing in, **Choose another drill** goes to Train (the tutorial stays under
-Learn). On the floor, arrows lead from your start
+Learn). Only when the two balls you drove say so does it offer another level:
+one with less help when both came off at the first try, one with more when
+neither came off at all. One click switches; doing nothing keeps yours. On the floor, arrows lead from your start
 down the run, a line marks where to plant (the jump carries you forward from
 it), and a spot marks where you hit from. The line and the spot turn green
 under your feet.
@@ -1017,8 +1040,8 @@ jump, the touch on their hands and the block shadow from your contact point.
   are near the spot (within 1.2 m at 100%, about 0.65 m at the default), your
   body takes the last steps onto it and stops, so the centring is not a
   fiddle; push the stick and you still walk off it. At 0 it is completely off.
-  **Approach assist** (0–100%, off by default; the spike lesson asks at its end,
-  with a value recommended by how the lesson went) is for a new player, for whom
+  **Approach assist** (0–100%, off by default; the spike lesson's help level
+  sets it, and it works in the two balls you drive there) is for a new player, for whom
   the run to a set is a lot at once: the game plans the run a perfect hitter
   would make to the ball (the AI hitters' planner, for the way you face) and
   your body follows it, blended with your stick by the setting. Early, it holds
@@ -1161,10 +1184,10 @@ folder (`import { AI } from '../config'`), which is its [`index.ts`](src/config/
 | [`drills.ts`](src/config/drills.ts) | `SERVE_DRILL`, `COACH_TOSS`, `RUN_UP_GO`, `SET_PICK`, `BLOCK_DRILL`, `FREE_PLAY`, `SETTER_DRILL`, `RECEIVE_DRILL`, `SPIKE_DRILL`, `MINI_RALLY`, `TUTORIAL` | The drills: each drill's own numbers, and the lessons' |
 | [`display.ts`](src/config/display.ts) | `CAMERA`, `BALL_LOOK`, `ARENA`, `CHARACTER`, `FX`, `AUDIO` | The display: the camera, the ball, the hall, the athletes, the effects, the sound |
 | [`venues.ts`](src/config/venues.ts) | `VENUES`, `VENUE_IDS` | The display: the five venues, looks and sound, except for the open sky |
-| [`app.ts`](src/config/app.ts) | `GRAPHICS_LEVEL_IDS`, `GRAPHICS_SETTINGS`, `QUALITY`, `RESUME`, `DEFAULT_SETTINGS`, `SETTING_RANGES`, `TOUCH_CONTROL_MODES` | The app: the count back into a live rally, the graphics levels and their governor, and the player's stored settings |
+| [`app.ts`](src/config/app.ts) | `GRAPHICS_LEVEL_IDS`, `GRAPHICS_SETTINGS`, `QUALITY`, `RESUME`, `DEFAULT_SETTINGS`, `HELP_LEVELS`, `HELP_LEVEL_IDS`, `SETTING_RANGES`, `TOUCH_CONTROL_MODES` | The app: the count back into a live rally, the graphics levels and their governor, the player's stored settings, and the help levels that set every assist at once |
 
 Player-facing settings (sensitivity, FOV, invert Y, key hints, net height; under
-Assists, for hitting, passing and blocking: aim assist, approach assist, spike timing collar, spike
+Assists: the help level; for hitting, passing and blocking: aim assist, approach assist, spike timing collar, spike
 slow-mo, run-up spot and timing, landing marker; for setting: set difficulty, set ring
 and bar, set slow-mo, auto jump set, set aim assist, set arc and hitter marker,
 hitter spots on the floor, keep my pick; replays, camera shake, graphics, volume, the venue, your

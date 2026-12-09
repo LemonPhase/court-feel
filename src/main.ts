@@ -14,7 +14,8 @@ import type { PositionId } from './config';
 import { showCrashScreen } from './ui/crashScreen';
 import { TouchControls, wantsTouch } from './ui/touchControls';
 import { RouteHud } from './ui/routeHud';
-import { isLesson, readServeLessons, readTutorialFlag, tutorialOffer, writeTutorialFlag, type Lesson } from './game/tutorial';
+import { isLesson, readServeLessons, readTutorialFlag, resumeStep, tutorialOffer, writeTutorialFlag, type Lesson } from './game/tutorial';
+import { helpLevelOf, suggestHelpLevel } from './core/helpLevel';
 
 const app = document.getElementById('app')!;
 
@@ -74,9 +75,22 @@ let lastPlay: { mode: ModeId; pos: PositionId } = { mode: 'spike', pos: 'OH' };
 // Once the game has stopped (crash screen), every handler below leaves input alone: a pause menu or a
 // pointer lock on a dead game would hide the crash screen's buttons or take the mouse away from them.
 
-/** start a lesson: the spike (from where it was left, or `replay` from the top), or a serve's */
+/**
+ * start a lesson: the spike (from where it was left, or `replay` from the top), or a serve's. The
+ * spike lesson from its start first asks how much the player has played games like this, which
+ * sets every assist (a lesson picked up part way, and a serve's, start at once).
+ */
 function startTutorial(replay: boolean, lesson: Lesson = 'spike'): void {
   game.fx.audio.unlock();
+  if (lesson === 'spike' && (replay || resumeStep(readTutorialFlag(lessonStore())) === 0)) {
+    menu.askHelpLevel(() => beginTutorial(replay, lesson));
+    return;
+  }
+  beginTutorial(replay, lesson);
+}
+
+function beginTutorial(replay: boolean, lesson: Lesson): void {
+  if (game.stopped) return;
   lastPlay = { mode: lesson === 'spike' ? 'spike' : 'serve', pos: 'OH' };
   menu.showStart(false);
   menu.showPause(false);
@@ -251,7 +265,8 @@ game.onTutorialDone = (clean, lesson) => {
   if (game.stopped) return;
   flow.leave();
   game.paused = true;
-  menu.showFinished(clean, lesson);
+  const solo = game.tutorial.director.solo;
+  menu.showFinished(clean, lesson, lesson === 'spike' ? suggestHelpLevel(helpLevelOf(settings), solo) : null);
   menu.syncTutorial();
   game.input.exitLock();
 };

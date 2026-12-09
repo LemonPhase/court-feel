@@ -489,7 +489,7 @@ export interface DrillSettings {
   keepSetPick: boolean;
   /** when you set: rings on the floor where your hitters hit from (off by default: the marker over the hitter and the arc say it) */
   hitterSpots: boolean;
-  /** the Spike and Serve Drills: the spot your run-up takes off from, and GO when to start it */
+  /** your run-up: the spot it takes off from, and the rings that time it (the Serve Drill: GO) */
   runUpGuide: boolean;
   /** the view is from the player's eyes (the Serve drill aims its first look by it) */
   firstPerson: boolean;
