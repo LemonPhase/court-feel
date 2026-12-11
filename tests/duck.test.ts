@@ -4,6 +4,7 @@ import { COURT, PLAYER, SIM } from '../src/config';
 import { AthleteView } from '../src/character/athleteView';
 import { makeKit } from '../src/character/kits';
 import { CameraRig, SteadyEye, type FollowTarget } from '../src/camera/cameraRig';
+import { pastTheNet } from '../src/game/netLimits';
 import { Athlete } from '../src/game/athlete';
 
 // Going under the net out wide on a chase (FIVB 10.1.2), the player ducks: a crouched run, the trunk
@@ -37,7 +38,7 @@ function runner(x: number, z: number, chase: 1 | -1 | 0, role: 'OH' | 'MB' = 'OH
     eye.update(v.eyePos, a.rpos, a.ryaw, a.height, a.state === 'air', DT, a.duck > 0);
     target.root.copy(a.rpos);
     target.eye.copy(eye.at);
-    target.freeOfNet = Math.abs(a.rpos.x) > COURT.halfWidth && (a.duck > 0 || a.rpos.z * a.side < 0);
+    target.freeOfNet = pastTheNet(a.rpos.x, a.rpos.z, a.side, a.duck);
     rig.update(DT, target);
   };
   return { a, v, rig, step };

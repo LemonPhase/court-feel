@@ -5,6 +5,7 @@ import type { Athlete } from '../game/athlete';
 import { blockFacing, sideLean } from '../game/blockHands';
 import { blockForm } from './blockForm';
 import { HANDS_FWD, HANDS_UP } from '../game/setJump';
+import { pastTheNet } from '../game/netLimits';
 import { DIGITS, FINGERS, THUMB_JOINT, thumbPath } from './hand';
 import { DIVE, diveClock, diveKeys, divePose, newDivePose } from './diveMotion';
 import { ankleFloor, hurdleArm, hurdleFoot, hurdleLean, trailOut, type HurdleFoot } from './hurdleMotion';
@@ -2007,7 +2008,7 @@ export class AthleteView {
    */
   private get freeOfNet(): boolean {
     const a = this.athlete;
-    return Math.abs(a.rpos.x) > COURT.halfWidth && (a.duck > 0 || a.rpos.z * a.side < 0);
+    return pastTheNet(a.rpos.x, a.rpos.z, a.side, a.duck);
   }
 
   /** 0..1 how far through a hurdle over the boards the body is: take-off to touch-down */

@@ -24,6 +24,16 @@ export function duckAt(a: NetBody): number {
   return smoothstep(PLAYER.duck.from, PLAYER.duck.full, Math.abs(a.pos.z));
 }
 
+/**
+ * The body is past the net: over on the other side, anywhere (behind their end line too), or bent
+ * under the net out wide. Then the net holds back neither the body as it is drawn (its head, hands,
+ * knees and feet) nor the camera; only a body on its own side at the net is held back (MatusGib,
+ * 2026-12-11: behind their court the drawn body and the camera were put back at our side of the net).
+ */
+export function pastTheNet(x: number, z: number, side: number, duck: number): boolean {
+  return z * side < 0 || (duck > 0 && Math.abs(x) > COURT.halfWidth);
+}
+
 /** what the limits need of a body */
 export interface NetBody {
   readonly pos: { x: number; z: number };
@@ -34,13 +44,20 @@ export interface NetBody {
   readonly chaseSide: 1 | -1 | 0;
   /** running on the floor (or sliding along it): only a body down there goes under the net */
   readonly canDuck: boolean;
+  /**
+   * a point is being played (its serve is struck): only then may a body cross to the other side.
+   * Before the serve and between points their side is closed (MatusGib, 2026-12-11: a player who
+   * went round the post before the point was put back across the net, the camera left behind)
+   */
+  readonly pointOn: boolean;
 }
 
 /**
  * Where a player may go about the net (FIVB 2025-2028, 1.3.3, 11.2; casebook 3.13.1, 3.18). In the
- * court the feet stop `FEET_OFF_NET` short of the centre line. Out wide, a player crosses its line
- * round the post (or the referee's stand) any time, but under the net or its cable only while their
- * team chases a ball there (10.1.2), on that side; and back home any time. Over on the other side the
+ * court the feet stop `FEET_OFF_NET` short of the centre line. Out wide, once a point is on, a player
+ * crosses its line round the post (or the referee's stand), and under the net or its cable only while
+ * their team chases a ball there (10.1.2), on that side; never before the serve or between points;
+ * and back home any time. Over on the other side the
  * whole foot stays off the other team's court. The posts and the referee's stand are solid.
  */
 export function keepToNet(a: NetBody): void {
@@ -50,7 +67,7 @@ export function keepToNet(a: NetBody): void {
   const zs = p.z * s;
   if (zs < FEET_OFF_NET) {
     const at = crossingAt(p.x);
-    const pass = at === 'round' || (at === 'under' && a.canDuck && a.chaseSide === Math.sign(p.x));
+    const pass = a.pointOn && (at === 'round' || (at === 'under' && a.canDuck && a.chaseSide === Math.sign(p.x)));
     // (from their side a body stays there, or comes home: never trapped)
     if (!pass && (a.prevPos.z * s >= 0 || zs >= 0)) {
       p.z = s * FEET_OFF_NET;

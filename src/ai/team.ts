@@ -680,10 +680,12 @@ export class TeamPlayer implements Brain {
         // out; one arm reaches further still, `CONTACT.diveOut.reach`, a scrape that barely keeps it up)
         const short = (T <= PLAYER.diveDown ? AI.dive.stretch : AI.dive.fit) + CONTACT.diveOut.reach;
         if (reacted && T <= PLAYER.diveDown + 0.1 && reach - dl < AI.dive.fit && dl - reach < short) {
-          a.dive(yawFromDir(dx, dz));
-          a.startAction('pass', now);
-          this.pressT = now;
-          return;
+          // (not into the boards or a post: then it plays it on its feet if it can)
+          if (a.dive(yawFromDir(dx, dz))) {
+            a.startAction('pass', now);
+            this.pressT = now;
+            return;
+          }
         }
         // out of reach even at full stretch: one that close is always dived for (from where they stand
         // too: they can't know they won't get it), one further now and then, at a run
@@ -699,10 +701,12 @@ export class TeamPlayer implements Brain {
           dl - reach >= short &&
           dl - reach < AI.dive.anywayFar
         ) {
-          a.dive(yawFromDir(dx, dz));
-          a.startAction('pass', now);
-          this.pressT = now;
-          return;
+          // (not into the boards or a post: then it plays it on its feet if it can)
+          if (a.dive(yawFromDir(dx, dz))) {
+            a.startAction('pass', now);
+            this.pressT = now;
+            return;
+          }
         }
         if (dl > 0.3) {
           sx = this.low.x;

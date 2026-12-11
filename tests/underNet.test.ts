@@ -5,9 +5,10 @@ import { FEET_OFF_NET } from '../src/game/netLimits';
 import { scene, type Scene } from './scene';
 
 // Where a player may go about the net (FIVB 2025-2028, 1.3.3, 10.1.2, 11.2; casebook 3.13, 3.18). In
-// the court nothing changes: the feet stop short of the centre line. Out wide a player goes round the
-// post any time, and under the net or its cable only on their team's chase of a ball out there, on
-// that side. Over there the whole foot stays off the other team's court, and the posts and the
+// the court nothing changes: the feet stop short of the centre line. Out wide, once a point is on (its
+// serve struck), a player goes round the post, and under the net or its cable only on their team's
+// chase of a ball out there, on that side; before the serve and between points never (MatusGib,
+// 2026-12-11). Over there the whole foot stays off the other team's court, and the posts and the
 // referee's stand are solid.
 
 /** a home player walked by hand: each step it pushes `dir` (world x/z, unit or less), at a run */
@@ -47,8 +48,9 @@ describe('the net, the posts and the other court', () => {
     expect(me.pos.z).toBeCloseTo(FEET_OFF_NET, 6);
   });
 
-  it('past the post you cross the centre line any time', () => {
+  it('past the post you cross the centre line any time in a point', () => {
     const s = scene();
+    s.sim.ballLive = true;
     const me = s.athlete('OH', 1, { x: 7.2, z: 2 });
     walk(s, me, { x: 0, z: -1 }, 2);
     expect(me.pos.z).toBeLessThan(-1.5);
@@ -102,6 +104,7 @@ describe('the net, the posts and the other court', () => {
 
   it('a foot never lands on the opponent’s court, their sideline included', () => {
     const s = scene();
+    s.sim.ballLive = true;
     const me = s.athlete('OH', 1, { x: 7.2, z: 1 });
     walk(s, me, { x: 0, z: -1 }, 1, () => me.pos.z < -3);
     // into their court from the side: stopped with the whole foot outside the sideline
@@ -115,6 +118,21 @@ describe('the net, the posts and the other court', () => {
     const back = s.athlete('L', 1, { x: 0, z: -11 });
     walk(s, back, { x: 0, z: 1 }, 1);
     expect(back.pos.z).toBeCloseTo(-(COURT.halfLength + PLAYER.courtFoot), 6);
+  });
+
+  it('before the serve and between points their side is closed, past the post too: you stop at the net’s line', () => {
+    const s = scene();
+    const me = s.athlete('OH', 1, { x: 7.2, z: 2 });
+    walk(s, me, { x: 0, z: -1 }, 2);
+    expect(me.pos.z).toBeCloseTo(FEET_OFF_NET, 6);
+    // the serve struck: the way round is open
+    s.sim.ballLive = true;
+    walk(s, me, { x: 0, z: -1 }, 2);
+    expect(me.pos.z).toBeLessThan(-1.5);
+    // the point over: still free to come home
+    s.sim.ballLive = false;
+    walk(s, me, { x: 0, z: 1 }, 5, () => me.pos.z > 1);
+    expect(me.pos.z).toBeGreaterThan(FEET_OFF_NET);
   });
 
   it('the post and the referee’s stand are solid: you go round them', () => {

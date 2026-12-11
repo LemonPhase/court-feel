@@ -2,6 +2,7 @@ import { PLAYER, type ServeKind } from '../config';
 import type { Athlete } from './athlete';
 import type { ContactSystem } from './contact';
 import { takeKey, type Intent } from './intent';
+import { routeVia, steerVia } from './netRoute';
 import { setStepAssist } from './setAssist';
 import { autoSetJump, takeoffSpot } from './setJump';
 import type { Tutorial } from './tutorial';
@@ -201,10 +202,18 @@ export class Seat {
       return;
     }
     if (keys || me.state !== 'ground' || Math.hypot(me.cmd.moveX, me.cmd.moveZ) > W.idle) return;
-    // jog back (body keeps facing where the camera looks: a backpedal when looking at the net)
+    // jog back (body keeps facing where the camera looks: a backpedal when looking at the net). From
+    // the other side of the net the way home is out wide, under the net or round the post on the side
+    // they are on: straight would be into their court, which stops them at its line
+    let to = { x: r.x, z: r.z };
+    if (me.pos.z * me.side < 0 && r.z * me.side > 0) {
+      const back = -me.side as 1 | -1;
+      to = steerVia(me.pos, routeVia(me.pos, to, back, me.pos.x >= 0 ? 1 : -1), back, to);
+    }
+    const dt2 = Math.hypot(to.x - me.pos.x, to.z - me.pos.z) || 1;
     const m = Math.min(1, d / W.ease);
-    me.cmd.moveX = ((r.x - me.pos.x) / d) * m;
-    me.cmd.moveZ = ((r.z - me.pos.z) / d) * m;
+    me.cmd.moveX = ((to.x - me.pos.x) / dt2) * m;
+    me.cmd.moveZ = ((to.z - me.pos.z) / dt2) * m;
     me.cmd.sprint = d > W.sprintFrom;
   }
 

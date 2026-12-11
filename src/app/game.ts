@@ -34,6 +34,7 @@ import type { Seat } from '../game/seat';
 import type { UserController } from '../game/userController';
 import { DebugOverlay, type DebugInfo } from '../ui/debug';
 import { BallEntity, type TouchKind } from '../game/ballEntity';
+import { pastTheNet } from '../game/netLimits';
 import { BallView } from '../world/ballView';
 import { Simulation } from '../game/simulation';
 import { DebugGizmos } from '../fx/debugGizmos';
@@ -1197,7 +1198,7 @@ export class Game implements AiHost {
     f.sprint = me.sprint;
     f.height = me.height;
     f.side = me.side;
-    f.freeOfNet = Math.abs(me.rpos.x) > COURT.halfWidth && (me.duck > 0 || me.rpos.z * me.side < 0);
+    f.freeOfNet = pastTheNet(me.rpos.x, me.rpos.z, me.side, me.duck);
     this.rig.frozen = this.hitStop > 0;
     // a phone has its own field of view (the touch controls can come on mid-game, at the first touch)
     this.rig.baseFov = this.input.touch ? this.settings.touchFov : this.settings.fov;

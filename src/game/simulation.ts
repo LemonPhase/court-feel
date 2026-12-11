@@ -187,6 +187,7 @@ export class Simulation implements AiHost {
     const c = this.chase;
     for (const a of this.athletes) {
       a.chaseSide = c && c.team === a.side ? c.sx : 0;
+      a.pointOn = this.ballLive;
       // (their boards too, on a chase of our ball out wide)
       a.openBoard = open && (this.boardSpot.z * a.side > 0 || a.chaseSide !== 0) ? this.boardSpot : null;
     }

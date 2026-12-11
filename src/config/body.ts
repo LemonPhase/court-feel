@@ -236,6 +236,17 @@ export const PLAYER = {
   diveDown: 0.3,
   diveTime: 1.5,
   diveGetUp: 0.6,
+  /**
+   * How much floor a diver's body takes up, as it is drawn (in body heights; measured on the drawn
+   * dive for 1.82-2.04 m players at 0-6.5 m/s, ball played or not): the fingertips are up to `reach`
+   * ahead of the feet's point for the first `until` s (the arms' full stretch), then up to `slide`
+   * while the body slides on its chest, and the arms and legs up to `side` out to each side. The
+   * boards, the stands' wall, the posts and the referee's stand stop that whole body, not only the
+   * feet's point: a slide stops where it meets one, and a dive that would go into one is not begun
+   * (`diveRoom.ts`; MatusGib, 2026-12-11: a dive went through the advertising boards). `board` (m) is
+   * half the boards' 0.25 m depth (the arena's).
+   */
+  diveBody: { reach: 0.72, slide: 0.65, until: 0.5, side: 0.28, board: 0.125 },
   bodyTurnRate: 14,
   /**
    * An AI player's body turns no faster than this (rad/s) on the floor: the body eases to its

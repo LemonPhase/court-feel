@@ -290,9 +290,9 @@ export class CameraRig {
       }
     }
     cam.position.copy(this.pivot).addScaledVector(_dir, dist);
-    // never cross to the other side of the net plane under the tape
+    // never cross to the other side of the net plane under the tape (unless the body is over there)
     const netTop = this.netTop;
-    if (cam.position.y < netTop + 0.2 && Math.sign(cam.position.z) !== Math.sign(t.side) && Math.abs(cam.position.z) > 0) {
+    if (!t.freeOfNet && cam.position.y < netTop + 0.2 && Math.sign(cam.position.z) !== Math.sign(t.side) && Math.abs(cam.position.z) > 0) {
       cam.position.z = t.side * 0.18;
     }
     cam.position.y = Math.max(0.3, cam.position.y);
