@@ -174,15 +174,15 @@ On a first visit Home offers the lesson: **Start the tutorial**, or
 the drill you picked, and the lesson can be taken again under **Learn**.
 
 Before the lesson starts from the top it asks **how much you have played games
-like this** (game experience, not volleyball): **New to games like this**,
-**Played a few** (recommended), **Comfortable with games**, **Experienced**
-(the game as it was before the run help) or **Expert**. Each
+like this** (game experience, not volleyball): **Beginner**, **Novice**
+(recommended), **Intermediate**, **Advanced** (the game as it was before the
+run help) or **Expert**. Each
 sets every assist at once, for hitting and for setting (`HELP_LEVELS` in
 [`app.ts`](src/config/app.ts)); Settings › Assists shows the level as **Help
 level**, and any one assist changed after it is **Custom**. A lesson picked up
 part-way, a serve lesson and `?tutorial=` start at once.
 
-| | New | Played a few | Comfortable | Experienced | Expert |
+| | Beginner | Novice | Intermediate | Advanced | Expert |
 |---|---|---|---|---|---|
 | Approach assist | 100% | 60% | 30% | off | off |
 | Aim assist, set aim assist | 80% | 55% | 40% | 30% | off |
@@ -1056,9 +1056,11 @@ jump, the touch on their hands and the block shadow from your contact point.
   you back; late or standing still, it pushes you on; off the line, it pulls you
   onto it. At a low value it only moves you slowly, so the run is mostly yours;
   at 100% it runs the whole approach for you. In the Mini Rally it also takes a
-  front-row hitter off the net to their run's start on every pass of ours (your
-  own pass or dig too, once it is away), and runs any ball a team-mate sends you
-  to attack; a run that starts while you are still moving is aimed off your
+  front-row hitter off the net to their run's start as soon as their ball comes
+  over (unless it is yours to dig) and on every pass of ours (your own pass or
+  dig too, once it is away), and runs you at the set only from there, so a go
+  is a full approach even straight after a block; it also runs any ball a
+  team-mate sends you to attack; a run that starts while you are still moving is aimed off your
   momentum. The jump, the swing and where
   you face and aim stay yours, and the ball is never helped.
 * **Cues.** The ball's ground shadow tightens and darkens as it drops; the

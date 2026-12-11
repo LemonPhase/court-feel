@@ -450,21 +450,24 @@ body.touchmode .set-row.only-tc { display: grid !important; }
 .pause-main .build { margin-top: auto; padding-top: 8px; }
 /* the spike lesson's first question: how much have you played games like this (Menu.askHelpLevel) */
 .level-ask { z-index: 26; }
-.level-box { width: min(620px, 100%); max-height: 100%; overflow-y: auto; display: flex; flex-direction: column; gap: 10px; padding: 26px 28px 20px;
+.level-box { width: min(460px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 22px 20px 14px;
   border-radius: 14px; background: rgba(14,17,26,0.97); border: 1px solid var(--line); box-shadow: 0 20px 60px rgba(0,0,0,0.5); }
-.level-t { font-weight: 900; font-style: italic; font-size: 28px; line-height: 1.15; }
-.level-b { font-size: 14px; line-height: 1.45; color: var(--text2); margin-bottom: 4px; }
-.level-list { display: flex; flex-direction: column; gap: 8px; }
-.level-opt { display: flex; flex-direction: column; align-items: flex-start; gap: 3px; padding: 12px 16px; border-radius: 10px; text-align: left; font: inherit; color: inherit;
-  background: rgba(255,255,255,0.05); border: 1px solid rgba(255,255,255,0.18); cursor: pointer; }
-.level-opt:hover, .level-opt:focus-visible { border-color: var(--gold); background: rgba(255,210,63,0.1); outline: none; }
-.level-opt.on { border-color: rgba(255,210,63,0.6); }
-.level-name { display: flex; align-items: center; gap: 10px; font-weight: 800; font-size: 16px; }
-.level-rec { font-size: 11px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: #0d0f14; background: var(--gold); padding: 2px 7px; border-radius: 4px; }
-.level-what { font-size: 14px; line-height: 1.4; color: #d5d9e2; }
-.level-on { font-size: 12px; line-height: 1.4; color: var(--text3); }
-.level-box .ghost-btn { align-self: flex-start; margin-top: 4px; }
-.help-level .custom-chip { cursor: default; }
+.level-t { font-weight: 900; font-style: italic; font-size: 22px; line-height: 1.2; padding: 0 4px; }
+.level-b { font-size: 13px; line-height: 1.4; color: var(--text2); padding: 0 4px; margin-bottom: 8px; }
+.level-list { display: flex; flex-direction: column; gap: 6px; }
+.level-opt { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 52px; padding: 8px 14px; border-radius: 10px; text-align: left;
+  font: inherit; color: inherit; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.12); cursor: pointer; transition: border-color 120ms, background 120ms; }
+.level-opt:hover, .level-opt:focus-visible { border-color: var(--gold); background: rgba(255,210,63,0.08); outline: none; }
+.level-opt.on { border-color: rgba(255,210,63,0.55); }
+.level-words { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.level-name { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 15px; }
+.level-rec { font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold); border: 1px solid rgba(255,210,63,0.5); padding: 1px 6px; border-radius: 4px; }
+.level-what { font-size: 12.5px; line-height: 1.35; color: var(--text2); }
+.level-meter { display: flex; gap: 3px; flex: none; }
+.level-meter i { width: 6px; height: 14px; border-radius: 2px; background: rgba(255,255,255,0.14); }
+.level-meter i.full { background: var(--cyan); }
+.level-box .ghost-btn { align-self: flex-end; margin-top: 6px; }
+.help-level .custom-chip { display: inline-flex; align-items: center; justify-content: center; cursor: default; }
 .pause-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 22px; padding: 28px 28px 24px; background: rgba(255,255,255,0.035);
   border-left: 1px solid rgba(255,255,255,0.1); }
 .quick { padding-top: 18px; border-top: 1px solid rgba(255,255,255,0.12); }

@@ -1,7 +1,7 @@
 import { HELP_LEVEL_IDS, HELP_LEVELS, type HelpLevel, type HelpPreset, type Settings } from '../config';
 
 /** every setting a help level sets */
-const KEYS = Object.keys(HELP_LEVELS.some) as (keyof HelpPreset)[];
+const KEYS = Object.keys(HELP_LEVELS.novice) as (keyof HelpPreset)[];
 
 /** set every assist to `level`'s (the rest of the settings stay as they are) */
 export function applyHelpLevel(s: Settings, level: HelpLevel): void {

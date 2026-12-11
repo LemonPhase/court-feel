@@ -839,6 +839,10 @@ export const ASSIST = {
    * pace until you jump or your feet are `netStop` m from where the net stops them (MatusGib,
    * 2026-12-11: at full strength you only jump; a jump a little late still meets the ball, so the
    * run must not stop short at the plant).
+   * In the Mini Rally a hitter more than `transitionNear` m from their run's start is taken there
+   * first, and only then run at the set (MatusGib, 2026-12-11: straight after a block the go was
+   * planned from the net, a jump on the spot); about a stride and a half, so a hitter at their
+   * start who has drifted a step is not sent back.
    * The strengths the help levels give it (`choices`, `HELP_LEVELS`): full for a player new to
    * games like this, then medium, light, and off for an expert (Claude's call, 2026-12-08, for
    * MatusGib to check on players).
@@ -853,6 +857,7 @@ export const ASSIST = {
     arrive: 0.6,
     stop: 0.05,
     netStop: 0.05,
+    transitionNear: 0.8,
     choices: { off: 0, light: 0.3, medium: 0.6, full: 1 },
   },
   /**

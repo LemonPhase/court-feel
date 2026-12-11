@@ -39,10 +39,16 @@ export interface RallyFacts {
   setForMe: boolean;
   /** ... and that was written for this touch, not one from an earlier rally */
   setForThisTouch: boolean;
+  /** their ball (an attack, a free ball, one off our block) has come over onto our side */
+  theirsOnOurSide: boolean;
+  /** the player is the one sent to take it (`TeamAI.receiver`) */
+  receiving: boolean;
 }
 
 /**
- * What a Mini Rally hitter's run is heading for. On every ball our side passes, a front-row hitter
+ * What a Mini Rally hitter's run is heading for. As soon as their ball comes over onto our side, a
+ * front-row hitter who is not the one taking it transitions off the net to their run's start, and
+ * on every ball our side passes, a front-row hitter
  * who isn't playing it goes to their run's start, as every real hitter transitions off the net on
  * every pass ('start'); so does one who passed or dug it themselves, once it is away (they get to
  * their run from wherever they played it). A pass going over the net is no set to come: the hitter
@@ -51,7 +57,9 @@ export interface RallyFacts {
  * Anything else: none.
  */
 export function rallyAttackPhase(f: RallyFacts): 'start' | 'set' | null {
-  if (!f.ourSide) return null;
+  // their ball over onto our side: a front-row hitter who isn't taking it transitions now, off the
+  // net to their run's start while it is dug (MatusGib, 2026-12-11: on our pass was too late for a go)
+  if (!f.ourSide) return f.theirsOnOurSide && f.frontRowHitter && !f.receiving ? 'start' : null;
   if (f.touches === 1) return f.frontRowHitter && !f.playingIt && !f.overpass ? 'start' : null;
   if (f.touches === 2) return !f.byMe && f.setForMe && f.setForThisTouch ? 'set' : null;
   return null;

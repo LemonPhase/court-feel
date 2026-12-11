@@ -93,43 +93,18 @@ const percent = (v: number) => (v === 0 ? 'Off' : `${Math.round(v * 100)}%`);
 const netLabel = (women: boolean) => (women ? "Women's net 2.24 m" : "Men's net 2.43 m");
 
 /**
- * The help levels in words (`HELP_LEVELS` has what each sets): by how much the player has played
- * games like this, each with one line on what it does and what it turns on. `some` is recommended:
- * it is the game as it comes, with a medium hand on the run.
+ * The help levels in words (`HELP_LEVELS` has what each sets): a name on one ladder, Beginner to
+ * Expert (MatusGib, 2026-12-11), and one short line on what it does. `novice` is recommended: it is
+ * the game as it comes, with a medium hand on the run.
  */
-const HELP_COPY: Record<HelpLevel, { name: string; short: string; what: string; on: string }> = {
-  new: {
-    name: 'New to games like this',
-    short: 'New',
-    what: 'The game runs your approach for you. You jump and swing.',
-    on: 'Full help with the run · the rings · strong aim help · slow-mo as you hit · easy sets',
-  },
-  some: {
-    name: 'Played a few',
-    short: 'Played a few',
-    what: 'The game helps with most of your run. The rings say when to go and when to jump.',
-    on: 'Medium help with the run · the rings · aim help · easy sets',
-  },
-  comfortable: {
-    name: 'Comfortable with games',
-    short: 'Comfortable',
-    what: 'A light hand on your run, and the rings to time it.',
-    on: 'Light help with the run · the rings · light aim help · normal sets',
-  },
-  experienced: {
-    name: 'Experienced',
-    short: 'Experienced',
-    what: 'You time your own run. A little aim help, and the set ring to set by.',
-    on: 'No help with the run or its rings · no slow-mo · aim help 30% · hard sets with the ring · auto jump set and help call',
-  },
-  expert: {
-    name: 'Expert',
-    short: 'Expert',
-    what: 'No help: you, the ball and the court.',
-    on: 'Every assist off · hard sets, by feel',
-  },
+const HELP_COPY: Record<HelpLevel, { name: string; what: string }> = {
+  beginner: { name: 'Beginner', what: 'The game runs your approach. You jump and swing.' },
+  novice: { name: 'Novice', what: 'Help with most of your run, and with your aim.' },
+  intermediate: { name: 'Intermediate', what: 'A light hand on your run and your aim.' },
+  advanced: { name: 'Advanced', what: 'Your own run. A little aim help, and the set ring.' },
+  expert: { name: 'Expert', what: 'No help: you, the ball and the court.' },
 };
-const RECOMMENDED_LEVEL: HelpLevel = 'some';
+const RECOMMENDED_LEVEL: HelpLevel = 'novice';
 
 /** a selectable row, card or chip: the highlight and, for assistive tech, the pressed state */
 function setOn(e: HTMLElement, on: boolean): void {
@@ -1128,12 +1103,19 @@ export class Menu {
     ask.setAttribute('aria-label', 'How much have you played games like this?');
     const box = h('div', 'level-box');
     const list = h('div', 'level-list');
-    for (const id of HELP_LEVEL_IDS) {
+    HELP_LEVEL_IDS.forEach((id, i) => {
       const c = HELP_COPY[id];
       const b = btn('level-opt');
       const name = txt('span', 'level-name', c.name);
-      if (id === RECOMMENDED_LEVEL) name.append(txt('span', 'level-rec', 'recommended'));
-      b.append(name, txt('span', 'level-what', c.what), txt('span', 'level-on', c.on));
+      if (id === RECOMMENDED_LEVEL) name.append(txt('span', 'level-rec', 'Recommended'));
+      // how much help, as a meter: full for a beginner, empty for an expert
+      const meter = h('span', 'level-meter');
+      meter.setAttribute('aria-hidden', 'true');
+      const help = HELP_LEVEL_IDS.length - 1 - i;
+      for (let k = 0; k < HELP_LEVEL_IDS.length - 1; k++) meter.append(h('i', k < help ? 'full' : ''));
+      const words = h('span', 'level-words');
+      words.append(name, txt('span', 'level-what', c.what));
+      b.append(words, meter);
       b.onclick = () => {
         applyHelpLevel(this.settings, id);
         this.cb.settingsChanged();
@@ -1143,17 +1125,12 @@ export class Menu {
       };
       this.levelBtns.set(id, b);
       list.append(b);
-    }
+    });
     const back = btn('ghost-btn quiet', 'Back');
     back.onclick = () => this.closeLevelAsk();
     box.append(
-      txt('div', 'eyebrow cyan', 'Before you start'),
       txt('div', 'level-t', 'How much have you played games like this?'),
-      txt(
-        'div',
-        'level-b',
-        'It sets how much the game helps you: your run, your aim, your timing. Change it any time in Settings, Assists.',
-      ),
+      txt('div', 'level-b', 'Sets how much the game helps you. Change it any time in Settings.'),
       list,
       back,
     );
@@ -1455,7 +1432,7 @@ export class Menu {
       chips.setAttribute('role', 'group');
       chips.setAttribute('aria-label', 'Help level');
       const buttons = HELP_LEVEL_IDS.map((id) => {
-        const b = btn('chip', HELP_COPY[id].short);
+        const b = btn('chip', HELP_COPY[id].name);
         b.onclick = () => {
           applyHelpLevel(s, id);
           changed();

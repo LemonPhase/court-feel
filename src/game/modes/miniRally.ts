@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AI, MINI_RALLY, SET_PICK, SPIKE_DRILL } from '../../config';
+import { AI, ASSIST, MINI_RALLY, SET_PICK, SPIKE_DRILL } from '../../config';
 import { serveAim } from '../../ai/server';
 import { PASSERS, SLOT_ROLE, SLOTS, TeamAI, USER_SLOT, type SetterRead } from '../../ai/team';
 import { Athlete } from '../athlete';
@@ -265,10 +265,15 @@ export class MiniRally extends Mode {
       byMe: lt.athlete === me,
       setForMe: home.setFor === me,
       setForThisTouch: home.setForTouch === lt,
+      theirsOnOurSide: lt.side === -1 && g.ball.pos.z > 0,
+      receiving: home.receiver === me,
     });
     if (phase === 'set') return { kind: 'ball', key: lt };
     if (phase !== 'start') return null;
     const { play, lane } = this.yourCall();
+    // off the net first: until you are near your run's start, the run is planned from there, not from
+    // where you stand (from the net a fast set would be a jump on the spot)
+    if (lt.side !== 1 || this.offYourStart(lane)) return { kind: 'start', x: lane.sx, z: lane.sz, key: lt };
     if (play && isQuick(play)) {
       const ps = home.passToSetter(g);
       if (ps) return { kind: 'quick', spot: quickSpot(ps.x, 1, play.inFront), tTakeoff: ps.t, key: lt };
@@ -276,6 +281,12 @@ export class MiniRally extends Mode {
     // a fast set: where the setter's arc meets the hand, from where the pass meets the setter
     const fast = play && lane.apexAbove < SPIKE_DRILL.guide.fastSetApex ? this.expectedSet(lane, lt) : null;
     return fast ?? { kind: 'start', x: lane.sx, z: lane.sz, key: lt };
+  }
+
+  /** you are still more than `ASSIST.approach.transitionNear` m from your run's start: go there first */
+  private offYourStart(lane: { sx: number; sz: number }): boolean {
+    const me = this.g.me;
+    return Math.hypot(me.pos.x - lane.sx, me.pos.z - lane.sz) > ASSIST.approach.transitionNear;
   }
 
   /** your call (or your position's first) and its lane */
@@ -311,14 +322,21 @@ export class MiniRally extends Mode {
     const g = this.g;
     const lt = g.ball.lastTouch;
     const home = this.home;
-    if (g.autoUser || !lt || lt.side !== 1 || lt.kind === 'serve' || lt.kind === 'feed') {
+    if (g.autoUser || !lt || lt.kind === 'serve' || lt.kind === 'feed') {
       this.expected = null;
       return null;
     }
     const { lane } = this.yourCall();
     const from = { x: lane.sx, z: lane.sz };
     const attack = this.userAttack();
+    if (lt.side !== 1) {
+      // their ball on our side: where your run starts, to go to now
+      this.expected = null;
+      return attack?.kind === 'start' ? { target: attack, from } : null;
+    }
     if (attack?.kind === 'ball') return { target: attack, from };
+    // still on your way to your run's start: that spot, and no run timed from where you are yet
+    if (home.touches === 1 && attack?.kind === 'start' && this.offYourStart(lane)) return { target: attack, from };
     if (home.touches === 1 && attack) {
       if (this.expected?.key !== lt) {
         const t = attack.kind === 'start' ? (this.expectedSet(lane, lt) ?? attack) : attack;

@@ -17,7 +17,7 @@ import { ghostTrack, isInsideRun, planToPoint, simulateApproach, type ApproachPl
 import { ApproachAssist, rallyAttackPhase, type AttackTarget } from '../src/game/approachAssist';
 import type { MiniRally } from '../src/game/modes/miniRally';
 import type { SpikeDrill } from '../src/game/modes/spikeDrill';
-import { laneFor } from '../src/game/plays';
+import { laneFor, SET_PLAYS } from '../src/game/plays';
 import { guideSpot, ringMet, RunCue, runRings } from '../src/game/runCue';
 import { Athlete, FEET_OFF_NET } from '../src/game/athlete';
 import { idleIntent } from '../src/game/intent';
@@ -362,7 +362,17 @@ describe('the approach assist in the Mini Rally: off the net on every pass, and 
     byMe: false,
     setForMe: false,
     setForThisTouch: false,
+    theirsOnOurSide: false,
+    receiving: false,
   };
+  it("as their ball comes over onto our side, a front-row hitter who isn't taking it goes to their run's start: before our pass, not after it", () => {
+    const theirs = { ...facts, ourSide: false, touches: 0, theirsOnOurSide: true };
+    expect(rallyAttackPhase(theirs)).toBe('start');
+    // the one sent to dig it digs it; a back-row player has no run; still on their side, the block comes first
+    expect(rallyAttackPhase({ ...theirs, receiving: true })).toBe(null);
+    expect(rallyAttackPhase({ ...theirs, frontRowHitter: false })).toBe(null);
+    expect(rallyAttackPhase({ ...theirs, theirsOnOurSide: false })).toBe(null);
+  });
   it("when our pass goes up, a front-row hitter who isn't playing it goes to their run's start", () => {
     expect(rallyAttackPhase(facts)).toBe('start');
   });
@@ -424,6 +434,45 @@ describe('the approach assist in the Mini Rally: off the net on every pass, and 
     expect(before).toBeGreaterThan(2);
     expect(after).toBeLessThan(before - 1.5);
   });
+
+  it("an outside at the net (a block) as their ball comes over is at their run's start by our pass, ready for a go", () => {
+    // before, the move off the net waited for our pass: 3.2 m from the start then, every time
+    const atPass: number[] = [];
+    for (const seed of [1, 2, 4, 6]) {
+      const game = headlessGame('rally', 'OH', seed);
+      (game.host.settings as Settings).approachAssist = 1;
+      const home = (game.mode as MiniRally).home;
+      const me = game.seat.athlete;
+      home.userPlay = SET_PLAYS.OH![1]!;
+      const lane = laneFor('OH', 1);
+      const seen = new Set<unknown>();
+      let placed = false;
+      for (let f = 0; f < 90 * 60; f++) {
+        const lt = game.sim.ball.lastTouch;
+        if (
+          lt &&
+          lt.side === -1 &&
+          lt.kind !== 'serve' &&
+          game.sim.ball.pos.z > 0 &&
+          !seen.has(lt) &&
+          me.state === 'ground' &&
+          home.receiver !== me
+        ) {
+          seen.add(lt);
+          game.seat.place(lane.x, 0.6, 0);
+          placed = true;
+        }
+        game.frame();
+        const l2 = game.sim.ball.lastTouch;
+        if (placed && l2?.side === 1 && home.touches === 1) {
+          atPass.push(Math.hypot(me.pos.x - lane.sx, me.pos.z - lane.sz));
+          placed = false;
+        }
+      }
+    }
+    expect(atPass.length).toBeGreaterThanOrEqual(5);
+    expect(atPass.filter((d) => d <= ASSIST.approach.transitionNear).length).toBeGreaterThanOrEqual(atPass.length - 1);
+  }, 30_000);
 
   it('an overpass is nothing to run: the hitter is left free at the net for it', () => {
     expect(rallyAttackPhase({ ...facts, overpass: true })).toBe(null);

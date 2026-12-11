@@ -3,7 +3,7 @@ import { DEFAULT_SETTINGS, HELP_LEVEL_IDS, HELP_LEVELS, SET_LEVEL_IDS, type Help
 import { applyHelpLevel, helpLevelOf, suggestHelpLevel } from '../src/core/helpLevel';
 
 const fresh = (): Settings => ({ ...DEFAULT_SETTINGS, bodies: {} });
-const KEYS = Object.keys(HELP_LEVELS.some) as (keyof HelpPreset)[];
+const KEYS = Object.keys(HELP_LEVELS.novice) as (keyof HelpPreset)[];
 
 describe('the help levels: one pick sets every assist', () => {
   it('each level sets every assist it covers, and reads back as that level', () => {
@@ -16,7 +16,7 @@ describe('the help levels: one pick sets every assist', () => {
 
   it('a player who changes one assist after picking is Custom', () => {
     const s = fresh();
-    applyHelpLevel(s, 'some');
+    applyHelpLevel(s, 'novice');
     s.aimAssist = 0.3;
     expect(helpLevelOf(s)).toBe('custom');
   });
@@ -40,12 +40,12 @@ describe('the help levels: one pick sets every assist', () => {
     s.firstPerson = true;
     s.volume = 0.3;
     s.hand = 'left';
-    applyHelpLevel(s, 'new');
+    applyHelpLevel(s, 'beginner');
     expect([s.firstPerson, s.volume, s.hand]).toEqual([true, 0.3, 'left']);
   });
 
-  it('new to games: the game runs the whole approach; an expert gets no help at all', () => {
-    const n = HELP_LEVELS.new;
+  it('a beginner: the game runs the whole approach; an expert gets no help at all', () => {
+    const n = HELP_LEVELS.beginner;
     expect([n.approachAssist, n.runUpGuide, n.slowmoAssist]).toEqual([1, true, true]);
     const e = HELP_LEVELS.expert;
     expect([e.approachAssist, e.aimAssist, e.setAimAssist]).toEqual([0, 0, 0]);
@@ -67,9 +67,9 @@ describe('the help levels: one pick sets every assist', () => {
     }
   });
 
-  it('experienced, the last before expert: no slow-mo, no run help or run-up marks, hard sets with the ring, auto jump set and help call, aim and set aim at 30%', () => {
-    const x = HELP_LEVELS.experienced;
-    expect(HELP_LEVEL_IDS.indexOf('experienced')).toBe(HELP_LEVEL_IDS.indexOf('expert') - 1);
+  it('advanced, the last before expert: no slow-mo, no run help or run-up marks, hard sets with the ring, auto jump set and help call, aim and set aim at 30%', () => {
+    const x = HELP_LEVELS.advanced;
+    expect(HELP_LEVEL_IDS.indexOf('advanced')).toBe(HELP_LEVEL_IDS.indexOf('expert') - 1);
     expect([x.slowmoAssist, x.setSlowmo]).toEqual([false, false]);
     expect([x.approachAssist, x.runUpGuide]).toEqual([0, false]);
     expect([x.setLevel, x.setRing, x.autoJumpSet, x.autoHelp]).toEqual(['hard', true, true, true]);
@@ -85,9 +85,9 @@ describe('the help levels: one pick sets every assist', () => {
     }
   });
 
-  it('"played a few" is the game as it comes, with a medium hand on the run', () => {
+  it('a novice gets the game as it comes, with a medium hand on the run', () => {
     const s = fresh();
-    applyHelpLevel(s, 'some');
+    applyHelpLevel(s, 'novice');
     for (const k of KEYS) if (k !== 'approachAssist') expect(s[k], k).toEqual(DEFAULT_SETTINGS[k]);
     expect(s.approachAssist).toBeGreaterThan(0);
   });
@@ -95,24 +95,24 @@ describe('the help levels: one pick sets every assist', () => {
 
 describe('the end of the lesson suggests a level only when the reps alone say so', () => {
   it('both reps alone clean at the first try: one level less help', () => {
-    expect(suggestHelpLevel('some', { clean: 2, firstTry: 2 })).toBe('comfortable');
-    expect(suggestHelpLevel('new', { clean: 2, firstTry: 2 })).toBe('some');
+    expect(suggestHelpLevel('novice', { clean: 2, firstTry: 2 })).toBe('intermediate');
+    expect(suggestHelpLevel('beginner', { clean: 2, firstTry: 2 })).toBe('novice');
   });
 
   it('no clean hit alone: one level more help', () => {
-    expect(suggestHelpLevel('some', { clean: 0, firstTry: 0 })).toBe('new');
-    expect(suggestHelpLevel('expert', { clean: 0, firstTry: 0 })).toBe('experienced');
-    expect(suggestHelpLevel('experienced', { clean: 0, firstTry: 0 })).toBe('comfortable');
+    expect(suggestHelpLevel('novice', { clean: 0, firstTry: 0 })).toBe('beginner');
+    expect(suggestHelpLevel('expert', { clean: 0, firstTry: 0 })).toBe('advanced');
+    expect(suggestHelpLevel('advanced', { clean: 0, firstTry: 0 })).toBe('intermediate');
   });
 
   it('anything in between: nothing to suggest', () => {
-    expect(suggestHelpLevel('some', { clean: 2, firstTry: 1 })).toBeNull();
-    expect(suggestHelpLevel('some', { clean: 1, firstTry: 1 })).toBeNull();
+    expect(suggestHelpLevel('novice', { clean: 2, firstTry: 1 })).toBeNull();
+    expect(suggestHelpLevel('novice', { clean: 1, firstTry: 1 })).toBeNull();
   });
 
   it('nothing past the ends, and nothing for a player who set their own assists', () => {
     expect(suggestHelpLevel('expert', { clean: 2, firstTry: 2 })).toBeNull();
-    expect(suggestHelpLevel('new', { clean: 0, firstTry: 0 })).toBeNull();
+    expect(suggestHelpLevel('beginner', { clean: 0, firstTry: 0 })).toBeNull();
     expect(suggestHelpLevel('custom', { clean: 0, firstTry: 0 })).toBeNull();
   });
 });
