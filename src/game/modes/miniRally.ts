@@ -256,6 +256,10 @@ export class MiniRally extends Mode {
     const lt = g.ball.lastTouch;
     if (!lt || lt.kind === 'serve' || lt.kind === 'feed') return null;
     const home = this.home;
+    // a ball we must defend, read as it is played (`TeamAI.situation`), coming down on our side
+    const sit = home.situation;
+    const toUs = g.ball.pos.z > 0 || g.ball.ensurePrediction(g.env).land.z > 0;
+    const defending = toUs && (sit === 'theirHit' || sit === 'theirFree' || lt.kind === 'block');
     const phase = rallyAttackPhase({
       frontRowHitter: this.position === 'OH' || this.position === 'OPP' || this.position === 'MB',
       playingIt: this.userSetsNext() || this.yourBackupSet || this.yourFreeBall,
@@ -265,7 +269,8 @@ export class MiniRally extends Mode {
       byMe: lt.athlete === me,
       setForMe: home.setFor === me,
       setForThisTouch: home.setForTouch === lt,
-      theirsOnOurSide: lt.side === -1 && g.ball.pos.z > 0,
+      live: this.phase === 'live' && g.ballLive,
+      defending,
       receiving: home.receiver === me,
     });
     if (phase === 'set') return { kind: 'ball', key: lt };
@@ -273,15 +278,33 @@ export class MiniRally extends Mode {
     const { play, lane } = this.yourCall();
     // off the net first: until you are near your run's start, the run is planned from there, not from
     // where you stand (from the net a fast set would be a jump on the spot)
-    if (lt.side !== 1 || this.offYourStart(lane)) return { kind: 'start', x: lane.sx, z: lane.sz, key: lt };
+    // (a run is this ball's and this call's: a new call before the setter has called the pass is a
+    // new run, planned and timed again)
+    const key = this.runKey(lt, play);
+    // (once you are at your start for this run, the run is on: running it takes you off the start,
+    // and that must never send you back to it. MatusGib, 2026-12-11: on an inside ball the assist
+    // "stops running too early", pulled back to the start 0.9 m into the run)
+    if (!defending && !this.offYourStart(lane)) this.atStartFor = key;
+    if (defending || (this.atStartFor !== key && this.offYourStart(lane))) return { kind: 'start', x: lane.sx, z: lane.sz, key };
     if (play && isQuick(play)) {
       const ps = home.passToSetter(g);
-      if (ps) return { kind: 'quick', spot: quickSpot(ps.x, 1, play.inFront), tTakeoff: ps.t, key: lt };
+      if (ps) return { kind: 'quick', spot: quickSpot(ps.x, 1, play.inFront), tTakeoff: ps.t, key };
     }
     // a fast set: where the setter's arc meets the hand, from where the pass meets the setter
-    const fast = play && lane.apexAbove < SPIKE_DRILL.guide.fastSetApex ? this.expectedSet(lane, lt) : null;
-    return fast ?? { kind: 'start', x: lane.sx, z: lane.sz, key: lt };
+    const fast = play && lane.apexAbove < SPIKE_DRILL.guide.fastSetApex ? this.expectedSet(lane, key) : null;
+    return fast ?? { kind: 'start', x: lane.sx, z: lane.sz, key };
   }
+
+  /** the key of the run to `touch` on `play`: the same object while both are */
+  private runKey(touch: unknown, play: SetPlay | null): object {
+    const k = this.runKeyOf;
+    if (k && k.touch === touch && k.play === play) return k.key;
+    this.runKeyOf = { touch, play, key: {} };
+    return this.runKeyOf.key;
+  }
+  private runKeyOf: { touch: unknown; play: SetPlay | null; key: object } | null = null;
+  /** the run you have been at the start of (its run is on, wherever it takes you) */
+  private atStartFor: object | null = null;
 
   /** you are still more than `ASSIST.approach.transitionNear` m from your run's start: go there first */
   private offYourStart(lane: { sx: number; sz: number }): boolean {
@@ -322,27 +345,30 @@ export class MiniRally extends Mode {
     const g = this.g;
     const lt = g.ball.lastTouch;
     const home = this.home;
-    if (g.autoUser || !lt || lt.kind === 'serve' || lt.kind === 'feed') {
+    // (once the point is over there is no run, not even one still playing out)
+    if (g.autoUser || !lt || lt.kind === 'serve' || lt.kind === 'feed' || this.phase !== 'live' || !g.ballLive) {
       this.expected = null;
       return null;
     }
     const { lane } = this.yourCall();
     const from = { x: lane.sx, z: lane.sz };
     const attack = this.userAttack();
-    if (lt.side !== 1) {
-      // their ball on our side: where your run starts, to go to now
+    if (lt.side !== 1 || lt.kind === 'block') {
+      // a ball to defend: where your run starts, to go to now
       this.expected = null;
       return attack?.kind === 'start' ? { target: attack, from } : null;
     }
     if (attack?.kind === 'ball') return { target: attack, from };
     // still on your way to your run's start: that spot, and no run timed from where you are yet
-    if (home.touches === 1 && attack?.kind === 'start' && this.offYourStart(lane)) return { target: attack, from };
+    if (home.touches === 1 && attack?.kind === 'start' && this.atStartFor !== attack.key && this.offYourStart(lane))
+      return { target: attack, from };
     if (home.touches === 1 && attack) {
-      if (this.expected?.key !== lt) {
-        const t = attack.kind === 'start' ? (this.expectedSet(lane, lt) ?? attack) : attack;
-        this.expected = { key: lt, target: t };
+      let e = this.expected;
+      if (!e || e.key !== attack.key) {
+        const t = attack.kind === 'start' ? (this.expectedSet(lane, attack.key) ?? attack) : attack;
+        e = this.expected = { key: attack.key, target: t };
       }
-      return { target: this.expected.target, from };
+      return { target: e.target, from };
     }
     // the set went to someone else: your run plays out
     if (home.touches === 2 && lt.athlete !== g.me && this.expected) return { target: this.expected.target, from };

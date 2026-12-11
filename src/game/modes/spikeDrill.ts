@@ -84,6 +84,8 @@ export class SpikeDrill extends Mode {
   /** the approach line's run is one the timing rings show (it gets to the ball) */
   private cued = false;
   private plannedFor: unknown = null;
+  /** the hitting hand the run was planned for */
+  private plannedHand = 0;
   /** what the user's attack is heading for this rep, once the drill has worked it out (`userAttack`) */
   private attack: AttackTarget | null = null;
   private tmp = { x: 0, y: 0, z: 0 };
@@ -99,9 +101,16 @@ export class SpikeDrill extends Mode {
   /** the block's shadow on their floor: where a straight ball from your contact cannot go */
   private shadow!: ShadowMark;
 
+  /**
+   * The set of this rep: the call it was tossed for, until the next toss. A call made after the toss
+   * is the next set's (as it says): before, the setter set the new call off a toss planned for the
+   * old one, with the rings, the run and the block still the old call's.
+   */
   private get play(): SetPlay | null {
-    return this.plays ? this.plays[this.callIdx] : null;
+    return this.plays ? this.plays[this.repIdx ?? this.callIdx] : null;
   }
+  /** the call this rep was tossed for (null: not tossed yet) */
+  private repIdx: number | null = null;
 
   /** the lane of the current set call */
   private get lane(): AttackLane {
@@ -373,6 +382,7 @@ export class SpikeDrill extends Mode {
         if (!this.tossed && this.t > T.toss) {
           this.coach.startAction('toss', g.simTime);
           this.tossed = true;
+          this.repIdx = this.callIdx;
         }
         if (this.tossed && this.t > T.release) {
           this.coach.endAction();
@@ -413,8 +423,10 @@ export class SpikeDrill extends Mode {
     const lt = g.ball.lastTouch;
     const setter = this.position === 'S';
     const setUp = g.ball.active && lt && (lt.kind === 'feed' || (!early && !setter && lt.kind === 'set'));
-    if (setUp && lt !== this.plannedFor && me.state === 'ground') {
+    // (planned again for a hitting hand changed in Settings mid-rep: the take-off spot moved with it)
+    if (setUp && (lt !== this.plannedFor || me.hand !== this.plannedHand) && me.state === 'ground') {
       this.plannedFor = lt;
+      this.plannedHand = me.hand;
       const pred = g.ball.ensurePrediction(g.env);
       let plan: ApproachPlan | null = null;
       if (lt.kind === 'feed' && !setter) {
@@ -622,6 +634,8 @@ export class SpikeDrill extends Mode {
   private nextRep(snap = false): void {
     const g = this.g;
     g.judge.disarm();
+    // (the next rep is the call you have made now)
+    this.repIdx = null;
     const lane = this.lane;
     const me = g.me;
     this.attack = null;
@@ -644,6 +658,7 @@ export class SpikeDrill extends Mode {
     this.t = 0;
     if (p === 'feed') {
       this.tossed = false;
+      this.repIdx = null;
       this.line.tGo = this.line.tPlant = -1;
       this.cued = false;
       this.g.tutorial.noteFeed();

@@ -22,6 +22,8 @@ export class RunCue {
   private fromZ = 0;
   private yaw = 0;
   private plannedAt = -Infinity;
+  /** the hitting hand the run was planned for: a hand changed in Settings plans it again */
+  private hand = 0;
 
   /** the run for `target` at sim time `now`; `pred` gives the ball's prediction, asked only for a ball in the air */
   update(me: Athlete, target: AttackTarget | null, now: number, pred: () => BallPredictor): ApproachPlan | null {
@@ -35,7 +37,8 @@ export class RunCue {
     const p = this.plan;
     const waiting = !p || (now < p.tStart && me.state === 'ground');
     const moved = Math.hypot(me.pos.x - this.fromX, me.pos.z - this.fromZ) > R.dist || Math.abs(wrapAngle(me.yaw - this.yaw)) > R.yaw;
-    if (target.key !== this.key || (waiting && moved && now - this.plannedAt >= R.gap)) {
+    const swapped = !!p && me.hand !== this.hand && me.state === 'ground';
+    if (target.key !== this.key || swapped || (waiting && moved && now - this.plannedAt >= R.gap)) {
       const next = planFor(me, target, now, pred, false);
       this.plan = next && next.error < RUN_RINGS.miss ? next : null;
       const q = this.plan;
@@ -45,6 +48,7 @@ export class RunCue {
       this.fromX = me.pos.x;
       this.fromZ = me.pos.z;
       this.yaw = me.yaw;
+      this.hand = me.hand;
       this.plannedAt = now;
     }
     return this.plan;

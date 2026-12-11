@@ -1055,13 +1055,18 @@ jump, the touch on their hands and the block shadow from your contact point.
   your body follows it, blended with your stick by the setting. Early, it holds
   you back; late or standing still, it pushes you on; off the line, it pulls you
   onto it. At a low value it only moves you slowly, so the run is mostly yours;
-  at 100% it runs the whole approach for you. In the Mini Rally it also takes a
-  front-row hitter off the net to their run's start as soon as their ball comes
-  over (unless it is yours to dig) and on every pass of ours (your own pass or
-  dig too, once it is away), and runs you at the set only from there, so a go
-  is a full approach even straight after a block; it also runs any ball a
+  at 100% it runs the whole approach for you, and if you jump late it keeps you
+  running to where a jump now still meets the set. In the Mini Rally, only while
+  a point is played (never between points or through a serve), it also takes a
+  front-row hitter off the net to their run's start as soon as a ball we must
+  defend is played (their attack as it is hit, their free ball, a ball off a
+  block; where it comes down is known as it leaves the hand), unless it is
+  yours to dig, and on every pass of ours (your own pass or dig too, once it is
+  away). It runs you at the set only from your start, so a go is a full approach
+  even straight after a block; once you are there the run is on, and an inside
+  ball run before the set never sends you back. It also runs any ball a
   team-mate sends you to attack; a run that starts while you are still moving is aimed off your
-  momentum. The jump, the swing and where
+  momentum. A new call, or a hand changed in Settings, plans the run again. The jump, the swing and where
   you face and aim stay yours, and the ball is never helped.
 * **Cues.** The ball's ground shadow tightens and darkens as it drops; the
   optional landing ring shrinks with time-to-land.

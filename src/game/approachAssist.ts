@@ -39,16 +39,23 @@ export interface RallyFacts {
   setForMe: boolean;
   /** ... and that was written for this touch, not one from an earlier rally */
   setForThisTouch: boolean;
-  /** their ball (an attack, a free ball, one off our block) has come over onto our side */
-  theirsOnOurSide: boolean;
+  /** a point is being played: the serve is away and the ball is not dead (never between rallies) */
+  live: boolean;
+  /**
+   * we are defending a ball that will come down on our side, read as it is played (the AI's own
+   * read, `TeamAI.situation`): their attack, their free ball, or a ball off a block
+   */
+  defending: boolean;
   /** the player is the one sent to take it (`TeamAI.receiver`) */
   receiving: boolean;
 }
 
 /**
- * What a Mini Rally hitter's run is heading for. As soon as their ball comes over onto our side, a
- * front-row hitter who is not the one taking it transitions off the net to their run's start, and
- * on every ball our side passes, a front-row hitter
+ * What a Mini Rally hitter's run is heading for, only while a point is played. As soon as a ball we
+ * must defend is played (their attack once it is hit, their free ball, a ball off a block: where it
+ * comes down is known as it leaves the hand), a front-row hitter who is not the one taking it
+ * transitions off the net to their run's start, as the AI's front row does; and on every ball our
+ * side passes, a front-row hitter
  * who isn't playing it goes to their run's start, as every real hitter transitions off the net on
  * every pass ('start'); so does one who passed or dug it themselves, once it is away (they get to
  * their run from wherever they played it). A pass going over the net is no set to come: the hitter
@@ -57,9 +64,13 @@ export interface RallyFacts {
  * Anything else: none.
  */
 export function rallyAttackPhase(f: RallyFacts): 'start' | 'set' | null {
-  // their ball over onto our side: a front-row hitter who isn't taking it transitions now, off the
-  // net to their run's start while it is dug (MatusGib, 2026-12-11: on our pass was too late for a go)
-  if (!f.ourSide) return f.theirsOnOurSide && f.frontRowHitter && !f.receiving ? 'start' : null;
+  // (a touch from the point before is never a ball to run: MatusGib, 2026-12-11, a hitter was held at
+  // their run's start through the next serve)
+  if (!f.live) return null;
+  // a ball to defend: a front-row hitter who isn't taking it transitions now, off the net to their
+  // run's start while it is dug (MatusGib, 2026-12-11: on our pass was too late for a go)
+  if (f.defending) return f.frontRowHitter && !f.receiving ? 'start' : null;
+  if (!f.ourSide) return null;
   if (f.touches === 1) return f.frontRowHitter && !f.playingIt && !f.overpass ? 'start' : null;
   if (f.touches === 2) return !f.byMe && f.setForMe && f.setForThisTouch ? 'set' : null;
   return null;
@@ -104,8 +115,13 @@ export class ApproachAssist {
   private track: GhostSample[] = [];
   /** the way the perfect run is going as it plants (unit, xz): past the plant, the run goes on this way */
   private onward: { x: number; z: number } | null = null;
+  /** from the plant to the ball at contact in the plan (xz, m) and from the press to contact (s) */
+  private reach: { dx: number; dz: number; dt: number } | null = null;
+  private readonly at = { x: 0, y: 0, z: 0 };
   private key: unknown = undefined;
   private plannedAt = -Infinity;
+  /** the hitting hand the run was planned for (a hand changed in Settings mid-run plans it again) */
+  private hand = 0;
   /** the ball the player has gone up for (planted or jumped): the run to it is over, also once they land */
   private upFor: unknown = undefined;
 
@@ -114,6 +130,7 @@ export class ApproachAssist {
     this.plan = null;
     this.track = [];
     this.onward = null;
+    this.reach = null;
     this.key = undefined;
     this.plannedAt = -Infinity;
   }
@@ -156,13 +173,32 @@ export class ApproachAssist {
       const turned = !!this.plan && Math.abs(wrapAngle(me.yaw - this.plan.runYaw)) > A.replanYaw;
       // (past the moment to jump the run is committed: it goes on, never planned again from there)
       const past = !!this.plan && now >= this.plan.tPress;
-      if (fresh || (!past && (off || turned) && now - this.plannedAt >= A.replanGap)) this.replan(me, target, now, pred);
+      const swapped = !!this.plan && me.hand !== this.hand;
+      if (fresh || (!past && swapped) || (!past && (off || turned) && now - this.plannedAt >= A.replanGap))
+        this.replan(me, target, now, pred);
       const p = this.plan;
       if (!p) return false;
-      if (now >= p.tPress && this.onward) {
-        // past the moment to jump and still on the floor: the run goes on, at full pace, until you
-        // jump or get to the net (a late jump still meets a ball in the air; the run never stops
-        // short and leaves you standing under it)
+      const chase = now >= p.tPress && target.kind === 'ball' && this.reach;
+      if (chase) {
+        // past the moment to jump and still on the floor: the run goes on, at full pace, to where a
+        // jump pressed now meets the ball (it is known where the set goes), never past the net. A
+        // run that only kept its way went away from an inside set, which goes on along the net
+        // (MatusGib, 2026-12-11: "when running inside balls ... you stop running too early")
+        const r = this.reach!;
+        pred().posAt(now + r.dt, this.at);
+        const side = Math.sign(me.pos.z) || 1;
+        const tx = this.at.x - r.dx;
+        const tz = side * Math.max(FEET_OFF_NET + A.netStop, side * (this.at.z - r.dz));
+        const dx = tx - me.pos.x;
+        const dz = tz - me.pos.z;
+        const d = Math.hypot(dx, dz);
+        const m = d <= A.stop ? 0 : 1;
+        ax = d > 0 ? (dx / d) * m : 0;
+        az = d > 0 ? (dz / d) * m : 0;
+        sprint = m > 0;
+      } else if (now >= p.tPress && this.onward) {
+        // past the moment to jump, a run to a spot (a quick, a set still to come): it goes on, at
+        // full pace, the way it was going, until you jump or get to the net
         const atNet = Math.abs(me.pos.z) <= FEET_OFF_NET + A.netStop;
         ax = atNet ? 0 : this.onward.x;
         az = atNet ? 0 : this.onward.z;
@@ -202,12 +238,18 @@ export class ApproachAssist {
     const p = planFor(me, target, now, pred, 'bend');
     this.key = target.key;
     this.plannedAt = now;
+    this.hand = me.hand;
     this.plan = p && p.error < ASSIST.approach.miss ? p : null;
     this.track = this.plan ? ghostTrack(me, this.plan, now) : [];
     // the run's last step before the plant: the way it goes on past it
     const last = [...this.track].reverse().find((g) => g.t < (this.plan?.tPress ?? 0) && (g.moveX !== 0 || g.moveZ !== 0));
     const l = last ? Math.hypot(last.moveX, last.moveZ) : 0;
     this.onward = last && l > 0 ? { x: last.moveX / l, z: last.moveZ / l } : null;
+    const plant = this.plan ? this.ghostAt(this.plan.tPress) : null;
+    this.reach =
+      this.plan && plant
+        ? { dx: this.plan.contact.x - plant.x, dz: this.plan.contact.z - plant.z, dt: this.plan.tc - this.plan.tPress }
+        : null;
   }
 
   /** where the perfect hitter is at `now`, and what they are told (past the plant: where it ended) */
