@@ -49,10 +49,11 @@ export interface DrillHud {
   topCall(text: string | null): void;
   go(): void;
   /**
-   * The timing rings around the crosshair (first person): s until the run ring closes (start the
-   * run) and until the jump ring closes (press jump); null hides a ring.
+   * The timing rings: s until the run ring meets its circle (start the run) and until the jump ring
+   * does (press jump); null: that ring is not up. `onScreen` (first person): drawn round the
+   * crosshair; either way the word (RUN, JUMP) pops as a ring meets the circle.
    */
-  runRings(untilRun: number | null, untilJump: number | null): void;
+  runRings(untilRun: number | null, untilJump: number | null, onScreen?: boolean): void;
   call(
     who: string,
     word: string,

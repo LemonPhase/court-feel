@@ -67,6 +67,24 @@ describe('the help levels: one pick sets every assist', () => {
     }
   });
 
+  it('experienced, the last before expert: no slow-mo, no run help or run-up marks, hard sets with the ring, auto jump set and help call, aim and set aim at 30%', () => {
+    const x = HELP_LEVELS.experienced;
+    expect(HELP_LEVEL_IDS.indexOf('experienced')).toBe(HELP_LEVEL_IDS.indexOf('expert') - 1);
+    expect([x.slowmoAssist, x.setSlowmo]).toEqual([false, false]);
+    expect([x.approachAssist, x.runUpGuide]).toEqual([0, false]);
+    expect([x.setLevel, x.setRing, x.autoJumpSet, x.autoHelp]).toEqual(['hard', true, true, true]);
+    expect([x.aimAssist, x.setAimAssist]).toEqual([0.3, 0.3]);
+  });
+
+  it('keep my pick is on by default, and no level turns it off', () => {
+    expect(DEFAULT_SETTINGS.keepSetPick).toBe(true);
+    for (const id of HELP_LEVEL_IDS) {
+      const s = fresh();
+      applyHelpLevel(s, id);
+      expect(s.keepSetPick, id).toBe(true);
+    }
+  });
+
   it('"played a few" is the game as it comes, with a medium hand on the run', () => {
     const s = fresh();
     applyHelpLevel(s, 'some');
@@ -83,7 +101,8 @@ describe('the end of the lesson suggests a level only when the reps alone say so
 
   it('no clean hit alone: one level more help', () => {
     expect(suggestHelpLevel('some', { clean: 0, firstTry: 0 })).toBe('new');
-    expect(suggestHelpLevel('expert', { clean: 0, firstTry: 0 })).toBe('comfortable');
+    expect(suggestHelpLevel('expert', { clean: 0, firstTry: 0 })).toBe('experienced');
+    expect(suggestHelpLevel('experienced', { clean: 0, firstTry: 0 })).toBe('comfortable');
   });
 
   it('anything in between: nothing to suggest', () => {

@@ -3,7 +3,7 @@ import type { Grade } from '../game/athlete';
 import { FX, TIMING } from '../config';
 import { COLLAR_DEG_PER_S, collarDegrees, collarZone, CUE_NAMES, CUE_ORDER, type Cue, type CueId } from '../game/tutorial';
 import type { CallSheetView } from '../game/callRuns';
-import { ringFade, ringSize } from '../game/runCue';
+import { ringFade, ringMet, ringSize } from '../game/runCue';
 
 const GRADE_CLASS: Record<Grade, string> = {
   Perfect: 'g-perfect',
@@ -78,6 +78,12 @@ export class Hud {
   private goCue: HTMLDivElement;
   private runRing: HTMLDivElement;
   private jumpRing: HTMLDivElement;
+  /** the circle the timing rings close onto: a ring is at its moment when it meets it */
+  private ringTarget: HTMLDivElement;
+  /** the word that pops as a ring meets the circle: RUN, JUMP */
+  private ringWord: HTMLDivElement;
+  /** each ring's time to its moment last frame, to see the moment it is met */
+  private ringWas: (number | null)[] = [null, null];
   private callout: HTMLDivElement;
   private callWho: HTMLDivElement;
   private callWord: HTMLDivElement;
@@ -162,8 +168,10 @@ export class Hud {
     this.coachKeys = el('span', 'coach-keys', this.coachCue);
     this.coachText = el('span', 'coach-text', this.coachCue);
     this.goCue = el('div', 'go-cue', this.root, 'GO');
+    this.ringTarget = el('div', 'run-target', this.root);
     this.runRing = el('div', 'run-ring', this.root);
     this.jumpRing = el('div', 'run-ring jump', this.root);
+    this.ringWord = el('div', 'ring-word', this.root);
     this.callout = el('div', 'callout', this.root);
     const bubble = el('div', 'callout-bubble', this.callout);
     this.callWho = el('div', 'callout-who', bubble);
@@ -489,10 +497,10 @@ export class Hud {
    * The timing rings round the crosshair (first person): each closes on it at its moment (start
    * the run; press jump), lights green and fades. `null` hides a ring.
    */
-  runRings(untilRun: number | null, untilJump: number | null): void {
+  runRings(untilRun: number | null, untilJump: number | null, onScreen = true): void {
     const H = FX.runRings.hud;
     const draw = (ring: HTMLDivElement, until: number | null) => {
-      if (until === null) {
+      if (until === null || !onScreen) {
         ring.style.opacity = '0';
         return;
       }
@@ -504,6 +512,29 @@ export class Hud {
     };
     draw(this.runRing, untilRun);
     draw(this.jumpRing, untilJump);
+    // the circle they close onto, there while either closes; it fills as one meets it
+    const shown = [untilRun, untilJump].filter((u): u is number => u !== null);
+    const t = this.ringTarget;
+    const r = H.to;
+    t.style.width = t.style.height = `${2 * r}px`;
+    t.style.margin = `${-r}px 0 0 ${-r}px`;
+    t.style.opacity = onScreen && shown.length ? `${Math.max(...shown.map(ringFade))}` : '0';
+    t.classList.toggle(
+      'now',
+      shown.some((u) => u <= 0),
+    );
+    // the moment a ring meets it, its word (in both cameras: in third person the rings are on the floor)
+    [untilRun, untilJump].forEach((u, i) => {
+      const was = this.ringWas[i];
+      if (ringMet(was, u)) {
+        this.ringWord.textContent = i === 0 ? 'RUN' : 'JUMP';
+        this.ringWord.classList.toggle('jump', i === 1);
+        this.ringWord.classList.remove('show');
+        void this.ringWord.offsetWidth;
+        this.ringWord.classList.add('show');
+      }
+      this.ringWas[i] = u;
+    });
   }
 
   /** approach timing cue (the Serve drill's GO) */

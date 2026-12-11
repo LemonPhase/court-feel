@@ -73,11 +73,11 @@ const KEYS: Record<CueId, string> = {
 
 export const TEXT = {
   welcome: "Three balls. We'll hit the first one together.",
-  watch: 'Watch the set go up. The white ring closing on you says when to run.',
+  watch: 'Watch the set go up. A white ring closes in on the small circle: when they meet, run.',
   run: 'Hold to run in',
   sprint: `Hold ${kbd('Shift')} as well: an approach is a sprint`,
   sprintTouch: 'Push the stick all the way: an approach is a sprint',
-  jump: 'Hold at the line as the gold ring closes',
+  jump: 'Hold as the gold ring meets the circle',
   load: 'Keep holding',
   draw: 'Hold to draw your arm back',
   fill: 'Keep holding: fill the ring',
@@ -86,9 +86,9 @@ export const TEXT = {
   now: 'Let go!',
   click: 'Click to swing',
   tap: 'Tap to swing',
-  slowIntro: 'Now you drive, in slow motion: run on the white ring, jump on the gold.',
+  slowIntro: 'Now you drive, in slow motion: run when the white ring meets the circle, jump when the gold one does.',
   serveSlow: 'Now you drive, in slow motion. Nothing waits this time.',
-  soloIntro: 'Full speed: run on the white ring, jump on the gold.',
+  soloIntro: 'Full speed: run when the white ring meets the circle, jump when the gold one does.',
   /** the approach assist, when it is on, in the reps you drive: all of the run, or some of it */
   assistFull: 'The approach assist runs you in: you jump and swing.',
   assistSome: 'The approach assist helps you along the run.',

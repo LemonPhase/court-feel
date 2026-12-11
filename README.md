@@ -175,20 +175,23 @@ the drill you picked, and the lesson can be taken again under **Learn**.
 
 Before the lesson starts from the top it asks **how much you have played games
 like this** (game experience, not volleyball): **New to games like this**,
-**Played a few** (recommended), **Comfortable with games** or **Expert**. Each
+**Played a few** (recommended), **Comfortable with games**, **Experienced**
+(the game as it was before the run help) or **Expert**. Each
 sets every assist at once, for hitting and for setting (`HELP_LEVELS` in
 [`app.ts`](src/config/app.ts)); Settings › Assists shows the level as **Help
 level**, and any one assist changed after it is **Custom**. A lesson picked up
 part-way, a serve lesson and `?tutorial=` start at once.
 
-| | New | Played a few | Comfortable | Expert |
-|---|---|---|---|---|
-| Approach assist | 100% | 60% | 30% | off |
-| Aim assist, set aim assist | 80% | 55% | 40% | off |
-| Spike slow-mo | on | off | off | off |
-| Run-up spot and rings, timing collar, landing marker | on | on | on | off |
-| Set difficulty | Easy | Easy | Normal | Hard |
-| Set ring and bar, set slow-mo, auto jump set, auto help | on | on | on | off |
+| | New | Played a few | Comfortable | Experienced | Expert |
+|---|---|---|---|---|---|
+| Approach assist | 100% | 60% | 30% | off | off |
+| Aim assist, set aim assist | 80% | 55% | 40% | 30% | off |
+| Spike slow-mo | on | off | off | off | off |
+| Run-up spot and rings | on | on | on | off | off |
+| Timing collar, landing marker | on | on | on | on | off |
+| Set difficulty | Easy | Easy | Normal | Hard | Hard |
+| Set ring and bar, auto jump set, auto help | on | on | on | on | off |
+| Set slow-mo | on | on | on | off | off |
 
 The lesson teaches one Outside spike in three balls, with less help each time. A strip names the four parts (**RUN › JUMP › DRAW ›
 HIT**) and a cue under the action shows the one key to hold now.
@@ -198,10 +201,13 @@ HIT**) and a cue under the action shows the one key to hold now.
    nothing stops. A button you are already holding when its moment comes
    counts, so you never have to let go and press again. The coach holds your
    line to the spot and aims the ball; you hold the keys. As the set goes up
-   the lesson points at the **white ring** closing on you: when it meets you,
-   run. The jump cue names the **gold ring**.
+   the lesson points at the **white ring** closing in on the small circle
+   round you (round the crosshair in first person): when they meet, the circle
+   fills and RUN pops up, so run. The **gold ring** does the same for the
+   jump (JUMP).
 2. **Slow motion: you drive.** The same cues, slowed down. Nothing waits and
-   the result is real: run on the white ring, jump on the gold. If your level
+   the result is real: run when the white ring meets the circle, jump when the
+   gold one does. If your level
    has the approach assist on, it works here and the lesson says what it does
    (all of the run, or help along it).
 3. **Full speed.** The drill as it is played, the assist included.
@@ -253,7 +259,7 @@ Settings → **Spike timing collar** turns it off (on by default).
 |---|---|
 | Mouse | Look (first person) / orbit (third person). Aim = where you look. |
 | W A S D | Move (accelerates and decelerates; forward is fastest, backpedal slowest) |
-| Shift | Approach / sprint |
+| Shift | Approach / sprint (Settings → Controls → **Auto sprint** on: you always sprint, and Shift walks) |
 | Space | Plant and jump. **Hold** to load a stronger jump, release to take off (auto at 0.3 s) |
 | Left mouse | Attack. **Press and hold** to wind up (the arm draws back and a ring around the crosshair fills: the longer you hold, the harder the hit, full power at ~0.3 s), **release** to swing — timing is graded on the release: Perfect from about 0.12 s to 0.025 s before the ball reaches your hand (a fully drawn arm comes through a touch faster), Good on either side, and the late side is the forgiving one: releasing just as the ball arrives is still Good. A quick **tap** = tip (short) or roll shot (deep). Landing without releasing drops the swing. Also hits your serve: release as the toss comes down (a toss still on its way up cannot be hit). |
 | Right mouse | Block (hands up, they press over the net in the air). When the ball is dropping onto you from your own side it **sets** instead: press as the ball reaches your hands (the catch), hold while the bar beside the ball fills, release in the green (the push). One press per ball. Off a pass in system your body jumps for it by itself (the jump set; Settings: **Auto jump set**). See "The timed set" below. |
@@ -367,10 +373,12 @@ screen show them. Only your player uses them; AI players keep the defaults.
    | Opposite | Back set to the pin | Fast back set | Back 2: close behind the setter |
 
    With **Run-up spot and timing** on (Settings, on by default) a spot shows
-   where to take off, and two rings close in on you (on the floor round your
-   feet in third person, round the crosshair in first person): the white one
-   as a straight sprint (Shift+W) from where you stand must start, the gold one
-   as you must press jump; each lights green at its moment. They begin 2 s
+   where to take off, and two rings close in on a small dashed circle (on the
+   floor round your feet in third person, round the crosshair in first
+   person): the white one meets it as a straight sprint (Shift+W) from where
+   you stand must start, the gold one as you must press jump. As a ring meets
+   the circle the circle fills green and the word pops up (RUN, JUMP), in both
+   cameras. They begin 2 s
    before their moment, timed off the coach's toss (in the Mini Rally, off our
    pass, for the set your call would get), so the run is shown before the
    setter touches the ball, and the path to the spot is on the floor from then
@@ -933,8 +941,8 @@ block or (5 again) to the deep corner. Nothing is scripted: a green one clears
 the tape and lands on its spot, an early or late one comes off the hands low and
 may find the net, and their block and back row play it as a tip.
 
-Settings: **Keep my pick** keeps the hitter you picked for the next ball
-(otherwise each ball starts on the outside). **Hitter spots on the floor**
+Settings: **Keep my pick** (on by default) keeps the hitter you picked for the
+next ball (off, each ball starts on the outside). **Hitter spots on the floor**
 (off by default) draws a ring where each hitter hits from; without it the
 marker over the hitter and the set's arc say who gets the ball.
 

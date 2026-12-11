@@ -493,7 +493,7 @@ export class SpikeDrill extends Mode {
     const shown = g.settings.runUpGuide || teach;
     const rings = runRings(this.cued && shown ? this.line.tGo : -1, this.line.tPlant, g.simTime, g.me.state === 'ground');
     const fp = g.rig.mode === 'fp';
-    g.hud.runRings(fp ? rings.run : null, fp ? rings.jump : null);
+    g.hud.runRings(rings.run, rings.jump, fp);
     this.guide.update(
       {
         spot: shown ? this.line.spot : null,

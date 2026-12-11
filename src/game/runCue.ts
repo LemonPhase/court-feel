@@ -71,6 +71,15 @@ export function ringSize(until: number, from: number, to: number): number {
   return to + (from - to) * Math.min(1, Math.max(0, until / RUN_RINGS.lead));
 }
 
+/**
+ * A timing ring has just met its circle: it was closing last frame (`was` s to go) and is at or past
+ * its moment now. Once, on that frame: the word (RUN, JUMP) pops then. A ring that goes without
+ * meeting it (you left the floor first) never has.
+ */
+export function ringMet(was: number | null, until: number | null): boolean {
+  return was !== null && was > 0 && until !== null && until <= 0;
+}
+
 /** a timing ring's opacity: full while it closes, fading over `RUN_RINGS.flash` s after its moment */
 export function ringFade(until: number): number {
   return until >= 0 ? 1 : Math.max(0, 1 + until / RUN_RINGS.flash);

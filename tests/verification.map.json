@@ -311,6 +311,11 @@
     "invertY": {
       "manual": "Looking up with the mouse pushed away. Nothing checks which way the view turns: a person moves the mouse."
     },
+    "autoSprint": {
+      "unit": ["intent"],
+      "manual": "With it on, W alone runs at full pace and Shift walks. The unit test holds how the keys and the stick are read; the autopilots press sprint themselves, so no trace or e2e run sees it.",
+      "note": "Off by default."
+    },
     "womenNet": {
       "unit": ["physics"],
       "trace": ["spike/OPP/sloppy"],

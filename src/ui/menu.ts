@@ -116,6 +116,12 @@ const HELP_COPY: Record<HelpLevel, { name: string; short: string; what: string; 
     what: 'A light hand on your run, and the rings to time it.',
     on: 'Light help with the run · the rings · light aim help · normal sets',
   },
+  experienced: {
+    name: 'Experienced',
+    short: 'Experienced',
+    what: 'You time your own run. A little aim help, and the set ring to set by.',
+    on: 'No help with the run or its rings · no slow-mo · aim help 30% · hard sets with the ring · auto jump set and help call',
+  },
   expert: {
     name: 'Expert',
     short: 'Expert',
@@ -1404,6 +1410,11 @@ export class Menu {
     group('controls', 'Controls', [
       this.sliderRow('Mouse sensitivity', 'sensitivity', two),
       sw('Invert Y', 'invertY'),
+      sw(
+        'Auto sprint',
+        'autoSprint',
+        'You always move at full pace, so an approach needs only W. Hold Shift to walk. On a phone the stick sprints however far you push it.',
+      ),
       seg(
         'Touch controls',
         ['Auto', 'On', 'Off'],
@@ -1499,7 +1510,7 @@ export class Menu {
           sw(
             'Run-up spot and timing',
             'runUpGuide',
-            'Where to take off, and two rings that close in on you: start your run (white), press jump (gold). Spike Drill and Mini Rally; the Serve Drill shows GO.',
+            'Where to take off, and two rings that close onto a small circle: run as the white one meets it, jump as the gold one does. Spike Drill and Mini Rally; the Serve Drill shows GO.',
           ),
           sw('Landing marker', 'landingMarker', 'A ring where the ball will land. It closes in as the ball drops.'),
         ]),

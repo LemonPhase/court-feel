@@ -1028,7 +1028,7 @@ export class Game implements AiHost {
   /** this frame's intent for the user's athlete */
   private hands(): Intent {
     if (this.handsFrom) return this.handsFrom();
-    const intent = readIntent(this.input, this.rig, this.handsNow);
+    const intent = readIntent(this.input, this.rig, this.handsNow, this.settings.autoSprint);
     // an autopilot presses the buttons and turns the camera like a person, and says where its feet go outright
     this.bot?.steer(intent);
     this.handsLog?.push(copyIntent(intent));

@@ -18,8 +18,8 @@ import { ApproachAssist, rallyAttackPhase, type AttackTarget } from '../src/game
 import type { MiniRally } from '../src/game/modes/miniRally';
 import type { SpikeDrill } from '../src/game/modes/spikeDrill';
 import { laneFor } from '../src/game/plays';
-import { guideSpot, RunCue, runRings } from '../src/game/runCue';
-import { Athlete } from '../src/game/athlete';
+import { guideSpot, ringMet, RunCue, runRings } from '../src/game/runCue';
+import { Athlete, FEET_OFF_NET } from '../src/game/athlete';
 import { idleIntent } from '../src/game/intent';
 import { headlessGame } from './headlessGame';
 
@@ -247,6 +247,20 @@ describe('the approach assist moves the body along the perfect run, never the ba
     expect(new ApproachAssist().frame(a, cmd, highBall(a), 1, 0, NO_BALL)).toBe(false);
   });
 
+  it('at full strength, past the moment to jump, the run goes on at full pace to the net: it never stops short at the plant', () => {
+    const a = hitter();
+    const from = a.pos.clone();
+    const r = runWith(a, highBall(a), 1, 4);
+    const p = r.plan!;
+    const plant = plantOf(a, p, from);
+    // a little after the moment to jump it is still going, closer to the net than the plant
+    const late = r.feetAt(p.tPress + 0.15);
+    expect(Math.abs(late.z)).toBeLessThan(Math.abs(plant.z) - 0.3);
+    // and it stops at the net, never into it
+    expect(Math.abs(r.a.pos.z)).toBeLessThan(FEET_OFF_NET + ASSIST.approach.netStop + 0.05);
+    expect(Math.abs(r.a.pos.z)).toBeGreaterThanOrEqual(FEET_OFF_NET - 1e-6);
+  });
+
   it('the plant is yours: once loading, the assist lets go', () => {
     const a = hitter();
     a.jumpPress();
@@ -265,7 +279,7 @@ describe('the approach assist moves the body along the perfect run, never the ba
  * the ball is from the hitting hand's ideal point at the top of the jump (Infinity: no jump), and
  * how far the feet went from the start.
  */
-function assistedRep(pos: 'OH' | 'MB', s: number, helped = true) {
+function assistedRep(pos: 'OH' | 'MB', s: number, helped = true, late = 0) {
   const game = headlessGame('spike', pos);
   // (the drill sees only its own settings; the seat reads this one)
   (game.host.settings as Settings).approachAssist = s;
@@ -275,12 +289,13 @@ function assistedRep(pos: 'OH' | 'MB', s: number, helped = true) {
   let pressAt = -1;
   let releaseAt = -1;
   let atTop = Infinity;
+  let closest = Infinity;
   let rising = false;
   const ideal = new THREE.Vector3();
   for (let f = 0; f < 12 * 60; f++) {
     const hands = { ...idleIntent(), yaw: game.seat.intent.yaw, helped };
     const p = game.seat.approach.plan;
-    if (p && pressAt < 0 && me.state === 'ground' && game.sim.simTime >= p.tPress - 1 / 120) {
+    if (p && pressAt < 0 && me.state === 'ground' && game.sim.simTime >= p.tPress + late - 1 / 120) {
       pressAt = game.sim.simTime;
       releaseAt = pressAt + p.hold;
       hands.pressed = ['jump'];
@@ -293,6 +308,10 @@ function assistedRep(pos: 'OH' | 'MB', s: number, helped = true) {
     game.frame(hands);
     moved = Math.max(moved, Math.hypot(me.pos.x - start.x, me.pos.z - start.z));
     if (me.state === 'air') {
+      // the closest the ball comes to the hand in the air: where a swing on time meets it
+      me.idealContact(ideal);
+      const bb = game.sim.ball.pos;
+      closest = Math.min(closest, Math.hypot(bb.x - ideal.x, bb.y - ideal.y, bb.z - ideal.z));
       if (me.vel.y > 0) rising = true;
       else if (rising) {
         me.idealContact(ideal);
@@ -303,7 +322,7 @@ function assistedRep(pos: 'OH' | 'MB', s: number, helped = true) {
     }
     if (game.sim.ball.state.rest) break;
   }
-  return { atTop, moved };
+  return { atTop, moved, closest };
 }
 
 describe('the approach assist in the Spike Drill', () => {
@@ -312,6 +331,11 @@ describe('the approach assist in the Spike Drill', () => {
   });
   it('with full approach assist the middle who only jumps meets the quick', () => {
     expect(assistedRep('MB', 1).atTop).toBeLessThan(CONTACT.spikeReach);
+  });
+  it('with full approach assist a hitter who jumps a little late is carried on under the ball: it still comes well within reach', () => {
+    // the run goes on past the plant at full pace, so a jump 0.1 s late is still a running jump
+    // (stopped at the plant it was a standing one, and the ball came 0.34 m from the hand)
+    expect(assistedRep('OH', 1, true, 0.1).closest).toBeLessThan(CONTACT.spikeReach * 0.8);
   });
   it('at 0 a hitter who touches nothing stays at the start', () => {
     expect(assistedRep('OH', 0).moved).toBeLessThan(0.05);
@@ -588,6 +612,17 @@ describe('the timing rings: when to start your run and when to press jump', () =
     expect(runRings(-1, -1, 5, true)).toEqual({ run: null, jump: null });
   });
 
+  it('a ring meets its circle once, on the frame its moment comes: that is when RUN or JUMP pops up', () => {
+    expect(ringMet(0.01, 0)).toBe(true);
+    expect(ringMet(0.01, -0.005)).toBe(true);
+    // before it, after it, and a ring that went without meeting it (you left the floor first)
+    expect(ringMet(0.02, 0.01)).toBe(false);
+    expect(ringMet(0, -0.01)).toBe(false);
+    expect(ringMet(-0.01, -0.02)).toBe(false);
+    expect(ringMet(0.01, null)).toBe(false);
+    expect(ringMet(null, 0)).toBe(false);
+  });
+
   it("the Spike Drill times your run off the coach's toss: the run ring is closing on you before the set goes up", () => {
     const game = headlessGame('spike', 'OH');
     const line = (game.mode as unknown as { line: { tGo: number; tPlant: number } }).line;
@@ -668,7 +703,7 @@ describe('the timing rings: when to start your run and when to press jump', () =
 
 describe('the spike lesson: your help level sets the run, and the reps you drive use it', () => {
   it('the help levels run from the whole run to none: full, medium, light, off', () => {
-    expect(HELP_LEVEL_IDS.map((id) => HELP_LEVELS[id].approachAssist)).toEqual([1, 0.6, 0.3, 0]);
+    expect(HELP_LEVEL_IDS.map((id) => HELP_LEVELS[id].approachAssist)).toEqual([1, 0.6, 0.3, 0, 0]);
   });
 
   it('in the lesson the approach assist helps in the reps you drive, never in the one the coach runs you through', () => {

@@ -635,6 +635,9 @@ describe('the lesson says what the helpers on the screen are', () => {
     const d = new TutorialDirector();
     d.begin(1);
     expect(d.hint()).toMatch(/white ring/);
+    // when to run is when the ring meets the circle it closes onto, not some size it shrinks to
+    expect(d.hint()).toMatch(/circle/);
+    expect(d.hint()).toMatch(/meet/);
   });
 
   it('the jump cue names the gold ring', () => {

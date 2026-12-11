@@ -141,6 +141,8 @@ export interface Settings extends DrillSettings {
   /** the field of view while the touch controls are on (a phone) */
   touchFov: number;
   invertY: boolean;
+  /** auto sprint: you move at full pace without holding Shift, and Shift walks (on a phone the stick sprints however far it is pushed). Off by default */
+  autoSprint: boolean;
   womenNet: boolean;
   /** spike slow-mo: time slows as the ball reaches you in the air (never in a jump set) */
   slowmoAssist: boolean;
@@ -195,6 +197,7 @@ export const DEFAULT_SETTINGS: Settings = {
   fov: CAMERA.fov,
   touchFov: CAMERA.touchFov,
   invertY: false,
+  autoSprint: false,
   womenNet: false,
   slowmoAssist: false,
   setSlowmo: true,
@@ -204,7 +207,7 @@ export const DEFAULT_SETTINGS: Settings = {
   setArc: true,
   setAimAssist: ASSIST.aim,
   setLevel: 'easy',
-  keepSetPick: false,
+  keepSetPick: true,
   hitterSpots: false,
   aimAssist: ASSIST.aim,
   approachAssist: 0,
@@ -225,10 +228,10 @@ export const DEFAULT_SETTINGS: Settings = {
 };
 
 /** how much a player has played games like this: the spike lesson asks first, and each sets every assist (`HELP_LEVELS`) */
-export type HelpLevel = 'new' | 'some' | 'comfortable' | 'expert';
+export type HelpLevel = 'new' | 'some' | 'comfortable' | 'experienced' | 'expert';
 
 /** the levels in order, the most help first */
-export const HELP_LEVEL_IDS: readonly HelpLevel[] = ['new', 'some', 'comfortable', 'expert'];
+export const HELP_LEVEL_IDS: readonly HelpLevel[] = ['new', 'some', 'comfortable', 'experienced', 'expert'];
 
 /** the settings a help level sets: every assist, for hitting and for setting, and nothing else */
 export type HelpPreset = Pick<
@@ -253,7 +256,10 @@ export type HelpPreset = Pick<
  * a good player new to games still wants the help) and sets every assist from the answer. Nothing
  * else is stored: the level is read back from the settings, and one assist changed is Custom.
  * `some` is the game as it comes (`DEFAULT_SETTINGS`) with a medium hand on the run; each level
- * gives less help than the one before. The numbers are Claude's call, for players to check.
+ * gives less help than the one before. The numbers are Claude's call, for players to check,
+ * apart from `experienced` (MatusGib, 2026-12-11): the game as it was before the run help, with
+ * no slow-mo, no approach assist or run-up marks, hard sets with the set ring, the auto jump set
+ * and the auto help call, and aim and set aim assist at 30%.
  */
 export const HELP_LEVELS: Record<HelpLevel, HelpPreset> = {
   new: {
@@ -295,6 +301,20 @@ export const HELP_LEVELS: Record<HelpLevel, HelpPreset> = {
     setRing: true,
     setSlowmo: true,
     setAimAssist: 0.4,
+    autoJumpSet: true,
+    autoHelp: true,
+  },
+  experienced: {
+    approachAssist: ASSIST.approach.choices.off,
+    aimAssist: 0.3,
+    slowmoAssist: false,
+    spikeCollar: true,
+    runUpGuide: false,
+    landingMarker: true,
+    setLevel: 'hard',
+    setRing: true,
+    setSlowmo: false,
+    setAimAssist: 0.3,
     autoJumpSet: true,
     autoHelp: true,
   },

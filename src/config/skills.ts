@@ -835,6 +835,10 @@ export const ASSIST = {
    * full pace from `arrive` m out, easing to a stop within `stop` m. `gain` measured (#117, Spike
    * Drill, a player who runs 0.4 s early at 0.3: 3 gain met 1/10 outside sets, 10 met 6/10; full
    * strength met every set at both).
+   * Past the moment to jump, still on the floor, the run goes on the way it was going at full
+   * pace until you jump or your feet are `netStop` m from where the net stops them (MatusGib,
+   * 2026-12-11: at full strength you only jump; a jump a little late still meets the ball, so the
+   * run must not stop short at the plant).
    * The strengths the help levels give it (`choices`, `HELP_LEVELS`): full for a player new to
    * games like this, then medium, light, and off for an expert (Claude's call, 2026-12-08, for
    * MatusGib to check on players).
@@ -848,6 +852,7 @@ export const ASSIST = {
     pullSprint: 0.5,
     arrive: 0.6,
     stop: 0.05,
+    netStop: 0.05,
     choices: { off: 0, light: 0.3, medium: 0.6, full: 1 },
   },
   /**

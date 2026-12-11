@@ -68,6 +68,10 @@ export class ApproachGuide {
   private line: THREE.Mesh;
   /** the timing rings round your feet: start the run, press jump (each with a dark rim under it) */
   private rings: { back: THREE.Mesh; ring: THREE.Mesh; colour: THREE.Color }[] = [];
+  /** the circle the rings close onto (a ring is at its moment when it meets it), and its fill at that moment */
+  private target: THREE.Mesh;
+  private targetBack: THREE.Mesh;
+  private targetFill: THREE.Mesh;
   private lineFade = 0;
   private fade = 0;
   private arrowFade = 0;
@@ -99,11 +103,32 @@ export class ApproachGuide {
       return m;
     };
     for (const colour of [OFF, GOLD]) this.rings.push({ back: ring(5, 0x05070c), ring: ring(6, colour), colour });
+    const R = FX.runRings.floor;
+    this.targetFill = flat(new THREE.CircleGeometry(R.to, RING_SEGMENTS), floorMaterial(ON, null), 4);
+    this.targetBack = ring(5, 0x05070c);
+    this.target = ring(6, OFF);
+    const w = R.line / 2;
+    setRing(this.target.geometry as THREE.RingGeometry, R.to - w, R.to + w);
+    setRing(this.targetBack.geometry as THREE.RingGeometry, R.to - w - R.rim, R.to + w + R.rim);
   }
 
-  /** the timing rings: each closes on your feet, lights green at its moment, and fades */
+  /** the timing rings: each closes on the circle round your feet, lights green as it meets it, and fades */
   private updateRings(s: ApproachGuideState): void {
     const R = FX.runRings.floor;
+    const shown = [s.untilRun, s.untilJump].filter((u): u is number => u !== null);
+    const fadeT = shown.length ? Math.max(...shown.map(ringFade)) : 0;
+    const met = shown.filter((u) => u <= 0);
+    this.target.visible = this.targetBack.visible = shown.length > 0;
+    // (filled faintly while the rings close, so it reads as the spot they close onto, not a third ring)
+    this.targetFill.visible = shown.length > 0;
+    for (const m of [this.target, this.targetBack, this.targetFill])
+      m.position.set(s.feet.x, m === this.target ? 0.016 : m === this.targetBack ? 0.015 : 0.014, s.feet.z);
+    (this.target.material as THREE.MeshBasicMaterial).color.copy(met.length ? ON : OFF);
+    (this.target.material as THREE.MeshBasicMaterial).opacity = 0.6 * fadeT;
+    (this.targetBack.material as THREE.MeshBasicMaterial).opacity = 0.3 * fadeT;
+    const fill = this.targetFill.material as THREE.MeshBasicMaterial;
+    fill.color.copy(met.length ? ON : OFF);
+    fill.opacity = met.length ? 0.45 * Math.max(...met.map(ringFade)) : 0.18 * fadeT;
     [s.untilRun, s.untilJump].forEach((until, i) => {
       const r = this.rings[i];
       const show = until !== null;

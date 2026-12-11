@@ -3,7 +3,7 @@ import { ASSIST, SIM } from '../config';
 import { wrapAngle } from '../core/mathx';
 import type { BallPredictor } from '../physics/predict';
 import { ghostTrack, planApproach, planQuick, planToPoint, type ApproachPlan, type GhostSample, type RunShape } from './approach';
-import type { Athlete } from './athlete';
+import { FEET_OFF_NET, type Athlete } from './athlete';
 
 /**
  * What the player's attack is heading for, as the drill sees it. `key` is the touch it was worked
@@ -94,6 +94,8 @@ export class ApproachAssist {
   /** the run being followed (null: none) */
   plan: ApproachPlan | null = null;
   private track: GhostSample[] = [];
+  /** the way the perfect run is going as it plants (unit, xz): past the plant, the run goes on this way */
+  private onward: { x: number; z: number } | null = null;
   private key: unknown = undefined;
   private plannedAt = -Infinity;
   /** the ball the player has gone up for (planted or jumped): the run to it is over, also once they land */
@@ -103,6 +105,7 @@ export class ApproachAssist {
   reset(): void {
     this.plan = null;
     this.track = [];
+    this.onward = null;
     this.key = undefined;
     this.plannedAt = -Infinity;
   }
@@ -143,22 +146,34 @@ export class ApproachAssist {
       const g = this.plan ? this.ghostAt(now) : null;
       const off = !g || Math.hypot(g.x - me.pos.x, g.z - me.pos.z) > A.replanDist;
       const turned = !!this.plan && Math.abs(wrapAngle(me.yaw - this.plan.runYaw)) > A.replanYaw;
-      if (fresh || ((off || turned) && now - this.plannedAt >= A.replanGap)) this.replan(me, target, now, pred);
+      // (past the moment to jump the run is committed: it goes on, never planned again from there)
+      const past = !!this.plan && now >= this.plan.tPress;
+      if (fresh || (!past && (off || turned) && now - this.plannedAt >= A.replanGap)) this.replan(me, target, now, pred);
       const p = this.plan;
       if (!p) return false;
-      const h = this.ghostAt(now)!;
-      // what the perfect hitter is told now, and a pull back onto where they are now
-      const k = A.gain / me.stats.approachSpeed;
-      const px = (h.x - me.pos.x) * k;
-      const pz = (h.z - me.pos.z) * k;
-      ax = h.moveX + px;
-      az = h.moveZ + pz;
-      const l = Math.hypot(ax, az);
-      if (l > 1) {
-        ax /= l;
-        az /= l;
+      if (now >= p.tPress && this.onward) {
+        // past the moment to jump and still on the floor: the run goes on, at full pace, until you
+        // jump or get to the net (a late jump still meets a ball in the air; the run never stops
+        // short and leaves you standing under it)
+        const atNet = Math.abs(me.pos.z) <= FEET_OFF_NET + A.netStop;
+        ax = atNet ? 0 : this.onward.x;
+        az = atNet ? 0 : this.onward.z;
+        sprint = !atNet;
+      } else {
+        const h = this.ghostAt(now)!;
+        // what the perfect hitter is told now, and a pull back onto where they are now
+        const k = A.gain / me.stats.approachSpeed;
+        const px = (h.x - me.pos.x) * k;
+        const pz = (h.z - me.pos.z) * k;
+        ax = h.moveX + px;
+        az = h.moveZ + pz;
+        const l = Math.hypot(ax, az);
+        if (l > 1) {
+          ax /= l;
+          az /= l;
+        }
+        sprint = h.sprint || Math.hypot(px, pz) > A.pullSprint;
       }
-      sprint = h.sprint || Math.hypot(px, pz) > A.pullSprint;
     }
     // the blend is of speeds: when only one of the two sprints, the other's command is scaled to
     // its own top speed, so a low strength never makes a walk a sprint
@@ -181,6 +196,10 @@ export class ApproachAssist {
     this.plannedAt = now;
     this.plan = p && p.error < ASSIST.approach.miss ? p : null;
     this.track = this.plan ? ghostTrack(me, this.plan, now) : [];
+    // the run's last step before the plant: the way it goes on past it
+    const last = [...this.track].reverse().find((g) => g.t < (this.plan?.tPress ?? 0) && (g.moveX !== 0 || g.moveZ !== 0));
+    const l = last ? Math.hypot(last.moveX, last.moveZ) : 0;
+    this.onward = last && l > 0 ? { x: last.moveX / l, z: last.moveZ / l } : null;
   }
 
   /** where the perfect hitter is at `now`, and what they are told (past the plant: where it ended) */

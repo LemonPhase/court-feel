@@ -458,7 +458,7 @@ export class MiniRally extends Mode {
     const plan = this.runCue.update(me, target, g.simTime, () => g.ball.ensurePrediction(g.env));
     const rings = runRings(plan ? plan.tStart : -1, plan ? plan.tPress : -1, g.simTime, me.state === 'ground');
     const fp = g.rig.mode === 'fp';
-    g.hud.runRings(fp ? rings.run : null, fp ? rings.jump : null);
+    g.hud.runRings(rings.run, rings.jump, fp);
     this.guide.update(
       {
         spot: guideSpot(target, plan),
