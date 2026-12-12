@@ -502,6 +502,18 @@ describe('the match: between points', () => {
     const theirs = home.players.get('OH1')!;
     expect(Math.hypot(me.pos.x - theirs.pos.x, me.pos.z - theirs.pos.z)).toBeGreaterThan(1);
   });
+
+  it('when the match is over the timing rings are taken down, not left closing on the screen', () => {
+    const g = start('OH', { bestOf: 1, serve: 1 });
+    for (let i = 0; i < 24; i++) g.point(1);
+    // the rings were closing on your run as the last ball came down
+    g.host.hud.runRings(0.4, 0.9);
+    expect(g.rings).toEqual({ run: 0.4, jump: 0.9 });
+    g.inside.endPoint(1);
+    expect(g.match.match.over).not.toBeNull();
+    g.frame();
+    expect(g.rings).toEqual({ run: null, jump: null });
+  });
 });
 
 describe('the match: sets', () => {

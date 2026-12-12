@@ -603,7 +603,7 @@ export class MiniRally extends Mode {
    * where you are (on the floor round your feet, or round the crosshair in first person). With no
    * run to time yet (the pass is not to the setter), the spot is where your run starts.
    */
-  private drawRun(dt: number): void {
+  protected drawRun(dt: number): void {
     const g = this.g;
     const me = g.me;
     const run = g.settings.runUpGuide ? this.runGuide() : null;

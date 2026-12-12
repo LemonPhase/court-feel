@@ -489,11 +489,14 @@ export class Match extends MiniRally {
   override frame(dt: number): void {
     const g = this.g;
     // while the serve is yours to toss, 1 2 3 pick it (after it they are your calls again)
-    if (this.userServing()) {
-      for (let i = 0; i < SERVE_KINDS.length; i++) if (g.keyPressed('Digit' + (i + 1))) this.pickServe(i);
+    const serving = this.userServing();
+    if (serving) for (let i = 0; i < SERVE_KINDS.length; i++) if (g.keyPressed('Digit' + (i + 1))) this.pickServe(i);
+    if (serving || this.userOff || this.match.over) {
+      // no calls and no picks here, but the run-up guide is still drawn: with no run of yours it
+      // takes its rings and its spot down (the last ball of a match left them closing on the screen)
+      this.drawRun(dt);
       return;
     }
-    if (this.userOff || this.match.over) return;
     super.frame(dt);
   }
 
