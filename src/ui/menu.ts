@@ -1150,7 +1150,7 @@ export class Menu {
     this.levelAsk.style.display = 'flex';
     this.start.inert = true;
     this.pause.inert = true;
-    this.levelBtns.get(at === 'custom' ? RECOMMENDED_LEVEL : at)?.focus({ preventScroll: true });
+    this.levelBtns.get(at === 'custom' || at === 'unset' ? RECOMMENDED_LEVEL : at)?.focus({ preventScroll: true });
   }
 
   private closeLevelAsk(): void {
@@ -1445,20 +1445,22 @@ export class Menu {
       });
       const custom = txt('span', 'chip on custom-chip', 'Custom');
       chips.append(custom);
+      const text = this.rowText('Help level', ' ');
+      const help = text.querySelector<HTMLElement>('.set-help');
       const draw = () => {
         const at = helpLevelOf(s);
         buttons.forEach((b, i) => setOn(b, HELP_LEVEL_IDS[i] === at));
         custom.style.display = at === 'custom' ? '' : 'none';
+        // a player who has picked no level yet is asked to pick one, not told it is Custom
+        if (help)
+          help.textContent =
+            at === 'unset'
+              ? 'No level picked yet: pick how much you have played games like this, and it sets every assist below at once.'
+              : 'Sets every assist below at once, by how much you have played games like this. Change one and it is Custom.';
       };
       draw();
       redraw.push(draw);
-      row.append(
-        this.rowText(
-          'Help level',
-          'Sets every assist below at once, by how much you have played games like this. Change one and it is Custom.',
-        ),
-        chips,
-      );
+      row.append(text, chips);
       return row;
     };
     group(

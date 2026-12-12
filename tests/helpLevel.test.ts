@@ -21,6 +21,22 @@ describe('the help levels: one pick sets every assist', () => {
     expect(helpLevelOf(s)).toBe('custom');
   });
 
+  it('a fresh player has no level picked yet: neither Custom nor a level, and nothing is suggested', () => {
+    expect(helpLevelOf(fresh())).toBe('unset');
+    expect(suggestHelpLevel('unset', { clean: 0, firstTry: 0 })).toBeNull();
+    expect(suggestHelpLevel('unset', { clean: 2, firstTry: 2 })).toBeNull();
+  });
+
+  it('changing one assist from the fresh settings is Custom', () => {
+    const s = fresh();
+    s.aimAssist = 0.3;
+    expect(helpLevelOf(s)).toBe('custom');
+  });
+
+  it('the run help stays off for a fresh player', () => {
+    expect(DEFAULT_SETTINGS.approachAssist).toBe(0);
+  });
+
   it('a level covers hitting and setting alike', () => {
     for (const k of [
       'approachAssist',

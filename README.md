@@ -179,7 +179,9 @@ like this** (game experience, not volleyball): **Beginner**, **Novice**
 run help) or **Expert**. Each
 sets every assist at once, for hitting and for setting (`HELP_LEVELS` in
 [`app.ts`](src/config/app.ts)); Settings › Assists shows the level as **Help
-level**, and any one assist changed after it is **Custom**. A lesson picked up
+level**, and any one assist changed after it is **Custom**. Until a level is
+picked (the game as it comes) no level is lit there, and it asks you to pick
+one. A lesson picked up
 part-way, a serve lesson and `?tutorial=` start at once.
 
 | | Beginner | Novice | Intermediate | Advanced | Expert |
