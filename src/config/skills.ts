@@ -833,8 +833,10 @@ export const ASSIST = {
    * that misses the ball by more than `miss` m (AI.approachMiss) is no plan. A pull back onto the
    * run stronger than `pullSprint` (of full pace) is run at a sprint. To the run's start:
    * full pace from `arrive` m out, easing to a stop within `stop` m. `gain` measured (#117, Spike
-   * Drill, a player who runs 0.4 s early at 0.3: 3 gain met 1/10 outside sets, 10 met 6/10; full
-   * strength met every set at both).
+   * Drill, a player who starts the run early, timed off the coach's toss, 10 seeds: at 0.3 it
+   * holds back a start about 0.2 s early (outside 8/10 met), not one 0.3 s early (0/10); from 0.6
+   * it holds back a start 0.4 s early (10/10); a gain of 3 held back clearly less; full strength
+   * met every set at both).
    * Past the moment to jump, still on the floor, the run goes on the way it was going at full
    * pace until you jump or your feet are `netStop` m from where the net stops them (MatusGib,
    * 2026-12-11: at full strength you only jump; a jump a little late still meets the ball, so the
