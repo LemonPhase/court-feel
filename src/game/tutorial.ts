@@ -342,6 +342,15 @@ export class TutorialDirector {
   clean = false;
   /** the reps you drive (slow and full speed): how many came off clean, and how many at the first try */
   solo = { clean: 0, firstTry: 0 };
+  /**
+   * How the reps you drive went, for the end of the lesson to judge (`suggestHelpLevel`): only when
+   * both were played since `begin`, so the lesson began at the slow rep or before it. Begun at the
+   * full-speed rep (resumed there, or `?tutorial=3`) one rep is no record, and null says so: it
+   * could only ever ask for more help after a single miss, never offer less.
+   */
+  get soloRecord(): { clean: number; firstTry: number } | null {
+    return this.beganAt <= 2 ? this.solo : null;
+  }
   /** the approach assist (0..1) the player has on: the reps they drive say what it does */
   runHelp = 0;
   onStuck: (() => void) | null = null;
@@ -354,6 +363,8 @@ export class TutorialDirector {
   private line = '';
   private tries = 0;
   private next: TutorialStep = 0;
+  /** the step `begin` started the lesson at */
+  private beganAt: TutorialStep = 0;
   private rep: RepStats = freshRep();
   /** this rep's ball has been tossed (until then the last rep's ball may still be lying there) */
   private live = false;
@@ -362,6 +373,7 @@ export class TutorialDirector {
     this.active = true;
     this.lesson = lesson;
     this.step = step;
+    this.beganAt = step;
     this.tries = 0;
     this.clean = false;
     this.solo = { clean: 0, firstTry: 0 };

@@ -221,7 +221,8 @@ the tutorial is done: **Keep hitting** carries on in the Spike Drill you are
 standing in, **Choose another drill** goes to Train (the tutorial stays under
 Learn). Only when the two balls you drove say so does it offer another level:
 one with less help when both came off at the first try, one with more when
-neither came off at all. One click switches; doing nothing keeps yours. On the floor, arrows lead from your start
+neither came off at all (a lesson picked up at the third ball has played only
+one of them, and offers nothing). One click switches; doing nothing keeps yours. On the floor, arrows lead from your start
 down the run, a line marks where to plant (the jump carries you forward from
 it), and a spot marks where you hit from. The line and the spot turn green
 under your feet.

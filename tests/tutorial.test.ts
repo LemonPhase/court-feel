@@ -532,6 +532,25 @@ describe('the lesson moves on', () => {
     expect(d.solo).toEqual({ clean: 2, firstTry: 1 });
   });
 
+  it('the end of the lesson judges the reps alone only when both were played: begun at step 2 or earlier', () => {
+    for (const from of [0, 1, 2] as const) {
+      const d = new TutorialDirector();
+      d.begin(from);
+      if (from === 0) d.tick(T.welcome + 0.01);
+      while (d.active) rep(d, 'Perfect');
+      expect(d.soloRecord, `begun at ${from}`).toEqual({ clean: 2, firstTry: 2 });
+    }
+  });
+
+  it('a lesson begun at the full-speed rep (resumed there, or ?tutorial=3) suggests nothing: one rep is no record', () => {
+    for (const g of ['Perfect', 'Miss'] as const) {
+      const d = new TutorialDirector();
+      d.begin(3);
+      while (d.active) rep(d, g);
+      expect(d.soloRecord, g).toBeNull();
+    }
+  });
+
   it('a lesson taken again starts its record afresh', () => {
     const d = new TutorialDirector();
     d.begin(3);

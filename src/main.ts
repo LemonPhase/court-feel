@@ -265,8 +265,9 @@ game.onTutorialDone = (clean, lesson) => {
   if (game.stopped) return;
   flow.leave();
   game.paused = true;
-  const solo = game.tutorial.director.solo;
-  menu.showFinished(clean, lesson, lesson === 'spike' ? suggestHelpLevel(helpLevelOf(settings), solo) : null);
+  // (a lesson begun at the full-speed rep has no record of the reps you drive: nothing to suggest)
+  const solo = game.tutorial.director.soloRecord;
+  menu.showFinished(clean, lesson, lesson === 'spike' && solo ? suggestHelpLevel(helpLevelOf(settings), solo) : null);
   menu.syncTutorial();
   game.input.exitLock();
 };
