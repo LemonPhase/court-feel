@@ -326,6 +326,18 @@ export class Match extends MiniRally {
     return this.userServes ? this.serveStart() : super.userSpot(form);
   }
 
+  /**
+   * Your run this rotation, for the approach assist and the run-up guide: from the net in the
+   * front row, from behind the 3 m line as the back-row outside (the pipe) or the back-row opposite
+   * (the D). None while you hold no hitter's job (a middle who served and plays the back row for
+   * that rally, a setter, a libero: `routesNow`) or are off the court: the assist then took a
+   * player standing at the side onto the court, and a back-row middle in to the net for a quick.
+   */
+  protected override get userRun(): 'front' | 'back' | null {
+    if (this.userOff || !this.plays) return null;
+    return this.backRow(this.g.me) ? 'back' : 'front';
+  }
+
   /** the quick is the front-row middle's: a middle who served and plays the back row for that rally does not run it */
   protected override get userQuicks(): boolean {
     return super.userQuicks && !this.backRow(this.g.me);
