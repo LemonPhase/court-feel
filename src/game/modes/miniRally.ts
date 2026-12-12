@@ -869,9 +869,10 @@ export class MiniRally extends Mode {
           this.home.straggle(this.servingSide === 1 ? 'defense' : 'receive', AI.between.keep);
           this.away.straggle(this.servingSide === -1 ? 'defense' : 'receive', AI.between.keep);
           // still over the net as the serve comes (their side is closed until it is struck): on your
-          // spot, the camera with you (`placeUser`)
+          // spot, the camera with you (`placeUser`). (`userSpot`: in a match your place is the
+          // rotation's, behind the end line when the serve is yours, at the side when you are off)
           if (g.me.pos.z * g.me.side < 0) {
-            const spot = this.home.formSpot(this.servingSide === 1 ? 'defense' : 'receive', USER_SLOT[this.position]);
+            const spot = this.userSpot(this.servingSide === 1 ? 'defense' : 'receive');
             g.placeUser(spot.x, spot.z, 0);
           }
           this.phase = 'serve';
