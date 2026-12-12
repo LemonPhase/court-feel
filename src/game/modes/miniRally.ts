@@ -248,8 +248,36 @@ export class MiniRally extends Mode {
    * What the user's attack is heading for (the approach assist, `rallyAttackPhase`). On our pass:
    * the run's start of the route they called (or their position's), or, for a called quick or fast
    * set, the run to it from the pass, as the AI hitters plan theirs. Then any set to them.
+   * A read: the run's key and whether you have been at its start are kept by the simulation step
+   * (`trackRun`), so what the assist does never depends on whether the run-up guide is drawn.
    */
   userAttack(): AttackTarget | null {
+    const at = this.attackPhase();
+    if (!at) return null;
+    if (at.phase === 'set') return { kind: 'ball', key: at.lt };
+    const g = this.g;
+    const { play, lane } = this.yourCall();
+    // off the net first: until you are near your run's start, the run is planned from there, not from
+    // where you stand (from the net a fast set would be a jump on the spot)
+    const key = this.runKey(at.lt, play);
+    // (once you are at your start for this run, the run is on: running it takes you off the start,
+    // and that must never send you back to it. MatusGib, 2026-12-11: on an inside ball the assist
+    // "stops running too early", pulled back to the start 0.9 m into the run)
+    if (at.defending || (this.atStartFor !== key && this.offYourStart(lane))) return { kind: 'start', x: lane.sx, z: lane.sz, key };
+    if (play && isQuick(play)) {
+      const ps = this.home.passToSetter(g);
+      if (ps) return { kind: 'quick', spot: quickSpot(ps.x, 1, play.inFront), tTakeoff: ps.t, key };
+    }
+    // a fast set: where the setter's arc meets the hand, from where the pass meets the setter
+    const fast = play && lane.apexAbove < SPIKE_DRILL.guide.fastSetApex ? this.expectedSet(lane, key) : null;
+    return fast ?? { kind: 'start', x: lane.sx, z: lane.sz, key };
+  }
+
+  /**
+   * Where the user's attack stands (`rallyAttackPhase`): a run to start ('start', also for a ball
+   * we must defend: `defending`) or a set to them ('set'). Null: no attack of theirs. A read.
+   */
+  private attackPhase(): { phase: 'start' | 'set'; lt: object; defending: boolean } | null {
     const g = this.g;
     const me = g.me;
     if (g.autoUser) return null;
@@ -273,36 +301,40 @@ export class MiniRally extends Mode {
       defending,
       receiving: home.receiver === me,
     });
-    if (phase === 'set') return { kind: 'ball', key: lt };
-    if (phase !== 'start') return null;
-    const { play, lane } = this.yourCall();
-    // off the net first: until you are near your run's start, the run is planned from there, not from
-    // where you stand (from the net a fast set would be a jump on the spot)
-    // (a run is this ball's and this call's: a new call before the setter has called the pass is a
-    // new run, planned and timed again)
-    const key = this.runKey(lt, play);
-    // (once you are at your start for this run, the run is on: running it takes you off the start,
-    // and that must never send you back to it. MatusGib, 2026-12-11: on an inside ball the assist
-    // "stops running too early", pulled back to the start 0.9 m into the run)
-    if (!defending && !this.offYourStart(lane)) this.atStartFor = key;
-    if (defending || (this.atStartFor !== key && this.offYourStart(lane))) return { kind: 'start', x: lane.sx, z: lane.sz, key };
-    if (play && isQuick(play)) {
-      const ps = home.passToSetter(g);
-      if (ps) return { kind: 'quick', spot: quickSpot(ps.x, 1, play.inFront), tTakeoff: ps.t, key };
-    }
-    // a fast set: where the setter's arc meets the hand, from where the pass meets the setter
-    const fast = play && lane.apexAbove < SPIKE_DRILL.guide.fastSetApex ? this.expectedSet(lane, key) : null;
-    return fast ?? { kind: 'start', x: lane.sx, z: lane.sz, key };
+    return phase ? { phase, lt, defending } : null;
   }
 
-  /** the key of the run to `touch` on `play`: the same object while both are */
+  /**
+   * Keep your run on its ball and call, once a simulation step (the end of `step`): a run is this
+   * ball's and this call's, so a new call before the setter has called the pass is a new run,
+   * planned and timed again; and once you are at your start for it, the run is on.
+   * Here and not in `userAttack`: that is read on the frame too, by the run-up guide, and a latch
+   * written there made the assist's run depend on whether the guide was drawn (review of #213).
+   */
+  private trackRun(): void {
+    const at = this.attackPhase();
+    if (at?.phase !== 'start') return;
+    const { play, lane } = this.yourCall();
+    const k = this.runKeyOf;
+    if (!k || k.touch !== at.lt || k.play !== play) {
+      // (the key a frame read for this run before this step is the one it keeps: `runKey`)
+      this.runKeyOf = { touch: at.lt, play, key: this.nextKey };
+      this.nextKey = {};
+    }
+    if (!at.defending && !this.offYourStart(lane)) this.atStartFor = this.runKeyOf!.key;
+  }
+
+  /**
+   * The key of the run to `touch` on `play`: the same object while both are. A read: a call made on
+   * the frame, before the next step has kept it (`trackRun`), gets the key that step will keep.
+   */
   private runKey(touch: unknown, play: SetPlay | null): object {
     const k = this.runKeyOf;
-    if (k && k.touch === touch && k.play === play) return k.key;
-    this.runKeyOf = { touch, play, key: {} };
-    return this.runKeyOf.key;
+    return k && k.touch === touch && k.play === play ? k.key : this.nextKey;
   }
   private runKeyOf: { touch: unknown; play: SetPlay | null; key: object } | null = null;
+  /** the key the next new run gets (handed out by `runKey` before `trackRun` keeps it) */
+  private nextKey: object = {};
   /** the run you have been at the start of (its run is on, wherever it takes you) */
   private atStartFor: object | null = null;
 
@@ -672,6 +704,13 @@ export class MiniRally extends Mode {
   }
 
   step(dt: number): void {
+    this.stepPoint(dt);
+    // (after everything the step changed: the frame reads your run as the step leaves it)
+    this.trackRun();
+  }
+
+  /** the point: the serve, the rally, the calls and the words, and the dead ball */
+  private stepPoint(dt: number): void {
     const g = this.g;
     this.t += dt;
     if (this.tossAfter !== null && g.ball.lastLaunchT > this.tossAfter) {
