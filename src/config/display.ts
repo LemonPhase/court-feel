@@ -677,14 +677,6 @@ export const CHARACTER = {
    * for each metre of height. Nothing applies further than `pastPost` (m) outside the net's ends.
    * The clearances are a hand's thickness and a finger's: close enough to read as "at the net", never in it.
    */
-  /**
-   * Ducking under the net out wide (`duckMotion.ts`): the top of the head comes under the net's bottom
-   * band by `clear` (m). The knees take up to `drop` body heights of it (a deep, running crouch, as low
-   * as a pass), the trunk the rest, leaning forward, never more than `lean` rad (the head stays upright,
-   * looking ahead), and the knees down to `deep` when that is not enough (a tall player under a low
-   * net). Our own estimates from how a player ducks the net.
-   */
-  duck: { clear: 0.08, drop: 0.2, deep: 0.3, lean: 1.2 },
   netClear: {
     wrist: 0.09,
     fingers: 0.035,
@@ -705,6 +697,20 @@ export const CHARACTER = {
     headHeight: 0.86,
     headLever: 0.36,
   },
+  /**
+   * Ducking under the net out wide (`duckMotion.ts`): the top of the head comes under the net's bottom
+   * band by `clear` (m). The knees take up to `drop` body heights of it (a deep, running crouch, as low
+   * as a pass), the trunk the rest, leaning forward, never more than `lean` rad (the head stays upright,
+   * looking ahead), and the knees down to `deep` when that is not enough (a tall player under a low
+   * net). Our own estimates from how a player ducks the net.
+   */
+  duck: { clear: 0.08, drop: 0.2, deep: 0.3, lean: 1.2 },
+  /**
+   * How a forward lean of the trunk is shared between the lower back (`spine`) and the chest (`chest`):
+   * the animator bends them by it, and the duck under the net works out from it how far a lean brings
+   * the head down (`duckMotion.ts`). Together they are the whole lean. By eye.
+   */
+  trunkLean: { spine: 0.55, chest: 0.45 },
 };
 
 export const FX = {

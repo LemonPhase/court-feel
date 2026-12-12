@@ -7,6 +7,7 @@ import { bodyStats, type CustomBody } from './body';
 import { clearBlockShape, plainShape, type BlockShape, type ShapeTravel } from './blockShape';
 import { diveSpeedAfter, diveStop } from './dive';
 import { diveFront, diverClear } from './diveRoom';
+import { duckAt, keepToNet } from './netLimits';
 import type { SetTouch } from './setTiming';
 import { angleLerp, clamp, clamp01, damp, dirFromYaw, lerp, rightFromYaw, wrapAngle, yawFromDir } from '../core/mathx';
 
@@ -16,7 +17,6 @@ export type Grade = 'Perfect' | 'Good' | 'Early' | 'Late' | 'Miss';
 /** how a first ball is played: the platform in front, the platform out to one side, overhand, or diving */
 export type PassForm = 'platform' | 'side' | 'hands' | 'dive';
 
-import { duckAt, keepToNet } from './netLimits';
 /** how near (m) the feet come to the centre line: a player stays on their own side of it */
 export { FEET_OFF_NET } from './netLimits';
 

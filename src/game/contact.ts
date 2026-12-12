@@ -7,6 +7,7 @@ import { flyUntilY, netClearance, solveApex, solveFixedTime, solveSpeedToFloor }
 import { Athlete, FEET_OFF_NET, type Action, type Grade, type PassForm } from './athlete';
 import type { BallEntity, Touch, TouchKind } from './ballEntity';
 import { blockPose, handGive, handPlates, handsHalfSpan, sideLean, type BlockHand, type HandsContext } from './blockHands';
+import { crossingAt } from './netLimits';
 import { DEFAULT_PICK, type SetPick } from './setterCalls';
 import { dimsFor } from './proportions';
 import { HANDS_FWD, HANDS_UP, planSetJump, type SetJumpPlan } from './setJump';
@@ -747,8 +748,15 @@ export class ContactSystem {
     const t = pred.descendThrough(CONTACT.diveLow, h.simTime);
     if (t < 0) return null;
     const p = pred.posAt(t, this._b);
-    // (on their side only on a chase of our ball out wide: FIVB 10.1.2)
-    if (p.z * a.side <= 0 && !a.chaseSide) return null;
+    // on their side only on a chase of our ball out wide (FIVB 10.1.2), and from our own side only
+    // where the dive can get there: under the net or round the post on that side, never through the net
+    if (p.z * a.side <= 0) {
+      if (!a.chaseSide) return null;
+      if (a.pos.z * a.side > 0) {
+        const x = a.pos.x + ((p.x - a.pos.x) * a.pos.z) / (a.pos.z - p.z);
+        if (Math.sign(x) !== a.chaseSide || crossingAt(x) === 'court') return null;
+      }
+    }
     return { x: p.x, z: p.z, t: t - h.simTime, assist };
   }
 

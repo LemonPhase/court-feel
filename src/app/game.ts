@@ -333,22 +333,24 @@ export class Game implements AiHost {
     this.me.place(-3.2, 4.5, 0);
     this.addAthlete(this.me);
     this.fx = new Effects(this, container);
-    // a replay can be watched behind you or through your eyes: where your eye was and where you looked go on the record
+    // a replay can be watched behind you or through your eyes: where your eye was, where you looked and your duck under the net go on the record
     const cam = this.fx.replayCam;
     this.fx.replay.addChannel({
-      size: 5,
+      size: 6,
       write: (o, i) => {
         o[i] = this.eye.x;
         o[i + 1] = this.eye.y;
         o[i + 2] = this.eye.z;
         o[i + 3] = this.rig.yaw;
         o[i + 4] = this.rig.pitch;
+        o[i + 5] = this.me.duck;
       },
       read: (d, a, b, u) => {
         cam.eye.set(lerp(d[a], d[b], u), lerp(d[a + 1], d[b + 1], u), lerp(d[a + 2], d[b + 2], u));
         // (the autopilots write a wrapped yaw: across ±π a plain lerp would turn the long way round)
         cam.yaw = angleLerp(d[a + 3], d[b + 3], u);
         cam.pitch = lerp(d[a + 4], d[b + 4], u);
+        cam.duck = lerp(d[a + 5], d[b + 5], u);
       },
     });
     // ...and the antennae and the net's top, which the ball moves (through `this.arena`: a new venue builds a new one)

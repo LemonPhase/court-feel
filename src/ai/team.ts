@@ -719,9 +719,10 @@ export class TeamPlayer implements Brain {
     // (our own court: nobody runs at a ball through the net; one chased out wide goes under it beside
     // the post, or round the post)
     if (wide) {
-      const to = steerVia(a.pos, routeVia(a.pos, { x: sx, z: sz }, a.side, a.chaseSide), a.side, { x: sx, z: sz });
+      const route = routeVia(a.pos, { x: sx, z: sz }, a.side, a.chaseSide);
+      const to = steerVia(a.pos, route, a.side, { x: sx, z: sz });
       if (to.x !== sx || to.z !== sz) {
-        dist = routeVia(a.pos, { x: sx, z: sz }, a.side, a.chaseSide).length;
+        dist = route.length;
         sx = to.x;
         sz = to.z;
       }
