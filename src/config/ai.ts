@@ -339,7 +339,9 @@ export const AI = {
    * out of reach (too tight, too flat, too far along the net) is left to whoever can keep it in
    * play. A hitter never goes up beside a ball it can't touch (MatusGib, 2026-11-15:
    * misconnections between the AI setter and hitter; measured: a flat backup set, the hitter in
-   * the air 2.3 m from it).
+   * the air 2.3 m from it). The player's approach assist and run-up rings have their own
+   * (`ASSIST.approach.miss`), the same today: this one is an AI hitter giving up on a set, and
+   * may be tuned apart.
    */
   approachMiss: 0.6,
   /**

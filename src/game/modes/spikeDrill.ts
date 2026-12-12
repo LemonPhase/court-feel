@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COACH_TOSS, COURT, SPIKE_DRILL, type PositionId } from '../../config';
+import { COACH_TOSS, COURT, RUN_RINGS, SPIKE_DRILL, type PositionId } from '../../config';
 import { R } from '../../physics/ball';
 import { solveApex } from '../../physics/solve';
 import { SetterBrain } from '../../ai/setter';
@@ -456,7 +456,7 @@ export class SpikeDrill extends Mode {
         plan = planApproach(me, pred, g.simTime, 0, 0);
         this.attack = { kind: 'ball', key: lt };
       }
-      this.cued = !!plan && plan.error < SPIKE_DRILL.guide.goError;
+      this.cued = !!plan && plan.error < RUN_RINGS.miss;
       if (plan) {
         const l = this.line;
         l.tGo = plan.tStart;

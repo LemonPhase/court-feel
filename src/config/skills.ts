@@ -830,7 +830,8 @@ export const ASSIST = {
    * plan by `d` m, it is pulled back on at `gain` × d m/s on top of the run. The run is planned
    * again once you are more than `replanDist` m off it or have turned more than `replanYaw` rad
    * (the take-off spot moves with the hitting shoulder), at most once in `replanGap` s; a plan
-   * that misses the ball by more than `miss` m (AI.approachMiss) is no plan. A pull back onto the
+   * that misses the ball by more than `miss` m is no plan (the run-up rings use it too, `RUN_RINGS.miss`;
+   * it is 0.6 like `AI.approachMiss`, but that is when an AI hitter gives up and may be tuned apart). A pull back onto the
    * run stronger than `pullSprint` (of full pace) is run at a sprint. To the run's start:
    * full pace from `arrive` m out, easing to a stop within `stop` m. `gain` measured (#117, Spike
    * Drill, a player who starts the run early, timed off the coach's toss, 10 seeds: at 0.3 it
