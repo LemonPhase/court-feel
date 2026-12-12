@@ -125,16 +125,6 @@ export class ApproachAssist {
   /** the ball the player has gone up for (planted or jumped): the run to it is over, also once they land */
   private upFor: unknown = undefined;
 
-  /** forget the run (a new rep) */
-  reset(): void {
-    this.plan = null;
-    this.track = [];
-    this.onward = null;
-    this.reach = null;
-    this.key = undefined;
-    this.plannedAt = -Infinity;
-  }
-
   /**
    * Steer `cmd`, the player's move command for this frame (changed in place), towards `target`
    * at strength `s` (0..1). `pred` gives the ball's prediction, asked only for a ball in the air.
