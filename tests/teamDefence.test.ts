@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { AI, BALL, COURT, PLAYER, SIM, type PositionId } from '../src/config';
+import { AI, BALL, COURT, MATCH, PLAYER, SIM, type PositionId } from '../src/config';
 import { wrapAngle, yawFromDir } from '../src/core/mathx';
 import type { Athlete } from '../src/game/athlete';
 import type { TouchKind } from '../src/game/ballEntity';
 import { idleIntent } from '../src/game/intent';
 import type { MiniRally } from '../src/game/modes/miniRally';
 import { laneFor, SETTER_SPOT, setterTouchY } from '../src/game/plays';
+import { Rotation } from '../src/game/rotation';
 import { makeBall, stepBall, type V3 } from '../src/physics/ball';
 import { solveApex } from '../src/physics/solve';
 import { SetterBrain } from '../src/ai/setter';
@@ -231,6 +232,44 @@ describe('the defence reads their set (Mini Rally, perimeter)', () => {
       expect(a.off).toBeLessThan(0.5);
       expect(a.splitT).toBeCloseTo(hitT - AI.splitStep.dip - AI.splitStep.air, 2);
     }
+  });
+
+  it('the right back is stopped in its split step as their quick is hit, whoever plays right back: the setter, or the opposite when the setter is in the front row (a match)', () => {
+    // caught 3 m off its base as their quick goes up (a "middle" attack: the corners hold their base).
+    // A coach: stopped on or before contact, there or short of it
+    const feetAtTheHit = (setterFront: boolean) => {
+      const t = homeTeam();
+      if (setterFront) {
+        // a match's fourth rotation: the setter at 4, the opposite at 1
+        const rot = new Rotation();
+        rot.turns = 3;
+        const seats = Object.fromEntries(SLOTS.map((x) => [x, t.team.players.get(x)!])) as Record<Slot, Athlete>;
+        const serve = Object.fromEntries(SLOTS.map((x) => [x, rot.serveSpot(x)])) as Record<Slot, { x: number; z: number }>;
+        t.team.seatAll(seats, {
+          setterFront: true,
+          serverSlot: rot.serverSlot,
+          lineUp: { receive: MATCH.receive[rot.turns], serve, keep: MATCH.keepOrder },
+        });
+        t.place('defense');
+      }
+      const slot: Slot = setterFront ? 'OPP' : 'S';
+      const rb = t.team.players.get(slot)!;
+      const base = t.team.formSpot('defense', slot);
+      expect(base.z).toBeGreaterThan(COURT.attackLine);
+      rb.place(base.x - 1, base.z - 3.2, 0);
+      t.touch('set', -1, { x: -SETTER_SPOT.x, y: 2.6, z: -SETTER_SPOT.z }, { x: -0.3, y: 3.2, z: -0.5 }, 3.6);
+      let driven: number | null = null;
+      t.run(1.2, () => {
+        const hit = t.team.hitAt();
+        const now = t.s.sim.simTime;
+        // in the hop, off the floor: the feet can't push
+        if (hit !== null && now >= hit - AI.splitStep.air + DT && now < hit)
+          driven = Math.max(driven ?? 0, Math.hypot(rb.cmd.moveX, rb.cmd.moveZ));
+      });
+      return driven;
+    };
+    expect(feetAtTheHit(false)).toBe(0);
+    expect(feetAtTheHit(true)).toBe(0);
   });
 
   it('the defenders are on their way before the hit: the setter is most of the way to the line', () => {
