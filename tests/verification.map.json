@@ -49,7 +49,7 @@
       "e2e": ["block_MB"]
     },
     "receive": {
-      "unit": ["drills"],
+      "unit": ["drills", "deadBall"],
       "trace": ["receive/L/good", "keys/receive/L/busy keys"],
       "e2e": ["receive_L"]
     },
@@ -74,7 +74,7 @@
       "e2e": ["serve_OH", "serve_OH_call2", "serve_OH_call3"]
     },
     "rally": {
-      "unit": ["drills", "predictionReads", "rallyWheel", "replay", "teamDefence"],
+      "unit": ["drills", "deadBall", "predictionReads", "rallyWheel", "replay", "teamDefence"],
       "trace": [
         "rally/OH/good",
         "rally/OPP/good",
@@ -300,6 +300,11 @@
     "invertY": {
       "manual": "Looking up with the mouse pushed away. Nothing checks which way the view turns: a person moves the mouse."
     },
+    "autoSprint": {
+      "unit": ["intent"],
+      "manual": "With it on, W alone runs at full pace and Shift walks. The unit test holds how the keys and the stick are read; the autopilots press sprint themselves, so no trace or e2e run sees it.",
+      "note": "Off by default."
+    },
     "womenNet": {
       "unit": ["physics"],
       "trace": ["spike/OPP/sloppy"],
@@ -316,6 +321,9 @@
       "trace": ["setter/S/good"],
       "note": "Measured: with its default changed (true to false), this is the first run of the trace to play differently."
     },
+    "approachAssist": {
+      "unit": ["approachAssist"]
+    },
     "autoJumpSet": {
       "unit": ["drills", "jumpSet", "seatRules"],
       "trace": [
@@ -326,6 +334,10 @@
       ],
       "e2e": ["keys"],
       "note": "Measured: with its default changed (true to false), this is the first run of the trace to play differently."
+    },
+    "autoHelp": {
+      "unit": ["teamDefence"],
+      "note": "The unit tests hold that a pass you cannot get to is called HELP for you at the read, that one you can (or nobody can, or only a dive reaches) stays yours, that it is judged once, that the libero backing up gets it too, and that with it off only H calls it."
     },
     "setRing": {
       "unit": ["setting"],
@@ -574,7 +586,13 @@
       "note": "Measured: with every number of the section moved by 2%, this is the first run of the trace to play differently. Others may too: the comparison explains only the first."
     },
     "RUN_UP_GO": {
-      "manual": "How long the GO cue takes to fade. No unit test went red and the trace played the same with it changed: a person watches the cue in the Spike Drill."
+      "manual": "How long the GO cue takes to fade. No unit test went red and the trace played the same with it changed: a person watches the cue in the Serve Drill."
+    },
+    "RUN_RINGS": {
+      "unit": ["approachAssist"]
+    },
+    "HELP_LEVELS": {
+      "unit": ["helpLevel", "approachAssist"]
     },
     "SET_PICK": {
       "trace": ["setter/S/good"],
@@ -669,6 +687,9 @@
       ],
       "trace": ["spike/OH/perfect"],
       "note": "Measured: with every number of the section moved by 2%, this is the first run of the trace to play differently. Others may too: the comparison explains only the first."
+    },
+    "RESUME": {
+      "unit": ["pauseFlow"]
     },
     "DEFAULT_SETTINGS": {
       "trace": ["free/OH/good"],

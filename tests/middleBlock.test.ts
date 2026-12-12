@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AI, CONTACT, PLAYER, SET_LEVELS } from '../src/config';
+import { AI, PLAYER, SET_LEVELS } from '../src/config';
 import { Rng } from '../src/core/mathx';
 import { Athlete } from '../src/game/athlete';
 import { attackHeight, laneFor, quickSpot, SETTER_PLAYS, SETTER_SPOT, SETTER_TARGET } from '../src/game/plays';
@@ -308,7 +308,9 @@ describe('the middle blocker (Mini Rally)', () => {
     a.reachX = -0.4;
     const reached = blockHands(a);
     expect(reached.x).toBeCloseTo(0.6, 9);
-    expect(reached.top).toBeCloseTo(straight.top - 0.4 * CONTACT.blockReachDrop, 9);
+    // the body leans from the hips to get there: a few centimetres, not more
+    expect(reached.top).toBeLessThan(straight.top - 0.04);
+    expect(reached.top).toBeGreaterThan(straight.top - 0.1);
   });
 
   it('team-mates meet shoulder to shoulder at the net, but only at the net', () => {

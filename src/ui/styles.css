@@ -151,6 +151,11 @@ body.touchmode .play-wheel .pw-slice { pointer-events: auto; }
 .rs-pips { display: inline-flex; gap: 3px; }
 .rs-pips em { width: 5px; height: 5px; border-radius: 50%; background: rgba(255,255,255,0.25); }
 .rs-pips em.on { background: var(--c); }
+/* a route called once the setter had called this ball: the next ball's, outlined beside this one's */
+.rs-pips em.next { background: transparent; box-shadow: inset 0 0 0 1px var(--c); }
+.rs-next { display: inline-flex; align-items: center; gap: 5px; padding: 2px 6px; border-radius: 4px; border: 1px dashed var(--c);
+  font-weight: 800; font-size: 11px; letter-spacing: 0.06em; text-transform: uppercase; color: var(--c); }
+.rs-next small { font-weight: 700; font-size: 9px; letter-spacing: 0.18em; color: #aab1c0; }
 .rs-play { display: inline-flex; align-items: center; gap: 7px; padding-left: 10px; border-left: 1px solid rgba(255,255,255,0.16); }
 .rs-play small, .rp-play small { font-weight: 700; font-size: 9.5px; letter-spacing: 0.18em; text-transform: uppercase; color: #aab1c0; }
 .rs-play strong { font-weight: 800; letter-spacing: 0.04em; }
@@ -202,6 +207,7 @@ body.touchmode .play-wheel .pw-slice { pointer-events: auto; }
 .rp-list { list-style: none; margin: 0; padding: 0; display: grid; gap: 2px; }
 .rp-list li { display: grid; grid-template-columns: 22px 1fr auto; align-items: center; gap: 9px; padding: 5px 6px; border-radius: 7px; }
 .rp-list li.on { background: color-mix(in srgb, var(--c) 17%, transparent); }
+.rp-list li.next { box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--c) 55%, transparent); }
 .rp-list b { display: grid; place-items: center; height: 22px; border-radius: 5px; border: 1px solid rgba(255,255,255,0.25);
   font: 800 11px/1 ui-monospace, Menlo, monospace; color: #dfe3ec; }
 .rp-list li.on b { background: var(--c); border-color: var(--c); color: var(--ink); }
@@ -210,6 +216,7 @@ body.touchmode .play-wheel .pw-slice { pointer-events: auto; }
 .rp-name small { display: block; margin-top: 2px; font-weight: 500; font-size: 10.5px; letter-spacing: 0; text-transform: none; color: #aeb5c4; }
 .rp-t { display: flex; flex-direction: column; align-items: flex-end; gap: 3px; }
 .rp-t u { text-decoration: none; font-weight: 700; font-size: 8.5px; letter-spacing: 0.14em; text-transform: uppercase; color: #8f97a8; }
+.rp-t u.rp-next { color: var(--c); }
 .hud-hint:empty { display: none; }
 .hud-hint kbd { display: inline-block; min-width: 18px; padding: 1px 5px; margin: 0 2px; border-radius: 4px; background: rgba(255,255,255,0.14);
   border: 1px solid rgba(255,255,255,0.25); font: 600 11px/1.4 ui-monospace, Menlo, monospace; text-align: center; }
@@ -417,6 +424,15 @@ body.touchmode .set-row.only-tc { display: grid !important; }
 .pause, .sheet { position: absolute; inset: 0; z-index: 25; display: none; align-items: center; justify-content: center; }
 .pause { background: rgba(4,6,10,0.66); backdrop-filter: blur(4px);
   padding: max(16px, env(safe-area-inset-top, 0px)) max(16px, env(safe-area-inset-right, 0px)) max(16px, env(safe-area-inset-bottom, 0px)) max(16px, env(safe-area-inset-left, 0px)); }
+/* counting back into play: the court fades in from the pause menu's dark, the number big in the middle. Clicks go through to the court */
+.count-in { position: absolute; inset: 0; z-index: 24; pointer-events: none; }
+.count-dim { position: absolute; inset: 0; background: rgba(4,6,10,0.66); animation: countFade linear forwards; } /* its duration is the count's (Menu.showCount, from RESUME) */
+.count-n { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font-weight: 900; font-style: italic;
+  font-size: clamp(120px, 34vh, 320px); line-height: 1; color: #fff; text-shadow: 0 6px 30px rgba(0,0,0,0.7); animation: countPop 0.25s ease-out; }
+@keyframes countFade { to { opacity: 0; } }
+@keyframes countPop { from { transform: scale(1.35); opacity: 0; } }
+/* the free mouse steers (Input.freeLook) */
+.steering canvas { cursor: none; }
 .pause-box { display: flex; width: min(900px, 100%); max-height: 100%; overflow: hidden; border-radius: 14px; background: rgba(14,17,26,0.97);
   border: 1px solid var(--line); box-shadow: 0 20px 60px rgba(0,0,0,0.5); }
 /* each side scrolls on its own: its background always runs the full height of the box */
@@ -429,7 +445,29 @@ body.touchmode .set-row.only-tc { display: grid !important; }
 .pause-b { font-size: 15px; line-height: 1.45; color: #d5d9e2; margin-bottom: 6px; }
 .pause-n { font-size: 12px; line-height: 1.4; color: var(--text3); margin-top: 4px; }
 .pause-n b { color: #f2f2f2; }
+.pause-ask { margin: 4px 0 12px; }
+.pause-ask-q { font-size: 14px; line-height: 1.4; color: #d5d9e2; margin-bottom: 8px; }
 .pause-main .build { margin-top: auto; padding-top: 8px; }
+/* the spike lesson's first question: how much have you played games like this (Menu.askHelpLevel) */
+.level-ask { z-index: 26; }
+.level-box { width: min(460px, 100%); max-height: calc(100dvh - 32px); overflow-y: auto; display: flex; flex-direction: column; gap: 6px; padding: 22px 20px 14px;
+  border-radius: 14px; background: rgba(14,17,26,0.97); border: 1px solid var(--line); box-shadow: 0 20px 60px rgba(0,0,0,0.5); }
+.level-t { font-weight: 900; font-style: italic; font-size: 22px; line-height: 1.2; padding: 0 4px; }
+.level-b { font-size: 13px; line-height: 1.4; color: var(--text2); padding: 0 4px; margin-bottom: 8px; }
+.level-list { display: flex; flex-direction: column; gap: 6px; }
+.level-opt { display: flex; align-items: center; justify-content: space-between; gap: 14px; min-height: 52px; padding: 8px 14px; border-radius: 10px; text-align: left;
+  font: inherit; color: inherit; background: rgba(255,255,255,0.04); border: 1px solid rgba(255,255,255,0.12); cursor: pointer; transition: border-color 120ms, background 120ms; }
+.level-opt:hover, .level-opt:focus-visible { border-color: var(--gold); background: rgba(255,210,63,0.08); outline: none; }
+.level-opt.on { border-color: rgba(255,210,63,0.55); }
+.level-words { display: flex; flex-direction: column; gap: 2px; min-width: 0; }
+.level-name { display: flex; align-items: center; gap: 8px; font-weight: 800; font-size: 15px; }
+.level-rec { font-size: 10px; font-weight: 800; letter-spacing: 0.08em; text-transform: uppercase; color: var(--gold); border: 1px solid rgba(255,210,63,0.5); padding: 1px 6px; border-radius: 4px; }
+.level-what { font-size: 12.5px; line-height: 1.35; color: var(--text2); }
+.level-meter { display: flex; gap: 3px; flex: none; }
+.level-meter i { width: 6px; height: 14px; border-radius: 2px; background: rgba(255,255,255,0.14); }
+.level-meter i.full { background: var(--cyan); }
+.level-box .ghost-btn { align-self: flex-end; margin-top: 6px; }
+.help-level .custom-chip { display: inline-flex; align-items: center; justify-content: center; cursor: default; }
 .pause-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 22px; padding: 28px 28px 24px; background: rgba(255,255,255,0.035);
   border-left: 1px solid rgba(255,255,255,0.1); }
 .quick { padding-top: 18px; border-top: 1px solid rgba(255,255,255,0.12); }
@@ -744,6 +782,19 @@ body.frozen canvas { filter: saturate(0.72) brightness(0.84); }
 body.touchmode .coach-strip { top: calc(22% + 30px); font-size: 10px; gap: 5px; }
 body.touchmode .coach-cue { bottom: 44px; font-size: 14px; padding: 8px 14px; }
 .t-skip-kb.nudge, .t-skip.nudge { border-color: var(--gold); box-shadow: 0 0 12px rgba(255,210,63,0.65); }
+/* the timing rings round the crosshair (first person): white closes on the start of your run, gold on the jump; green at the moment */
+.run-ring { position: absolute; left: 50%; top: 50%; width: 0; height: 0; box-sizing: border-box; border-radius: 50%; opacity: 0; pointer-events: none;
+  border: 2px solid #fff; box-shadow: 0 0 0 1px rgba(8,10,16,0.5), inset 0 0 0 1px rgba(8,10,16,0.5); }
+.run-ring.jump { border-color: #ffd23f; }
+/* the circle the rings close onto: a ring is at its moment when it meets it, and it fills then */
+.run-target { position: absolute; left: 50%; top: 50%; width: 0; height: 0; box-sizing: border-box; border-radius: 50%; opacity: 0; pointer-events: none;
+  border: 2px dashed rgba(255,255,255,0.75); background: rgba(255,255,255,0.12); box-shadow: 0 0 0 1px rgba(8,10,16,0.35); }
+.run-target.now { border-style: solid; border-color: #3ddc84; background: rgba(61,220,132,0.35); }
+.ring-word { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); font-weight: 900; font-style: italic; font-size: 22px;
+  letter-spacing: 0.2em; color: #fff; opacity: 0; pointer-events: none; text-shadow: 0 0 3px rgba(8,10,16,0.9), 0 0 12px rgba(61,220,132,0.8); }
+.ring-word.jump { color: #ffd23f; }
+.ring-word.show { animation: goCue 0.7s ease-out; }
+.run-ring.now { border-color: #3ddc84; box-shadow: 0 0 0 1px rgba(8,10,16,0.5), 0 0 8px rgba(61,220,132,0.7); }
 .go-cue { position: absolute; left: 50%; top: 58%; transform: translateX(-50%); font-weight: 900; font-style: italic; font-size: 22px;
   letter-spacing: 0.2em; color: #6fe3ff; opacity: 0; text-shadow: 0 0 14px rgba(80,200,255,0.8); }
 .go-cue.show { animation: goCue 0.7s ease-out; }

@@ -3,12 +3,15 @@ import { ASSIST, COURT, PLAYER, type SetLevel } from '../config';
 import { Rng } from '../core/mathx';
 import { BOARD_X, BOARD_Z, type BallEnv, type CollisionEvent } from '../physics/ball';
 import type { Athlete } from './athlete';
+import type { AttackTarget } from './approachAssist';
 import { BallEntity, type TouchKind } from './ballEntity';
 import type { AiHost, Brain } from './brains';
 import { ContactSystem, type ContactEvent, type SetOption } from './contact';
 import { Judge, type Outcome } from './judge';
 import { defaultPassTarget, defaultSetOptions } from './plays';
 import { Seat, type SeatHost } from './seat';
+import { chaseOf, playBackTarget, type Chase } from './wideChase';
+import { keepApart } from './rightOfWay';
 import type { SetPick } from './setterCalls';
 
 /**
@@ -58,6 +61,8 @@ export interface SimDrill {
   canServe?(a: Athlete): boolean;
   /** the next ball is the player's to set (a pass is in the air for them): their seat takes the last steps onto it, and takes them up for it */
   userSetsNext?(): boolean;
+  /** what the player's attack is heading for (the approach assist follows the run to it); null: no attack of theirs */
+  userAttack?(): AttackTarget | null;
 }
 
 /**
@@ -79,6 +84,8 @@ export class Simulation implements AiHost {
   simTime = 0;
   /** rally modes: is the ball in play (AI teams read this) */
   ballLive = false;
+  /** a ball one team may chase into the other free zone and play back outside the antenna (FIVB 10.1.2), worked out at the start of each step */
+  chase: Chase | null = null;
 
   constructor(private hooks: SimulationHooks) {
     // eslint-disable-next-line @typescript-eslint/no-this-alias
@@ -97,7 +104,7 @@ export class Simulation implements AiHost {
       aimTargetFor: (a, out) => hooks.aimTargetFor(a, out),
       emitContact: (ev) => this.touched(ev),
       rand: () => this.rng.next(),
-      passTarget: (a) => this.drill?.passTarget?.(a) ?? defaultPassTarget(a),
+      passTarget: (a) => this.playBack(a) ?? this.drill?.passTarget?.(a) ?? defaultPassTarget(a),
       setOptions: (a) => this.drill?.setOptions?.(a) ?? defaultSetOptions(a),
       setPick: (a) => this.drill?.setPick?.(a) ?? null,
       setLevel: () => hooks.setLevel?.() ?? 'easy',
@@ -143,9 +150,19 @@ export class Simulation implements AiHost {
    */
   private touched(ev: ContactEvent): void {
     this.hooks.touched?.(ev);
-    if (ev.grade !== 'Miss' && ev.speed > 0) this.judge.arm(this.ball);
+    if (ev.grade !== 'Miss' && ev.speed > 0) {
+      this.judge.played(this.ball);
+      this.judge.arm(this.ball);
+    }
     this.drill?.onContact?.(ev);
     this.hooks.contact(ev);
+  }
+
+  /** a chaser's touch on the ball over there goes back outside the same antenna (a dive's too) */
+  private playBack(a: Athlete): { x: number; y: number; z: number; apex: number } | null {
+    const c = this.chase;
+    if (!c || c.team !== a.side || this.ball.pos.z * a.side >= 0) return null;
+    return playBackTarget(this.ball.pos, c.sx, a.side);
   }
 
   onAiContact(a: Athlete, kind: TouchKind, speed: number): void {
@@ -170,12 +187,21 @@ export class Simulation implements AiHost {
         open = true;
       }
     }
-    for (const a of this.athletes) a.openBoard = open && this.boardSpot.z * a.side > 0 ? this.boardSpot : null;
+    const c = this.chase;
+    for (const a of this.athletes) {
+      a.chaseSide = c && c.team === a.side ? c.sx : 0;
+      a.pointOn = this.ballLive;
+      // (their boards too, on a chase of our ball out wide)
+      a.openBoard = open && (this.boardSpot.z * a.side > 0 || a.chaseSide !== 0) ? this.boardSpot : null;
+    }
   }
 
   /** one fixed step: brains, each player's seat (the auto jump set), athletes, the players' actions, contacts, the ball, the judge, the drill, in that order */
   step(dt: number): void {
     this.simTime += dt;
+    // every new touch is counted, armed or not (an AI setter's set does not arm the judge)
+    this.judge.see(this.ball);
+    this.chase = chaseOf(this.judge, this.ball, this.env);
     for (const [, b] of this.brains) b.step(dt, this);
     // each player's arms get ready, and their body goes up for a set by itself (Auto jump set)
     for (const seat of this.seats) seat.beforeStep();
@@ -183,6 +209,8 @@ export class Simulation implements AiHost {
     for (const seat of this.seats) this.contact.magnet(seat.athlete);
     this.openBoards();
     for (const a of this.athletes) a.step(dt, this.simTime);
+    // out wide, nobody stands in the way of the team whose ball it is
+    keepApart(this.athletes, this.chase);
     // each player's held actions (a pass, a set, a block waiting on its moment)
     for (const seat of this.seats) seat.actions.step(dt);
     this.contact.step(this.athletes);
@@ -203,6 +231,8 @@ export class Simulation implements AiHost {
     if (this.ball.broke > 0) this.hooks.floatBreak(this.ball.broke);
     const out = this.judge.step(this.ball, this.ball.events, this.env.netTop);
     if (out) {
+      // called: the ball is out of play from here, in the air or on the floor (`BallEntity.dead`)
+      this.ball.callDead(this.simTime);
       this.hooks.outcome(out);
       this.drill?.onOutcome(out);
     }

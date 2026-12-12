@@ -347,7 +347,7 @@ export class Arena {
       post.position.set(s * COURT.postX, 1.3, 0);
       post.castShadow = true;
       this.netGroup.add(post);
-      const pad = new THREE.Mesh(new THREE.CylinderGeometry(0.16, 0.16, 1.9, 20), padMat);
+      const pad = new THREE.Mesh(new THREE.CylinderGeometry(COURT.padRadius, COURT.padRadius, 1.9, 20), padMat);
       pad.position.set(s * COURT.postX, 0.95, 0);
       pad.castShadow = true;
       this.netGroup.add(pad);
@@ -382,7 +382,7 @@ export class Arena {
     pad.position.set(-0.3, deckY + 0.42, 0);
     pad.castShadow = true;
     ref.add(deck, pad);
-    ref.position.set(COURT.postX + 0.6, 0, 0);
+    ref.position.set(COURT.postX + COURT.refStand.at, 0, 0);
     this.netGroup.add(ref);
     this.group.add(this.netGroup);
     this.netGroup.traverse((o) => o.layers.enable(REFLECT_LAYER));

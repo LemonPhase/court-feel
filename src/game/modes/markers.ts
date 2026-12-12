@@ -73,6 +73,10 @@ export interface ApproachGuideState {
   pulse: number;
   /** the ball is waiting for the run: the arrows call harder */
   urge: boolean;
+  /** s until the run ring closes on your feet: start the run (null: no ring) */
+  untilRun: number | null;
+  /** s until the jump ring closes on your feet: press jump (null: no ring) */
+  untilJump: number | null;
 }
 
 export interface GuideMark {

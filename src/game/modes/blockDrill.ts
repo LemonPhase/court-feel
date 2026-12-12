@@ -103,7 +103,7 @@ export class BlockDrill extends Mode {
 
   hint(): string {
     const me = this.g.me;
-    if (me.state === 'air') return `hold ${kbd('RMB')} hands over the net`;
+    if (me.state === 'air') return `hold ${kbd('RMB')} hands over the net · ${kbd('1 2 3 4')} left, right, wide, hide`;
     return `${kbd('A')}${kbd('D')} shuffle · ${kbd('RMB')} hands up · ${kbd('Space')} block jump (vs the quick: go up with their middle) · ${kbd('V')} camera · ${kbd('N')} reset`;
   }
 

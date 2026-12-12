@@ -51,6 +51,17 @@ export class BallEntity {
   /** touches on the current side */
   touchesThisSide = 0;
   active = false;
+  /**
+   * Out of play (FIVB 8.2, 8.3): it touched the floor, or the rally was called on it (`callDead`).
+   * It is still on the court, bouncing and rolling away, and nobody plays it: no platform, hands,
+   * block or swing meets it, so nothing done to it is a touch and nothing is graded. The next ball
+   * launched is in play. (Turned down: leaving it to each drill to stop listening once its rep is
+   * over. The contact system still played the ball, a PERFECT went up beside the point it had lost,
+   * and the touch armed the judge for a second call on the same ball.)
+   */
+  dead = false;
+  /** when it went out of play (sim time) */
+  deadT = 0;
   visible = true;
   showMarker = true;
   /** cool against the warm wood; modes recolour it (e.g. green for "your ball") */
@@ -74,6 +85,22 @@ export class BallEntity {
   speed(): number {
     const v = this.state.v;
     return Math.hypot(v.x, v.y, v.z);
+  }
+
+  /** on the court and not called dead: there to be played */
+  get inPlay(): boolean {
+    return this.active && !this.dead;
+  }
+
+  /**
+   * The rally is over with this ball on the court: the whistle. The simulation calls it for the
+   * floor and for the judge's call; a drill that calls a fault itself (four touches, a lift) calls it
+   * too. `t`: the simulation time of the call.
+   */
+  callDead(t: number): void {
+    if (this.dead) return;
+    this.dead = true;
+    this.deadT = t;
   }
 
   /** place the ball and give it a velocity (and spin) */
@@ -109,6 +136,7 @@ export class BallEntity {
     this.prevQ.copy(this.q);
     this.look();
     this.active = true;
+    this.dead = false;
     this.lastLaunchT = t;
   }
 
@@ -217,6 +245,8 @@ export class BallEntity {
     const floated = this.floating;
     if (floated) this.floatRead.keep(this.state);
     stepBall(this.state, dt, env, this.events);
+    // on the floor it is down, whoever is or is not judging it (a toss nobody hit, a feed nobody played)
+    if (this.events.some((e) => e.kind === 'floor')) this.callDead(t);
     // and look at it again now and then
     if (floated && ++this.readAge >= BALL.float.readSteps) {
       this.readAge = 0;

@@ -15,7 +15,8 @@
 // (`jumpSwing`), how early hands go to where the ball will be (`meet`), the passing stance and what
 // the platform does after the touch (`pass`), hand shapes (`hand`: how the fingers curl and spread
 // loose, flat, on the ball and closed), where a palm meets the ball, how far arms, head, knees and
-// toes keep from the net (`netClear`), idle breathing, and what keeps an AI player's body from
+// toes keep from the net (`netClear`), a block's lean to a side and its hands coming down
+// (`blockPose`), idle breathing, and what keeps an AI player's body from
 // being rigid (`loose`: the ready stance and bounce with a ball in play, the lean into a push-off
 // or a stop, the chest coming round after the hips)
 //
@@ -215,6 +216,104 @@ export const CHARACTER = {
     placed: 15,
   },
   /**
+   * The side step (shuffle), for a move across the body: the lead foot steps out, the trail foot
+   * closes to it, and the feet never cross (the run's legs swing past each other; a side step's
+   * don't). It takes over as the way of travel goes from `from` to `full` of the way sideways
+   * (the share of the speed across the body), and never in a sprint. Each step pair covers what
+   * the speed needs at `hz` pairs a second, between `min` and `max` body heights; the stance is at
+   * least `width` body heights each side of the middle, and wider when the stride needs it so the
+   * closing foot stops `gap` body heights short of the other. The feet stay low: `lift` body
+   * heights. `rate` (1/s) is how fast the legs change from one way of moving to the other.
+   * Coaching: a lateral move of a step or two is a side step with the chest to the ball (see
+   * `AI.footwork`); cosmetic only: nothing here is read by the play.
+   */
+  shuffle: { from: 0.55, full: 0.85, hz: 3, min: 0.2, max: 0.5, width: 0.13, gap: 0.08, lift: 0.025, rate: 10 },
+  /**
+   * The crossover: a sprint across the body (a defender going flat out to its read, facing the
+   * ball) is run with the legs crossing, so the hips open towards the way, up to `hips` rad, while
+   * the chest turns back by as much and the shoulders stay on the ball. It comes in with the sprint
+   * as the way goes from `shuffle.from` to `shuffle.full` of the way sideways: where a slower move
+   * would be a side step. (Coaching: "turn diagonally and cross-step, eyes on the ball"; before, a
+   * sprint across the body was drawn as a forward run going sideways, the hips square: review of
+   * #187.) Our number: about 40°. Cosmetic only.
+   */
+  crossover: { hips: 0.7 },
+  /**
+   * The walk and the run, as gait studies measure them (MatusGib, 2026-12-05: "the walking and
+   * jogging animation looks very unnatural"). Lengths are body heights, angles radians.
+   * - Steps a second rise with the speed (m/s): walking `walkHz` + `walkHzV` × speed (about 111 a
+   *   minute at 1.4 m/s, steps about 0.7 m: lab walking norms of 96, 112 and 127 a minute slow,
+   *   preferred and fast), running `runHz` + `runHzV` × speed (about 165-175 a minute at 3-5 m/s, as
+   *   recreational runners). The walk becomes a run between `toRun` m/s (a Froude number of about
+   *   0.5 on a 0.95 m leg is 2.2 m/s) and a sprint by `sprint` m/s.
+   * - Each foot is down `walkDuty` of its stride walking (a double support), `runDuty` jogging and
+   *   `sprintDuty` sprinting (a flight between steps).
+   * - The body rises and falls twice a stride, by `bobFull` m/s at full size: walking it is highest
+   *   over the foot on the floor (an inverted pendulum, about 4-5 cm top to bottom: `walkBob` either
+   *   way); running it is lowest there (a spring: `runBob`).
+   * - Walking the leg on the floor is nearly straight (hips `walkDrop` below standing tall; the knee
+   *   bends about 5-20° on the floor); running it bends about 40° (`runDrop`). In play (alert) a
+   *   player moves a little lower and leaning in (`alertDrop`, `alertLean`).
+   * - The foot lands heel first with the toes up (`strike` walking, `runStrike` running), is flat
+   *   from `flat` of its time down until `heelOff` before it leaves, then rolls onto the toes (the heel up to `toeOff` as it
+   *   leaves): the ankle rises with it. In the swing the foot is highest early, behind the body
+   *   (the knee bent about 60° walking, 90° and more running), at `kick` (the peak is at 0.5^(1/kick)
+   *   of the swing): `walkLift`, `runLift`, `sprintLift` high at the ankle.
+   * - The feet land near the line of travel, `walkWidth` (walking) to `runWidth` either side.
+   * - The trunk is near upright walking (`walkLean` forward), a little forward running (`runLean`),
+   *   and `leanV` more per m/s.
+   * - The pelvis turns about 5° each way walking (`walkTwist`), more running (`runTwist`).
+   * - Walking, the arms hang nearly straight (the hand `walkArm.y` below the shoulder) and swing
+   *   `walkArm.swing` per m/s each way; running, the elbows are bent about 90° (`runArm.y`), the hand
+   *   swings `runArm.swing` each way from `runArm.z` forward and comes `runArm.up` higher in front.
+   * Sources: OUHSC kinematics of gait; Physio-pedia, running biomechanics; Yegian and Tucker 2019,
+   * straight-arm walking and bent-arm running; Tudor-Locke 2018, walking cadence. Drawn only.
+   */
+  gait: {
+    walkHz: 1.0,
+    walkHzV: 0.6,
+    runHz: 2.55,
+    runHzV: 0.1,
+    toRun: [1.9, 2.6],
+    sprint: 6,
+    walkDuty: 0.62,
+    runDuty: 0.4,
+    sprintDuty: 0.3,
+    bobFull: 1.2,
+    walkBob: 0.012,
+    runBob: 0.02,
+    walkDrop: 0.012,
+    runDrop: 0.03,
+    alertDrop: 0.02,
+    alertLean: 0.1,
+    strike: 0.2,
+    runStrike: 0.05,
+    flat: 0.15,
+    heelOff: 0.5,
+    toeOff: 0.4,
+    kick: 0.6,
+    walkLift: 0.05,
+    runLift: 0.14,
+    sprintLift: 0.22,
+    walkWidth: 0.04,
+    runWidth: 0.025,
+    walkLean: 0.04,
+    runLean: 0.08,
+    leanV: 0.02,
+    walkTwist: 0.09,
+    runTwist: 0.16,
+    walkArm: { y: -0.3, swing: 0.045 },
+    runArm: { y: -0.17, swing: 0.13, z: 0.03, up: 0.06 },
+  },
+  /**
+   * Nobody waits flat-footed with a ball in play: an AI player standing in the ready stance takes
+   * small steps on the spot, one foot then the other, a pair about `hz` times a second (each at
+   * their own tempo, `loose.tempo`), each foot `reach` body heights forward or back of where it
+   * stands and `lift` body heights off the floor, over `dur` (s). Not your own body (your eyes
+   * ride on it), nor in a set's stance or a cover's crouch. Cosmetic only: nothing here is read by the play.
+   */
+  rhythm: { hz: 1.4, reach: 0.012, lift: 0.018, dur: 0.14 },
+  /**
    * The two-arm swing of a jump. On the plant the arms go back behind the hips: `backStanding` (rad from
    * hanging straight down) for a standing jump, up to `backRun` after a run-up of `fullRun` (m/s) or more,
    * within `backTime` (s). From `upStart` (s) after the plant began they swing down past the hips and up in
@@ -250,7 +349,9 @@ export const CHARACTER = {
    *    fingers are wide open", Volleyball Canada's high-ball setting skill sheet).
    *  - block: a block's hands: straight, the fingers spread wide and the thumb out towards the other
    *    hand's, so a hand is as wide as the simulation's (`BLOCK.handWidth`, thumb tip to little
-   *    fingertip) and the thumbs are its gap apart (Volleyball Canada, blocking: "hands wide open").
+   *    fingertip) and the thumbs are its gap apart (Volleyball Canada, blocking: "hands wide open"). As
+   *    far open as a hand goes: photographed at full spread, men's thumbs are 54 degrees off the index
+   *    finger, and the index finger 65 off the little one (Erdogan and Bakirci 2023).
    *    Drawn in the "firm" shape, a hand was half that wide and a ball's width showed between the
    *    thumbs where the simulation's hands stop it.
    */
@@ -263,7 +364,7 @@ export const CHARACTER = {
     set: { knuckle: 0.51, mid: 0.8, spread: 0.3, cup: 0.15, thumbOut: 0.66, thumbCurl: 0.45 },
     window: { knuckle: 0.4, mid: 0.25, spread: 0.34, cup: 0.1, thumbOut: 0.6, thumbCurl: 0.6 },
     release: { knuckle: 0.12, mid: 0.12, spread: 0.36, cup: 0.04, thumbOut: 0.7, thumbCurl: 0.1 },
-    block: { knuckle: 0.02, mid: 0.04, spread: 0.65, cup: 0, thumbOut: 0.6, thumbCurl: 0 },
+    block: { knuckle: 0.02, mid: 0.04, spread: 0.65, cup: 0, thumbOut: 1, thumbCurl: 0 },
     rate: 18,
   },
   /** how far (rad) the trunk bends away from the hitting arm at contact, lifting the hitting shoulder */
@@ -273,11 +374,22 @@ export const CHARACTER = {
   /**
    * How far (rad) a shoulder girdle may turn beyond its shrug to bring the arm to a block's hands
    * where the simulation has them: the shoulder blade lifts and slides forward, moving the shoulder
-   * joint up to about 7 cm. The simulation pivots its arms at a shoulder lifted to the athlete's
+   * joint up to about 8.5 cm. The simulation pivots its arms at a shoulder lifted to the athlete's
    * standing reach and leaned into the press; the drawn shoulder sat lower and further back, and
    * the drawn hands stopped 4.5 cm short of the simulation's (6.8 cm in first person).
    */
-  reachShoulder: 0.45,
+  reachShoulder: 0.55,
+  /**
+   * A block reaching to a side (the simulation's lean, `sideLean` in src/game/blockHands.ts): `hips`
+   * of the lean bends at the hips and the rest at the chest, so the whole upper body goes over with
+   * straight arms. `follow` (1/s): how fast the drawn lean follows the simulation's, which is eased
+   * already, so fast that the head goes with the hands. `letGoOut` (body heights): letting go of a
+   * block, the hands come down this far outside the shoulders halfway down (straight down past a
+   * shoulder, a folded elbow went into the net). Those were set by eye on rendered blocks. `wristOut` (m):
+   * the wrist is this far out from under the hand's middle: an open thumb reaches further than the little
+   * finger, and the two then end at the edges of the simulation's hand.
+   */
+  blockPose: { hips: 0.6, follow: 90, letGoOut: 0.12, wristOut: 0.01 },
   /** a pass meets the forearms this far up from the wrists (fraction of the forearm); forearm thickness in body heights */
   platformContact: 0.42,
   forearmRadius: 0.018,
@@ -372,10 +484,15 @@ export const CHARACTER = {
     /**
      * Then the arms stay up `hold` (s, each set somewhere in the range) and come down over `relax` (s),
      * the elbows bending first. The set is over for the body `tail` (s) after the touch (longer than
-     * the slowest push, hold and relax together).
+     * the slowest push, hold and relax together). A set from the floor (`floor`) finishes quicker: its
+     * hands stayed up with the palms open after the ball, held like a pose (MatusGib, 2026-12-05: the
+     * palms stay "flared out for an extended period"). By eye on rendered frames, then measured on 29
+     * all-AI Mini Rally floor sets (one seed): the arms start down at a median 0.22 s after the ball
+     * left (0.3 s before) and are down at 0.44 s (0.66 s before). Jump sets keep `hold` and `relax`.
      */
     hold: [0.02, 0.24] as const,
     relax: 0.38,
+    floor: { hold: [0.02, 0.1] as const, relax: 0.28 },
     tail: 1,
     /**
      * Letting go on the way down: the wrist is handed back from the set's path to the arm's own pose
@@ -521,6 +638,40 @@ export const CHARACTER = {
     },
   },
   /**
+   * A block is the whole body (src/character/blockForm.ts): pressing, the chest goes over the net, the
+   * hips go back and the legs swing in toward it. Only what is drawn: the hands are the simulation's
+   * (`BLOCK`). "Pike the hips, shrug the shoulders" just before contact (Volleyball Toolbox); the feet
+   * kick forward "as a counter-movement" to the upper body (VolleyballXL). No source gives the angles:
+   * these are by eye, from side-on photos of blocks.
+   * - `back` (m): how far the hips go behind the feet's line. The chest leans as far as that takes to
+   *   keep the shoulders where the simulation has them.
+   * - `legs` (rad): how far the straight legs swing in, or as far as the toes have room to the net.
+   * - `held`: the share of both there is before the hands push (`BLOCK.push`): the body folds on with them.
+   * - `feet` (rad): the toes' droop, the feet about level with the floor.
+   * - `curl`: how far the fingers curl as the wrists flap down after the ball (`BLOCK.flap`).
+   * - `split`: the lean's shares at the hips, the lower back and the chest.
+   * - `run` (m/s along the net): from the first to the second, a blocker on the move keeps only
+   *   `running` of the hips and the legs. It still reaches with the upper body.
+   * - `shrug` (m): how much of the height a leaning chest loses the lifted shoulders make up; the hips
+   *   rise by the rest.
+   * - `rate` (1/s): how fast the body follows the press, and lets go of it when the block ends.
+   * - `straight`: how far from the hip the ankle is in the swung-in legs, a share of the leg's full
+   *   length: held straight, a hair short of locked. By eye.
+   */
+  blockForm: {
+    back: 0.07,
+    legs: 0.6,
+    held: 0.7,
+    feet: 0.1,
+    curl: 0.8,
+    split: [0.5, 0.3, 0.2] as [number, number, number],
+    run: [0.5, 2.5] as [number, number],
+    running: 0.3,
+    shrug: 0.035,
+    rate: [60, 12] as [number, number],
+    straight: 0.985,
+  },
+  /**
    * Arms and the net. Below the tape a wrist stays `wrist` (m) and the fingertips `fingers` (m) on the
    * athlete's own side. From `above` (m) over the tape a hand may reach across, `reachPerHeight` metres
    * for each metre of height. Nothing applies further than `pastPost` (m) outside the net's ends.
@@ -546,6 +697,20 @@ export const CHARACTER = {
     headHeight: 0.86,
     headLever: 0.36,
   },
+  /**
+   * Ducking under the net out wide (`duckMotion.ts`): the top of the head comes under the net's bottom
+   * band by `clear` (m). The knees take up to `drop` body heights of it (a deep, running crouch, as low
+   * as a pass), the trunk the rest, leaning forward, never more than `lean` rad (the head stays upright,
+   * looking ahead), and the knees down to `deep` when that is not enough (a tall player under a low
+   * net). Our own estimates from how a player ducks the net.
+   */
+  duck: { clear: 0.08, drop: 0.2, deep: 0.3, lean: 1.2 },
+  /**
+   * How a forward lean of the trunk is shared between the lower back (`spine`) and the chest (`chest`):
+   * the animator bends them by it, and the duck under the net works out from it how far a lean brings
+   * the head down (`duckMotion.ts`). Together they are the whole lean. By eye.
+   */
+  trunkLean: { spine: 0.55, chest: 0.45 },
 };
 
 export const FX = {
@@ -643,17 +808,29 @@ export const FX = {
    * is 0.05 m, and the outline is thinner so it reads as the patch's edge and not as a line of the court.
    */
   blockShadow: { edge: 0.03 },
-  /** where your feet go (the plant spot of an approach): ring radius (m), and the lesson's arrows towards it */
+  /**
+   * Where your feet go (the plant spot of an approach): a soft filled pad of `radius` (m), so it
+   * never reads as one more ring beside the timing rings, and the arrows of the run towards it
+   */
   floorSpot: {
     radius: 0.36,
     /** feet within this far (m) of the spot light it green */
     on: 0.45,
-    /** the lesson's arrows from the start of the run to the spot */
+    /** the arrows from the start of the run to the spot: how many, and how big (m) */
     arrows: 5,
-    arrowSize: 0.42,
+    arrowSize: 0.3,
     /** the line to jump from: its size (m), and how close the feet are (m) when it lights green */
-    line: { width: 1.1, depth: 0.11, on: 0.4 },
+    line: { width: 0.8, depth: 0.06, on: 0.4 },
   },
+  /**
+   * The timing rings (`RUN_RINGS`): on the floor around your feet in third person, radius (m) from
+   * `floor.from` closing to `floor.to` at the moment, a thin line `floor.line` m wide at any size
+   * with a dark `floor.rim` either side so it reads on the wood and the blue; around the crosshair
+   * in first person, radius (px) from `hud.from` to `hud.to`, which stays outside the hit's charge
+   * ring (26 px). The run ring is white, the jump ring gold (the action colour); each lights green
+   * at its moment.
+   */
+  runRings: { floor: { from: 1.6, to: 0.4, line: 0.045, rim: 0.03 }, hud: { from: 120, to: 34 } },
   hitStopPerfect: 0.07,
   /** extra hit-stop for a Perfect at full power (scaled by the ball speed) */
   hitStopPower: 0.035,

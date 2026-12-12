@@ -42,10 +42,10 @@ function net(seed = 1, midX: number | null = null, wing = true) {
     const presses: number[] = [];
     /**
      * how far it turned from facing the net while moving along it, its speed along the net as it
-     * planted, the moments in the air its hands went further away from the ball, and when its
-     * jump topped out (-1: it never went up)
+     * planted and its fastest on the floor, the moments in the air its hands went further away from
+     * the ball, and when its jump topped out (-1: it never went up)
      */
-    const run = { turn: 0, pressVx: 0, away: 0, peak: -1 };
+    const run = { turn: 0, pressVx: 0, top: 0, away: 0, peak: -1 };
     return { a, brain, presses, run };
   };
   const wings = [blocker(3), blocker(-3)];
@@ -74,6 +74,7 @@ function net(seed = 1, midX: number | null = null, wing = true) {
     for (const w of wings) {
       w.presses.length = 0;
       w.run.turn = 0;
+      w.run.top = 0;
       w.run.away = 0;
       w.run.peak = -1;
     }
@@ -157,6 +158,7 @@ function net(seed = 1, midX: number | null = null, wing = true) {
         }
         if (w.a.state === 'air' && w.a.vel.y <= 0 && w.run.peak < 0) w.run.peak = sim.simTime;
         if (w.a.state === 'ground' && Math.abs(w.a.vel.x) > 0.3) w.run.turn = Math.max(w.run.turn, Math.abs(wrapAngle(w.a.yaw)));
+        if (w.a.state === 'ground') w.run.top = Math.max(w.run.top, Math.abs(w.a.vel.x));
         was.set(w.a, w.a.state);
         if (sim.simTime >= tc && sim.simTime < tc + DT)
           at.set(w.a, { state: w.a.state, x: w.a.pos.x, reach: w.a.reachX, hands: w.a.pos.x + w.a.reachX });
@@ -366,6 +368,45 @@ describe('our pin blockers against their set (Mini Rally)', () => {
     expect(reached).toBeGreaterThanOrEqual(4);
   });
 
+  it('an inside ball on its half it can get near enough to block in time, it goes for, a crossover if it is a long way; one it cannot, it leaves to the middle', () => {
+    // their 2 in front of the setter, met at the middle of the net or a little our way of it, from a
+    // quick (just over the hitter's hand) to a high one: our right pin is 2-3 m from its spot
+    // beside the middle. It goes when it can go up within lateReach of its spot with its hands out
+    // at the hit (a forced run, below, says when that is); it never runs at one and arrives too
+    // late to go up. (A blocker who reads well: a poor one's misread and late jump are its own, not its legs)
+    let went = 0;
+    let wrong = 0;
+    for (const x of [0, 0.2, 0.4, 0.6, 0.8, 1.0, 1.2, 1.4]) {
+      for (const apexAbove of [0.05, 0.15, 0.25, 0.35, 0.45, 0.55, 0.7, 0.85, 1.0, 1.2]) {
+        for (let seed = 1; seed <= 3; seed++) {
+          const s = net(seed);
+          s.right.brain.skill = 1;
+          const r = s.set({ x, off: 0.7 }, { apexAbove });
+          const w = s.right;
+          const spot = wingSpot(r.ball.x, 0.7, 1)!;
+          const at = r.at.get(w.a)!;
+          const tried = Math.abs(at.x - r.startX.get(w.a)!) > 0.15 || w.presses.length > 0;
+          // could it have? The same set, the same wing, told to go whatever it thinks
+          const f = net(seed);
+          f.right.brain.skill = 1;
+          Object.defineProperty(f.right.brain, 'helps', { get: () => true, set: () => {}, configurable: true });
+          const fr = f.set({ x, off: 0.7 }, { apexAbove });
+          const fat = fr.at.get(f.right.a)!;
+          // (up within lateReach of its spot by the last press that has its hands out at the hit)
+          const last = fr.tc - PLAYER.loadMin - AI.middle.reachTime + DT;
+          const press = f.right.presses[0] ?? Infinity;
+          const could = press <= last && Math.abs(fat.x - spot) <= AI.wing.lateReach;
+          if (tried) went++;
+          if (tried !== could) wrong++;
+        }
+      }
+    }
+    // (the few it gets wrong are on the line: what is left of a good blocker's misread puts it a step wide.
+    // Reckoned at a side step's speed by its on-time press, as it was, it gave up on 14 of 240 it gets to)
+    expect(went).toBeGreaterThan(120);
+    expect(wrong).toBeLessThanOrEqual(6);
+  });
+
   it('a quick in front of the setter is the middle alone: the pin stays with its own hitter, no run and no jump', () => {
     for (let seed = 1; seed <= 6; seed++) {
       const s = net(seed);
@@ -441,6 +482,34 @@ describe('our pin blockers on their pin hitter going inside, and closing in (Min
       expect(at.x - r.startX.get(s.left.a)!).toBeGreaterThan(0.8);
       expect(s.left.run.turn).toBeLessThanOrEqual(AI.wing.hips + 0.05);
       expect(at.reach).toBeGreaterThanOrEqual(0);
+    }
+  });
+
+  it('a crossover runs into the jump: a pin blocker crossing a long way plants faster than side steps go, never braking into side steps', () => {
+    let crossed = 0;
+    for (let seed = 1; seed <= 6; seed++) {
+      const s = net(seed);
+      const r = s.set({ x: 0.6, off: 0.8, by: s.pin(-4.3) }, TWO_SHAPE);
+      if (r.at.get(s.left.a)!.state !== 'air') continue;
+      crossed++;
+      expect(s.left.run.pressVx).toBeGreaterThan(s.left.a.stats.shuffleSpeed * PLAYER.sideScale);
+    }
+    expect(crossed).toBeGreaterThan(2);
+  });
+
+  it('a crossover from a standing start stays running steps as it gets going: it never drops into side steps part way', () => {
+    // their 2 in the middle of the net: our right pin, 2.2 m from its spot beside the middle, crosses
+    // over. Its crossover is a run (AI.wing): it gets up to well over a side step's speed, the body
+    // turned into the run, before it brakes into its plant
+    for (let seed = 1; seed <= 3; seed++) {
+      const s = net(seed);
+      // (a blocker who reads it at once)
+      s.right.brain.skill = 1;
+      s.set({ x: 0.2, off: 0.7 }, { apexAbove: 0.45 });
+      const w = s.right;
+      expect(w.presses.length).toBe(1);
+      expect(w.run.top).toBeGreaterThan(w.a.stats.shuffleSpeed * PLAYER.sideScale * 1.2);
+      expect(w.run.turn).toBeGreaterThan(AI.wing.hips / 2);
     }
   });
 

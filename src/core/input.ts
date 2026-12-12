@@ -37,6 +37,11 @@ export class Input {
   pointerLocked = false;
   /** pointer lock is unavailable here (refused before it ever worked): drag to look instead */
   dragLook = false;
+  /**
+   * The game wants the mouse and the browser has not handed it over (after the player's Esc): moving it
+   * steers all the same, and the next key or click, which the browser accepts as asking, takes it.
+   */
+  freeLook = false;
   /** pointer lock has been granted on this page, so a later refusal is temporary */
   private lockGranted = false;
   /** a request whose requestPointerLock returned no promise (Firefox, Safari): it can only fail through pointerlockerror */
@@ -91,6 +96,7 @@ export class Input {
       if (Input.swallow.has(e.code) && (e.code === 'F3' || this.captureKeys())) e.preventDefault();
       if (e.repeat) return;
       if ((e.target as HTMLElement)?.tagName === 'INPUT' && e.code !== 'Escape') return;
+      if (this.freeLook && e.code !== 'Escape') this.requestLock();
       this.down(e.code);
     });
     window.addEventListener('keyup', (e) => this.up(e.code));
@@ -117,6 +123,10 @@ export class Input {
         e.stopPropagation();
         return;
       }
+      // The click that takes the free mouse back swings as well, on purpose: the hidden cursor steers as a
+      // held one does, so the player cannot tell the browser had not handed it over, and nothing on screen
+      // asks for a click. Turned down: swallowing it, which would drop a swing the player meant.
+      if (this.freeLook) this.requestLock();
       this.down('Mouse' + e.button);
       if (this.dragLook) this.dragging = true;
     });
@@ -132,7 +142,7 @@ export class Input {
     window.addEventListener('mousemove', (e) => {
       if (!this.enabled) return;
       const locked = document.pointerLockElement === this.el;
-      if (locked || (this.dragLook && this.dragging)) {
+      if (locked || this.freeLook || (this.dragLook && this.dragging)) {
         this.mouseDX += e.movementX;
         this.mouseDY += e.movementY;
         if (locked) {
@@ -152,6 +162,7 @@ export class Input {
         // the lock works here: an earlier drag-look fallback no longer applies, so losing it pauses again
         this.lockGranted = true;
         this.dragLook = false;
+        this.freeLook = false;
         this.dragging = false;
         // travel toward Skip is measured from where the cursor was locked, not from earlier looking
         this.anchorX = this.shadowX;
