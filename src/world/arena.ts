@@ -27,6 +27,12 @@ float netTopAt( float x ) {
   return mix( uNetTop[ i ], uNetTop[ min( i + 1, ${ARENA.netTop.samples - 1} ) ], fract( f ) );
 }`;
 
+/**
+ * One PMREM generator for the page: each new one compiles its own blur shaders again, five programs on
+ * every change of venue. Never disposed: it holds a few shaders and one render target it reuses.
+ */
+const PMREM = new WeakMap<THREE.WebGLRenderer, THREE.PMREMGenerator>();
+
 export class Arena {
   readonly group = new THREE.Group();
   netTop: number = COURT.netHeightMen;
@@ -548,13 +554,13 @@ export class Arena {
 
   /** bake the stand-in scene into the reflection everything is lit by, then free the stand-in: it was drawn once */
   private bakeEnvironment(envScene: THREE.Scene): void {
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    let pmrem = PMREM.get(this.renderer);
+    if (!pmrem) PMREM.set(this.renderer, (pmrem = new THREE.PMREMGenerator(this.renderer)));
     const rt = pmrem.fromScene(envScene, 0.035, 0.1, 100);
     this.envTarget = rt;
     this.envMap = rt.texture;
     this.scene.environment = rt.texture;
     this.scene.environmentIntensity = VENUE.light.env;
-    pmrem.dispose();
     envScene.traverse((o) => {
       const m = o as THREE.Mesh;
       m.geometry?.dispose();
