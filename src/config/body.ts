@@ -144,6 +144,21 @@ export const PLAYER = {
   /** a player's centre stops this far (m) short of the middle of the boards round the free zone: half the 0.25 m board and a bit more than half a body's width, so a player who runs at them meets them and does not go through */
   boardRoom: 0.4,
   /**
+   * From a player's centre to the outer edge of their foot (m): over on the other team's side, out
+   * wide, the whole foot stays off their court, lines included (FIVB 11.2.2.2, casebook 3.18), so the
+   * centre stays this far outside them. Our own estimate (half a stance and a shoe).
+   */
+  courtFoot: 0.2,
+  /** how near (m) a player's centre comes to the centre line in the court: the foot may touch it, never pass it (11.2.2.1) */
+  feetOffNet: 0.22,
+  /**
+   * Under the net out wide (FIVB 10.1.2): a player going under the net or its cable bends low from
+   * `from` m off the net's line, all the way down by `full` m (half a stride, the shoulders reaching
+   * it), and runs at `speed` of their pace bent like that. Our own estimates (a crouched run is about
+   * two thirds of a run; nobody has timed it).
+   */
+  duck: { from: 0.9, full: 0.35, speed: 0.65 },
+  /**
    * Over the boards (`Athlete` state `hurdle`): a player running at the boards while the live ball is
    * past them, or will come down past them, on their half (`Athlete.openBoard`) hurdles them by
    * themselves, as a player chasing a shanked ball into the stands does. They take off within
@@ -221,6 +236,17 @@ export const PLAYER = {
   diveDown: 0.3,
   diveTime: 1.5,
   diveGetUp: 0.6,
+  /**
+   * How much floor a diver's body takes up, as it is drawn (in body heights; measured on the drawn
+   * dive for 1.82-2.04 m players at 0-6.5 m/s, ball played or not): the fingertips are up to `reach`
+   * ahead of the feet's point for the first `until` s (the arms' full stretch), then up to `slide`
+   * while the body slides on its chest, and the arms and legs up to `side` out to each side. The
+   * boards, the stands' wall, the posts and the referee's stand stop that whole body, not only the
+   * feet's point: a slide stops where it meets one, and a dive that would go into one is not begun
+   * (`diveRoom.ts`; MatusGib, 2026-12-11: a dive went through the advertising boards). `board` (m) is
+   * half the boards' 0.25 m depth (the arena's).
+   */
+  diveBody: { reach: 0.72, slide: 0.65, until: 0.5, side: 0.28, board: 0.125 },
   bodyTurnRate: 14,
   /**
    * An AI player's body turns no faster than this (rad/s) on the floor: the body eases to its

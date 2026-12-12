@@ -6,6 +6,8 @@ import { standingReach } from './proportions';
 import { bodyStats, type CustomBody } from './body';
 import { clearBlockShape, plainShape, type BlockShape, type ShapeTravel } from './blockShape';
 import { diveSpeedAfter, diveStop } from './dive';
+import { diveFront, diverClear } from './diveRoom';
+import { duckAt, keepToNet } from './netLimits';
 import type { SetTouch } from './setTiming';
 import { angleLerp, clamp, clamp01, damp, dirFromYaw, lerp, rightFromYaw, wrapAngle, yawFromDir } from '../core/mathx';
 
@@ -16,7 +18,7 @@ export type Grade = 'Perfect' | 'Good' | 'Early' | 'Late' | 'Miss';
 export type PassForm = 'platform' | 'side' | 'hands' | 'dive';
 
 /** how near (m) the feet come to the centre line: a player stays on their own side of it */
-export const FEET_OFF_NET = 0.22;
+export { FEET_OFF_NET } from './netLimits';
 
 export interface Action {
   kind: ActionKind;
@@ -121,11 +123,19 @@ export class Athlete {
   stateT = 0;
   /** in a dive: how long (s) into it the player is back up (`PLAYER.diveTime`, or the slide to a stop and the get-up) */
   diveUpT: number = PLAYER.diveTime;
+  /** the dive's slide met the boards or a post (`keepDiverClear`): it goes no further */
+  diveBlocked = false;
   /**
    * Where the live ball is, or will come down, when that is past the boards on this athlete's half
    * (set by the simulation every step; null: no ball past them). Only boards it is past are hurdled.
    */
   openBoard: { x: number; z: number } | null = null;
+  /** the side (along x) this athlete's team may chase the live ball under the net to (`Simulation.chase`, FIVB 10.1.2), or 0 */
+  chaseSide: 1 | -1 | 0 = 0;
+  /** a point is on, so the other side of the net is open out wide (`keepToNet`); the simulation sets it every step from `ballLive` */
+  pointOn = true;
+  /** 0..1 how low the body is bent to go under the net out wide (`PLAYER.duck`): drawn by `duckMotion.ts`, and it slows the run */
+  duck = 0;
   /** a hurdle under way (`PLAYER.hurdle`): the way it goes over the boards (unit, world x/z), how long (s) it is in the air, which leg leads (-1 left, +1 right) */
   readonly hurdleDir = { x: 0, z: 0 };
   hurdleT = 0;
@@ -246,6 +256,11 @@ export class Athlete {
     this.standReach = from.standReach;
     this.jumpMax = from.jumpMax;
     this.hand = from.hand;
+  }
+
+  /** running on the floor, or sliding along it in a dive: a body that can go under the net */
+  get canDuck(): boolean {
+    return this.state === 'ground' || this.state === 'land' || this.state === 'dive';
   }
 
   /** teleport (no interpolation streak) */
@@ -455,6 +470,7 @@ export class Athlete {
       const top = cmd.sprint ? st.approachSpeed : st.shuffleSpeed;
       let topSpeed = top * moveScale(lf, lr);
       if (this.state === 'land') topSpeed *= 0.45 + 0.55 * clamp01(this.stateT / PLAYER.landRecover);
+      topSpeed *= lerp(1, PLAYER.duck.speed, this.duck);
       const dvx = mx * topSpeed - this.vel.x;
       const dvz = mz * topSpeed - this.vel.z;
       const want = Math.hypot(mx * topSpeed, mz * topSpeed);
@@ -487,8 +503,9 @@ export class Athlete {
       if ((this.loadRelease && ready) || this.loadT >= PLAYER.loadMax) this.takeoff();
     } else if (this.state === 'dive') {
       // hands-first to the floor and along it: the slide brakes to a stop, then the player gets up
+      // (or stops where the body meets the boards or a post: `keepDiverClear`)
       const sp = this.speed;
-      const ns = diveSpeedAfter(sp, this.stateT, dt);
+      const ns = this.diveBlocked ? 0 : diveSpeedAfter(sp, this.stateT, dt);
       // (a slow one is pushed on the way the body faces: there may be no speed yet to go by)
       const d = sp > 1e-5 ? _f.set(this.vel.x / sp, 0, this.vel.z / sp) : dirFromYaw(this.yaw, _f);
       this.vel.x = d.x * ns;
@@ -544,16 +561,11 @@ export class Athlete {
     this.pos.x += this.vel.x * dt;
     this.pos.z += this.vel.z * dt;
 
-    // ---- court constraints: stay on own side of the centre line (small allowance)
-    const minZ = FEET_OFF_NET;
-    if (this.side === 1 && this.pos.z < minZ) {
-      this.pos.z = minZ;
-      if (this.vel.z < 0) this.vel.z = 0;
-    } else if (this.side === -1 && this.pos.z > -minZ) {
-      this.pos.z = -minZ;
-      if (this.vel.z > 0) this.vel.z = 0;
-    }
+    // ---- court constraints: the centre line, the net and the posts, the other team's court
+    keepToNet(this);
     this.keepToBoards();
+    if (this.state === 'dive') this.keepDiverClear();
+    this.duck = duckAt(this);
 
     // ---- gait
     const sp = this.speed;
@@ -646,6 +658,20 @@ export class Athlete {
     }
   }
 
+  /**
+   * A diver's whole body, not just the feet's point, stays clear of the boards, the stands' wall, the
+   * posts and the referee's stand (`PLAYER.diveBody`): a slide that would take it into one stops
+   * where it was, as hands that meet the boards stop the body behind them.
+   */
+  private keepDiverClear(): void {
+    if (diverClear(this.pos.x, this.pos.z, dirFromYaw(this.yaw, _f), diveFront(this.height, this.stateT), this.height)) return;
+    this.pos.x = this.prevPos.x;
+    this.pos.z = this.prevPos.z;
+    this.vel.x = 0;
+    this.vel.z = 0;
+    this.diveBlocked = true;
+  }
+
   /** over the boards along world `axis`, towards `dir`: carried `gap` m in the air so the body lands clear of them, and at most `PLAYER.hurdle.land` m further */
   private startHurdle(axis: 'x' | 'z', dir: number, gap: number): void {
     const H = PLAYER.hurdle;
@@ -690,11 +716,14 @@ export class Athlete {
    * Throw the body at a ball out of reach: hands-first along `yaw`, from the run the player has that
    * way (from standing the leg has to push it up to speed first: `PLAYER.divePush`); up again
    * `PLAYER.diveTime` later, or once a long slide has stopped and the get-up (`PLAYER.diveGetUp`)
-   * is done.
+   * is done. Whether it began: not off the floor, and not into the boards or a post (`diverClear`).
    */
-  dive(yaw: number): void {
-    if (this.state !== 'ground' && this.state !== 'land') return;
+  dive(yaw: number): boolean {
+    if (this.state !== 'ground' && this.state !== 'land') return false;
+    // (nobody throws themselves at the boards or a post: a dive with no room for the body is not begun)
+    if (!diverClear(this.pos.x, this.pos.z, dirFromYaw(yaw, _f), PLAYER.diveBody.reach * this.height, this.height)) return false;
     this.state = 'dive';
+    this.diveBlocked = false;
     this.stateT = 0;
     this.yaw = yaw;
     const d = dirFromYaw(yaw, _f);
@@ -702,6 +731,7 @@ export class Athlete {
     this.vel.x = d.x * along;
     this.vel.z = d.z * along;
     this.diveUpT = Math.max(PLAYER.diveTime, diveStop(along) + PLAYER.diveGetUp);
+    return true;
   }
 
   /** begin an action (animation + contact bookkeeping read it) */

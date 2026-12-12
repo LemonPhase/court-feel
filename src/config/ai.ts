@@ -818,6 +818,13 @@ export const AI = {
   gaze: { depth: 5, height: 1.6, spread: 2.5, rate: 0.35, faster: 1.7, second: 0.5 },
   between: { jog: 0.6, arrive: 0.6, turn: 1.5, keep: 1.5, pause: 0.45, spread: 0.3, obvious: 1.0, read: 0.5 },
   /**
+   * Chasing our first ball out wide into their free zone (FIVB 10.1.2, `Simulation.chase`): the way
+   * there goes under the net beside the post or round it (`src/game/netRoute.ts`), its line crossed
+   * `room` m clear of the post (or the referee's stand), the runner lining up on it from `line` m back
+   * on our side. Our own numbers.
+   */
+  wide: { room: 0.15, line: 0.6 },
+  /**
    * The setter opens to the pass (MatusGib, 2026-12-03: "he should follow the ball with his body and
    * head when it crosses the net, at the moment of the pass be facing the person who is passing the
    * ball and then rotate to be sideways to the net, right side to the net always"; "the movement is

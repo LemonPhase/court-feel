@@ -11,6 +11,7 @@ import type { ContactEvent, ContactSystem } from '../game/contact';
 import type { GameEvents } from '../game/gameEvents';
 import type { Mode, ModeId } from '../game/modes/mode';
 import { AttemptTracker, type Attempt } from '../game/attempt';
+import { pastTheNet } from '../game/netLimits';
 import { AudioEngine } from '../audio/audio';
 import type { Hud } from '../ui/hud';
 import type { BallView } from '../world/ballView';
@@ -109,8 +110,8 @@ export class Effects {
   private eyesPitch = 0;
   private eyesVel = { yaw: 0, pitch: 0 };
   private eyesSnap = true;
-  /** where the user's eye was and where they looked at the moment replayed (a replay channel fills it in) */
-  readonly replayCam = { eye: new THREE.Vector3(), yaw: 0, pitch: 0 };
+  /** where the user's eye was, where they looked and how low they were ducking (`Athlete.duck`) at the moment replayed (a replay channel fills it in) */
+  readonly replayCam = { eye: new THREE.Vector3(), yaw: 0, pitch: 0, duck: 0 };
   /** the live aim, kept while a replay borrows the camera's yaw and pitch */
   private liveAim = { yaw: 0, pitch: 0 };
   private follow: FollowTarget = { root: new THREE.Vector3(), eye: new THREE.Vector3(), sprint: 0, height: 1.95, side: 1 };
@@ -1085,6 +1086,7 @@ export class Effects {
     f.eye.copy(this.replayCam.eye);
     f.height = g.me.height;
     f.side = g.me.side;
+    f.freeOfNet = !!root && pastTheNet(root.x, root.z, g.me.side, this.replayCam.duck);
     return f;
   }
 

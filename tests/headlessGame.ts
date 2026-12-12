@@ -109,6 +109,9 @@ export function headlessGame(id: ModeId, pos: PositionId, seed = 2024) {
     set ballLive(live: boolean) {
       sim.ballLive = live;
     },
+    get chase() {
+      return sim.chase;
+    },
     setBrain: (a, b) => sim.setBrain(a, b),
     onAiContact: (a, kind, speed) => sim.onAiContact(a, kind, speed),
     brains: sim.brains,

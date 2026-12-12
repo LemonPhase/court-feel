@@ -499,7 +499,7 @@ screen show them. Only your player uses them; AI players keep the defaults.
    pass slow balls overhand and dive for balls they can't reach on foot. A dive
    reaches further than the platform (one arm out at full stretch) and goes as
    far as the run into it: about 1.2 m from standing, 3.6 m from a sprint, half
-   of that sliding; the diver gets up only once the slide has stopped. It only keeps the ball alive: met on the middle of the
+   of that sliding (less where the boards or a post stop the slide); the diver gets up only once the slide has stopped. It only keeps the ball alive: met on the middle of the
    arms, it pops up a metre or two toward the middle, where a team-mate who
    ran with them plays it; met at full stretch it barely gets up, and goes the
    way the diver and the ball were going, not where anyone aimed it ("Good ·
@@ -1071,6 +1071,25 @@ jump, the touch on their hands and the block shadow from your contact point.
   team-mate sends you to attack; a run that starts while you are still moving is aimed off your
   momentum. A new call, or a hand changed in Settings, plans the run again. The jump, the swing and where
   you face and aim stay yours, and the ball is never helped.
+* **Out wide (FIVB 10.1.2, the 2025 rules).** A team's first ball (or one off
+  its block) that goes over the net outside an antenna is not dead yet: go
+  after it into their free zone and play it back outside the same antenna (the
+  pass aims there by itself), and a team-mate plays the third ball. Off the
+  second or third hit, or a serve, it is out the moment it crosses. Out wide,
+  once the serve is struck, you may go round the post, and under the net or
+  its cable only on your team's chase, on that side (before the serve and
+  between points their side is closed; still over there when the serve comes,
+  you are put on your spot, the camera with you): you duck (a crouched, slower run, the head
+  under the net's bottom band, your eyes too in first person). In the court
+  nothing changes: your feet stop short of the centre line. Over there your
+  whole foot stays off their court, the posts and the referee's stand are
+  solid (a diver's whole body too, the arms out ahead: a slide stops where
+  the hands meet the boards or a post, and nobody dives head-first into
+  them from right by them), and nobody stands in the way of the team whose ball it is: in their
+  half their players have the right of way, on your chase you do (except
+  against one standing in their own court). Their touch on your chase is
+  INTERFERENCE; your touch on a ball in their space that is not yours to chase
+  is IN THEIR SPACE. The AI chases its own wide first balls the same way.
 * **Cues.** The ball's ground shadow tightens and darkens as it drops; the
   optional landing ring shrinks with time-to-land.
 * **Physics.** Fixed 120 Hz simulation with interpolated rendering: gravity,
@@ -1247,9 +1266,12 @@ a new trace run, or a line `Unchecked: <reason>` that says why no check can hold
   stretch; the side of the net moves away, more for a harder ball; a ball 3 mm clear is
   not touched; a brush is called once), the net's top shaking, women's net, floor bounce, determinism,
   predictor == simulation, per-position jump heights and hang time, movement
-  acceleration, aim mapping, line judge (a ball out wide of the antenna stays in play until
-  it lands, is played by the other team or comes back between the antennae, and the drills
-  wait for that call), pin set lanes, quick-set timing (the
+  acceleration, aim mapping, line judge (a first ball out wide of the antenna stays in play until
+  it lands, comes over their court or comes back between the antennae, and the drills
+  wait for that call; off the second or third hit, or a serve, it is out as it crosses;
+  their touch on it is INTERFERENCE, a touch in their space that is not your chase IN THEIR
+  SPACE), out wide (round the post once the serve is struck, under the net only on your chase, ducking; never
+  on their court; the right of way; the AI chases its first ball and plays it back), pin set lanes, quick-set timing (the
   middle leaves the floor on the setter's touch and the set meets the hand at
   the top of the jump), the setter's call on the pass (in / out of system,
   made once, early, and the set follows it), the serve (not one of the serving team's touches,

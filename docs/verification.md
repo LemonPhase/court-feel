@@ -230,8 +230,8 @@ Ask these in order and stop at the first yes.
   wrote a case for. The inputs are seeded, so the tests are as repeatable as any
   other and a failure prints the input that broke.
 - **Invariants** (`tests/invariants.ts`). What is true of the simulation after
-  every step: every number finite, nobody under the floor, the clock moving one
-  step at a time, a ball that is out of play (down, or called) touched by nobody
+  every step: every number finite, nobody under the floor, nobody standing on
+  the other team's court, the clock moving one step at a time, a ball that is out of play (down, or called) touched by nobody
   and watched by no judge. A rare bug fails at the step it happens.
 - **The end-to-end run** (`npm run e2e`): every drill in a real browser through
   the real input path. It also states, with nobody playing for the player, the

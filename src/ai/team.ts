@@ -8,6 +8,7 @@ import type { AiHost, Brain } from '../game/brains';
 import { applyCalls, callOptions, runCalls, sideLane, syncRuns, type CallHitters } from '../game/callRuns';
 import { COMBOS, type Combo } from '../game/combos';
 import { diveReach } from '../game/dive';
+import { routeVia, steerVia } from '../game/netRoute';
 import type { TeamPlayView } from '../game/routes';
 import { clashes, clashWith, SETTER_KEYS, SetterCalls, type SetterKey } from '../game/setterCalls';
 import { planSetJump, setHop } from '../game/setJump';
@@ -592,7 +593,10 @@ export class TeamPlayer implements Brain {
       const deep = this.team.touches >= 2 && this.b.z * a.side > AI.freeOver.bumpFrom;
       this.hands = ok && !deep && g.rng.next() < AI.overhand.share;
     }
-    let hands = this.hands;
+    // our ball out wide in their free zone (FIVB 10.1.2): played back with the platform, from over there
+    const chase = g.chase;
+    const wide = !!chase && chase.team === a.side && lt?.side === a.side;
+    let hands = this.hands && !wide;
     let tArr = hands ? pred.descendThrough(a.height + 0.17, now) : -1;
     if (tArr > 0) pred.posAt(tArr, this.b);
     else hands = false;
@@ -612,7 +616,10 @@ export class TeamPlayer implements Brain {
     // the body squares to the ball's way in (a passer faces the serve, a defender the attack), at
     // most AI.watch.turn off the net: the platform (or the hands) meets it in front
     const vIn = pred.velAt(tArr, this.vin);
-    const face = turnedTo(netYaw(a.side), yawFromDir(-vIn.x, -vIn.z), AI.watch.turn);
+    // (over there, the platform faces home: the ball goes back the way it came, outside the antenna)
+    const home =
+      wide && this.b.z * a.side < 0 ? yawFromDir(chase.sx * COURT.antennaX - this.b.x, a.side * COURT.halfLength * 0.5 - this.b.z) : null;
+    const face = home ?? turnedTo(netYaw(a.side), yawFromDir(-vIn.x, -vIn.z), AI.watch.turn);
     const fx = -Math.sin(face);
     const fz = -Math.cos(face);
     const ahead = hands ? 0.14 : 0.45;
@@ -662,7 +669,9 @@ export class TeamPlayer implements Brain {
       const reacted = !lt || now - lt.t >= AI.dive.react;
       // (nor into the net: a ball coming down at it, or beyond it, is the other team's; along the
       // net, side on to it, a dive keeps the body off it)
-      const atNet = this.low.z * a.side <= 0 || (this.low.z * a.side < AI.dive.net && -dz * a.side > AI.dive.along * dl);
+      const atNet = wide
+        ? a.pos.z * a.side > 0 && this.low.z * a.side < 0
+        : this.low.z * a.side <= 0 || (this.low.z * a.side < AI.dive.net && -dz * a.side > AI.dive.along * dl);
       if (tLow > now && !backwards && !atNet) {
         // where the hands will be when the ball gets there if the dive starts now: the slide, plus the arms' stretch
         const T = tLow - now;
@@ -671,10 +680,12 @@ export class TeamPlayer implements Brain {
         // out; one arm reaches further still, `CONTACT.diveOut.reach`, a scrape that barely keeps it up)
         const short = (T <= PLAYER.diveDown ? AI.dive.stretch : AI.dive.fit) + CONTACT.diveOut.reach;
         if (reacted && T <= PLAYER.diveDown + 0.1 && reach - dl < AI.dive.fit && dl - reach < short) {
-          a.dive(yawFromDir(dx, dz));
-          a.startAction('pass', now);
-          this.pressT = now;
-          return;
+          // (not into the boards or a post: then it plays it on its feet if it can)
+          if (a.dive(yawFromDir(dx, dz))) {
+            a.startAction('pass', now);
+            this.pressT = now;
+            return;
+          }
         }
         // out of reach even at full stretch: one that close is always dived for (from where they stand
         // too: they can't know they won't get it), one further now and then, at a run
@@ -690,10 +701,12 @@ export class TeamPlayer implements Brain {
           dl - reach >= short &&
           dl - reach < AI.dive.anywayFar
         ) {
-          a.dive(yawFromDir(dx, dz));
-          a.startAction('pass', now);
-          this.pressT = now;
-          return;
+          // (not into the boards or a post: then it plays it on its feet if it can)
+          if (a.dive(yawFromDir(dx, dz))) {
+            a.startAction('pass', now);
+            this.pressT = now;
+            return;
+          }
         }
         if (dl > 0.3) {
           sx = this.low.x;
@@ -703,8 +716,17 @@ export class TeamPlayer implements Brain {
         }
       }
     }
-    // (our own court: nobody runs at a ball through the net)
-    sz = a.side * Math.max(AI.dive.net * 0.5, sz * a.side);
+    // (our own court: nobody runs at a ball through the net; one chased out wide goes under it beside
+    // the post, or round the post)
+    if (wide) {
+      const route = routeVia(a.pos, { x: sx, z: sz }, a.side, a.chaseSide);
+      const to = steerVia(a.pos, route, a.side, { x: sx, z: sz });
+      if (to.x !== sx || to.z !== sz) {
+        dist = route.length;
+        sx = to.x;
+        sz = to.z;
+      }
+    } else sz = a.side * Math.max(AI.dive.net * 0.5, sz * a.side);
     // far from the spot: turn and run (no backpedalling after a tip), face the net again on arrival;
     // sprint whenever a shuffle would not get there with the platform ready in time
     const d = moveTo(a, sx, sz, { face: dist < 1.1 ? face : undefined, arrive: 0.35, sprintDist: 1e9 });
@@ -796,6 +818,9 @@ export class TeamAI {
     return true;
   }
   private freeAthlete: Athlete | null = null;
+  /** who chases our ball out wide into their free zone (FIVB 10.1.2), decided once per touch */
+  private chaser: Athlete | null = null;
+  private chaseFor: Touch | null = null;
   /** who sets our second ball (decided with `freeFor`), and whether the setter called HELP */
   private secondSetter: Athlete | null = null;
   private secondHelp = false;
@@ -1052,6 +1077,8 @@ export class TeamAI {
     const lt = ball.lastTouch;
     const B = AI.between;
     if (!lt || g.simTime - lt.t < B.read) return 0;
+    // (a first ball out wide that may be chased back is not over: FIVB 10.1.2)
+    if (g.chase) return 0;
     const land = ball.ensurePrediction(g.env).land;
     const to = land.z > 0 ? 1 : -1;
     if (lt.side === to) return 0;
@@ -1552,8 +1579,12 @@ export class TeamAI {
    * this far from where the feet stop (the libero's claim: `AI.digReach`).
    */
   reachTime(a: Athlete, p: V3, lane = 1, reach = 0): number {
-    const dz = a.pos.z - (p.z - this.side * 0.4);
-    const d = Math.max(0, Math.hypot(a.pos.x - p.x, dz * this.side > 0 ? dz * lane : dz) - reach);
+    const standZ = p.z - this.side * 0.4;
+    const dz = a.pos.z - standZ;
+    // (a ball over in their free zone, out wide: the way there goes under the net or round the post;
+    // one dropping on our side by the net is played from our side, never by going round)
+    const via = p.z * this.side < 0 ? routeVia(a.pos, { x: p.x, z: standZ }, this.side, a.chaseSide) : null;
+    const d = Math.max(0, (via?.gate ? via.length : Math.hypot(a.pos.x - p.x, dz * this.side > 0 ? dz * lane : dz)) - reach);
     // the first steps are shuffled, the rest of a long way is run (never quicker from further away)
     const sh = AI.pick.shuffle;
     let t = Math.min(d, sh) / (a.stats.shuffleSpeed * 0.9) + Math.max(0, d - sh) / (a.stats.approachSpeed * 0.8) + AI.reactionTime;
@@ -1838,6 +1869,13 @@ export class TeamAI {
         // (their touches as we count them: theirs may not have counted this one yet, as we step first)
         if ((first && this.theirTouches === 1 && !opp.overpass(g)) || (lt.kind === 'set' && !!opp.setFor)) comingToUs = false;
       }
+      // a ball the other team may chase back from our free zone out wide is theirs: nobody of ours
+      // plays it (FIVB 10.1.2.2, casebook 3.13)
+      const chase = g.chase;
+      if (chase && chase.team !== this.side) comingToUs = false;
+      // our first ball (or one off our block) going over out wide: one of us chases it into their free
+      // zone and plays it back outside the same antenna, while we have a touch left there to spare
+      const chasing = !!chase && chase.team === this.side && this.touches <= 1 && (tDown > 0 || ball.vel.y < 0) && p.z * this.side < 0;
       const ourBlock = lt && lt.side === this.side && lt.kind === 'block';
       // what we are in the middle of, and where the ball comes down (the play the others move with)
       const firstUp = !!ourBall && this.touches === 1 && (lt.kind === 'pass' || lt.kind === 'dig' || lt.kind === 'free');
@@ -1943,7 +1981,19 @@ export class TeamAI {
           if (two && two !== this.secondBy) setJob(two, 'base', this.popSpot(p), true);
         }
       };
-      if (theirBall || (lt?.kind === 'block' && lt.side !== this.side)) {
+      if (chasing) {
+        form = 'defense';
+        if (this.chaseFor !== lt) {
+          this.chaseFor = lt;
+          // (whoever gets there first, by their way there; not the one who just played it, a block apart;
+          // the user only for a ball they get to in time, and then it is their ball: "Your ball!")
+          const down = tDown > 0 ? tDown - now : undefined;
+          this.chaser = this.pickReceiver(p, false, lt?.kind === 'block' ? null : (lt?.athlete ?? null), null, undefined, undefined, down);
+          this.receiver = this.chaser;
+          this.receiverFor = lt;
+        }
+        setJob(this.chaser ?? undefined, 'free');
+      } else if (theirBall || (lt?.kind === 'block' && lt.side !== this.side)) {
         // the other team touched it last: defend, receive if it is coming
         form = lt?.kind === 'serve' ? 'receive' : 'defense';
         // a free ball over (not an attack, not a serve, not a block): an easy first ball
