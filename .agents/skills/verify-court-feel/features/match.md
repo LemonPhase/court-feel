@@ -13,8 +13,9 @@ A match is the Mini Rally played by the rules: sets to 25 with two clear (the de
 - `match-setter-front` has the setter block at right front for three rotations of six, with the opposite in the back row hitting the D.
 - `match-faults` calls `BACK-ROW ATTACK` (a back-row player attacking above the net after a take-off in the front zone), `BACK-ROW BLOCK` and `LIBERO ATTACK`, the player's too.
 - `match-set` ends a set with a banner (`SET 1 · YOURS · 25 : 21`), starts the next at 0 : 0 from the line-up with the other team serving, and shows `sets 1 : 0`, `SET POINT` and `MATCH POINT` on the score line.
-- `match-ends` changes ends after a set (and at 8 in the deciding set): the hall is turned half a turn round the court, the referee's stand and the player who is off change sides.
-- `match-over` ends the match with a banner (`MATCH · YOU WIN · 25 : 21 · 25 : 19`); nothing more is served, and `n` starts another.
+- `match-your-run` gives the approach assist and the run-up guide by the player's place in the rotation: in the front row a hitter runs for their own set, in the back row an outside runs for the pipe and an opposite for the D. A player who is off the court, and a middle who served and plays the back row for that rally, get neither.
+- `match-ends` changes ends after a set (and at 8 in the deciding set): the hall is turned half a turn round the court, the referee's stand and the player who is off change sides. The stand is solid where it is seen: a player walks round it and a dive stops short of it on that side, and not where it stood before.
+- `match-over` ends the match with a banner (`MATCH · YOU WIN · 25 : 21 · 25 : 19`); nothing more is served, the timing rings of a run are taken down, and `n` starts another.
 
 ## How to get to it (user POV)
 
