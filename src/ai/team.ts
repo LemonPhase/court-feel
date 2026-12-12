@@ -344,12 +344,13 @@ export class TeamPlayer implements Brain {
   /**
    * Defending their attack (`AI.splitStep`): a back-row player, or the off-blocker sent to its read
    * spot, left to defend while their set flies or their attack is on its way. False: not defending (a
-   * blocker, someone sent to the ball, any other moment).
+   * blocker, someone sent to the ball, any other moment). The back row by the place it defends
+   * (`TeamAI.seatOf`): with the setter in the front row the right back is the opposite.
    */
   private digging(): boolean {
     const sit = this.team.situation;
     if (this.job !== 'base' || (sit !== 'theirSet' && sit !== 'theirHit')) return false;
-    const back = BACK_ROW.has(this.slot);
+    const back = BACK_ROW.has(this.team.seatOf(this.slot));
     return back || (this.readSpot !== null && this.spot === this.readSpot);
   }
 
