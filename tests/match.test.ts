@@ -480,6 +480,30 @@ describe('the match: your run (the approach assist and the run-up guide) goes by
   });
 });
 
+describe('the match: between points', () => {
+  it('you are still over the net as the serve comes: you are put on your own place of this rotation', () => {
+    const g = start('OH', { serve: 1 });
+    // a side-out each: you are at 1, the back-row outside, and they serve
+    g.point(-1);
+    g.point(1);
+    g.point(-1);
+    const me = g.host.me;
+    const home = g.match.home;
+    expect(home.slotOf(me)).toBe('OH2');
+    // you went round the post after the point and stayed out wide on their side
+    const stay = () => {
+      if (g.inside.phase === 'prepare') me.place(7, -3, 0);
+    };
+    stay();
+    expect(g.run(6, () => g.inside.phase === 'serve', stay)).toBe(true);
+    const mine = home.startSpot('receive', 'OH2');
+    expect({ x: me.pos.x, z: me.pos.z }).toEqual(mine);
+    // (the front-row outside's place is another player's: you were put on top of them)
+    const theirs = home.players.get('OH1')!;
+    expect(Math.hypot(me.pos.x - theirs.pos.x, me.pos.z - theirs.pos.z)).toBeGreaterThan(1);
+  });
+});
+
 describe('the match: sets', () => {
   it('a set is over at 25 with two clear: the next starts at 0 : 0, from the line-up, with the ends changed', () => {
     const g = start('OH', { bestOf: 3, serve: 1 });
