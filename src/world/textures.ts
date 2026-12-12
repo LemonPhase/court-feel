@@ -10,11 +10,27 @@ function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContex
 }
 
 /**
+ * The floor's textures are painted once a page load, the first time a venue needs them, and kept: painting
+ * them is most of the work of changing venue (the grit of a painted court alone is about 100 ms on a laptop),
+ * and the same seed always paints the same picture. The arena draws clones of them, so what they take on
+ * the graphics card is freed with the arena; what is kept is the canvases, about 4 MB each.
+ */
+function paintedOnce<K, T>(paint: (key: K) => T): (key: K) => T {
+  const done = new Map<K, T>();
+  return (key) => {
+    let t = done.get(key);
+    if (t === undefined) done.set(key, (t = paint(key)));
+    return t;
+  };
+}
+
+/**
  * Maple strip flooring. Returns colour map and a roughness map that share the
  * same plank layout so the gloss varies plank to plank (polished-but-used look).
- * One tile covers `tileMetres` x `tileMetres`.
+ * One tile covers `tileMetres` x `tileMetres`. Painted once a page load (`paintedOnce`): draw clones of them.
  */
-export function makeWoodTextures(tileMetres = 4): { map: THREE.CanvasTexture; rough: THREE.CanvasTexture; gray: THREE.CanvasTexture } {
+export const makeWoodTextures = paintedOnce(paintWood);
+function paintWood(tileMetres: number): { map: THREE.CanvasTexture; rough: THREE.CanvasTexture; gray: THREE.CanvasTexture } {
   const size = 1024;
   const [c, ctx] = canvas(size, size);
   const [rc, rctx] = canvas(size, size);
@@ -106,10 +122,11 @@ export function makeWoodTextures(tileMetres = 4): { map: THREE.CanvasTexture; ro
 /**
  * A painted hard court seen close: grit in the acrylic, and coats that went on a little unevenly.
  * `map` is near white (it multiplies the paint's colour), `rough` varies the sheen, `bump` is the grit.
- * One tile is `PAINT_TILE` metres and wraps on every edge.
+ * One tile is `PAINT_TILE` metres and wraps on every edge. Painted once a page load (`paintedOnce`): draw clones of them.
  */
 export const PAINT_TILE = 2;
-export function makePaintTextures(strength: number): { map: THREE.CanvasTexture; rough: THREE.CanvasTexture; bump: THREE.CanvasTexture } {
+export const makePaintTextures = paintedOnce(paintCourt);
+function paintCourt(strength: number): { map: THREE.CanvasTexture; rough: THREE.CanvasTexture; bump: THREE.CanvasTexture } {
   const size = 1024;
   const [c, ctx] = canvas(size, size);
   const [rc, rctx] = canvas(size, size);
