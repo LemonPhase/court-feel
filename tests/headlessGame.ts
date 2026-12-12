@@ -7,8 +7,14 @@ import type { DrillHost, DrillHud, ModeId } from '../src/game/modes/mode';
 import { createMode } from '../src/game/modes/registry';
 import { scene } from './scene';
 
-/** a HUD nobody reads: every line a drill writes is kept, so a test can ask what was said */
-function silentHud(said: string[]): DrillHud {
+/** the timing rings as the drill last drew them (null: hidden) */
+export interface HudRings {
+  run: number | null;
+  jump: number | null;
+}
+
+/** a HUD nobody reads: every line a drill writes is kept, so a test can ask what was said, and the rings as last drawn */
+function silentHud(said: string[], rings: HudRings): DrillHud {
   const say =
     (what: string) =>
     (...args: unknown[]): void => {
@@ -23,6 +29,10 @@ function silentHud(said: string[]): DrillHud {
     showBanner: say('banner'),
     message: say('message'),
     go: say('go'),
+    runRings: (run: number | null, jump: number | null) => {
+      rings.run = run;
+      rings.jump = jump;
+    },
     call: say('call'),
     clearCall: () => {},
     topCall: (text: string | null) => said.push(text ? `topCall ${text}` : 'topCall off'),
@@ -32,6 +42,7 @@ function silentHud(said: string[]): DrillHud {
 /** no lesson is being taken */
 const NO_LESSON: DrillHost['tutorial'] = {
   active: false,
+  step: 0,
   serving: false,
   lesson: 'spike',
   holdingFeed: () => false,
@@ -55,6 +66,7 @@ const NO_LESSON: DrillHost['tutorial'] = {
  */
 export function headlessGame(id: ModeId, pos: PositionId, seed = 2024) {
   const said: string[] = [];
+  const rings: HudRings = { run: null, jump: null };
   const touches: string[] = [];
   const outcomes: string[] = [];
 
@@ -72,7 +84,12 @@ export function headlessGame(id: ModeId, pos: PositionId, seed = 2024) {
     },
   });
   const { sim } = s;
-  const me = s.athlete(pos, 1, { x: -3.2, z: 4.5, yaw: 0 }, { user: { autoJumpSet: () => settings.autoJumpSet } });
+  const me = s.athlete(
+    pos,
+    1,
+    { x: -3.2, z: 4.5, yaw: 0 },
+    { user: { autoJumpSet: () => settings.autoJumpSet, approachAssist: () => settings.approachAssist } },
+  );
   const seat = sim.seatOf(me)!;
 
   const host: DrillHost = {
@@ -127,7 +144,7 @@ export function headlessGame(id: ModeId, pos: PositionId, seed = 2024) {
     wheelOpen: false,
     tutorial: NO_LESSON,
     events: { emit: () => {} },
-    hud: silentHud(said),
+    hud: silentHud(said, rings),
     crowd: () => {},
     markers: NO_MARKERS,
     rig: { mode: 'tp', pitch: 0 },
@@ -146,6 +163,8 @@ export function headlessGame(id: ModeId, pos: PositionId, seed = 2024) {
     mode,
     host,
     said,
+    /** the timing rings as the drill last drew them on the HUD */
+    rings,
     touches,
     outcomes,
     /**

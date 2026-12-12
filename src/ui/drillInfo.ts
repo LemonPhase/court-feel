@@ -212,7 +212,7 @@ export const ALL_CONTROLS: { kb: KeyGroup[]; touch: KeyGroup[] } = {
       title: 'Move',
       rows: [
         { k: 'W A S D', a: 'Move. Forward is fastest, backpedal slowest.' },
-        { k: 'Shift', a: 'Approach / sprint' },
+        { k: 'Shift', a: 'Approach / sprint (Auto sprint on: walk)' },
         { k: 'Mouse', a: 'Look. You aim where you look.' },
       ],
     },

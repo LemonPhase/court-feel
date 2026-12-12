@@ -327,6 +327,7 @@ export class Game implements AiHost {
       keyPressed: (code) => this.keyPressed(code),
       notePress: (err, contactT) => this.notePress(err, contactT),
       autoJumpSet: () => this.settings.autoJumpSet,
+      approachAssist: () => this.settings.approachAssist,
       placed: (yaw, snapped) => this.userPlaced(yaw, snapped),
     });
     this.me.place(-3.2, 4.5, 0);
@@ -475,6 +476,11 @@ export class Game implements AiHost {
   /** a drill should hold its next feed while this is true */
   get userReturning(): boolean {
     return this.seat.walking;
+  }
+
+  /** the player's approach assist, for the lesson's lines */
+  get approachAssist(): number {
+    return this.settings.approachAssist;
   }
 
   /**
@@ -1028,7 +1034,7 @@ export class Game implements AiHost {
   /** this frame's intent for the user's athlete */
   private hands(): Intent {
     if (this.handsFrom) return this.handsFrom();
-    const intent = readIntent(this.input, this.rig, this.handsNow);
+    const intent = readIntent(this.input, this.rig, this.handsNow, this.settings.autoSprint);
     // an autopilot presses the buttons and turns the camera like a person, and says where its feet go outright
     this.bot?.steer(intent);
     this.handsLog?.push(copyIntent(intent));

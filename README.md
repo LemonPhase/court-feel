@@ -43,8 +43,9 @@ working on it until it's fun and right. In practice:
 3. **The physics is honest.** The ball goes where your contact sends it, and
    the simulation, not a script, decides whether it clears the net. Aim assist
    only helps your body (a little reach, a gentle drift towards the ball; set
-   aim assist: the last steps onto the spot when you set). You can see both in
-   the settings, and at 0 each is off.
+   aim assist: the last steps onto the spot when you set; approach assist: your
+   run to a set to you). You can see them all in the settings, and at 0 each is
+   off.
 4. **Effects amplify, they never replace.** A Perfect spike gets a freeze
    frame, sparks and a floor boom because that is how it feels, and all of it
    scales with how well and how hard you hit. Nothing hides the ball, and
@@ -172,6 +173,28 @@ On a first visit Home offers the lesson: **Start the tutorial**, or
 **Continue the tutorial**.) After that Home is **Continue**, PLAY always plays
 the drill you picked, and the lesson can be taken again under **Learn**.
 
+Before the lesson starts from the top it asks **how much you have played games
+like this** (game experience, not volleyball): **Beginner**, **Novice**
+(recommended), **Intermediate**, **Advanced** (the game as it was before the
+run help) or **Expert**. Each
+sets every assist at once, for hitting and for setting (`HELP_LEVELS` in
+[`app.ts`](src/config/app.ts)); Settings › Assists shows the level as **Help
+level**, and any one assist changed after it is **Custom**. Until a level is
+picked (the game as it comes) no level is lit there, and it asks you to pick
+one. A lesson picked up
+part-way, a serve lesson and `?tutorial=` start at once.
+
+| | Beginner | Novice | Intermediate | Advanced | Expert |
+|---|---|---|---|---|---|
+| Approach assist | 100% | 60% | 30% | off | off |
+| Aim assist, set aim assist | 80% | 55% | 40% | 30% | off |
+| Spike slow-mo | on | off | off | off | off |
+| Run-up spot and rings | on | on | on | off | off |
+| Timing collar, landing marker | on | on | on | on | off |
+| Set difficulty | Easy | Easy | Normal | Hard | Hard |
+| Set ring and bar, auto jump set, auto help | on | on | on | on | off |
+| Set slow-mo | on | on | on | off | off |
+
 The lesson teaches one Outside spike in three balls, with less help each time. A strip names the four parts (**RUN › JUMP › DRAW ›
 HIT**) and a cue under the action shows the one key to hold now.
 
@@ -179,17 +202,27 @@ HIT**) and a cue under the action shows the one key to hold now.
    arm, hit) time eases down and stops until you do it. Do it on time and
    nothing stops. A button you are already holding when its moment comes
    counts, so you never have to let go and press again. The coach holds your
-   line to the spot and aims the ball; you hold the keys.
+   line to the spot and aims the ball; you hold the keys. As the set goes up
+   the lesson points at the **white ring** closing in on the small circle
+   round you (round the crosshair in first person): when they meet, the circle
+   fills and RUN pops up, so run. The **gold ring** does the same for the
+   jump (JUMP).
 2. **Slow motion: you drive.** The same cues, slowed down. Nothing waits and
-   the result is real.
-3. **Full speed.** The drill as it is played.
+   the result is real: run when the white ring meets the circle, jump when the
+   gold one does. If your level
+   has the approach assist on, it works here and the lesson says what it does
+   (all of the run, or help along it).
+3. **Full speed.** The drill as it is played, the assist included.
 
 After each ball the coach says one thing about it: the first thing that went
 wrong, or that it was right. A rep that didn't come off is taken once more,
 then the lesson moves on anyway. After the third ball the game stops and says
 the tutorial is done: **Keep hitting** carries on in the Spike Drill you are
 standing in, **Choose another drill** goes to Train (the tutorial stays under
-Learn). On the floor, arrows lead from your start
+Learn). Only when the two balls you drove say so does it offer another level:
+one with less help when both came off at the first try, one with more when
+neither came off at all (a lesson picked up at the third ball has played only
+one of them, and offers nothing). One click switches; doing nothing keeps yours. On the floor, arrows lead from your start
 down the run, a line marks where to plant (the jump carries you forward from
 it), and a spot marks where you hit from. The line and the spot turn green
 under your feet.
@@ -229,7 +262,7 @@ Settings → **Spike timing collar** turns it off (on by default).
 |---|---|
 | Mouse | Look (first person) / orbit (third person). Aim = where you look. |
 | W A S D | Move (accelerates and decelerates; forward is fastest, backpedal slowest) |
-| Shift | Approach / sprint |
+| Shift | Approach / sprint (Settings → Controls → **Auto sprint** on: you always sprint, and Shift walks) |
 | Space | Plant and jump. **Hold** to load a stronger jump, release to take off (auto at 0.3 s) |
 | Left mouse | Attack. **Press and hold** to wind up (the arm draws back and a ring around the crosshair fills: the longer you hold, the harder the hit, full power at ~0.3 s), **release** to swing — timing is graded on the release: Perfect from about 0.12 s to 0.025 s before the ball reaches your hand (a fully drawn arm comes through a touch faster), Good on either side, and the late side is the forgiving one: releasing just as the ball arrives is still Good. A quick **tap** = tip (short) or roll shot (deep). Landing without releasing drops the swing. Also hits your serve: release as the toss comes down (a toss still on its way up cannot be hit). |
 | Right mouse | Block (hands up, they press over the net in the air). When the ball is dropping onto you from your own side it **sets** instead: press as the ball reaches your hands (the catch), hold while the bar beside the ball fills, release in the green (the push). One press per ball. Off a pass in system your body jumps for it by itself (the jump set; Settings: **Auto jump set**). See "The timed set" below. |
@@ -342,8 +375,20 @@ screen show them. Only your player uses them; AI players keep the defaults.
    | Middle | 1: quick in front of the setter | Shoot (31): out towards the outside, fired flat | Back quick: behind the setter |
    | Opposite | Back set to the pin | Fast back set | Back 2: close behind the setter |
 
-   For fast sets the GO cue comes off the pass, because the run has to start
-   before the setter touches the ball. Target zones follow your position: line
+   With **Run-up spot and timing** on (Settings, on by default) a spot shows
+   where to take off, and two rings close in on a small dashed circle (on the
+   floor round your feet in third person, round the crosshair in first
+   person): the white one meets it as a straight sprint (Shift+W) from where
+   you stand must start, the gold one as you must press jump. As a ring meets
+   the circle the circle fills green and the word pops up (RUN, JUMP), in both
+   cameras. They begin 2 s
+   before their moment, timed off the coach's toss (in the Mini Rally, off our
+   pass, for the set your call would get), so the run is shown before the
+   setter touches the ball, and the path to the spot is on the floor from then
+   too. The Mini Rally has them for any set to you (off your own pass or dig as
+   well); when the set goes to someone else, your run still plays out, as a
+   hitter's decoy run would. A pass that won't reach the setter shows only
+   where your run starts. Target zones follow your position: line
    and cross are mirrored for the opposite, and the middle aims at zone 1 or 5.
 
    Press **B** to practise hitting around a block: **single** puts an opposing
@@ -414,7 +459,7 @@ screen show them. Only your player uses them; AI players keep the defaults.
    the spike's controls and the spike's timing windows. The toss is hit at its top or on
    its way down. The spin comes from the serve you picked, the height and pace
    from your body: a float hit off a hop is a small jump float, a jump serve
-   hit off the floor is a slow topspin serve. With **Run-up spot and GO** on
+   hit off the floor is a slow topspin serve. With **Run-up spot and timing** on
    (Settings, on by default), a spot shows where your feet should be at the hit
    and GO says when a full run-up starts.
 
@@ -899,8 +944,8 @@ block or (5 again) to the deep corner. Nothing is scripted: a green one clears
 the tape and lands on its spot, an early or late one comes off the hands low and
 may find the net, and their block and back row play it as a tip.
 
-Settings: **Keep my pick** keeps the hitter you picked for the next ball
-(otherwise each ball starts on the outside). **Hitter spots on the floor**
+Settings: **Keep my pick** (on by default) keeps the hitter you picked for the
+next ball (off, each ball starts on the outside). **Hitter spots on the floor**
 (off by default) draws a ring where each hitter hits from; without it the
 marker over the hitter and the set's arc say who gets the ball.
 
@@ -1006,6 +1051,26 @@ jump, the touch on their hands and the block shadow from your contact point.
   are near the spot (within 1.2 m at 100%, about 0.65 m at the default), your
   body takes the last steps onto it and stops, so the centring is not a
   fiddle; push the stick and you still walk off it. At 0 it is completely off.
+  **Approach assist** (0–100%, off by default; the spike lesson's help level
+  sets it, and it works in the two balls you drive there) is for a new player, for whom
+  the run to a set is a lot at once: the game plans the run a perfect hitter
+  would make to the ball (the AI hitters' planner, for the way you face) and
+  your body follows it, blended with your stick by the setting. Early, it holds
+  you back; late or standing still, it pushes you on; off the line, it pulls you
+  onto it. At a low value it only moves you slowly, so the run is mostly yours;
+  at 100% it runs the whole approach for you, and if you jump late it keeps you
+  running to where a jump now still meets the set. In the Mini Rally, only while
+  a point is played (never between points or through a serve), it also takes a
+  front-row hitter off the net to their run's start as soon as a ball we must
+  defend is played (their attack as it is hit, their free ball, a ball off a
+  block; where it comes down is known as it leaves the hand), unless it is
+  yours to dig, and on every pass of ours (your own pass or dig too, once it is
+  away). It runs you at the set only from your start, so a go is a full approach
+  even straight after a block; once you are there the run is on, and an inside
+  ball run before the set never sends you back. It also runs any ball a
+  team-mate sends you to attack; a run that starts while you are still moving is aimed off your
+  momentum. A new call, or a hand changed in Settings, plans the run again. The jump, the swing and where
+  you face and aim stay yours, and the ball is never helped.
 * **Out wide (FIVB 10.1.2, the 2025 rules).** A team's first ball (or one off
   its block) that goes over the net outside an antenna is not dead yet: go
   after it into their free zone and play it back outside the same antenna (the
@@ -1156,11 +1221,11 @@ folder (`import { AI } from '../config'`), which is its [`index.ts`](src/config/
 | [`drills.ts`](src/config/drills.ts) | `SERVE_DRILL`, `COACH_TOSS`, `RUN_UP_GO`, `SET_PICK`, `BLOCK_DRILL`, `FREE_PLAY`, `SETTER_DRILL`, `RECEIVE_DRILL`, `SPIKE_DRILL`, `MINI_RALLY`, `TUTORIAL` | The drills: each drill's own numbers, and the lessons' |
 | [`display.ts`](src/config/display.ts) | `CAMERA`, `BALL_LOOK`, `ARENA`, `CHARACTER`, `FX`, `AUDIO` | The display: the camera, the ball, the hall, the athletes, the effects, the sound |
 | [`venues.ts`](src/config/venues.ts) | `VENUES`, `VENUE_IDS` | The display: the five venues, looks and sound, except for the open sky |
-| [`app.ts`](src/config/app.ts) | `GRAPHICS_LEVEL_IDS`, `GRAPHICS_SETTINGS`, `QUALITY`, `RESUME`, `DEFAULT_SETTINGS`, `SETTING_RANGES`, `TOUCH_CONTROL_MODES` | The app: the count back into a live rally, the graphics levels and their governor, and the player's stored settings |
+| [`app.ts`](src/config/app.ts) | `GRAPHICS_LEVEL_IDS`, `GRAPHICS_SETTINGS`, `QUALITY`, `RESUME`, `DEFAULT_SETTINGS`, `HELP_LEVELS`, `HELP_LEVEL_IDS`, `SETTING_RANGES`, `TOUCH_CONTROL_MODES` | The app: the count back into a live rally, the graphics levels and their governor, the player's stored settings, and the help levels that set every assist at once |
 
 Player-facing settings (sensitivity, FOV, invert Y, key hints, net height; under
-Assists, for hitting, passing and blocking: aim assist, spike timing collar, spike
-slow-mo, run-up spot and GO, landing marker; for setting: set difficulty, set ring
+Assists: the help level; for hitting, passing and blocking: aim assist, approach assist, spike timing collar, spike
+slow-mo, run-up spot and timing, landing marker; for setting: set difficulty, set ring
 and bar, set slow-mo, auto jump set, set aim assist, set arc and hitter marker,
 hitter spots on the floor, keep my pick; replays, camera shake, graphics, volume, the venue, your
 hitting hand, and your custom height / vert / spike power per position) are in the pause menu and
@@ -1215,7 +1280,7 @@ a new trace run, or a line `Unchecked: <reason>` that says why no check can hold
   the 3 m line, the user libero's set), a backup set scaling with its difficulty, the free ball
   called before it is sent, covers that come off the arms by how hard the ball came, a hitter under
   the ball playing it off-speed, the setter releasing on every ball that isn't its own, your ball
-  or the libero's, the step back for a jump serve, no dive backwards at a serve or a spike (nor at any hard ball: only at the end of a chase), no dive before a reaction to the touch, the setter never taking a free ball, the 3 m line kept clear by the pipe's take-off and the libero's hand set, a stuff kept up coming off the arms anywhere, a scramble's ups never to the same place twice, a free ball over from deep bumped, no set to a hitter on the floor and no jump beside a set out of reach, the spike timing grades driven through the real
+  or the libero's, the step back for a jump serve, no dive backwards at a serve or a spike (nor at any hard ball: only at the end of a chase), no dive before a reaction to the touch, the setter never taking a free ball, the 3 m line kept clear by the pipe's take-off and the libero's hand set, a stuff kept up coming off the arms anywhere, a scramble's ups never to the same place twice, a free ball over from deep bumped, no set to a hitter on the floor and no jump beside a set out of reach, the approach assist (off at 0 and for an autopilot, a hitter who only jumps run onto a high ball and a quick, an early run held back and a late one pushed on, a lefty's take-off spot, the Mini Rally's move off the net on our pass, yours included, and any set to you, never a set from an earlier ball, a set off your own pass met; the timing rings: following them with a straight sprint meets the ball, they move as you do before the run and hold during it, GO gone from the Spike Drill), the spike timing grades driven through the real
   contact system (press, hold, release), the jump set (met higher and sooner than
   off the floor, the top of the jump in the middle of the touch, the cue true before the body
   moves, a pass off the net set from the floor, a pass into the net that drops back on our side

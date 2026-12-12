@@ -9,12 +9,15 @@
 // long the drill's lines stay up (`say`) and how far off the start spot you may end a rep before
 // you are walked back (`slack`). `COACH_TOSS`: the coach's toss to the setter, one toss for the
 // Spike, Block and Receive drills. `RUN_UP_GO`: how fast the run-up guide's GO pulse dies away
-// (Spike and Serve drills). `SET_PICK`: the ring at the spot your set goes to and the line for a
+// (Serve drill). `RUN_RINGS`: the run-up guide's timing rings, when to start your run and when to
+// press jump (Spike drill and Mini Rally). `SET_PICK`: the ring at the spot your set goes to and the line for a
 // call that comes too late (Setter drill and Mini Rally)
 //
 // `TUTORIAL`: The first-run lesson and the serve lessons: their speeds (together, slow motion), how
 // early cues show, how long the coach's lines stay, tries per rep, where the coach aims a serve and
 // when a float's draw cue comes
+
+import { ASSIST } from './skills';
 
 /**
  * The Serve drill (src/game/modes/serveDrill.ts). The server starts `x` m right of the middle of
@@ -87,12 +90,34 @@ export const COACH_TOSS = {
 } as const;
 
 /**
- * The GO of the run-up guide, in the Spike drill and under the toss of the Serve drill's two jump
- * serves: at the moment a full run-up would start, the guide at your plant spot pulses, and the
- * pulse dies away at `fade` a second (it is gone in 0.4 s). Tuned by play: first seen in the Spike
- * drill (659dff6, 2026-11-02) and written again for the Serve drill (40cb538, 2026-11-14).
+ * The GO of the run-up guide, under the toss of the Serve drill's two jump serves: at the moment a
+ * full run-up would start, the guide at your plant spot pulses, and the pulse dies away at `fade` a
+ * second (it is gone in 0.4 s). Tuned by play: first seen in the Spike drill (659dff6, 2026-11-02)
+ * and written again for the Serve drill (40cb538, 2026-11-14); the Spike drill has `RUN_RINGS` now.
  */
 export const RUN_UP_GO = { fade: 2.5 } as const;
+
+/**
+ * The run-up guide's timing rings (Spike drill and Mini Rally, issue #117): two rings close in on
+ * you, the first as a straight full sprint from where you stand must start (Shift+W), the second as
+ * you must press jump for the plant. Each shows for the last `lead` s before its moment, closing at
+ * one speed, so the gap between them is the run's own rhythm; at its moment it lights and is gone
+ * `flash` s later. The run is timed off the toss or our pass, before the set: 2 s puts the run ring
+ * up as the pass leaves the passer (the run starts about 1.1 s later in the Mini Rally), so you see
+ * it coming (MatusGib, 2026-12-08: 1 s began too late). While you wait for the run the moment is
+ * worked out again when you have moved `replan.dist` m or turned `replan.yaw` rad, at most every
+ * `replan.gap` s; once the run is under way it holds. A run that would still be `miss` m off the
+ * spot shows no rings (the ball is too far to get to), in the Spike Drill and the Mini Rally alike.
+ * `miss` is the approach assist's (`ASSIST.approach.miss`): the rings show for the runs the assist
+ * would run. (Not `AI.approachMiss`, though it is 0.6 too: that is when an AI hitter gives up on a
+ * set, and may be tuned apart.)
+ */
+export const RUN_RINGS = {
+  lead: 2,
+  flash: 0.3,
+  replan: { dist: 0.3, yaw: 0.35, gap: 0.1 },
+  miss: ASSIST.approach.miss,
+} as const;
 
 /**
  * Your pick as the setter, in the Setter drill and in the Mini Rally (as its setter, or as the
@@ -311,8 +336,8 @@ export const RECEIVE_DRILL = {
  *   higher than a set to that lane would.
  * - `guide`: a set that tops out less than `fastSetApex` m over your contact needs the run to
  *   start before the set, so its run is planned from the pass (729d7bb, 2026-11-02, with the set
- *   calls). GO is given only for a run that ends within `goError` m of the spot (659dff6,
- *   2026-11-02); its pulse is `RUN_UP_GO`.
+ *   calls). The rings show only for a run that ends within `RUN_RINGS.miss` m of the spot (the
+ *   run-up guide's GO did the same, 659dff6, 2026-11-02, until the rings replaced it).
  * - `timing`: the first rep starts `intro` s after the drill does (`lessonIntro` in the first-run
  *   lesson, 1dd9e8a, 2026-11-04). The coach's arm starts `toss` s into a rep and the ball leaves
  *   at `release`. A rep nobody ended is over `liveMax` s after the toss and the result
@@ -355,7 +380,7 @@ export const SPIKE_DRILL = {
     handsAboveNet: 0.35,
   },
   feed: { setterApexAbove: 0.6 },
-  guide: { fastSetApex: 1, goError: 0.6 },
+  guide: { fastSetApex: 1 },
   timing: { intro: 1.2, lessonIntro: 0.45, toss: 0.35, release: 0.62, liveMax: 7, result: 1.9 },
   points: { perfect: 100, good: 60, other: 30, tooled: 50, speedOver: 70, kill: 50, onTarget: 100 },
   crowd: { perfect: 1, good: 0.6, other: 0.1 },
@@ -470,11 +495,11 @@ export interface DrillSettings {
   autoJumpSet: boolean;
   /** Mini Rally, when you set: a second ball you can't get to is called HELP for you at the read (on by default). Off: only H calls it */
   autoHelp: boolean;
-  /** when you set: the hitter you picked stays picked for the next ball (off: back to the outside) */
+  /** when you set: the hitter you picked stays picked for the next ball (on by default; off: back to the outside) */
   keepSetPick: boolean;
   /** when you set: rings on the floor where your hitters hit from (off by default: the marker over the hitter and the arc say it) */
   hitterSpots: boolean;
-  /** the Spike and Serve Drills: the spot your run-up takes off from, and GO when to start it */
+  /** your run-up: the spot it takes off from, and the rings that time it (the Serve Drill: GO) */
   runUpGuide: boolean;
   /** the view is from the player's eyes (the Serve drill aims its first look by it) */
   firstPerson: boolean;

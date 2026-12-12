@@ -802,17 +802,29 @@ export const FX = {
    * is 0.05 m, and the outline is thinner so it reads as the patch's edge and not as a line of the court.
    */
   blockShadow: { edge: 0.03 },
-  /** where your feet go (the plant spot of an approach): ring radius (m), and the lesson's arrows towards it */
+  /**
+   * Where your feet go (the plant spot of an approach): a soft filled pad of `radius` (m), so it
+   * never reads as one more ring beside the timing rings, and the arrows of the run towards it
+   */
   floorSpot: {
     radius: 0.36,
     /** feet within this far (m) of the spot light it green */
     on: 0.45,
-    /** the lesson's arrows from the start of the run to the spot */
+    /** the arrows from the start of the run to the spot: how many, and how big (m) */
     arrows: 5,
-    arrowSize: 0.42,
+    arrowSize: 0.3,
     /** the line to jump from: its size (m), and how close the feet are (m) when it lights green */
-    line: { width: 1.1, depth: 0.11, on: 0.4 },
+    line: { width: 0.8, depth: 0.06, on: 0.4 },
   },
+  /**
+   * The timing rings (`RUN_RINGS`): on the floor around your feet in third person, radius (m) from
+   * `floor.from` closing to `floor.to` at the moment, a thin line `floor.line` m wide at any size
+   * with a dark `floor.rim` either side so it reads on the wood and the blue; around the crosshair
+   * in first person, radius (px) from `hud.from` to `hud.to`, which stays outside the hit's charge
+   * ring (26 px). The run ring is white, the jump ring gold (the action colour); each lights green
+   * at its moment.
+   */
+  runRings: { floor: { from: 1.6, to: 0.4, line: 0.045, rim: 0.03 }, hud: { from: 120, to: 34 } },
   hitStopPerfect: 0.07,
   /** extra hit-stop for a Perfect at full power (scaled by the ball speed) */
   hitStopPower: 0.035,

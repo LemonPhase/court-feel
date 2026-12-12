@@ -773,6 +773,8 @@ export class TeamAI {
   brains = new Map<Athlete, TeamPlayer>();
   touches = 0;
   setFor: Athlete | null = null;
+  /** the touch `setFor` was written for: a `setFor` from an earlier ball is not this one's */
+  setForTouch: unknown = null;
   opponents: TeamAI | null = null;
   /** how often each of their pin hitters has gone inside, as our wings read it (`AI.wing.learn`) */
   readonly pinReads = new Map<Athlete, number>();
@@ -1040,6 +1042,7 @@ export class TeamAI {
     this.earlyFor = null;
     this.touches = 0;
     this.setFor = null;
+    this.setForTouch = null;
     this.receiver = null;
     this.read = null;
     this.ourServe = false;
@@ -1531,6 +1534,7 @@ export class TeamAI {
 
   onSet(hitter: Athlete | null): void {
     this.setFor = hitter;
+    this.setForTouch = this.g.ball.lastTouch;
   }
 
   /** count touches for this side, reset when the other side touches */
@@ -1560,7 +1564,10 @@ export class TeamAI {
     else if (lt.side !== this.side) this.touches = 0;
     if (lt.kind === 'set' && lt.side === this.side) {
       // user set: whoever the aim picked
-      if (lt.athlete?.isUser) this.setFor = this.g.contact.lastSet?.hitter ?? null;
+      if (lt.athlete?.isUser) {
+        this.setFor = this.g.contact.lastSet?.hitter ?? null;
+        this.setForTouch = lt;
+      }
     }
   }
 
