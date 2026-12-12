@@ -6,6 +6,7 @@ import { ReceiveDrill } from './receiveDrill';
 import { SetterDrill } from './setterDrill';
 import { ServeDrill } from './serveDrill';
 import { FreePlay } from './freePlay';
+import { Match } from './match';
 import { MiniRally } from './miniRally';
 
 export function createMode(id: ModeId, g: DrillHost, pos: PositionId): Mode {
@@ -14,6 +15,8 @@ export function createMode(id: ModeId, g: DrillHost, pos: PositionId): Mode {
       return new FreePlay(g, pos);
     case 'rally':
       return new MiniRally(g, pos);
+    case 'match':
+      return new Match(g, pos);
     case 'block':
       return new BlockDrill(g, pos);
     case 'receive':

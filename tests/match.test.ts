@@ -1,0 +1,629 @@
+import * as THREE from 'three';
+import { describe, expect, it } from 'vitest';
+import { COURT, MATCH, type PositionId, type Settings } from '../src/config';
+import type { Athlete } from '../src/game/athlete';
+import type { ContactEvent } from '../src/game/contact';
+import { Match } from '../src/game/modes/match';
+import { D_PLAY, SETTER_PLAYS, SETTER_SPOT } from '../src/game/plays';
+import { outOfOrder, type CourtPos, type Slot } from '../src/game/rotation';
+import { solveApex } from '../src/physics/solve';
+import { headlessGame } from './headlessGame';
+
+type Side = 1 | -1;
+const SLOTS: Slot[] = ['S', 'OH1', 'MB', 'OPP', 'OH2', 'L'];
+
+/** what a test reaches into: the point's end, the phase, and the next ball's set-up */
+interface Inside {
+  endPoint(winner: Side): void;
+  prepare(): void;
+  phase: string;
+  /** seconds into the phase */
+  t: number;
+}
+
+function start(pos: PositionId, opts: { seed?: number; bestOf?: 1 | 3 | 5; serve?: Side } = {}) {
+  const h = headlessGame('match', pos, opts.seed ?? 7);
+  const match = h.mode as Match;
+  if (opts.bestOf || opts.serve) {
+    // the same match, with the length asked for and the toss called
+    (h.host.settings as Settings).bestOf = opts.bestOf ?? 1;
+    match.newMatch(opts.serve);
+  }
+  const inside = match as unknown as Inside;
+  /** `side` wins the rally now on, and the next ball is set up */
+  const point = (side: Side) => {
+    inside.endPoint(side);
+    if (!match.match.over) inside.prepare();
+  };
+  const team = (side: Side) => (side === 1 ? match.home : match.away);
+  /** the six of `side` where they stand, by court position, in their own frame */
+  const standing = (side: Side) => {
+    const rot = match.rotation(side);
+    return Object.fromEntries(
+      SLOTS.map((s) => {
+        const a = team(side).players.get(s)!;
+        return [rot.posOfSlot(s), { x: a.pos.x * side, z: a.pos.z * side }];
+      }),
+    ) as Record<CourtPos, { x: number; z: number }>;
+  };
+  const run = (seconds: number, until?: () => boolean, afterStep?: () => void) => {
+    for (let f = 0; f < seconds * 60; f++) {
+      h.frame(undefined, afterStep);
+      if (until?.()) return true;
+    }
+    return false;
+  };
+  return { ...h, match, inside, point, team, standing, run };
+}
+
+/** a touch by `a`, as the contact system reports it */
+const touch = (a: Athlete, kind: ContactEvent['kind'], y: number, extra: Partial<ContactEvent> = {}): ContactEvent =>
+  ({ athlete: a, kind, grade: 'Good', point: new THREE.Vector3(a.pos.x, y, a.pos.z), ...extra }) as ContactEvent;
+
+describe('the match: who is on the court', () => {
+  it('seven a side, six of them on the court: the libero is on for the back-row middle', () => {
+    const g = start('OH');
+    for (const side of [1, -1] as const) {
+      const on = [...g.team(side).players.values()];
+      expect(on.length).toBe(6);
+      expect(on.filter((a) => a.role === 'L').length).toBe(1);
+      expect(on.filter((a) => a.role === 'MB').length).toBe(1);
+      expect(g.sim.athletes.filter((a) => a.side === side).length).toBe(7);
+      // the one who is off stands outside the court
+      const off = g.match.benched(side);
+      expect(off.role).toBe('MB');
+      expect(Math.abs(off.pos.x)).toBeGreaterThan(COURT.halfWidth + 1);
+    }
+  });
+
+  it('you are one of the six: an outside starts at 2, in the front row', () => {
+    const g = start('OH');
+    expect(g.match.home.players.get('OH1')).toBe(g.host.me);
+    expect(g.match.rotation(1).posOfSlot('OH1')).toBe(2);
+  });
+
+  it('until the serve is hit both teams stand in rotational order, in every rotation (FIVB 7.4)', () => {
+    const g = start('S', { serve: -1 });
+    // twelve side-outs take both teams through all six rotations, receiving and serving
+    for (let i = 0; i < 12; i++) {
+      // (you are walked to your place, as everyone is; the whistle comes after)
+      g.run(3, () => !g.seat.walking);
+      for (const side of [1, -1] as const) {
+        const serving = g.match.servingSide === side;
+        expect(outOfOrder(g.standing(side), serving), `turn ${g.match.rotation(side).turns} of ${side}, serving ${serving}`).toBeNull();
+      }
+      g.point(-g.match.servingSide as Side);
+    }
+  });
+});
+
+describe('the match: the rotation', () => {
+  it('the team that wins the serve back rotates, and its player at 1 serves', () => {
+    const g = start('OH', { serve: -1 });
+    expect(g.match.rotation(1).turns).toBe(0);
+    g.point(1);
+    expect(g.match.servingSide).toBe(1);
+    expect(g.match.rotation(1).turns).toBe(1);
+    expect(g.match.rotation(-1).turns).toBe(0);
+    // the outside who started at 2 (you) is at 1 now: it is your serve
+    expect(g.match.server(1)).toBe(g.host.me);
+  });
+
+  it('a team that wins a point on its own serve does not rotate: the same player serves again', () => {
+    const g = start('OH', { serve: -1 });
+    const server = g.match.server(-1);
+    g.point(-1);
+    expect(g.match.rotation(-1).turns).toBe(0);
+    expect(g.match.server(-1)).toBe(server);
+  });
+
+  it('their server is the player whose turn it is: nobody else serves', () => {
+    const g = start('L', { serve: -1 });
+    const server = g.match.server(-1);
+    expect(server.role).toBe('S');
+    expect(g.run(12, () => g.touches.some((t) => t.includes(' serve ')))).toBe(true);
+    expect(g.touches.find((t) => t.includes(' serve '))).toContain(' SA serve');
+  });
+
+  it('with the setter in the front row the setter blocks at the net and the opposite plays the back row', () => {
+    const g = start('L', { serve: 1 });
+    // three side-outs for them: their setter comes to 4
+    for (let i = 0; i < 3; i++) {
+      g.point(-1);
+      if (i < 2) g.point(1);
+    }
+    const them = g.match.away;
+    expect(g.match.rotation(-1).setterFront).toBe(true);
+    const S = them.players.get('S')!;
+    const OPP = them.players.get('OPP')!;
+    expect(them.frontRow()).toContain(S);
+    expect(them.frontRow()).not.toContain(OPP);
+    // in defence the setter is at the net, the opposite deep (their own frame: z from the net)
+    expect(them.formSpot('defense', 'S').z * -1).toBeLessThan(COURT.attackLine);
+    expect(them.formSpot('defense', 'OPP').z * -1).toBeGreaterThan(COURT.attackLine);
+    // and the opposite's attack starts behind the 3 m line
+    expect(them.formSpot('offense', 'OPP').z * -1).toBeGreaterThan(COURT.attackLine);
+    expect(them.brains.get(OPP)!.hitter!.backRow).toBe(true);
+  });
+
+  it('a middle who rotates to 1 serves, and the libero comes on for them when the serve is lost', () => {
+    const g = start('L', { serve: -1 });
+    // two side-outs of ours: our middle (who started at 3) is at 1 and serves; you, the libero, are off
+    g.point(1);
+    g.point(-1);
+    g.point(1);
+    expect(g.match.server(1).role).toBe('MB');
+    expect(g.match.benched(1)).toBe(g.host.me);
+    expect([...g.match.home.players.values()].filter((a) => a.role === 'MB').length).toBe(2);
+    g.point(-1);
+    expect(g.match.benched(1).role).toBe('MB');
+    expect([...g.match.home.players.values()]).toContain(g.host.me);
+  });
+});
+
+describe('the match: your serve', () => {
+  it('is yours: the ball waits for your toss, from behind the end line', () => {
+    const g = start('S', { serve: 1 });
+    expect(g.match.server(1)).toBe(g.host.me);
+    expect(g.host.me.pos.z).toBeGreaterThan(COURT.halfLength);
+    g.run(4);
+    expect(g.touches.filter((t) => t.includes('serve')).length).toBe(0);
+    expect(g.match.canServe(g.host.me)).toBe(true);
+    // nobody else may toss it
+    for (const a of g.match.home.players.values()) if (a !== g.host.me) expect(g.match.canServe(a)).toBe(false);
+  });
+
+  it('has to be hit within eight seconds of the whistle, or the point is theirs (FIVB 12.4.4)', () => {
+    const g = start('S', { serve: 1 });
+    g.run(MATCH.serveClock - 1);
+    expect(g.match.scoreAway).toBe(0);
+    g.run(4);
+    expect(g.match.scoreAway).toBe(1);
+    expect(g.said.some((s) => s.includes('8 SECONDS'))).toBe(true);
+    expect(g.match.servingSide).toBe(-1);
+  });
+
+  it('the eight seconds are for the hit: a toss still in the air when they are up does not save the serve', () => {
+    const g = start('S', { serve: 1 });
+    g.run(12, () => g.inside.phase === 'serve' && g.inside.t > MATCH.serveClock - 0.4);
+    expect(g.match.scoreAway).toBe(0);
+    expect(g.sim.contact.serveToss(g.host.me, 'float')).toBe(true);
+    // the toss is up for more than a second: the whistle's eight are up before it is down
+    g.run(0.6);
+    expect(g.match.scoreAway).toBe(1);
+    expect(g.said.some((s) => s.includes('8 SECONDS'))).toBe(true);
+  });
+
+  it('a toss goes up, and is the only one (FIVB 12.4.2)', () => {
+    const g = start('S', { serve: 1 });
+    g.run(4, () => g.match.canServe(g.host.me) && !g.seat.walking && g.host.me.state === 'ground');
+    expect(g.sim.contact.serveToss(g.host.me, 'float')).toBe(true);
+    g.run(0.2);
+    expect(g.match.canServe(g.host.me)).toBe(false);
+  });
+
+  it('a toss that comes down unhit is their point as it touches the floor, not when the eight seconds are up', () => {
+    const g = start('S', { serve: 1 });
+    g.run(4, () => g.match.canServe(g.host.me) && !g.seat.walking && g.host.me.state === 'ground');
+    expect(g.sim.contact.serveToss(g.host.me, 'float')).toBe(true);
+    const tossed = g.sim.simTime;
+    expect(g.run(MATCH.serveClock, () => g.match.scoreAway === 1)).toBe(true);
+    // a standing float's toss is back on the floor in under two seconds
+    expect(g.sim.simTime - tossed).toBeLessThan(2);
+    expect(g.said.some((s) => s.includes('TOSS NOT HIT'))).toBe(true);
+    expect(g.match.servingSide).toBe(-1);
+  });
+});
+
+describe('the match: faults of the back row', () => {
+  /** a rally in play, their serve just hit */
+  const live = (pos: PositionId) => {
+    const g = start(pos, { serve: -1 });
+    expect(g.run(12, () => g.inside.phase === 'live')).toBe(true);
+    return g;
+  };
+  const netTop = COURT.netHeightMen;
+
+  it('a back-row player who takes off in the front zone and attacks the ball above the net loses the point (FIVB 13.3.3)', () => {
+    const g = live('OH');
+    const back = g.match.home.players.get('OH2')!;
+    back.place(0, 2, 0);
+    g.match.onContact(touch(back, 'spike', netTop + 0.6));
+    expect(g.match.scoreAway).toBe(1);
+    expect(g.said.some((s) => s.includes('BACK-ROW ATTACK'))).toBe(true);
+  });
+
+  it('from behind the 3 m line the same attack is good', () => {
+    const g = live('OH');
+    const back = g.match.home.players.get('OH2')!;
+    back.place(0, 4, 0);
+    g.match.onContact(touch(back, 'spike', netTop + 0.6));
+    expect(g.match.scoreAway).toBe(0);
+  });
+
+  it('so is one played with the ball not wholly above the net', () => {
+    const g = live('OH');
+    const back = g.match.home.players.get('OH2')!;
+    back.place(0, 2, 0);
+    g.match.onContact(touch(back, 'tip', netTop));
+    expect(g.match.scoreAway).toBe(0);
+  });
+
+  it('a front-row player attacks from anywhere', () => {
+    const g = live('L');
+    const front = g.match.home.players.get('OH1')!;
+    front.place(-3, 1, 0);
+    g.match.onContact(touch(front, 'spike', netTop + 0.6));
+    expect(g.match.scoreAway).toBe(0);
+  });
+
+  it('a back-row player who blocks the ball loses the point (FIVB 14.6.2)', () => {
+    const g = live('OH');
+    const setter = g.match.home.players.get('S')!;
+    setter.place(2, 0.5, 0);
+    g.match.onContact(touch(setter, 'block', netTop + 0.3));
+    expect(g.match.scoreAway).toBe(1);
+    expect(g.said.some((s) => s.includes('BACK-ROW BLOCK'))).toBe(true);
+  });
+
+  it('the libero may not attack the ball above the net from anywhere (FIVB 19.3.1.2)', () => {
+    const g = live('OH');
+    const libero = g.match.home.players.get('L')!;
+    expect(libero.role).toBe('L');
+    libero.place(0, 6, 0);
+    g.match.onContact(touch(libero, 'spike', netTop + 0.4));
+    expect(g.match.scoreAway).toBe(1);
+    expect(g.said.some((s) => s.includes('LIBERO ATTACK'))).toBe(true);
+  });
+
+  it('a swing that finds no ball is no attack: nothing is called on it', () => {
+    const g = live('OH');
+    const back = g.match.home.players.get('OH2')!;
+    back.place(0, 2, 0);
+    g.match.onContact(touch(back, 'spike', netTop + 0.6, { grade: 'Miss' }));
+    const libero = g.match.home.players.get('L')!;
+    g.match.onContact(touch(libero, 'spike', netTop + 0.4, { grade: 'Miss' }));
+    expect(g.match.scoreAway).toBe(0);
+    expect(g.inside.phase).toBe('live');
+  });
+
+  it("an attack above the net off the libero's hand set from the front zone loses the point, also after a swing that missed it (FIVB 19.3.1.4)", () => {
+    const g = live('OH');
+    const libero = g.match.home.players.get('L')!;
+    const front = g.match.home.players.get('MB')!;
+    libero.place(0, 2, 0);
+    g.match.onContact(touch(libero, 'set', 2.2));
+    front.place(1, 1, 0);
+    g.match.onContact(touch(front, 'spike', netTop + 0.6, { grade: 'Miss' }));
+    expect(g.match.scoreAway).toBe(0);
+    g.match.onContact(touch(front, 'spike', netTop + 0.6));
+    expect(g.match.scoreAway).toBe(1);
+    expect(g.said.some((s) => s.includes("LIBERO'S SET"))).toBe(true);
+  });
+
+  it("the libero's hand set from behind the 3 m line may be attacked", () => {
+    const g = live('OH');
+    const libero = g.match.home.players.get('L')!;
+    const front = g.match.home.players.get('MB')!;
+    libero.place(0, 4, 0);
+    g.match.onContact(touch(libero, 'set', 2.2));
+    front.place(1, 1, 0);
+    g.match.onContact(touch(front, 'spike', netTop + 0.6));
+    expect(g.match.scoreAway).toBe(0);
+  });
+
+  it('a serve hit from on or over the end line is a foot fault (FIVB 12.4.3)', () => {
+    const g = start('S', { serve: 1 });
+    g.run(3);
+    g.match.onContact(touch(g.host.me, 'serve', 2.6, { footFault: true }));
+    expect(g.match.scoreAway).toBe(1);
+    expect(g.said.some((s) => s.includes('FOOT FAULT'))).toBe(true);
+  });
+});
+
+describe('the match: what the hint line tells a back-row player', () => {
+  it('a back-row setter at the net is not told to block', () => {
+    const g = start('S', { serve: -1 });
+    expect(g.run(12, () => g.inside.phase === 'live')).toBe(true);
+    g.host.me.place(2, 0.8, 0);
+    expect(g.match.hint()).not.toMatch(/block/i);
+    // in the front row they are (three side-outs of ours bring the setter to 4)
+    for (let i = 0; i < 3; i++) {
+      g.point(1);
+      if (i < 2) g.point(-1);
+    }
+    expect(g.match.rotation(1).setterFront).toBe(true);
+    g.host.me.place(2, 0.8, 0);
+    expect(g.match.hint()).toMatch(/block/i);
+  });
+
+  it('a middle who has served and plays the back row is not told to run the quick', () => {
+    const g = start('MB', { serve: -1 });
+    // two side-outs of ours: you are at 1, serving; with their serve next you would be off, so stay on our serve
+    g.point(1);
+    g.point(-1);
+    g.point(1);
+    expect(g.match.server(1)).toBe(g.host.me);
+    // the rally is on and a pass is on its way to our setter: the quick is the front-row middle's
+    (g.inside as unknown as { phase: string }).phase = 'live';
+    g.match.home.passToSetter = () => ({ t: 1, x: 1 });
+    expect(g.match.hint()).not.toMatch(/QUICK/);
+  });
+});
+
+describe('the match: your run (the approach assist and the run-up guide) goes by your place in the rotation', () => {
+  type Game = ReturnType<typeof start>;
+  /** a rally is on and a ball has just left `from` for `to`, played by `by` (not you) */
+  const ball = (g: Game, by: Athlete, kind: 'pass' | 'spike', from: number[], to: number[], apex: number) => {
+    g.inside.phase = 'live';
+    g.host.ballLive = true;
+    const v = { x: 0, y: 0, z: 0 };
+    const zero = { x: 0, y: 0, z: 0 };
+    solveApex({ x: from[0], y: from[1], z: from[2] }, { x: to[0], y: to[1], z: to[2] }, apex, zero, v);
+    g.sim.ball.launch({ x: from[0], y: from[1], z: from[2] }, v, zero, 0, g.sim.simTime);
+    g.sim.ball.lastTouch = { athlete: by, kind, side: by.side, t: g.sim.simTime };
+  };
+  /** our pass is on its way to our setter, played by a team-mate */
+  const ourPass = (g: Game) => {
+    const home = g.match.home;
+    const by = [...home.players.values()].find((a) => a !== g.host.me && a !== home.players.get('S'))!;
+    ball(g, by, 'pass', [-2, 0.9, 6], [SETTER_SPOT.x, 2.4, SETTER_SPOT.z], 5);
+    home.situation = 'ourFirstBall';
+    home.touches = 1;
+    home.receiver = null;
+  };
+  /** their attack is on its way down into our court, and a team-mate is sent to dig it */
+  const theirHit = (g: Game) => {
+    const home = g.match.home;
+    ball(g, g.match.away.players.get('OH1')!, 'spike', [3, 3.2, -0.6], [-2.5, 0.2, 6], 3.3);
+    home.situation = 'theirHit';
+    home.touches = 0;
+    home.receiver = [...home.players.values()].find((a) => a !== g.host.me)!;
+  };
+
+  it('a front-row outside comes off the net to their run as their attack is hit, and runs it on our pass (as in the Mini Rally)', () => {
+    const g = start('OH', { serve: -1 });
+    expect(g.match.rotation(1).frontRow('OHa')).toBe(true);
+    theirHit(g);
+    expect(g.match.userAttack()?.kind).toBe('start');
+    ourPass(g);
+    expect(g.match.userAttack()).not.toBeNull();
+  });
+
+  it('a back-row outside defends their attack (no run pulls them off their place), and on our pass goes to where the pipe starts', () => {
+    const g = start('OH', { serve: 1 });
+    // a side-out each: you are at 1, in the back row, and they serve
+    g.point(-1);
+    g.point(1);
+    g.point(-1);
+    expect(g.match.rotation(1).frontRow('OHa')).toBe(false);
+    theirHit(g);
+    expect(g.match.userAttack()).toBeNull();
+    expect(g.match.runGuide()).toBeNull();
+    ourPass(g);
+    const pipe = SETTER_PLAYS.PIPE[0].lane;
+    expect(g.match.userAttack()).toMatchObject({ kind: 'start', x: pipe.sx, z: pipe.sz });
+    expect(pipe.sz).toBeGreaterThan(COURT.attackLine);
+  });
+
+  it('a back-row opposite (the setter in the front row) defends their attack, and on our pass goes to where the D starts', () => {
+    const g = start('OPP', { serve: 1 });
+    // three side-outs of ours: the setter is at 4, you are at 1
+    for (let i = 0; i < 3; i++) {
+      g.point(-1);
+      g.point(1);
+    }
+    g.point(-1);
+    expect(g.match.rotation(1).setterFront).toBe(true);
+    theirHit(g);
+    expect(g.match.userAttack()).toBeNull();
+    ourPass(g);
+    expect(g.match.userAttack()).toMatchObject({ kind: 'start', x: D_PLAY.lane.sx, z: D_PLAY.lane.sz });
+  });
+
+  it('a middle who served plays the back row for that rally: no run to the net, on our pass or on their attack', () => {
+    const g = start('MB', { serve: -1 });
+    g.point(1);
+    g.point(-1);
+    g.point(1);
+    expect(g.match.server(1)).toBe(g.host.me);
+    theirHit(g);
+    expect(g.match.userAttack()).toBeNull();
+    ourPass(g);
+    expect(g.match.userAttack()).toBeNull();
+    expect(g.match.runGuide()).toBeNull();
+  });
+
+  it('a middle who is off for the libero stays at the side: the approach assist, full on, never runs them onto the court', () => {
+    const g = start('MB', { serve: -1 });
+    (g.host.settings as Settings).approachAssist = 1;
+    g.point(1);
+    g.point(-1);
+    g.point(1);
+    g.point(-1);
+    const me = g.host.me;
+    expect(g.match.benched(1)).toBe(me);
+    let run = false;
+    let onCourt = false;
+    let rallies = 0;
+    let was = '';
+    g.run(60, () => {
+      // (their serve only: when we win it back you rotate, and are on again)
+      if (g.match.benched(1) !== me) return true;
+      if (g.inside.phase === 'live') {
+        run ||= g.match.userAttack() !== null;
+        onCourt ||= Math.abs(me.pos.x) < COURT.halfWidth;
+      }
+      if (g.inside.phase === 'dead' && was === 'live') rallies++;
+      was = g.inside.phase;
+      return rallies >= 2;
+    });
+    expect(rallies).toBeGreaterThanOrEqual(1);
+    expect(run).toBe(false);
+    expect(onCourt).toBe(false);
+  });
+
+  it('a setter and a libero have no run of their own, in any rotation', () => {
+    for (const pos of ['S', 'L'] as const) {
+      const g = start(pos, { serve: -1 });
+      for (let turn = 0; turn < 6; turn++) {
+        if (g.match.benched(1) !== g.host.me) {
+          theirHit(g);
+          expect(g.match.userAttack()).toBeNull();
+          ourPass(g);
+          expect(g.match.userAttack()).toBeNull();
+        }
+        g.point(1);
+        g.point(-1);
+      }
+    }
+  });
+});
+
+describe('the match: between points', () => {
+  it('you are still over the net as the serve comes: you are put on your own place of this rotation', () => {
+    const g = start('OH', { serve: 1 });
+    // a side-out each: you are at 1, the back-row outside, and they serve
+    g.point(-1);
+    g.point(1);
+    g.point(-1);
+    const me = g.host.me;
+    const home = g.match.home;
+    expect(home.slotOf(me)).toBe('OH2');
+    // you went round the post after the point and stayed out wide on their side
+    const stay = () => {
+      if (g.inside.phase === 'prepare') me.place(7, -3, 0);
+    };
+    stay();
+    expect(g.run(6, () => g.inside.phase === 'serve', stay)).toBe(true);
+    const mine = home.startSpot('receive', 'OH2');
+    expect({ x: me.pos.x, z: me.pos.z }).toEqual(mine);
+    // (the front-row outside's place is another player's: you were put on top of them)
+    const theirs = home.players.get('OH1')!;
+    expect(Math.hypot(me.pos.x - theirs.pos.x, me.pos.z - theirs.pos.z)).toBeGreaterThan(1);
+  });
+
+  it('when the match is over the timing rings are taken down, not left closing on the screen', () => {
+    const g = start('OH', { bestOf: 1, serve: 1 });
+    for (let i = 0; i < 24; i++) g.point(1);
+    // the rings were closing on your run as the last ball came down
+    g.host.hud.runRings(0.4, 0.9);
+    expect(g.rings).toEqual({ run: 0.4, jump: 0.9 });
+    g.inside.endPoint(1);
+    expect(g.match.match.over).not.toBeNull();
+    g.frame();
+    expect(g.rings).toEqual({ run: null, jump: null });
+  });
+});
+
+describe('the match: sets', () => {
+  it('a set is over at 25 with two clear: the next starts at 0 : 0, from the line-up, with the ends changed', () => {
+    const g = start('OH', { bestOf: 3, serve: 1 });
+    expect(g.match.ends).toBe(1);
+    for (let i = 0; i < 24; i++) g.point(1);
+    for (let i = 0; i < 5; i++) g.point(-1);
+    expect(g.match.rotation(-1).turns).toBe(1);
+    g.point(1);
+    expect(g.said.some((s) => s.startsWith('banner') && s.includes('SET 1') && s.includes('25 : 5'))).toBe(true);
+    expect([g.match.scoreHome, g.match.scoreAway]).toEqual([0, 0]);
+    expect([g.match.match.setsHome, g.match.match.setsAway]).toEqual([1, 0]);
+    expect(g.match.rotation(1).turns).toBe(0);
+    expect(g.match.rotation(-1).turns).toBe(0);
+    expect(g.match.ends).toBe(-1);
+    // the team that did not serve first in the last set serves first in this one
+    expect(g.match.servingSide).toBe(-1);
+  });
+
+  it('the player off the court stands on the side of the benches, which changes with the ends', () => {
+    const g = start('OH', { bestOf: 3, serve: 1 });
+    const before = Math.sign(g.match.benched(1).pos.x);
+    expect(Math.sign(g.match.benched(-1).pos.x)).toBe(before);
+    for (let i = 0; i < 25; i++) g.point(1);
+    expect(Math.sign(g.match.benched(1).pos.x)).toBe(-before);
+    expect(Math.sign(g.match.benched(-1).pos.x)).toBe(-before);
+  });
+
+  it('the referee’s stand is a place in the hall: after a change of ends it is solid by the other post, and leaving the match puts it back', () => {
+    const g = start('OH', { bestOf: 3, serve: 1 });
+    expect(g.sim.refSide).toBe(1);
+    for (let i = 0; i < 25; i++) g.point(1);
+    expect(g.match.ends).toBe(-1);
+    expect(g.sim.refSide).toBe(-1);
+    // every body on the court meets it there
+    g.frame();
+    expect(g.sim.athletes.map((a) => a.refSide)).toEqual(g.sim.athletes.map(() => -1));
+    g.match.teardown();
+    expect(g.sim.refSide).toBe(1);
+  });
+
+  it('a match of one set is over when the set is: nothing more is served', () => {
+    const g = start('OH', { bestOf: 1, serve: -1 });
+    for (let i = 0; i < 25; i++) g.point(-1);
+    expect(g.match.match.over).toBe(-1);
+    expect(g.said.some((s) => s.startsWith('banner') && s.includes('MATCH'))).toBe(true);
+    const serves = g.touches.filter((t) => t.includes('serve')).length;
+    g.run(15);
+    expect(g.touches.filter((t) => t.includes('serve')).length).toBe(serves);
+    // N starts another
+    g.match.restartRep();
+    expect(g.match.match.over).toBeNull();
+    expect([g.match.scoreHome, g.match.scoreAway]).toEqual([0, 0]);
+  });
+
+  it('the score line says the sets and whose point it is', () => {
+    const g = start('OH', { bestOf: 3, serve: 1 });
+    for (let i = 0; i < 24; i++) g.point(1);
+    expect(g.said.filter((s) => s.startsWith('score')).at(-1)).toContain('SET POINT');
+    g.point(1);
+    for (let i = 0; i < 24; i++) g.point(1);
+    const line = g.said.filter((s) => s.startsWith('score')).at(-1)!;
+    expect(line).toContain('sets 1 : 0');
+    expect(line).toContain('MATCH POINT');
+  });
+
+  it('the match length is the one picked', () => {
+    expect(start('OH', { bestOf: 5 }).match.match.bestOf).toBe(5);
+    expect(start('OH').match.match.bestOf).toBe(1);
+  });
+});
+
+describe('the match: played', () => {
+  it('rallies are played out as the teams rotate: at every serve both teams are in order as it is hit, both teams serve from more than one rotation, and no AI player makes a fault of the back row', () => {
+    const g = start('L', { seed: 11, serve: -1 });
+    let serves = 0;
+    const servedAt: Record<Side, Set<number>> = { 1: new Set(), [-1]: new Set() };
+    const broken: string[] = [];
+    // as the serve is hit (FIVB 7.4): looked at on the very step, before anyone has moved off
+    const atTheHit = () => {
+      const n = g.touches.filter((t) => t.includes(' serve ')).length;
+      if (n === serves) return;
+      serves = n;
+      const serving = g.match.servingSide;
+      servedAt[serving].add(g.match.rotation(serving).turns);
+      for (const side of [1, -1] as const) {
+        const out = outOfOrder(g.standing(side), side === serving);
+        if (out) broken.push(`serve ${n}, side ${side}, turn ${g.match.rotation(side).turns}: ${out.join(' and ')}`);
+      }
+    };
+    g.run(240, () => g.match.scoreHome + g.match.scoreAway >= 14, atTheHit);
+    expect(g.match.scoreHome + g.match.scoreAway).toBeGreaterThanOrEqual(14);
+    expect(g.touches.some((t) => t.includes('H serve'))).toBe(true);
+    expect(g.touches.some((t) => t.includes('A serve'))).toBe(true);
+    expect(g.touches.some((t) => t.includes('spike'))).toBe(true);
+    const banners = g.said.filter((s) => s.startsWith('banner'));
+    for (const fault of ['BACK-ROW ATTACK', 'BACK-ROW BLOCK', 'LIBERO ATTACK'])
+      expect(banners.filter((b) => b.includes(fault))).toEqual([]);
+    expect(broken).toEqual([]);
+    expect(servedAt[1].size).toBeGreaterThan(1);
+    expect(servedAt[-1].size).toBeGreaterThan(1);
+  }, 120_000);
+
+  it('the same start gives the same match', () => {
+    const play = () => {
+      const g = start('MB', { seed: 5, serve: -1 });
+      g.run(60);
+      return [g.touches.join('\n'), g.said.join('\n'), g.match.scoreHome, g.match.scoreAway].join('|');
+    };
+    expect(play()).toBe(play());
+  }, 60_000);
+});

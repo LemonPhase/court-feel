@@ -134,6 +134,8 @@ export class Athlete {
   chaseSide: 1 | -1 | 0 = 0;
   /** a point is on, so the other side of the net is open out wide (`keepToNet`); the simulation sets it every step from `ballLive` */
   pointOn = true;
+  /** the side along x the referee's stand is on (`keepToNet`, `diverClear`); the simulation sets it every step (`Simulation.refSide`) */
+  refSide: 1 | -1 = 1;
   /** 0..1 how low the body is bent to go under the net out wide (`PLAYER.duck`): drawn by `duckMotion.ts`, and it slows the run */
   duck = 0;
   /** a hurdle under way (`PLAYER.hurdle`): the way it goes over the boards (unit, world x/z), how long (s) it is in the air, which leg leads (-1 left, +1 right) */
@@ -664,7 +666,8 @@ export class Athlete {
    * where it was, as hands that meet the boards stop the body behind them.
    */
   private keepDiverClear(): void {
-    if (diverClear(this.pos.x, this.pos.z, dirFromYaw(this.yaw, _f), diveFront(this.height, this.stateT), this.height)) return;
+    if (diverClear(this.pos.x, this.pos.z, dirFromYaw(this.yaw, _f), diveFront(this.height, this.stateT), this.height, this.refSide))
+      return;
     this.pos.x = this.prevPos.x;
     this.pos.z = this.prevPos.z;
     this.vel.x = 0;
@@ -721,7 +724,8 @@ export class Athlete {
   dive(yaw: number): boolean {
     if (this.state !== 'ground' && this.state !== 'land') return false;
     // (nobody throws themselves at the boards or a post: a dive with no room for the body is not begun)
-    if (!diverClear(this.pos.x, this.pos.z, dirFromYaw(yaw, _f), PLAYER.diveBody.reach * this.height, this.height)) return false;
+    if (!diverClear(this.pos.x, this.pos.z, dirFromYaw(yaw, _f), PLAYER.diveBody.reach * this.height, this.height, this.refSide))
+      return false;
     this.state = 'dive';
     this.diveBlocked = false;
     this.stateT = 0;

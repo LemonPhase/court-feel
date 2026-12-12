@@ -1,4 +1,5 @@
 import {
+  BEST_OF,
   ASSIST,
   BODY,
   GRAPHICS_SETTINGS,
@@ -29,7 +30,7 @@ import { isModeId, MODE_INFO, type ModeId } from '../game/modes/mode';
 import type { Lesson } from '../game/tutorial';
 import { applyHelpLevel, helpLevelOf } from '../core/helpLevel';
 import { athleteStats } from './athleteStats';
-import { ALL_CONTROLS, COMING_FORMATS, DRILL_INFO, HITTERS, PLAY_MODES, SETTER_CALLS, TRAIN_MODES, type KeyHint } from './drillInfo';
+import { ALL_CONTROLS, DRILL_INFO, HITTERS, MATCH_LENGTHS, PLAY_MODES, SETTER_CALLS, TRAIN_MODES, type KeyHint } from './drillInfo';
 import { ICONS, type IconName } from './icons';
 import { buildPlayDesigner } from './playDesigner';
 
@@ -191,6 +192,8 @@ export class Menu {
   private view: View = 'home';
   /** the drill selected under Train */
   private trainSel: ModeId = 'spike';
+  /** the game picked under Play */
+  private playSel: ModeId = 'rally';
   /** a drill has been started from this browser before: Home says "pick up where you left off" */
   private played = false;
   /** the drill last started: what is remembered for the next visit (a drill only picked in a list is not) */
@@ -263,6 +266,7 @@ export class Menu {
     }
     this.lastPlayed = this.mode;
     if (TRAIN_MODES.includes(this.mode)) this.trainSel = this.mode;
+    if (PLAY_MODES.includes(this.mode)) this.playSel = this.mode;
 
     // ------------------------------------------------------------ start screen
     this.start = h('div', 'menu');
@@ -652,7 +656,7 @@ export class Menu {
       'play',
       'play',
       'Six a side',
-      'Win the point in your position. Open rallies today; sets and full matches are on the way.',
+      'Win the point in your position: open rallies, or a match to 25 with real rotations and your own serve.',
       PLAY_MODES.map((m) => MODE_INFO[m].title).join(' · '),
     );
     door(
@@ -735,31 +739,29 @@ export class Menu {
   // ---------------------------------------------------------------- play
 
   private buildPlay(): HTMLElement {
-    const mode = PLAY_MODES[0];
-    const info = DRILL_INFO[mode];
     const view = h('section', 'view view-split');
     const list = h('div', 'list-col');
     list.append(txt('h1', 'view-t', 'Play'), txt('p', 'view-s', 'Six a side, you in your position.'));
     const rows = h('div', 'rows');
     rows.setAttribute('role', 'group');
     rows.setAttribute('aria-label', 'Game');
-    const row = (title: string, short: string, tag: string, ready: boolean) => {
-      const b = btn(`row${ready ? ' on' : ''}`);
+    const buttons = new Map<ModeId, HTMLButtonElement>();
+    for (const id of PLAY_MODES) {
+      const b = btn('row');
       const main = h('span', 'row-main');
-      main.append(txt('span', 'row-t', title), txt('span', 'row-s', short));
-      b.append(main, txt('span', `tag ${ready ? 'ready' : 'soon'}`, tag));
-      if (ready) b.setAttribute('aria-pressed', 'true');
-      else b.disabled = true;
+      main.append(txt('span', 'row-t', MODE_INFO[id].title), txt('span', 'row-s', DRILL_INFO[id].short));
+      b.append(main, txt('span', 'tag', DRILL_INFO[id].tag));
+      b.onclick = () => this.selectMode(id);
+      b.ondblclick = () => this.go(id);
+      buttons.set(id, b);
       rows.append(b);
-      return b;
-    };
-    row(MODE_INFO[mode].title, info.short, 'Ready', true).ondblclick = () => this.go(mode);
-    for (const f of COMING_FORMATS) row(f.title, f.short, 'Soon', false);
+    }
     list.append(rows);
 
     const panel = h('div', 'panel');
+    const title = h('h2', 'panel-t');
+    const about = h('p', 'panel-b');
     const scored = h('p', 'panel-n');
-    scored.append(txt('b', '', 'Ends'), ` · ${info.scored}`);
     const mid = h('div', 'panel-mid');
     const calls = h('div', 'block block-keys');
     const callList = h('div', 'calls');
@@ -784,6 +786,20 @@ export class Menu {
       plays,
     );
     const setup = h('div', 'panel-setup');
+    // a match's length (the Mini Rally has no end)
+    const length = h('div', 'block');
+    length.append(
+      txt('div', 'eyebrow', 'Match'),
+      this.chipGroup(
+        'Match length',
+        MATCH_LENGTHS,
+        () => BEST_OF.indexOf(this.settings.bestOf),
+        (i) => {
+          this.settings.bestOf = BEST_OF[i];
+          this.cb.settingsChanged();
+        },
+      ),
+    );
     const net = h('div', 'block');
     net.append(
       txt('div', 'eyebrow', 'Net'),
@@ -797,13 +813,22 @@ export class Menu {
         },
       ),
     );
-    setup.append(this.posPicker(), net);
+    setup.append(this.posPicker(), length, net);
     mid.append(calls, setup);
     const foot = h('div', 'panel-foot');
-    const go = this.playButton('PLAY', () => this.go(mode));
+    const go = this.playButton('PLAY', () => this.go(this.playSel));
     this.mainBtns.set('play', go);
     foot.append(this.viewPicker(), h('span', 'foot-gap'), go);
-    panel.append(txt('h2', 'panel-t', MODE_INFO[mode].title), txt('p', 'panel-b', info.about), scored, mid, foot);
+    panel.append(title, about, scored, mid, foot);
+    this.syncs.push(() => {
+      for (const [id, b] of buttons) setOn(b, id === this.playSel);
+      const d = DRILL_INFO[this.playSel];
+      title.textContent = MODE_INFO[this.playSel].title;
+      about.textContent = d.about;
+      scored.replaceChildren(txt('b', '', 'Ends'), ` · ${d.scored}`);
+      // (not `hidden`: a block's own display rule would win over it)
+      length.style.display = this.playSel === 'match' ? '' : 'none';
+    });
     view.append(list, panel);
     return view;
   }
@@ -987,6 +1012,7 @@ export class Menu {
   selectMode(id: ModeId): void {
     this.mode = id;
     if (TRAIN_MODES.includes(id)) this.trainSel = id;
+    if (PLAY_MODES.includes(id)) this.playSel = id;
     this.sync();
   }
 

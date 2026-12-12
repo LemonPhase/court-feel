@@ -24,7 +24,9 @@ export const COURT = {
   /**
    * The referee's stand beside the +x post (as the arena draws it): its middle `at` m beyond the
    * post, its feet and steps from `front` m before that to `back` m after it along x, `halfDepth` m
-   * either side of the net's line. It is solid: a player goes round it.
+   * either side of the net's line. It is solid: a player goes round it. A match that has changed
+   * ends has turned the hall, and the stand is beside the -x post, the same way round
+   * (`Simulation.refSide`, docs/adr/0017).
    */
   refStand: { at: 0.6, front: 0.34, back: 0.5, halfDepth: 0.38 },
   /** free zone around the court that is still "floor" */

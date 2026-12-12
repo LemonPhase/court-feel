@@ -359,6 +359,8 @@ const runs = [
   ['free', 'OH'],
   ['rally', 'MB'],
   ['rally', 'L'],
+  ['match', 'OH'],
+  ['match', 'S'],
 ];
 for (const [mode, pos, call = 0] of runs) {
   const r = await page.evaluate(
@@ -371,7 +373,7 @@ for (const [mode, pos, call = 0] of runs) {
       // seeded dice, which any AI change re-rolls (the seed-2024 MB run is first set at 59.8 s, and the
       // L run's first rally has lasted 30 s)
       const played = () => window.log.some((l) => l.who === 'me') && window.log.some((l) => l.outcome);
-      for (let i = 0; mode === 'rally' && i < 60 * 60 && !played(); i++) g.play(1 / 60);
+      for (let i = 0; (mode === 'rally' || mode === 'match') && i < 60 * 60 && !played(); i++) g.play(1 / 60);
       const mine = window.log.filter((l) => l.who === 'me');
       const grades = {};
       for (const m of mine) grades[m.kind + ':' + m.grade] = (grades[m.kind + ':' + m.grade] || 0) + 1;
@@ -410,10 +412,49 @@ for (const [mode, pos, call = 0] of runs) {
     check(r.reps >= 1, `${key}: at least one rep completes`, r);
   // a served ball is rated by the pass it forces: clean serves at a team in serve receive score at least 1 each
   if (mode === 'serve') check(r.score >= r.reps, `${key}: the bot's serves are in and rated`, r);
-  if (mode === 'rally') {
+  if (mode === 'rally' || mode === 'match') {
     check(r.outcomes >= 1, `${key}: the rally produces points`, r);
     check(Object.keys(r.myContacts).length >= 1, `${key}: the user's athlete plays the ball`, r);
   }
+}
+// a match: the player serves when their turn comes (the autopilot through the real keys), and the
+// end of a set turns the hall round the court (the teams change ends) and puts it back afterwards
+{
+  const m = await page.evaluate(() => {
+    window.start('match', 'S', false, 'perfect', 0);
+    const g = window.__court;
+    const bestOf = g.settings.bestOf;
+    g.settings.bestOf = 3;
+    // our serve first: the setter starts at 1, so the first serve is the player's
+    g.mode.newMatch(1);
+    const mine = () => window.log.filter((l) => l.who === 'me' && l.kind === 'serve').length;
+    for (let i = 0; i < 60 * 20 && !mine(); i++) g.play(1 / 60);
+    const served = mine();
+    const before = g.arena.group.rotation.y;
+    // their set point: the next point of theirs ends the set
+    g.mode.match.away = 24;
+    for (let i = 0; i < 60 * 600 && !g.mode.match.sets.length; i++) g.play(1 / 60);
+    // the result stays up, then the next set is set up at the other end
+    for (let i = 0; i < 60 * 10; i++) g.play(1 / 60);
+    const r = {
+      served,
+      before,
+      turned: g.arena.group.rotation.y,
+      ends: g.mode.ends,
+      sets: g.mode.match.sets.length,
+      turns: [g.mode.rotation(1).turns, g.mode.rotation(-1).turns],
+    };
+    g.settings.bestOf = bestOf;
+    // any other drill finds the hall the way it was built
+    window.start('spike', 'OH', false, 'perfect', 0);
+    return { ...r, after: g.arena.group.rotation.y };
+  });
+  report.modes.match_set = m;
+  console.log('match set', JSON.stringify(m));
+  check(m.served >= 1, 'match: the player serves when their turn comes', m);
+  check(m.sets === 1 && m.ends === -1, 'match: a set ends and the teams change ends', m);
+  check(m.before === 0 && Math.abs(m.turned - Math.PI) < 1e-6, 'match: the hall is turned half a turn round the court', m);
+  check(m.after === 0, 'match: the next drill finds the hall as it was built', m);
 }
 // the three set calls of a position set three different plays
 for (const pos of ['OH', 'MB', 'OPP']) {

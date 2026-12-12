@@ -1,0 +1,554 @@
+import { BALL, COURT, MATCH, SERVE, SERVE_DRILL, SERVE_KINDS, type PositionId, type ServeKind } from '../../config';
+import { stop } from '../../ai/brain';
+import { SLOT_KEY, SLOTS, type TeamAI } from '../../ai/team';
+import { kbd } from '../../core/kbd';
+import { yawFromDir } from '../../core/mathx';
+import { Athlete } from '../athlete';
+import type { Brain } from '../brains';
+import type { ContactEvent } from '../contact';
+import { MatchScore, type PointCall } from '../matchScore';
+import { D_PLAY, SETTER_PLAYS, type SetPlay } from '../plays';
+import { Rotation, SERVICE_ORDER, type Member, type Slot } from '../rotation';
+import { MiniRally } from './miniRally';
+import type { ModeId } from './mode';
+
+type Side = 1 | -1;
+type Spot = { x: number; z: number };
+
+const SIDES: readonly Side[] = [1, -1];
+/** the seven of a team: the six of the line-up, and the libero */
+const MEMBERS: readonly Member[] = [...SERVICE_ORDER, 'L'];
+const MEMBER_ROLE: Record<Member, PositionId> = { S: 'S', OHa: 'OH', MBa: 'MB', OPP: 'OPP', OHb: 'OH', MBb: 'MB', L: 'L' };
+/** who you are of the seven: the outside who starts at 2 and the middle who starts at 3, both in the front row */
+const USER_MEMBER: Record<PositionId, Member> = { S: 'S', OH: 'OHa', MB: 'MBa', OPP: 'OPP', L: 'L' };
+/** the six places of the order, as players say them (position 1 first) */
+const PLACES = ['right back', 'right front', 'middle front', 'left front', 'left back', 'middle back'];
+/** what a back-row opposite calls: the D, and nothing else */
+const D_ONLY: readonly SetPlay[] = [D_PLAY];
+
+/** one team's seven, and where its rotation stands */
+interface Squad {
+  team: TeamAI;
+  rot: Rotation;
+  who: Record<Member, Athlete>;
+  /** the seating last given to the team (who is off, at which turn, at which end): it is seated again only when this changes */
+  seated: string;
+}
+
+/** the one of the seven who is off the court: stands at the side and watches */
+class Off implements Brain {
+  constructor(
+    public athlete: Athlete,
+    private yaw: number,
+  ) {}
+  step(): void {
+    stop(this.athlete, this.yaw);
+  }
+}
+
+/**
+ * A match: the Mini Rally's six against six, played by the rules of the sport (`MATCH`). Sets to
+ * 25 with two clear, best of one, three or five, the deciding set to 15. Both teams rotate when
+ * they win the serve back, so every player serves in turn, yours too: you serve, play the front
+ * row and the back row as your place in the order comes round, and a middle comes off for the
+ * libero in the back row. The teams change ends after a set (and at 8 in the deciding set).
+ *
+ * How a rally is played is the Mini Rally's and the team coordinator's; this adds who is where,
+ * who serves, the faults a rotation brings (a back-row player attacking from the front zone or
+ * blocking, the libero attacking, a foot fault, the server's eight seconds) and the score.
+ *
+ * Changing ends: in the simulation the home team stays on +z (the rule of the frame: AGENTS.md),
+ * and the hall is turned round the court (`changeEnds`, docs/adr/0017). What is not called: the
+ * order at the serve (the game stands everyone in it, you too), and a net touch by a player (no
+ * mode calls it yet).
+ */
+export class Match extends MiniRally {
+  override readonly id: ModeId = 'match';
+  match!: MatchScore;
+  /**
+   * Which way round the hall is: 1 as it is built, -1 turned half a turn (the teams have changed
+   * ends an odd number of times). A new match starts at the ends the last one finished at, as two
+   * teams playing again would; leaving the Match turns the hall back.
+   */
+  ends: Side = 1;
+  private squads = new Map<Side, Squad>();
+  /** what the last point did to the match */
+  private last: PointCall | null = null;
+  /** the teams change ends before the next ball */
+  private turnEnds = false;
+  /** the serve you have picked (an index into `SERVE_KINDS`) */
+  private serveIdx = 0;
+  /** how much our setter favours you as a front-row hitter (the team's own number, kept while you are in the back row) */
+  private userBias = 0;
+  /** the side of a libero's hand set from the front zone, while the ball is still that team's to attack (0: none) */
+  private frontSet = 0;
+  /** where you were last told you stand */
+  private placeSaid = '';
+
+  protected override cast(): void {
+    const g = this.g;
+    this.userBias = this.home.userSetBias;
+    let seed: number = MATCH.cast.seed;
+    const mine = USER_MEMBER[this.position];
+    for (const side of SIDES) {
+      const who = {} as Record<Member, Athlete>;
+      for (const m of MEMBERS) {
+        if (side === 1 && m === mine) {
+          if (g.autoUser) g.me.isUser = false;
+          who[m] = g.me;
+          continue;
+        }
+        const a = new Athlete(MEMBER_ROLE[m], side);
+        g.addAthlete(a, seed++);
+        this.spawned.push(a);
+        who[m] = a;
+      }
+      this.squads.set(side, { team: side === 1 ? this.home : this.away, rot: new Rotation(), who, seated: '' });
+    }
+    this.kickOff();
+  }
+
+  /** a new match, from 0 : 0 and the line-up. `first`: who serves first (the toss is the game's dice otherwise) */
+  newMatch(first?: Side): void {
+    this.kickOff(first);
+    this.prepare(true);
+  }
+
+  private kickOff(first?: Side): void {
+    const g = this.g;
+    this.match = new MatchScore(g.settings.bestOf, () => first ?? (g.rng.next() < 0.5 ? 1 : -1));
+    for (const q of this.squads.values()) {
+      q.rot.reset();
+      q.seated = '';
+    }
+    this.last = null;
+    this.frontSet = 0;
+    this.scoreHome = this.scoreAway = this.score = 0;
+    this.servingSide = this.match.serving;
+    this.placeSaid = '';
+    this.seat();
+  }
+
+  protected override firstServe(): Side {
+    return this.match.serving;
+  }
+
+  /** the rotation of a team */
+  rotation(side: Side): Rotation {
+    return this.squad(side).rot;
+  }
+
+  /** whose turn it is to serve for a team: its player at 1 */
+  server(side: Side): Athlete {
+    const q = this.squad(side);
+    return q.who[q.rot.server];
+  }
+
+  /** the one of a team's seven who is off the court now */
+  benched(side: Side): Athlete {
+    const q = this.squad(side);
+    return q.who[q.rot.bench(this.servingSide === side)];
+  }
+
+  private squad(side: Side): Squad {
+    return this.squads.get(side)!;
+  }
+
+  /** you are off the court: the libero is on for you, or you are the libero and a middle is serving */
+  private get userOff(): boolean {
+    return !this.g.autoUser && this.benched(1) === this.g.me;
+  }
+
+  /** the next serve is yours to hit */
+  private get userServes(): boolean {
+    return !this.g.autoUser && !this.match.over && this.servingSide === 1 && this.server(1) === this.g.me;
+  }
+
+  /** in the back row this rotation (the libero always is) */
+  private backRow(a: Athlete): boolean {
+    const q = this.squad(a.side);
+    const m = MEMBERS.find((x) => q.who[x] === a);
+    return !m || m === 'L' || !q.rot.frontRow(m);
+  }
+
+  /**
+   * Where the one off the court stands: in the free zone on the benches' side, between the attack
+   * line and the end line. The benches are across the court from the referee's stand, which is a
+   * place in the hall: after a change of ends that is the other side of the court as we count it.
+   */
+  private benchSpot(side: Side): Spot & { yaw: number } {
+    const B = MATCH.cast.bench;
+    return { x: -B.x * this.ends, z: B.z * side, yaw: yawFromDir(this.ends, 0) };
+  }
+
+  /** behind the end line, where the serve you picked starts from (as the Serve Drill stands you) */
+  private serveStart(): Spot {
+    return { x: SERVE_DRILL.x, z: COURT.halfLength + SERVE[this.serveKind].back };
+  }
+
+  private get serveKind(): ServeKind {
+    return SERVE_KINDS[this.serveIdx];
+  }
+
+  /** a team's seating changed for this serve: its players are put on their new places, not left to walk the rest (`walkOn`) */
+  private reseated = false;
+
+  /** between two serves of one rotation the players walk back, as in the Mini Rally; a rotation, a replacement or a change of ends puts them on their places */
+  protected override walkOn(first: boolean): boolean {
+    return super.walkOn(first) && !this.reseated;
+  }
+
+  /** give each team the seating of its rotation, if it has changed: who holds each job, and who is off */
+  private seat(): void {
+    const g = this.g;
+    this.reseated = false;
+    for (const side of SIDES) {
+      const q = this.squad(side);
+      const serving = this.servingSide === side;
+      const off = q.rot.bench(serving);
+      const key = `${q.rot.turns} ${off} ${this.ends}`;
+      if (key === q.seated) continue;
+      q.seated = key;
+      this.reseated = true;
+      const jobs = q.rot.jobs(serving);
+      const seats = {} as Record<Slot, Athlete>;
+      const serve = {} as Record<Slot, Spot>;
+      for (const s of SLOTS) {
+        seats[s] = q.who[jobs[s]];
+        serve[s] = q.rot.serveSpot(s);
+      }
+      q.team.seatAll(seats, {
+        setterFront: q.rot.setterFront,
+        serverSlot: q.rot.serverSlot,
+        lineUp: { receive: MATCH.receive[q.rot.turns], serve, keep: MATCH.keepOrder },
+      });
+      const a = q.who[off];
+      if (a.isUser) continue;
+      const at = this.benchSpot(side);
+      a.place(at.x, at.z, at.yaw);
+      g.setBrain(a, new Off(a, at.yaw));
+    }
+  }
+
+  /**
+   * The hall is turned to `ends`: on the screen (the `changeEnds` event), and in the play, for the
+   * one thing of the hall that is solid and not the same from both ends, the referee's stand.
+   */
+  private turnHall(ends: Side): void {
+    const g = this.g;
+    this.ends = ends;
+    g.refSide = ends;
+    g.events.emit('changeEnds', { ends });
+  }
+
+  protected override lineUp(): void {
+    const g = this.g;
+    if (this.turnEnds) {
+      this.turnEnds = false;
+      this.turnHall(-this.ends as Side);
+    }
+    this.seat();
+    const off = this.userOff;
+    if (!g.autoUser) g.benchUser(off);
+    if (off) g.hud.setCallSheet(null);
+    // your hitters as they are seated now; in the front row the opposite hits the D and the dump is yours
+    const c = this.setterCalls;
+    c.frontRow = this.userSetter && this.home.setterFront;
+    if (!c.frontRow && c.pick === 'DUMP') c.pick = null;
+    this.bindHitters();
+    this.routesNow();
+    if (this.userServes) g.serveKind = this.serveKind;
+    this.frontSet = 0;
+    this.sayPlace();
+  }
+
+  /**
+   * Your routes this rotation: the pin's or the middle's in the front row, the pipe's as the
+   * back-row outside, the D as the back-row opposite; none while you hold no hitter's job. Our
+   * setter looks for you as it does in the Mini Rally only while you are at the net.
+   */
+  private routesNow(): void {
+    const g = this.g;
+    const slot = this.userOff || g.autoUser ? null : this.home.slotOf(g.me);
+    const key = slot ? SLOT_KEY[slot] : undefined;
+    const plays = !key ? null : key === 'OPP' && this.home.setterFront ? D_ONLY : SETTER_PLAYS[key];
+    if (plays !== this.plays) {
+      this.plays = plays;
+      this.callIdx = 0;
+    }
+    this.home.userPlay = plays ? plays[this.callIdx] : null;
+    this.home.userSetBias = this.home.frontRow().includes(g.me) ? this.userBias : 0;
+  }
+
+  /** where you stand in the order this rotation: in the title, and said once when it changes */
+  private sayPlace(): void {
+    const g = this.g;
+    g.hud.setTitle(this.title());
+    const place = this.place();
+    if (g.autoUser || place === this.placeSaid) return;
+    const first = !this.placeSaid;
+    this.placeSaid = place;
+    // (the first one is the opening line's to say: `setup`)
+    if (!first) g.hud.message(this.userOff ? this.offLine() : `Rotate · you are ${place}`, MATCH.say.place);
+  }
+
+  /** why you are off the court, and when you go back on */
+  private offLine(): string {
+    return this.g.me.role === 'L'
+      ? 'A middle is serving · you go back on when the serve is lost'
+      : 'The libero is on for you · you go back on when you rotate to the front row';
+  }
+
+  /** your place in the order, in words */
+  private place(): string {
+    if (this.userOff) return 'off the court';
+    const slot = this.home.slotOf(this.g.me);
+    const pos = this.rotation(1).posOfSlot(slot);
+    return `at ${pos}, ${PLACES[pos - 1]}`;
+  }
+
+  protected override title(): string {
+    const n = this.match.bestOf;
+    const length = n === 1 ? 'one set' : `best of ${n}`;
+    return `Match · ${length} · ${this.g.me.stats.name} · ${this.place()}`;
+  }
+
+  protected override get userSlot(): Slot {
+    return this.home.slotOf(this.g.me);
+  }
+
+  protected override get userPasses(): boolean {
+    return !this.userOff && super.userPasses;
+  }
+
+  protected override userSpot(form: 'receive' | 'defense'): Spot {
+    if (this.userOff) return this.benchSpot(1);
+    return this.userServes ? this.serveStart() : super.userSpot(form);
+  }
+
+  /**
+   * Your run this rotation, for the approach assist and the run-up guide: from the net in the
+   * front row, from behind the 3 m line as the back-row outside (the pipe) or the back-row opposite
+   * (the D). None while you hold no hitter's job (a middle who served and plays the back row for
+   * that rally, a setter, a libero: `routesNow`) or are off the court: the assist then took a
+   * player standing at the side onto the court, and a back-row middle in to the net for a quick.
+   */
+  protected override get userRun(): 'front' | 'back' | null {
+    if (this.userOff || !this.plays) return null;
+    return this.backRow(this.g.me) ? 'back' : 'front';
+  }
+
+  /** the quick is the front-row middle's: a middle who served and plays the back row for that rally does not run it */
+  protected override get userQuicks(): boolean {
+    return super.userQuicks && !this.backRow(this.g.me);
+  }
+
+  /**
+   * In the back row nobody is told to block, and the attack is from behind the 3 m line: at the net
+   * the Mini Rally's line would name a fault (a back-row block, an attack from the front zone).
+   */
+  protected override restHint(calls: string): string {
+    const me = this.g.me;
+    if (!this.backRow(me)) return super.restHint(calls);
+    const play =
+      me.role === 'L'
+        ? `${kbd('E')} pass · ${kbd('RMB')} set · no attack above the net`
+        : `${kbd('E')} pass · ${kbd('LMB')} attack from behind the 3 m line · ${kbd('RMB')} set`;
+    return `Back row · ${kbd('WASD')} move · ${play} · ${kbd('V')} camera${calls}`;
+  }
+
+  /** who is setting for us, by what they are (a middle who served holds the libero's place for that rally) */
+  protected override setterName(a: Athlete): string {
+    if (a === this.home.players.get('S')) return 'SETTER';
+    return a.role === 'L' ? 'LIBERO' : a.stats.name.toUpperCase();
+  }
+
+  protected override updateScore(): void {
+    const m = this.match;
+    const serve = this.servingSide === 1;
+    const sets = m.bestOf > 1 ? ` · sets ${m.setsHome} : ${m.setsAway}` : '';
+    const point = m.matchPoint ? ' · MATCH POINT' : m.setPoint ? ' · SET POINT' : '';
+    const shortSets = m.bestOf > 1 ? `  (${m.setsHome}-${m.setsAway})` : '';
+    this.g.hud.setScore(
+      `YOU ${this.scoreHome} : ${this.scoreAway} THEM${sets} · ${serve ? 'your serve' : 'their serve'}${point}${this.callText}`,
+      `${serve ? '● ' : ''}${this.scoreHome} : ${this.scoreAway}${serve ? '' : ' ●'}${shortSets}`,
+    );
+  }
+
+  override canServe(a: Athlete): boolean {
+    if (this.phase !== 'serve' || this.match.over || a !== this.server(this.servingSide)) return false;
+    // yours: one toss (FIVB 12.4.2), once you are behind the line
+    return a.isUser ? this.tossAfter !== null && !this.g.userReturning : true;
+  }
+
+  /** your serve is yours to hit: nobody serves it for you */
+  protected override startServe(): void {
+    if (!this.userServes) super.startServe();
+  }
+
+  /** an AI server's serve that never came is taken again; yours is theirs after `MATCH.serveClock` s (FIVB 12.4.4) */
+  protected override serveLate(): void {
+    if (!this.userServes) {
+      super.serveLate();
+      return;
+    }
+    // the eight seconds are for the hit, not the toss: a ball still in the air when they are up is too late
+    if (this.t <= MATCH.serveClock) return;
+    this.reason = '8 SECONDS';
+    this.endPoint(-1);
+  }
+
+  protected override deadTime(): number {
+    if (this.match.over) return Infinity;
+    return this.last?.set ? MATCH.timing.setBreak : super.deadTime();
+  }
+
+  protected override count(winner: Side): void {
+    const call = this.match.point(winner);
+    this.last = call;
+    // a new set starts from the line-up; a team that wins the serve back rotates
+    if (call.set) for (const q of this.squads.values()) q.rot.reset();
+    else if (call.sideOut) this.squad(winner).rot.rotate();
+    if (call.changeEnds) this.turnEnds = true;
+    this.scoreHome = this.match.home;
+    this.scoreAway = this.match.away;
+    this.servingSide = this.match.serving;
+  }
+
+  protected override announce(mine: boolean): void {
+    const g = this.g;
+    const call = this.last;
+    const m = this.match;
+    if (!call?.set) {
+      super.announce(mine);
+      return;
+    }
+    const kind = mine ? 'good' : 'bad';
+    if (call.match) {
+      const sets = m.sets.map((s) => `${s.home} : ${s.away}`).join(' · ');
+      g.hud.showBanner(`MATCH · ${mine ? 'YOU WIN' : 'THEY WIN'} · ${sets}`, kind, MATCH.say.match);
+      g.crowd(MATCH.crowd.match, mine);
+      return;
+    }
+    const set = m.sets[m.sets.length - 1];
+    g.hud.showBanner(`SET ${m.sets.length} · ${mine ? 'YOURS' : 'THEIRS'} · ${set.home} : ${set.away}`, kind, MATCH.say.set);
+    g.crowd(mine ? MATCH.crowd.yourSet : MATCH.crowd.theirSet, mine);
+  }
+
+  override onContact(ev: ContactEvent): void {
+    super.onContact(ev);
+    // a swing that found no ball is no touch (it is reported as a spike graded Miss, at where the
+    // hand was): nothing is called on it, and a libero's set it missed is still the ball in the air
+    if (ev.grade === 'Miss') return;
+    const a = ev.athlete;
+    const fault = this.phase === 'live' ? this.faultOf(ev) : null;
+    // a libero's overhand set from the front zone: the attack off it may not be above the net (FIVB 19.3.1.4)
+    this.frontSet = ev.kind === 'set' && a.role === 'L' && Math.abs(a.pos.z) <= COURT.attackLine ? a.side : 0;
+    if (!fault) return;
+    this.reason = fault;
+    this.endPoint(-a.side as Side);
+  }
+
+  /**
+   * The referee's call on a touch that only a rotation can make a fault:
+   * - a serve hit from on or over the end line (FIVB 12.4.3);
+   * - a back-row player or the libero completing a block (14.6.2, 19.3.1.3);
+   * - an attack with the ball wholly above the net by the libero (19.3.1.2), off a libero's hand set
+   *   from the front zone (19.3.1.4), or by a back-row player who took off in the front zone, the
+   *   line included (13.3.3).
+   * Called at the touch: the rules call an attack once it is over the net or touched by a blocker,
+   * and no such ball comes back.
+   */
+  private faultOf(ev: ContactEvent): string | null {
+    const a = ev.athlete;
+    if (ev.kind === 'serve') return ev.footFault ? 'FOOT FAULT' : null;
+    const back = this.backRow(a);
+    if (ev.kind === 'block') return back ? 'BACK-ROW BLOCK' : null;
+    if (ev.kind !== 'spike' && ev.kind !== 'tip') return null;
+    if (ev.point.y - BALL.radius <= this.g.env.netTop) return null;
+    if (a.role === 'L') return 'LIBERO ATTACK';
+    if (this.frontSet === a.side) return "ATTACK OFF THE LIBERO'S SET";
+    const from = a.airborne ? a.takeoffPos : a.pos;
+    return back && Math.abs(from.z) <= COURT.attackLine ? 'BACK-ROW ATTACK' : null;
+  }
+
+  override step(dt: number): void {
+    const g = this.g;
+    // the whistle waits until you are behind the line with the ball
+    if (this.phase === 'prepare' && this.userServes && g.userReturning) this.t = 0;
+    super.step(dt);
+    // your toss came down unhit: there is no second one (FIVB 12.4.2), and it is their point as the
+    // ball touches the floor, as the Serve Drill calls it. (It waited for the ball to come to rest,
+    // seconds later, or for the eight seconds: play-test, 2026-12-02.)
+    if (this.phase === 'serve' && this.userServes && this.tossAfter === null && g.ball.events.some((e) => e.kind === 'floor')) {
+      this.reason = 'TOSS NOT HIT';
+      this.endPoint(-1);
+    }
+  }
+
+  override frame(dt: number): void {
+    const g = this.g;
+    // while the serve is yours to toss, 1 2 3 pick it (after it they are your calls again)
+    const serving = this.userServing();
+    if (serving) for (let i = 0; i < SERVE_KINDS.length; i++) if (g.keyPressed('Digit' + (i + 1))) this.pickServe(i);
+    if (serving || this.userOff || this.match.over) {
+      // no calls and no picks here, but the run-up guide is still drawn: with no run of yours it
+      // takes its rings and its spot down (the last ball of a match left them closing on the screen)
+      this.drawRun(dt);
+      return;
+    }
+    super.frame(dt);
+  }
+
+  /** the serve is yours to toss now */
+  userServing(): boolean {
+    return this.userServes && (this.phase === 'prepare' || (this.phase === 'serve' && this.tossAfter !== null));
+  }
+
+  /** the serve coming, or in the air, is your own */
+  serveIsMine(): boolean {
+    return this.userServes && (this.phase === 'prepare' || this.phase === 'serve');
+  }
+
+  finished(): boolean {
+    return this.match.over !== null;
+  }
+
+  private pickServe(i: number): void {
+    const g = this.g;
+    if (i === this.serveIdx) return;
+    this.serveIdx = i;
+    g.serveKind = this.serveKind;
+    g.hud.message(`Serve ${i + 1}: ${SERVE[this.serveKind].name}`, MATCH.say.serve);
+    // a jump serve starts further back
+    const s = this.serveStart();
+    g.returnUser(s.x, s.z, 0);
+  }
+
+  override hint(): string {
+    if (this.match.over) return `MATCH OVER · ${kbd('N')} play again`;
+    if (this.userOff) return this.offLine();
+    if (this.serveIsMine())
+      return `YOUR SERVE · ${kbd('1')} ${kbd('2')} ${kbd('3')} ${SERVE[this.serveKind].name} · ${kbd('Q')} toss, hold: higher · ${kbd('LMB')} hit`;
+    return super.hint();
+  }
+
+  /** N: a rally in play is served again; after the match, a new one */
+  override restartRep(): void {
+    if (this.match.over) this.newMatch();
+    else super.restartRep();
+  }
+
+  override debugLines(): string[] {
+    const turn = (side: Side) => `${this.rotation(side).turns}${this.rotation(side).setterFront ? ' (setter front)' : ''}`;
+    return [...super.debugLines(), `rotation: you ${turn(1)} · them ${turn(-1)} · ends ${this.ends}`];
+  }
+
+  override teardown(): void {
+    const g = this.g;
+    g.benchUser(false);
+    // the hall goes back the way it stands for every drill
+    if (this.ends !== 1) this.turnHall(1);
+    super.teardown();
+  }
+}

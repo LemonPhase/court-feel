@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { COURT, PLAYER } from '../src/config';
 import type { Athlete } from '../src/game/athlete';
 import { FEET_OFF_NET } from '../src/game/netLimits';
+import { routeVia } from '../src/game/netRoute';
 import { scene, type Scene } from './scene';
 
 // Where a player may go about the net (FIVB 2025-2028, 1.3.3, 10.1.2, 11.2; casebook 3.13, 3.18). In
@@ -149,6 +150,33 @@ describe('the net, the posts and the other court', () => {
     const me = s.athlete('OH', 1, { x: COURT.postX + R.at, z: 2 });
     walk(s, me, { x: 0, z: -1 }, 1.5);
     expect(me.pos.z).toBeCloseTo(R.halfDepth + PLAYER.shoulder / 2, 6);
+  });
+
+  it('after a change of ends the referee’s stand is by the other post: solid there, and nothing where it stood', () => {
+    // a match turns the hall at a change of ends (docs/adr/0017): the stand is drawn by the -x post then
+    const R = COURT.refStand;
+    const s = scene();
+    s.sim.refSide = -1;
+    const me = s.athlete('OH', 1, { x: -(COURT.postX + R.at), z: 2 });
+    walk(s, me, { x: 0, z: -1 }, 1.5);
+    expect(me.pos.z).toBeCloseTo(R.halfDepth + PLAYER.shoulder / 2, 6);
+    // by the +x post, where it stood: the way round is open once a point is on
+    s.sim.ballLive = true;
+    const you = s.athlete('OH', 1, { x: COURT.postX + R.at, z: 2 });
+    walk(s, you, { x: 0, z: -1 }, 2);
+    expect(you.pos.z).toBeLessThan(-1.5);
+  });
+
+  it('the way round a post goes round the referee’s stand on the side it stands, and only there', () => {
+    const R = COURT.refStand;
+    const beyondStand = COURT.postX + R.at + R.back;
+    for (const refSide of [1, -1] as const)
+      for (const sx of [1, -1] as const) {
+        const gate = routeVia({ x: sx * 5, z: 3 }, { x: sx * 5, z: -3 }, 1, 0, refSide).gate!;
+        if (sx === refSide) expect(Math.abs(gate.x)).toBeGreaterThan(beyondStand);
+        else expect(Math.abs(gate.x)).toBeLessThan(beyondStand);
+        expect(Math.sign(gate.x)).toBe(sx);
+      }
   });
 
   it('a body never stands inside a post, whichever way it runs at it', () => {

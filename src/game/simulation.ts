@@ -86,6 +86,12 @@ export class Simulation implements AiHost {
   ballLive = false;
   /** a ball one team may chase into the other free zone and play back outside the antenna (FIVB 10.1.2), worked out at the start of each step */
   chase: Chase | null = null;
+  /**
+   * The side along x the referee's stand is on: +1 as the hall is built. A match that changes ends
+   * turns the hall round the court, not the teams (docs/adr/0017), and says so here: the stand is
+   * solid, so the play has to know which post it is by. Every athlete is told each step.
+   */
+  refSide: 1 | -1 = 1;
 
   constructor(private hooks: SimulationHooks) {
     // eslint-disable-next-line @typescript-eslint/no-this-alias
@@ -191,6 +197,7 @@ export class Simulation implements AiHost {
     for (const a of this.athletes) {
       a.chaseSide = c && c.team === a.side ? c.sx : 0;
       a.pointOn = this.ballLive;
+      a.refSide = this.refSide;
       // (their boards too, on a chase of our ball out wide)
       a.openBoard = open && (this.boardSpot.z * a.side > 0 || a.chaseSide !== 0) ? this.boardSpot : null;
     }

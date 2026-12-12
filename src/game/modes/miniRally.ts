@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { AI, ASSIST, MINI_RALLY, SET_PICK, SPIKE_DRILL } from '../../config';
 import { serveAim } from '../../ai/server';
-import { PASSERS, SLOT_ROLE, SLOTS, TeamAI, USER_SLOT, type SetterRead } from '../../ai/team';
+import { PASSERS, SLOT_ROLE, SLOTS, TeamAI, USER_SLOT, type SetterRead, type Slot } from '../../ai/team';
 import { Athlete } from '../athlete';
 import {
   applyCalls,
@@ -11,9 +11,11 @@ import {
   callSheet,
   callSpot,
   canAskFast,
+  dumpOption,
   holdForHigh,
   passToUser,
   startCallRuns,
+  stripKeys,
   syncRuns,
   type CallHitters,
 } from '../callRuns';
@@ -26,12 +28,13 @@ import { solveApex } from '../../physics/solve';
 import { wheelPlays } from '../playbook';
 import type { RouteView } from '../routes';
 import { DEFAULT_PICK, SETTER_KEYS, SetterCalls, type SetPick, type SetterKey } from '../setterCalls';
+import type { ModeId } from './mode';
 import { kbd } from '../../core/kbd';
 import type { GuideMark, RingMark } from './markers';
 import { guideSpot, RunCue, runRings } from '../runCue';
 import { Mode } from './mode';
 
-type Phase = 'prepare' | 'serve' | 'live' | 'dead';
+export type Phase = 'prepare' | 'serve' | 'live' | 'dead';
 
 /** a backup's set (the libero's) is a high ball to a pin */
 const PIN_PICKS: readonly SetterKey[] = ['OH', 'OPP'];
@@ -41,15 +44,15 @@ const PIN_PICKS: readonly SetterKey[] = ['OH', 'OPP'];
  * opponents receive, set, attack, block and dig; points are won or lost.
  */
 export class MiniRally extends Mode {
-  readonly id = 'rally' as const;
+  readonly id: ModeId = 'rally';
   home!: TeamAI;
   away!: TeamAI;
-  private phase: Phase = 'prepare';
-  private t = 0;
+  protected phase: Phase = 'prepare';
+  protected t = 0;
   /** when this point's serve was tossed (sim time; null: no serve yet) */
   private tossT: number | null = null;
   /** the serve is coming: the next launch after this one (sim time) is its toss */
-  private tossAfter: number | null = null;
+  protected tossAfter: number | null = null;
   servingSide: 1 | -1 = -1;
   scoreHome = 0;
   scoreAway = 0;
@@ -60,16 +63,16 @@ export class MiniRally extends Mode {
   private jumpCalled = false;
   /** the jump-serve call is on the screen */
   private jumpCallUp = false;
-  private reason = '';
+  protected reason = '';
   private userTouches = 0;
   /** the routes the user's position calls for themselves (keys 1-5), if it has any */
-  private plays: readonly SetPlay[] | null = null;
+  protected plays: readonly SetPlay[] | null = null;
   /** the route you last called (keys 1-5): this ball's, or the next ball's when this one's is fixed (`TeamAI.callLocked`) */
-  private callIdx = 0;
+  protected callIdx = 0;
   /** the calls the score line last showed (this ball's and the next's), to redraw it when the next comes on */
   private scoreCall = '';
   /** the user setter's pick (keys 1-4: outside, middle, opposite, pipe) and calls (the picked key again) */
-  private setterCalls = new SetterCalls();
+  protected setterCalls = new SetterCalls();
   private callsFor: unknown = null;
   /** the hitters the user sets, by key (outside OH1, middle, opposite, pipe OH2) */
   private hitters: CallHitters = new Map();
@@ -108,6 +111,28 @@ export class MiniRally extends Mode {
     this.home.playsOn = !this.userSetter;
     this.home.playPool = wheelPlays;
     this.away.playsOn = true;
+    this.cast();
+    this.bindHitters();
+    this.pickRing = g.markers.ring(MINI_RALLY.ring.colour, MINI_RALLY.ring.size);
+    this.pickRing.visible = false;
+    this.guide = g.markers.approachGuide();
+    g.hud.setTitle(this.title());
+    this.plays = g.autoUser ? null : (SET_PLAYS[this.position] ?? null);
+    this.callIdx = 0;
+    this.servingSide = this.firstServe();
+    this.prepare(true);
+    g.hud.message(
+      this.plays
+        ? `Play your position · win the point · 1-${this.plays.length} call your route · C see them`
+        : 'Play your position · win the point',
+      MINI_RALLY.say.intro,
+      true,
+    );
+  }
+
+  /** who is on the court: your five team-mates around you, and their six (a match has seven a side and seats them by its rotation) */
+  protected cast(): void {
+    const g = this.g;
     const userSlot = USER_SLOT[this.position];
     let seed: number = MINI_RALLY.cast.seed;
     for (const slot of SLOTS) {
@@ -127,6 +152,11 @@ export class MiniRally extends Mode {
       this.spawned.push(a);
       this.away.add(slot, a, false);
     }
+  }
+
+  /** the hitters you set when you are our setter, by key, as they are seated now */
+  protected bindHitters(): void {
+    const g = this.g;
     this.hitters.clear();
     for (const [k, slot] of [
       ['OH', 'OH1'],
@@ -147,21 +177,25 @@ export class MiniRally extends Mode {
       this.setterCalls.onAsk = (k) => askFast(g, g.me, this.hitters, this.setterCalls, k);
       this.setterCalls.canHold = (k) => holdForHigh(this.hitters, k);
     }
-    this.pickRing = g.markers.ring(MINI_RALLY.ring.colour, MINI_RALLY.ring.size);
-    this.pickRing.visible = false;
-    this.guide = g.markers.approachGuide();
-    g.hud.setTitle('Mini Rally · you are the ' + g.me.stats.name);
-    this.plays = g.autoUser ? null : (SET_PLAYS[this.position] ?? null);
-    this.callIdx = 0;
-    this.servingSide = -1;
-    this.prepare(true);
-    g.hud.message(
-      this.plays
-        ? `Play your position · win the point · 1-${this.plays.length} call your route · C see them`
-        : 'Play your position · win the point',
-      MINI_RALLY.say.intro,
-      true,
-    );
+  }
+
+  protected title(): string {
+    return 'Mini Rally · you are the ' + this.g.me.stats.name;
+  }
+
+  /** who serves the first ball: they do */
+  protected firstServe(): 1 | -1 {
+    return -1;
+  }
+
+  /** the job you hold on our team */
+  protected get userSlot(): Slot {
+    return USER_SLOT[this.position];
+  }
+
+  /** you are one of the three who pass their serve */
+  protected get userPasses(): boolean {
+    return PASSERS.has(this.userSlot);
   }
 
   /** the set call for the next ball the setter gives you (0-based; 0 = your position's default) */
@@ -190,13 +224,23 @@ export class MiniRally extends Mode {
   }
 
   /** your route on this ball (the hint and the score line say this one: it is what the setter sets) */
-  private get play(): SetPlay | null {
+  protected get play(): SetPlay | null {
     return this.plays ? this.plays[this.callOn] : null;
   }
 
-  /** the user plays a position the setter sets (outside, middle, opposite) */
+  /**
+   * The run you make as a hitter the setter sets: 'front' from the net (an outside, a middle, an
+   * opposite: you come off it as a ball to defend is played), null when you are no hitter (a
+   * setter, a libero). A match goes by your place in its rotation: 'back' for the pipe and the D,
+   * run from behind the 3 m line, and none while you hold no hitter's job or are off the court.
+   */
+  protected get userRun(): 'front' | 'back' | null {
+    return SET_PLAYS[this.position] ? 'front' : null;
+  }
+
+  /** the user holds a job the setter sets (outside, middle, opposite; in a match the pipe and the D too) */
   private get hitter(): boolean {
-    return !!SET_PLAYS[this.position];
+    return this.userRun !== null;
   }
 
   /**
@@ -250,7 +294,7 @@ export class MiniRally extends Mode {
   }
 
   /** who is setting for us: the setter, or the libero backing up when the setter played the first ball */
-  private setterName(a: Athlete): string {
+  protected setterName(a: Athlete): string {
     return a === this.home.players.get('S') ? 'SETTER' : 'LIBERO';
   }
 
@@ -299,7 +343,8 @@ export class MiniRally extends Mode {
     const toUs = g.ball.pos.z > 0 || g.ball.ensurePrediction(g.env).land.z > 0;
     const defending = toUs && (sit === 'theirHit' || sit === 'theirFree' || lt.kind === 'block');
     const phase = rallyAttackPhase({
-      frontRowHitter: this.position === 'OH' || this.position === 'OPP' || this.position === 'MB',
+      frontRowHitter: this.userRun === 'front',
+      backRowHitter: this.userRun === 'back',
       playingIt: this.userSetsNext() || this.yourBackupSet || this.yourFreeBall,
       ourSide: lt.side === 1,
       touches: home.touches,
@@ -434,19 +479,34 @@ export class MiniRally extends Mode {
     return r && r.touch === this.g.ball.lastTouch ? r : null;
   }
 
-  private prepare(first = false): void {
+  /** before the teams are put on their spots for a serve (a match seats its rotation here) */
+  protected lineUp(): void {}
+
+  /** after a point the players walk to their spots for the next serve (a match puts them there when a rotation has changed the places) */
+  protected walkOn(first: boolean): boolean {
+    return !first;
+  }
+
+  /** where you stand for the serve */
+  protected userSpot(form: 'receive' | 'defense'): { x: number; z: number } {
+    return this.home.startSpot(form, this.userSlot);
+  }
+
+  protected prepare(first = false): void {
     const g = this.g;
     g.ballLive = false;
     g.ball.hide();
     g.judge.disarm();
+    this.lineUp();
     const homeForm = this.servingSide === 1 ? 'defense' : 'receive';
     const awayForm = this.servingSide === -1 ? 'defense' : 'receive';
     this.home.serving = this.servingSide === 1;
     this.away.serving = this.servingSide === -1;
     // (after a point everyone on its feet walks the rest: only a straggler is put on its spot, as the serve goes: `straggle`)
-    this.home.place(homeForm, first ? 0 : Infinity);
-    this.away.place(awayForm, first ? 0 : Infinity);
-    const spot = this.home.formSpot(homeForm, USER_SLOT[this.position]);
+    const keep = this.walkOn(first) ? Infinity : 0;
+    this.home.place(homeForm, keep);
+    this.away.place(awayForm, keep);
+    const spot = this.userSpot(homeForm);
     const me = g.me;
     if (first) g.placeUser(spot.x, spot.z, 0);
     else if (Math.hypot(me.pos.x - spot.x, me.pos.z - spot.z) > MINI_RALLY.slack) g.returnUser(spot.x, spot.z, 0, MINI_RALLY.walkBackMax);
@@ -463,12 +523,12 @@ export class MiniRally extends Mode {
   }
 
   /** the user sets for us (the setter, or the libero backing up): keys 1-4 pick the hitter */
-  private get userSetsKeys(): boolean {
+  protected get userSetsKeys(): boolean {
     return !this.g.autoUser && (this.position === 'S' || this.position === 'L');
   }
 
   /** the user is our setter: their calls are the hitters' */
-  private get userSetter(): boolean {
+  protected get userSetter(): boolean {
     return !this.g.autoUser && this.position === 'S';
   }
 
@@ -480,11 +540,16 @@ export class MiniRally extends Mode {
     return (lt.kind === 'pass' || lt.kind === 'dig' || lt.kind === 'free') && this.home.secondBy === g.me;
   }
 
-  private updateScore(): void {
+  /** your route, for the score line: this ball's, and the next's once you have called it */
+  protected get callText(): string {
     const n = this.callNext;
     const next = this.plays && n !== undefined ? ` · next: ${this.plays[n].name}` : '';
-    const call = this.play ? ` · call ${this.callOn + 1}: ${this.play.name}${next}` : '';
     this.scoreCall = `${this.callOn}/${n}`;
+    return this.play ? ` · call ${this.callOn + 1}: ${this.play.name}${next}` : '';
+  }
+
+  protected updateScore(): void {
+    const call = this.callText;
     // the bare score marks the serving side with ● on its side of the score, as a scoreboard's serve light does
     const serve = this.servingSide === 1;
     this.g.hud.setScore(
@@ -505,16 +570,18 @@ export class MiniRally extends Mode {
       if (c.takeLate()) g.hud.message('Too late to change it · they are committed', SET_PICK.late);
       const yours = this.userSetsNext();
       const oos = this.outOfSystem || !this.userSetter;
-      const keys = this.userSetter ? SETTER_KEYS : PIN_PICKS;
+      const keys: readonly SetPick[] = this.userSetter ? stripKeys(c) : PIN_PICKS;
       // the hitter your set goes to: your pick, else the outside (the outside too when the pick is off)
       const to = c.target();
       // (off a bad pass the middle is on only once you asked them for the quick, in time)
       const noMiddle = oos && !c.asksFast('MB');
       const lit: SetterKey = to === 'DUMP' || !keys.includes(to) || (to === 'MB' && noMiddle) ? DEFAULT_PICK : to;
+      // (a front-row setter's dump is a pick of its own: it has no hitter and no ring)
+      const shown: SetPick = to === 'DUMP' && keys.includes(to) ? to : lit;
       const late = this.userSetter && this.outOfSystem && noMiddle && !canAskFast(g, g.me, c, 'MB');
-      g.hud.setCallSheet(callSheet(c, keys, lit, late ? ['MB'] : []));
+      g.hud.setCallSheet(callSheet(c, keys, shown, late ? ['MB'] : []));
       // the spot you are setting to, in the hitter's colour, while the ball is yours to set
-      const show = yours && g.settings.hitterSpots;
+      const show = yours && g.settings.hitterSpots && shown === lit;
       this.pickRing.visible = show;
       if (show) {
         const spot = callSpot(c, lit, oos);
@@ -536,7 +603,7 @@ export class MiniRally extends Mode {
    * where you are (on the floor round your feet, or round the crosshair in first person). With no
    * run to time yet (the pass is not to the setter), the spot is where your run starts.
    */
-  private drawRun(dt: number): void {
+  protected drawRun(dt: number): void {
     const g = this.g;
     const me = g.me;
     const run = g.settings.runUpGuide ? this.runGuide() : null;
@@ -605,6 +672,9 @@ export class MiniRally extends Mode {
     const backup = a !== this.home.players.get('S');
     const far = Math.hypot(a.pos.x - SETTER_SPOT.x, a.pos.z - SETTER_SPOT.z) > AI.outOfSystem;
     const opts = callOptions(this.g, this.hitters, this.setterCalls, backup || this.outOfSystem || far);
+    // a front-row setter (a match: the Mini Rally's is always back row) may dump it
+    const dump = backup ? null : dumpOption(this.setterCalls, a, this.g.env.netTop);
+    if (dump) opts.push(dump);
     return backup ? opts.filter((o) => o.key !== 'PIPE') : opts;
   }
 
@@ -615,7 +685,7 @@ export class MiniRally extends Mode {
   /** the setter picks any hitter; the libero, backing up, only the pins (a high ball) */
   setterPicks(): readonly SetPick[] | null {
     if (!this.userSetsKeys) return null;
-    return this.userSetter ? SETTER_KEYS : PIN_PICKS;
+    return this.userSetter ? stripKeys(this.setterCalls) : PIN_PICKS;
   }
 
   /**
@@ -663,7 +733,7 @@ export class MiniRally extends Mode {
     const who = read ? this.setterName(read.setter) : 'SETTER';
     if (read?.call === 'out') return `${who}: HIGH · out of system · ${me.role === 'MB' ? 'no quick this time' : 'wait for the high ball'}`;
     if (read?.call === 'help') return `${who}: HELP · they can't get to it · no set this time`;
-    if ((me.role === 'MB' || (this.play && isQuick(this.play))) && this.home.passToSetter(g))
+    if ((this.userQuicks || (this.play && isQuick(this.play))) && this.home.passToSetter(g))
       return `QUICK · ${read ? 'in system · ' : ''}run in now · ${kbd('Space')} as the setter touches it · hold/release ${kbd('LMB')}`;
     const play = this.play;
     const fast = play && play.inFront === undefined && needsGoodPass(play);
@@ -674,7 +744,17 @@ export class MiniRally extends Mode {
       : this.userSetter
         ? ` · ${kbd('1')}-${kbd('4')} pick a hitter, again: their next set${this.phase === 'prepare' ? ` · ${kbd('C')} plays` : ''}`
         : '';
-    if (Math.abs(me.pos.z) < MINI_RALLY.netHint) return `${kbd('RMB')} hands + ${kbd('Space')} block · ${kbd('V')} camera${calls}`;
+    return this.restHint(calls);
+  }
+
+  /** you are a middle: the quick off a pass in system is yours to run */
+  protected get userQuicks(): boolean {
+    return this.g.me.role === 'MB';
+  }
+
+  /** the line when nothing more particular is on: at the net the blocker's, anywhere else the keys */
+  protected restHint(calls: string): string {
+    if (Math.abs(this.g.me.pos.z) < MINI_RALLY.netHint) return `${kbd('RMB')} hands + ${kbd('Space')} block · ${kbd('V')} camera${calls}`;
     return `${kbd('WASD')} move · ${kbd('E')} pass · ${kbd('LMB')} attack · ${kbd('RMB')} block/set · ${kbd('V')} camera${calls}`;
   }
 
@@ -758,7 +838,7 @@ export class MiniRally extends Mode {
     if (call && call === g.ball.lastTouch && call !== this.mineFor && lib && this.home.receiver === lib && !g.tutorial.active) {
       this.mineFor = call;
       g.hud.call(
-        'LIBERO',
+        this.setterName(lib),
         'MINE!',
         'the libero takes it',
         'in',
@@ -771,7 +851,7 @@ export class MiniRally extends Mode {
     // floor: from then on a passer's eyes are on the ball (player report, 2026-11-22)
     if (this.home.jumpServe && !this.jumpCalled && this.phase === 'serve' && !g.tutorial.active) {
       this.jumpCalled = true;
-      if (PASSERS.has(USER_SLOT[this.position])) {
+      if (this.userPasses) {
         this.jumpCallUp = true;
         g.hud.topCall('Jump serve · step back');
       }
@@ -789,29 +869,20 @@ export class MiniRally extends Mode {
           this.home.straggle(this.servingSide === 1 ? 'defense' : 'receive', AI.between.keep);
           this.away.straggle(this.servingSide === -1 ? 'defense' : 'receive', AI.between.keep);
           // still over the net as the serve comes (their side is closed until it is struck): on your
-          // spot, the camera with you (`placeUser`)
+          // spot, the camera with you (`placeUser`). (`userSpot`: in a match your place is the
+          // rotation's, behind the end line when the serve is yours, at the side when you are off)
           if (g.me.pos.z * g.me.side < 0) {
-            const spot = this.home.formSpot(this.servingSide === 1 ? 'defense' : 'receive', USER_SLOT[this.position]);
+            const spot = this.userSpot(this.servingSide === 1 ? 'defense' : 'receive');
             g.placeUser(spot.x, spot.z, 0);
           }
           this.phase = 'serve';
           this.t = 0;
           this.tossAfter = g.ball.lastLaunchT;
-          const recv = this.servingSide === 1 ? this.away : this.home;
-          // a jump serve or a float, at the seams, the deep corners, short or at a passer (the user too)
-          const passers = (['OH1', 'OH2', 'L'] as const).map((s) => recv.players.get(s)).filter((a) => a !== undefined);
-          const jump = g.rng.next() < AI.serve.jump;
-          const aim = serveAim(
-            passers.map((a) => a.pos),
-            recv.side,
-            g.rng,
-            jump,
-          );
-          (this.servingSide === 1 ? this.home : this.away).serve(aim, jump);
+          this.startServe();
         }
         break;
       case 'serve':
-        if (this.t > T.serveMax) this.prepare();
+        if (this.t > T.serveMax) this.serveLate();
         break;
       case 'live': {
         // service fault (the serving team played its own serve) and four-touch fault (FIVB rule 9.1)
@@ -835,9 +906,35 @@ export class MiniRally extends Mode {
         break;
       }
       case 'dead':
-        if (this.t > T.dead) this.prepare();
+        if (this.t > this.deadTime()) this.prepare();
         break;
     }
+  }
+
+  /** the whistle: the serving team's server serves, at a spot their passers will find hard */
+  protected startServe(): void {
+    const g = this.g;
+    const recv = this.servingSide === 1 ? this.away : this.home;
+    // a jump serve or a float, at the seams, the deep corners, short or at a passer (the user too)
+    const passers = (['OH1', 'OH2', 'L'] as const).map((s) => recv.players.get(s)).filter((a) => a !== undefined);
+    const jump = g.rng.next() < AI.serve.jump;
+    const aim = serveAim(
+      passers.map((a) => a.pos),
+      recv.side,
+      g.rng,
+      jump,
+    );
+    (this.servingSide === 1 ? this.home : this.away).serve(aim, jump);
+  }
+
+  /** the serve was not hit in `MINI_RALLY.timing.serveMax` s: it is taken again */
+  protected serveLate(): void {
+    this.prepare();
+  }
+
+  /** how long after a point the next is set up (s) */
+  protected deadTime(): number {
+    return MINI_RALLY.timing.dead;
   }
 
   onContact(ev: ContactEvent): void {
@@ -883,7 +980,22 @@ export class MiniRally extends Mode {
     this.endPoint(o.winner);
   }
 
-  private endPoint(winner: 1 | -1): void {
+  /** the point is `winner`'s: the score, and who serves next (the winner) */
+  protected count(winner: 1 | -1): void {
+    if (winner === 1) this.scoreHome++;
+    else this.scoreAway++;
+    this.servingSide = winner;
+  }
+
+  /** say whose point it was and why, and let the crowd hear it */
+  protected announce(mine: boolean): void {
+    const g = this.g;
+    g.hud.showBanner(`${mine ? 'POINT YOU' : 'POINT THEM'} · ${this.reason}`, mine ? 'good' : 'bad');
+    const C = MINI_RALLY.crowd;
+    g.crowd(mine ? (this.reason === 'YOUR KILL' ? C.yourKill : C.yours) : C.theirs, mine);
+  }
+
+  protected endPoint(winner: 1 | -1): void {
     const g = this.g;
     if (this.phase === 'dead') return;
     this.phase = 'dead';
@@ -894,16 +1006,12 @@ export class MiniRally extends Mode {
     g.ball.callDead(g.simTime);
     // the next ball is a new one to call: the keys and the wheel open while the banner shows
     this.setterCalls.nextBall(g.settings.keepSetPick);
-    if (winner === 1) this.scoreHome++;
-    else this.scoreAway++;
+    this.count(winner);
     this.reps++;
-    this.servingSide = winner;
     const mine = winner === 1;
     this.bumpStreak(mine);
     this.score = this.scoreHome;
-    g.hud.showBanner(`${mine ? 'POINT YOU' : 'POINT THEM'} · ${this.reason}`, mine ? 'good' : 'bad');
-    const C = MINI_RALLY.crowd;
-    g.crowd(mine ? (this.reason === 'YOUR KILL' ? C.yourKill : C.yours) : C.theirs, mine);
+    this.announce(mine);
     this.updateScore();
     // while the banner shows everyone jogs to where the next serve puts them (no jump into place
     // when it is set up, and no snap of the body to the net: each brain turns it)

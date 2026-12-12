@@ -138,6 +138,13 @@ export class Seat {
    * a drill that reads `walking` every step sees the arrival on the frame it happens.
    */
   frame(dt: number): void {
+    if (this.off) {
+      // off the court: the stick and the buttons do nothing (the look is theirs, and the walk to the side is the game's)
+      const i = this.controller.intent;
+      i.moveX = i.moveZ = 0;
+      i.sprint = i.steering = false;
+      i.pressed.length = 0;
+    }
     this.controller.frame(dt);
     this.actions.shapeBlock();
     this.assistSetStep();
@@ -179,6 +186,12 @@ export class Seat {
     this.host.placed?.(yaw, snapped);
   }
 
+  /**
+   * The player is off the court (a match: the libero is on for them). Their athlete stands where
+   * the drill walks it and takes nothing from their hands until they are back on.
+   */
+  off = false;
+
   /** jog the athlete back to a spot between reps (no teleport, no cut): `PLAYER.walkBack` */
   walkTo(x: number, z: number, yaw: number, maxT = PLAYER.walkBack.maxT): void {
     this.walk = { x, z, yaw, t: 0, maxT, steered: false };
@@ -217,7 +230,7 @@ export class Seat {
     let to = { x: r.x, z: r.z };
     if (me.pos.z * me.side < 0 && r.z * me.side > 0) {
       const back = -me.side as 1 | -1;
-      to = steerVia(me.pos, routeVia(me.pos, to, back, me.pos.x >= 0 ? 1 : -1), back, to);
+      to = steerVia(me.pos, routeVia(me.pos, to, back, me.pos.x >= 0 ? 1 : -1, me.refSide), back, to);
     }
     const dt2 = Math.hypot(to.x - me.pos.x, to.z - me.pos.z) || 1;
     const m = Math.min(1, d / W.ease);
