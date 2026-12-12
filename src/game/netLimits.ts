@@ -50,6 +50,11 @@ export interface NetBody {
    * went round the post before the point was put back across the net, the camera left behind)
    */
   readonly pointOn: boolean;
+  /**
+   * the side along x the referee's stand is on: +1 as the hall is built, -1 once a match has changed
+   * ends an odd number of times (the hall is turned, not the teams: docs/adr/0017; `Simulation.refSide`)
+   */
+  readonly refSide: 1 | -1;
 }
 
 /**
@@ -121,24 +126,27 @@ function keepOffPosts(a: NetBody): void {
       v.z -= into * nz;
     }
   }
+  // the stand, by the post on the `refSide` side (`rx`: along x, counted from the middle towards it)
   const R = COURT.refStand;
+  const rs = a.refSide;
+  const rx = p.x * rs;
   const x0 = COURT.postX + R.at - R.front - BODY;
   const x1 = COURT.postX + R.at + R.back + BODY;
   const hz = R.halfDepth + BODY;
-  if (p.x <= x0 || p.x >= x1 || Math.abs(p.z) >= hz) return;
+  if (rx <= x0 || rx >= x1 || Math.abs(p.z) >= hz) return;
   // out by the nearest face (a body meets it at a walk or a run: a step is a few cm)
-  const toX0 = p.x - x0;
-  const toX1 = x1 - p.x;
+  const toX0 = rx - x0;
+  const toX1 = x1 - rx;
   const toZ = hz - Math.abs(p.z);
   if (toZ <= toX0 && toZ <= toX1) {
     const sz = Math.sign(p.z) || Math.sign(a.prevPos.z) || a.side;
     p.z = sz * hz;
     if (v.z * sz < 0) v.z = 0;
   } else if (toX0 <= toX1) {
-    p.x = x0;
-    if (v.x > 0) v.x = 0;
+    p.x = rs * x0;
+    if (v.x * rs > 0) v.x = 0;
   } else {
-    p.x = x1;
-    if (v.x < 0) v.x = 0;
+    p.x = rs * x1;
+    if (v.x * rs < 0) v.x = 0;
   }
 }

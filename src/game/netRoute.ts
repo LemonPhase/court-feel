@@ -15,16 +15,24 @@ export interface Route {
 /**
  * The way from `from` (on side `side`'s half) to `to` in the other half, out wide on the `sx` side
  * (FIVB 10.1.2): under the net between the sideline and the post (only when `chaseSide` is that side,
- * a duck that costs pace, `PLAYER.duck`), or round the post and, on +x, the referee's stand. Their
+ * a duck that costs pace, `PLAYER.duck`), or round the post and, on the `refSide` side, the
+ * referee's stand (+x as the hall is built, -x once a match has changed ends: docs/adr/0017). Their
  * court is in the way of neither. A way that stays on one side is straight.
  */
-export function routeVia(from: { x: number; z: number }, to: { x: number; z: number }, side: 1 | -1, chaseSide: 1 | -1 | 0): Route {
+export function routeVia(
+  from: { x: number; z: number },
+  to: { x: number; z: number },
+  side: 1 | -1,
+  chaseSide: 1 | -1 | 0,
+  refSide: 1 | -1,
+): Route {
   const straight = Math.hypot(to.x - from.x, to.z - from.z);
   if (to.z * side >= 0 || from.z * side < 0) return { gate: null, length: straight, under: false };
   const sx = chaseSide || (to.x >= 0 ? 1 : -1);
   const via = (x: number) => Math.hypot(x - from.x, from.z) + Math.hypot(to.x - x, to.z);
   const R = COURT.refStand;
-  const roundX = sx * (sx > 0 ? COURT.postX + R.at + R.back + BODY + AI.wide.room : COURT.postX + COURT.padRadius + BODY + AI.wide.room);
+  const roundX =
+    sx * (sx === refSide ? COURT.postX + R.at + R.back + BODY + AI.wide.room : COURT.postX + COURT.padRadius + BODY + AI.wide.room);
   let best: Route = { gate: { x: roundX, z: 0 }, length: via(roundX), under: false };
   if (chaseSide === sx) {
     // the middle of the gap between their sideline (the whole foot off it) and the post's pad

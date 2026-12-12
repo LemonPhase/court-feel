@@ -20,8 +20,17 @@ const B = PLAYER.diveBody;
 const TOL = 0.03;
 
 /** a player at (x, z) going `yaw`'s way at `speed`, who dives; every drawn joint, every step, to `each` */
-function diveFrom(pos: PositionId, x: number, z: number, yaw: number, speed: number, each: (w: THREE.Vector3) => void) {
+function diveFrom(
+  pos: PositionId,
+  x: number,
+  z: number,
+  yaw: number,
+  speed: number,
+  each: (w: THREE.Vector3) => void,
+  refSide: 1 | -1 = 1,
+) {
   const a = new Athlete(pos, 1);
+  a.refSide = refSide;
   a.place(x, z, yaw);
   const v = new AthleteView(a, makeKit(0, false, 1));
   const bones: THREE.Object3D[] = [...v.rig.mesh.skeleton.bones];
@@ -97,6 +106,37 @@ describe('a dive and the boards, the posts and the referee’s stand', () => {
         expect(inStand).toBe(false);
       }
     }
+  });
+
+  it('after a change of ends the stand is by the -x post: a dive there stops short of it, and slides on where it stood', () => {
+    // (a match turns the hall: docs/adr/0017)
+    const R = COURT.refStand;
+    const at = COURT.postX + R.at + 0.1;
+    const H = new Athlete('OH', 1).height;
+    // from 1.6 m off the net's line straight at the stand's place, on either side of the court
+    const dive = (sx: 1 | -1, refSide: 1 | -1) => {
+      let inPlace = false;
+      const r = diveFrom(
+        'OH',
+        sx * at,
+        R.halfDepth + B.reach * H + 0.3,
+        0,
+        6.5,
+        (w) => {
+          const ax = w.x * sx;
+          if (ax > COURT.postX + R.at - R.front + TOL && ax < COURT.postX + R.at + R.back - TOL && Math.abs(w.z) < R.halfDepth - TOL)
+            inPlace = true;
+        },
+        refSide,
+      );
+      expect(r.began).toBe(true);
+      return inPlace;
+    };
+    expect(dive(-1, -1)).toBe(false);
+    expect(dive(1, -1)).toBe(true);
+    // (and as the hall is built, the other way round)
+    expect(dive(1, 1)).toBe(false);
+    expect(dive(-1, 1)).toBe(true);
   });
 
   it('in the open court a dive slides as far as it always did', () => {

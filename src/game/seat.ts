@@ -230,7 +230,7 @@ export class Seat {
     let to = { x: r.x, z: r.z };
     if (me.pos.z * me.side < 0 && r.z * me.side > 0) {
       const back = -me.side as 1 | -1;
-      to = steerVia(me.pos, routeVia(me.pos, to, back, me.pos.x >= 0 ? 1 : -1), back, to);
+      to = steerVia(me.pos, routeVia(me.pos, to, back, me.pos.x >= 0 ? 1 : -1, me.refSide), back, to);
     }
     const dt2 = Math.hypot(to.x - me.pos.x, to.z - me.pos.z) || 1;
     const m = Math.min(1, d / W.ease);

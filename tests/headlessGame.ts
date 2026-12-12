@@ -112,6 +112,12 @@ export function headlessGame(id: ModeId, pos: PositionId, seed = 2024) {
     get chase() {
       return sim.chase;
     },
+    get refSide() {
+      return sim.refSide;
+    },
+    set refSide(side: 1 | -1) {
+      sim.refSide = side;
+    },
     setBrain: (a, b) => sim.setBrain(a, b),
     onAiContact: (a, kind, speed) => sim.onAiContact(a, kind, speed),
     brains: sim.brains,

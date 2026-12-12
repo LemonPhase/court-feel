@@ -748,7 +748,7 @@ export class TeamPlayer implements Brain {
     // (our own court: nobody runs at a ball through the net; one chased out wide goes under it beside
     // the post, or round the post)
     if (wide) {
-      const route = routeVia(a.pos, { x: sx, z: sz }, a.side, a.chaseSide);
+      const route = routeVia(a.pos, { x: sx, z: sz }, a.side, a.chaseSide, a.refSide);
       const to = steerVia(a.pos, route, a.side, { x: sx, z: sz });
       if (to.x !== sx || to.z !== sz) {
         dist = route.length;
@@ -1667,7 +1667,7 @@ export class TeamAI {
     const dz = a.pos.z - standZ;
     // (a ball over in their free zone, out wide: the way there goes under the net or round the post;
     // one dropping on our side by the net is played from our side, never by going round)
-    const via = p.z * this.side < 0 ? routeVia(a.pos, { x: p.x, z: standZ }, this.side, a.chaseSide) : null;
+    const via = p.z * this.side < 0 ? routeVia(a.pos, { x: p.x, z: standZ }, this.side, a.chaseSide, a.refSide) : null;
     const d = Math.max(0, (via?.gate ? via.length : Math.hypot(a.pos.x - p.x, dz * this.side > 0 ? dz * lane : dz)) - reach);
     // the first steps are shuffled, the rest of a long way is run (never quicker from further away)
     const sh = AI.pick.shuffle;

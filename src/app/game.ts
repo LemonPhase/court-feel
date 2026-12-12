@@ -419,6 +419,13 @@ export class Game implements AiHost {
   get chase(): Chase | null {
     return this.sim.chase;
   }
+  /** the side along x the referee's stand is on (`Simulation.refSide`: a match sets it as it changes ends) */
+  get refSide(): 1 | -1 {
+    return this.sim.refSide;
+  }
+  set refSide(side: 1 | -1) {
+    this.sim.refSide = side;
+  }
   /** the drill being played: the simulation steps it */
   get mode(): Mode | null {
     return this.currentMode;
