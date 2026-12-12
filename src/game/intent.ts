@@ -130,7 +130,7 @@ export interface Look {
  * This frame's intent, from the keys, the mouse buttons and the touch stick (all of them come
  * through `Input`) and from where the player looks. It takes the button edges it reads.
  */
-export function readIntent(input: Hands, look: Look, out: Intent = idleIntent()): Intent {
+export function readIntent(input: Hands, look: Look, out: Intent = idleIntent(), autoSprint = false): Intent {
   // ---- movement relative to where the player looks
   const ahead = input.isDown('KeyW') || input.isDown('ArrowUp');
   const back = input.isDown('KeyS') || input.isDown('ArrowDown');
@@ -163,7 +163,9 @@ export function readIntent(input: Hands, look: Look, out: Intent = idleIntent())
   out.moveX = mx;
   out.moveZ = mz;
   out.helped = true;
-  out.sprint = input.isDown('ShiftLeft') || input.isDown('ShiftRight') || (stick.active && stick.sprint);
+  // (auto sprint: full pace without Shift, and Shift walks; the stick sprints however far it is pushed)
+  const shift = input.isDown('ShiftLeft') || input.isDown('ShiftRight');
+  out.sprint = autoSprint ? !shift : shift || (stick.active && stick.sprint);
   out.yaw = yaw;
   out.pitch = look.pitch;
   out.firstPerson = look.mode === 'fp';

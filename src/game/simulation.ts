@@ -3,6 +3,7 @@ import { ASSIST, COURT, PLAYER, type SetLevel } from '../config';
 import { Rng } from '../core/mathx';
 import { BOARD_X, BOARD_Z, type BallEnv, type CollisionEvent } from '../physics/ball';
 import type { Athlete } from './athlete';
+import type { AttackTarget } from './approachAssist';
 import { BallEntity, type TouchKind } from './ballEntity';
 import type { AiHost, Brain } from './brains';
 import { ContactSystem, type ContactEvent, type SetOption } from './contact';
@@ -58,6 +59,8 @@ export interface SimDrill {
   canServe?(a: Athlete): boolean;
   /** the next ball is the player's to set (a pass is in the air for them): their seat takes the last steps onto it, and takes them up for it */
   userSetsNext?(): boolean;
+  /** what the player's attack is heading for (the approach assist follows the run to it); null: no attack of theirs */
+  userAttack?(): AttackTarget | null;
 }
 
 /**
