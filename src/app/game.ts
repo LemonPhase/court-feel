@@ -609,10 +609,25 @@ export class Game implements AiHost {
     this.fx.audio.setCrowdShare(VENUE.crowdSound);
   }
 
+  /**
+   * The arena of the venue before, out of the scene but not yet freed: it is freed once the new one has been
+   * drawn (`render`), so that three.js keeps the shader programs both venues use instead of compiling them again
+   */
+  private retiredArena: Arena | null = null;
+
+  /** after a frame is drawn: the venue before is no longer needed */
+  private freeRetiredArena(): void {
+    this.retiredArena?.dispose();
+    this.retiredArena = null;
+  }
+
   /** rebuild what stands round the court (the court, the net and everyone on it stay where they are) */
   private changeVenue(id: VenueId): void {
     const netTop = this.arena.netTop;
-    this.arena.dispose();
+    // two changes before a frame was drawn: the first one's arena was never seen
+    this.retiredArena?.dispose();
+    this.retiredArena = this.arena;
+    this.scene.remove(this.arena.group);
     setVenue(id);
     this.arena = new Arena(this.renderer, this.scene);
     this.arena.setNetHeight(netTop);
@@ -768,6 +783,7 @@ export class Game implements AiHost {
     if (this.fx.replaying) {
       this.renderer.info.reset();
       this.post.render(dt);
+      this.freeRetiredArena();
       return;
     }
     this.render(dt);
@@ -933,6 +949,7 @@ export class Game implements AiHost {
     if (!draw) return;
     this.renderer.info.reset();
     this.post.render(dt);
+    this.freeRetiredArena();
   }
 
   /**
@@ -1290,6 +1307,7 @@ export class Game implements AiHost {
     if (!draw) return;
     this.renderer.info.reset();
     this.post.render(realDt);
+    this.freeRetiredArena();
     if (this.debug.visible) this.debug.update(this.debugInfo());
   }
 

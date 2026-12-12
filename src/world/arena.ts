@@ -569,7 +569,11 @@ export class Arena {
     });
   }
 
-  /** Take the arena out of the scene and free what it holds on the GPU (the venue is being changed). */
+  /**
+   * Take the arena out of the scene and free what it holds on the GPU (the venue is being changed).
+   * The game frees the old arena only after the new one has been drawn once (`Game.changeVenue`), so the
+   * new one's materials find the shader programs the two venues share still compiled.
+   */
   dispose(): void {
     this.scene.remove(this.group);
     const seen = new Set<THREE.Material>();
@@ -593,8 +597,9 @@ export class Arena {
     this.skyTex?.dispose();
     this.envTarget?.dispose();
     this.envTarget = null;
+    // the next venue's arena may already light the scene
+    if (this.scene.environment === this.envMap) this.scene.environment = null;
     this.envMap = null;
-    this.scene.environment = null;
     this.reflection.dispose();
   }
 
