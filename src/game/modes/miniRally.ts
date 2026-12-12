@@ -228,9 +228,19 @@ export class MiniRally extends Mode {
     return this.plays ? this.plays[this.callOn] : null;
   }
 
-  /** the user plays a position the setter sets (outside, middle, opposite) */
+  /**
+   * The run you make as a hitter the setter sets: 'front' from the net (an outside, a middle, an
+   * opposite: you come off it as a ball to defend is played), null when you are no hitter (a
+   * setter, a libero). A match goes by your place in its rotation: 'back' for the pipe and the D,
+   * run from behind the 3 m line, and none while you hold no hitter's job or are off the court.
+   */
+  protected get userRun(): 'front' | 'back' | null {
+    return SET_PLAYS[this.position] ? 'front' : null;
+  }
+
+  /** the user holds a job the setter sets (outside, middle, opposite; in a match the pipe and the D too) */
   private get hitter(): boolean {
-    return !!SET_PLAYS[this.position];
+    return this.userRun !== null;
   }
 
   /**
@@ -333,7 +343,8 @@ export class MiniRally extends Mode {
     const toUs = g.ball.pos.z > 0 || g.ball.ensurePrediction(g.env).land.z > 0;
     const defending = toUs && (sit === 'theirHit' || sit === 'theirFree' || lt.kind === 'block');
     const phase = rallyAttackPhase({
-      frontRowHitter: this.position === 'OH' || this.position === 'OPP' || this.position === 'MB',
+      frontRowHitter: this.userRun === 'front',
+      backRowHitter: this.userRun === 'back',
       playingIt: this.userSetsNext() || this.yourBackupSet || this.yourFreeBall,
       ourSide: lt.side === 1,
       touches: home.touches,

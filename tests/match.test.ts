@@ -4,7 +4,9 @@ import { COURT, MATCH, type PositionId, type Settings } from '../src/config';
 import type { Athlete } from '../src/game/athlete';
 import type { ContactEvent } from '../src/game/contact';
 import { Match } from '../src/game/modes/match';
+import { D_PLAY, SETTER_PLAYS, SETTER_SPOT } from '../src/game/plays';
 import { outOfOrder, type CourtPos, type Slot } from '../src/game/rotation';
+import { solveApex } from '../src/physics/solve';
 import { headlessGame } from './headlessGame';
 
 type Side = 1 | -1;
@@ -346,6 +348,135 @@ describe('the match: what the hint line tells a back-row player', () => {
     (g.inside as unknown as { phase: string }).phase = 'live';
     g.match.home.passToSetter = () => ({ t: 1, x: 1 });
     expect(g.match.hint()).not.toMatch(/QUICK/);
+  });
+});
+
+describe('the match: your run (the approach assist and the run-up guide) goes by your place in the rotation', () => {
+  type Game = ReturnType<typeof start>;
+  /** a rally is on and a ball has just left `from` for `to`, played by `by` (not you) */
+  const ball = (g: Game, by: Athlete, kind: 'pass' | 'spike', from: number[], to: number[], apex: number) => {
+    g.inside.phase = 'live';
+    g.host.ballLive = true;
+    const v = { x: 0, y: 0, z: 0 };
+    const zero = { x: 0, y: 0, z: 0 };
+    solveApex({ x: from[0], y: from[1], z: from[2] }, { x: to[0], y: to[1], z: to[2] }, apex, zero, v);
+    g.sim.ball.launch({ x: from[0], y: from[1], z: from[2] }, v, zero, 0, g.sim.simTime);
+    g.sim.ball.lastTouch = { athlete: by, kind, side: by.side, t: g.sim.simTime };
+  };
+  /** our pass is on its way to our setter, played by a team-mate */
+  const ourPass = (g: Game) => {
+    const home = g.match.home;
+    const by = [...home.players.values()].find((a) => a !== g.host.me && a !== home.players.get('S'))!;
+    ball(g, by, 'pass', [-2, 0.9, 6], [SETTER_SPOT.x, 2.4, SETTER_SPOT.z], 5);
+    home.situation = 'ourFirstBall';
+    home.touches = 1;
+    home.receiver = null;
+  };
+  /** their attack is on its way down into our court, and a team-mate is sent to dig it */
+  const theirHit = (g: Game) => {
+    const home = g.match.home;
+    ball(g, g.match.away.players.get('OH1')!, 'spike', [3, 3.2, -0.6], [-2.5, 0.2, 6], 3.3);
+    home.situation = 'theirHit';
+    home.touches = 0;
+    home.receiver = [...home.players.values()].find((a) => a !== g.host.me)!;
+  };
+
+  it('a front-row outside comes off the net to their run as their attack is hit, and runs it on our pass (as in the Mini Rally)', () => {
+    const g = start('OH', { serve: -1 });
+    expect(g.match.rotation(1).frontRow('OHa')).toBe(true);
+    theirHit(g);
+    expect(g.match.userAttack()?.kind).toBe('start');
+    ourPass(g);
+    expect(g.match.userAttack()).not.toBeNull();
+  });
+
+  it('a back-row outside defends their attack (no run pulls them off their place), and on our pass goes to where the pipe starts', () => {
+    const g = start('OH', { serve: 1 });
+    // a side-out each: you are at 1, in the back row, and they serve
+    g.point(-1);
+    g.point(1);
+    g.point(-1);
+    expect(g.match.rotation(1).frontRow('OHa')).toBe(false);
+    theirHit(g);
+    expect(g.match.userAttack()).toBeNull();
+    expect(g.match.runGuide()).toBeNull();
+    ourPass(g);
+    const pipe = SETTER_PLAYS.PIPE[0].lane;
+    expect(g.match.userAttack()).toMatchObject({ kind: 'start', x: pipe.sx, z: pipe.sz });
+    expect(pipe.sz).toBeGreaterThan(COURT.attackLine);
+  });
+
+  it('a back-row opposite (the setter in the front row) defends their attack, and on our pass goes to where the D starts', () => {
+    const g = start('OPP', { serve: 1 });
+    // three side-outs of ours: the setter is at 4, you are at 1
+    for (let i = 0; i < 3; i++) {
+      g.point(-1);
+      g.point(1);
+    }
+    g.point(-1);
+    expect(g.match.rotation(1).setterFront).toBe(true);
+    theirHit(g);
+    expect(g.match.userAttack()).toBeNull();
+    ourPass(g);
+    expect(g.match.userAttack()).toMatchObject({ kind: 'start', x: D_PLAY.lane.sx, z: D_PLAY.lane.sz });
+  });
+
+  it('a middle who served plays the back row for that rally: no run to the net, on our pass or on their attack', () => {
+    const g = start('MB', { serve: -1 });
+    g.point(1);
+    g.point(-1);
+    g.point(1);
+    expect(g.match.server(1)).toBe(g.host.me);
+    theirHit(g);
+    expect(g.match.userAttack()).toBeNull();
+    ourPass(g);
+    expect(g.match.userAttack()).toBeNull();
+    expect(g.match.runGuide()).toBeNull();
+  });
+
+  it('a middle who is off for the libero stays at the side: the approach assist, full on, never runs them onto the court', () => {
+    const g = start('MB', { serve: -1 });
+    (g.host.settings as Settings).approachAssist = 1;
+    g.point(1);
+    g.point(-1);
+    g.point(1);
+    g.point(-1);
+    const me = g.host.me;
+    expect(g.match.benched(1)).toBe(me);
+    let run = false;
+    let onCourt = false;
+    let rallies = 0;
+    let was = '';
+    g.run(60, () => {
+      // (their serve only: when we win it back you rotate, and are on again)
+      if (g.match.benched(1) !== me) return true;
+      if (g.inside.phase === 'live') {
+        run ||= g.match.userAttack() !== null;
+        onCourt ||= Math.abs(me.pos.x) < COURT.halfWidth;
+      }
+      if (g.inside.phase === 'dead' && was === 'live') rallies++;
+      was = g.inside.phase;
+      return rallies >= 2;
+    });
+    expect(rallies).toBeGreaterThanOrEqual(1);
+    expect(run).toBe(false);
+    expect(onCourt).toBe(false);
+  });
+
+  it('a setter and a libero have no run of their own, in any rotation', () => {
+    for (const pos of ['S', 'L'] as const) {
+      const g = start(pos, { serve: -1 });
+      for (let turn = 0; turn < 6; turn++) {
+        if (g.match.benched(1) !== g.host.me) {
+          theirHit(g);
+          expect(g.match.userAttack()).toBeNull();
+          ourPass(g);
+          expect(g.match.userAttack()).toBeNull();
+        }
+        g.point(1);
+        g.point(-1);
+      }
+    }
   });
 });
 
