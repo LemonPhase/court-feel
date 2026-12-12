@@ -260,6 +260,16 @@ export class SpikeDrill extends Mode {
     }
   }
 
+  /**
+   * Leaving the drill (another drill, or the menu): the timing rings go with it, and the circle
+   * they close onto. Only the Spike Drill and the Mini Rally draw them (`runRings`), so rings left
+   * closing stayed on screen, frozen, in the next drill (MatusGib, 2026-12-12).
+   */
+  teardown(): void {
+    this.g.hud.runRings(null, null);
+    super.teardown();
+  }
+
   setup(): void {
     const g = this.g;
     const me = g.me;

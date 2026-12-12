@@ -84,6 +84,16 @@ export class MiniRally extends Mode {
   /** ... and the take-off spot and the timing rings on the floor */
   private guide!: GuideMark;
 
+  /**
+   * Leaving the drill (another drill, or the menu): the timing rings go with it, and the circle
+   * they close onto. Only the Spike Drill and the Mini Rally draw them (`runRings`), so rings left
+   * closing stayed on screen, frozen, in the next drill (MatusGib, 2026-12-12).
+   */
+  teardown(): void {
+    this.g.hud.runRings(null, null);
+    super.teardown();
+  }
+
   setup(): void {
     const g = this.g;
     this.tossT = null;
