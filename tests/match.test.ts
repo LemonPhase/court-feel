@@ -376,6 +376,19 @@ describe('the match: sets', () => {
     expect(Math.sign(g.match.benched(-1).pos.x)).toBe(-before);
   });
 
+  it('the referee’s stand is a place in the hall: after a change of ends it is solid by the other post, and leaving the match puts it back', () => {
+    const g = start('OH', { bestOf: 3, serve: 1 });
+    expect(g.sim.refSide).toBe(1);
+    for (let i = 0; i < 25; i++) g.point(1);
+    expect(g.match.ends).toBe(-1);
+    expect(g.sim.refSide).toBe(-1);
+    // every body on the court meets it there
+    g.frame();
+    expect(g.sim.athletes.map((a) => a.refSide)).toEqual(g.sim.athletes.map(() => -1));
+    g.match.teardown();
+    expect(g.sim.refSide).toBe(1);
+  });
+
   it('a match of one set is over when the set is: nothing more is served', () => {
     const g = start('OH', { bestOf: 1, serve: -1 });
     for (let i = 0; i < 25; i++) g.point(-1);

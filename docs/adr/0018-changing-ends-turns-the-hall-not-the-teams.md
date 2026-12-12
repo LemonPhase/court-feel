@@ -16,9 +16,14 @@ of a number nobody looks at.
 
 ## Consequences
 
-- The simulation knows the ends only as `Match.ends`, and uses it for one
-  thing: the side of the court the benches are on, where the player who is
-  off stands.
+- The simulation knows the ends as `Match.ends`, and uses it for two things,
+  the two places in the hall that the play can meet and that are not the
+  same from both ends. One is the side of the court the benches are on, where
+  the player who is off stands. The other is the referee's stand, which is
+  solid: a body goes round it, a dive stops short of it and the way round a
+  post is longer on its side. The match tells the simulation which post it
+  is by (`Simulation.refSide`) in the same breath as it sends `changeEnds`,
+  so the stand a player runs into is the one on the screen.
 - The net, the posts and the antennae are the same from both ends and their
   shaders read the court's own coordinates, so they are not turned. Anything
   new that stands in the hall goes in `Arena.group` and turns with it; anything

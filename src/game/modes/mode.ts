@@ -74,6 +74,11 @@ export interface DrillHud {
 export interface DrillHost extends AiHost {
   /** a drill with a rally in it says when the ball is in play: the brains only read it */
   ballLive: boolean;
+  /**
+   * The side along x the referee's stand is on (`Simulation.refSide`): +1 as the hall is built. A
+   * match sets it as it changes ends, with the `changeEnds` event that turns the hall on the screen.
+   */
+  refSide: 1 | -1;
   readonly brains: ReadonlyMap<Athlete, Brain>;
   clearBrains(): void;
   readonly judge: Judge;

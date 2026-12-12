@@ -230,12 +230,22 @@ export class Match extends MiniRally {
     }
   }
 
+  /**
+   * The hall is turned to `ends`: on the screen (the `changeEnds` event), and in the play, for the
+   * one thing of the hall that is solid and not the same from both ends, the referee's stand.
+   */
+  private turnHall(ends: Side): void {
+    const g = this.g;
+    this.ends = ends;
+    g.refSide = ends;
+    g.events.emit('changeEnds', { ends });
+  }
+
   protected override lineUp(): void {
     const g = this.g;
     if (this.turnEnds) {
       this.turnEnds = false;
-      this.ends = -this.ends as Side;
-      g.events.emit('changeEnds', { ends: this.ends });
+      this.turnHall(-this.ends as Side);
     }
     this.seat();
     const off = this.userOff;
@@ -523,7 +533,7 @@ export class Match extends MiniRally {
     const g = this.g;
     g.benchUser(false);
     // the hall goes back the way it stands for every drill
-    if (this.ends !== 1) g.events.emit('changeEnds', { ends: 1 });
+    if (this.ends !== 1) this.turnHall(1);
     super.teardown();
   }
 }
