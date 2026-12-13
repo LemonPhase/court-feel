@@ -1,5 +1,5 @@
-import { BALL, COURT, MATCH, SERVE, SERVE_DRILL, SERVE_KINDS, type PositionId, type ServeKind } from '../../config';
-import { stop } from '../../ai/brain';
+import { AI, BALL, COURT, MATCH, SERVE, SERVE_DRILL, SERVE_KINDS, type PositionId, type ServeKind } from '../../config';
+import { moveTo } from '../../ai/brain';
 import { SLOT_KEY, SLOTS, type TeamAI } from '../../ai/team';
 import { kbd } from '../../core/kbd';
 import { yawFromDir } from '../../core/mathx';
@@ -31,18 +31,25 @@ interface Squad {
   team: TeamAI;
   rot: Rotation;
   who: Record<Member, Athlete>;
-  /** the seating last given to the team (who is off, at which turn, at which end): it is seated again only when this changes */
+  /** the seating last given to the team (who is off, at which turn): it is seated again only when this changes */
   seated: string;
 }
 
-/** the one of the seven who is off the court: stands at the side and watches */
+/**
+ * The one of the seven who is off the court: goes to the side and watches from there. It walks
+ * there as the others walk back between points (`AI.between`), turning to the court over the last
+ * of it: a middle the libero comes on for leaves the court on its feet.
+ */
 class Off implements Brain {
   constructor(
     public athlete: Athlete,
-    private yaw: number,
+    private at: Spot & { yaw: number },
   ) {}
   step(): void {
-    stop(this.athlete, this.yaw);
+    const a = this.athlete;
+    const B = AI.between;
+    const near = Math.hypot(this.at.x - a.pos.x, this.at.z - a.pos.z) <= B.turn;
+    moveTo(a, this.at.x, this.at.z, { face: near ? this.at.yaw : undefined, arrive: B.arrive, sprintDist: Infinity, urgency: B.jog });
   }
 }
 
@@ -126,7 +133,7 @@ export class Match extends MiniRally {
     this.scoreHome = this.scoreAway = this.score = 0;
     this.servingSide = this.match.serving;
     this.placeSaid = '';
-    this.seat();
+    this.seat(true);
   }
 
   protected override firstServe(): Side {
@@ -190,26 +197,23 @@ export class Match extends MiniRally {
     return SERVE_KINDS[this.serveIdx];
   }
 
-  /** a team's seating changed for this serve: its players are put on their new places, not left to walk the rest (`walkOn`) */
-  private reseated = false;
-
-  /** between two serves of one rotation the players walk back, as in the Mini Rally; a rotation, a replacement or a change of ends puts them on their places */
-  protected override walkOn(first: boolean): boolean {
-    return super.walkOn(first) && !this.reseated;
-  }
-
-  /** give each team the seating of its rotation, if it has changed: who holds each job, and who is off */
-  private seat(): void {
-    const g = this.g;
-    this.reseated = false;
+  /**
+   * Give each team the seating of its rotation, if it has changed: who holds each job, and who is
+   * off. Done as a point ends (`count`), so the walk back while the banner shows is to the places of
+   * the rotation the next ball is served in, and a replacement is walked: the one who comes on from
+   * the side, the one who goes off to it. (It was done as the next ball was set up: the players
+   * walked to the places of the rotation they had just left and were then put on the new ones, a
+   * jump of 1.5 to 5 m. Play-test of #183, issue #186.) `put`: a new match, the one who is off
+   * stands at the side from the start.
+   */
+  private seat(put = false): void {
     for (const side of SIDES) {
       const q = this.squad(side);
       const serving = this.servingSide === side;
       const off = q.rot.bench(serving);
-      const key = `${q.rot.turns} ${off} ${this.ends}`;
+      const key = `${q.rot.turns} ${off}`;
       if (key === q.seated) continue;
       q.seated = key;
-      this.reseated = true;
       const jobs = q.rot.jobs(serving);
       const seats = {} as Record<Slot, Athlete>;
       const serve = {} as Record<Slot, Spot>;
@@ -222,12 +226,36 @@ export class Match extends MiniRally {
         serverSlot: q.rot.serverSlot,
         lineUp: { receive: MATCH.receive[q.rot.turns], serve, keep: MATCH.keepOrder },
       });
-      const a = q.who[off];
-      if (a.isUser) continue;
-      const at = this.benchSpot(side);
-      a.place(at.x, at.z, at.yaw);
-      g.setBrain(a, new Off(a, at.yaw));
+      this.sitOut(side, put);
     }
+  }
+
+  /**
+   * The one of a team who is off goes to the side (you are walked there as the next ball is set
+   * up: `userSpot`). `put`: stood there, not left to walk (a new match, the hall turned round).
+   */
+  private sitOut(side: Side, put: boolean): void {
+    const a = this.benched(side);
+    if (a.isUser) return;
+    const at = this.benchSpot(side);
+    if (put) a.place(at.x, at.z, at.yaw);
+    this.g.setBrain(a, new Off(a, at));
+  }
+
+  /**
+   * Both teams as they are seated for the next serve, and what is yours with your place in it:
+   * your hitters when you set, your routes. As a point ends, and again as the ball is set up (a new
+   * match, a serve taken again).
+   */
+  private seatForServe(): void {
+    this.seat();
+    // your hitters as they are seated now; in the front row the opposite hits the D and the dump is yours
+    const c = this.setterCalls;
+    c.frontRow = this.userSetter && this.home.setterFront;
+    if (!c.frontRow && c.pick === 'DUMP') c.pick = null;
+    this.bindHitters();
+    this.routesNow();
+    this.frontSet = 0;
   }
 
   /**
@@ -246,19 +274,14 @@ export class Match extends MiniRally {
     if (this.turnEnds) {
       this.turnEnds = false;
       this.turnHall(-this.ends as Side);
+      // the benches are a place in the hall: the one who is off is on the other side of the court now
+      for (const side of SIDES) this.sitOut(side, true);
     }
-    this.seat();
+    this.seatForServe();
     const off = this.userOff;
     if (!g.autoUser) g.benchUser(off);
     if (off) g.hud.setCallSheet(null);
-    // your hitters as they are seated now; in the front row the opposite hits the D and the dump is yours
-    const c = this.setterCalls;
-    c.frontRow = this.userSetter && this.home.setterFront;
-    if (!c.frontRow && c.pick === 'DUMP') c.pick = null;
-    this.bindHitters();
-    this.routesNow();
     if (this.userServes) g.serveKind = this.serveKind;
-    this.frontSet = 0;
     this.sayPlace();
   }
 
@@ -413,6 +436,8 @@ export class Match extends MiniRally {
     this.scoreHome = this.match.home;
     this.scoreAway = this.match.away;
     this.servingSide = this.match.serving;
+    // seated for the next serve at once: the walk back is to the places of the rotation it is served in
+    this.seatForServe();
   }
 
   protected override announce(mine: boolean): void {

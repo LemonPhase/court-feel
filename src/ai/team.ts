@@ -225,6 +225,12 @@ export class TeamPlayer implements Brain {
   private lookT = -Infinity;
   /** what it was doing as the rally went on: kept for a reaction time after the whistle (`TeamAI.holding`) */
   private readonly going: AthleteCmd = { moveX: 0, moveZ: 0, sprint: false, faceYaw: null };
+  /**
+   * Just come on from the side (a match's replacement, `TeamAI.seatAll`): it runs to its place for
+   * the next serve, where the others jog back to theirs, until that ball is in play. A libero
+   * comes on at a run: the walk from the side is longer than the time between two serves.
+   */
+  comingOn = false;
   /** scratch: where its eyes go between points (`TeamAI.gazeAt`), and its hands (`underTheHands`) */
   private readonly gazeP = { x: 0, y: 0, z: 0 };
   private readonly hp = new THREE.Vector3();
@@ -324,7 +330,15 @@ export class TeamPlayer implements Brain {
     // anyone just walking to a spot gives way to the others
     if (!this.firm) giveWay(this.athlete, this.team.mates(this.athlete));
     // (what it was doing as the rally went on: kept for a reaction time after the whistle)
-    if (g.ballLive && !this.team.between) Object.assign(this.going, this.athlete.cmd);
+    if (g.ballLive && !this.team.between) {
+      Object.assign(this.going, this.athlete.cmd);
+      this.comingOn = false;
+    }
+  }
+
+  /** this player held another job until now (`TeamAI.seatAll`): what it was doing as the rally went on is still what it was doing */
+  carryOn(from: TeamPlayer): void {
+    Object.assign(this.going, from.going);
   }
 
   /**
@@ -483,7 +497,7 @@ export class TeamPlayer implements Brain {
       face: this.jogging ? undefined : look,
       arrive: B.arrive,
       sprintDist: Infinity,
-      urgency: B.jog,
+      urgency: this.comingOn ? 1 : B.jog,
     });
   }
 
@@ -1013,16 +1027,27 @@ export class TeamAI {
    * A match's rotation: who holds each job from now on, whether the setter is in the front row,
    * which job serves and where each stands for the serve. Every AI player gets the brain of its new
    * job. What the team has learnt of the other side (`pinReads`, `scout`) is the team's and stays.
+   * A team is seated as a point ends: a player who stays on is still doing what it was as the
+   * whistle went (`TeamPlayer.carryOn`), and one who was not on the court comes on at a run.
    */
   seatAll(seats: Record<Slot, Athlete>, to: { setterFront: boolean; serverSlot: Slot; lineUp: LineUp }): void {
     this.setterFront = to.setterFront;
     this.serverSlot = to.serverSlot;
     this.lineUp = to.lineUp;
     this.endPlay();
+    const was = new Map(this.brains);
+    const on = new Set(this.players.values());
     this.players.clear();
     this.brains.clear();
     this.userSlot = null;
-    for (const slot of SLOTS) this.add(slot, seats[slot], seats[slot].isUser);
+    for (const slot of SLOTS) {
+      const a = seats[slot];
+      this.add(slot, a, a.isUser);
+      const b = this.brains.get(a);
+      const old = was.get(a);
+      if (b && old) b.carryOn(old);
+      if (b && on.size > 0 && !on.has(a)) b.comingOn = true;
+    }
   }
 
   /** the place a job has in defence: its own, but that the setter and the opposite change places when the setter is in the front row */

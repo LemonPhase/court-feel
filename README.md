@@ -759,6 +759,8 @@ screen show them. Only your player uses them; AI players keep the defaults.
      team in the serve-receive shape of that rotation (the same three pass in
      every one: the two outsides and the libero), the serving team with its
      front row together at the net. Then everyone goes to their own job.
+     Between points the players walk to their places for the next serve: the
+     places of the new rotation when their team has just turned.
    * **Your serve.** When you rotate to 1 the serve is yours: you are walked
      behind the end line, **1 / 2 / 3** pick the serve and **Q** tosses it, as
      in the Serve Drill. You have 8 seconds from the whistle and one toss: once
@@ -777,8 +779,8 @@ screen show them. Only your player uses them; AI players keep the defaults.
    * **The libero.** Seven a side: the libero plays the back row for whichever
      middle is there, never serves, never blocks and never attacks the ball
      above the net. A middle who rotates to 1 serves and stays on until the
-     serve is lost; then the libero comes on for them. The one who is off
-     stands at the side of the court. As a middle you are off for those
+     serve is lost; then the libero comes on for them, at a run, as the middle
+     walks off. The one who is off stands at the side of the court. As a middle you are off for those
      rotations and watch (your stick and buttons do nothing until you are back
      on); as the libero you are off only while a middle serves.
    * **Changing ends.** After every set, and at 8 in the deciding set, the

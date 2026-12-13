@@ -516,13 +516,8 @@ export class MiniRally extends Mode {
     return r && r.touch === this.g.ball.lastTouch ? r : null;
   }
 
-  /** before the teams are put on their spots for a serve (a match seats its rotation here) */
+  /** as the teams are set up for a serve (a match turns the hall here after a change of ends, and tells you your place) */
   protected lineUp(): void {}
-
-  /** after a point the players walk to their spots for the next serve (a match puts them there when a rotation has changed the places) */
-  protected walkOn(first: boolean): boolean {
-    return !first;
-  }
 
   /** where you stand for the serve */
   protected userSpot(form: 'receive' | 'defense'): { x: number; z: number } {
@@ -540,7 +535,7 @@ export class MiniRally extends Mode {
     this.home.serving = this.servingSide === 1;
     this.away.serving = this.servingSide === -1;
     // (after a point everyone on its feet walks the rest: only a straggler is put on its spot, as the serve goes: `straggle`)
-    const keep = this.walkOn(first) ? Infinity : 0;
+    const keep = first ? 0 : Infinity;
     this.home.place(homeForm, keep);
     this.away.place(awayForm, keep);
     const spot = this.userSpot(homeForm);

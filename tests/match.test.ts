@@ -86,8 +86,8 @@ describe('the match: who is on the court', () => {
     const g = start('S', { serve: -1 });
     // twelve side-outs take both teams through all six rotations, receiving and serving
     for (let i = 0; i < 12; i++) {
-      // (you are walked to your place, as everyone is; the whistle comes after)
-      g.run(3, () => !g.seat.walking);
+      // (everyone walks to their place, you too: they are on it for the whistle)
+      expect(g.run(6, () => g.inside.phase === 'serve')).toBe(true);
       for (const side of [1, -1] as const) {
         const serving = g.match.servingSide === side;
         expect(outOfOrder(g.standing(side), serving), `turn ${g.match.rotation(side).turns} of ${side}, serving ${serving}`).toBeNull();
@@ -481,6 +481,75 @@ describe('the match: your run (the approach assist and the run-up guide) goes by
 });
 
 describe('the match: between points', () => {
+  type Game = ReturnType<typeof start>;
+  /** the furthest any of `who` moved in one step of the simulation, from now until the whistle for the next serve */
+  const biggestStep = (g: Game, who: readonly Athlete[]) => {
+    const was = new Map(who.map((a) => [a, { x: a.pos.x, z: a.pos.z }]));
+    let far = 0;
+    const whistle = g.run(
+      12,
+      () => g.inside.phase === 'serve',
+      () => {
+        for (const a of who) {
+          const p = was.get(a)!;
+          far = Math.max(far, Math.hypot(a.pos.x - p.x, a.pos.z - p.z));
+          p.x = a.pos.x;
+          p.z = a.pos.z;
+        }
+      },
+    );
+    expect(whistle).toBe(true);
+    return far;
+  };
+  const dist = (a: Athlete, to: { x: number; z: number }) => Math.hypot(a.pos.x - to.x, a.pos.z - to.z);
+
+  it('a team that wins the serve back walks to its places of the new rotation: nobody is put on a place in a jump as the next ball is set up', () => {
+    const g = start('S', { serve: -1 });
+    expect(g.run(12, () => g.inside.phase === 'live')).toBe(true);
+    const others = g.sim.athletes.filter((a) => a !== g.host.me);
+    // we win the rally: we rotate, and our outside who was at 2 goes back to serve
+    g.inside.endPoint(1);
+    expect(g.match.rotation(1).turns).toBe(1);
+    // (a step of the simulation at a sprint is under 0.1 m)
+    expect(biggestStep(g, others)).toBeLessThan(0.3);
+    // and they are there for the whistle: in order, the front row at the net
+    expect(outOfOrder(g.standing(1), true)).toBeNull();
+    expect(outOfOrder(g.standing(-1), false)).toBeNull();
+  });
+
+  it('when a middle’s serve is lost the libero walks on for them and the middle walks off to the side: neither is put there', () => {
+    const g = start('S', { serve: -1 });
+    // two side-outs of ours: our middle is at 1 and serves, the libero is off
+    g.point(1);
+    g.point(-1);
+    g.point(1);
+    const middle = g.match.server(1);
+    const libero = g.match.benched(1);
+    expect([middle.role, libero.role]).toEqual(['MB', 'L']);
+    expect(g.run(12, () => g.inside.phase === 'live')).toBe(true);
+    const side = { x: libero.pos.x, z: libero.pos.z };
+    g.inside.endPoint(-1);
+    expect(g.match.benched(1)).toBe(middle);
+    expect(biggestStep(g, [middle, libero])).toBeLessThan(0.3);
+    // the libero is on the court for their serve, and the middle ends up where the libero stood
+    expect(Math.abs(libero.pos.x)).toBeLessThan(COURT.halfWidth);
+    expect(g.run(8, () => dist(middle, side) < 0.5)).toBe(true);
+  });
+
+  it('for a reaction time after the whistle every player carries on as they were, whoever won the rally: a team that rotates too', () => {
+    const after = (winner: Side) => {
+      const g = start('S', { serve: -1 });
+      expect(g.run(12, () => g.inside.phase === 'live')).toBe(true);
+      // (the serve is on its way: the passers are moving to it)
+      g.run(0.8);
+      g.inside.endPoint(winner);
+      g.run(0.15);
+      return g.sim.athletes.filter((a) => a !== g.host.me).map((a) => [a.role, a.side, a.pos.x.toFixed(3), a.pos.z.toFixed(3)].join(' '));
+    };
+    // (they win it: nobody rotates; we win it: we rotate and are seated anew)
+    expect(after(1)).toEqual(after(-1));
+  });
+
   it('you are still over the net as the serve comes: you are put on your own place of this rotation', () => {
     const g = start('OH', { serve: 1 });
     // a side-out each: you are at 1, the back-row outside, and they serve
