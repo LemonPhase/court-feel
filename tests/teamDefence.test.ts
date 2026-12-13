@@ -2732,6 +2732,54 @@ describe('between points (Mini Rally)', () => {
     for (const [a, v] of xs) expect(Math.max(...v) - Math.min(...v), a.role).toBeGreaterThan(0.5);
   });
 
+  it('you look where your team-mates do before a serve: over the net or at their server, never back at your own server or at where the last ball died (MatusGib, 2026-12-13)', () => {
+    let atServer = 0;
+    let serverTicks = 0;
+    let ourServe = 0;
+    let ahead = 0;
+    let dead = 0;
+    let away = 0;
+    let inPlay = 0;
+    let was = '';
+    // (you as the libero: your team wins points too, so both sides serve)
+    const h = play(
+      90,
+      (rally, phase, sim) => {
+        const fresh = phase !== was;
+        was = phase;
+        if (fresh) return;
+        const me = [...rally.home.players.values()].find((a) => a.isUser)!;
+        const lt = sim.ball.lastTouch;
+        const sv = [...rally.away.brains.values()].find(
+          (b) => b.job === 'serve' && (b.server.phase === 'walk' || b.server.phase === 'wait'),
+        );
+        if (sv && !sim.ballLive) {
+          serverTicks++;
+          const o = sv.athlete.pos;
+          if (me.gaze && Math.hypot(me.gaze.x - o.x, me.gaze.z - o.z) < 0.1) atServer++;
+        } else if (phase === 'prepare') {
+          dead++;
+          if (me.gaze && me.gaze.z < 0) away++;
+        } else if (sim.ballLive && lt?.kind === 'serve' && lt.side === 1 && sim.ball.pos.z > 0) {
+          ourServe++;
+          if (me.gaze && me.gaze.z < 0) ahead++;
+        } else if (sim.ballLive && lt && lt.kind !== 'serve' && me.gaze === null) inPlay++;
+      },
+      'L',
+    );
+    expect(serverTicks).toBeGreaterThan(100);
+    expect(atServer).toBe(serverTicks);
+    expect(dead).toBeGreaterThan(100);
+    expect(away).toBe(dead);
+    expect(ourServe).toBeGreaterThan(50);
+    expect(ahead).toBe(ourServe);
+    // in play your eyes are on the ball
+    expect(inPlay).toBeGreaterThan(1000);
+    // the next drill starts with your eyes your own
+    h.mode.teardown();
+    expect(h.host.me.gaze).toBeNull();
+  });
+
   it('between points each team walks to its spot for the next serve: the side that won it to defence, the other to receive', () => {
     let checked = 0;
     let switched = 0;

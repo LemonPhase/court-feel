@@ -185,9 +185,9 @@ export class TeamPlayer implements Brain {
   settleFor = 0;
   /** when `look` was last eased (s) */
   private lookT = -Infinity;
-  /** what it was doing as the rally went on: kept for a reaction time after the whistle (`holding`) */
+  /** what it was doing as the rally went on: kept for a reaction time after the whistle (`TeamAI.holding`) */
   private readonly going: AthleteCmd = { moveX: 0, moveZ: 0, sprint: false, faceYaw: null };
-  /** scratch: where its eyes go between points (`gazeAt`), and its hands (`underTheHands`) */
+  /** scratch: where its eyes go between points (`TeamAI.gazeAt`), and its hands (`underTheHands`) */
   private readonly gazeP = { x: 0, y: 0, z: 0 };
   private readonly hp = new THREE.Vector3();
   /** where the set read put this defender: held while their attack flies (null: no read this rally) */
@@ -269,7 +269,7 @@ export class TeamPlayer implements Brain {
 
   step(dt: number, g: AiHost): void {
     this.act(dt, g);
-    this.athlete.gaze = this.gazeAt(g);
+    this.athlete.gaze = this.team.gazeAt(this.slot, this.athlete, this.gazeP);
     // anyone just walking to a spot gives way to the others
     if (!this.firm) giveWay(this.athlete, this.team.mates(this.athlete));
     // (what it was doing as the rally went on: kept for a reaction time after the whistle)
@@ -324,57 +324,6 @@ export class TeamPlayer implements Brain {
     return back || (this.readSpot !== null && this.spot === this.readSpot);
   }
 
-  /** where the eyes go when not on the ball (`AI.gaze`); null: on the ball */
-  private gazeAt(g: AiHost): { x: number; y: number; z: number } | null {
-    const a = this.athlete;
-    const s = a.side;
-    const ball = g.ball;
-    const lt = ball.lastTouch;
-    if (this.holding(g)) return null;
-    if (g.ballLive) {
-      // our own serve: ahead, until it is over the net
-      const ours = lt?.kind === 'serve' && lt.side === s && ball.pos.z * s > 0;
-      return ours ? this.overThere(g) : null;
-    }
-    // their server has the ball: the server, and then the toss
-    for (const b of this.team.opponents?.brains.values() ?? []) {
-      if (b.job !== 'serve' || b.server.phase === 'idle' || b.server.phase === 'done') continue;
-      if (ball.active && b.server.phase !== 'walk' && b.server.phase !== 'wait') return null;
-      const o = b.athlete;
-      this.gazeP.x = o.pos.x;
-      this.gazeP.y = o.height;
-      this.gazeP.z = o.pos.z;
-      return this.gazeP;
-    }
-    return this.overThere(g);
-  }
-
-  /** a point drifting over the other side of the net: two slow waves, from a start of this player's own (its slot and side) */
-  private overThere(g: AiHost): { x: number; y: number; z: number } {
-    const G = AI.gaze;
-    const a = this.athlete;
-    const own = SLOTS.indexOf(this.slot) + (a.side > 0 ? 0 : 0.5);
-    const t = g.simTime * G.rate + own;
-    const wave = (Math.sin(t) + G.second * Math.sin(G.faster * t + own)) / (1 + G.second);
-    this.gazeP.x = clamp(a.pos.x + G.spread * wave, -COURT.halfWidth, COURT.halfWidth);
-    this.gazeP.y = G.height;
-    this.gazeP.z = -a.side * G.depth;
-    return this.gazeP;
-  }
-
-  /** just after the whistle: still on the ball, then pulling up to watch it down (`AI.between`; each slot a little later than the one before) */
-  private holding(g: AiHost): boolean {
-    const B = AI.between;
-    const own = SLOTS.indexOf(this.slot) / (SLOTS.length - 1);
-    return this.sinceOver(g) < AI.reactionTime + B.pause + B.spread * own;
-  }
-  /** how long since the whistle (0 on its first tick, before the team has seen it; Infinity in play or after a ball read going out) */
-  private sinceOver(g: AiHost): number {
-    const T = this.team;
-    if (T.overBy === 'whistle') return g.simTime - T.overAt;
-    return T.overBy === null && !g.ballLive ? 0 : Infinity;
-  }
-
   private act(dt: number, g: AiHost): void {
     const a = this.athlete;
     const face = netYaw(a.side);
@@ -419,8 +368,8 @@ export class TeamPlayer implements Brain {
     }
     // just after the whistle: still going the way it was for a reaction time, then pulling up to
     // watch the ball down (`AI.between`); after that it walks back (the base job, below)
-    if ((a.state === 'ground' || a.state === 'land') && this.holding(g)) {
-      if (this.sinceOver(g) < AI.reactionTime) Object.assign(a.cmd, this.going);
+    if ((a.state === 'ground' || a.state === 'land') && this.team.holding(this.slot)) {
+      if (this.team.sinceOver() < AI.reactionTime) Object.assign(a.cmd, this.going);
       else stop(a, a.yaw);
       return;
     }
@@ -1065,6 +1014,56 @@ export class TeamAI {
   get between(): boolean {
     return this.overBy !== null;
   }
+
+  /** just after the whistle: still on the ball, then pulling up to watch it down (`AI.between`; each slot a little later than the one before) */
+  holding(slot: Slot): boolean {
+    const B = AI.between;
+    const own = SLOTS.indexOf(slot) / (SLOTS.length - 1);
+    return this.sinceOver() < AI.reactionTime + B.pause + B.spread * own;
+  }
+  /** how long since the whistle (0 on its first tick, before the team has seen it; Infinity in play or after a ball read going out) */
+  sinceOver(): number {
+    if (this.overBy === 'whistle') return this.g.simTime - this.overAt;
+    return this.overBy === null && !this.g.ballLive ? 0 : Infinity;
+  }
+
+  /** where the eyes of `a`, our `slot` (an AI player, or you), go when not on the ball (`AI.gaze`), written to `out`; null: on the ball */
+  gazeAt(slot: Slot, a: Athlete, out: V3): V3 | null {
+    const s = this.side;
+    const ball = this.g.ball;
+    const lt = ball.lastTouch;
+    if (this.holding(slot)) return null;
+    if (this.g.ballLive) {
+      // our own serve: ahead, until it is over the net
+      const ours = lt?.kind === 'serve' && lt.side === s && ball.pos.z * s > 0;
+      return ours ? this.overThere(slot, a, out) : null;
+    }
+    // their server has the ball: the server, and then the toss
+    for (const b of this.opponents?.brains.values() ?? []) {
+      if (b.job !== 'serve' || b.server.phase === 'idle' || b.server.phase === 'done') continue;
+      if (ball.active && b.server.phase !== 'walk' && b.server.phase !== 'wait') return null;
+      const o = b.athlete;
+      out.x = o.pos.x;
+      out.y = o.height;
+      out.z = o.pos.z;
+      return out;
+    }
+    return this.overThere(slot, a, out);
+  }
+
+  /** a point drifting over the other side of the net: two slow waves, from a start of this player's own (its slot and side) */
+  private overThere(slot: Slot, a: Athlete, out: V3): V3 {
+    const G = AI.gaze;
+    const own = SLOTS.indexOf(slot) + (this.side > 0 ? 0 : 0.5);
+    const t = this.g.simTime * G.rate + own;
+    const wave = (Math.sin(t) + G.second * Math.sin(G.faster * t + own)) / (1 + G.second);
+    out.x = clamp(a.pos.x + G.spread * wave, -COURT.halfWidth, COURT.halfWidth);
+    out.y = G.height;
+    out.z = -this.side * G.depth;
+    return out;
+  }
+  /** scratch: where your eyes go between points (`gazeAt`) */
+  private readonly userGaze: V3 = { x: 0, y: 0, z: 0 };
 
   /**
    * A ball sent over that will land `AI.between.obvious` m or more past a line, once it has been in
@@ -1839,6 +1838,9 @@ export class TeamAI {
       this.overBy = live ? 'out' : 'whistle';
       this.overAt = now;
     }
+    // (you have no brain here: your eyes go where your team-mates' do)
+    const you = this.user;
+    if (you && this.userSlot) you.gaze = this.gazeAt(this.userSlot, you, this.userGaze);
     if (!live || out) {
       this.receiver = null;
       this.situation = 'dead';
