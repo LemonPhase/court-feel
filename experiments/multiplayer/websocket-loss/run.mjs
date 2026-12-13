@@ -141,13 +141,10 @@ if (process.argv[1] === fileURLToPath(import.meta.url)) {
     while (next < todo.length) {
       const c = todo[next++];
       const started = Date.now();
-      const code = await new Promise((resolve) =>
-        // real-time priority for the case's own processes (they are idle most of the time), so that other work on the machine does not hold a packet or a timer up
-        spawn('chrt', ['-f', '10', 'unshare', '-n', 'node', path.join(here, 'case.mjs'), JSON.stringify(c)], { stdio: 'inherit' }).on(
-          'exit',
-          resolve,
-        ),
-      );
+      // A raised priority, so that other work on the machine does not hold a packet or a timer up.
+      // Not real-time scheduling: under `chrt -f` the Node processes spun at full CPU and starved each other.
+      const args = ['-n', '-15', 'unshare', '-n', 'node', path.join(here, 'case.mjs'), JSON.stringify(c)];
+      const code = await new Promise((resolve) => spawn('nice', args, { stdio: 'inherit' }).on('exit', resolve));
       if (code !== 0) failed++;
       console.log(`${c.name}: ${code === 0 ? 'done' : `FAILED (${code})`} in ${Math.round((Date.now() - started) / 1000)} s`);
     }
