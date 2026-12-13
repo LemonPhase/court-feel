@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { COURT, MATCH, type PositionId, type Settings } from '../src/config';
+import { COURT, MATCH, SERVE, type PositionId, type Settings } from '../src/config';
 import type { Athlete } from '../src/game/athlete';
 import type { ContactEvent } from '../src/game/contact';
 import { Match } from '../src/game/modes/match';
@@ -192,6 +192,28 @@ describe('the match: your serve', () => {
     g.run(0.6);
     expect(g.match.scoreAway).toBe(1);
     expect(g.said.some((s) => s.includes('8 SECONDS'))).toBe(true);
+  });
+
+  it('the number keys pick your serve from the moment the point before ends, while the banner still shows: they call no route', () => {
+    for (const pos of ['OH', 'S'] as const) {
+      // an outside wins the serve back and rotates to 1; a setter starts there, and wins a point on their own serve
+      const g = start(pos, { serve: pos === 'OH' ? -1 : 1 });
+      g.inside.endPoint(1);
+      expect(g.match.server(1)).toBe(g.host.me);
+      expect(g.inside.phase).toBe('dead');
+      g.seat.intent.keys.push('Digit3');
+      g.frame();
+      expect(g.said.filter((s) => s.includes('Calling'))).toEqual([]);
+      expect(g.said.filter((s) => s.startsWith('message Serve'))).toEqual([`message Serve 3: ${SERVE.jump.name} ${MATCH.say.serve}`]);
+      expect(g.host.serveKind).toBe('jump');
+      // it is the serve you are given: you are walked to where a jump serve starts, and the line under the score says the keys
+      expect(g.match.hint()).toContain(SERVE.jump.name);
+      expect(g.run(10, () => g.inside.phase === 'serve' && !g.seat.walking)).toBe(true);
+      // (the walk stops within a step of the spot)
+      expect(Math.abs(g.host.me.pos.z - (COURT.halfLength + SERVE.jump.back))).toBeLessThan(0.2);
+      // (they are the serve's until the ball is tossed)
+      expect(g.match.userServing()).toBe(true);
+    }
   });
 
   it('a toss goes up, and is the only one (FIVB 12.4.2)', () => {

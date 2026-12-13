@@ -216,7 +216,7 @@ export abstract class Mode {
   /** what the user's attack is heading for: the approach assist runs them along the perfect run to it (null: no attack of theirs) */
   userAttack?(): import('../approachAssist').AttackTarget | null;
   canServe?(a: Athlete): boolean;
-  /** a match: the serve is the player's to toss now (the touch controls show TOSS and the serves to pick) */
+  /** a match: the next serve is the player's and not tossed yet, from the end of the point before it (the touch controls show TOSS and the serves to pick) */
   userServing?(): boolean;
   /** a match: the serve coming, or the one in the air, is the player's own (an autopilot serves it as it does in the Serve Drill) */
   serveIsMine?(): boolean;

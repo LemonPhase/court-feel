@@ -552,7 +552,8 @@ export class Match extends MiniRally {
 
   override frame(dt: number): void {
     const g = this.g;
-    // while the serve is yours to toss, 1 2 3 pick it (after it they are your calls again)
+    // while the next serve is yours, from the end of the point before it until your toss, 1 2 3 pick
+    // it (after the toss they are your calls again)
     const serving = this.userServing();
     if (serving) for (let i = 0; i < SERVE_KINDS.length; i++) if (g.keyPressed('Digit' + (i + 1))) this.pickServe(i);
     if (serving || this.userOff || this.match.over) {
@@ -564,9 +565,16 @@ export class Match extends MiniRally {
     super.frame(dt);
   }
 
-  /** the serve is yours to toss now */
+  /**
+   * The next serve is yours and not tossed yet: the number keys (and the touch chips) pick it. From
+   * the moment the point before it ends, not from when the ball is set up: for the 2.6 s the banner
+   * shows the score line already says the serve is yours, and the keys called a route ("You can't
+   * pick a different serve: the number keys change the pipe variation you run", play-test of #183,
+   * issue #186).
+   */
   userServing(): boolean {
-    return this.userServes && (this.phase === 'prepare' || (this.phase === 'serve' && this.tossAfter !== null));
+    if (!this.userServes) return false;
+    return this.phase === 'dead' || this.phase === 'prepare' || (this.phase === 'serve' && this.tossAfter !== null);
   }
 
   /** the serve coming, or in the air, is your own */
@@ -584,7 +592,8 @@ export class Match extends MiniRally {
     this.serveIdx = i;
     g.serveKind = this.serveKind;
     g.hud.message(`Serve ${i + 1}: ${SERVE[this.serveKind].name}`, MATCH.say.serve);
-    // a jump serve starts further back
+    // a jump serve starts further back (picked while the banner shows: you are walked there as the ball is set up)
+    if (this.phase === 'dead') return;
     const s = this.serveStart();
     g.returnUser(s.x, s.z, 0);
   }
@@ -592,7 +601,7 @@ export class Match extends MiniRally {
   override hint(): string {
     if (this.match.over) return `MATCH OVER · ${kbd('N')} play again`;
     if (this.userOff) return this.offLine();
-    if (this.serveIsMine())
+    if (this.userServing() || this.serveIsMine())
       return `YOUR SERVE · ${kbd('1')} ${kbd('2')} ${kbd('3')} ${SERVE[this.serveKind].name} · ${kbd('Q')} toss, hold: higher · ${kbd('LMB')} hit`;
     return super.hint();
   }
