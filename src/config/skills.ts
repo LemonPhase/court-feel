@@ -59,7 +59,8 @@
 // your set's windows are set by feel, with the ring and bar off (`setByFeel`); Default aim assist,
 // the aim assist of an athlete nobody plays (`ai`: a little more reach for an AI player's swing,
 // pass and block), air magnet strength, reach bonus, the set's footwork (`setStep`: how near the
-// spot your body takes the last steps, how it arrives), your dive (`dive`: how far it turns at the
+// spot your body takes the last steps, how it arrives), the approach assist (`approach`: how hard
+// your run is pulled onto the perfect one, when it is planned again), your dive (`dive`: how far it turns at the
 // ball, how long an early one is held back), slow-mo assist, the set slow-mo (when it
 // starts, how slow for the catch and while the ball loads)
 //
@@ -690,6 +691,15 @@ export const CONTACT = {
    * its height alone, and it is the easiest one to get under. Our own estimates.
    */
   overControl: { easy: 10, hard: 20, loss: 0.8, rebound: 0.5, slide: 0.7 },
+  /**
+   * A ball chased back from the other team's free zone (FIVB 10.1.2): it has to cross the net's line
+   * again outside the antenna it went out past, so it is aimed to cross `out` m outside that antenna
+   * (room for the pass's own error: one off by more than that comes back inside it, out) and on, along
+   * the same line, `depth` m into our side, kept at least `near` m off the net and `edge` m inside the
+   * boards; `y` m up, peaking at `apex` m: high, so a team-mate has time to get under it for the third
+   * ball. Our own estimates: a chaser plays it back as a high bump towards their own court, no study.
+   */
+  playBack: { out: 0.9, depth: 3.5, near: 1.5, edge: 1.5, y: 2.4, apex: 5.0 },
   handsErr: 0.7,
   handsMaxSpeed: 15,
   /**
@@ -839,6 +849,45 @@ export const ASSIST = {
    * push the stick (past `deadzone`) the pull is only `pull` of that, so you can walk off it.
    */
   setStep: { radius: 1.2, slow: 0.5, stop: 0.03, pull: 0.5, deadzone: 0.1 },
+  /**
+   * The approach assist (Settings: Approach assist, `src/game/approachAssist.ts`): your body
+   * follows the perfect run to a set to you, blended with your stick by the setting. Off the
+   * plan by `d` m, it is pulled back on at `gain` × d m/s on top of the run. The run is planned
+   * again once you are more than `replanDist` m off it or have turned more than `replanYaw` rad
+   * (the take-off spot moves with the hitting shoulder), at most once in `replanGap` s; a plan
+   * that misses the ball by more than `miss` m is no plan (the run-up rings use it too, `RUN_RINGS.miss`;
+   * it is 0.6 like `AI.approachMiss`, but that is when an AI hitter gives up and may be tuned apart). A pull back onto the
+   * run stronger than `pullSprint` (of full pace) is run at a sprint. To the run's start:
+   * full pace from `arrive` m out, easing to a stop within `stop` m. `gain` measured (#117, Spike
+   * Drill, a player who starts the run early, timed off the coach's toss, 10 seeds: at 0.3 it
+   * holds back a start about 0.2 s early (outside 8/10 met), not one 0.3 s early (0/10); from 0.6
+   * it holds back a start 0.4 s early (10/10); a gain of 3 held back clearly less; full strength
+   * met every set at both).
+   * Past the moment to jump, still on the floor, the run goes on the way it was going at full
+   * pace until you jump or your feet are `netStop` m from where the net stops them (MatusGib,
+   * 2026-12-11: at full strength you only jump; a jump a little late still meets the ball, so the
+   * run must not stop short at the plant).
+   * In the Mini Rally a hitter more than `transitionNear` m from their run's start is taken there
+   * first, and only then run at the set (MatusGib, 2026-12-11: straight after a block the go was
+   * planned from the net, a jump on the spot); about a stride and a half, so a hitter at their
+   * start who has drifted a step is not sent back.
+   * The strengths the help levels give it (`choices`, `HELP_LEVELS`): full for a player new to
+   * games like this, then medium, light, and off for an expert (Claude's call, 2026-12-08, for
+   * MatusGib to check on players).
+   */
+  approach: {
+    gain: 10,
+    replanDist: 0.5,
+    replanYaw: 0.35,
+    replanGap: 0.1,
+    miss: 0.6,
+    pullSprint: 0.5,
+    arrive: 0.6,
+    stop: 0.05,
+    netStop: 0.05,
+    transitionNear: 0.8,
+    choices: { off: 0, light: 0.3, medium: 0.6, full: 1 },
+  },
   /**
    * The player's dive (aim assist, `src/game/dive.ts`): the body turns at the ball, up to `turn` rad
    * to either side of the way the player sent it, and a dive up to `wait` s early is held back until

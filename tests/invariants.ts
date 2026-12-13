@@ -1,4 +1,5 @@
 import type { Simulation } from '../src/game/simulation';
+import { COURT, PLAYER } from '../src/config';
 import { R } from '../src/physics/ball';
 
 /** how far past the court's boards an athlete may be before something is wrong (m) */
@@ -33,6 +34,10 @@ export function brokenInvariants(sim: Simulation, previousTime: number, dt: numb
     if (!Number.isFinite(a.yaw)) broken.push(`${who} faces ${a.yaw}`);
     if (a.pos.y < -1e-6) broken.push(`${who} is ${-a.pos.y} m under the floor`);
     if (Math.abs(a.pos.x) > HALL || Math.abs(a.pos.z) > HALL) broken.push(`${who} has left the hall: ${a.pos.x}, ${a.pos.z}`);
+    // a foot on the other team's court is a fault the body never makes (FIVB 11.2.2, casebook 3.18)
+    const inX = COURT.halfWidth + PLAYER.courtFoot - Math.abs(a.pos.x);
+    const inZ = COURT.halfLength + PLAYER.courtFoot - Math.abs(a.pos.z);
+    if (a.pos.z * a.side < 0 && inX > 1e-6 && inZ > 1e-6) broken.push(`${who} stands on the other team's court: ${a.pos.x}, ${a.pos.z}`);
   });
   return broken;
 }

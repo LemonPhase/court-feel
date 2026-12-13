@@ -19,6 +19,14 @@ export const COURT = {
   antennaRadius: 0.005,
   postX: 5.5,
   postRadius: 0.055,
+  /** the padding round each post, up to 1.9 m: what a ball or a player running past meets */
+  padRadius: 0.16,
+  /**
+   * The referee's stand beside the +x post (as the arena draws it): its middle `at` m beyond the
+   * post, its feet and steps from `front` m before that to `back` m after it along x, `halfDepth` m
+   * either side of the net's line. It is solid: a player goes round it.
+   */
+  refStand: { at: 0.6, front: 0.34, back: 0.5, halfDepth: 0.38 },
   /** free zone around the court that is still "floor" */
   freeZoneSide: 4,
   freeZoneEnd: 6.5,

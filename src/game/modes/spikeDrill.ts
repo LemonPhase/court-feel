@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { COACH_TOSS, COURT, RUN_UP_GO, SPIKE_DRILL, type PositionId } from '../../config';
+import { COACH_TOSS, COURT, RUN_RINGS, SPIKE_DRILL, type PositionId } from '../../config';
 import { R } from '../../physics/ball';
 import { solveApex } from '../../physics/solve';
 import { SetterBrain } from '../../ai/setter';
@@ -19,6 +19,8 @@ import {
   type SetPlay,
 } from '../plays';
 import type { ApproachLine } from '../tutorial';
+import type { AttackTarget } from '../approachAssist';
+import { runRings } from '../runCue';
 import { kbd } from '../../core/kbd';
 import type { GuideMark, ShadowMark, ZoneMark } from './markers';
 import { Mode } from './mode';
@@ -79,10 +81,13 @@ export class SpikeDrill extends Mode {
   private lastGrade: ContactEvent | null = null;
   private userTouched = false;
   private tossed = false;
-  /** when a perfect approach would start for the current set (the GO cue) */
-  private goAt = -1;
+  /** the approach line's run is one the timing rings show (it gets to the ball) */
+  private cued = false;
   private plannedFor: unknown = null;
-  private ringPulse = 0;
+  /** the hitting hand the run was planned for */
+  private plannedHand = 0;
+  /** what the user's attack is heading for this rep, once the drill has worked it out (`userAttack`) */
+  private attack: AttackTarget | null = null;
   private tmp = { x: 0, y: 0, z: 0 };
   /** the routes this position calls (keys 1-5), if it has any */
   private plays: readonly SetPlay[] | null = null;
@@ -96,9 +101,16 @@ export class SpikeDrill extends Mode {
   /** the block's shadow on their floor: where a straight ball from your contact cannot go */
   private shadow!: ShadowMark;
 
+  /**
+   * The set of this rep: the call it was tossed for, until the next toss. A call made after the toss
+   * is the next set's (as it says): before, the setter set the new call off a toss planned for the
+   * old one, with the rings, the run and the block still the old call's.
+   */
   private get play(): SetPlay | null {
-    return this.plays ? this.plays[this.callIdx] : null;
+    return this.plays ? this.plays[this.repIdx ?? this.callIdx] : null;
   }
+  /** the call this rep was tossed for (null: not tossed yet) */
+  private repIdx: number | null = null;
 
   /** the lane of the current set call */
   private get lane(): AttackLane {
@@ -248,6 +260,16 @@ export class SpikeDrill extends Mode {
     }
   }
 
+  /**
+   * Leaving the drill (another drill, or the menu): the timing rings go with it, and the circle
+   * they close onto. Only the Spike Drill and the Mini Rally draw them (`runRings`), so rings left
+   * closing stayed on screen, frozen, in the next drill (MatusGib, 2026-12-12).
+   */
+  teardown(): void {
+    this.g.hud.runRings(null, null);
+    super.teardown();
+  }
+
   setup(): void {
     const g = this.g;
     const me = g.me;
@@ -370,6 +392,7 @@ export class SpikeDrill extends Mode {
         if (!this.tossed && this.t > T.toss) {
           this.coach.startAction('toss', g.simTime);
           this.tossed = true;
+          this.repIdx = this.callIdx;
         }
         if (this.tossed && this.t > T.release) {
           this.coach.endAction();
@@ -403,31 +426,47 @@ export class SpikeDrill extends Mode {
     this.line.spot.z = spot.z - off.z;
     this.line.start.x = lane.sx;
     this.line.start.z = lane.sz;
-    // GO cue: when a perfect approach would start
+    // the timing rings: when a perfect approach would start, and when it plants. Every run is timed
+    // off the coach's toss, before the set (where the setter's arc will meet you), so the rings are
+    // closing as the toss goes up; a high ball is timed again off the set itself. (The setter
+    // attacks the toss.)
     const lt = g.ball.lastTouch;
-    const setUp = g.ball.active && lt && (early ? lt.kind === 'feed' : lt.kind === 'set' || (this.position === 'S' && lt.kind === 'feed'));
-    if (setUp && lt !== this.plannedFor && me.state === 'ground') {
+    const setter = this.position === 'S';
+    const setUp = g.ball.active && lt && (lt.kind === 'feed' || (!early && !setter && lt.kind === 'set'));
+    // (planned again for a hitting hand changed in Settings mid-rep: the take-off spot moved with it)
+    if (setUp && (lt !== this.plannedFor || me.hand !== this.plannedHand) && me.state === 'ground') {
       this.plannedFor = lt;
+      this.plannedHand = me.hand;
       const pred = g.ball.ensurePrediction(g.env);
       let plan: ApproachPlan | null = null;
-      if (early) {
+      if (lt.kind === 'feed' && !setter) {
         const tSet = pred.descendThrough(setterTouchY(this.setter), g.simTime);
         if (tSet > 0) {
           pred.posAt(tSet, this.tmp);
-          if (quick) plan = planQuick(me, g.simTime, quickSpot(this.tmp.x, 1, play!.inFront), tSet, 0, 0);
-          else {
+          if (quick) {
+            const spot = quickSpot(this.tmp.x, 1, play!.inFront);
+            plan = planQuick(me, g.simTime, spot, tSet, 0, 0);
+            this.attack = { kind: 'quick', spot, tTakeoff: tSet, key: lt };
+          } else {
             // where and when the set will meet you (the setter's solved arc)
             const y = attackHeight(me);
             const contact = new THREE.Vector3(lane.x, y, lane.z);
             const v = { x: 0, y: 0, z: 0 };
             const arc = solveApex({ ...this.tmp }, contact, y + lane.apexAbove, { x: 0, y: 0, z: 0 }, v);
             plan = planToPoint(me, g.simTime, contact, tSet + arc.T, 0, 0);
+            // (a high ball's run is planned again off the set: the assist and the autopilot wait for it)
+            if (early) this.attack = { kind: 'point', contact, tc: tSet + arc.T, key: lt };
           }
         }
-        this.earlyPlan = plan;
-        this.earlyFor = lt;
-      } else plan = planApproach(me, pred, g.simTime, 0, 0);
-      this.goAt = plan && plan.error < SPIKE_DRILL.guide.goError ? plan.tStart : -1;
+        if (early) {
+          this.earlyPlan = plan;
+          this.earlyFor = lt;
+        }
+      } else {
+        plan = planApproach(me, pred, g.simTime, 0, 0);
+        this.attack = { kind: 'ball', key: lt };
+      }
+      this.cued = !!plan && plan.error < RUN_RINGS.miss;
       if (plan) {
         const l = this.line;
         l.tGo = plan.tStart;
@@ -441,21 +480,27 @@ export class SpikeDrill extends Mode {
         l.plant = { x: at.pos.x, z: at.pos.z };
       }
     }
-    const showRing = g.settings.runUpGuide || g.tutorial.active;
-    if (this.goAt > 0 && g.simTime >= this.goAt) {
-      this.goAt = -1;
-      if (showRing) {
-        g.hud.go();
-        this.ringPulse = 1;
-      }
-    }
-    this.ringPulse = Math.max(0, this.ringPulse - dt * RUN_UP_GO.fade);
     this.updateShadow();
   }
 
   refreshHud(): void {
     this.setTitle();
     this.updateScore();
+  }
+
+  /**
+   * What the user's attack is heading for (the approach assist): the run's start until the drill
+   * knows the set, then the set (a quick or a fast set from the toss). In the lesson only in the
+   * reps the player drives (the coach runs them through the first; the lesson says what the assist
+   * does); nothing for the setter, between reps, or once they have played it.
+   */
+  userAttack(): AttackTarget | null {
+    const g = this.g;
+    if ((g.tutorial.active && g.tutorial.step < 2) || this.position === 'S' || g.userReturning) return null;
+    if (this.phase !== 'feed' && this.phase !== 'live') return null;
+    if (g.ball.lastTouch?.athlete === g.me) return null;
+    const lane = this.lane;
+    return this.attack ?? { kind: 'start', x: lane.sx, z: lane.sz, key: null };
   }
 
   /** the approach for the set in the air (the first-run lesson reads it) */
@@ -467,14 +512,21 @@ export class SpikeDrill extends Mode {
     this.zoneMarker.update(dt);
     const g = this.g;
     const teach = g.tutorial.active;
+    const shown = g.settings.runUpGuide || teach;
+    const rings = runRings(this.cued && shown ? this.line.tGo : -1, this.line.tPlant, g.simTime, g.me.state === 'ground');
+    const fp = g.rig.mode === 'fp';
+    g.hud.runRings(rings.run, rings.jump, fp);
     this.guide.update(
       {
-        spot: g.settings.runUpGuide || teach ? this.line.spot : null,
-        from: teach && g.tutorial.showPath() ? this.line.start : null,
+        spot: shown ? this.line.spot : null,
+        // the path of your run, on the floor from the start of the rep (the lesson shows it when it teaches it)
+        from: (teach ? g.tutorial.showPath() : shown) ? this.line.start : null,
         plant: this.line.plant,
         feet: g.me.rpos,
-        pulse: this.ringPulse,
+        pulse: 0,
         urge: g.tutorial.urgeRun(),
+        untilRun: fp ? null : rings.run,
+        untilJump: fp ? null : rings.jump,
       },
       dt,
     );
@@ -592,8 +644,11 @@ export class SpikeDrill extends Mode {
   private nextRep(snap = false): void {
     const g = this.g;
     g.judge.disarm();
+    // (the next rep is the call you have made now)
+    this.repIdx = null;
     const lane = this.lane;
     const me = g.me;
+    this.attack = null;
     g.ball.hide();
     if (this.setter) this.setter.place(SETTER_SPOT.x, SETTER_SPOT.z, Math.PI / 2);
     this.placeBlockers();
@@ -613,7 +668,9 @@ export class SpikeDrill extends Mode {
     this.t = 0;
     if (p === 'feed') {
       this.tossed = false;
+      this.repIdx = null;
       this.line.tGo = this.line.tPlant = -1;
+      this.cued = false;
       this.g.tutorial.noteFeed();
     }
   }

@@ -6,9 +6,11 @@ import { blockFacing, sideLean } from '../game/blockHands';
 import { blockForm } from './blockForm';
 import { netHand } from '../game/oneHand';
 import { HANDS_FWD, HANDS_UP } from '../game/setJump';
+import { pastTheNet } from '../game/netLimits';
 import { DIGITS, FINGERS, THUMB_JOINT, thumbPath } from './hand';
 import { DIVE, diveClock, diveKeys, divePose, newDivePose } from './diveMotion';
 import { ankleFloor, hurdleArm, hurdleFoot, hurdleLean, trailOut, type HurdleFoot } from './hurdleMotion';
+import { duckPose } from './duckMotion';
 import { orientBone, setWorldQuat, twoBoneIK } from './ik';
 import { buildRig, type BoneName, type Kit, type Rig } from './rig';
 import {
@@ -91,6 +93,8 @@ interface SetMoment {
   absorb: number;
   /** 0..1 the legs' drive */
   legs: number;
+  /** the ball left the hands with the feet on the floor (not a jump set): the arms come down sooner */
+  floor: boolean;
   push: SetPush;
   after: SetAfter;
   style: SetStyle;
@@ -236,6 +240,7 @@ export class AthleteView {
     absorbing: false,
     absorb: 0,
     legs: 0,
+    floor: true,
     push: { back: 0, long: 0, reach: 0, time: 0.1 },
     after: { push: 0, relax: 0, legs: 0 },
     style: newSetStyle(),
@@ -714,6 +719,15 @@ export class AthleteView {
       chestZ = 0;
       bodyRate = 25;
     }
+    // under the net out wide: a crouched run, the trunk bent forward till the head is under the net's
+    // bottom band (duckMotion.ts)
+    if (a.duck > 0 && st !== 'dive') {
+      const need = H + CHARACTER.duck.clear - (this.netTop - COURT.netDepth);
+      const P = duckPose(a.duck, H, need);
+      drop = Math.max(drop, P.drop);
+      spineX = Math.min(spineX, P.spine);
+      bodyRate = Math.max(bodyRate, 30);
+    }
     // a hand set (issue #132): upright under the ball with the knees bent, then the legs drive with the
     // arms (up on the toes for a long set); a long front set leans after the ball, a back set arches
     const sm = this.sm;
@@ -812,14 +826,14 @@ export class AthleteView {
     // blocker's body off the net is upstream, the shoulders never leaning closer than `BLOCK.shoulderOff`
     // to it (`shoulderLean`); loosen that and this does not catch it.)
     let lean = bd.spineX - form.lean * BF.split[1];
-    if (lean < 0 && a.rpos.y + CHARACTER.netClear.headHeight * H < this.netTop + CHARACTER.netClear.above) {
+    if (lean < 0 && !this.freeOfNet && a.rpos.y + CHARACTER.netClear.headHeight * H < this.netTop + CHARACTER.netClear.above) {
       const room = a.rpos.z * a.side - CHARACTER.netClear.head + form.back;
       const lever = CHARACTER.netClear.headLever * H;
       if (room < lever && Math.abs(a.rpos.x) < COURT.netHalfLength + CHARACTER.netClear.pastPost)
         lean = Math.max(lean, -Math.asin(clamp01(room / lever)));
     }
-    B.spine.rotation.set(lean * 0.55, bd.chestY * 0.4, bd.chestZ * 0.5);
-    B.chest.rotation.set(lean * 0.45 + bd.chestX - form.lean * BF.split[2], bd.chestY * 0.6, bd.chestZ * 0.5);
+    B.spine.rotation.set(lean * CHARACTER.trunkLean.spine, bd.chestY * 0.4, bd.chestZ * 0.5);
+    B.chest.rotation.set(lean * CHARACTER.trunkLean.chest + bd.chestX - form.lean * BF.split[2], bd.chestY * 0.6, bd.chestZ * 0.5);
     this.trunkPitch = bd.hipsX + lean + bd.chestX - form.lean * (BF.split[0] + BF.split[2]);
     B.neck.rotation.set(0, 0, 0);
     B.head.rotation.set(0, 0, 0);
@@ -1138,7 +1152,7 @@ export class AthleteView {
 
     // ---- at the net: the feet stay behind the centre line (toes and all)...
     const side = a.side;
-    const atNet = Math.abs(a.rpos.x) < COURT.netHalfLength + CHARACTER.netClear.pastPost;
+    const atNet = Math.abs(a.rpos.x) < COURT.netHalfLength + CHARACTER.netClear.pastPost && !this.freeOfNet;
     if (atNet) {
       const toes = (d.footLen - d.heel) * Math.abs(Math.cos(a.ryaw)) + CHARACTER.netClear.toes;
       for (const f of this.feet) {
@@ -1929,7 +1943,7 @@ export class AthleteView {
    */
   private clearNet(p: V, margin: number): boolean {
     const side = this.athlete.side;
-    if (Math.abs(p.x) > COURT.netHalfLength + CHARACTER.netClear.pastPost) return false;
+    if (Math.abs(p.x) > COURT.netHalfLength + CHARACTER.netClear.pastPost || this.freeOfNet) return false;
     const over = Math.max(0, p.y - this.netTop - CHARACTER.netClear.above);
     const min = margin - over * CHARACTER.netClear.reachPerHeight;
     if (p.z * side >= min) return false;
@@ -1989,6 +2003,15 @@ export class AthleteView {
     _f2.normalize();
     w.copy(_f2).multiplyScalar(0.31 * H);
     pole.set(0.9, -0.5, -0.2);
+  }
+
+  /**
+   * Going under the net out wide, or already over on the other side (FIVB 10.1.2): the body is past
+   * the net, so the net does not hold back its head, hands, knees and feet
+   */
+  private get freeOfNet(): boolean {
+    const a = this.athlete;
+    return pastTheNet(a.rpos.x, a.rpos.z, a.side, a.duck);
   }
 
   /** 0..1 how far through a hurdle over the boards the body is: take-off to touch-down */
@@ -2159,7 +2182,11 @@ export class AthleteView {
     }
     sm.act = cur;
     sm.prep = setRaise(tr - this.setUpT, sm.style, a.isUser);
+    const was = sm.released;
     sm.released = cur.resolved && cur.contactT > 0;
+    // (where the feet were at the touch, as the simulation saw it: a view that first sees the set
+    // after a jump setter has landed still gives it a jump set's timing)
+    if (sm.released && !was) sm.floor = cur.airborne === undefined ? a.grounded : !cur.airborne;
     sm.absorbing = !sm.released && cur.absorbing;
     // (after the touch the load is kept as it was: the legs drive up out of the depth it sank them to)
     sm.absorb = sm.absorbing ? clamp01((tr - cur.arriveT) / TIMING.setLoad) : sm.released ? sm.absorb : 0;
@@ -2195,7 +2222,7 @@ export class AthleteView {
     setPush(_s1.z, this.ballOutSpeed, sm.style, sm.push);
     // a ball that did not go up (a lift: it drops out of the hands) is not pushed: the arms just come down
     if (this.ballOut.y < S.liftBelow) sm.push.reach = 0;
-    setAfter(sm.ts, sm.push, sm.style, sm.after);
+    setAfter(sm.ts, sm.push, sm.style, sm.after, 0, sm.floor);
     sm.legs = sm.after.legs;
     sm.w = sm.prep * (1 - sm.after.relax);
   }
@@ -2347,7 +2374,7 @@ export class AthleteView {
       else this.placePalm(i, s, this.setWin, 1);
     }
     const lag = V.lag * sty.lag;
-    const af = setAfter(sm.ts, sm.push, sty, _aft, s * lag > 0 ? Math.abs(lag) : 0);
+    const af = setAfter(sm.ts, sm.push, sty, _aft, s * lag > 0 ? Math.abs(lag) : 0, sm.floor);
     // the way the arms go: the ball's, but a back set's arms go up over the head (the arched back does the rest)
     const out = this.worldToBody(this.ballOut, _s5);
     if (out.z < 0) out.z *= S.backUp;

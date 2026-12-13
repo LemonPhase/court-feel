@@ -168,6 +168,53 @@ describe("the setter's call on the pass (Mini Rally)", () => {
     }
   });
 
+  it('the setter sets the ball they called: a call you change after it is for the next ball', () => {
+    const high = SET_PLAYS.OH!.find((p) => p.short === 'High')!;
+    const go = SET_PLAYS.OH!.find((p) => p.short === 'Go')!;
+    const { s, sim, team, me, ball, pass, flight } = homeTeam('OH');
+    team.userPlay = high;
+    team.userSetBias = 1;
+    pass(SETTER_TARGET.x, SETTER_TARGET.z);
+    flight();
+    expect(team.read!.call).toBe('in');
+    // you call a go once the setter has called the pass: they still set the high ball
+    team.userPlay = go;
+    expect(team.callLocked).toBe(true);
+    expect(team.userPlay).toBe(high);
+    const setter = team.players.get('S')!;
+    const set = team.callSet(sim, setter);
+    expect(set.hitter).toBe(me);
+    expect(set.apex - attackHeight(me)).toBeCloseTo(LANES.OH.apexAbove, 6);
+    // the ball is set: it is still ours to attack, and your go waits for the next ball
+    ball.lastTouch = { athlete: setter, kind: 'set', t: sim.simTime, side: 1 };
+    s.step(1);
+    expect(team.callLocked).toBe(true);
+    expect(team.userPlay).toBe(high);
+    // their touch: the ball the setter called is played out, and your go is on
+    ball.lastTouch = { athlete: null, kind: 'dig', t: sim.simTime, side: -1 };
+    s.step(1);
+    expect(team.callLocked).toBe(false);
+    expect(team.userPlay).toBe(go);
+  });
+
+  it('no quick the setter did not call: an opposite who switches to the back 1 after the call gets the high back set', () => {
+    const back = SET_PLAYS.OPP!.find((p) => p.short === 'Back')!;
+    const back1 = SET_PLAYS.OPP!.find((p) => p.short === 'Back 1')!;
+    expect(back1.inFront).toBeDefined();
+    const { sim, team, me, pass, flight } = homeTeam('OPP');
+    team.userPlay = back;
+    team.userSetBias = 1;
+    pass(SETTER_TARGET.x, SETTER_TARGET.z);
+    flight();
+    expect(team.read!.call).toBe('in');
+    team.userPlay = back1;
+    const set = team.callSet(sim, team.players.get('S')!);
+    expect(set.hitter).toBe(me);
+    // the high ball to the pin, not a quick timed to the jump
+    expect(set.time).toBeUndefined();
+    expect(set.apex - attackHeight(me)).toBeCloseTo(back.lane.apexAbove, 6);
+  });
+
   it('the setter running down a bad pass does not change the call that was made', () => {
     const { sim, team, pass, flight } = homeTeam('OPP');
     team.userPlay = SET_PLAYS.OPP!.find((p) => p.short === 'Fast')!;
@@ -515,8 +562,11 @@ describe('semi-system, the tape ball and the late setter (Mini Rally)', () => {
   it('off a semi-system pass the call is the set you run: GO! or HUT! for the outside, SHOOT! or BACK 1! for the middle', () => {
     const said = (pos: PositionId, short: string, x: number, d: number) => {
       const g = headlessGame('rally', pos);
-      const mode = g.mode as unknown as { home: { onRead: (r: SetterRead) => void; players: Map<string, Athlete> }; callIdx: number };
-      mode.callIdx = SET_PLAYS[pos]!.findIndex((p) => p.short === short);
+      const mode = g.mode as unknown as {
+        home: { onRead: (r: SetterRead) => void; players: Map<string, Athlete> };
+        selectCall: (i: number) => void;
+      };
+      mode.selectCall(SET_PLAYS[pos]!.findIndex((p) => p.short === short));
       const setter = mode.home.players.get('S')!;
       mode.home.onRead({ touch: null, setter, call: 'semi', zone: 'semi', at: { x, z: d }, off: d });
       return g.said.filter((l) => l.startsWith('call')).join(' | ');

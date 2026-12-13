@@ -17,6 +17,7 @@ const KEY = 'courtfeel.settings.v1';
 /** every boolean setting (a Record so that adding one to Settings without listing it here fails to compile) */
 const BOOLEAN_SETTINGS: Record<BooleanSettingKey, true> = {
   invertY: true,
+  autoSprint: true,
   womenNet: true,
   slowmoAssist: true,
   setSlowmo: true,

@@ -1,7 +1,11 @@
 import { PLAYER, type ServeKind } from '../config';
+import type { BallEnv } from '../physics/ball';
+import { ApproachAssist, type AttackTarget } from './approachAssist';
 import type { Athlete } from './athlete';
+import type { BallEntity } from './ballEntity';
 import type { ContactSystem } from './contact';
 import { takeKey, type Intent } from './intent';
+import { routeVia, steerVia } from './netRoute';
 import { setStepAssist } from './setAssist';
 import { autoSetJump, takeoffSpot } from './setJump';
 import type { Tutorial } from './tutorial';
@@ -23,6 +27,8 @@ export interface SeatHost {
   notePress?(err: number, contactT: number): void;
   /** the body goes up for a set by itself (Settings: Auto jump set). Off without an answer */
   autoJumpSet?(): boolean;
+  /** how much of the run to a set to them the game makes for the player (Settings: Approach assist, 0..1). Off without an answer */
+  approachAssist?(): number;
   /**
    * The athlete was put on a spot, facing `yaw`: the camera turns with them. `snapped`: a walk back
    * that ran out of time (the screen dips), not a drill placing its player.
@@ -36,12 +42,15 @@ const NO_LESSON: Pick<Tutorial, 'ownsButtons' | 'quiet' | 'drive'> = { ownsButto
 export interface SeatSim {
   readonly simTime: number;
   readonly contact: ContactSystem;
+  /** the ball and the court it flies in (the approach assist plans onto the ball's prediction) */
+  readonly ball: BallEntity;
+  readonly env: BallEnv;
   /**
    * The drill being played: it says when the next ball is the player's to set. It answers for one
    * player, as the drills have one: with a second seat it has to be asked about an athlete
    * (docs/adr/0011, not built).
    */
-  readonly drill: { userSetsNext?(): boolean } | null;
+  readonly drill: { userSetsNext?(): boolean; userAttack?(): AttackTarget | null } | null;
 }
 
 /**
@@ -132,6 +141,7 @@ export class Seat {
     this.controller.frame(dt);
     this.actions.shapeBlock();
     this.assistSetStep();
+    this.assistApproach();
     // the lesson's together rep: the coach holds the player's line (what they hold decides whether time runs)
     this.lesson.drive(this.body);
     this.stepWalk(dt);
@@ -201,10 +211,18 @@ export class Seat {
       return;
     }
     if (keys || me.state !== 'ground' || Math.hypot(me.cmd.moveX, me.cmd.moveZ) > W.idle) return;
-    // jog back (body keeps facing where the camera looks: a backpedal when looking at the net)
+    // jog back (body keeps facing where the camera looks: a backpedal when looking at the net). From
+    // the other side of the net the way home is out wide, under the net or round the post on the side
+    // they are on: straight would be into their court, which stops them at its line
+    let to = { x: r.x, z: r.z };
+    if (me.pos.z * me.side < 0 && r.z * me.side > 0) {
+      const back = -me.side as 1 | -1;
+      to = steerVia(me.pos, routeVia(me.pos, to, back, me.pos.x >= 0 ? 1 : -1), back, to);
+    }
+    const dt2 = Math.hypot(to.x - me.pos.x, to.z - me.pos.z) || 1;
     const m = Math.min(1, d / W.ease);
-    me.cmd.moveX = ((r.x - me.pos.x) / d) * m;
-    me.cmd.moveZ = ((r.z - me.pos.z) / d) * m;
+    me.cmd.moveX = ((to.x - me.pos.x) / dt2) * m;
+    me.cmd.moveZ = ((to.z - me.pos.z) / dt2) * m;
     me.cmd.sprint = d > W.sprintFrom;
   }
 
@@ -226,4 +244,21 @@ export class Seat {
     if (spot) setStepAssist(me.cmd, me.pos, spot, assist);
   }
   private readonly stepP = { x: 0, y: 0, z: 0 };
+
+  /** the approach assist: the run this player's body follows to a set to them (Settings: Approach assist) */
+  readonly approach = new ApproachAssist();
+
+  /**
+   * The approach assist for this player's run (`ApproachAssist`): the drill says what their attack
+   * is heading for, and the body follows the perfect run to it, blended with their stick by the
+   * setting. Off at 0 and for hands that say where they go outright (an autopilot: `Intent.helped`).
+   */
+  private assistApproach(): void {
+    const s = this.host.approachAssist?.() ?? 0;
+    if (!this.intent.helped || s <= 0) return;
+    const sim = this.sim;
+    this.approach.frame(this.body, this.body.cmd, sim.drill?.userAttack?.() ?? null, s, sim.simTime, () =>
+      sim.ball.ensurePrediction(sim.env),
+    );
+  }
 }

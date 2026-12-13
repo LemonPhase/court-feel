@@ -2,6 +2,7 @@ import {
   ASSIST,
   BODY,
   GRAPHICS_SETTINGS,
+  HELP_LEVEL_IDS,
   isPositionId,
   POSITIONS,
   QUALITY,
@@ -15,6 +16,7 @@ import {
   VENUES,
   type BodyOverride,
   type BooleanSettingKey,
+  type HelpLevel,
   type NumericSettingKey,
   type PositionId,
   type ServeKind,
@@ -25,6 +27,7 @@ import { BUILD_LABEL } from '../core/build';
 import { isCustomBody, resolveBody, setBodyValue, spikeReach, topSpikeKmh } from '../game/body';
 import { isModeId, MODE_INFO, type ModeId } from '../game/modes/mode';
 import type { Lesson } from '../game/tutorial';
+import { applyHelpLevel, helpLevelOf } from '../core/helpLevel';
 import { athleteStats } from './athleteStats';
 import { ALL_CONTROLS, COMING_FORMATS, DRILL_INFO, HITTERS, PLAY_MODES, SETTER_CALLS, TRAIN_MODES, type KeyHint } from './drillInfo';
 import { ICONS, type IconName } from './icons';
@@ -88,6 +91,20 @@ const BODY_FMT: Record<keyof BodyOverride, (v: number) => string> = {
 };
 const percent = (v: number) => (v === 0 ? 'Off' : `${Math.round(v * 100)}%`);
 const netLabel = (women: boolean) => (women ? "Women's net 2.24 m" : "Men's net 2.43 m");
+
+/**
+ * The help levels in words (`HELP_LEVELS` has what each sets): a name on one ladder, Beginner to
+ * Expert (MatusGib, 2026-12-11), and one short line on what it does. `novice` is recommended: it is
+ * the game as it comes, with a medium hand on the run.
+ */
+const HELP_COPY: Record<HelpLevel, { name: string; what: string }> = {
+  beginner: { name: 'Beginner', what: 'The game runs your approach. You jump and swing.' },
+  novice: { name: 'Novice', what: 'Help with most of your run, and with your aim.' },
+  intermediate: { name: 'Intermediate', what: 'A light hand on your run and your aim.' },
+  advanced: { name: 'Advanced', what: 'Your own run. A little aim help, and the set ring.' },
+  expert: { name: 'Expert', what: 'No help: you, the ball and the court.' },
+};
+const RECOMMENDED_LEVEL: HelpLevel = 'novice';
 
 /** a selectable row, card or chip: the highlight and, for assistive tech, the pressed state */
 function setOn(e: HTMLElement, on: boolean): void {
@@ -201,6 +218,8 @@ export class Menu {
   private settingsOpen = false;
   /** the Settings group in view: it is kept while the menu lives, so Settings reopens where it was left */
   private settingsTab = 0;
+  /** the open Settings sheet's rows that show more than their own setting (the help level): redrawn on every change */
+  private settingsRedraw: (() => void)[] = [];
   /** the button that opened the sheet: focus returns there when it closes */
   private settingsOpener: HTMLElement | null = null;
 
@@ -213,6 +232,13 @@ export class Menu {
   private pauseSub!: HTMLElement;
   private pauseBody!: HTMLElement;
   private pauseNote!: HTMLElement;
+  /** the end of the spike lesson: a help level to try next, when the reps say so */
+  private pauseAsk!: HTMLElement;
+  private suggested: HelpLevel | null = null;
+  /** the spike lesson's first question: how much have you played games like this */
+  private levelAsk!: HTMLDivElement;
+  private levelBtns = new Map<HelpLevel, HTMLButtonElement>();
+  private levelGo: (() => void) | null = null;
   private pauseSide!: HTMLElement;
   /** the pause menu's buttons that the end of the lesson leaves out */
   private pauseOnly: HTMLElement[] = [];
@@ -253,7 +279,8 @@ export class Menu {
 
     // ------------------------------------------------------------ pause
     this.pause = this.buildPause();
-    parent.append(this.pause, this.count);
+    this.levelAsk = this.buildLevelAsk();
+    parent.append(this.pause, this.levelAsk, this.count);
 
     // ------------------------------------------------------------ settings / athlete
     this.sheet = h('div', 'sheet');
@@ -281,6 +308,12 @@ export class Menu {
       if (e.key === 'Escape' && this.closeVenues) {
         // Esc puts the venue list away, and nothing else
         this.closeVenues();
+        e.stopImmediatePropagation();
+        return;
+      }
+      if (e.key === 'Escape' && this.levelGo) {
+        // Esc on the lesson's first question goes back to the menu, the lesson not started
+        this.closeLevelAsk();
         e.stopImmediatePropagation();
         return;
       }
@@ -865,6 +898,8 @@ export class Menu {
     this.pauseSub = h('div', 'pause-s');
     this.pauseBody = h('div', 'pause-b');
     this.pauseNote = h('div', 'pause-n');
+    this.pauseAsk = h('div', 'pause-ask');
+    this.pauseAsk.style.display = 'none';
     this.resumeBtn = h('button', 'play-btn');
     this.resumeBtn.type = 'button';
     this.resumeBtn.onclick = () => this.cb.resume();
@@ -882,6 +917,7 @@ export class Menu {
       this.pauseTitle,
       this.pauseSub,
       this.pauseBody,
+      this.pauseAsk,
       this.resumeBtn,
       restart,
       sett,
@@ -994,9 +1030,11 @@ export class Menu {
    * the Spike Drill you are standing in, or go and choose another drill. `clean`: the last
    * ball was a Perfect or a Good.
    */
-  showFinished(clean: boolean, lesson: Lesson = 'spike'): void {
+  showFinished(clean: boolean, lesson: Lesson = 'spike', suggest: HelpLevel | null = null): void {
     this.finished = clean ? 'clean' : 'done';
     this.finishedLesson = lesson;
+    this.suggested = lesson === 'spike' ? suggest : null;
+    this.drawLevelSuggest();
     // "Choose another drill" lands on the drills
     this.setView('train');
     this.showPause(true);
@@ -1024,9 +1062,102 @@ export class Menu {
       ? 'The <b>Serve Drill</b> is under Train, with all three serves, and the other serve lessons under Learn.'
       : 'The <b>Spike Drill</b> is under Train, and the <b>tutorial</b> under Learn.';
     this.pauseNote.style.display = f ? '' : 'none';
+    this.pauseAsk.style.display = f && this.suggested ? '' : 'none';
     this.resumeBtn.innerHTML = f ? (serve ? 'KEEP SERVING' : 'KEEP HITTING') : 'RESUME<kbd class="only-kb">ESC</kbd>';
     this.quitBtn.textContent = f ? 'Choose another drill' : 'Quit to menu';
     for (const b of this.pauseOnly) b.style.display = f ? 'none' : '';
+  }
+
+  /**
+   * The end of the spike lesson offers another help level only when the reps said so
+   * (`suggestHelpLevel`): one click switches, and doing nothing keeps the level as it is.
+   */
+  private drawLevelSuggest(): void {
+    const to = this.suggested;
+    if (!to) {
+      this.pauseAsk.replaceChildren();
+      return;
+    }
+    const less = HELP_LEVEL_IDS.indexOf(to) > HELP_LEVEL_IDS.indexOf(helpLevelOf(this.settings) as HelpLevel);
+    const go = btn('ghost-btn', `Switch to: ${HELP_COPY[to].name}`);
+    go.onclick = () => {
+      applyHelpLevel(this.settings, to);
+      this.cb.settingsChanged();
+      go.textContent = `Now: ${HELP_COPY[to].name}`;
+      go.disabled = true;
+    };
+    this.pauseAsk.replaceChildren(
+      txt('div', 'pause-ask-q', less ? 'That came easily. Try it with less help?' : 'Want more help with your run?'),
+      txt('div', 'pause-n', HELP_COPY[to].what),
+      go,
+      txt('div', 'pause-n', 'Change it any time in Settings, Assists.'),
+    );
+  }
+
+  // ---------------------------------------------------------------- the lesson's first question
+
+  private buildLevelAsk(): HTMLDivElement {
+    const ask = h('div', 'pause level-ask');
+    ask.setAttribute('role', 'dialog');
+    ask.setAttribute('aria-modal', 'true');
+    ask.setAttribute('aria-label', 'How much have you played games like this?');
+    const box = h('div', 'level-box');
+    const list = h('div', 'level-list');
+    HELP_LEVEL_IDS.forEach((id, i) => {
+      const c = HELP_COPY[id];
+      const b = btn('level-opt');
+      const name = txt('span', 'level-name', c.name);
+      if (id === RECOMMENDED_LEVEL) name.append(txt('span', 'level-rec', 'Recommended'));
+      // how much help, as a meter: full for a beginner, empty for an expert
+      const meter = h('span', 'level-meter');
+      meter.setAttribute('aria-hidden', 'true');
+      const help = HELP_LEVEL_IDS.length - 1 - i;
+      for (let k = 0; k < HELP_LEVEL_IDS.length - 1; k++) meter.append(h('i', k < help ? 'full' : ''));
+      const words = h('span', 'level-words');
+      words.append(name, txt('span', 'level-what', c.what));
+      b.append(words, meter);
+      b.onclick = () => {
+        applyHelpLevel(this.settings, id);
+        this.cb.settingsChanged();
+        const go = this.levelGo;
+        this.closeLevelAsk();
+        go?.();
+      };
+      this.levelBtns.set(id, b);
+      list.append(b);
+    });
+    const back = btn('ghost-btn quiet', 'Back');
+    back.onclick = () => this.closeLevelAsk();
+    box.append(
+      txt('div', 'level-t', 'How much have you played games like this?'),
+      txt('div', 'level-b', 'Sets how much the game helps you. Change it any time in Settings.'),
+      list,
+      back,
+    );
+    ask.append(box);
+    return ask;
+  }
+
+  /**
+   * The spike lesson's first question (Gran Turismo 7 asks before the first race): how much the
+   * player has played games like this. Each answer sets every assist (`HELP_LEVELS`), then `go`
+   * starts the lesson. The level they are on is marked, and has the keyboard.
+   */
+  askHelpLevel(go: () => void): void {
+    this.levelGo = go;
+    const at = helpLevelOf(this.settings);
+    for (const [id, b] of this.levelBtns) setOn(b, id === at);
+    this.levelAsk.style.display = 'flex';
+    this.start.inert = true;
+    this.pause.inert = true;
+    this.levelBtns.get(at === 'custom' || at === 'unset' ? RECOMMENDED_LEVEL : at)?.focus({ preventScroll: true });
+  }
+
+  private closeLevelAsk(): void {
+    this.levelGo = null;
+    this.levelAsk.style.display = 'none';
+    this.start.inert = false;
+    this.pause.inert = false;
   }
 
   /** Home's welcome or its Continue, Learn's lesson button and the pause-menu skip, from the stored flag and the live session */
@@ -1139,6 +1270,7 @@ export class Menu {
       s[key] = v;
       val.textContent = fmt(v);
       this.cb.settingsChanged();
+      for (const f of this.settingsRedraw) f();
     };
     row.append(this.rowText(label, help), inp, val);
     return row;
@@ -1154,7 +1286,13 @@ export class Menu {
   private buildSettings(): HTMLElement {
     const s = this.settings;
     const box = h('div', 'sheet-box');
-    const changed = () => this.cb.settingsChanged();
+    // (rows that show more than their own setting redraw on every change)
+    const redraw: (() => void)[] = [];
+    this.settingsRedraw = redraw;
+    const changed = () => {
+      this.cb.settingsChanged();
+      for (const f of redraw) f();
+    };
     const body = h('div', 'sheet-body settings-body');
     // one tab per group: the rail picks which group's settings are shown
     const rail = h('div', 'rail');
@@ -1249,6 +1387,11 @@ export class Menu {
     group('controls', 'Controls', [
       this.sliderRow('Mouse sensitivity', 'sensitivity', two),
       sw('Invert Y', 'invertY'),
+      sw(
+        'Auto sprint',
+        'autoSprint',
+        'You always move at full pace, so an approach needs only W. Hold Shift to walk. On a phone the stick sprints however far you push it.',
+      ),
       seg(
         'Touch controls',
         ['Auto', 'On', 'Off'],
@@ -1282,11 +1425,50 @@ export class Menu {
     // Each control does the one thing it names, for one skill. In each part: the main control, the
     // timing help, then where to be (and, for the set, where it goes and who you pick)
     const byFeel = Math.round((ASSIST.setByFeel - 1) * 100);
+    /** the help levels: one chip each sets every assist below; any one changed after is Custom */
+    const helpLevel = () => {
+      const row = h('div', 'set-row choice help-level');
+      const chips = h('div', 'chips');
+      chips.setAttribute('role', 'group');
+      chips.setAttribute('aria-label', 'Help level');
+      const buttons = HELP_LEVEL_IDS.map((id) => {
+        const b = btn('chip', HELP_COPY[id].name);
+        b.onclick = () => {
+          applyHelpLevel(s, id);
+          changed();
+          // every row below shows its new value
+          this.openSheet('settings');
+          this.sheet.querySelector<HTMLElement>('.help-level .chip.on')?.focus({ preventScroll: true });
+        };
+        chips.append(b);
+        return b;
+      });
+      const custom = txt('span', 'chip on custom-chip', 'Custom');
+      chips.append(custom);
+      const text = this.rowText('Help level', ' ');
+      const help = text.querySelector<HTMLElement>('.set-help');
+      const draw = () => {
+        const at = helpLevelOf(s);
+        buttons.forEach((b, i) => setOn(b, HELP_LEVEL_IDS[i] === at));
+        custom.style.display = at === 'custom' ? '' : 'none';
+        // a player who has picked no level yet is asked to pick one, not told it is Custom
+        if (help)
+          help.textContent =
+            at === 'unset'
+              ? 'No level picked yet: pick how much you have played games like this, and it sets every assist below at once.'
+              : 'Sets every assist below at once, by how much you have played games like this. Change one and it is Custom.';
+      };
+      draw();
+      redraw.push(draw);
+      row.append(text, chips);
+      return row;
+    };
     group(
       'assists',
       'Assists',
       [],
       [
+        part('All assists', [helpLevel()]),
         part('Hitting, passing and blocking', [
           this.sliderRow(
             'Aim assist',
@@ -1295,9 +1477,20 @@ export class Menu {
             '',
             'Your body only: a little more reach, a drift towards the ball in the air, and a dive turned and timed for it. 0 is off.',
           ),
+          this.sliderRow(
+            'Approach assist',
+            'approachAssist',
+            percent,
+            '',
+            'Your run to a set to you: your body follows the perfect approach, slowly at low values, all of it at 100%. The jump and the swing stay yours. 0 is off.',
+          ),
           sw('Spike timing collar', 'spikeCollar', 'In the air, the arc around the crosshair: gold when a swing now is Perfect.'),
           sw('Spike slow-mo', 'slowmoAssist', 'Time slows as the ball reaches you in the air.'),
-          sw('Run-up spot and GO', 'runUpGuide', 'Spike and Serve Drills: where to take off, and GO when to start your run.'),
+          sw(
+            'Run-up spot and timing',
+            'runUpGuide',
+            'Where to take off, and two rings that close onto a small circle: run as the white one meets it, jump as the gold one does. Spike Drill and Mini Rally; the Serve Drill shows GO.',
+          ),
           sw('Landing marker', 'landingMarker', 'A ring where the ball will land. It closes in as the ball drops.'),
         ]),
         part('Setting', [

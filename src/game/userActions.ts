@@ -172,7 +172,8 @@ export class UserActions {
       yaw = plan.yaw;
     }
     this.diving = null;
-    me.dive(yaw);
+    // (no room for the body that way, the boards or a post in it: the platform stays out, on the feet)
+    if (!me.dive(yaw)) return;
     // the arms stay out until the get-up, held or not
     me.startAction('pass', g.simTime).held = false;
   }

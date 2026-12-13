@@ -37,6 +37,25 @@ export interface ApproachPlan {
   error: number;
 }
 
+/**
+ * How a run is shaped: `false` straight at the spot; `true` a run across the court loops in
+ * (`bendFor`), and a pin hitter's run far enough inside is a broad jump (`isInsideRun`); `'bend'`
+ * loops in the same way but is never a broad jump: the player's run (the approach assist), whose
+ * plant is theirs.
+ */
+export type RunShape = boolean | 'bend';
+
+/** one sim step of a planned run: where the body is and what it is told (the approach assist follows it) */
+export interface GhostSample {
+  /** absolute sim time */
+  t: number;
+  x: number;
+  z: number;
+  moveX: number;
+  moveZ: number;
+  sprint: boolean;
+}
+
 const _sim = new Map<string, Athlete>();
 const _b: V3 = { x: 0, y: 0, z: 0 };
 const _d = new THREE.Vector3();
@@ -104,6 +123,7 @@ export function simulateApproach(
   bend = 0,
   total = 0,
   carry = me.plantCarry,
+  track?: GhostSample[],
 ): Athlete {
   const key = me.role + me.side;
   let a = _sim.get(key);
@@ -143,10 +163,38 @@ export function simulateApproach(
       a.jumpRelease();
       released = true;
     }
+    track?.push({ t, x: a.pos.x, z: a.pos.z, moveX: a.cmd.moveX, moveZ: a.cmd.moveZ, sprint: a.cmd.sprint });
     t += dt;
     a.step(dt, t);
   }
+  // (and where it got to: the end of the run, nothing more asked of it)
+  track?.push({ t, x: a.pos.x, z: a.pos.z, moveX: 0, moveZ: 0, sprint: false });
   return a;
+}
+
+/**
+ * A plan's run, one sample a sim step from `now` up to its plant (`tPress`): where a perfect
+ * hitter's body is and what it is told, from the same body simulation the plan was solved with.
+ * The approach assist steers the player along it.
+ */
+export function ghostTrack(me: Athlete, plan: ApproachPlan, now: number): GhostSample[] {
+  const track: GhostSample[] = [];
+  simulateApproach(
+    me,
+    now,
+    plan.tStart,
+    plan.tPress,
+    plan.hold,
+    plan.dir,
+    plan.runYaw,
+    plan.airYaw,
+    plan.tPress,
+    plan.bend,
+    plan.total,
+    plan.carry,
+    track,
+  );
+  return track;
 }
 
 /** rise time from takeoff to the top of a jump of height H (apex hang included) */
@@ -173,7 +221,7 @@ function planTo(
   hold: number,
   target: (H: number) => { tc: number; contact: THREE.Vector3 } | null,
   behind = 0,
-  curved = false,
+  curved: RunShape = false,
 ): ApproachPlan | null {
   const off = new THREE.Vector3();
   const prevYaw = me.yaw;
@@ -192,7 +240,9 @@ function planTo(
     const tPress = Math.max(now + 0.02, tc - riseTime(H) - hold);
     // where the run is aimed. A straight run is aimed at the feet. A curved one is flown off its
     // last heading, to one side of the line it started on: it is aimed a little to the other side,
-    // corrected from the simulated miss until the feet come down where they must
+    // corrected from the simulated miss until the feet come down where they must. So is the
+    // player's run ('bend'), straight or not: a player still moving across the court as the set
+    // goes up (off their own pass) carries that way, and is aimed off it
     const aim = feet.clone();
     const dir = new THREE.Vector3();
     let total = 0;
@@ -209,7 +259,7 @@ function planTo(
       // (decided on the first line to the feet: the aim corrections must not flip it)
       if (k === 0) {
         bend = curved ? bendFor(dir, me.side, total) : 0;
-        inside = curved && isInsideRun(dir, me.side, total);
+        inside = curved === true && isInsideRun(dir, me.side, total);
         carry = inside ? AI.insideRun.carry : PLAYER.plantCarry;
       }
       lo = now;
@@ -224,7 +274,7 @@ function planTo(
       r = simulateApproach(me, now, lo, tPress, hold, dir, runYaw, airYaw, tc, bend, total, carry);
       const mx = r.pos.x - feet.x;
       const mz = r.pos.z - feet.z;
-      if (!bend || Math.hypot(mx, mz) < 0.04) break;
+      if ((!bend && curved !== 'bend') || Math.hypot(mx, mz) < 0.04) break;
       aim.x -= mx;
       aim.z -= mz;
     }
@@ -274,7 +324,7 @@ export function planApproach(
   airYaw: number,
   hold = PLAYER.loadMax - 0.02,
   behind = 0,
-  curved = false,
+  curved: RunShape = false,
 ): ApproachPlan | null {
   const reachY = me.standReach - 0.16;
   return planTo(
@@ -307,7 +357,7 @@ export function planQuick(
   runYaw: number,
   airYaw: number,
   hold = PLAYER.loadMax - 0.02,
-  curved = false,
+  curved: RunShape = false,
 ): ApproachPlan | null {
   const reachY = me.standReach - 0.16;
   return planTo(
@@ -335,7 +385,7 @@ export function planToPoint(
   airYaw: number,
   hold = PLAYER.loadMax - 0.02,
   behind = 0,
-  curved = false,
+  curved: RunShape = false,
 ): ApproachPlan | null {
   return planTo(me, now, runYaw, airYaw, hold, () => ({ tc, contact }), behind, curved);
 }

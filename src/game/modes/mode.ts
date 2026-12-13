@@ -48,6 +48,12 @@ export interface DrillHud {
   /** a call at the very top of the screen, clear of the ball, until `topCall(null)` (their jump serve, until the server leaves the floor) */
   topCall(text: string | null): void;
   go(): void;
+  /**
+   * The timing rings: s until the run ring meets its circle (start the run) and until the jump ring
+   * does (press jump); null: that ring is not up. `onScreen` (first person): drawn round the
+   * crosshair; either way the word (RUN, JUMP) pops as a ring meets the circle.
+   */
+  runRings(untilRun: number | null, untilJump: number | null, onScreen?: boolean): void;
   call(
     who: string,
     word: string,
@@ -92,7 +98,17 @@ export interface DrillHost extends AiHost {
   readonly wheelOpen: boolean;
   readonly tutorial: Pick<
     Tutorial,
-    'active' | 'serving' | 'lesson' | 'holdingFeed' | 'holdingResult' | 'showPath' | 'urgeRun' | 'noteFeed' | 'noteContact' | 'noteRepEnd'
+    | 'active'
+    | 'step'
+    | 'serving'
+    | 'lesson'
+    | 'holdingFeed'
+    | 'holdingResult'
+    | 'showPath'
+    | 'urgeRun'
+    | 'noteFeed'
+    | 'noteContact'
+    | 'noteRepEnd'
   >;
 
   // ---- what a drill still tells the display itself
@@ -183,6 +199,8 @@ export abstract class Mode {
   playCalls?(): import('../setterCalls').SetterCalls | null;
   /** the ball in flight is the user's to set (shows where to stand for it) */
   userSetsNext?(): boolean;
+  /** what the user's attack is heading for: the approach assist runs them along the perfect run to it (null: no attack of theirs) */
+  userAttack?(): import('../approachAssist').AttackTarget | null;
   canServe?(a: Athlete): boolean;
   /** redraw the title and the score line (the first-run lesson shortens them, and has just ended) */
   refreshHud?(): void;

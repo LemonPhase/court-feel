@@ -311,6 +311,11 @@
     "invertY": {
       "manual": "Looking up with the mouse pushed away. Nothing checks which way the view turns: a person moves the mouse."
     },
+    "autoSprint": {
+      "unit": ["intent"],
+      "manual": "With it on, W alone runs at full pace and Shift walks. The unit test holds how the keys and the stick are read; the autopilots press sprint themselves, so no trace or e2e run sees it.",
+      "note": "Off by default."
+    },
     "womenNet": {
       "unit": ["physics"],
       "trace": ["spike/OPP/sloppy"],
@@ -327,6 +332,9 @@
       "unit": ["pace"],
       "trace": ["setter/S/good"],
       "note": "Measured: with its default changed (true to false), this is the first run of the trace to play differently."
+    },
+    "approachAssist": {
+      "unit": ["approachAssist"]
     },
     "autoJumpSet": {
       "unit": ["drills", "jumpSet", "seatRules"],
@@ -603,7 +611,13 @@
       "note": "Measured: with every number of the section moved by 2%, this is the first run of the trace to play differently. Others may too: the comparison explains only the first."
     },
     "RUN_UP_GO": {
-      "manual": "How long the GO cue takes to fade. No unit test went red and the trace played the same with it changed: a person watches the cue in the Spike Drill."
+      "manual": "How long the GO cue takes to fade. No unit test went red and the trace played the same with it changed: a person watches the cue in the Serve Drill."
+    },
+    "RUN_RINGS": {
+      "unit": ["approachAssist"]
+    },
+    "HELP_LEVELS": {
+      "unit": ["helpLevel", "approachAssist"]
     },
     "SET_PICK": {
       "trace": ["setter/S/good"],

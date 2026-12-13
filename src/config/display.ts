@@ -489,10 +489,15 @@ export const CHARACTER = {
     /**
      * Then the arms stay up `hold` (s, each set somewhere in the range) and come down over `relax` (s),
      * the elbows bending first. The set is over for the body `tail` (s) after the touch (longer than
-     * the slowest push, hold and relax together).
+     * the slowest push, hold and relax together). A set from the floor (`floor`) finishes quicker: its
+     * hands stayed up with the palms open after the ball, held like a pose (MatusGib, 2026-12-05: the
+     * palms stay "flared out for an extended period"). By eye on rendered frames, then measured on 29
+     * all-AI Mini Rally floor sets (one seed): the arms start down at a median 0.22 s after the ball
+     * left (0.3 s before) and are down at 0.44 s (0.66 s before). Jump sets keep `hold` and `relax`.
      */
     hold: [0.02, 0.24] as const,
     relax: 0.38,
+    floor: { hold: [0.02, 0.1] as const, relax: 0.28 },
     tail: 1,
     /**
      * Letting go on the way down: the wrist is handed back from the set's path to the arm's own pose
@@ -715,6 +720,20 @@ export const CHARACTER = {
     headHeight: 0.86,
     headLever: 0.36,
   },
+  /**
+   * Ducking under the net out wide (`duckMotion.ts`): the top of the head comes under the net's bottom
+   * band by `clear` (m). The knees take up to `drop` body heights of it (a deep, running crouch, as low
+   * as a pass), the trunk the rest, leaning forward, never more than `lean` rad (the head stays upright,
+   * looking ahead), and the knees down to `deep` when that is not enough (a tall player under a low
+   * net). Our own estimates from how a player ducks the net.
+   */
+  duck: { clear: 0.08, drop: 0.2, deep: 0.3, lean: 1.2 },
+  /**
+   * How a forward lean of the trunk is shared between the lower back (`spine`) and the chest (`chest`):
+   * the animator bends them by it, and the duck under the net works out from it how far a lean brings
+   * the head down (`duckMotion.ts`). Together they are the whole lean. By eye.
+   */
+  trunkLean: { spine: 0.55, chest: 0.45 },
 };
 
 export const FX = {
@@ -812,17 +831,29 @@ export const FX = {
    * is 0.05 m, and the outline is thinner so it reads as the patch's edge and not as a line of the court.
    */
   blockShadow: { edge: 0.03 },
-  /** where your feet go (the plant spot of an approach): ring radius (m), and the lesson's arrows towards it */
+  /**
+   * Where your feet go (the plant spot of an approach): a soft filled pad of `radius` (m), so it
+   * never reads as one more ring beside the timing rings, and the arrows of the run towards it
+   */
   floorSpot: {
     radius: 0.36,
     /** feet within this far (m) of the spot light it green */
     on: 0.45,
-    /** the lesson's arrows from the start of the run to the spot */
+    /** the arrows from the start of the run to the spot: how many, and how big (m) */
     arrows: 5,
-    arrowSize: 0.42,
+    arrowSize: 0.3,
     /** the line to jump from: its size (m), and how close the feet are (m) when it lights green */
-    line: { width: 1.1, depth: 0.11, on: 0.4 },
+    line: { width: 0.8, depth: 0.06, on: 0.4 },
   },
+  /**
+   * The timing rings (`RUN_RINGS`): on the floor around your feet in third person, radius (m) from
+   * `floor.from` closing to `floor.to` at the moment, a thin line `floor.line` m wide at any size
+   * with a dark `floor.rim` either side so it reads on the wood and the blue; around the crosshair
+   * in first person, radius (px) from `hud.from` to `hud.to`, which stays outside the hit's charge
+   * ring (26 px). The run ring is white, the jump ring gold (the action colour); each lights green
+   * at its moment.
+   */
+  runRings: { floor: { from: 1.6, to: 0.4, line: 0.045, rim: 0.03 }, hud: { from: 120, to: 34 } },
   hitStopPerfect: 0.07,
   /** extra hit-stop for a Perfect at full power (scaled by the ball speed) */
   hitStopPower: 0.035,

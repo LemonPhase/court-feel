@@ -339,7 +339,9 @@ export const AI = {
    * out of reach (too tight, too flat, too far along the net) is left to whoever can keep it in
    * play. A hitter never goes up beside a ball it can't touch (MatusGib, 2026-11-15:
    * misconnections between the AI setter and hitter; measured: a flat backup set, the hitter in
-   * the air 2.3 m from it).
+   * the air 2.3 m from it). The player's approach assist and run-up rings have their own
+   * (`ASSIST.approach.miss`), the same today: this one is an AI hitter giving up on a set, and
+   * may be tuned apart.
    */
   approachMiss: 0.6,
   /**
@@ -809,6 +811,13 @@ export const AI = {
    */
   gaze: { depth: 5, height: 1.6, spread: 2.5, rate: 0.35, faster: 1.7, second: 0.5 },
   between: { jog: 0.6, arrive: 0.6, turn: 1.5, keep: 1.5, pause: 0.45, spread: 0.3, obvious: 1.0, read: 0.5 },
+  /**
+   * Chasing our first ball out wide into their free zone (FIVB 10.1.2, `Simulation.chase`): the way
+   * there goes under the net beside the post or round it (`src/game/netRoute.ts`), its line crossed
+   * `room` m clear of the post (or the referee's stand), the runner lining up on it from `line` m back
+   * on our side. Our own numbers.
+   */
+  wide: { room: 0.15, line: 0.6 },
   /**
    * The setter opens to the pass (MatusGib, 2026-12-03: "he should follow the ball with his body and
    * head when it crosses the net, at the moment of the pass be facing the person who is passing the

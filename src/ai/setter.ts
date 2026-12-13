@@ -283,6 +283,7 @@ export class SetterBrain implements Brain {
     const act = a.action && a.action.kind === kind ? a.action : a.startAction(kind, g.simTime);
     act.resolved = true;
     act.contactT = g.simTime;
+    act.airborne = !a.grounded;
     const bp = ball.pos;
     act.contactPoint.set(bp.x, bp.y, bp.z);
     // a ball over the net two hands can't get round: the team's setter plays it with the net hand
