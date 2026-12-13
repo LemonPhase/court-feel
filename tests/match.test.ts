@@ -245,6 +245,23 @@ describe('the match: your serve', () => {
     expect(scoreLine()).toContain('call ');
   });
 
+  it('while the next serve is yours nothing on the screen is about a route, and the title says the place you serve from as the point ends', () => {
+    const g = start('OH', { serve: -1 });
+    expect(g.match.routes()).not.toBeNull();
+    g.inside.endPoint(1);
+    g.frame();
+    expect(g.match.server(1)).toBe(g.host.me);
+    // (the strip of routes names the number keys: they pick the serve now)
+    expect(g.match.routes()).toBeNull();
+    expect(g.said.filter((s) => s.startsWith('title')).at(-1)).toContain('at 1, right back');
+    // tossed: your routes are back, the pipe's
+    expect(g.run(10, () => g.inside.phase === 'serve' && !g.seat.walking && g.host.me.state === 'ground')).toBe(true);
+    expect(g.match.routes()).toBeNull();
+    expect(g.sim.contact.serveToss(g.host.me, 'float')).toBe(true);
+    g.run(0.2);
+    expect(g.match.routes()?.plays).toBe(SETTER_PLAYS.PIPE);
+  });
+
   it('a team-mate’s serve is not called yours', () => {
     const g = start('OH', { serve: 1 });
     expect(g.match.server(1)).not.toBe(g.host.me);

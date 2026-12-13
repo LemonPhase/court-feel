@@ -767,7 +767,8 @@ screen show them. Only your player uses them; AI players keep the defaults.
    * **Your serve.** When you rotate to 1 the serve is yours, and you are told
      so from the moment the point before ends until your toss: **YOUR SERVE** at
      the top of the screen, **YOU SERVE** on the score line (a team-mate's serve
-     is "your serve") and "you serve" with your new place. You are walked
+     is "your serve") and "you serve" with your new place; the strip of your
+     routes is put away until the ball is tossed. You are walked
      behind the end line, **1 / 2 / 3** pick the serve and **Q** tosses it, as
      in the Serve Drill. The number keys are the serve's from the moment the
      point before ends until your toss; after it they are your calls again. You have 8 seconds from the whistle and one toss: once

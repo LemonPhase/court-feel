@@ -9,6 +9,7 @@ import type { ContactEvent } from '../contact';
 import { MatchScore, type PointCall } from '../matchScore';
 import { D_PLAY, SETTER_PLAYS, type SetPlay } from '../plays';
 import { Rotation, SERVICE_ORDER, type Member, type Slot } from '../rotation';
+import type { RouteView } from '../routes';
 import { MiniRally } from './miniRally';
 import type { ModeId } from './mode';
 
@@ -262,6 +263,8 @@ export class Match extends MiniRally {
     this.bindHitters();
     this.routesNow();
     this.frontSet = 0;
+    // (the title says your place at once; the line that says it has changed comes as the ball is set up: `sayPlace`)
+    this.g.hud.setTitle(this.title());
   }
 
   /**
@@ -341,6 +344,11 @@ export class Match extends MiniRally {
   /** your route is not on the score line while the next serve is yours: the keys pick the serve then */
   protected override get callText(): string {
     return this.userServing() ? '' : super.callText;
+  }
+
+  /** nor is the strip of your routes up, which names the number keys (it is back once the ball is tossed) */
+  override routes(): RouteView | null {
+    return this.userServing() ? null : super.routes();
   }
 
   /** why you are off the court, and when you go back on */
