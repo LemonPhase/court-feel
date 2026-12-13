@@ -216,6 +216,43 @@ describe('the match: your serve', () => {
     }
   });
 
+  it('you are told the serve is yours, from the end of the point before it until your toss: at the top of the screen, on the score line and with your place', () => {
+    const g = start('OH', { serve: -1 });
+    const scoreLine = () => g.said.filter((s) => s.startsWith('score')).at(-1)!;
+    // their serve, and they win the point: nothing says the serve is yours
+    g.point(-1);
+    expect(scoreLine()).toContain('their serve');
+    expect(g.said.filter((s) => s.startsWith('topCall YOUR SERVE'))).toEqual([]);
+    // we win the serve back: you rotate to 1
+    g.inside.endPoint(1);
+    g.frame();
+    expect(g.match.server(1)).toBe(g.host.me);
+    expect(g.said.filter((s) => s.startsWith('topCall')).at(-1)).toBe('topCall YOUR SERVE');
+    expect(scoreLine()).toContain('YOU SERVE');
+    // (the route you would run is not what the line is about now)
+    expect(scoreLine()).not.toContain('call ');
+    // the ball is set up: your place is said, and that you serve from it
+    expect(g.run(10, () => g.inside.phase === 'serve' && !g.seat.walking && g.host.me.state === 'ground')).toBe(true);
+    expect(g.said.filter((s) => s.startsWith('message Rotate'))).toEqual([
+      `message Rotate · you are at 1, right back · you serve ${MATCH.say.place}`,
+    ]);
+    expect(g.said.filter((s) => s.startsWith('topCall')).at(-1)).toBe('topCall YOUR SERVE');
+    // tossed: it is a rally now, and the line is the team's again, with your route
+    expect(g.sim.contact.serveToss(g.host.me, 'float')).toBe(true);
+    g.run(0.2);
+    expect(g.said.filter((s) => s.startsWith('topCall')).at(-1)).toBe('topCall off');
+    expect(scoreLine()).toContain('your serve');
+    expect(scoreLine()).toContain('call ');
+  });
+
+  it('a team-mate’s serve is not called yours', () => {
+    const g = start('OH', { serve: 1 });
+    expect(g.match.server(1)).not.toBe(g.host.me);
+    g.run(3);
+    expect(g.said.filter((s) => s.startsWith('topCall YOUR SERVE'))).toEqual([]);
+    expect(g.said.filter((s) => s.startsWith('score')).at(-1)).toContain('your serve');
+  });
+
   it('a toss goes up, and is the only one (FIVB 12.4.2)', () => {
     const g = start('S', { serve: 1 });
     g.run(4, () => g.match.canServe(g.host.me) && !g.seat.walking && g.host.me.state === 'ground');

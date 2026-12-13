@@ -91,6 +91,8 @@ export class Match extends MiniRally {
   private frontSet = 0;
   /** where you were last told you stand */
   private placeSaid = '';
+  /** YOUR SERVE is up at the top of the screen (`sayServe`) */
+  private serveSaid = false;
   /** the serve an AI server has in mind for the next ball is a jump serve (`planServe`) */
   private jumpNext = false;
 
@@ -132,6 +134,7 @@ export class Match extends MiniRally {
     }
     this.last = null;
     this.frontSet = 0;
+    this.serveSaid = false;
     this.scoreHome = this.scoreAway = this.score = 0;
     this.servingSide = this.match.serving;
     this.placeSaid = '';
@@ -315,7 +318,29 @@ export class Match extends MiniRally {
     const first = !this.placeSaid;
     this.placeSaid = place;
     // (the first one is the opening line's to say: `setup`)
-    if (!first) g.hud.message(this.userOff ? this.offLine() : `Rotate · you are ${place}`, MATCH.say.place);
+    if (!first)
+      g.hud.message(this.userOff ? this.offLine() : `Rotate · you are ${place}${this.userServes ? ' · you serve' : ''}`, MATCH.say.place);
+  }
+
+  /**
+   * You are told the next serve is yours, from the end of the point before it until your toss
+   * (`userServing`): YOUR SERVE at the top of the screen, clear of the banner and the ball, and YOU
+   * SERVE on the score line in place of your team's "your serve" and of your route, which is not
+   * what the number keys pick then. ("It should be clearer that you are serving", play-test of
+   * #183, issue #186: the score line said "your serve" for a team-mate's serve and for yours alike,
+   * and only the line of keys under it said more.) Words only: no ball in your hand yet.
+   */
+  private sayServe(): void {
+    const mine = this.userServing();
+    if (mine === this.serveSaid) return;
+    this.serveSaid = mine;
+    this.g.hud.topCall(mine ? 'YOUR SERVE' : null);
+    this.updateScore();
+  }
+
+  /** your route is not on the score line while the next serve is yours: the keys pick the serve then */
+  protected override get callText(): string {
+    return this.userServing() ? '' : super.callText;
   }
 
   /** why you are off the court, and when you go back on */
@@ -395,8 +420,9 @@ export class Match extends MiniRally {
     const sets = m.bestOf > 1 ? ` · sets ${m.setsHome} : ${m.setsAway}` : '';
     const point = m.matchPoint ? ' · MATCH POINT' : m.setPoint ? ' · SET POINT' : '';
     const shortSets = m.bestOf > 1 ? `  (${m.setsHome}-${m.setsAway})` : '';
+    const whose = this.userServing() ? 'YOU SERVE' : serve ? 'your serve' : 'their serve';
     this.g.hud.setScore(
-      `YOU ${this.scoreHome} : ${this.scoreAway} THEM${sets} · ${serve ? 'your serve' : 'their serve'}${point}${this.callText}`,
+      `YOU ${this.scoreHome} : ${this.scoreAway} THEM${sets} · ${whose}${point}${this.callText}`,
       `${serve ? '● ' : ''}${this.scoreHome} : ${this.scoreAway}${serve ? '' : ' ●'}${shortSets}`,
     );
   }
@@ -548,6 +574,7 @@ export class Match extends MiniRally {
       this.reason = 'TOSS NOT HIT';
       this.endPoint(-1);
     }
+    this.sayServe();
   }
 
   override frame(dt: number): void {
@@ -620,6 +647,7 @@ export class Match extends MiniRally {
   override teardown(): void {
     const g = this.g;
     g.benchUser(false);
+    if (this.serveSaid) g.hud.topCall(null);
     // the hall goes back the way it stands for every drill
     if (this.ends !== 1) this.turnHall(1);
     super.teardown();
