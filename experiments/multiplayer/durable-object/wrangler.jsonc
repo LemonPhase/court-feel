@@ -1,0 +1,14 @@
+// The probe's Worker, for `wrangler dev` on this machine only: no account, no deploy.
+// build.mjs copies this file beside the bundle it names, outside the repository.
+{
+  "name": "room-probe",
+  "main": "worker.js",
+  "no_bundle": true,
+  "compatibility_date": "2026-12-01",
+  "send_metrics": false,
+  "durable_objects": {
+    "bindings": [{ "name": "ROOMS", "class_name": "RoomObject" }],
+  },
+  // a SQLite-backed class: the only kind the Workers Free plan allows, and the kind new projects are told to use
+  "migrations": [{ "tag": "v1", "new_sqlite_classes": ["RoomObject"] }],
+}
