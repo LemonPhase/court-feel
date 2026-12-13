@@ -550,6 +550,32 @@ describe('the match: between points', () => {
     expect(after(1)).toEqual(after(-1));
   });
 
+  it('the server waits for the whistle behind the end line, where the serve they have in mind starts from: a float by the line, a jump serve a run-up back', () => {
+    const g = start('L', { serve: -1 });
+    const seen = new Set<string>();
+    /** at the whistle: the server is where the serve is tossed from, with nowhere to walk to first */
+    const atTheWhistle = () => {
+      const side = g.match.servingSide;
+      const server = g.match.server(side);
+      const serve = g.team(side).brains.get(server)!.server;
+      seen.add(serve.kind);
+      expect(server.pos.z * side, `the server of ${side}`).toBeGreaterThan(COURT.halfLength);
+      // (within a step of it)
+      expect(dist(server, serve.spot), `a ${serve.kind} serve of ${side}`).toBeLessThan(0.7);
+    };
+    // the first ball of the match
+    expect(g.run(8, () => g.inside.phase === 'serve')).toBe(true);
+    atTheWhistle();
+    // and after a point, a side-out each time: the next server was at the net, and goes back there on their feet
+    for (let i = 0; i < 12 && seen.size < 2; i++) {
+      g.inside.endPoint(-g.match.servingSide as Side);
+      const next = g.match.server(g.match.servingSide);
+      expect(biggestStep(g, [next]), `the server after point ${i + 1}`).toBeLessThan(0.3);
+      atTheWhistle();
+    }
+    expect([...seen].sort()).toEqual(['float', 'jump']);
+  });
+
   it('you are still over the net as the serve comes: you are put on your own place of this rotation', () => {
     const g = start('OH', { serve: 1 });
     // a side-out each: you are at 1, the back-row outside, and they serve

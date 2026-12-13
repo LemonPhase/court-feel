@@ -479,10 +479,22 @@ export type BestOf = (typeof BEST_OF)[number];
  *   stays at least this far (m) nearer the net than you, and one behind you this far further from
  *   it, wherever you have stopped: when a passer steps back for a jump serve and you do not, they
  *   stop short of you. A step of a foot's length; their own number, not measured.
- * - `serveLine`: where the serving team stands until its serve is hit, by court position (the
- *   server is behind the end line): the front row together at the net, in order, so the switch to
- *   their own places is a step or two.
- * - `timing`: a set's result stays up `setBreak` s before the next set is set up.
+ * - `serveLine`: where the serving team stands until its serve is hit, by court position: the
+ *   front row together at the net, in order, so the switch to their own places is a step or two.
+ *   Position 1 is the server, who waits for the whistle behind the end line, where the serve is
+ *   tossed from: `x` is where along the line (2.5 m to the left of the middle, where the Mini
+ *   Rally's server has always served from: their own number, and a server may serve from anywhere
+ *   along the line, FIVB 12.4.3), `z` where a standing float starts (the end line at 9 m and
+ *   `SERVE.float.back` behind it). A server with a jump serve in mind waits `AI.serve.jumpBack`
+ *   behind the line instead (`Match.planServe`). It stood on its place in the court (2.6, 6) and
+ *   went back after the whistle: "Players serving start in their base position and then run back,
+ *   which looks odd" (play-test of #183, issue #186).
+ * - `timing`: a set's result stays up `setBreak` s before the next set is set up. The whistle for
+ *   a serve waits for an AI server who is still on the way back to the end line, at most
+ *   `serverWait` s longer than it would have come (`MINI_RALLY.timing.prepare`); past that the
+ *   server is put there. The player who rotates to 1 comes from the net: up to 13 m to where a jump
+ *   serve starts, about 4 s at a run, most of it gone by the time the ball is set up. Their own
+ *   number, not measured: a referee waits for the server, the game for no longer than this.
  * - `crowd`: for a set of yours, a set of theirs, and the match (either way).
  * - `say` (s): how long the lines stay up: the serve you picked, your place after a rotation, the
  *   end of a set and of the match.
@@ -545,14 +557,14 @@ export const MATCH = {
     },
   ],
   serveLine: [
-    { x: 2.6, z: 6 },
+    { x: -2.5, z: 10.1 },
     { x: 1.5, z: 0.9 },
     { x: 0, z: 0.9 },
     { x: -1.5, z: 0.9 },
     { x: -2.6, z: 6 },
     { x: 0.3, z: 7 },
   ],
-  timing: { setBreak: 6 },
+  timing: { setBreak: 6, serverWait: 4 },
   crowd: { yourSet: 1.4, theirSet: 0.5, match: 1.6 },
   say: { serve: 1.6, place: 3, set: 5, match: 8 },
 } as const;

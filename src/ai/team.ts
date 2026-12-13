@@ -336,6 +336,16 @@ export class TeamPlayer implements Brain {
     }
   }
 
+  /**
+   * A match: it is this player's turn to serve the next ball. It goes back behind the end line at a
+   * run, not the others' jog: from the net, where the player who rotates to 1 was, that is 12 m and
+   * more, and the whistle is not far off.
+   */
+  private get toServe(): boolean {
+    const T = this.team;
+    return !!T.lineUp && T.serving && this.slot === T.serverSlot;
+  }
+
   /** this player held another job until now (`TeamAI.seatAll`): what it was doing as the rally went on is still what it was doing */
   carryOn(from: TeamPlayer): void {
     Object.assign(this.going, from.going);
@@ -497,7 +507,7 @@ export class TeamPlayer implements Brain {
       face: this.jogging ? undefined : look,
       arrive: B.arrive,
       sprintDist: Infinity,
-      urgency: this.comingOn ? 1 : B.jog,
+      urgency: this.comingOn || this.toServe ? 1 : B.jog,
     });
   }
 
@@ -2784,6 +2794,9 @@ export class TeamAI {
    */
   anchor(form: 'receive' | 'defense' | 'offense', slot: Slot, a: Athlete): Spot {
     const base = this.live ? this.formSpot(form, slot) : this.startSpot(form, slot);
+    // a match's server waits for the whistle behind the end line (`lineUp.serve`): the one spot that
+    // is not in our own court, and nothing of the play moves it
+    if (!this.live && this.lineUp && this.serving && form === 'defense' && slot === this.serverSlot) return base;
     const C = AI.sit;
     const me = this.brains.get(a);
     // a match, until the serve is hit: everyone stands on their own spot of the line-up, so the team
@@ -3184,10 +3197,13 @@ export class TeamAI {
 
   /** begin a serve by this team's server */
   serve(target: THREE.Vector3, jump = false): Athlete {
-    const server = this.players.get(this.serverSlot ?? (this.userSlot === 'OH2' ? 'OPP' : 'OH2'))!;
+    const slot = this.serverSlot ?? (this.userSlot === 'OH2' ? 'OPP' : 'OH2');
+    const server = this.players.get(slot)!;
     const b = this.brains.get(server)!;
     b.job = 'serve';
-    b.server.serve(target, this.side * -2.5, jump ? 'jump' : 'float');
+    // (a match's server serves from where along the line it waited for the whistle: `lineUp.serve`)
+    const x = this.lineUp ? this.lineUp.serve[slot].x * this.side : this.side * -2.5;
+    b.server.serve(target, x, jump ? 'jump' : 'float');
     return server;
   }
 }

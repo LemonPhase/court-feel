@@ -1,4 +1,4 @@
-import { AI, BALL, COURT, MATCH, SERVE, SERVE_DRILL, SERVE_KINDS, type PositionId, type ServeKind } from '../../config';
+import { AI, BALL, COURT, MATCH, MINI_RALLY, SERVE, SERVE_DRILL, SERVE_KINDS, type PositionId, type ServeKind } from '../../config';
 import { moveTo } from '../../ai/brain';
 import { SLOT_KEY, SLOTS, type TeamAI } from '../../ai/team';
 import { kbd } from '../../core/kbd';
@@ -91,6 +91,8 @@ export class Match extends MiniRally {
   private frontSet = 0;
   /** where you were last told you stand */
   private placeSaid = '';
+  /** the serve an AI server has in mind for the next ball is a jump serve (`planServe`) */
+  private jumpNext = false;
 
   protected override cast(): void {
     const g = this.g;
@@ -134,6 +136,7 @@ export class Match extends MiniRally {
     this.servingSide = this.match.serving;
     this.placeSaid = '';
     this.seat(true);
+    this.planServe();
   }
 
   protected override firstServe(): Side {
@@ -404,6 +407,39 @@ export class Match extends MiniRally {
     return a.isUser ? this.tossAfter !== null && !this.g.userReturning : true;
   }
 
+  /**
+   * The serve an AI server will hit next, decided as the point before ends (a jump serve
+   * `AI.serve.jump` of the time, as in the Mini Rally, which decides at the whistle), so the server
+   * goes straight to where that serve starts from and is there for the whistle: by the end line for
+   * a float (`MATCH.serveLine`), a run-up back for a jump serve (`AI.serve.jumpBack`). A server
+   * knows what they are going to serve before they take the ball.
+   */
+  private planServe(): void {
+    if (this.match.over || this.userServes) return;
+    this.jumpNext = this.g.rng.next() < AI.serve.jump;
+    const q = this.squad(this.servingSide);
+    const line = q.team.lineUp;
+    const by = q.rot.serveSpot(q.rot.serverSlot);
+    if (line) line.serve[q.rot.serverSlot] = { x: by.x, z: by.z + (this.jumpNext ? AI.serve.jumpBack - SERVE.float.back : 0) };
+  }
+
+  protected override serveIsJump(): boolean {
+    return this.jumpNext;
+  }
+
+  /**
+   * The whistle waits for the server to be behind the end line, as a referee does: an AI server
+   * within a step of where it serves from (`AI.between.arrive`), for at most
+   * `MATCH.timing.serverWait` s. (You: until you have been walked there, `step`.)
+   */
+  protected override serverSet(): boolean {
+    if (this.userServes || this.t > MINI_RALLY.timing.prepare + MATCH.timing.serverWait) return true;
+    const q = this.squad(this.servingSide);
+    const a = this.server(this.servingSide);
+    const at = q.team.startSpot('defense', q.rot.serverSlot);
+    return Math.hypot(at.x - a.pos.x, at.z - a.pos.z) <= AI.between.arrive;
+  }
+
   /** your serve is yours to hit: nobody serves it for you */
   protected override startServe(): void {
     if (!this.userServes) super.startServe();
@@ -412,6 +448,8 @@ export class Match extends MiniRally {
   /** an AI server's serve that never came is taken again; yours is theirs after `MATCH.serveClock` s (FIVB 12.4.4) */
   protected override serveLate(): void {
     if (!this.userServes) {
+      // (the server thinks again: the same serve from the same start would be the same serve)
+      this.planServe();
       super.serveLate();
       return;
     }
@@ -438,6 +476,7 @@ export class Match extends MiniRally {
     this.servingSide = this.match.serving;
     // seated for the next serve at once: the walk back is to the places of the rotation it is served in
     this.seatForServe();
+    this.planServe();
   }
 
   protected override announce(mine: boolean): void {

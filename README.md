@@ -758,7 +758,10 @@ screen show them. Only your player uses them; AI players keep the defaults.
      Until the serve is hit both teams stand in rotational order: the receiving
      team in the serve-receive shape of that rotation (the same three pass in
      every one: the two outsides and the libero), the serving team with its
-     front row together at the net. Then everyone goes to their own job.
+     front row together at the net and its server behind the end line, where
+     the serve starts from (a jump server a run-up further back). The server
+     goes back there as the point before ends, and the whistle waits for them.
+     Then everyone goes to their own job.
      Between points the players walk to their places for the next serve: the
      places of the new rotation when their team has just turned.
    * **Your serve.** When you rotate to 1 the serve is yours: you are walked

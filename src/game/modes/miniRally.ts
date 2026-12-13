@@ -907,7 +907,7 @@ export class MiniRally extends Mode {
     const T = MINI_RALLY.timing;
     switch (this.phase) {
       case 'prepare':
-        if (this.t > T.prepare && !g.wheelOpen) {
+        if (this.t > T.prepare && !g.wheelOpen && this.serverSet()) {
           this.home.straggle(this.servingSide === 1 ? 'defense' : 'receive', AI.between.keep);
           this.away.straggle(this.servingSide === -1 ? 'defense' : 'receive', AI.between.keep);
           // still over the net as the serve comes (their side is closed until it is struck): on your
@@ -959,7 +959,7 @@ export class MiniRally extends Mode {
     const recv = this.servingSide === 1 ? this.away : this.home;
     // a jump serve or a float, at the seams, the deep corners, short or at a passer (the user too)
     const passers = (['OH1', 'OH2', 'L'] as const).map((s) => recv.players.get(s)).filter((a) => a !== undefined);
-    const jump = g.rng.next() < AI.serve.jump;
+    const jump = this.serveIsJump();
     const aim = serveAim(
       passers.map((a) => a.pos),
       recv.side,
@@ -967,6 +967,16 @@ export class MiniRally extends Mode {
       jump,
     );
     (this.servingSide === 1 ? this.home : this.away).serve(aim, jump);
+  }
+
+  /** the whistle can go: the server has the ball (a match waits for a server still on the way back to the end line) */
+  protected serverSet(): boolean {
+    return true;
+  }
+
+  /** the serve the AI server hits: a jump serve `AI.serve.jump` of the time, decided at the whistle (a match's server has it in mind before: it waits where that serve starts from) */
+  protected serveIsJump(): boolean {
+    return this.g.rng.next() < AI.serve.jump;
   }
 
   /** the serve was not hit in `MINI_RALLY.timing.serveMax` s: it is taken again */
