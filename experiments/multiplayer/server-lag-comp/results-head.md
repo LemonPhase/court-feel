@@ -74,7 +74,7 @@ What is missing in the code, and how large each is:
 | The seat's assists fed a chosen ball | `magnet`, the auto jump set and the set-step assist read `host.ball` | Small, if the ball is a parameter |
 | State that lives outside every object | Found by the whole-game copy of experiment C: the AI's give-way memory is a module-level `WeakMap` (`src/ai/giveWay.ts`); a copy without it plays other touches within seconds. Callbacks that are switched on and off (`hitter.passToSetter`) are state too | Small, once known |
 
-Kept a tick for a one-seat scene: about 1,450 values for the ball, 4,450 for its prediction, 84 a body, about 70 for the actions, 100 for the contact system, 27 for the seat, 7 for the judge. A whole Mini Rally (twelve athletes, their brains, the drill) is about 12,000 to 14,000 values. A 200 ms history is 24 of these.
+Kept a tick for a one-seat scene: about 1,450 values for the ball, 4,450 for its prediction, 84 a body, about 70 for the actions, 100 for the contact system, 27 for the seat, 7 for the judge. A whole Mini Rally (twelve athletes, their brains, the drill) is about 12,000 to 18,000 values. A 200 ms history is 24 of these.
 
 ### 3. What does a 150 ms bound cost, and what bound to start with?
 
@@ -248,7 +248,7 @@ F:
 - A real network: jitter, loss and a WebSocket's head-of-line blocking are not in B or C. Every command is exactly d late.
 - People's hands in whole rallies under any of the three servers.
 - Chained rewinds: a person's block against a person's rewound spike, two lagging people at different lags touching within each other's windows.
-- The replay server's cost in a full room. Experiment C's copy of a whole Mini Rally is 12,000 to 14,000 values; the earlier `tick-cost/` experiment puts a 6v6 step at about 50 µs, so replaying 18 ticks is about a millisecond a rewind.
+- The replay server's cost in a full room. Experiment C's copy of a whole Mini Rally is 12,000 to 18,000 values; the earlier `tick-cost/` experiment puts a 6v6 step at about 50 µs, so replaying 18 ticks is about a millisecond a rewind.
 - Clients that interpolate remote athletes: how a remote hitter's arm and the ball line up on screen.
 - A WebSocket's delivery tails. `../websocket-loss/` had scripts and no results file when this was finished; part E's missed-command numbers are the link model's and should be replaced by its tails.
 - The held hit-stop picture and the after-the-fact slow motion themselves: part F is arithmetic and recordings, not something to look at. They belong in the plan's two-seat stage.
@@ -256,7 +256,7 @@ F:
 
 ## Found on the way
 
-- **State that is not in any object.** `src/ai/giveWay.ts` keeps which side each AI player passes each team-mate on in a module-level `WeakMap`. A copy of the game that leaves it out stops being the game: put back without it, the Mini Rally plays other touches within seconds (checked in `c-cost.exp.ts`). Two games in one process also share it. Any save, replay or rollback of the simulation has to carry it.
+- **State that is not in any object.** `src/ai/giveWay.ts` keeps which side each AI player passes each team-mate on in a module-level `WeakMap`. A copy of the game that leaves it out stops being the game: put back without it, the Mini Rally plays other touches within seconds (checked in `c-cost.exp.ts`). Any save, replay or rollback of the simulation has to carry it.
 - **Callbacks are state.** A hitter's `passToSetter` is a function or null, switched as the team's play changes. A copy that skips function-valued properties loses it, and the game diverges thousands of ticks later, at the next pass.
 - **The prediction's dating changes the touch**, as the earlier experiments found: made again after a rewind, a swing is met one tick later.
 - **A set held past the bar is a lift after 130 ms.** With any lag over that and no compensation of the action's state, a release that was on time is a lost point.

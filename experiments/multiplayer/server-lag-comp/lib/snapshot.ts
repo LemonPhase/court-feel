@@ -11,7 +11,7 @@
 // properties. Two things it cannot see: a value captured in a closure is not a property, and a
 // `WeakMap` cannot be walked, unless it is one of ./weak.ts's, which remember their keys.
 
-import { ReadableWeakMap } from './weak';
+import { PlainWeakMap, ReadableWeakMap } from './weak';
 
 type Typed = Float32Array | Float64Array | Uint8Array | Uint32Array | Int32Array | Uint16Array | Int16Array | Int8Array;
 
@@ -38,7 +38,7 @@ export interface WalkOptions {
 }
 
 /** whether an object has a getter of its own (looked up once an object: the simulation's objects do not grow getters) */
-const getters = new WeakMap<object, boolean>();
+const getters = new PlainWeakMap<object, boolean>();
 const hasGetter = (o: object): boolean => {
   let g = getters.get(o);
   if (g === undefined) {

@@ -1,4 +1,4 @@
-import { loaded, mapsMadeIn, moduleMaps } from './weak';
+import { mapsMadeIn } from './weak';
 import type { Athlete } from '../../../../src/game/athlete';
 import type { Brain } from '../../../../src/game/brains';
 import type { Action } from '../../../../src/game/athlete';
@@ -59,17 +59,11 @@ interface ContactInside {
 /** a touch needs the ball this near an athlete's body, from the feet to the top of the reach (m): the game is only copied when one is */
 const NEAR = 1.7;
 
-// (every module of the game is loaded by now)
-loaded();
 /**
- * State the game keeps outside every object, each a module's own: the AI's give-way memory
- * (src/ai/giveWay.ts) and the stand-in athletes a run is planned with (src/game/approach.ts). See
- * ./weak.ts for how each is found.
+ * State the game keeps outside every object: the AI's give-way memory, a module's own map
+ * (src/ai/giveWay.ts). See ./weak.ts for how it is found.
  */
 const GIVE_WAY: object[] = mapsMadeIn('giveWay');
-const STAND_INS: object[] = moduleMaps('approach');
-/** how many pieces of it were found: 3 when the experiment's file is set up as ./weak.ts says */
-export const MODULE_PARTS = GIVE_WAY.length + STAND_INS.length;
 
 export interface ForkOptions {
   seed: number;
@@ -84,8 +78,8 @@ export interface ForkOptions {
   frames?: ReadonlySet<number>;
   /** hold nobody's touch back: the held-back stretch should then be the game as it really goes (a check of the copy) */
   holdNobody?: boolean;
-  /** leave one piece of the modules' own state out of the copy (to show whether it matters) */
-  leaveOut?: 'give way' | 'stand-ins';
+  /** leave the module's own state out of the copy (to show that it matters) */
+  leaveOut?: boolean;
 }
 
 /** the frame a tick is played in (two ticks a frame) */
@@ -191,14 +185,8 @@ export function forkRallies(o: ForkOptions): ForkRun {
   let size = 0;
   let captures = 0;
   const take = (): { snap: Snap; press: [Athlete, unknown, boolean][]; ticks: number } => {
-    const snap = capture([
-      sim,
-      game.mode,
-      game.host,
-      game.seat,
-      ...(o.leaveOut === 'give way' ? [] : GIVE_WAY),
-      ...(o.leaveOut === 'stand-ins' ? [] : STAND_INS),
-    ]);
+    if (!o.leaveOut && GIVE_WAY.length !== 1) throw new Error('the give-way memory was not found: is ./weak the first import?');
+    const snap = capture([sim, game.mode, game.host, game.seat, ...(o.leaveOut ? [] : GIVE_WAY)]);
     size = Math.max(size, snap.size);
     captures++;
     return { snap, press: athletes.map((a): [Athlete, unknown, boolean] => [a, press.get(a), press.has(a)]), ticks };

@@ -122,7 +122,7 @@ describe('C: what a rewind costs everybody else', () => {
       expect(f.heldAt).toEqual(f.realAt);
     }
     // and without the one piece of state no object holds, it is not
-    const without = forkRallies({ seed, seconds: 120, fork: true, frames, leaveOut: 'give way' });
+    const without = forkRallies({ seed, seconds: 120, fork: true, frames, leaveOut: true });
     expect(without.lines).not.toEqual(plain.lines);
   });
 

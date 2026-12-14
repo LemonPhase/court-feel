@@ -1,23 +1,19 @@
-// State the game keeps where nothing outside can reach it, made reachable.
+// A `WeakMap` that can be read back.
 //
-// Three pieces of the game's state are not in any object a copy can walk to:
-// - which side each AI player is passing each team-mate on (`sides`, a module's own `WeakMap`, in
-//   src/ai/giveWay.ts);
-// - which ball each athlete's set press was for (`ContactSystem.setPressFor`, a `WeakMap`);
-// - the stand-in athletes a hitter's run is planned with (`_sim` and `_peak`, a module's own
-//   `Map`s, in src/game/approach.ts): they are reused from one plan to the next, and something
-//   of the last plan is left in them.
-// A copy of the game that leaves any of them out is not the game: put back without them, the Mini
-// Rally plays other touches within seconds (measured in c-cost.exp.ts).
+// Two pieces of the game's state live in `WeakMap`s nothing outside can walk: which side each AI
+// player is passing each team-mate on (`sides`, a module's own, in src/ai/giveWay.ts) and which
+// ball each athlete's set press was for (`ContactSystem.setPressFor`). A copy of the game that
+// leaves the first out is not the game: put back without it, the Mini Rally plays other touches
+// within seconds (checked in c-cost.exp.ts).
 //
-// This file must be the first import of an experiment that copies a whole game. Before the game's
-// modules are loaded it replaces the global `WeakMap` with one that also remembers its keys, and,
-// until `loaded()` is called, the global `Map` with one that notes where it was made, so the maps
-// the game makes can be found, copied and put back like any other state (./snapshot.ts). The
-// game's own behaviour is unchanged: the maps answer exactly as before. Nothing in `src/` is
-// touched.
+// This file must be the first import of an experiment that copies a whole game. It replaces the
+// global `WeakMap` with one that also remembers its keys, before the game's modules are loaded, so
+// the maps they make can be copied and put back like any other state (./snapshot.ts). The game's
+// own behaviour is unchanged: the maps answer exactly as before. Nothing in `src/` is touched.
 
-const Real = globalThis.WeakMap;
+/** the real one, for a map that must not keep its keys alive */
+export const PlainWeakMap = globalThis.WeakMap;
+const Real = PlainWeakMap;
 
 export class ReadableWeakMap<K extends WeakKey, V> extends Real<K, V> {
   /** the keys in it (held strongly: an experiment's game is thrown away whole) */
@@ -55,29 +51,6 @@ export class ReadableWeakMap<K extends WeakKey, V> extends Real<K, V> {
 const made: WeakRef<ReadableWeakMap<WeakKey, unknown>>[] = [];
 
 globalThis.WeakMap = ReadableWeakMap as unknown as WeakMapConstructor;
-
-const RealMap = globalThis.Map;
-/** the `Map`s made while the game's modules were being loaded, and where */
-const loading: { map: Map<unknown, unknown>; at: string }[] = [];
-
-class NotedMap<K, V> extends RealMap<K, V> {
-  constructor(entries?: Iterable<readonly [K, V]> | null) {
-    super(entries);
-    loading.push({ map: this as Map<unknown, unknown>, at: new Error().stack ?? '' });
-  }
-}
-
-globalThis.Map = NotedMap as unknown as MapConstructor;
-
-/** the game's modules are loaded: `Map` is the real one again */
-export function loaded(): void {
-  globalThis.Map = RealMap;
-}
-
-/** the `Map`s a module whose path has `part` in it made as it was loaded */
-export function moduleMaps(part: string): Map<unknown, unknown>[] {
-  return loading.filter((m) => m.at.includes(part)).map((m) => m.map);
-}
 
 /** the maps made by a module whose path has `part` in it, as it was loaded */
 export function mapsMadeIn(part: string): ReadableWeakMap<WeakKey, unknown>[] {

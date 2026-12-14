@@ -23,7 +23,7 @@ What a loss does, measured: with 60 messages a second, one lost packet stops del
 message gap plus one and a quarter round trips, because the sender only learns of the loss from
 the acknowledgement of the *next* packet. That is a stall of 37 ms at a 20 ms round trip, 47 ms at
 30, 67 ms at 50, about 115 to 130 ms at 100 and up to 200 ms at 150. After it, three messages
-arrive in one burst (the median; the most seen was 24). A datagram stream loses the one packet and
+arrive in one burst (the median; the most seen was 39). A datagram stream loses the one packet and
 nothing else waits.
 
 How often: one stall for each lost packet. At 0.1% loss that is 3 to 4 a minute on each
@@ -71,7 +71,7 @@ every lost packet makes one (2 to 5 a minute at 0.5 to 1% loss).
 - **Loss of 5%, at any round trip.** A retransmission is itself lost often enough that the
   retransmission timer (at least 200 ms on Linux) runs out several times a minute: stalls of 250 to
   800 ms, 8% to 21% of commands late, 0.5% to 0.8% beyond rescue, snapshots frozen for more than
-  100 ms 2 to 8 times a minute even at 60 a second.
+  100 ms up to 8 times a minute even at 60 a second.
 - **Wi-Fi that drops out.** When the link is gone for 20 to 80 ms (both directions), TCP needs the
   outage plus a recovery: at 1% of time in outages and a 30 ms round trip the stall is 100 ms at
   the median and 170 ms at the 95th percentile, 2.4% of commands are late and 0.12% beyond rescue.
@@ -96,7 +96,8 @@ every lost packet makes one (2 to 5 a minute at 0.5 to 1% loss).
 
 **Should a WebSocket-first server plan an unreliable path from day one? Plan the seam, not the
 build.** For the stated first step (friends, Europe, Frankfurt) a WebSocket with a 33 ms buffer and
-the 150 ms rescue keeps commands that are late *and* unrescued under 1 in 2000 up to 2% loss. That
+the 150 ms rescue keeps commands that are late *and* unrescued at 1 in 2000 or fewer up to 2%
+loss. That
 is good enough to ship and play-test. What should exist from day one is the shape that lets an
 unreliable path be added without touching game code: the `Transport` interface of the earlier
 spike (`sendDatagram` and `sendEvent`), tick and acknowledgement fields in every input and
@@ -247,7 +248,8 @@ by one message gap (T2). What the rows say:
   99th percentile is 37 ms beyond the path at 0.5% loss, 41 ms at 1%, 242 ms at 5%. On a data
   channel a lost event holds up only other events.
 - **Jitter alone costs a WebSocket nothing that it does not cost datagrams**, whether packets
-  keep their order or overtake (T3, jitter). ±10 ms needs a buffer of about 25 ms on either.
+  keep their order or overtake (T3, jitter). ±10 ms needs a buffer of 24 to 28 ms on a WebSocket
+  and 20 ms on datagrams.
 
 ## 4. Commands: beside the data-channel figures
 
@@ -262,28 +264,28 @@ Each packet lost on its own:
 | round trip | loss | smallest buffer for under 1 late in 100: WebSocket | under 1 in 1000: WebSocket | under 1 in 1000: datagrams | latency-timing D | late at 17 / 33 / 50 ms: WebSocket | late at 17 / 33 / 50 ms: datagrams |
 | --- | --- | --- | --- | --- | --- | --- | --- |
 | 20 ms | 0 | 11 ms | 13 ms | 10 ms | 17 ms | 0.004% / 0 / 0 | 0 / 0 / 0 |
-| 20 ms | 0.1% | 11 | 31 | 18 | | 0.20% / 0.10% / 0.01% | 0.09% / 0 / 0 |
+| 20 ms | 0.1% | 11 | 31 | 18 | | 0.20% / 0.10% / 0.01% | 0.12% / 0 / 0 |
 | 20 ms | 0.5% | 22 | 48 | 27 | | 1.2% / 0.63% / 0.07% | 0.53% / 0 / 0 |
 | 20 ms | 1% | 38 | 63 | 27 | 33 | 2.5% / 1.3% / 0.23% | 1.3% / 0.02% / 0.006% |
 | 20 ms | 2% | 46 | 66 | 28 | 33 | 4.6% / 2.5% / 0.47% | 2.2% / 0.05% / 0 |
 | 20 ms | 5% | 142 | 580 | 42 | 50 | 13% / 8.0% / 3.2% | 5.9% / 0.23% / 0 |
 | 30 ms | 0 | 11 | 14 | 10 | 17 | 0.009% / 0 / 0 | 0 / 0 / 0 |
-| 30 ms | 0.1% | 11 | 48 | 17 | | 0.39% / 0.17% / 0.07% | 0.10% / 0.002% / 0 |
+| 30 ms | 0.1% | 11 | 48 | 17 | | 0.39% / 0.17% / 0.07% | 0.11% / 0.002% / 0 |
 | 30 ms | 0.5% | 33 | 58 | 27 | | 2.5% / 0.98% / 0.39% | 0.67% / 0.003% / 0 |
 | 30 ms | 1% | 48 | 72 | 28 | 33 | 4.4% / 1.8% / 0.71% | 1.3% / 0 / 0 |
 | 30 ms | 2% | 57 | 95 | 34 | 33 | 9.3% / 3.9% / 1.7% | 2.8% / 0.10% / 0.03% |
 | 30 ms | 5% | 140 | 348 | 42 | 50 | 24% / 13% / 7.3% | 6.0% / 0.27% / 0 |
 | 50 ms | 0 | 11 | 13 | 10 | 17 | 0.02% / 0 / 0 | 0 / 0 / 0 |
-| 50 ms | 0.1% | 12 | 68 | 17 | | 0.50% / 0.32% / 0.22% | 0.09% / 0 / 0 |
-| 50 ms | 0.5% | 51 | 78 | 27 | | 2.7% / 1.6% / 1.1% | 0.6% / 0 / 0 |
+| 50 ms | 0.1% | 12 | 68 | 17 | | 0.50% / 0.32% / 0.22% | 0.11% / 0 / 0 |
+| 50 ms | 0.5% | 51 | 78 | 27 | | 2.7% / 1.6% / 1.1% | 0.67% / 0 / 0 |
 | 50 ms | 1% | 68 | 86 | 28 | 33 | 5.8% / 3.4% / 2.2% | 1.3% / 0.03% / 0 |
 | 50 ms | 2% | 76 | 120 | 28 | 33 | 12% / 7.0% / 4.4% | 2.5% / 0.03% / 0 |
 | 50 ms | 5% | 136 | 362 | 42 | 50 | 36% / 21% / 14% | 5.6% / 0.27% / 0 |
 | 100 ms | 0 | 11 | 14 | 10 | 17 | 0.01% / 0 / 0 | 0 / 0 / 0 |
-| 100 ms | 0.5% | 115 | 143 | 27 | | 5.9% / 3.8% / 3.1% | 0.6% / 0.01% / 0 |
-| 100 ms | 1% | 133 | 194 | 29 | 33 | 12% / 7.8% / 6.2% | 1.3% / 0.03% / 0 |
-| 100 ms | 2% | 143 | 237 | 35 | 33 | 27% / 17% / 12% | 2.5% / 0.15% / 0 |
-| 100 ms | 5% | 213 | 401 | 43 | 50 | 58% / 40% / 29% | 5.5% / 0.38% / 0 |
+| 100 ms | 0.5% | 115 | 143 | 27 | | 5.9% / 3.8% / 3.1% | 0.68% / 0.01% / 0.008% |
+| 100 ms | 1% | 133 | 194 | 29 | 33 | 12% / 7.8% / 6.2% | 1.6% / 0.03% / 0 |
+| 100 ms | 2% | 143 | 237 | 35 | 33 | 27% / 17% / 12% | 3.0% / 0.15% / 0.03% |
+| 100 ms | 5% | 213 | 401 | 43 | 50 | 58% / 40% / 29% | 6.6% / 0.38% / 0.02% |
 
 The 150 ms rescue, with a 33 ms buffer, over a WebSocket:
 
@@ -399,12 +401,12 @@ Measured, in T6 unless a row says otherwise.
 | sending each input as it is made | 120 messages a second of 22 bytes, against 60 of 33 and 30 of 55. At 30 ms and 1% loss the buffer for 1 in 1000 is 48, 67 and 90 ms, late at 33 ms 1.2%, 1.9% and 2.8%. At 100 ms and 1%: 11%, 8.5% and 5.6% late, the other way round | a small gain at low latency for twice the packets. Coalescing to 30 a second is worse at low latency. Stay at 60 |
 | two or three connections, the same inputs on each | a command counts when its first copy arrives. 30 ms, 1% loss, late at 33 ms: 1.7% on one, 0.03% on two, 0 on three; buffer for 1 in 1000: 62, 24 and 12 ms. 100 ms, 1%: 9.4%, 1.0%, 0.05%. **In outages: no change at all** (1.73%, 1.72%, 1.71% at 30 ms, 1% of time) | it hides independent loss almost completely and a dropped-out link not at all. Real connections between the same two machines share a path, so real loss is less independent than here: expect less than these rows. Twice the bytes. Worth keeping as the cheap stopgap if play-tests show stalls before the unreliable path exists |
 | snapshots on two connections | 30 ms, 1% loss, stale by at the 99th percentile: 53 ms on one connection at 60 a second, 17 ms duplicated on two, 27 ms alternated (30 a second on each, half a period apart), 18 ms as datagrams. Outages: no gain | duplicating works as for inputs. Alternating costs no extra bytes and still halves the tail, because a stall on one connection leaves the other's half of the stream flowing |
-| catch-up after a stall | not a separate run: T4 is a client that keeps only the newest snapshot, and T2 gives the burst it has to skip through (3 messages at the median, up to 24) | do it. A client that plays every snapshot of a burst in turn stays behind for as long as the stall was |
+| catch-up after a stall | not a separate run: T4 is a client that keeps only the newest snapshot, and T2 gives the burst it has to skip through (3 messages at the median, up to 39) | do it. A client that plays every snapshot of a burst in turn stays behind for as long as the stall was |
 | TLS | `wss` against `ws` at 50 ms: every delay figure the same within the noise (late at 33 ms: 3.36% against 3.41% at 1% loss). An input packet is 110 bytes against 89, a snapshot packet 340 against 325 | no cost in recovery, as expected: a TLS record is just more bytes in the stream |
 | BBR against CUBIC | the same up to 2% independent loss (late at 33 ms, 30 ms round trip: 1.72% against 1.75% at 1%). Better at 5% (9.8% against 13%; snapshots stale by 77 ms against 640 ms at the 99th percentile) and in outages (2% of time, 30 ms: 4.0% against 6.8%) | set it on the server. It does nothing for inputs, which the player's own system sends |
-| the retransmission timer's floor, and linear timeouts | `net.ipv4.tcp_rto_min_us` at 50 ms and `net.ipv4.tcp_thin_linear_timeouts`, set inside the namespace: see the second run below | |
+| the retransmission timer's floor, and linear timeouts | `net.ipv4.tcp_rto_min_us` at 50 ms and `net.ipv4.tcp_thin_linear_timeouts`, set inside the namespace: see the second run below | for a link that is already bad, and for the snapshots only |
 
-The second run, on the machine when it was idle: not analysed yet when this was written.
+The second run: the two settings of the table's last row and the four player-like links of section 8 were run again later with nothing else running on the machine. The floor of the retransmission timer at 50 ms removes most of the long stalls and nothing else: at a 30 ms round trip and 5% loss the longest input stall went from 808 ms to 296 ms, commands late and beyond rescue from 0.77% to 0.06%, and the snapshots' 99th percentile of staleness from 640 ms to 87 ms, while the share of late commands stayed where it was (12% against 13%). At 2% loss, where the timer hardly ever runs, nothing changed. Linear timeouts did less (551 ms, 0.57%, 100 ms). Both are a server's to set and so reach the snapshots only; in these cases both ends had them. They are for a link that is already bad.
 
 Reasoned, not measured: a server cannot change how the *player's* system recovers a lost input
 packet, so every server-side setting above helps the snapshot direction only. Lowering the snapshot
@@ -499,11 +501,26 @@ Which rows:
 | --- | --- | --- |
 | wired, or Wi-Fi next to the router, in western or central Europe | 20 to 50 ms, 0 to 0.1% loss, jitter ±1 to ±3 ms | late commands 0 to 0.3%, all rescued; snapshots never frozen for 100 ms at 60 a second |
 | ordinary home Wi-Fi | 20 to 50 ms, 0.1 to 0.5% loss, some holds | late 0.2% to 1.6%, all rescued. About half of it is the holds, which datagrams would suffer too |
-| busy or distant Wi-Fi | 30 to 50 ms, 0.5 to 2% loss, outages and holds | late 2% to 7%, 0.1% to 1% beyond rescue. Datagrams about half as many late. This player notices |
-| phone on mobile data | 60 to 100 ms, 1% loss, jitter ±15 ms | late 7% to 8% (datagrams 1.5%). The first player for whom the unreliable path is worth building |
+| busy or distant Wi-Fi | 30 to 50 ms, 0.5 to 2% loss, outages and holds | late 2% to 7%, about 0.1% beyond rescue. Datagrams a third to a half as many late. This player notices |
+| phone on mobile data | 60 to 100 ms, 1% loss, jitter ±15 ms | late 7% to 8% (datagrams 1.2%). The first player for whom the unreliable path is worth building |
 
 Four links put together to look like these players, run through the same harness (chosen, not
-measured on anyone's network; T3 and T4, "Links like a player's"): see those tables.
+measured on anyone's network; T3 and T4, "Links like a player's"): 
+
+| link, as built | round trip | commands late at 33 ms: WebSocket | datagrams | WebSocket: late and beyond rescue | buffer for under 1 in 1000: WebSocket | datagrams | snapshots at 60, stale by at the 99th percentile: WebSocket | datagrams | gaps over 100 ms a minute: WebSocket | datagrams |
+| --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| wired: ±1 ms, 0.05% loss | 30 ms | 0.09% | 0 | 0 | 32 ms | 11 ms | 18 ms | 18 ms | 0 | 0 |
+| wired | 50 ms | 0.10% | 0 | 0 | 34 | 11 | 18 | 18 | 0 | 0 |
+| good Wi-Fi: ±3 ms, 0.1% loss, held 0.5% of the time | 30 ms | 0.40% | 0.18% | 0 | 59 | 49 | 20 | 20 | 0 | 0 |
+| good Wi-Fi | 50 ms | 0.55% | 0.24% | 0 | 71 | 53 | 22 | 20 | 0 | 0 |
+| busy Wi-Fi: ±8 ms, 0.5% loss, 0.5% of time in outages, held 2% | 30 ms | 2.9% | 1.1% | 0.12% | 200 | 71 | 65 | 40 | 1.8 | 0 |
+| busy Wi-Fi | 50 ms | 4.1% | 1.3% | 0.11% | 190 | 73 | 89 | 45 | 3.1 | 0 |
+| mobile: ±15 ms, 1% loss, held 2% | 60 ms | 6.6% | 1.2% | 0.02% | 130 | 65 | 97 | 41 | 9.8 | 0 |
+| mobile | 80 ms | 8.4% | 1.2% | 0.04% | 156 | 68 | 124 | 40 | 19 | 0 |
+
+On the wired and the good Wi-Fi link the WebSocket and the datagrams are close, and what there is
+of late commands is rescued. On the busy Wi-Fi and the mobile link the WebSocket has three to six
+times the late commands and the only frozen snapshots.
 
 ## 9. What was changed on this machine, and that it is gone
 
@@ -548,7 +565,7 @@ measured on anyone's network; T3 and T4, "Links like a player's"): see those tab
   loses packets on its own draws.
 - **Home networks themselves.** Section 8 is reading, and thin where it matters most (loss on home
   Wi-Fi).
-- **The machine's own lateness** was taken out by leaving out 20% to 43% of each run (section 2).
+- **The machine's own lateness** was taken out by leaving out 15% to 43% of each run (section 2).
   A quiet machine would not need that.
 - A row is one run of 3 to 10 minutes of a random process. Rare events (a stall over 250 ms at 1%
   loss, a gap at 0.1%) rest on a handful of occurrences: read them for the order of magnitude.
@@ -673,14 +690,14 @@ Each row is one case: what the forwarder was asked for, and what a ping ten time
 
 | link | round trip asked (ms) | jitter (ms) | loss asked | run (s) | ping round trip: least / median (ms) | pings with no answer | datagrams lost: up / down | TCP packets lost: up / down | outages or holds | the machine late: median / p99 / worst (ms) | left out: up / down |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| wired | 30 | ±1, in order | 0.05% | 600 | 29 / 32 | 0.20% | 0.055% / 0.067% | 0.049% / 0.061% |  | 0.8 / 71 / 434 | 66% / 65% |
-| Wi-Fi, good | 30 | ±3, in order | 0.1% + 0.5% of time held | 600 | 25 / 34 | 0.23% | 0.088% / 0.11% | 0.11% / 0.12% | 52 | 0.7 / 82 / 469 | 65% / 65% |
-| Wi-Fi, busy | 30 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 600 | 20 / 40 | 1.64% | 0.91% / 0.85% | 0.86% / 0.83% | 50 | 0.8 / 77 / 327 | 66% / 65% |
-| wired | 50 | ±1, in order | 0.05% | 600 | 48 / 52 | 0.15% | 0.064% / 0.050% | 0.033% / 0.058% |  | 0.7 / 79 / 258 | 64% / 64% |
-| Wi-Fi, good | 50 | ±3, in order | 0.1% + 0.5% of time held | 600 | 46 / 54 | 0.23% | 0.090% / 0.088% | 0.11% / 0.091% | 57 | 0.8 / 79 / 311 | 67% / 67% |
-| Wi-Fi, busy | 50 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 600 | 40 / 61 | 1.83% | 1.02% / 1.01% | 1.00% / 0.95% | 70 | 0.8 / 85 / 349 | 65% / 64% |
-| mobile | 60 | ±15, in order | 1% + 2% of time held | 360 | 44 / 78 | 1.74% | 1.01% / 0.99% | 0.97% / 1.04% | 164 | 0.8 / 54 / 273 | 65% / 65% |
-| mobile | 80 | ±15, in order | 1% + 2% of time held | 360 | 65 / 101 | 1.91% | 0.99% / 0.94% | 0.99% / 1.05% | 152 | 0.8 / 104 / 331 | 67% / 66% |
+| wired | 30 | ±1, in order | 0.05% | 600 | 28 / 31 | 0.084% | 0.040% / 0.062% | 0.056% / 0.062% |  | 0.2 / 6.4 / 110 | 19% / 18% |
+| Wi-Fi, good | 30 | ±3, in order | 0.1% + 0.5% of time held | 600 | 25 / 32 | 0.13% | 0.10% / 0.10% | 0.11% / 0.12% | 52 | 0.2 / 7.3 / 117 | 15% / 15% |
+| Wi-Fi, busy | 30 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 600 | 18 / 37 | 1.38% | 0.92% / 0.84% | 0.84% / 0.82% | 50 | 0.2 / 7.1 / 123 | 21% / 21% |
+| wired | 50 | ±1, in order | 0.05% | 600 | 48 / 51 | 0.18% | 0.045% / 0.048% | 0.039% / 0.059% |  | 0.2 / 8.5 / 113 | 22% / 23% |
+| Wi-Fi, good | 50 | ±3, in order | 0.1% + 0.5% of time held | 600 | 45 / 52 | 0.20% | 0.10% / 0.088% | 0.10% / 0.092% | 57 | 0.2 / 7.7 / 90 | 20% / 20% |
+| Wi-Fi, busy | 50 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 600 | 41 / 58 | 1.90% | 1.04% / 1.03% | 1.00% / 0.99% | 70 | 0.2 / 7.5 / 121 | 21% / 21% |
+| mobile | 60 | ±15, in order | 1% + 2% of time held | 360 | 45 / 74 | 1.94% | 0.96% / 1.03% | 0.99% / 1.03% | 164 | 0.2 / 6.9 / 117 | 19% / 19% |
+| mobile | 80 | ±15, in order | 1% + 2% of time held | 360 | 68 / 97 | 2.36% | 1.05% / 0.87% | 0.96% / 1.07% | 152 | 0.2 / 7.2 / 120 | 21% / 20% |
 
 ## T2. Delivery delay over a WebSocket
 
@@ -1150,14 +1167,14 @@ Delay beyond the one-way delay of the path, in ms. A stall over X: messages in a
 
 | link | round trip (ms) | jitter (ms) | loss | mean | p50 | p95 | p99 | p99.9 | max | stalls/min over 25 ms | stalls/min over 50 ms | stalls/min over 100 ms | stalls/min over 150 ms | stalls/min over 250 ms | stall length: median / p95 / max | messages in the burst after: median / max |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| wired | 30 | ±1, in order | 0.05% | 0.8 | 0.8 | 1.7 | 2.9 | 30 | 63 | 1.9 | 0.3 | 0 | 0 | 0 | 48 / 63 / 63 | 1 / 3 |
-| Wi-Fi, good | 30 | ±3, in order | 0.1% + 0.5% of time held | 1.7 | 1.7 | 3.3 | 7.1 | 53 | 80 | 7.7 | 3.0 | 0 | 0 | 0 | 48 / 74 / 80 | 2 / 5 |
-| Wi-Fi, busy | 30 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 5.8 | 4.2 | 12 | 80 | 193 | 316 | 46 | 28 | 7.3 | 2.7 | 0.6 | 55 / 155 / 316 | 2 / 16 |
-| wired | 50 | ±1, in order | 0.05% | 0.7 | 0.7 | 1.6 | 2.5 | 21 | 70 | 1.4 | 1.1 | 0 | 0 | 0 | 66 / 70 / 70 | 3 / 5 |
-| Wi-Fi, good | 50 | ±3, in order | 0.1% + 0.5% of time held | 1.6 | 1.6 | 3.3 | 7.2 | 67 | 94 | 6.4 | 4.2 | 0 | 0 | 0 | 64 / 84 / 94 | 2 / 6 |
-| Wi-Fi, busy | 50 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 7.0 | 4.5 | 24 | 104 | 225 | 381 | 54 | 39 | 12 | 4.1 | 0.4 | 67 / 168 / 381 | 3 / 15 |
-| mobile | 60 | ±15, in order | 1% + 2% of time held | 11 | 8.7 | 39 | 96 | 147 | 282 | 96 | 48 | 12 | 0.8 | 0.2 | 49 / 116 / 282 | 2 / 16 |
-| mobile | 80 | ±15, in order | 1% + 2% of time held | 12 | 8.8 | 47 | 112 | 148 | 194 | 103 | 54 | 28 | 1.3 | 0 | 50 / 132 / 194 | 2 / 8 |
+| wired | 30 | ±1, in order | 0.05% | 0.6 | 0.7 | 1.3 | 1.9 | 30 | 65 | 2.0 | 0.2 | 0 | 0 | 0 | 48 / 64 / 65 | 3 / 6 |
+| Wi-Fi, good | 30 | ±3, in order | 0.1% + 0.5% of time held | 1.5 | 1.6 | 3.1 | 4.6 | 52 | 120 | 7.6 | 4.0 | 0.04 | 0 | 0 | 51 / 69 / 120 | 3 / 7 |
+| Wi-Fi, busy | 30 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 5.2 | 4.2 | 9.2 | 59 | 200 | 422 | 42 | 25 | 2.8 | 1.1 | 0.3 | 55 / 109 / 422 | 3 / 15 |
+| wired | 50 | ±1, in order | 0.05% | 0.6 | 0.6 | 1.2 | 1.9 | 19 | 85 | 1.5 | 1.3 | 0 | 0 | 0 | 67 / 83 / 85 | 4 / 5 |
+| Wi-Fi, good | 50 | ±3, in order | 0.1% + 0.5% of time held | 1.6 | 1.6 | 3.1 | 6.6 | 67 | 128 | 8.8 | 6.0 | 0.04 | 0 | 0 | 59 / 75 / 128 | 4 / 8 |
+| Wi-Fi, busy | 50 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 6.1 | 4.3 | 21 | 80 | 186 | 421 | 50 | 34 | 6.7 | 2.3 | 0.2 | 63 / 144 / 421 | 3 / 18 |
+| mobile | 60 | ±15, in order | 1% + 2% of time held | 10 | 8.6 | 37 | 90 | 125 | 214 | 98 | 45 | 11 | 0.6 | 0 | 46 / 111 / 214 | 3 / 13 |
+| mobile | 80 | ±15, in order | 1% + 2% of time held | 12 | 8.8 | 49 | 113 | 148 | 295 | 114 | 51 | 31 | 1.6 | 0.07 | 44 / 133 / 295 | 3 / 16 |
 
 ### Links like a player’s: snapshots, server to client, 60 a second
 
@@ -1165,14 +1182,14 @@ Delay beyond the one-way delay of the path, in ms. A stall over X: messages in a
 
 | link | round trip (ms) | jitter (ms) | loss | mean | p50 | p95 | p99 | p99.9 | max | stalls/min over 25 ms | stalls/min over 50 ms | stalls/min over 100 ms | stalls/min over 150 ms | stalls/min over 250 ms | stall length: median / p95 / max | messages in the burst after: median / max |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| wired | 30 | ±1, in order | 0.05% | 0.7 | 0.7 | 1.6 | 2.3 | 19 | 48 | 1.5 | 0 | 0 | 0 | 0 | 47 / 48 / 48 | 3 / 3 |
-| Wi-Fi, good | 30 | ±3, in order | 0.1% + 0.5% of time held | 1.5 | 1.6 | 3.2 | 5.9 | 48 | 79 | 7.4 | 1.7 | 0 | 0 | 0 | 45 / 74 / 79 | 2 / 5 |
-| Wi-Fi, busy | 30 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 5.8 | 3.6 | 13 | 97 | 252 | 356 | 47 | 26 | 6.4 | 3.5 | 0.6 | 53 / 164 / 356 | 3 / 8 |
-| wired | 50 | ±1, in order | 0.05% | 0.7 | 0.6 | 1.4 | 2.4 | 52 | 70 | 3.1 | 2.5 | 0 | 0 | 0 | 67 / 70 / 70 | 4 / 5 |
-| Wi-Fi, good | 50 | ±3, in order | 0.1% + 0.5% of time held | 1.4 | 1.3 | 3.2 | 8.2 | 65 | 73 | 8.4 | 5.7 | 0 | 0 | 0 | 59 / 72 / 73 | 3 / 5 |
-| Wi-Fi, busy | 50 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 7.2 | 4.2 | 27 | 108 | 282 | 460 | 59 | 39 | 12 | 5.1 | 0.8 | 64 / 171 / 460 | 3 / 10 |
-| mobile | 60 | ±15, in order | 1% + 2% of time held | 12 | 8.6 | 49 | 95 | 119 | 139 | 120 | 62 | 16 | 0 | 0 | 50 / 111 / 139 | 2 / 7 |
-| mobile | 80 | ±15, in order | 1% + 2% of time held | 13 | 8.8 | 59 | 116 | 151 | 207 | 127 | 67 | 40 | 2.0 | 0 | 48 / 136 / 207 | 2 / 9 |
+| wired | 30 | ±1, in order | 0.05% | 0.6 | 0.6 | 1.2 | 1.9 | 31 | 51 | 2.6 | 0.1 | 0 | 0 | 0 | 47 / 49 / 51 | 3 / 3 |
+| Wi-Fi, good | 30 | ±3, in order | 0.1% + 0.5% of time held | 1.4 | 1.5 | 3.1 | 3.9 | 51 | 79 | 8.4 | 3.2 | 0 | 0 | 0 | 45 / 70 / 79 | 3 / 5 |
+| Wi-Fi, busy | 30 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 4.8 | 3.7 | 9.1 | 59 | 195 | 389 | 43 | 22 | 2.7 | 1.8 | 0.3 | 51 / 121 / 389 | 3 / 12 |
+| wired | 50 | ±1, in order | 0.05% | 0.6 | 0.5 | 1.2 | 1.8 | 51 | 76 | 2.6 | 2.2 | 0 | 0 | 0 | 67 / 76 / 76 | 4 / 5 |
+| Wi-Fi, good | 50 | ±3, in order | 0.1% + 0.5% of time held | 1.4 | 1.3 | 3.1 | 14 | 67 | 74 | 9.8 | 6.5 | 0 | 0 | 0 | 63 / 71 / 74 | 4 / 5 |
+| Wi-Fi, busy | 50 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 6.4 | 4.0 | 23 | 88 | 225 | 357 | 54 | 35 | 6.6 | 2.4 | 0.3 | 61 / 142 / 357 | 3 / 17 |
+| mobile | 60 | ±15, in order | 1% + 2% of time held | 10 | 8.1 | 36 | 87 | 121 | 161 | 91 | 48 | 11 | 0.4 | 0 | 51 / 109 / 161 | 3 / 9 |
+| mobile | 80 | ±15, in order | 1% + 2% of time held | 13 | 8.8 | 58 | 115 | 168 | 268 | 130 | 58 | 37 | 1.9 | 0.2 | 44 / 131 / 268 | 3 / 16 |
 
 ### Links like a player’s: snapshots, server to client, 30 a second
 
@@ -1180,14 +1197,14 @@ Delay beyond the one-way delay of the path, in ms. A stall over X: messages in a
 
 | link | round trip (ms) | jitter (ms) | loss | mean | p50 | p95 | p99 | p99.9 | max | stalls/min over 25 ms | stalls/min over 50 ms | stalls/min over 100 ms | stalls/min over 150 ms | stalls/min over 250 ms | stall length: median / p95 / max | messages in the burst after: median / max |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| wired | 30 | ±1, in order | 0.05% | 0.7 | 0.6 | 1.5 | 2.4 | 30 | 65 | 1.2 | 0.9 | 0 | 0 | 0 | 65 / 65 / 65 | 1 / 2 |
-| Wi-Fi, good | 30 | ±3, in order | 0.1% + 0.5% of time held | 1.2 | 1.2 | 3.2 | 4.3 | 63 | 71 | 4.3 | 2.0 | 0 | 0 | 0 | 48 / 71 / 71 | 1 / 3 |
-| Wi-Fi, busy | 30 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 4.8 | 3.0 | 8.7 | 78 | 208 | 280 | 33 | 19 | 6.7 | 2.6 | 0.3 | 58 / 169 / 280 | 2 / 4 |
-| wired | 50 | ±1, in order | 0.05% | 0.6 | 0.5 | 1.5 | 2.6 | 73 | 92 | 1.7 | 1.7 | 0 | 0 | 0 | 84 / 92 / 92 | 3 / 3 |
-| Wi-Fi, good | 50 | ±3, in order | 0.1% + 0.5% of time held | 1.2 | 1.1 | 3.1 | 6.2 | 86 | 89 | 4.5 | 3.0 | 0 | 0 | 0 | 68 / 89 / 89 | 2 / 3 |
-| Wi-Fi, busy | 50 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 6.7 | 3.9 | 23 | 107 | 225 | 290 | 40 | 27 | 11 | 3.4 | 0.6 | 68 / 173 / 290 | 2 / 6 |
-| mobile | 60 | ±15, in order | 1% + 2% of time held | 8.2 | 6.6 | 25 | 90 | 122 | 189 | 41 | 24 | 9.1 | 0.5 | 0 | 57 / 120 / 189 | 1 / 4 |
-| mobile | 80 | ±15, in order | 1% + 2% of time held | 8.5 | 6.3 | 26 | 117 | 151 | 159 | 36 | 23 | 16 | 2.0 | 0 | 89 / 150 / 159 | 2 / 5 |
+| wired | 30 | ±1, in order | 0.05% | 0.5 | 0.5 | 1.2 | 1.8 | 31 | 65 | 1.4 | 1.0 | 0 | 0 | 0 | 63 / 65 / 65 | 2 / 2 |
+| Wi-Fi, good | 30 | ±3, in order | 0.1% + 0.5% of time held | 1.1 | 1.1 | 3.0 | 3.7 | 65 | 76 | 5.8 | 3.7 | 0 | 0 | 0 | 57 / 70 / 76 | 2 / 3 |
+| Wi-Fi, busy | 30 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 4.2 | 2.9 | 8.1 | 69 | 248 | 560 | 28 | 14 | 3.6 | 0.9 | 0.3 | 51 / 139 / 560 | 2 / 6 |
+| wired | 50 | ±1, in order | 0.05% | 0.4 | 0.4 | 1.2 | 1.8 | 50 | 86 | 1.0 | 1.0 | 0 | 0 | 0 | 84 / 86 / 86 | 3 / 3 |
+| Wi-Fi, good | 50 | ±3, in order | 0.1% + 0.5% of time held | 1.0 | 1.0 | 3.1 | 4.0 | 63 | 91 | 5.7 | 2.4 | 0 | 0 | 0 | 46 / 86 / 91 | 2 / 3 |
+| Wi-Fi, busy | 50 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 5.8 | 3.6 | 19 | 89 | 210 | 363 | 34 | 23 | 5.2 | 2.2 | 0.3 | 67 / 158 / 363 | 2 / 7 |
+| mobile | 60 | ±15, in order | 1% + 2% of time held | 8.7 | 6.7 | 31 | 99 | 128 | 216 | 47 | 32 | 16 | 0.4 | 0 | 76 / 124 / 216 | 2 / 5 |
+| mobile | 80 | ±15, in order | 1% + 2% of time held | 9.1 | 6.7 | 32 | 115 | 149 | 254 | 44 | 28 | 17 | 1.5 | 0.2 | 70 / 148 / 254 | 2 / 5 |
 
 ### Links like a player’s: snapshots, server to client, 20 a second
 
@@ -1195,14 +1212,14 @@ Delay beyond the one-way delay of the path, in ms. A stall over X: messages in a
 
 | link | round trip (ms) | jitter (ms) | loss | mean | p50 | p95 | p99 | p99.9 | max | stalls/min over 25 ms | stalls/min over 50 ms | stalls/min over 100 ms | stalls/min over 150 ms | stalls/min over 250 ms | stall length: median / p95 / max | messages in the burst after: median / max |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| wired | 30 | ±1, in order | 0.05% | 0.6 | 0.5 | 1.5 | 2.1 | 31 | 95 | 1.2 | 0.6 | 0 | 0 | 0 | 82 / 95 / 95 | 1 / 2 |
-| Wi-Fi, good | 30 | ±3, in order | 0.1% + 0.5% of time held | 1.3 | 1.2 | 3.2 | 7.0 | 84 | 92 | 3.7 | 2.3 | 0 | 0 | 0 | 76 / 92 / 92 | 1 / 2 |
-| Wi-Fi, busy | 30 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 4.9 | 2.8 | 9.0 | 94 | 284 | 352 | 21 | 12 | 4.6 | 2.0 | 0.9 | 74 / 195 / 352 | 1 / 3 |
-| wired | 50 | ±1, in order | 0.05% | 0.4 | 0.4 | 1.4 | 2.3 | 7.4 | 17 | 0 | 0 | 0 | 0 | 0 |  |  |
-| Wi-Fi, good | 50 | ±3, in order | 0.1% + 0.5% of time held | 0.8 | 0.7 | 3.1 | 4.1 | 52 | 72 | 2.1 | 1.5 | 0 | 0 | 0 | 52 / 72 / 72 | 2 / 2 |
-| Wi-Fi, busy | 50 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 5.5 | 2.8 | 15 | 108 | 208 | 242 | 29 | 22 | 12 | 3.1 | 0 | 80 / 169 / 242 | 1 / 4 |
-| mobile | 60 | ±15, in order | 1% + 2% of time held | 7.9 | 6.5 | 17 | 89 | 138 | 139 | 22 | 15 | 6.7 | 0 | 0 | 73 / 136 / 139 | 1 / 3 |
-| mobile | 80 | ±15, in order | 1% + 2% of time held | 9.0 | 6.8 | 30 | 118 | 164 | 166 | 26 | 19 | 11 | 4.5 | 0 | 92 / 161 / 166 | 2 / 4 |
+| wired | 30 | ±1, in order | 0.05% | 0.4 | 0.4 | 1.2 | 1.7 | 31 | 83 | 1.4 | 0.9 | 0 | 0 | 0 | 80 / 83 / 83 | 2 / 2 |
+| Wi-Fi, good | 30 | ±3, in order | 0.1% + 0.5% of time held | 1.0 | 1.0 | 3.0 | 3.8 | 57 | 86 | 3.4 | 1.5 | 0 | 0 | 0 | 46 / 84 / 86 | 1 / 2 |
+| Wi-Fi, busy | 30 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 4.1 | 2.8 | 8.2 | 78 | 168 | 348 | 22 | 12 | 2.0 | 0.5 | 0.3 | 58 / 141 / 348 | 1 / 3 |
+| wired | 50 | ±1, in order | 0.05% | 0.4 | 0.3 | 1.2 | 2.0 | 50 | 103 | 0.9 | 0.8 | 0.5 | 0 | 0 | 101 / 103 / 103 | 2 / 3 |
+| Wi-Fi, good | 50 | ±3, in order | 0.1% + 0.5% of time held | 0.9 | 0.7 | 3.1 | 4.2 | 96 | 104 | 5.4 | 2.9 | 0.8 | 0 | 0 | 51 / 103 / 104 | 1 / 3 |
+| Wi-Fi, busy | 50 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 4.3 | 2.6 | 8.5 | 101 | 160 | 218 | 23 | 18 | 9.2 | 1.4 | 0 | 73 / 154 / 218 | 2 / 5 |
+| mobile | 60 | ±15, in order | 1% + 2% of time held | 7.1 | 5.0 | 20 | 98 | 137 | 176 | 29 | 18 | 10 | 0.2 | 0 | 65 / 136 / 176 | 2 / 3 |
+| mobile | 80 | ±15, in order | 1% + 2% of time held | 7.6 | 4.9 | 31 | 114 | 164 | 190 | 32 | 21 | 13 | 3.8 | 0 | 78 / 163 / 190 | 2 / 4 |
 
 ## T3. Commands: late, rescued, and the buffer they need
 
@@ -1442,14 +1459,14 @@ A command is late when the server reaches its tick before the message that carri
 
 | link | round trip (ms) | jitter (ms) | loss | smallest buffer, 1 in 100 (ms) | 1 in 1000 (ms) | late at 17 ms | late at 33 ms | late at 50 ms | late by, at 33 ms: median / p95 / max (ms) | rescued at 17 ms | rescued at 33 ms | rescued at 50 ms | beyond rescue at 17 ms | beyond rescue at 33 ms | beyond rescue at 50 ms |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| wired | 30 | ±1, in order | 0.05% | 13 | 33 | 0.38% | 0.10% | 0.040% | 16 / 30 / 42 | 100% | 100% | 100% | 0 | 0 | 0 |
-| Wi-Fi, good | 30 | ±3, in order | 0.1% + 0.5% of time held | 16 | 62 | 0.99% | 0.43% | 0.23% | 19 / 46 / 88 | 100% | 100% | 100% | 0 | 0 | 0 |
-| Wi-Fi, busy | 30 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 83 | 199 | 12% | 3.39% | 2.26% | 27 / 141 / 292 | 98% | 96% | 96% | 0.20% | 0.14% | 0.10% |
-| wired | 50 | ±1, in order | 0.05% | 12 | 35 | 0.27% | 0.10% | 0.066% | 20 / 46 / 88 | 100% | 100% | 100% | 0 | 0 | 0 |
-| Wi-Fi, good | 50 | ±3, in order | 0.1% + 0.5% of time held | 17 | 72 | 1.12% | 0.44% | 0.26% | 22 / 55 / 85 | 100% | 100% | 100% | 0 | 0 | 0 |
-| Wi-Fi, busy | 50 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 106 | 239 | 13% | 4.72% | 3.42% | 34 / 161 / 368 | 97% | 94% | 94% | 0.34% | 0.27% | 0.22% |
-| mobile | 60 | ±15, in order | 1% + 2% of time held | 99 | 148 | 37% | 7.06% | 4.49% | 28 / 86 / 257 | 100% | 99% | 99% | 0.068% | 0.048% | 0.031% |
-| mobile | 80 | ±15, in order | 1% + 2% of time held | 118 | 155 | 37% | 8.17% | 5.52% | 32 / 100 / 204 | 100% | 100% | 100% | 0.047% | 0.020% | 0.007% |
+| wired | 30 | ±1, in order | 0.05% | 11 | 32 | 0.22% | 0.089% | 0.036% | 15 / 32 / 62 | 100% | 100% | 100% | 0 | 0 | 0 |
+| Wi-Fi, good | 30 | ±3, in order | 0.1% + 0.5% of time held | 13 | 59 | 0.76% | 0.40% | 0.19% | 16 / 40 / 96 | 100% | 100% | 100% | 0 | 0 | 0 |
+| Wi-Fi, busy | 30 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 65 | 200 | 9.12% | 2.90% | 1.75% | 22 / 137 / 397 | 98% | 96% | 94% | 0.15% | 0.12% | 0.10% |
+| wired | 50 | ±1, in order | 0.05% | 11 | 34 | 0.17% | 0.10% | 0.066% | 25 / 45 / 61 | 100% | 100% | 100% | 0 | 0 | 0 |
+| Wi-Fi, good | 50 | ±3, in order | 0.1% + 0.5% of time held | 14 | 71 | 0.88% | 0.55% | 0.32% | 21 / 48 / 103 | 100% | 100% | 100% | 0 | 0 | 0 |
+| Wi-Fi, busy | 50 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 86 | 190 | 11% | 4.14% | 2.82% | 29 / 122 / 397 | 99% | 97% | 97% | 0.16% | 0.11% | 0.082% |
+| mobile | 60 | ±15, in order | 1% + 2% of time held | 95 | 130 | 33% | 6.60% | 4.09% | 25 / 78 / 189 | 100% | 100% | 100% | 0.033% | 0.019% | 0.006% |
+| mobile | 80 | ±15, in order | 1% + 2% of time held | 119 | 156 | 35% | 8.36% | 5.55% | 31 / 100 / 271 | 100% | 100% | 99% | 0.064% | 0.040% | 0.030% |
 
 ### Links like a player’s: the same commands as datagrams through the same path, beside the WebSocket
 
@@ -1457,14 +1474,14 @@ Datagrams: 60 a second, never sent again, each carrying its two new commands and
 
 | link | round trip (ms) | jitter (ms) | loss | WebSocket: buffer for 1 in 1000 (ms) | datagrams N = 8 | datagrams, all | late at 17 ms: WebSocket | late at 33 ms: WebSocket | late at 50 ms: WebSocket | late at 17 ms: datagrams N = 8 | late at 33 ms: datagrams N = 8 | late at 50 ms: datagrams N = 8 | never, N = 8 | late at 17 ms: datagrams, all | late at 33 ms: datagrams, all | late at 50 ms: datagrams, all |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| wired | 30 | ±1, in order | 0.05% | 33 | 17 | 17 | 0.38% | 0.10% | 0.040% | 0.10% | 0.009% | 0.004% | 0 | 0.10% | 0.009% | 0.004% |
-| Wi-Fi, good | 30 | ±3, in order | 0.1% + 0.5% of time held | 62 | 50 | 50 | 0.99% | 0.43% | 0.23% | 0.45% | 0.19% | 0.10% | 0 | 0.45% | 0.19% | 0.10% |
-| Wi-Fi, busy | 30 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 199 | never | 112 | 12% | 3.39% | 2.26% | 9.90% | 1.69% | 0.88% | 0.19% | 9.90% | 1.69% | 0.88% |
-| wired | 50 | ±1, in order | 0.05% | 35 | 11 | 11 | 0.27% | 0.10% | 0.066% | 0.10% | 0.008% | 0 | 0 | 0.10% | 0.008% | 0 |
-| Wi-Fi, good | 50 | ±3, in order | 0.1% + 0.5% of time held | 72 | 35 | 35 | 1.12% | 0.44% | 0.26% | 0.30% | 0.11% | 0.041% | 0 | 0.30% | 0.11% | 0.041% |
-| Wi-Fi, busy | 50 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 239 | never | 110 | 13% | 4.72% | 3.42% | 10% | 1.94% | 1.05% | 0.20% | 10% | 1.94% | 1.05% |
-| mobile | 60 | ±15, in order | 1% + 2% of time held | 148 | 71 | 71 | 37% | 7.06% | 4.49% | 34% | 1.49% | 0.34% | 0.007% | 34% | 1.49% | 0.34% |
-| mobile | 80 | ±15, in order | 1% + 2% of time held | 155 | 72 | 72 | 37% | 8.17% | 5.52% | 34% | 1.48% | 0.42% | 0 | 34% | 1.48% | 0.42% |
+| wired | 30 | ±1, in order | 0.05% | 32 | 11 | 11 | 0.22% | 0.089% | 0.036% | 0.044% | 0 | 0 | 0 | 0.044% | 0 | 0 |
+| Wi-Fi, good | 30 | ±3, in order | 0.1% + 0.5% of time held | 59 | 49 | 49 | 0.76% | 0.40% | 0.19% | 0.41% | 0.18% | 0.090% | 0 | 0.41% | 0.18% | 0.090% |
+| Wi-Fi, busy | 30 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 200 | 71 | 71 | 9.12% | 2.90% | 1.75% | 8.22% | 1.11% | 0.50% | 0.042% | 8.22% | 1.11% | 0.50% |
+| wired | 50 | ±1, in order | 0.05% | 34 | 11 | 11 | 0.17% | 0.10% | 0.066% | 0.046% | 0 | 0 | 0 | 0.046% | 0 | 0 |
+| Wi-Fi, good | 50 | ±3, in order | 0.1% + 0.5% of time held | 71 | 53 | 53 | 0.88% | 0.55% | 0.32% | 0.51% | 0.24% | 0.12% | 0 | 0.51% | 0.24% | 0.12% |
+| Wi-Fi, busy | 50 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 190 | 73 | 73 | 11% | 4.14% | 2.82% | 8.10% | 1.34% | 0.64% | 0.053% | 8.10% | 1.34% | 0.64% |
+| mobile | 60 | ±15, in order | 1% + 2% of time held | 130 | 65 | 65 | 33% | 6.60% | 4.09% | 31% | 1.20% | 0.37% | 0 | 31% | 1.20% | 0.37% |
+| mobile | 80 | ±15, in order | 1% + 2% of time held | 156 | 68 | 68 | 35% | 8.36% | 5.55% | 31% | 1.21% | 0.40% | 0 | 31% | 1.21% | 0.40% |
 
 ## T4. Snapshots: how stale, and how often nothing new
 
@@ -1819,14 +1836,14 @@ Stale by: the time since the newest snapshot held was sent, beyond the one-way d
 
 | link | round trip (ms) | jitter (ms) | loss | WebSocket: stale by, p50 | WebSocket: stale by, p95 | WebSocket: stale by, p99 | WebSocket: stale by, max | WebSocket: gaps over 100 ms a minute | WebSocket: longest gap | datagrams: stale by, p50 | datagrams: stale by, p95 | datagrams: stale by, p99 | datagrams: stale by, max | datagrams: gaps over 100 ms a minute | datagrams: longest gap |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| wired | 30 | ±1, in order | 0.05% | 8.7 | 16 | 18 | 157 | 0 | 65 | 8.6 | 16 | 18 | 36 | 0 | 34 |
-| Wi-Fi, good | 30 | ±3, in order | 0.1% + 0.5% of time held | 9.3 | 18 | 22 | 147 | 0 | 67 | 9.5 | 18 | 21 | 148 | 0 | 61 |
-| Wi-Fi, busy | 30 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 11 | 26 | 72 | 347 | 1.2 | 303 | 12 | 24 | 47 | 162 | 0 | 95 |
-| wired | 50 | ±1, in order | 0.05% | 8.7 | 16 | 18 | 171 | 0 | 86 | 8.6 | 16 | 17 | 34 | 0 | 33 |
-| Wi-Fi, good | 50 | ±3, in order | 0.1% + 0.5% of time held | 9.2 | 18 | 24 | 146 | 0 | 86 | 9.3 | 18 | 20 | 92 | 0 | 86 |
-| Wi-Fi, busy | 50 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 12 | 33 | 85 | 297 | 1.7 | 199 | 12 | 24 | 50 | 225 | 0 | 89 |
-| mobile | 60 | ±15, in order | 1% + 2% of time held | 17 | 59 | 104 | 186 | 2.4 | 133 | 16 | 29 | 46 | 159 | 0 | 60 |
-| mobile | 80 | ±15, in order | 1% + 2% of time held | 17 | 68 | 123 | 243 | 9.0 | 140 | 16 | 29 | 43 | 236 | 0 | 71 |
+| wired | 30 | ±1, in order | 0.05% | 8.8 | 16 | 18 | 68 | 0 | 66 | 8.8 | 16 | 18 | 35 | 0 | 35 |
+| Wi-Fi, good | 30 | ±3, in order | 0.1% + 0.5% of time held | 9.5 | 18 | 20 | 88 | 0 | 88 | 9.8 | 18 | 20 | 88 | 0 | 88 |
+| Wi-Fi, busy | 30 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 11 | 24 | 65 | 405 | 1.8 | 230 | 12 | 23 | 40 | 112 | 0 | 102 |
+| wired | 50 | ±1, in order | 0.05% | 8.7 | 16 | 18 | 92 | 0 | 93 | 8.8 | 16 | 18 | 34 | 0 | 34 |
+| Wi-Fi, good | 50 | ±3, in order | 0.1% + 0.5% of time held | 9.4 | 18 | 22 | 99 | 0 | 91 | 9.6 | 18 | 20 | 106 | 0 | 89 |
+| Wi-Fi, busy | 50 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 12 | 32 | 89 | 364 | 3.1 | 323 | 12 | 23 | 45 | 112 | 0 | 102 |
+| mobile | 60 | ±15, in order | 1% + 2% of time held | 16 | 46 | 97 | 193 | 9.8 | 152 | 16 | 29 | 41 | 126 | 0 | 89 |
+| mobile | 80 | ±15, in order | 1% + 2% of time held | 17 | 66 | 124 | 284 | 19 | 280 | 16 | 29 | 40 | 159 | 0 | 83 |
 
 ### Links like a player’s: the newest snapshot a client holds, 30 snapshots a second
 
@@ -1834,14 +1851,14 @@ Stale by: the time since the newest snapshot held was sent, beyond the one-way d
 
 | link | round trip (ms) | jitter (ms) | loss | WebSocket: stale by, p50 | WebSocket: stale by, p95 | WebSocket: stale by, p99 | WebSocket: stale by, max | WebSocket: gaps over 100 ms a minute | WebSocket: longest gap | datagrams: stale by, p50 | datagrams: stale by, p95 | datagrams: stale by, p99 | datagrams: stale by, max | datagrams: gaps over 100 ms a minute | datagrams: longest gap |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| wired | 30 | ±1, in order | 0.05% | 16 | 32 | 34 | 160 | 0 | 97 | 16 | 32 | 34 | 67 | 0 | 67 |
-| Wi-Fi, good | 30 | ±3, in order | 0.1% + 0.5% of time held | 17 | 33 | 36 | 161 | 0 | 94 | 18 | 33 | 37 | 160 | 0 | 74 |
-| Wi-Fi, busy | 30 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 20 | 39 | 83 | 312 | 1.7 | 303 | 21 | 39 | 61 | 179 | 0.6 | 105 |
-| wired | 50 | ±1, in order | 0.05% | 17 | 32 | 34 | 187 | 0.6 | 116 | 17 | 32 | 34 | 67 | 0 | 66 |
-| Wi-Fi, good | 50 | ±3, in order | 0.1% + 0.5% of time held | 17 | 33 | 37 | 161 | 0.3 | 116 | 17 | 33 | 36 | 126 | 0 | 100 |
-| Wi-Fi, busy | 50 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 21 | 42 | 106 | 314 | 4.5 | 212 | 21 | 39 | 63 | 225 | 0 | 103 |
-| mobile | 60 | ±15, in order | 1% + 2% of time held | 23 | 49 | 114 | 254 | 1.4 | 140 | 25 | 45 | 64 | 179 | 0 | 95 |
-| mobile | 80 | ±15, in order | 1% + 2% of time held | 23 | 48 | 123 | 245 | 3.5 | 178 | 25 | 44 | 60 | 243 | 0 | 83 |
+| wired | 30 | ±1, in order | 0.05% | 17 | 32 | 34 | 100 | 0 | 97 | 17 | 32 | 34 | 68 | 0 | 68 |
+| Wi-Fi, good | 30 | ±3, in order | 0.1% + 0.5% of time held | 17 | 33 | 36 | 110 | 0 | 102 | 18 | 33 | 36 | 103 | 0 | 102 |
+| Wi-Fi, busy | 30 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 19 | 38 | 78 | 592 | 3.3 | 228 | 21 | 38 | 56 | 141 | 0.5 | 146 |
+| wired | 50 | ±1, in order | 0.05% | 17 | 32 | 34 | 119 | 0.7 | 118 | 17 | 32 | 34 | 68 | 0 | 66 |
+| Wi-Fi, good | 50 | ±3, in order | 0.1% + 0.5% of time held | 17 | 33 | 36 | 123 | 0.9 | 124 | 18 | 33 | 36 | 122 | 0.1 | 106 |
+| Wi-Fi, busy | 50 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 20 | 40 | 101 | 397 | 7.9 | 402 | 21 | 38 | 60 | 148 | 0.3 | 132 |
+| mobile | 60 | ±15, in order | 1% + 2% of time held | 23 | 49 | 116 | 215 | 11 | 180 | 25 | 44 | 60 | 126 | 0 | 98 |
+| mobile | 80 | ±15, in order | 1% + 2% of time held | 23 | 54 | 133 | 287 | 7.6 | 188 | 25 | 44 | 57 | 181 | 0.2 | 114 |
 
 ### Links like a player’s: the newest snapshot a client holds, 20 snapshots a second
 
@@ -1849,14 +1866,14 @@ Stale by: the time since the newest snapshot held was sent, beyond the one-way d
 
 | link | round trip (ms) | jitter (ms) | loss | WebSocket: stale by, p50 | WebSocket: stale by, p95 | WebSocket: stale by, p99 | WebSocket: stale by, max | WebSocket: gaps over 100 ms a minute | WebSocket: longest gap | datagrams: stale by, p50 | datagrams: stale by, p95 | datagrams: stale by, p99 | datagrams: stale by, max | datagrams: gaps over 100 ms a minute | datagrams: longest gap |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
-| wired | 30 | ±1, in order | 0.05% | 25 | 47 | 50 | 164 | 0.3 | 132 | 25 | 47 | 50 | 100 | 0 | 98 |
-| Wi-Fi, good | 30 | ±3, in order | 0.1% + 0.5% of time held | 25 | 48 | 53 | 165 | 0.3 | 131 | 26 | 49 | 52 | 163 | 0 | 101 |
-| Wi-Fi, busy | 30 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 27 | 54 | 98 | 390 | 2.6 | 383 | 29 | 55 | 75 | 179 | 1.2 | 112 |
-| wired | 50 | ±1, in order | 0.05% | 25 | 47 | 50 | 193 | 0 | 59 | 25 | 47 | 50 | 98 | 0 | 53 |
-| Wi-Fi, good | 50 | ±3, in order | 0.1% + 0.5% of time held | 25 | 48 | 52 | 178 | 0.3 | 122 | 26 | 49 | 52 | 121 | 0.3 | 121 |
-| Wi-Fi, busy | 50 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 27 | 55 | 107 | 260 | 3.4 | 165 | 29 | 55 | 79 | 241 | 0.9 | 144 |
-| mobile | 60 | ±15, in order | 1% + 2% of time held | 31 | 61 | 124 | 236 | 0.5 | 132 | 33 | 60 | 81 | 175 | 0 | 101 |
-| mobile | 80 | ±15, in order | 1% + 2% of time held | 30 | 64 | 145 | 246 | 1.5 | 211 | 32 | 60 | 78 | 243 | 2.5 | 111 |
+| wired | 30 | ±1, in order | 0.05% | 25 | 48 | 50 | 133 | 0.4 | 130 | 26 | 48 | 50 | 101 | 0 | 99 |
+| Wi-Fi, good | 30 | ±3, in order | 0.1% + 0.5% of time held | 26 | 48 | 52 | 136 | 1.0 | 129 | 26 | 49 | 52 | 122 | 0.5 | 120 |
+| Wi-Fi, busy | 30 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 28 | 54 | 95 | 348 | 5.3 | 226 | 29 | 54 | 71 | 156 | 1.1 | 154 |
+| wired | 50 | ±1, in order | 0.05% | 25 | 48 | 50 | 154 | 0.3 | 149 | 25 | 48 | 50 | 101 | 0 | 102 |
+| Wi-Fi, good | 50 | ±3, in order | 0.1% + 0.5% of time held | 25 | 48 | 52 | 154 | 1.3 | 152 | 26 | 49 | 52 | 120 | 0.8 | 117 |
+| Wi-Fi, busy | 50 | ±8, in order | 0.5% + 0.5% in outages + 2% of time held | 28 | 54 | 110 | 266 | 6.8 | 254 | 29 | 54 | 77 | 157 | 2.6 | 154 |
+| mobile | 60 | ±15, in order | 1% + 2% of time held | 30 | 60 | 121 | 224 | 6.0 | 228 | 34 | 60 | 78 | 161 | 2.5 | 138 |
+| mobile | 80 | ±15, in order | 1% + 2% of time held | 30 | 62 | 145 | 239 | 6.2 | 221 | 34 | 59 | 73 | 181 | 1.3 | 126 |
 
 ## T5. Reliable events on the same WebSocket
 
@@ -1991,11 +2008,27 @@ Delay beyond the one-way delay (ms), the three connections of a case together.
 
 | round trip (ms) | loss | case | input delay: mean | p50 | p99 | max | smallest buffer, 1 in 100 (ms) | 1 in 1000 (ms) | late at 17 ms | late at 33 ms | late at 50 ms | beyond rescue at 33 ms | snapshots at 60: stale by, p95 | p99 | gaps over 100 ms a minute |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 30 | 2% | WebSocket as in T2 to T4 | 3.5 | 0.3 | 48 | 349 | 57 | 95 | 9.30% | 3.89% | 1.70% | 0.048% | 30 | 60 | 0.4 |
+| 30 | 2% | floor 50 ms | 3.6 | 0.2 | 48 | 159 | 57 | 90 | 10% | 4.33% | 1.98% | 0 | 29 | 58 | 0.4 |
+| 30 | 5% | WebSocket as in T2 to T4 | 12 | 0.4 | 133 | 808 | 140 | 348 | 24% | 13% | 7.33% | 0.77% | 72 | 640 | 2.3 |
+| 30 | 5% | floor 50 ms | 9.5 | 0.3 | 79 | 296 | 86 | 166 | 24% | 12% | 6.55% | 0.056% | 55 | 87 | 3.0 |
+| 100 | 2% | WebSocket as in T2 to T4 | 15 | 0.7 | 134 | 371 | 143 | 237 | 27% | 17% | 12% | 0.21% | 102 | 142 | 6.1 |
+| 100 | 2% | floor 50 ms | 16 | 0.5 | 134 | 269 | 143 | 205 | 29% | 17% | 12% | 0.16% | 115 | 172 | 19 |
+| 100 | 5% | WebSocket as in T2 to T4 | 37 | 17 | 206 | 767 | 213 | 401 | 58% | 40% | 29% | 1.89% | 239 | 885 | 12 |
+| 100 | 5% | floor 50 ms | 39 | 18 | 233 | 478 | 235 | 358 | 61% | 43% | 31% | 2.50% | 161 | 254 | 46 |
 
 ### Timeouts that do not back off for a thin stream (net.ipv4.tcp_thin_linear_timeouts)
 
 | round trip (ms) | loss | case | input delay: mean | p50 | p99 | max | smallest buffer, 1 in 100 (ms) | 1 in 1000 (ms) | late at 17 ms | late at 33 ms | late at 50 ms | beyond rescue at 33 ms | snapshots at 60: stale by, p95 | p99 | gaps over 100 ms a minute |
 | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- | --- |
+| 30 | 2% | WebSocket as in T2 to T4 | 3.5 | 0.3 | 48 | 349 | 57 | 95 | 9.30% | 3.89% | 1.70% | 0.048% | 30 | 60 | 0.4 |
+| 30 | 2% | linear timeouts | 3.9 | 0.2 | 52 | 314 | 58 | 112 | 10% | 4.55% | 2.13% | 0.055% | 29 | 58 | 0.4 |
+| 30 | 5% | WebSocket as in T2 to T4 | 12 | 0.4 | 133 | 808 | 140 | 348 | 24% | 13% | 7.33% | 0.77% | 72 | 640 | 2.3 |
+| 30 | 5% | linear timeouts | 10 | 0.3 | 100 | 551 | 108 | 307 | 23% | 12% | 6.63% | 0.57% | 57 | 100 | 5.7 |
+| 100 | 2% | WebSocket as in T2 to T4 | 15 | 0.7 | 134 | 371 | 143 | 237 | 27% | 17% | 12% | 0.21% | 102 | 142 | 6.1 |
+| 100 | 2% | linear timeouts | 16 | 0.3 | 135 | 386 | 144 | 236 | 29% | 18% | 13% | 0.32% | 108 | 145 | 38 |
+| 100 | 5% | WebSocket as in T2 to T4 | 37 | 17 | 206 | 767 | 213 | 401 | 58% | 40% | 29% | 1.89% | 239 | 885 | 12 |
+| 100 | 5% | linear timeouts | 38 | 17 | 234 | 560 | 235 | 394 | 59% | 41% | 30% | 2.37% | 178 | 396 | 57 |
 
 ### How often inputs are sent
 
