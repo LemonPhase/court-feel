@@ -2833,6 +2833,61 @@ describe('between points (Mini Rally)', () => {
     for (const [a, v] of xs) expect(Math.max(...v) - Math.min(...v), a.role).toBeGreaterThan(0.5);
   });
 
+  it("from the whistle to the next toss you look where you face, not at where the ball died, at their server or through the net; from the toss on your eyes go where your team-mates' do (MatusGib, 2026-12-14)", () => {
+    const edge = 2 * DT;
+    let between = 0;
+    let facing = 0;
+    let turned = 0;
+    let toss = 0;
+    let onToss = 0;
+    let ourServe = 0;
+    let ahead = 0;
+    let inPlay = 0;
+    let was = '';
+    // (you as the libero: your team wins points too, so both sides serve)
+    const h = play(
+      90,
+      (rally, phase, sim) => {
+        const fresh = phase !== was;
+        was = phase;
+        if (fresh) return;
+        const me = [...rally.home.players.values()].find((a) => a.isUser)!;
+        const lt = sim.ball.lastTouch;
+        // (the toss: launched by the server, not struck yet)
+        const begun = sim.ball.active && lt?.kind === 'feed';
+        if (!sim.ballLive && !begun) {
+          between++;
+          // (you turn round, to the side and back to the net)
+          sim.seatOf(me)!.intent.yaw = 2 * Math.sin(sim.simTime);
+          const yaw = me.gaze ? Math.atan2(-(me.gaze.x - me.pos.x), -(me.gaze.z - me.pos.z)) : NaN;
+          if (Math.abs(wrapAngle(yaw - me.yaw)) < 0.1) facing++;
+          if (Math.abs(wrapAngle(me.yaw)) > 0.5) turned++;
+          // (our team thinks before theirs: the step the toss goes up in, it has not seen it)
+        } else if (!sim.ballLive && lt?.side === -1 && sim.simTime - sim.ball.lastLaunchT > edge) {
+          toss++;
+          const mate = [...rally.home.players.values()].find((a) => !a.isUser)!;
+          if (me.gaze === null && mate.gaze === null) onToss++;
+        } else if (sim.ballLive && lt?.kind === 'serve' && lt.side === 1 && sim.ball.pos.z > 0) {
+          ourServe++;
+          if (me.gaze && me.gaze.z < 0) ahead++;
+        } else if (sim.ballLive && lt && lt.kind !== 'serve' && me.gaze === null) inPlay++;
+      },
+      'L',
+    );
+    expect(between).toBeGreaterThan(1000);
+    expect(facing).toBe(between);
+    expect(turned).toBeGreaterThan(1000);
+    expect(toss).toBeGreaterThan(20);
+    expect(onToss).toBe(toss);
+    expect(ourServe).toBeGreaterThan(50);
+    expect(ahead).toBe(ourServe);
+    // in play your eyes are on the ball
+    expect(inPlay).toBeGreaterThan(1000);
+    // the next drill starts with your eyes your own
+    h.mode.teardown();
+    expect(h.host.me.gaze).toBeNull();
+  });
+
   it('between points each team walks to its spot for the next serve: the side that won it to defence, the other to receive', () => {
     let checked = 0;
     let switched = 0;

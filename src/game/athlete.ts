@@ -207,7 +207,7 @@ export class Athlete {
   readyAmount = 1;
   /** look target for head IK (set by game) */
   readonly lookAt = new THREE.Vector3(0, 2, 0);
-  /** where an AI player looks instead of at the ball (between points, our own serve: `AI.gaze`); null: the ball */
+  /** where a player looks instead of at the ball (between points, our own serve: `AI.gaze`; you too, in Mini Rally); null: the ball */
   gaze: { x: number; y: number; z: number } | null = null;
   /** what the arms prepare for while airborne */
   airIntent: 'attack' | 'block' | 'set' | 'neutral' = 'attack';

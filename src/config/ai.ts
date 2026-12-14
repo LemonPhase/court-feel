@@ -791,8 +791,10 @@ export const AI = {
    * about `spread` m either side, unhurried (a wave of `rate` rad/s, and one `faster` times quicker
    * at `second` of its size, from a start of each player's own: no rng, so the rally is the same, and
    * no two players' eyes move together); once their server has the
-   * ball they watch the server, and the toss. On our own serve they look ahead at the other side
-   * until the ball is over the net. Players jog back (`jog` of a shuffle's speed, as you are walked
+   * ball they watch the server, and the toss until it is struck. On our own serve they look ahead
+   * at the other side until the ball is over the net. You look straight ahead, whichever way you
+   * face, from the whistle to the next toss, and from then on as they do (MatusGib, 2026-12-14:
+   * "normal in front of them, wherever they are looking"). Players jog back (`jog` of a shuffle's speed, as you are walked
    * back) facing their way, slowing over the last `arrive` m and turning to the net over the last
    * `turn` m; one still more than `keep`
    * m off its spot when the next serve is set up is put on it (a jog in the dead time covers about

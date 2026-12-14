@@ -590,7 +590,7 @@ screen show them. Only your player uses them; AI players keep the defaults.
    | Call | Means |
    |---|---|
    | **HIGH!** (orange) | Out of system: the pass is more than 3.5 m off the net, outside the court, or the setter gets there with no time to spare beyond the 3 m line (inside it they set it from the floor, the quick too). So is the rare ball that is low and quick, hard across the court and far from a pin all at once, wherever it comes down. Everything goes up high: no quick, and a called go / 3 / fast back / back 2 becomes a high ball. The further off the net it is set from, the higher it goes (about 5 m from 3.5 m off, about 6 m from 8.5 m), the further inside the pin and off the net it is aimed, and the more it misses: wait for it, and be ready to adjust. |
-   | **GO!**, **HUT!**, **SHOOT!**, **BACK 1!**... (gold) | Semi-system: the pass is 1.5 to 3.5 m off the net, or out towards the left pin. A hut is a set, not the name of the pass: the setter calls the set you run off it. The outside's go within 3 m of the net, a hut further off (a 3 or a 2 becomes the go or the hut; a high ball stays high); the opposite's fast, back set or back 1 (a back 2 or an X becomes the fast); the middle's shoot, or a back 1 with the setter pulled past the middle, only inside the 3 m line and a quarter as often (**NO QUICK** further off; an AI middle goes with the setter: it waits about as far from them as it will hit the quick, runs its approach round them, and keeps its body open to them, watching them and the ball); the pipe's bic or back bic, met near the middle of the court (a high pipe stays high). The setter jump-sets it, moving or not. Your AI pins run theirs too, on fewer passes than in system: the rest of the time they wait for a high ball. |
+   | **GO!**, **HUT!**, **SHOOT!**, **BACK 1!**... (gold) | Semi-system: the pass is 1.5 to 3.5 m off the net, or out towards the left pin. A hut is a set, not the name of the pass: the setter calls the set you run off it. The outside's go within 3 m of the net, a hut further off (a 3 or a 2 becomes the go or the hut; a high ball stays high); the opposite's fast or back set (a back 1 becomes the back set, high to the pin; a back 2 or an X the fast); the middle's shoot, or a back 1 with the setter pulled past the middle, only inside the 3 m line and a quarter as often (**NO QUICK** further off; an AI middle goes with the setter: it waits about as far from them as it will hit the quick, runs its approach round them, and keeps its body open to them, watching them and the ball); the pipe's bic or back bic, met near the middle of the court (a high pipe stays high). The setter jump-sets it, moving or not. Your AI pins run theirs too, on fewer passes than in system: the rest of the time they wait for a high ball. |
    | **GO!**, **1!**, **FAST!**... (cyan) | In system (within 1.5 m of the net, from the middle of the left half to the right sideline; a ball on the tape too: the setter jumps for it), and your call needs the good pass (a quick or a fast set): it is on, start your approach. |
    | **HELP!** (orange) | The setter cannot get there; someone else plays the second ball, no set. |
 
@@ -934,12 +934,14 @@ is kept in this browser.
 court) everyone waits for a high ball. It goes higher the further off the net you
 set it from, and it is never as exact as one from the net: your timing is graded
 as ever, but even a green misses by about 0.3 m from 3.5 m off the net and
-0.45 m from 8.5 m, up to twice that if you are still moving, badly turned, or
-taking a hard or spinning ball. The AI setters miss the same way, whoever they
+0.45 m from 8.5 m, up to twice that if you are still moving, badly turned,
+spin round to your hitter only as the ball comes, or take a hard or spinning
+ball, and up to three times from behind the end line: get there, turn to your
+target, then set. The AI setters miss the same way, whoever they
 set. **Semi-system** (1.5 to 3.5 m off the
 net, or out towards the left pin) your hitters run the set the pass allows, and
 the call sheet shows it: the outside a go within 3 m of the net and a hut further
-off, the opposite a fast (or the back 1 inside 3 m), the middle a shoot (a back 1
+off, the opposite a fast (a called back 1 becomes the high back set to the pin), the middle a shoot (a back 1
 with you pulled past the middle of the court) only inside the 3 m line, the pipe
 a bic or a back bic near the middle. A high ball, the outside's or the pipe's,
 stays high. Your green is the green of the set you put

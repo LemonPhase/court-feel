@@ -99,6 +99,8 @@ export class MiniRally extends Mode {
    */
   teardown(): void {
     this.g.hud.runRings(null, null);
+    // (your eyes are your own again in the next drill)
+    this.g.me.gaze = null;
     super.teardown();
   }
 
