@@ -37,7 +37,12 @@ const signed = (ms: number): string => (Number.isNaN(ms) ? '' : `${ms >= 0 ? '+'
 function cell(sc: TouchScene, r: TouchResult, zero: TouchResult): string {
   if (r.grade === 'none') return '**never touched**';
   if (r.grade === 'Miss') return `**${r.note.startsWith('LIFT') ? 'a lift: point lost' : r.note || 'missed'}**`;
-  const parts: string[] = [r.note && r.note !== zero.note ? `${r.grade} (${r.note})` : r.grade];
+  // (a set's note leads with the timing and the hitter it went to: the cell has both already)
+  const note = r.note
+    .split(' · ')
+    .filter((p) => !/^[+−-]?\d/.test(p) && p !== 'Outside' && p !== 'Green')
+    .join(', ');
+  const parts: string[] = [note && r.note !== zero.note ? `${r.grade} (${note})` : r.grade];
   const err = signed(r.errMs - zero.errMs);
   if (err) parts.push(err);
   if (sc.id === 'pass' || sc.id === 'dig' || sc.id.startsWith('set')) {

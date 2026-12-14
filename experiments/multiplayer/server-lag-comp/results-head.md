@@ -4,7 +4,7 @@ Measurements on the real simulation, headless, in one process. No networking cod
 
 The design being weighed is issue 18's: a dedicated room server owns outcomes, every player lags, nobody is the host. Clients send sequenced inputs stamped with simulation ticks; contacts are graded "against the validated input timeline with bounded lag compensation", about 150 ms to begin with.
 
-**Status of this file.** Parts A, B and C are measured and their tables are below. Parts D, E and F are marked where they are not yet measured; what is said of them is reasoning from the earlier experiments and is labelled so.
+All six parts (A to F) are measured; their tables follow the conclusion. One thing asked for could not be used: `../websocket-loss/` had no results file when this was finished, so the mix's delivery tails in part E are the latency experiments' link model.
 
 ## Three ways a server can honour a stamped command
 
@@ -78,7 +78,7 @@ Kept a tick for a one-seat scene: about 1,450 values for the ball, 4,450 for its
 
 ### 3. What does a 150 ms bound cost, and what bound to start with?
 
-Jumps (experiment C, 1608 touches of ten Mini Rally games). When a touch is placed d into the past, the ball every other machine was showing is this far from the new one, median / 95th percentile:
+**Jumps** (experiment C, 1608 touches of ten Mini Rally games). When a touch is placed d into the past, the ball every other machine was showing is this far from the new one, median / 95th percentile:
 
 | | 25 ms | 50 ms | 100 ms | 150 ms |
 | --- | --- | --- | --- | --- |
@@ -89,44 +89,86 @@ Jumps (experiment C, 1608 touches of ten Mini Rally games). When a touch is plac
 
 Under REWIND it is the toucher's lag that sets d and everybody sees the jump. Under AHEAD the same table is read with the viewer's own round trip plus buffer, for every touch that is not theirs, the AI's included.
 
-With movement at its stamp most of that goes away, because the server already knew the action: with the brains' own leads, 99%, 97%, 90% and 61% of touches have no jump at all at 25, 50, 100 and 150 ms, and the spike's median jump at 150 ms is 1.09 m, not 4.19 m. A person's set is the exception: its push leaves on the tick the release is heard, so it is always placed the whole d back (about 0.3, 0.6, 1.2 and 1.8 m).
+With movement at its stamp most of that goes away, because the server already knew the action: with the brains' own leads, 99%, 97%, 90% and 61% of touches have no jump at all at 25, 50, 100 and 150 ms, and the spike's median jump at 150 ms is 1.09 m, not 4.19 m. The scenes of experiment B show the same: at 150 ms the replay server moves the ball 1.76 m for the spike where the server that tests against the ball d ago moves it 4.63 m, and for the pass and the block it moves nothing at all. A person's set is the exception: its push leaves on the tick the release is heard, so it is always placed the whole d back (about 0.3, 0.6, 1.2 and 1.8 m).
 
-Points taken back, and the hold. With the touch held back and the rest of the game left to play, the untouched ball had reached the floor, and the judge had called the point, before the server heard of the touch:
+**Points taken back, and the hold.** With the touch held back and the rest of the game left to play (1612 touches, each played again from a copy of the whole game), the untouched ball had reached the floor and the judge had called the point before the server heard of the touch:
 
 | | 25 ms | 50 ms | 100 ms | 150 ms |
 | --- | --- | --- | --- | --- |
-| A pass | 2% | 12% | 79% | 87% |
-| A dig | 12% | 25% | 95% | 98% |
+| A pass | 2% | 13% | 78% | 85% |
+| A dig | 12% | 25% | 96% | 98% |
 | Every other kind | 0% | 0% | 0% | 0 to 1% |
 
-A dig can be made on the very step the ball would have landed, so the hold before a floor call that never has to be taken back is the whole bound: 150 ms at a 150 ms bound, for every rally that ends on the floor (186 of 197 here). A hold sized by the slowest player in the room, not by the bound, is the cheaper rule.
+A dig or a pass can be made on the very step the ball would have landed (the soonest in these games was 0 ms), so the hold before a floor call that never has to be taken back is the whole bound: 150 ms at a 150 ms bound, on every rally that ends on the floor (186 of 197 here). A hold sized by the slowest player now in the room, not by the bound, is the cheaper rule.
 
-The block is the other kind that suffers: in 52 to 61% of blocks the untouched ball had already crossed the net's plane, in 9% another athlete had already touched it (a rewind has to take that touch back too), and at 150 ms in 19% somebody had begun an action on the old flight.
+The block is the other kind that suffers: in 51 to 59% of blocks the untouched ball had already crossed the net's plane, in 10% another athlete had already touched it (a rewind has to take that touch back too), and at 150 ms in 17% somebody had begun an action on the old flight and in 25% somebody's reaction to the block is late. Away from the block the brains hardly move in the window: the furthest any other athlete had gone on the old flight is 0.02 m at 50 ms and 0.20 m at 150 ms (median).
 
-The AI against a person's attack. A spike reaches the block 25 / 42 / 150 ms after it is hit (5th / 50th / 95th percentile) and crosses the net's plane after 33 / 50 / 92 ms. With a person's spike placed d back, the block that met it had already been due in 0%, 26%, 39% and 41% of spikes at 25, 50, 100 and 150 ms, and the ball was past the net in 0%, 41%, 96% and 100%. A blocker's hands can then only be tested after the fact, from where they were; the AI cannot react to the hit. Diggers are not the problem: the dig of an unblocked spike is 242 ms away at the soonest (5th percentile), and no defender had put its arms out within 150 ms of the hit.
+**The AI against a person's attack.** A spike reaches the block 25 / 42 / 150 ms after it is hit (5th / 50th / 95th percentile) and crosses the net's plane after 33 / 50 / 92 ms. With a person's spike placed d back, the block that met it had already been due in 0%, 26%, 39% and 41% of spikes at 25, 50, 100 and 150 ms, and the ball was past the net in 0%, 41%, 96% and 100%. A blocker's hands can then only be tested after the fact, from where they were; the AI cannot react to the hit, and it never does anyway in this code (its hands are up before the hit). Diggers are not the problem: the dig of an unblocked spike is 242 ms away at the 5th percentile, a spike nobody touches is on the floor after 207 ms at the 5th percentile, and no defender had put its arms out within 150 ms of the hit. With movement at its stamp and a released swing's 92 ms of lead, a person's spike is only placed into the past at all beyond about 90 ms of command age.
 
-Room for cheating: see 5 below (part D), not yet measured. By reasoning: a bound alone lets a client that is 20 ms away hide the bound less 25 ms on every touch, and the server cannot tell a client that claims lag it does not have.
+**Room for cheating** (experiment D). A client that is really 20 ms away can hide the bound less its real 25 ms on every touch, having watched the ball that much longer: 25, 75 and 125 ms at bounds of 50, 100 and 150 ms.
 
-The bound to start with: not 150 ms. Size it for the people who will play: 50 ms covers a 20 to 50 ms round trip with no interpolation, and at that size a pass is taken back 12% of the time, a dig 25%, and no block is yet late for the AI in more than a quarter of spikes. 75 to 100 ms if clients interpolate by 50 ms. Past the bound, the rest is simply felt as lateness, and experiment A says how that plays.
+| Check | What it closes | What is left, at bounds of 50 / 100 / 150 ms |
+| --- | --- | --- |
+| The bound alone | nothing below the bound | 25 / 75 / 125 ms on every touch, for all four dishonest clients |
+| + stamps in step with the stream, and the rate | stamps that jump (they are replaced: 18,000 to 22,000 of 24,000) | the same: a constant offset, or a held burst, passes; an offset can also creep at the one tick a second a clock is allowed |
+| + the allowed age tied to the server's measured round trip, plus 17 ms for jitter | constant early stamps and held touches, down to the tolerance | 17 ms; but a client that also holds back its pings (claims lag it does not have) keeps 25 / 75 / 125 ms |
+| + late button commands counted | the tolerance, for a client that uses it on every touch (down to 4% of touches) | 17 ms on one touch in eight goes unnoticed; the false-lag client is untouched |
+
+In grades, on the real simulation with the validator in front of the replay server: at a 50 ms bound the hidden 25 ms buys nothing (every scripted touch is Perfect 25 ms late anyway). At 100 ms the hidden 75 ms turns a Late dig that lands 3.2 m off, a Good Easy set and a Hard set that was never touched into the Perfect on-time touch. At 150 ms the hidden 125 ms does the same for a Good pass, a Late dig, a Late Easy set, a Hard set never touched and a Good spike landing 4.2 m off. The serve gains nothing at any bound (it is the server's own ball and pace), and the block little (Perfect either way, 0.05 to 0.17 m). With the tie to the measured round trip the client keeps only the 17 ms of tolerance. At 100 ms that is still enough to lift the dig over its threshold (75 ms late is Late, 58 ms late is Perfect) and to bring both sets back; at 150 ms it leaves the pass Good, the dig Late, the Hard set untouched and the spike Good, and lifts the Easy set from Late to Good. The client that fakes its ping gets the Perfect touch at every bound. The body gains little: from a standstill an athlete covers 0.01, 0.06 and 0.16 m in 25, 75 and 125 ms; the ball it is watching covers 0.6, 1.9 and 3.1 m at spike pace.
+
+The checks cost honest players something too: on the latency experiments' Wi-Fi with stalls, the tie places 6 to 7% of an honest client's button commands later than their stamps, by up to 33 ms at a 50 ms bound and 117 ms at 100 and 150 ms, and the count of late button commands takes that client's tolerance away as well. The threshold used (5 of the last 20) cannot tell a stalling link from a client that holds touches; it would have to be tuned on real links.
+
+The largest unfair advantage left after every check is the false-lag client's: the bound less the client's real command age. No rule on stamps closes it, because the server cannot know when a client saw something. So the bound is the only hard limit, and it is the price list: 25 ms and no grades at 50 ms; 75 ms and a dig and a set at 100 ms; 125 ms and every reactive touch at 150 ms.
+
+**The bound to start with: not 150 ms.** Size it for the people who will play. 50 ms covers a 20 to 50 ms round trip with no interpolation delay, hides nothing worth a grade, takes a pass back 13% of the time and a dig 25% under the on-arrival server (far less under the replay server, whose pass and dig are known 250 and 125 ms ahead), and leaves the block late for the AI in a quarter of spikes at worst. 75 to 100 ms only if clients interpolate by 50 ms. Past the bound the rest is simply felt as lateness, and experiment A says how that plays.
 
 ### 4. AHEAD, REWIND or the mix, for friends at 20 to 50 ms from Frankfurt?
 
-Part E's table is not yet assembled. From what is measured:
+| | 20 ms | 50 ms | 100 ms | 150 ms |
+| --- | --- | --- | --- | --- |
+| **Own touch, no compensation** (no interpolation) | Perfect; Hard set Good | timed set Good, Hard set Late | dig Late, timed set never touched, spike and serve Good | spike into the net, Easy set a lift, dig off the side |
+| **Own touch, AHEAD** | exact, if the command is on time | exact | exact | exact |
+| **Own touch, REWIND** (either server) | exact | exact | exact, if the bound allows 100 ms | exact, if the bound allows 150 ms |
+| **Others' touches, AHEAD**: late by the viewer's round trip + 17 ms | 33 ms: ball jumps 0.62 m (spike 0.97 m) | 67 ms: 1.22 m (1.91 m) | 117 ms: 2.01 m (3.29 m) | 167 ms: 2.70 m (4.64 m) |
+| ... on every touch not the viewer's, AI included; share that could be announced in time if touches were resolved when committed (no such code today) | 63% | 56% | 43% | 26% |
+| **Others' touches, REWIND on arrival**: a lagging person's touch jumps for everybody by that person's lag; an AI's never | 0.47 m (spike 0.73 m) | 0.92 m (1.44 m) | 1.76 m (2.84 m) | 2.48 m (4.19 m) |
+| **Others' touches, REWIND at its stamp**: share of a lagging person's touches with no jump (brains' leads; a person's set push always jumps) | 99% | 97% | 90% | 61% |
+| **The judge, under REWIND** | holds floor calls 25 ms | 50 ms | 100 ms | 150 ms |
+| ... or takes back (on arrival): a pass / a dig | 2% / 12% | 13% / 25% | 78% / 96% | 85% / 98% |
+| **The AI against a person's spike, under REWIND**: the block already due / the ball past the net | 0% / 0% | 26% / 41% | 39% / 96% | 41% / 100% |
+| **Hidden time a dishonest client keeps** | none under AHEAD; under REWIND the bound less its real lag | | | |
 
-- **AHEAD** costs every viewer a jump on every touch that is not theirs, AI touches included: at a 20 ms round trip with a 17 ms buffer (37 ms late) a median of about 0.7 m and 1.1 m for a spike; at 50 ms (67 ms late) 1.2 m and 1.9 m (the earlier experiments' table). It needs nothing rewound, nothing held, and the checks are simple: a command for a tick that has passed is late.
-- **REWIND with movement on arrival** moves the cost from the viewer to the toucher's lag and to the server: every person's touch jumps for everyone by the toucher's lag, the judge holds every floor call, and the AI is late against people.
-- **REWIND with movement at its stamp** keeps the player's own touch exact and removes most jumps, at the price of the replay machinery in 2.
-- **The mix** (AHEAD with a small buffer, a rewind only for a command that misses its tick) keeps AHEAD's jumps and adds the rewind's machinery for a few commands in a thousand.
+Under REWIND every viewer also sees the whole game one way (plus any interpolation) late, smoothly, with no jump: 10 to 25 ms at these distances. Under AHEAD nothing is late but everything that is not yours jumps.
 
-At 20 to 50 ms the honest ranking is by what has to be built. Nothing at all (judge on arrival, no interpolation) is playable at 20 ms and marginal at 50 ms, and loses the set. The next step that fixes the set and everything else exactly is stamped commands replayed at their stamp with a bound of about 50 ms, and it is the only design in which other people's touches mostly arrive without a jump.
+The mix (clients run AHEAD with a small buffer; a rewind rescues only a command that misses its tick). From the link model, with each packet repeating the last two commands: on a wired link with a 17 ms buffer 0.01% of commands miss, by 0.7 ms at the median and 3.3 ms at most; on Wi-Fi 1.9% miss, by 1.7 ms at the median, 7.8 ms at the 95th percentile and 55 ms at most; on Wi-Fi that stalls 3.2% miss, by 3.1 ms at the median and 43 ms at the 95th percentile. A rescue bounded at 25 ms leaves 0.003% of commands unrescued on Wi-Fi and 0.44% on Wi-Fi that stalls; at 50 ms, 0.001% and 0.09%. So in the mix d is a few milliseconds almost always, the jump it causes is centimetres, and a 25 to 50 ms rescue bound is enough. What the mix does not do is remove AHEAD's own cost: every viewer still sees every other touch a round trip plus the buffer late.
 
-### 5. The server's checks (part D)
+What breaks, by design:
 
-Not yet measured; the validator is written (`lib/validate.ts`).
+- **No compensation**: the set, at any distance; everything timed once clients interpolate.
+- **AHEAD**: the picture of everybody else. At 50 ms a spike that is not yours jumps 1.9 m, an AI's too. The player's own touch, the judge, the AI and the checks are all untouched, and it needs the least new code on the server (commands on a tick) and the most on the client (the ball flown locally, the jumps hidden somehow).
+- **REWIND on arrival**: the server's own game. Floor calls wait or are taken back, the block is decided after the fact, the AI is late against people, and every lagging person's touch jumps for everyone. It is the cheapest REWIND to write and the one with the worst side effects.
+- **REWIND at its stamp**: the amount of state that has to be copied and replayed (the hook list in 2), and a person's set, which still jumps. In return the own touch is exact and other people's touches mostly arrive whole.
+- **The mix**: nothing new breaks; it inherits AHEAD's jumps and needs the rewind machinery for a few commands in a thousand.
 
-### 6. What local-only hit-stop and slow motion can honestly be (part F)
+For friends at 20 to 50 ms from Frankfurt the numbers say:
 
-Not yet measured.
+1. Start with the least: stamped commands judged on arrival with **no interpolation of the ball** is already playable at 20 ms for everything but a Hard set. It is what stage 3 of the plan can try first, for free.
+2. Then choose by which picture you would rather have. If the jump of other people's touches is acceptable at 1 to 2 m (the `?late=` switch shows it), **the mix** is the smallest step: AHEAD with a 17 to 25 ms buffer and a rescue bound of 25 to 50 ms, no hold, no take-backs, checks that are a single comparison.
+3. If it is not, **REWIND at its stamp with a 50 ms bound** is the design that fits this game: a volleyball touch is committed before it happens (the swing's 92 ms, the pass's 250 ms), so at 20 to 50 ms nearly every touch but a person's set arrives without a jump, the judge holds a floor call 50 ms, and nothing worth a grade can be hidden. It needs the copy-and-replay hooks first, which the plan's stage 1 (a simulation that does not care who is asking) is the place for.
+
+REWIND on arrival is not recommended at any distance: it has the rewind's costs without the replay's saving.
+
+### 5. What local-only hit-stop and slow motion can honestly be
+
+**Hit-stop: workable as a held picture that catches up.** The hitter's machine holds its own picture for the 70 to 105 ms the game holds today (50 ms for a stuff block, up to 140 ms for a spike onto the floor) while the match runs on. When it lets go the picture is that far behind, and the real ball 2.0 to 3.1 m (4.1 m) from the frozen one. Played back at 1.25x it is level again 280 to 420 ms after the hold (350 to 525 ms after the contact); at 1.5x, 140 to 210 ms (210 to 315 ms); at 1.1x it takes 0.7 to 1.05 s, too long. In the ten rally games nothing the hitter itself has to time falls in that window: after 292 spikes the same athlete began its next action 1.9 s later at the soonest and touched the ball again 2.4 s later at the soonest; after 54 stuff blocks, 1.2 s and 1.4 s. What does fall in it is for the hitter's team-mates, whose pictures are not held: a ball back off the block is played 233 ms after the spike at the soonest, with the arms out 108 ms after it. So: hold the hitter's picture, catch up at 1.25 to 1.5x, and stamp anything the hitter does press in the window with the tick their picture shows (which a REWIND server can honour, as it is under 105 ms old plus their lag; under AHEAD it is simply that late). Nobody else stops. This is reasoning from the recordings and arithmetic; the picture itself was not built.
+
+**Slow motion before a contact: it cannot be local.** Played through the game's real clock, the spike assist (the last 350 ms at 0.55) takes 568 ms of real time: by the contact it is for, a private picture is 218 ms behind the match. The set's is worse: 267 ms behind at the catch and 635 ms behind at the push. The slow-down comes before the contact and the lateness is largest at the contact, so there is no time after which to catch up before the moment it matters: the press made at the contact on screen reaches the match 218 to 635 ms after the real ball was there, which no bound should cover (experiment D's price list), and everybody else would see the ball go through the hands and jump back. A local-only slow motion can therefore honestly be only one of:
+
+- **a picture effect after the fact**: the contact replayed slowly once it has happened, in the dead time after the point or caught up like the hit-stop (a 218 ms lag takes 0.9 s to make up at 1.25x, so only where nothing has to be timed);
+- **nothing**, with the windows played at full speed;
+- **a rule of the room**: everybody's clock slows together, which is the earlier experiments' shared slow-mo (a quarter of a four-player game slowed) and not what the issue decides.
+
+With nothing, these set windows from `src/config/skills.ts` are played at full speed, a quarter or a half of what they are on screen today: the green release window is ±60 ms on Easy (±240 ms on screen today), ±37.5 ms on Normal (±150), ±22.5 ms on Hard (±90) and ±13.5 ms on Elite (±54) with the best touch, and ±30, ±19.5, ±13.5 and ±9 ms with the worst; the clean catch is ±80, ±50, ±30 and ±15 ms (±160 to ±30 today); the ball is in the hands 150 ms before the top of the bar (600 ms today) and a lift 130 ms after it (520 ms today). A 60 Hz frame is 16.7 ms: Hard and Elite's green is one to three frames, and from Normal up the catch has to be timed too. Easy with hands up early is the level whose windows survive full speed, and it is also the one that survives lag in experiment A.
 
 ## How to rerun
 
@@ -146,7 +188,9 @@ Each experiment is one file and runs alone. Each writes a Markdown file of table
 | `a-arrival.exp.ts` | A: every touch scene judged on arrival, at a round trip plus 0 or 50 ms of interpolation (about 10 s) |
 | `b-rewind.exp.ts` | B: six servers, nine scenes, four round trips; one thing left out at a time; the dice (about a minute) |
 | `c-cost.exp.ts` | C: the jump, what the server's game did meanwhile, what the AI has left (about three minutes) |
-| `d-checks.exp.ts` | D: the validator against honest and dishonest clients, and in front of the simulation |
+| `d-checks.exp.ts` | D: the validator against honest and dishonest clients, and in front of the simulation (about 10 s) |
+| `e-compare.exp.ts` | E: how late and how far other people's touches are under each design, and the mix's missed commands (about 40 s) |
+| `f-local.exp.ts` | F: a held picture that catches up, a private slow-down through the real clock, the set's windows at full speed (about 30 s) |
 | `lib/lagServer.ts` | the lagging room server: wraps `Seat.hear` and `Simulation.step` for the length of a scene and decides what the seat hears on which tick and what is rewound first |
 | `lib/snapshot.ts`, `lib/weak.ts` | a copy of part of a running simulation, taken and put back from outside by walking its objects; and the maps a walk cannot reach |
 | `lib/fork.ts` | the Mini Rally played on with one touch held back, then put back |
@@ -181,6 +225,24 @@ C:
 - "A point called" is the real judge's call in the held-back game. "Another athlete touched it" is a real resolved touch.
 - The leads in "when the server already knew the action" are the brains' commits. A person's are given beside them.
 
+D:
+
+- Part 1 has no game in it: streams of commands in ticks, a client really 20 ms away (the picture one tick old, a command played two ticks after it is sent: stamps 25 ms old), a moment worth timing every 2 s. The honest Wi-Fi client uses the latency experiments' chosen jitter (log-normal, median 4 ms, sigma 1.0, a stall of 20 to 80 ms about every 4 s), with commands never overtaking each other.
+- The server measures a round trip with its own ping four times a second and keeps the least of the last 16. A dishonest client can hold a ping's answer back; it cannot answer sooner than its link allows.
+- The tolerance (2 ticks), the clock's allowed creep (one tick a second) and the count of late button commands (5 of the last 20, more than one tick over the measured round trip) are this experiment's choices, not tuned on anything.
+- In part 2 the dishonest client makes every command of the scene late by the hidden time and stamps each as on time; "what hands that late honestly earn" is the same hands judged on arrival that late.
+
+E:
+
+- An AHEAD client's buffer is 17 ms. "Could be announced" is the latency experiments' rule for a touch whose outcome is known at its commit, with the dice as they are; the game resolves no touch ahead of time today.
+- The link model is the latency experiments' (their experiment D), written again here: independent jitter a packet, independent loss, each packet repeating the last two commands. It is not a measured network and it is not one ordered stream.
+
+F:
+
+- Brains stand in for people, and a brain's spike is not graded, so every spike and every stuff block of the rallies is taken to be one that would be held.
+- The slow-downs are played through the real `Pace` clock with its easing, in steps of 1/600 s, with the facts the frame loop would feed it (a swing in reach from 350 ms out; a set from 350 ms before the catch, then loading for 150 ms).
+- The held picture and its catch-up are arithmetic. Nothing was drawn.
+
 ## What was not measured
 
 - A real network: jitter, loss and a WebSocket's head-of-line blocking are not in B or C. Every command is exactly d late.
@@ -188,6 +250,9 @@ C:
 - Chained rewinds: a person's block against a person's rewound spike, two lagging people at different lags touching within each other's windows.
 - The replay server's cost in a full room. Experiment C's copy of a whole Mini Rally is 12,000 to 14,000 values; the earlier `tick-cost/` experiment puts a 6v6 step at about 50 µs, so replaying 18 ticks is about a millisecond a rewind.
 - Clients that interpolate remote athletes: how a remote hitter's arm and the ball line up on screen.
+- A WebSocket's delivery tails. `../websocket-loss/` had scripts and no results file when this was finished; part E's missed-command numbers are the link model's and should be replaced by its tails.
+- The held hit-stop picture and the after-the-fact slow motion themselves: part F is arithmetic and recordings, not something to look at. They belong in the plan's two-seat stage.
+- A validator tuned on real links. Part D's thresholds flag an honest client on a stalling link.
 
 ## Found on the way
 
