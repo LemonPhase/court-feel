@@ -51,6 +51,15 @@ const PLANS = {
   uws: [20, 40].map((n) => run(`uws-k12-s30-n${n}`, n, 12, 30, { lib: 'uws' })),
   // fifteen minutes, sampled every 30 s: does a room's memory grow?
   memory: [run('mem-k6-s30-n20', 20, 6, 30, { measure: 900, sample: 30 })],
+  // the ladder again, for when the machine is quiet (the first one ran beside other programs)
+  quiet: [
+    ...[10, 20, 40].map((n) => run(`quiet-one-k6-s30-n${n}`, n, 6, 30)),
+    ...[10, 20, 40].map((n) => run(`quiet-one-k12-s30-n${n}`, n, 12, 30)),
+    ...[20, 40, 80].map((n) => run(`quiet-workers2-k12-s30-n${n}`, n, 12, 30, { workers: 2 })),
+    ...[1, 5].map((n) => run(`quiet-one-k6-s30-n${n}`, n, 6, 30)),
+    run('quiet-workers2-k6-s30-n20', 20, 6, 30, { workers: 2 }),
+    run('quiet-main-k6-s30-n20', 20, 6, 30, { dist: 'dist-main' }),
+  ],
   // the same run with and without real-time priority, for when the machine is quiet: what does the priority itself change?
   calib: [run('calib-plain-k6-s30-n10', 10, 6, 30), run('calib-rr-k6-s30-n10', 10, 6, 30, { prio: 'chrt -r 10' })],
 };

@@ -150,6 +150,9 @@ const sets = {
   'two worker threads, 6 clients a room, 30 snapshots a second': ladder.map((n) => `workers2-k6-s30-n${n}`),
   'two worker threads, 12 clients a room, 30 snapshots a second': ladder.map((n) => `workers2-k12-s30-n${n}`),
   'two processes, one a core, 12 clients a room, 30 snapshots a second': ladder.map((n) => `procs2-k12-s30-n${n}`),
+  'quiet machine: one loop, 6 clients, 30 snapshots': ladder.map((n) => `quiet-one-k6-s30-n${n}`),
+  'quiet machine: one loop, 12 clients, 30 snapshots': ladder.map((n) => `quiet-one-k12-s30-n${n}`),
+  'quiet machine: two worker threads, 6 then 12 clients, 30 snapshots': ['quiet-workers2-k6-s30-n20', ...ladder.map((n) => `quiet-workers2-k12-s30-n${n}`), 'quiet-main-k6-s30-n20'],
   'one loop on uWebSockets.js, 12 clients a room, 30 snapshots a second': ladder.map((n) => `uws-k12-s30-n${n}`),
   'variants at 20 rooms (and the polling timer at 1)': [
     'one-k12-s30-n20',
