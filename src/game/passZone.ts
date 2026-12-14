@@ -1,4 +1,5 @@
 import { AI, COURT } from '../config';
+import { LANES } from './plays';
 
 /**
  * Where the setter takes the pass: in system, on the tape (`tight`, still in system), semi-system
@@ -19,6 +20,17 @@ export function passZone(at: { x: number; z: number }, side: 1 | -1): PassZone {
   if (Math.abs(x) > COURT.halfWidth || d > Z.semiMax) return 'out';
   if (x < Z.leftX || d > Z.inMax) return 'semi';
   return d < Z.tight ? 'tight' : 'in';
+}
+
+/**
+ * Is a pass one the setter can only put up high, wherever it comes down (`AI.zones.hurried`)? All
+ * three at once: in their hands at `at` within `time` s of the first touch, coming `across` m/s or
+ * more over the floor, and further than `far` m from one of the pins.
+ */
+export function hurriedPass(time: number, across: number, at: { x: number; z: number }, side: 1 | -1): boolean {
+  const H = AI.zones.hurried;
+  const far = Math.max(...[LANES.OH, LANES.OPP].map((l) => Math.hypot(at.x - l.x * side, at.z - l.z * side)));
+  return time < H.time && across > H.across && far > H.far;
 }
 
 /**

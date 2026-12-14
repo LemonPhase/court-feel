@@ -1066,7 +1066,12 @@ export const AI = {
    *   of its weight;
    * - HIGH (out of system): further, past a sideline, or the setter late (not under the ball
    *   `late` s before it comes down to the hands).
-   * `err` scales the AI setter's error by the zone (never on a set to the user).
+   * `hurried`: any pass that is all three at once, in the setter's hands within `time` s of the first
+   * touch (a low one), coming `across` m/s or more over the floor, and further than `far` m from one
+   * of the pins (5.1 m from the setter's spot), is HIGH too (src/game/passZone.ts, hurriedPass). One
+   * or two of them are an ordinary ball, so it is only the worst few in a hundred (MatusGib,
+   * 2026-12-14: "this should only trigger in the combination of the 3 being bad").
+   * `err` scales the AI setter's error by the zone.
    * MatusGib, 2026-12-05: semi-system to 3.5 m; a ball on the tape is in system, just harder; a hut is
    * a set, not the semi-system call; off the net the middle runs a shoot; a go within 3 m.
    */
@@ -1080,6 +1085,7 @@ export const AI = {
     semiQuickWeight: 0.25,
     middleX: -0.4,
     late: 0.15,
+    hurried: { time: 1.2, across: 4, far: 5.4 },
     err: { in: 1, tight: 1.5, tightHigh: 2, semi: 2, out: 2.5 },
   },
   /**

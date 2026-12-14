@@ -5,7 +5,7 @@ import type { Athlete } from './athlete';
 import type { SetOption } from './contact';
 import type { AiHost } from './brains';
 import { attackHeight, isQuick, LANES, needsGoodPass, quickSetFor, quickSpot, SETTER_TARGET, setterTouchY, type AttackLane } from './plays';
-import { offNet, passZone } from './passZone';
+import { hurriedPass, offNet, passZone } from './passZone';
 import { highApex, highSpot, laneApex } from './setFlight';
 import { wheelPlays } from './playbook';
 import { SET_PICKS, SETTER_KEYS, type SetPick, type SetterCalls, type SetterKey } from './setterCalls';
@@ -169,7 +169,9 @@ export function passCall(at: { x: number; z: number } | null, side: 1 | -1): Pas
  */
 export function startCallRuns(g: AiHost, setter: Athlete, hitters: CallHitters, calls: SetterCalls): PassCall {
   const touch = touchOf(g, setter);
-  const call = passCall(touch?.at ?? null, setter.side);
+  const v = g.ball.vel;
+  const hurried = !!touch && hurriedPass(touch.t - (g.ball.lastTouch?.t ?? g.simTime), Math.hypot(v.x, v.z), touch.at, setter.side);
+  const call = hurried ? 'out' : passCall(touch?.at ?? null, setter.side);
   const oos = call === 'out';
   calls.lock(oos, call === 'semi' && touch ? { x: touch.at.x, z: touch.at.z, side: setter.side } : null);
   applyCalls(hitters, calls, oos);
@@ -224,9 +226,9 @@ export function passToUser(g: AiHost, setter: Athlete): { t: number; x: number }
 /**
  * Your set options, as `setter`, from where you stand: each hitter at their call, or a high ball
  * when you asked for one or the pass is off the net (`oos`: then no middle, as nobody sets a middle
- * a high ball, unless you asked them for the quick). Off a semi-system pass (the calls locked with `semi`) each hitter is at the
- * set the pass allows (semiPlay), the middle only inside the 3 m line: your green is the green of
- * the set you put up, not narrowed for the pass (MatusGib, 2026-12-05).
+ * a high ball, unless you asked them for the quick). Off a semi-system pass (the calls locked with
+ * `semi`) each hitter is at the set the pass allows (semiPlay), the middle only inside the 3 m line:
+ * your green is the green of the set you put up, not narrowed for the pass (MatusGib, 2026-12-05).
  */
 export function callOptions(g: AiHost, setter: Athlete, hitters: CallHitters, calls: SetterCalls, oos: boolean): SetOption[] {
   const W = CONTACT.setTouch.window;

@@ -2,7 +2,17 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { AI, CONTACT, COURT, PLAYBOOK, type PositionId } from '../src/config';
 import { Athlete } from '../src/game/athlete';
-import { attackHeight, handSetAllowed, laneFor, LANES, needsGoodPass, SET_PLAYS, SETTER_SPOT, SETTER_TARGET } from '../src/game/plays';
+import {
+  attackHeight,
+  handSetAllowed,
+  laneFor,
+  LANES,
+  needsGoodPass,
+  SET_PLAYS,
+  SETTER_SPOT,
+  SETTER_TARGET,
+  setterTouchY,
+} from '../src/game/plays';
 import { HitterBrain } from '../src/ai/hitter';
 import { offNet } from '../src/game/passZone';
 import { highSpot } from '../src/game/setFlight';
@@ -102,6 +112,24 @@ describe("the setter's call on the pass (Mini Rally)", () => {
     expect(reads).toHaveLength(1);
     expect(reads[0].r.call).toBe('out');
     expect(offNet(team.read!.at, 1)).toBeGreaterThan(AI.zones.semiMax);
+  });
+
+  it('a ball that is quick to the setter, hard across the court and far from a pin all at once can only go up high; with only two of the three the call is what the spot says (MatusGib, 2026-12-14)', () => {
+    const call = (from: { x: number; z: number }, to: { x: number; z: number }, time: number) => {
+      const { s, team, flight } = homeTeam('OH');
+      s.send(
+        { from: { ...from, y: 0.85 }, to: { ...to, y: setterTouchY(team.players.get('S')) }, time },
+        { athlete: team.players.get('L')!, kind: 'dig', side: 1 },
+      );
+      flight();
+      return team.read!.call;
+    };
+    const far = { x: 3, z: 0.9 };
+    expect(call({ x: -3, z: 6 }, far, 0.8)).toBe('out');
+    // the same ball with time under it; to the setter's spot; a short one, slow across the court
+    expect(call({ x: -3, z: 6 }, far, 1.5)).toBe('in');
+    expect(call({ x: -3, z: 6 }, SETTER_SPOT, 0.8)).toBe('in');
+    expect(call({ x: 2.6, z: 3 }, far, 0.8)).toBe('in');
   });
 
   it('the set follows the call: a called go is fast in system and a high ball out of system', () => {
