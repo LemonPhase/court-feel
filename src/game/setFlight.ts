@@ -61,22 +61,32 @@ export interface SetMoment {
   spin: number;
   /** played with the forearms */
   bump: boolean;
+  /** how far (rad) the body has turned in the last moments (`Athlete.spun`) */
+  spun: number;
+  /** how far (m) off the net they play it */
+  off: number;
 }
 
-/** how much trouble a setter is in, 0 (set and square under a soft pass) to 1 (`CONTACT.highSet.pressure`) */
+/**
+ * How much trouble a setter is in (`CONTACT.highSet.pressure`): 0 set and square under a soft pass, 1
+ * in every kind of it, and up to `behind` more of it from behind the end line
+ */
 export function setPressure(m: SetMoment): number {
-  const P = CONTACT.highSet.pressure;
-  return clamp01(
+  const H = CONTACT.highSet;
+  const P = H.pressure;
+  const all = clamp01(
     P.unset * (1 - clamp01(m.still / P.setAfter)) +
       P.moving * clamp01(m.speed / P.run) +
       P.turned * ((1 - Math.cos(m.turn)) / 2) +
+      P.spun * clamp01(m.spun / P.quarter) +
       P.hard * clamp01((m.across - P.across[0]) / (P.across[1] - P.across[0])) +
       P.spinning * clamp01(m.spin / P.spin) +
       (m.bump ? P.bump : 0),
   );
+  return all * (1 + P.behind * clamp01((m.off - H.deep) / (COURT.halfLength - H.deep)));
 }
 
-/** how far (m) an out-of-system set that travels `dist` m over the floor is typically missed: by its distance, up to twice that under `pressure` (0-1) */
+/** how far (m) an out-of-system set that travels `dist` m over the floor is typically missed: by its distance, and by as much again for each 1 of `pressure` (setPressure) */
 export function highMiss(dist: number, pressure: number): number {
   return CONTACT.highSet.miss * dist * (1 + pressure);
 }

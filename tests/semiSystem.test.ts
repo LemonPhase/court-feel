@@ -26,11 +26,11 @@ describe('semi-system: each hitter runs a set the pass allows', () => {
     expect(AI.zones.goMax).toBeCloseTo(3, 9);
   });
 
-  it('the opposite keeps a fast, a back set or their quick behind (within 3 m); a back 2 or an X becomes a fast', () => {
+  it('the opposite keeps a fast or a back set; their quick behind becomes the high ball to the pin (MatusGib, 2026-12-14), a back 2 or an X a fast', () => {
     expect(semiPlay('OPP', call('OPP', 'Fast'), right(3.2), 1)!.short).toBe('Fast');
     expect(semiPlay('OPP', call('OPP', 'Back'), right(3.2), 1)!.short).toBe('Back');
-    expect(semiPlay('OPP', call('OPP', 'Back 1'), right(2.5), 1)!.short).toBe('Back 1');
-    expect(semiPlay('OPP', call('OPP', 'Back 1'), right(3.2), 1)!.short).toBe('Fast');
+    expect(semiPlay('OPP', call('OPP', 'Back 1'), right(2.0), 1)!.short).toBe('Back');
+    expect(semiPlay('OPP', call('OPP', 'Back 1'), right(3.2), 1)!.short).toBe('Back');
     expect(semiPlay('OPP', call('OPP', 'Back 2'), right(2.0), 1)!.short).toBe('Fast');
     expect(semiPlay('OPP', call('OPP', 'X'), right(2.0), 1)!.short).toBe('Fast');
     // a back-row opposite (the setter is front row) still hits the D

@@ -1827,6 +1827,8 @@ export class ContactSystem {
       across: Math.hypot(v.x, v.z),
       spin: Math.hypot(w.x, w.y, w.z),
       bump,
+      spun: Math.abs(a.spun),
+      off: offNet(ball.pos, a.side),
     });
   }
 

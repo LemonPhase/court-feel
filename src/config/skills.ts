@@ -534,9 +534,14 @@ export const CONTACT = {
    * It is typically missed by `miss` m for each metre it travels, a coach's rule of thumb (1 ft at
    * 20 ft: J. Forman): 0.3 m from 3.5 m off the net, 0.45 m from 8.5 m. Up to twice that under
    * pressure, the sum of its parts (shares, our own estimates): `unset` with the feet not still for
-   * `setAfter` s, `moving` at a run of `run` m/s, `turned` with the back to the target, `hard` for a
+   * `setAfter` s, `moving` at a run of `run` m/s, `turned` with the back to the target, `spun` with the
+   * body turned `quarter` rad or more in the last moments (it fades over `spunFor` s): round to the
+   * target only just in time, however square by the touch. `hard` for a
    * ball coming across the floor at the top of `across` m/s, `spinning` at `spin` rad/s, `bump` off
-   * the forearms. Off the net it is missed by `depth` of that, and in height by `height` of it; it is
+   * the forearms. Further off than `deep` the trouble counts for more, up to `behind` times more again
+   * from behind the end line: up to three times the distance's own miss there, while a setter who is
+   * set and square pays only the distance (MatusGib, 2026-12-14: "near perfect sets from very far away
+   * with a quick spin around just before"). Off the net it is missed by `depth` of that, and in height by `height` of it; it is
    * never aimed nearer the net than `netRoom` m.
    */
   highSet: {
@@ -556,11 +561,15 @@ export const CONTACT = {
       moving: 0.3,
       run: 4,
       turned: 0.4,
+      spun: 0.6,
+      quarter: Math.PI / 2,
+      spunFor: 0.4,
       hard: 0.4,
       across: [4, 12] as [number, number],
       spinning: 0.2,
       spin: 40,
       bump: 0.3,
+      behind: 1,
     },
   },
   /**

@@ -120,7 +120,7 @@ describe('an out-of-system set', () => {
 
 describe('what makes a set hard besides its distance', () => {
   /** set and square under a soft pass with no spin on it */
-  const calm: SetMoment = { still: 1, speed: 0, turn: 0, across: 2, spin: 0, bump: false };
+  const calm: SetMoment = { still: 1, speed: 0, turn: 0, across: 2, spin: 0, bump: false, spun: 0, off: 5 };
 
   it('a setter who is set, square and under a soft pass is under no pressure', () => {
     expect(setPressure(calm)).toBe(0);
@@ -134,13 +134,34 @@ describe('what makes a set hard besides its distance', () => {
       { across: 10 },
       { spin: 40 },
       { bump: true },
+      { spun: Math.PI / 2 },
     ];
     for (const w of worse) expect(setPressure({ ...calm, ...w }), JSON.stringify(w)).toBeGreaterThan(0.1);
     expect(setPressure({ ...calm, still: 0, speed: 3 })).toBeGreaterThan(setPressure({ ...calm, still: 0 }));
   });
 
+  it('a spin round to the target at the last moment is the hardest of them, however still the feet and square the body by the touch (MatusGib, 2026-12-14)', () => {
+    const spun = setPressure({ ...calm, spun: Math.PI });
+    for (const w of [{ still: 0 }, { turn: Math.PI }, { across: 12 }, { spin: 40 }, { bump: true }])
+      expect(spun, JSON.stringify(w)).toBeGreaterThan(setPressure({ ...calm, ...w }));
+    // (a small turn as the ball comes is how everyone sets)
+    expect(setPressure({ ...calm, spun: 0.15 })).toBeLessThan(0.1);
+  });
+
+  const worst: SetMoment = { still: 0, speed: 5, turn: Math.PI, across: 15, spin: 60, bump: true, spun: Math.PI, off: 5 };
   it('all of them at once is the most there is', () => {
-    expect(setPressure({ still: 0, speed: 5, turn: Math.PI, across: 15, spin: 60, bump: true })).toBe(1);
+    expect(setPressure(worst)).toBe(1);
+  });
+
+  it('from behind the end line the same trouble costs twice as much, and a setter who is set and square pays only the distance', () => {
+    const end = COURT.halfLength;
+    expect(setPressure({ ...worst, off: end + 1 })).toBe(2);
+    expect(setPressure({ ...worst, off: end })).toBe(2);
+    expect(setPressure({ ...calm, spun: 1, off: end })).toBeCloseTo(2 * setPressure({ ...calm, spun: 1 }), 6);
+    expect(setPressure({ ...calm, off: end + 1 })).toBe(0);
+    // (easing in from 6 m off the net)
+    expect(setPressure({ ...worst, off: 6 })).toBe(1);
+    expect(setPressure({ ...worst, off: 7.5 })).toBeCloseTo(1.5, 6);
   });
 });
 

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BALL, COURT, PLAYER, SIM, TIMING, type Hand, type PositionId, type PositionStats } from '../config';
+import { BALL, CONTACT, COURT, PLAYER, SIM, TIMING, type Hand, type PositionId, type PositionStats } from '../config';
 import { BOARD_X, BOARD_Z } from '../physics/ball';
 import type { HandPlate } from '../physics/handContact';
 import { standingReach } from './proportions';
@@ -184,6 +184,8 @@ export class Athlete {
   lastTouchT = -10;
   /** how long (s) the feet have been still on the floor (below TIMING.setStillSpeed): a setter who beat the ball to the spot */
   stillT = 0;
+  /** how far (rad, signed) the body has turned lately: each turn fades over CONTACT.highSet.pressure.spunFor s (a setter spinning round to their target) */
+  spun = 0;
   /** this athlete jump-sets any pass not out of system: the body goes up by itself (the user's auto jump set, an AI setter; setJump.ts) */
   jumpSets = false;
   /** the plant under way is a set jump's: a hop to this height (m) off the shortest plant (null: an ordinary jump) */
@@ -274,6 +276,7 @@ export class Athlete {
     this.rpos.copy(this.pos);
     this.vel.set(0, 0, 0);
     if (yaw !== undefined) this.yaw = this.prevYaw = this.ryaw = yaw;
+    this.spun = 0;
     this.settle();
   }
 
@@ -427,6 +430,7 @@ export class Athlete {
   step(dt: number, time: number): void {
     this.time = time;
     this.prevPos.copy(this.pos);
+    this.spun = (this.spun + wrapAngle(this.yaw - this.prevYaw)) * Math.exp(-dt / CONTACT.highSet.pressure.spunFor);
     this.prevYaw = this.yaw;
     this.stateT += dt;
     this.stillT = this.state === 'ground' && this.speed < TIMING.setStillSpeed ? this.stillT + dt : 0;

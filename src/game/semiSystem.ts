@@ -12,8 +12,9 @@ import type { SetterKey } from './setterCalls';
  * (`AI.zones.middleX`) towards the left pin:
  * - outside: a go within `goMax` (a hut further off); a hut or a high ball stays; an inside call
  *   (a 3, a 2) has no tempo from off the net, so it is the go or the hut;
- * - opposite: a fast, a back set, or their quick behind (within `semiQuickMax`); a back 2 or an X
- *   (inside, behind the setter) is the fast; a back-row opposite still hits the D;
+ * - opposite: a fast or a back set; their quick behind (a back 1) is the high ball to the pin, the back
+ *   set (MatusGib, 2026-12-14); a back 2 or an X (inside, behind the setter) is the fast; a back-row
+ *   opposite still hits the D;
  * - middle, within `semiQuickMax`: a shoot (a quick in front, further along: the setter is off
  *   the net, so the 1 would be on top of them), a back 1 with the setter past the middle (a shoot
  *   would be hit out at the pin); further off no quick (null);
@@ -32,8 +33,8 @@ export function semiPlay(k: SetterKey, called: SetPlay, at: { x: number; z: numb
       if (keep('High', 'Hut')) return called;
       return play(d <= Z.goMax ? 'Go' : 'Hut');
     case 'OPP':
-      if (keep('Fast', 'Back', 'D') || (keep('Back 1') && d <= Z.semiQuickMax)) return called;
-      return play('Fast');
+      if (keep('Fast', 'Back', 'D')) return called;
+      return play(keep('Back 1') ? 'Back' : 'Fast');
     case 'MB':
       return d <= Z.semiQuickMax ? play(past ? 'Back 1' : 'Shoot') : null;
     case 'PIPE': {

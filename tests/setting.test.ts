@@ -636,6 +636,8 @@ function setRep(o: {
   dump?: boolean;
   lookAt?: 'OH' | 'OPP';
   runFor?: number;
+  /** you look the other way until this long (s) before the ball arrives, then spin round to your hitter */
+  spin?: number;
   level?: SetLevel;
   seed?: number;
   /** the set ring and bar are off: you set by feel */
@@ -716,7 +718,12 @@ function setRep(o: {
     const t = sim.simTime + DT;
     // shuffle on the spot (a few cm each way) until `runFor` before the ball arrives
     const running = o.runFor !== undefined && t < T - o.runFor;
-    a.cmd = { moveX: running ? 0.5 * Math.sign(Math.sin(t * 12)) : 0, moveZ: 0, sprint: false, faceYaw: Math.PI / 2 };
+    a.cmd = {
+      moveX: running ? 0.5 * Math.sign(Math.sin(t * 12)) : 0,
+      moveZ: 0,
+      sprint: false,
+      faceYaw: o.spin !== undefined && t < T - o.spin ? -Math.PI / 2 : Math.PI / 2,
+    };
     seat.intent.yaw = Math.atan2(-(look.x - a.pos.x), -(look.z - a.pos.z));
     // (a ball over the tape: you jump for it, at the top of your jump as it comes)
     if (o.oneHand && !o.autoJump && a.grounded && t >= T - ONE_HAND_JUMP) a.hop(a.computeJumpHeight());
@@ -783,8 +790,8 @@ describe('the timed set (real contact system)', () => {
     expect(r.set.note.startsWith('Green')).toBe(true);
     expect(Math.hypot(r.landed.x - OH_TARGET.x, r.landed.z - OH_TARGET.z)).toBeLessThan(0.2);
   });
-  it('out of system your green misses as an AI setter does: by the distance it goes, and more with your feet still moving (MatusGib, 2026-12-14)', () => {
-    const miss = (o: { far?: number; runFor?: number }) => {
+  it('out of system your green misses as an AI setter does: by the distance it goes, and more with your feet still moving or after a spin at the last moment (MatusGib, 2026-12-14)', () => {
+    const miss = (o: { far?: number; runFor?: number; spin?: number }) => {
       let sum = 0;
       const n = 24;
       for (let seed = 1; seed <= n; seed++) {
@@ -802,6 +809,9 @@ describe('the timed set (real contact system)', () => {
     expect(far).toBeGreaterThan(0.2);
     expect(far).toBeLessThan(0.5);
     expect(hurried).toBeGreaterThan(far * 1.1);
+    // (still on your feet, but round to your hitter only as the ball comes; a spin long over costs nothing)
+    expect(miss({ far: 1, spin: 0.35 })).toBeGreaterThan(far * 1.3);
+    expect(miss({ far: 1, spin: 2.5 })).toBeLessThan(far * 1.05);
   });
   it('the ball sits in the hands while the bar fills: the set leaves setLoad after the ball reaches them', () => {
     const r = setRep({ key: 'OH' });
