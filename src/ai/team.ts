@@ -1524,8 +1524,8 @@ export class TeamAI {
   /**
    * Off a semi-system pass our AI pins (no play on) run the set it allows, as a called play's do: the
    * outside's go, or a hut from past the 3 m line, and the opposite's fast back (semiPlay), each at
-   * its own ball speed. One already on a fast run keeps it, one who can't make it waits for a high
-   * ball; a call that gets worse on the way in (HIGH!) stops a run not yet started.
+   * its own ball speed, on `AI.tempo.semi` of those passes. One already on a fast run keeps it, one
+   * who can't make it waits for a high ball; a call that gets worse on the way in (HIGH!) stops a run not yet started.
    */
   private semiPins(g: AiHost, r: SetterRead): void {
     if (r.setter.isUser || this.play?.state === 'running') return;
@@ -1542,6 +1542,14 @@ export class TeamAI {
         continue;
       }
       if (h.tempoBall) continue;
+      // (decided once a pass, not again when the ball is knocked off its path)
+      const was = this.semiRuns.get(a);
+      const runs = was && was.touch === r.touch ? was.lane !== null : g.rng.next() < AI.tempo.semi;
+      if (!runs) {
+        h.waitHigh(r.touch);
+        this.semiRuns.set(a, { touch: r.touch, lane: null });
+        continue;
+      }
       const play = semiPlay(
         k,
         SETTER_PLAYS[k].find((p) => p.short === fast)!,
@@ -1557,8 +1565,8 @@ export class TeamAI {
       this.semiRuns.set(a, { touch: r.touch, lane });
     }
   }
-  /** the fast sets our AI pins run off this semi-system pass (semiPins) */
-  private readonly semiRuns = new Map<Athlete, { touch: unknown; lane: AttackLane }>();
+  /** the fast sets our AI pins run off this semi-system pass (semiPins); lane null: waiting for a high ball */
+  private readonly semiRuns = new Map<Athlete, { touch: unknown; lane: AttackLane | null }>();
   /** the fast set this AI pin is on its way to off the semi-system pass just set; null: none (it gets a high ball) */
   private semiRun(a: Athlete): AttackLane | null {
     const run = this.semiRuns.get(a);

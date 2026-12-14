@@ -195,6 +195,12 @@ export class HitterBrain implements Brain {
     this.runTo(contact, tc);
   }
 
+  /** no fast set off this semi-system pass: wait for a high ball */
+  waitHigh(pass: unknown): void {
+    this.quickFor = pass;
+    this.holdRun();
+  }
+
   /** the setter asked for a high ball instead: drop a called run not yet started (false: already running it) */
   holdRun(): boolean {
     if (this.phase !== 'ready') return false;

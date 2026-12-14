@@ -964,14 +964,18 @@ export const AI = {
   quickWeight: { good: 0.5, perfect: 0.8, perfectOff: 0.8 },
   /**
    * Fast sets to the pins in system (a go, a fast back): on a good pass a pin hitter is
-   * already running when the setter touches it (`share` of good passes), and the set meets the
-   * hand `flight` s later from the setter's spot, and at the same ball speed from anywhere else
+   * already running when the setter touches it (`share` of the passes in system, `semi` of the
+   * semi-system ones: the rest wait for a high ball), and the set meets the hand `flight` s later from the setter's spot, and at the same ball speed from anywhere else
    * (setTime). In the 2021 Olympic men's final the set to zone 4 flew 0.97 s on
    * average, down from 1.12 s in 2000 (Offensive pass tactics of setters in Olympic finals,
    * Papers on Anthropology 2023); a faster set gives the block and the defence less time.
    * The setter sends it only if the hand is due within `fit` (shares) of the time that takes.
+   * The shares: of 19,545 attacks in the Brazilian men's Superliga 2014/15, 45.6% were second tempo
+   * and 7.2% third off an excellent reception (every attacker available), 32.4% and 22.4% off a
+   * moderate one (not all of them): 86% and 59% of those not first tempo (Costa et al., Men's high
+   * level volleyball: association between game actions on the side-out, J. Phys. Educ. 27, 2016).
    */
-  tempo: { share: 0.5, flight: 0.95, fit: [0.65, 1.25] as [number, number] },
+  tempo: { share: 0.86, semi: 0.59, flight: 0.95, fit: [0.65, 1.25] as [number, number] },
   /**
    * Combination plays (COMBOS, the play wheel) run by an AI setter. On their free ball ("FREE!")
    * the setter calls one `free` of the time, and it runs off any pass in system. Before their serve

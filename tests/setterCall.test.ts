@@ -24,8 +24,8 @@ import { headlessGame } from './headlessGame';
  * A Mini Rally home team with the user in `pos`, in a real simulation: the six of them, the ball,
  * the clock and the dice.
  */
-function homeTeam(pos: PositionId) {
-  const s = scene({ seed: 7 });
+function homeTeam(pos: PositionId, seed = 7) {
+  const s = scene({ seed });
   const { sim } = s;
   const ball = sim.ball;
   const team = s.team(1, { user: USER_SLOT[pos], place: 'receive' });
@@ -70,6 +70,10 @@ function homeTeam(pos: PositionId) {
   };
   return { s, sim, team, me, ball, reads, pass, setterDigs, flight };
 }
+
+/** this AI pin is on its run in (a fast set: one waiting for a high ball stands off the net until it is set) */
+const running = (team: ReturnType<typeof homeTeam>['team'], slot: 'OH1' | 'OPP') =>
+  team.brains.get(team.players.get(slot)!)!.hitter!.phase !== 'ready';
 
 describe("the setter's call on the pass (Mini Rally)", () => {
   it('a pass to the target is called in system, once, a moment after the pass', () => {
@@ -486,17 +490,21 @@ describe('semi-system, the tape ball and the late setter (Mini Rally)', () => {
 
   it('off a semi-system pass our AI pins are set what it allows: the outside a go inside the 3 m line and a hut past it, the opposite a fast back', () => {
     const sets = (d: number) => {
-      const { sim, team, pass, flight } = homeTeam('L');
-      const S = team.players.get('S')!;
       const got = new Map<string, number>();
-      pass(SETTER_TARGET.x, d);
-      flight();
-      expect(team.read!.call).toBe('semi');
-      // (who gets it is a roll of the dice: ask until each pin has come up)
-      for (let i = 0; i < 60; i++) {
-        const set = team.callSet(sim, S);
-        for (const slot of ['OH1', 'OPP'] as const)
-          if (set.hitter === team.players.get(slot) && !set.time) got.set(slot, set.apex - attackHeight(set.hitter));
+      // (some of these passes a pin waits for a high ball, AI.tempo.semi: the ones it runs on)
+      for (let seed = 1; seed <= 10; seed++) {
+        const { sim, team, pass, flight } = homeTeam('L', seed);
+        const S = team.players.get('S')!;
+        pass(SETTER_TARGET.x, d);
+        flight();
+        expect(team.read!.call).toBe('semi');
+        // (who gets it is a roll of the dice: ask until each pin has come up)
+        for (let i = 0; i < 60; i++) {
+          const set = team.callSet(sim, S);
+          for (const slot of ['OH1', 'OPP'] as const)
+            if (set.hitter === team.players.get(slot) && !set.time && running(team, slot))
+              got.set(slot, set.apex - attackHeight(set.hitter!));
+        }
       }
       return got;
     };
@@ -505,6 +513,28 @@ describe('semi-system, the tape ball and the late setter (Mini Rally)', () => {
     expect(Math.abs(near.get('OH1')! - call('Go').lane.apexAbove)).toBeLessThan(0.2);
     expect(Math.abs(past.get('OH1')! - PLAYBOOK.hut)).toBeLessThan(0.3);
     for (const got of [near, past]) expect(got.get('OPP')!).toBeLessThan(1);
+  });
+
+  it('the pins run a fast set on most passes in system and on fewer off a semi-system pass: the rest wait for a high ball', () => {
+    /** the share of passes `d` m off the net each AI pin is on the run for (or set to run) as the setter takes it */
+    const fast = (d: number, call: string) => {
+      const N = 60;
+      let n = 0;
+      for (let seed = 1; seed <= N; seed++) {
+        const { sim, team, pass, flight } = homeTeam('L', seed);
+        pass(SETTER_TARGET.x, d);
+        flight();
+        expect(team.read!.call).toBe(call);
+        for (const slot of ['OH1', 'OPP'] as const) if (running(team, slot)) n++;
+        expect(sim.ball.active).toBe(true);
+      }
+      return n / (2 * N);
+    };
+    const inSystem = fast(SETTER_TARGET.z, 'in');
+    const semi = fast(2.3, 'semi');
+    expect(Math.abs(inSystem - AI.tempo.share)).toBeLessThan(0.12);
+    expect(Math.abs(semi - AI.tempo.semi)).toBeLessThan(0.12);
+    expect(inSystem).toBeGreaterThan(semi + 0.1);
   });
 
   it('out of system an AI sets a higher ball, further in and off the net, from 8 m off the net than from 4 m', () => {
