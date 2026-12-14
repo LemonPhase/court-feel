@@ -1,10 +1,10 @@
 # Lag compensation under a room server: what each touch looks like, and what a rewind costs
 
-Measurements on the real simulation, headless, in one process. No networking code. The code measured is `src/` and `tests/` at commit `d2b35e2` (2026-11-29); the branch has moved on since, to `f4e726a`, with experiment folders only (`git diff d2b35e2 f4e726a -- src tests` is empty). Node 22.
+Measurements on the real simulation, headless, in one process. No networking code. The code measured is `src/` and `tests/` at commit `d2b35e2` (2026-11-29); the branch has moved on since (`1cc7551` when this was written), with experiment folders only: `git diff d2b35e2 HEAD -- src tests` is empty. Node 22.
 
 The design being weighed is issue 18's: a dedicated room server owns outcomes, every player lags, nobody is the host. Clients send sequenced inputs stamped with simulation ticks; contacts are graded "against the validated input timeline with bounded lag compensation", about 150 ms to begin with.
 
-All six parts (A to F) are measured; their tables follow the conclusion. One thing asked for could not be used: `../websocket-loss/` had no results file when this was finished, so the mix's delivery tails in part E are the latency experiments' link model.
+All six parts (A to F) are measured; their tables follow the conclusion. Part E's delivery tails for the mix come from two places, each labelled: the latency experiments' link model, run again here, and the WebSocket figures of `../websocket-loss/RESULTS.md`, which appeared as this was being finished and are quoted, not measured here.
 
 ## Three ways a server can honour a stamped command
 
@@ -140,7 +140,7 @@ The largest unfair advantage left after every check is the false-lag client's: t
 
 Under REWIND every viewer also sees the whole game one way (plus any interpolation) late, smoothly, with no jump: 10 to 25 ms at these distances. Under AHEAD nothing is late but everything that is not yours jumps.
 
-The mix (clients run AHEAD with a small buffer; a rewind rescues only a command that misses its tick). From the link model, with each packet repeating the last two commands: on a wired link with a 17 ms buffer 0.01% of commands miss, by 0.7 ms at the median and 3.3 ms at most; on Wi-Fi 1.9% miss, by 1.7 ms at the median, 7.8 ms at the 95th percentile and 55 ms at most; on Wi-Fi that stalls 3.2% miss, by 3.1 ms at the median and 43 ms at the 95th percentile. A rescue bounded at 25 ms leaves 0.003% of commands unrescued on Wi-Fi and 0.44% on Wi-Fi that stalls; at 50 ms, 0.001% and 0.09%. So in the mix d is a few milliseconds almost always, the jump it causes is centimetres, and a 25 to 50 ms rescue bound is enough. What the mix does not do is remove AHEAD's own cost: every viewer still sees every other touch a round trip plus the buffer late.
+The mix (clients run AHEAD with a small buffer; a rewind rescues only a command that misses its tick). From the link model, with each packet repeating the last two commands: on a wired link with a 17 ms buffer 0.01% of commands miss, by 0.7 ms at the median and 3.3 ms at most; on Wi-Fi 1.9% miss, by 1.7 ms at the median, 7.8 ms at the 95th percentile and 55 ms at most; on Wi-Fi that stalls 3.2% miss, by 3.1 ms at the median and 43 ms at the 95th percentile. A rescue bounded at 25 ms leaves 0.003% of commands unrescued on Wi-Fi and 0.44% on Wi-Fi that stalls; at 50 ms, 0.001% and 0.09%. That model loses packets one at a time and nothing waits. Over a WebSocket one lost packet holds everything behind it: `../websocket-loss/RESULTS.md` (real kernel TCP over an impaired path, a 33 ms buffer) has 0.1% of commands missing their tick at 0.1% loss and a 20 ms round trip, 1.3% at 1% loss, and 0.3% and 3.4% at 50 ms; they are late by 13 ms at the median and 22 to 33 ms at the 95th percentile at 20 ms, and by 25 ms and 44 to 59 ms at 50 ms, all of them within 150 ms. So in the mix d is one to three ticks at the median and up to about 60 ms, the jump it causes is some 0.2 to 1 m on the rare command that needs it, and a rescue bound of 50 ms covers nearly all of it at these distances. What the mix does not do is remove AHEAD's own cost: every viewer still sees every other touch a round trip plus the buffer late.
 
 What breaks, by design:
 
@@ -175,19 +175,19 @@ With nothing, these set windows from `src/config/skills.ts` are played at full s
 From the repository root, Node 22:
 
 ```bash
-npx vitest run --config experiments/multiplayer/server-lag-comp/vitest.config.ts            # everything
+npx vitest run --config experiments/multiplayer/server-lag-comp/vitest.config.ts            # everything, about three minutes
 npx vitest run --config experiments/multiplayer/server-lag-comp/vitest.config.ts b-rewind   # one of them
 node experiments/multiplayer/server-lag-comp/assemble.mjs                                   # RESULTS.md from results-head.md and out/*.md
 npx tsc -p experiments/multiplayer/server-lag-comp && npx eslint experiments/multiplayer/server-lag-comp && npx prettier --check experiments/multiplayer/server-lag-comp
 ```
 
-Each experiment is one file and runs alone. Each writes a Markdown file of tables under `out/`. The same seeds give the same numbers. Nothing under `src/`, `tests/` or `../latency-timing/` is changed; `npm test` does not run these.
+Each experiment is one file and runs alone. B and C copy a great deal of state; on a machine short of memory run the files one at a time. Each writes a Markdown file of tables under `out/`. The same seeds give the same numbers. Nothing under `src/`, `tests/` or `../latency-timing/` is changed; `npm test` does not run these.
 
 | File | What it is |
 | --- | --- |
 | `a-arrival.exp.ts` | A: every touch scene judged on arrival, at a round trip plus 0 or 50 ms of interpolation (about 10 s) |
-| `b-rewind.exp.ts` | B: six servers, nine scenes, four round trips; one thing left out at a time; the dice (about a minute) |
-| `c-cost.exp.ts` | C: the jump, what the server's game did meanwhile, what the AI has left (about three minutes) |
+| `b-rewind.exp.ts` | B: six servers, nine scenes, four round trips; one thing left out at a time; the dice (one to two minutes) |
+| `c-cost.exp.ts` | C: the jump, what the server's game did meanwhile, what the AI has left (one to two minutes) |
 | `d-checks.exp.ts` | D: the validator against honest and dishonest clients, and in front of the simulation (about 10 s) |
 | `e-compare.exp.ts` | E: how late and how far other people's touches are under each design, and the mix's missed commands (about 40 s) |
 | `f-local.exp.ts` | F: a held picture that catches up, a private slow-down through the real clock, the set's windows at full speed (about 30 s) |
@@ -235,7 +235,7 @@ D:
 E:
 
 - An AHEAD client's buffer is 17 ms. "Could be announced" is the latency experiments' rule for a touch whose outcome is known at its commit, with the dice as they are; the game resolves no touch ahead of time today.
-- The link model is the latency experiments' (their experiment D), written again here: independent jitter a packet, independent loss, each packet repeating the last two commands. It is not a measured network and it is not one ordered stream.
+- The link model is the latency experiments' (their experiment D), written again here: independent jitter a packet, independent loss, each packet repeating the last two commands. It is not a measured network and it is not one ordered stream. The WebSocket rows are copied from `../websocket-loss/RESULTS.md`.
 
 F:
 
@@ -250,7 +250,7 @@ F:
 - Chained rewinds: a person's block against a person's rewound spike, two lagging people at different lags touching within each other's windows.
 - The replay server's cost in a full room. Experiment C's copy of a whole Mini Rally is 12,000 to 18,000 values; the earlier `tick-cost/` experiment puts a 6v6 step at about 50 µs, so replaying 18 ticks is about a millisecond a rewind.
 - Clients that interpolate remote athletes: how a remote hitter's arm and the ball line up on screen.
-- A WebSocket's delivery tails. `../websocket-loss/` had scripts and no results file when this was finished; part E's missed-command numbers are the link model's and should be replaced by its tails.
+- A WebSocket's delivery tails, here: part E quotes `../websocket-loss/RESULTS.md` for them and does not run them through the simulation.
 - The held hit-stop picture and the after-the-fact slow motion themselves: part F is arithmetic and recordings, not something to look at. They belong in the plan's two-seat stage.
 - A validator tuned on real links. Part D's thresholds flag an honest client on a stalling link.
 

@@ -1,10 +1,10 @@
 # Lag compensation under a room server: what each touch looks like, and what a rewind costs
 
-Measurements on the real simulation, headless, in one process. No networking code. The code measured is `src/` and `tests/` at commit `d2b35e2` (2026-11-29); the branch has moved on since, to `f4e726a`, with experiment folders only (`git diff d2b35e2 f4e726a -- src tests` is empty). Node 22.
+Measurements on the real simulation, headless, in one process. No networking code. The code measured is `src/` and `tests/` at commit `d2b35e2` (2026-11-29); the branch has moved on since (`1cc7551` when this was written), with experiment folders only: `git diff d2b35e2 HEAD -- src tests` is empty. Node 22.
 
 The design being weighed is issue 18's: a dedicated room server owns outcomes, every player lags, nobody is the host. Clients send sequenced inputs stamped with simulation ticks; contacts are graded "against the validated input timeline with bounded lag compensation", about 150 ms to begin with.
 
-**Status of this file.** Parts A, B and C are measured and their tables are below. Parts D, E and F are marked where they are not yet measured; what is said of them is reasoning from the earlier experiments and is labelled so.
+All six parts (A to F) are measured; their tables follow the conclusion. Part E's delivery tails for the mix come from two places, each labelled: the latency experiments' link model, run again here, and the WebSocket figures of `../websocket-loss/RESULTS.md`, which appeared as this was being finished and are quoted, not measured here.
 
 ## Three ways a server can honour a stamped command
 
@@ -74,11 +74,11 @@ What is missing in the code, and how large each is:
 | The seat's assists fed a chosen ball | `magnet`, the auto jump set and the set-step assist read `host.ball` | Small, if the ball is a parameter |
 | State that lives outside every object | Found by the whole-game copy of experiment C: the AI's give-way memory is a module-level `WeakMap` (`src/ai/giveWay.ts`); a copy without it plays other touches within seconds. Callbacks that are switched on and off (`hitter.passToSetter`) are state too | Small, once known |
 
-Kept a tick for a one-seat scene: about 1,450 values for the ball, 4,450 for its prediction, 84 a body, about 70 for the actions, 100 for the contact system, 27 for the seat, 7 for the judge. A whole Mini Rally (twelve athletes, their brains, the drill) is about 12,000 to 14,000 values. A 200 ms history is 24 of these.
+Kept a tick for a one-seat scene: about 1,450 values for the ball, 4,450 for its prediction, 84 a body, about 70 for the actions, 100 for the contact system, 27 for the seat, 7 for the judge. A whole Mini Rally (twelve athletes, their brains, the drill) is about 12,000 to 18,000 values. A 200 ms history is 24 of these.
 
 ### 3. What does a 150 ms bound cost, and what bound to start with?
 
-Jumps (experiment C, 1608 touches of ten Mini Rally games). When a touch is placed d into the past, the ball every other machine was showing is this far from the new one, median / 95th percentile:
+**Jumps** (experiment C, 1608 touches of ten Mini Rally games). When a touch is placed d into the past, the ball every other machine was showing is this far from the new one, median / 95th percentile:
 
 | | 25 ms | 50 ms | 100 ms | 150 ms |
 | --- | --- | --- | --- | --- |
@@ -89,64 +89,108 @@ Jumps (experiment C, 1608 touches of ten Mini Rally games). When a touch is plac
 
 Under REWIND it is the toucher's lag that sets d and everybody sees the jump. Under AHEAD the same table is read with the viewer's own round trip plus buffer, for every touch that is not theirs, the AI's included.
 
-With movement at its stamp most of that goes away, because the server already knew the action: with the brains' own leads, 99%, 97%, 90% and 61% of touches have no jump at all at 25, 50, 100 and 150 ms, and the spike's median jump at 150 ms is 1.09 m, not 4.19 m. A person's set is the exception: its push leaves on the tick the release is heard, so it is always placed the whole d back (about 0.3, 0.6, 1.2 and 1.8 m).
+With movement at its stamp most of that goes away, because the server already knew the action: with the brains' own leads, 99%, 97%, 90% and 61% of touches have no jump at all at 25, 50, 100 and 150 ms, and the spike's median jump at 150 ms is 1.09 m, not 4.19 m. The scenes of experiment B show the same: at 150 ms the replay server moves the ball 1.76 m for the spike where the server that tests against the ball d ago moves it 4.63 m, and for the pass and the block it moves nothing at all. A person's set is the exception: its push leaves on the tick the release is heard, so it is always placed the whole d back (about 0.3, 0.6, 1.2 and 1.8 m).
 
-Points taken back, and the hold. With the touch held back and the rest of the game left to play, the untouched ball had reached the floor, and the judge had called the point, before the server heard of the touch:
+**Points taken back, and the hold.** With the touch held back and the rest of the game left to play (1612 touches, each played again from a copy of the whole game), the untouched ball had reached the floor and the judge had called the point before the server heard of the touch:
 
 | | 25 ms | 50 ms | 100 ms | 150 ms |
 | --- | --- | --- | --- | --- |
-| A pass | 2% | 12% | 79% | 87% |
-| A dig | 12% | 25% | 95% | 98% |
+| A pass | 2% | 13% | 78% | 85% |
+| A dig | 12% | 25% | 96% | 98% |
 | Every other kind | 0% | 0% | 0% | 0 to 1% |
 
-A dig can be made on the very step the ball would have landed, so the hold before a floor call that never has to be taken back is the whole bound: 150 ms at a 150 ms bound, for every rally that ends on the floor (186 of 197 here). A hold sized by the slowest player in the room, not by the bound, is the cheaper rule.
+A dig or a pass can be made on the very step the ball would have landed (the soonest in these games was 0 ms), so the hold before a floor call that never has to be taken back is the whole bound: 150 ms at a 150 ms bound, on every rally that ends on the floor (186 of 197 here). A hold sized by the slowest player now in the room, not by the bound, is the cheaper rule.
 
-The block is the other kind that suffers: in 52 to 61% of blocks the untouched ball had already crossed the net's plane, in 9% another athlete had already touched it (a rewind has to take that touch back too), and at 150 ms in 19% somebody had begun an action on the old flight.
+The block is the other kind that suffers: in 51 to 59% of blocks the untouched ball had already crossed the net's plane, in 10% another athlete had already touched it (a rewind has to take that touch back too), and at 150 ms in 17% somebody had begun an action on the old flight and in 25% somebody's reaction to the block is late. Away from the block the brains hardly move in the window: the furthest any other athlete had gone on the old flight is 0.02 m at 50 ms and 0.20 m at 150 ms (median).
 
-The AI against a person's attack. A spike reaches the block 25 / 42 / 150 ms after it is hit (5th / 50th / 95th percentile) and crosses the net's plane after 33 / 50 / 92 ms. With a person's spike placed d back, the block that met it had already been due in 0%, 26%, 39% and 41% of spikes at 25, 50, 100 and 150 ms, and the ball was past the net in 0%, 41%, 96% and 100%. A blocker's hands can then only be tested after the fact, from where they were; the AI cannot react to the hit. Diggers are not the problem: the dig of an unblocked spike is 242 ms away at the soonest (5th percentile), and no defender had put its arms out within 150 ms of the hit.
+**The AI against a person's attack.** A spike reaches the block 25 / 42 / 150 ms after it is hit (5th / 50th / 95th percentile) and crosses the net's plane after 33 / 50 / 92 ms. With a person's spike placed d back, the block that met it had already been due in 0%, 26%, 39% and 41% of spikes at 25, 50, 100 and 150 ms, and the ball was past the net in 0%, 41%, 96% and 100%. A blocker's hands can then only be tested after the fact, from where they were; the AI cannot react to the hit, and it never does anyway in this code (its hands are up before the hit). Diggers are not the problem: the dig of an unblocked spike is 242 ms away at the 5th percentile, a spike nobody touches is on the floor after 207 ms at the 5th percentile, and no defender had put its arms out within 150 ms of the hit. With movement at its stamp and a released swing's 92 ms of lead, a person's spike is only placed into the past at all beyond about 90 ms of command age.
 
-Room for cheating: see 5 below (part D), not yet measured. By reasoning: a bound alone lets a client that is 20 ms away hide the bound less 25 ms on every touch, and the server cannot tell a client that claims lag it does not have.
+**Room for cheating** (experiment D). A client that is really 20 ms away can hide the bound less its real 25 ms on every touch, having watched the ball that much longer: 25, 75 and 125 ms at bounds of 50, 100 and 150 ms.
 
-The bound to start with: not 150 ms. Size it for the people who will play: 50 ms covers a 20 to 50 ms round trip with no interpolation, and at that size a pass is taken back 12% of the time, a dig 25%, and no block is yet late for the AI in more than a quarter of spikes. 75 to 100 ms if clients interpolate by 50 ms. Past the bound, the rest is simply felt as lateness, and experiment A says how that plays.
+| Check | What it closes | What is left, at bounds of 50 / 100 / 150 ms |
+| --- | --- | --- |
+| The bound alone | nothing below the bound | 25 / 75 / 125 ms on every touch, for all four dishonest clients |
+| + stamps in step with the stream, and the rate | stamps that jump (they are replaced: 18,000 to 22,000 of 24,000) | the same: a constant offset, or a held burst, passes; an offset can also creep at the one tick a second a clock is allowed |
+| + the allowed age tied to the server's measured round trip, plus 17 ms for jitter | constant early stamps and held touches, down to the tolerance | 17 ms; but a client that also holds back its pings (claims lag it does not have) keeps 25 / 75 / 125 ms |
+| + late button commands counted | the tolerance, for a client that uses it on every touch (down to 4% of touches) | 17 ms on one touch in eight goes unnoticed; the false-lag client is untouched |
+
+In grades, on the real simulation with the validator in front of the replay server: at a 50 ms bound the hidden 25 ms buys nothing (every scripted touch is Perfect 25 ms late anyway). At 100 ms the hidden 75 ms turns a Late dig that lands 3.2 m off, a Good Easy set and a Hard set that was never touched into the Perfect on-time touch. At 150 ms the hidden 125 ms does the same for a Good pass, a Late dig, a Late Easy set, a Hard set never touched and a Good spike landing 4.2 m off. The serve gains nothing at any bound (it is the server's own ball and pace), and the block little (Perfect either way, 0.05 to 0.17 m). With the tie to the measured round trip the client keeps only the 17 ms of tolerance. At 100 ms that is still enough to lift the dig over its threshold (75 ms late is Late, 58 ms late is Perfect) and to bring both sets back; at 150 ms it leaves the pass Good, the dig Late, the Hard set untouched and the spike Good, and lifts the Easy set from Late to Good. The client that fakes its ping gets the Perfect touch at every bound. The body gains little: from a standstill an athlete covers 0.01, 0.06 and 0.16 m in 25, 75 and 125 ms; the ball it is watching covers 0.6, 1.9 and 3.1 m at spike pace.
+
+The checks cost honest players something too: on the latency experiments' Wi-Fi with stalls, the tie places 6 to 7% of an honest client's button commands later than their stamps, by up to 33 ms at a 50 ms bound and 117 ms at 100 and 150 ms, and the count of late button commands takes that client's tolerance away as well. The threshold used (5 of the last 20) cannot tell a stalling link from a client that holds touches; it would have to be tuned on real links.
+
+The largest unfair advantage left after every check is the false-lag client's: the bound less the client's real command age. No rule on stamps closes it, because the server cannot know when a client saw something. So the bound is the only hard limit, and it is the price list: 25 ms and no grades at 50 ms; 75 ms and a dig and a set at 100 ms; 125 ms and every reactive touch at 150 ms.
+
+**The bound to start with: not 150 ms.** Size it for the people who will play. 50 ms covers a 20 to 50 ms round trip with no interpolation delay, hides nothing worth a grade, takes a pass back 13% of the time and a dig 25% under the on-arrival server (far less under the replay server, whose pass and dig are known 250 and 125 ms ahead), and leaves the block late for the AI in a quarter of spikes at worst. 75 to 100 ms only if clients interpolate by 50 ms. Past the bound the rest is simply felt as lateness, and experiment A says how that plays.
 
 ### 4. AHEAD, REWIND or the mix, for friends at 20 to 50 ms from Frankfurt?
 
-Part E's table is not yet assembled. From what is measured:
+| | 20 ms | 50 ms | 100 ms | 150 ms |
+| --- | --- | --- | --- | --- |
+| **Own touch, no compensation** (no interpolation) | Perfect; Hard set Good | timed set Good, Hard set Late | dig Late, timed set never touched, spike and serve Good | spike into the net, Easy set a lift, dig off the side |
+| **Own touch, AHEAD** | exact, if the command is on time | exact | exact | exact |
+| **Own touch, REWIND** (either server) | exact | exact | exact, if the bound allows 100 ms | exact, if the bound allows 150 ms |
+| **Others' touches, AHEAD**: late by the viewer's round trip + 17 ms | 33 ms: ball jumps 0.62 m (spike 0.97 m) | 67 ms: 1.22 m (1.91 m) | 117 ms: 2.01 m (3.29 m) | 167 ms: 2.70 m (4.64 m) |
+| ... on every touch not the viewer's, AI included; share that could be announced in time if touches were resolved when committed (no such code today) | 63% | 56% | 43% | 26% |
+| **Others' touches, REWIND on arrival**: a lagging person's touch jumps for everybody by that person's lag; an AI's never | 0.47 m (spike 0.73 m) | 0.92 m (1.44 m) | 1.76 m (2.84 m) | 2.48 m (4.19 m) |
+| **Others' touches, REWIND at its stamp**: share of a lagging person's touches with no jump (brains' leads; a person's set push always jumps) | 99% | 97% | 90% | 61% |
+| **The judge, under REWIND** | holds floor calls 25 ms | 50 ms | 100 ms | 150 ms |
+| ... or takes back (on arrival): a pass / a dig | 2% / 12% | 13% / 25% | 78% / 96% | 85% / 98% |
+| **The AI against a person's spike, under REWIND**: the block already due / the ball past the net | 0% / 0% | 26% / 41% | 39% / 96% | 41% / 100% |
+| **Hidden time a dishonest client keeps** | none under AHEAD; under REWIND the bound less its real lag | | | |
 
-- **AHEAD** costs every viewer a jump on every touch that is not theirs, AI touches included: at a 20 ms round trip with a 17 ms buffer (37 ms late) a median of about 0.7 m and 1.1 m for a spike; at 50 ms (67 ms late) 1.2 m and 1.9 m (the earlier experiments' table). It needs nothing rewound, nothing held, and the checks are simple: a command for a tick that has passed is late.
-- **REWIND with movement on arrival** moves the cost from the viewer to the toucher's lag and to the server: every person's touch jumps for everyone by the toucher's lag, the judge holds every floor call, and the AI is late against people.
-- **REWIND with movement at its stamp** keeps the player's own touch exact and removes most jumps, at the price of the replay machinery in 2.
-- **The mix** (AHEAD with a small buffer, a rewind only for a command that misses its tick) keeps AHEAD's jumps and adds the rewind's machinery for a few commands in a thousand.
+Under REWIND every viewer also sees the whole game one way (plus any interpolation) late, smoothly, with no jump: 10 to 25 ms at these distances. Under AHEAD nothing is late but everything that is not yours jumps.
 
-At 20 to 50 ms the honest ranking is by what has to be built. Nothing at all (judge on arrival, no interpolation) is playable at 20 ms and marginal at 50 ms, and loses the set. The next step that fixes the set and everything else exactly is stamped commands replayed at their stamp with a bound of about 50 ms, and it is the only design in which other people's touches mostly arrive without a jump.
+The mix (clients run AHEAD with a small buffer; a rewind rescues only a command that misses its tick). From the link model, with each packet repeating the last two commands: on a wired link with a 17 ms buffer 0.01% of commands miss, by 0.7 ms at the median and 3.3 ms at most; on Wi-Fi 1.9% miss, by 1.7 ms at the median, 7.8 ms at the 95th percentile and 55 ms at most; on Wi-Fi that stalls 3.2% miss, by 3.1 ms at the median and 43 ms at the 95th percentile. A rescue bounded at 25 ms leaves 0.003% of commands unrescued on Wi-Fi and 0.44% on Wi-Fi that stalls; at 50 ms, 0.001% and 0.09%. That model loses packets one at a time and nothing waits. Over a WebSocket one lost packet holds everything behind it: `../websocket-loss/RESULTS.md` (real kernel TCP over an impaired path, a 33 ms buffer) has 0.1% of commands missing their tick at 0.1% loss and a 20 ms round trip, 1.3% at 1% loss, and 0.3% and 3.4% at 50 ms; they are late by 13 ms at the median and 22 to 33 ms at the 95th percentile at 20 ms, and by 25 ms and 44 to 59 ms at 50 ms, all of them within 150 ms. So in the mix d is one to three ticks at the median and up to about 60 ms, the jump it causes is some 0.2 to 1 m on the rare command that needs it, and a rescue bound of 50 ms covers nearly all of it at these distances. What the mix does not do is remove AHEAD's own cost: every viewer still sees every other touch a round trip plus the buffer late.
 
-### 5. The server's checks (part D)
+What breaks, by design:
 
-Not yet measured; the validator is written (`lib/validate.ts`).
+- **No compensation**: the set, at any distance; everything timed once clients interpolate.
+- **AHEAD**: the picture of everybody else. At 50 ms a spike that is not yours jumps 1.9 m, an AI's too. The player's own touch, the judge, the AI and the checks are all untouched, and it needs the least new code on the server (commands on a tick) and the most on the client (the ball flown locally, the jumps hidden somehow).
+- **REWIND on arrival**: the server's own game. Floor calls wait or are taken back, the block is decided after the fact, the AI is late against people, and every lagging person's touch jumps for everyone. It is the cheapest REWIND to write and the one with the worst side effects.
+- **REWIND at its stamp**: the amount of state that has to be copied and replayed (the hook list in 2), and a person's set, which still jumps. In return the own touch is exact and other people's touches mostly arrive whole.
+- **The mix**: nothing new breaks; it inherits AHEAD's jumps and needs the rewind machinery for a few commands in a thousand.
 
-### 6. What local-only hit-stop and slow motion can honestly be (part F)
+For friends at 20 to 50 ms from Frankfurt the numbers say:
 
-Not yet measured.
+1. Start with the least: stamped commands judged on arrival with **no interpolation of the ball** is already playable at 20 ms for everything but a Hard set. It is what stage 3 of the plan can try first, for free.
+2. Then choose by which picture you would rather have. If the jump of other people's touches is acceptable at 1 to 2 m (the `?late=` switch shows it), **the mix** is the smallest step: AHEAD with a 17 to 25 ms buffer and a rescue bound of 25 to 50 ms, no hold, no take-backs, checks that are a single comparison.
+3. If it is not, **REWIND at its stamp with a 50 ms bound** is the design that fits this game: a volleyball touch is committed before it happens (the swing's 92 ms, the pass's 250 ms), so at 20 to 50 ms nearly every touch but a person's set arrives without a jump, the judge holds a floor call 50 ms, and nothing worth a grade can be hidden. It needs the copy-and-replay hooks first, which the plan's stage 1 (a simulation that does not care who is asking) is the place for.
+
+REWIND on arrival is not recommended at any distance: it has the rewind's costs without the replay's saving.
+
+### 5. What local-only hit-stop and slow motion can honestly be
+
+**Hit-stop: workable as a held picture that catches up.** The hitter's machine holds its own picture for the 70 to 105 ms the game holds today (50 ms for a stuff block, up to 140 ms for a spike onto the floor) while the match runs on. When it lets go the picture is that far behind, and the real ball 2.0 to 3.1 m (4.1 m) from the frozen one. Played back at 1.25x it is level again 280 to 420 ms after the hold (350 to 525 ms after the contact); at 1.5x, 140 to 210 ms (210 to 315 ms); at 1.1x it takes 0.7 to 1.05 s, too long. In the ten rally games nothing the hitter itself has to time falls in that window: after 292 spikes the same athlete began its next action 1.9 s later at the soonest and touched the ball again 2.4 s later at the soonest; after 54 stuff blocks, 1.2 s and 1.4 s. What does fall in it is for the hitter's team-mates, whose pictures are not held: a ball back off the block is played 233 ms after the spike at the soonest, with the arms out 108 ms after it. So: hold the hitter's picture, catch up at 1.25 to 1.5x, and stamp anything the hitter does press in the window with the tick their picture shows (which a REWIND server can honour, as it is under 105 ms old plus their lag; under AHEAD it is simply that late). Nobody else stops. This is reasoning from the recordings and arithmetic; the picture itself was not built.
+
+**Slow motion before a contact: it cannot be local.** Played through the game's real clock, the spike assist (the last 350 ms at 0.55) takes 568 ms of real time: by the contact it is for, a private picture is 218 ms behind the match. The set's is worse: 267 ms behind at the catch and 635 ms behind at the push. The slow-down comes before the contact and the lateness is largest at the contact, so there is no time after which to catch up before the moment it matters: the press made at the contact on screen reaches the match 218 to 635 ms after the real ball was there, which no bound should cover (experiment D's price list), and everybody else would see the ball go through the hands and jump back. A local-only slow motion can therefore honestly be only one of:
+
+- **a picture effect after the fact**: the contact replayed slowly once it has happened, in the dead time after the point or caught up like the hit-stop (a 218 ms lag takes 0.9 s to make up at 1.25x, so only where nothing has to be timed);
+- **nothing**, with the windows played at full speed;
+- **a rule of the room**: everybody's clock slows together, which is the earlier experiments' shared slow-mo (a quarter of a four-player game slowed) and not what the issue decides.
+
+With nothing, these set windows from `src/config/skills.ts` are played at full speed, a quarter or a half of what they are on screen today: the green release window is ±60 ms on Easy (±240 ms on screen today), ±37.5 ms on Normal (±150), ±22.5 ms on Hard (±90) and ±13.5 ms on Elite (±54) with the best touch, and ±30, ±19.5, ±13.5 and ±9 ms with the worst; the clean catch is ±80, ±50, ±30 and ±15 ms (±160 to ±30 today); the ball is in the hands 150 ms before the top of the bar (600 ms today) and a lift 130 ms after it (520 ms today). A 60 Hz frame is 16.7 ms: Hard and Elite's green is one to three frames, and from Normal up the catch has to be timed too. Easy with hands up early is the level whose windows survive full speed, and it is also the one that survives lag in experiment A.
 
 ## How to rerun
 
 From the repository root, Node 22:
 
 ```bash
-npx vitest run --config experiments/multiplayer/server-lag-comp/vitest.config.ts            # everything
+npx vitest run --config experiments/multiplayer/server-lag-comp/vitest.config.ts            # everything, about three minutes
 npx vitest run --config experiments/multiplayer/server-lag-comp/vitest.config.ts b-rewind   # one of them
 node experiments/multiplayer/server-lag-comp/assemble.mjs                                   # RESULTS.md from results-head.md and out/*.md
 npx tsc -p experiments/multiplayer/server-lag-comp && npx eslint experiments/multiplayer/server-lag-comp && npx prettier --check experiments/multiplayer/server-lag-comp
 ```
 
-Each experiment is one file and runs alone. Each writes a Markdown file of tables under `out/`. The same seeds give the same numbers. Nothing under `src/`, `tests/` or `../latency-timing/` is changed; `npm test` does not run these.
+Each experiment is one file and runs alone. B and C copy a great deal of state; on a machine short of memory run the files one at a time. Each writes a Markdown file of tables under `out/`. The same seeds give the same numbers. Nothing under `src/`, `tests/` or `../latency-timing/` is changed; `npm test` does not run these.
 
 | File | What it is |
 | --- | --- |
 | `a-arrival.exp.ts` | A: every touch scene judged on arrival, at a round trip plus 0 or 50 ms of interpolation (about 10 s) |
-| `b-rewind.exp.ts` | B: six servers, nine scenes, four round trips; one thing left out at a time; the dice (about a minute) |
-| `c-cost.exp.ts` | C: the jump, what the server's game did meanwhile, what the AI has left (about three minutes) |
-| `d-checks.exp.ts` | D: the validator against honest and dishonest clients, and in front of the simulation |
+| `b-rewind.exp.ts` | B: six servers, nine scenes, four round trips; one thing left out at a time; the dice (one to two minutes) |
+| `c-cost.exp.ts` | C: the jump, what the server's game did meanwhile, what the AI has left (one to two minutes) |
+| `d-checks.exp.ts` | D: the validator against honest and dishonest clients, and in front of the simulation (about 10 s) |
+| `e-compare.exp.ts` | E: how late and how far other people's touches are under each design, and the mix's missed commands (about 40 s) |
+| `f-local.exp.ts` | F: a held picture that catches up, a private slow-down through the real clock, the set's windows at full speed (about 30 s) |
 | `lib/lagServer.ts` | the lagging room server: wraps `Seat.hear` and `Simulation.step` for the length of a scene and decides what the seat hears on which tick and what is rewound first |
 | `lib/snapshot.ts`, `lib/weak.ts` | a copy of part of a running simulation, taken and put back from outside by walking its objects; and the maps a walk cannot reach |
 | `lib/fork.ts` | the Mini Rally played on with one touch held back, then put back |
@@ -181,17 +225,38 @@ C:
 - "A point called" is the real judge's call in the held-back game. "Another athlete touched it" is a real resolved touch.
 - The leads in "when the server already knew the action" are the brains' commits. A person's are given beside them.
 
+D:
+
+- Part 1 has no game in it: streams of commands in ticks, a client really 20 ms away (the picture one tick old, a command played two ticks after it is sent: stamps 25 ms old), a moment worth timing every 2 s. The honest Wi-Fi client uses the latency experiments' chosen jitter (log-normal, median 4 ms, sigma 1.0, a stall of 20 to 80 ms about every 4 s), with commands never overtaking each other.
+- The server measures a round trip with its own ping four times a second and keeps the least of the last 16. A dishonest client can hold a ping's answer back; it cannot answer sooner than its link allows.
+- The tolerance (2 ticks), the clock's allowed creep (one tick a second) and the count of late button commands (5 of the last 20, more than one tick over the measured round trip) are this experiment's choices, not tuned on anything.
+- In part 2 the dishonest client makes every command of the scene late by the hidden time and stamps each as on time; "what hands that late honestly earn" is the same hands judged on arrival that late.
+
+E:
+
+- An AHEAD client's buffer is 17 ms. "Could be announced" is the latency experiments' rule for a touch whose outcome is known at its commit, with the dice as they are; the game resolves no touch ahead of time today.
+- The link model is the latency experiments' (their experiment D), written again here: independent jitter a packet, independent loss, each packet repeating the last two commands. It is not a measured network and it is not one ordered stream. The WebSocket rows are copied from `../websocket-loss/RESULTS.md`.
+
+F:
+
+- Brains stand in for people, and a brain's spike is not graded, so every spike and every stuff block of the rallies is taken to be one that would be held.
+- The slow-downs are played through the real `Pace` clock with its easing, in steps of 1/600 s, with the facts the frame loop would feed it (a swing in reach from 350 ms out; a set from 350 ms before the catch, then loading for 150 ms).
+- The held picture and its catch-up are arithmetic. Nothing was drawn.
+
 ## What was not measured
 
 - A real network: jitter, loss and a WebSocket's head-of-line blocking are not in B or C. Every command is exactly d late.
 - People's hands in whole rallies under any of the three servers.
 - Chained rewinds: a person's block against a person's rewound spike, two lagging people at different lags touching within each other's windows.
-- The replay server's cost in a full room. Experiment C's copy of a whole Mini Rally is 12,000 to 14,000 values; the earlier `tick-cost/` experiment puts a 6v6 step at about 50 µs, so replaying 18 ticks is about a millisecond a rewind.
+- The replay server's cost in a full room. Experiment C's copy of a whole Mini Rally is 12,000 to 18,000 values; the earlier `tick-cost/` experiment puts a 6v6 step at about 50 µs, so replaying 18 ticks is about a millisecond a rewind.
 - Clients that interpolate remote athletes: how a remote hitter's arm and the ball line up on screen.
+- A WebSocket's delivery tails, here: part E quotes `../websocket-loss/RESULTS.md` for them and does not run them through the simulation.
+- The held hit-stop picture and the after-the-fact slow motion themselves: part F is arithmetic and recordings, not something to look at. They belong in the plan's two-seat stage.
+- A validator tuned on real links. Part D's thresholds flag an honest client on a stalling link.
 
 ## Found on the way
 
-- **State that is not in any object.** `src/ai/giveWay.ts` keeps which side each AI player passes each team-mate on in a module-level `WeakMap`. A copy of the game that leaves it out stops being the game: put back without it, the Mini Rally plays other touches within seconds (checked in `c-cost.exp.ts`). Two games in one process also share it. Any save, replay or rollback of the simulation has to carry it.
+- **State that is not in any object.** `src/ai/giveWay.ts` keeps which side each AI player passes each team-mate on in a module-level `WeakMap`. A copy of the game that leaves it out stops being the game: put back without it, the Mini Rally plays other touches within seconds (checked in `c-cost.exp.ts`). Any save, replay or rollback of the simulation has to carry it.
 - **Callbacks are state.** A hitter's `passToSetter` is a function or null, switched as the team's play changes. A copy that skips function-valued properties loses it, and the game diverges thousands of ticks later, at the next pass.
 - **The prediction's dating changes the touch**, as the earlier experiments found: made again after a rewind, a swing is met one tick later.
 - **A set held past the bar is a lift after 130 ms.** With any lag over that and no compensation of the action's state, a release that was on time is a lost point.
@@ -215,10 +280,10 @@ Each cell: the grade (with the game’s note when it changes), how far the timin
 | --- | --- | --- | --- | --- | --- |
 | Pass of a serve at a float serve’s pace | the press is delivered d later against the same ball | Perfect · +25 ms · 0.0 m off | Perfect · +50 ms · 0.0 m off | Good · +100 ms · 0.3 m off | Good · +150 ms · 0.3 m off |
 | Dig of a hard-driven ball (25 m/s off the hand) | the press is delivered d later against the same ball | Perfect · +25 ms · 0.0 m off | Perfect · +50 ms · 0.0 m off | Late (Platform late) · +100 ms · 2.7 m off | Late (Side dig) · +117 ms · 3.8 m off |
-| Set, easy, hands up 0.3 s early | press delivered d later; release d after the top of the bar the host’s catch gives | Perfect · +25 ms · 0.0 m off | Perfect · +50 ms · 0.0 m off | Good (+100 ms · Outside) · +100 ms · 0.0 m off | **a lift: point lost** |
-| Set, easy, catch pressed as the ball arrives | press delivered d later; release d after the top of the bar the host’s catch gives | Perfect · +25 ms · 0.0 m off | Good (+50 ms · Outside · off the hands) · +50 ms · 0.0 m off | **never touched** | **never touched** |
-| Set, normal, catch pressed as the ball arrives | press delivered d later; release d after the top of the bar the host’s catch gives | Perfect · +25 ms · 0.0 m off | Good (+50 ms · Outside · off the hands) · +50 ms · 0.0 m off | **never touched** | **never touched** |
-| Set, hard, catch pressed as the ball arrives | press delivered d later; release d after the top of the bar the host’s catch gives | Good (+25 ms · Outside · off the hands) · +25 ms · 0.0 m off | Late (+50 ms · Outside · caught late · off the hands) · +50 ms · 0.9 m off | **never touched** | **never touched** |
+| Set, easy, hands up 0.3 s early | press delivered d later; release d after the top of the bar the host’s catch gives | Perfect · +25 ms · 0.0 m off | Perfect · +50 ms · 0.0 m off | Good · +100 ms · 0.0 m off | **a lift: point lost** |
+| Set, easy, catch pressed as the ball arrives | press delivered d later; release d after the top of the bar the host’s catch gives | Perfect · +25 ms · 0.0 m off | Good (off the hands) · +50 ms · 0.0 m off | **never touched** | **never touched** |
+| Set, normal, catch pressed as the ball arrives | press delivered d later; release d after the top of the bar the host’s catch gives | Perfect · +25 ms · 0.0 m off | Good (off the hands) · +50 ms · 0.0 m off | **never touched** | **never touched** |
+| Set, hard, catch pressed as the ball arrives | press delivered d later; release d after the top of the bar the host’s catch gives | Good (off the hands) · +25 ms · 0.0 m off | Late (caught late, off the hands) · +50 ms · 0.9 m off | **never touched** | **never touched** |
 | Approach, jump and spike (full wind-up) | the run, the jump, the press and the release are all delivered d later against the same set | Perfect · +17 ms · 29.9 m/s, in their court | Perfect · +42 ms · 29.9 m/s, in their court | Good · +81 ms · 25.9 m/s, in their court | Late (Swing late) · +122 ms · 16.3 m/s, in (net) own court |
 | Approach, jump and spike (full wind-up) | the run and the jump on time; the attack button’s press and release d later | Perfect · +25 ms · 29.9 m/s, in their court | Perfect · +50 ms · 29.9 m/s, in their court | Good · +97 ms · 25.9 m/s, in their court | Late (Swing late) · +147 ms · 16.2 m/s, in (net) own court |
 | Block of a 22 m/s attack | the hands and the jump are delivered d later against the same attack | Perfect · 10.3 m/s, in their court | Perfect · 10.2 m/s, in their court | Perfect · 9.3 m/s, in their court | Good · 9.3 m/s, in their court |
@@ -230,7 +295,7 @@ Each cell: the grade (with the game’s note when it changes), how far the timin
 | --- | --- | --- | --- | --- | --- |
 | Pass of a serve at a float serve’s pace | the press is delivered d later against the same ball | Perfect · +75 ms · 0.0 m off | Good · +100 ms · 0.3 m off | Good · +150 ms · 0.3 m off | Late (Platform late) · +200 ms · 0.8 m off |
 | Dig of a hard-driven ball (25 m/s off the hand) | the press is delivered d later against the same ball | Late · +75 ms · 2.7 m off | Late (Platform late) · +100 ms · 2.7 m off | Late (Side dig) · +117 ms · 3.8 m off | **never touched** |
-| Set, easy, hands up 0.3 s early | press delivered d later; release d after the top of the bar the host’s catch gives | Good (+75 ms · Outside) · +75 ms · 0.0 m off | Good (+100 ms · Outside) · +100 ms · 0.0 m off | **a lift: point lost** | **a lift: point lost** |
+| Set, easy, hands up 0.3 s early | press delivered d later; release d after the top of the bar the host’s catch gives | Good · +75 ms · 0.0 m off | Good · +100 ms · 0.0 m off | **a lift: point lost** | **a lift: point lost** |
 | Set, easy, catch pressed as the ball arrives | press delivered d later; release d after the top of the bar the host’s catch gives | **never touched** | **never touched** | **never touched** | **never touched** |
 | Set, normal, catch pressed as the ball arrives | press delivered d later; release d after the top of the bar the host’s catch gives | **never touched** | **never touched** | **never touched** | **never touched** |
 | Set, hard, catch pressed as the ball arrives | press delivered d later; release d after the top of the bar the host’s catch gives | **never touched** | **never touched** | **never touched** | **never touched** |
@@ -377,34 +442,10 @@ The last two reproduce the touch in 72 of 72 cases.
 
 ### Where the athlete is on the server
 
-Distances in metres between the seat’s athlete on the server and the athlete its player saw. "At the press": when the last button command before the touch arrives, against where the player’s own athlete was when they pressed. "At the touch": on the tick the ball is at the hand in the server’s present (when a server that does not rewind has to resolve it), and d later (when a server that tests against the ball d ago resolves it). "Replay": with movement played at its stamp, how far the athlete as it stands is from the truth on any tick, and how far the athlete the server was showing everyone else was from where it turned out to be (the seat was taken to hold what it last held).
+Only the spike and the block are listed: in the other scenes the athlete stands still, and every column is 0. Distances in metres between the seat’s athlete on the server and the athlete its player saw. "At the press": when the last button command before the touch arrives, against where the player’s own athlete was when they pressed. "At the touch": on the tick the ball is at the hand in the server’s present (when a server that does not rewind has to resolve it), and d later (when a server that tests against the ball d ago resolves it). "Replay": with movement played at its stamp, how far the athlete as it stands is from the truth on any tick, and how far the athlete the server was showing everyone else was from where it turned out to be (the seat was taken to hold what it last held).
 
 | Touch | d | On arrival, at the press (assists on the present ball) | On arrival, at the press (assists on the ball d ago) | On arrival, at the touch: the ball’s tick | On arrival, at the touch: d later | Replay: as it stands | Replay: shown to others, at most |
 | --- | --- | --- | --- | --- | --- | --- | --- |
-| Pass (serve pace) | 25 ms | 0 | 0 | 0 | 0 | 0 | 0 |
-| Pass (serve pace) | 50 ms | 0 | 0 | 0 | 0 | 0 | 0 |
-| Pass (serve pace) | 100 ms | 0 | 0 | 0 | 0 | 0 | 0 |
-| Pass (serve pace) | 150 ms | 0 | 0 | 0 | 0 | 0 | 0 |
-| Dig, 25 m/s | 25 ms | 0 | 0 | 0 | 0 | 0 | 0 |
-| Dig, 25 m/s | 50 ms | 0 | 0 | 0 | 0 | 0 | 0 |
-| Dig, 25 m/s | 100 ms | 0 | 0 | 0 | 0 | 0 | 0 |
-| Dig, 25 m/s | 150 ms | 0 | 0 | 0 | 0 | 0 | 0 |
-| Set, Easy, hands up early | 25 ms | 0 | 0 | 0 | 0 | 0 | 0 |
-| Set, Easy, hands up early | 50 ms | 0 | 0 | 0 | 0 | 0 | 0 |
-| Set, Easy, hands up early | 100 ms | 0 | 0 | 0 | 0 | 0 | 0 |
-| Set, Easy, hands up early | 150 ms | 0 | 0 | 0 | 0 | 0 | 0 |
-| Set, Easy, catch timed | 25 ms | 0 | 0 | 0 | 0 | 0 | 0 |
-| Set, Easy, catch timed | 50 ms | 0 | 0 | 0 | 0 | 0 | 0 |
-| Set, Easy, catch timed | 100 ms | 0 | 0 | 0 | 0 | 0 | 0 |
-| Set, Easy, catch timed | 150 ms | – | 0 | 0 | 0 | 0 | 0 |
-| Set, Normal | 25 ms | 0 | 0 | 0 | 0 | 0 | 0 |
-| Set, Normal | 50 ms | 0 | 0 | 0 | 0 | 0 | 0 |
-| Set, Normal | 100 ms | 0 | 0 | 0 | 0 | 0 | 0 |
-| Set, Normal | 150 ms | – | 0 | 0 | 0 | 0 | 0 |
-| Set, Hard | 25 ms | 0 | 0 | 0 | 0 | 0 | 0 |
-| Set, Hard | 50 ms | 0 | 0 | 0 | 0 | 0 | 0 |
-| Set, Hard | 100 ms | 0 | 0 | 0 | 0 | 0 | 0 |
-| Set, Hard | 150 ms | – | 0 | 0 | 0 | 0 | 0 |
 | Approach and spike | 25 ms | 0.01 | 0 | 0.05 | 0 | 0 | 0.01 |
 | Approach and spike | 50 ms | 0.02 | 0 | 0.10 | 0 | 0 | 0.03 |
 | Approach and spike | 100 ms | 0.04 | 0 | 0.20 | 0 | 0 | 0.13 |
@@ -413,10 +454,6 @@ Distances in metres between the seat’s athlete on the server and the athlete i
 | Block | 50 ms | 0 | 0 | 0.01 | 0 | 0 | 0 |
 | Block | 100 ms | 0 | 0 | 0.04 | 0 | 0 | 0 |
 | Block | 150 ms | 0 | 0 | 0.09 | 0 | 0 | 0 |
-| Float serve | 25 ms | 0 | 0 | 0 | 0 | 0 | 0 |
-| Float serve | 50 ms | 0 | 0 | 0 | 0 | 0 | 0 |
-| Float serve | 100 ms | 0 | 0 | 0 | 0 | 0 | 0 |
-| Float serve | 150 ms | 0 | 0 | 0 | 0 | 0 | 0 |
 
 ### One thing left as it is
 
@@ -549,190 +586,46 @@ The same scenes with the simulation’s own dice (seed 101), read against the to
 
 ### What each rewind costs in these scenes
 
-"Rewinds": how many times the server changed the past. "Steps again": fixed steps played a second time for them (the ball’s step alone for the first four, the whole simulation’s for the replay). "Jump": the furthest the present ball moved in one rewind. "Bounces taken back": floor contacts of the old flight the server had already seen. "Told": how many times the contact system announced a touch by this athlete (1 is the touch itself; more means a touch was announced and then replaced).
+For three servers: the furthest the present ball moved in one rewind (what every other machine sees as a jump), then in brackets how many times the server changed the past and how many fixed steps it played a second time for it (the ball’s step alone for the first two, the whole simulation’s for the replay). "Bounce taken back": a floor contact of the old flight the server had already seen. "Told n times": the contact system announced a touch by this athlete, and then another in its place (the lift, then the set).
 
-| Touch | d | Server | Rewinds | Steps again | Jump (m) | Bounces taken back | Told |
-| --- | --- | --- | --- | --- | --- | --- | --- |
-| Pass (serve pace) | 25 ms | Rewind the ball only | 0 | 3 | – | 0 | 1 |
-| Pass (serve pace) | 25 ms | Rewind the ball and the clock | 0 | 3 | – | 0 | 1 |
-| Pass (serve pace) | 25 ms | Rewind the ball, the clock and the athlete’s action | 0 | 3 | – | 0 | 1 |
-| Pass (serve pace) | 25 ms | Movement on arrival, the seat’s ball d ago | 1 | 3 | 0.66 | 0 | 1 |
-| Pass (serve pace) | 25 ms | Movement at its stamp: put back and replay | 1 | 3 | – | 0 | 1 |
-| Pass (serve pace) | 50 ms | Rewind the ball only | 0 | 6 | – | 0 | 1 |
-| Pass (serve pace) | 50 ms | Rewind the ball and the clock | 0 | 6 | – | 0 | 1 |
-| Pass (serve pace) | 50 ms | Rewind the ball, the clock and the athlete’s action | 0 | 6 | – | 0 | 1 |
-| Pass (serve pace) | 50 ms | Movement on arrival, the seat’s ball d ago | 1 | 6 | 1.16 | 0 | 1 |
-| Pass (serve pace) | 50 ms | Movement at its stamp: put back and replay | 1 | 6 | – | 0 | 1 |
-| Pass (serve pace) | 100 ms | Rewind the ball only | 0 | 12 | – | 0 | 1 |
-| Pass (serve pace) | 100 ms | Rewind the ball and the clock | 0 | 12 | – | 0 | 1 |
-| Pass (serve pace) | 100 ms | Rewind the ball, the clock and the athlete’s action | 0 | 12 | – | 0 | 1 |
-| Pass (serve pace) | 100 ms | Movement on arrival, the seat’s ball d ago | 1 | 12 | 1.47 | 1 | 1 |
-| Pass (serve pace) | 100 ms | Movement at its stamp: put back and replay | 1 | 12 | – | 0 | 1 |
-| Pass (serve pace) | 150 ms | Rewind the ball only | 0 | 18 | – | 0 | 1 |
-| Pass (serve pace) | 150 ms | Rewind the ball and the clock | 0 | 18 | – | 0 | 1 |
-| Pass (serve pace) | 150 ms | Rewind the ball, the clock and the athlete’s action | 0 | 18 | – | 0 | 1 |
-| Pass (serve pace) | 150 ms | Movement on arrival, the seat’s ball d ago | 1 | 18 | 1.78 | 1 | 1 |
-| Pass (serve pace) | 150 ms | Movement at its stamp: put back and replay | 1 | 18 | – | 0 | 1 |
-| Dig, 25 m/s | 25 ms | Rewind the ball only | 0 | 3 | – | 0 | 1 |
-| Dig, 25 m/s | 25 ms | Rewind the ball and the clock | 0 | 3 | – | 0 | 1 |
-| Dig, 25 m/s | 25 ms | Rewind the ball, the clock and the athlete’s action | 0 | 3 | – | 0 | 1 |
-| Dig, 25 m/s | 25 ms | Movement on arrival, the seat’s ball d ago | 1 | 3 | 1.06 | 0 | 1 |
-| Dig, 25 m/s | 25 ms | Movement at its stamp: put back and replay | 1 | 3 | – | 0 | 1 |
-| Dig, 25 m/s | 50 ms | Rewind the ball only | 0 | 6 | – | 0 | 1 |
-| Dig, 25 m/s | 50 ms | Rewind the ball and the clock | 0 | 6 | – | 0 | 1 |
-| Dig, 25 m/s | 50 ms | Rewind the ball, the clock and the athlete’s action | 0 | 6 | – | 0 | 1 |
-| Dig, 25 m/s | 50 ms | Movement on arrival, the seat’s ball d ago | 1 | 6 | 1.74 | 0 | 1 |
-| Dig, 25 m/s | 50 ms | Movement at its stamp: put back and replay | 1 | 6 | – | 0 | 1 |
-| Dig, 25 m/s | 100 ms | Rewind the ball only | 0 | 12 | – | 0 | 1 |
-| Dig, 25 m/s | 100 ms | Rewind the ball and the clock | 0 | 12 | – | 0 | 1 |
-| Dig, 25 m/s | 100 ms | Rewind the ball, the clock and the athlete’s action | 0 | 12 | – | 0 | 1 |
-| Dig, 25 m/s | 100 ms | Movement on arrival, the seat’s ball d ago | 1 | 12 | 2.66 | 1 | 1 |
-| Dig, 25 m/s | 100 ms | Movement at its stamp: put back and replay | 1 | 12 | – | 0 | 1 |
-| Dig, 25 m/s | 150 ms | Rewind the ball only | 1 | 18 | 0.81 | 0 | 1 |
-| Dig, 25 m/s | 150 ms | Rewind the ball and the clock | 1 | 18 | 0.80 | 0 | 1 |
-| Dig, 25 m/s | 150 ms | Rewind the ball, the clock and the athlete’s action | 1 | 18 | 0.80 | 0 | 1 |
-| Dig, 25 m/s | 150 ms | Movement on arrival, the seat’s ball d ago | 1 | 18 | 3.61 | 1 | 1 |
-| Dig, 25 m/s | 150 ms | Movement at its stamp: put back and replay | 1 | 18 | 0.80 | 0 | 1 |
-| Set, Easy, hands up early | 25 ms | Rewind the ball only | 1 | 6 | 0.23 | 0 | 1 |
-| Set, Easy, hands up early | 25 ms | Rewind the ball and the clock | 1 | 6 | 0.23 | 0 | 1 |
-| Set, Easy, hands up early | 25 ms | Rewind the ball, the clock and the athlete’s action | 1 | 6 | 0.23 | 0 | 1 |
-| Set, Easy, hands up early | 25 ms | Movement on arrival, the seat’s ball d ago | 20 | 60 | 0.31 | 0 | 1 |
-| Set, Easy, hands up early | 25 ms | Movement at its stamp: put back and replay | 2 | 6 | 0.23 | 0 | 1 |
-| Set, Easy, hands up early | 50 ms | Rewind the ball only | 1 | 12 | 0.45 | 0 | 1 |
-| Set, Easy, hands up early | 50 ms | Rewind the ball and the clock | 1 | 12 | 0.45 | 0 | 1 |
-| Set, Easy, hands up early | 50 ms | Rewind the ball, the clock and the athlete’s action | 1 | 12 | 0.45 | 0 | 1 |
-| Set, Easy, hands up early | 50 ms | Movement on arrival, the seat’s ball d ago | 20 | 120 | 0.54 | 0 | 1 |
-| Set, Easy, hands up early | 50 ms | Movement at its stamp: put back and replay | 2 | 12 | 0.45 | 0 | 1 |
-| Set, Easy, hands up early | 100 ms | Rewind the ball only | 1 | 24 | 0.88 | 0 | 1 |
-| Set, Easy, hands up early | 100 ms | Rewind the ball and the clock | 1 | 24 | 0.88 | 0 | 1 |
-| Set, Easy, hands up early | 100 ms | Rewind the ball, the clock and the athlete’s action | 1 | 24 | 0.88 | 0 | 1 |
-| Set, Easy, hands up early | 100 ms | Movement on arrival, the seat’s ball d ago | 20 | 240 | 1.00 | 0 | 1 |
-| Set, Easy, hands up early | 100 ms | Movement at its stamp: put back and replay | 2 | 24 | 0.88 | 0 | 1 |
-| Set, Easy, hands up early | 150 ms | Rewind the ball only | 0 | 36 | – | 0 | 1 |
-| Set, Easy, hands up early | 150 ms | Rewind the ball and the clock | 0 | 36 | – | 0 | 1 |
-| Set, Easy, hands up early | 150 ms | Rewind the ball, the clock and the athlete’s action | 1 | 36 | 1.29 | 0 | 2 |
-| Set, Easy, hands up early | 150 ms | Movement on arrival, the seat’s ball d ago | 20 | 360 | 1.46 | 0 | 1 |
-| Set, Easy, hands up early | 150 ms | Movement at its stamp: put back and replay | 2 | 36 | 1.29 | 0 | 2 |
-| Set, Easy, catch timed | 25 ms | Rewind the ball only | 2 | 6 | 0.23 | 0 | 1 |
-| Set, Easy, catch timed | 25 ms | Rewind the ball and the clock | 2 | 6 | 0.23 | 0 | 1 |
-| Set, Easy, catch timed | 25 ms | Rewind the ball, the clock and the athlete’s action | 2 | 6 | 0.23 | 0 | 1 |
-| Set, Easy, catch timed | 25 ms | Movement on arrival, the seat’s ball d ago | 20 | 60 | 0.31 | 0 | 1 |
-| Set, Easy, catch timed | 25 ms | Movement at its stamp: put back and replay | 2 | 6 | 0.23 | 0 | 1 |
-| Set, Easy, catch timed | 50 ms | Rewind the ball only | 2 | 12 | 0.45 | 0 | 1 |
-| Set, Easy, catch timed | 50 ms | Rewind the ball and the clock | 2 | 12 | 0.45 | 0 | 1 |
-| Set, Easy, catch timed | 50 ms | Rewind the ball, the clock and the athlete’s action | 2 | 12 | 0.45 | 0 | 1 |
-| Set, Easy, catch timed | 50 ms | Movement on arrival, the seat’s ball d ago | 20 | 120 | 0.54 | 0 | 1 |
-| Set, Easy, catch timed | 50 ms | Movement at its stamp: put back and replay | 2 | 12 | 0.45 | 0 | 1 |
-| Set, Easy, catch timed | 100 ms | Rewind the ball only | 2 | 24 | 0.88 | 0 | 1 |
-| Set, Easy, catch timed | 100 ms | Rewind the ball and the clock | 2 | 24 | 0.88 | 0 | 1 |
-| Set, Easy, catch timed | 100 ms | Rewind the ball, the clock and the athlete’s action | 2 | 24 | 0.88 | 0 | 1 |
-| Set, Easy, catch timed | 100 ms | Movement on arrival, the seat’s ball d ago | 20 | 240 | 1.00 | 0 | 1 |
-| Set, Easy, catch timed | 100 ms | Movement at its stamp: put back and replay | 2 | 24 | 0.88 | 0 | 1 |
-| Set, Easy, catch timed | 150 ms | Rewind the ball only | 2 | 36 | 1.28 | 0 | 1 |
-| Set, Easy, catch timed | 150 ms | Rewind the ball and the clock | 1 | 36 | 1.26 | 0 | 1 |
-| Set, Easy, catch timed | 150 ms | Rewind the ball, the clock and the athlete’s action | 2 | 36 | 1.29 | 0 | 2 |
-| Set, Easy, catch timed | 150 ms | Movement on arrival, the seat’s ball d ago | 20 | 360 | 1.46 | 0 | 1 |
-| Set, Easy, catch timed | 150 ms | Movement at its stamp: put back and replay | 2 | 36 | 1.29 | 0 | 2 |
-| Set, Normal | 25 ms | Rewind the ball only | 2 | 6 | 0.23 | 0 | 1 |
-| Set, Normal | 25 ms | Rewind the ball and the clock | 2 | 6 | 0.23 | 0 | 1 |
-| Set, Normal | 25 ms | Rewind the ball, the clock and the athlete’s action | 2 | 6 | 0.23 | 0 | 1 |
-| Set, Normal | 25 ms | Movement on arrival, the seat’s ball d ago | 20 | 60 | 0.31 | 0 | 1 |
-| Set, Normal | 25 ms | Movement at its stamp: put back and replay | 2 | 6 | 0.23 | 0 | 1 |
-| Set, Normal | 50 ms | Rewind the ball only | 2 | 12 | 0.45 | 0 | 1 |
-| Set, Normal | 50 ms | Rewind the ball and the clock | 2 | 12 | 0.45 | 0 | 1 |
-| Set, Normal | 50 ms | Rewind the ball, the clock and the athlete’s action | 2 | 12 | 0.45 | 0 | 1 |
-| Set, Normal | 50 ms | Movement on arrival, the seat’s ball d ago | 20 | 120 | 0.54 | 0 | 1 |
-| Set, Normal | 50 ms | Movement at its stamp: put back and replay | 2 | 12 | 0.45 | 0 | 1 |
-| Set, Normal | 100 ms | Rewind the ball only | 2 | 24 | 0.88 | 0 | 1 |
-| Set, Normal | 100 ms | Rewind the ball and the clock | 2 | 24 | 0.88 | 0 | 1 |
-| Set, Normal | 100 ms | Rewind the ball, the clock and the athlete’s action | 2 | 24 | 0.88 | 0 | 1 |
-| Set, Normal | 100 ms | Movement on arrival, the seat’s ball d ago | 20 | 240 | 1.00 | 0 | 1 |
-| Set, Normal | 100 ms | Movement at its stamp: put back and replay | 2 | 24 | 0.88 | 0 | 1 |
-| Set, Normal | 150 ms | Rewind the ball only | 2 | 36 | 1.28 | 0 | 1 |
-| Set, Normal | 150 ms | Rewind the ball and the clock | 1 | 36 | 1.26 | 0 | 1 |
-| Set, Normal | 150 ms | Rewind the ball, the clock and the athlete’s action | 2 | 36 | 1.29 | 0 | 2 |
-| Set, Normal | 150 ms | Movement on arrival, the seat’s ball d ago | 20 | 360 | 1.46 | 0 | 1 |
-| Set, Normal | 150 ms | Movement at its stamp: put back and replay | 2 | 36 | 1.29 | 0 | 2 |
-| Set, Hard | 25 ms | Rewind the ball only | 2 | 6 | 0.23 | 0 | 1 |
-| Set, Hard | 25 ms | Rewind the ball and the clock | 2 | 6 | 0.23 | 0 | 1 |
-| Set, Hard | 25 ms | Rewind the ball, the clock and the athlete’s action | 2 | 6 | 0.23 | 0 | 1 |
-| Set, Hard | 25 ms | Movement on arrival, the seat’s ball d ago | 20 | 60 | 0.31 | 0 | 1 |
-| Set, Hard | 25 ms | Movement at its stamp: put back and replay | 2 | 6 | 0.23 | 0 | 1 |
-| Set, Hard | 50 ms | Rewind the ball only | 2 | 12 | 0.45 | 0 | 1 |
-| Set, Hard | 50 ms | Rewind the ball and the clock | 2 | 12 | 0.45 | 0 | 1 |
-| Set, Hard | 50 ms | Rewind the ball, the clock and the athlete’s action | 2 | 12 | 0.45 | 0 | 1 |
-| Set, Hard | 50 ms | Movement on arrival, the seat’s ball d ago | 20 | 120 | 0.54 | 0 | 1 |
-| Set, Hard | 50 ms | Movement at its stamp: put back and replay | 2 | 12 | 0.45 | 0 | 1 |
-| Set, Hard | 100 ms | Rewind the ball only | 2 | 24 | 0.88 | 0 | 1 |
-| Set, Hard | 100 ms | Rewind the ball and the clock | 2 | 24 | 0.88 | 0 | 1 |
-| Set, Hard | 100 ms | Rewind the ball, the clock and the athlete’s action | 2 | 24 | 0.88 | 0 | 1 |
-| Set, Hard | 100 ms | Movement on arrival, the seat’s ball d ago | 20 | 240 | 1.00 | 0 | 1 |
-| Set, Hard | 100 ms | Movement at its stamp: put back and replay | 2 | 24 | 0.88 | 0 | 1 |
-| Set, Hard | 150 ms | Rewind the ball only | 2 | 36 | 1.28 | 0 | 1 |
-| Set, Hard | 150 ms | Rewind the ball and the clock | 1 | 36 | 1.26 | 0 | 1 |
-| Set, Hard | 150 ms | Rewind the ball, the clock and the athlete’s action | 2 | 36 | 1.29 | 0 | 2 |
-| Set, Hard | 150 ms | Movement on arrival, the seat’s ball d ago | 20 | 360 | 1.46 | 0 | 1 |
-| Set, Hard | 150 ms | Movement at its stamp: put back and replay | 2 | 36 | 1.29 | 0 | 2 |
-| Approach and spike | 25 ms | Rewind the ball only | 0 | 12 | – | 0 | 1 |
-| Approach and spike | 25 ms | Rewind the ball and the clock | 0 | 12 | – | 0 | 1 |
-| Approach and spike | 25 ms | Rewind the ball, the clock and the athlete’s action | 0 | 12 | – | 0 | 1 |
-| Approach and spike | 25 ms | Movement on arrival, the seat’s ball d ago | 1 | 3 | 1.02 | 0 | 1 |
-| Approach and spike | 25 ms | Movement at its stamp: put back and replay | 5 | 15 | – | 0 | 1 |
-| Approach and spike | 50 ms | Rewind the ball only | 0 | 24 | – | 0 | 1 |
-| Approach and spike | 50 ms | Rewind the ball and the clock | 0 | 24 | – | 0 | 1 |
-| Approach and spike | 50 ms | Rewind the ball, the clock and the athlete’s action | 0 | 24 | – | 0 | 1 |
-| Approach and spike | 50 ms | Movement on arrival, the seat’s ball d ago | 1 | 6 | 1.76 | 0 | 1 |
-| Approach and spike | 50 ms | Movement at its stamp: put back and replay | 5 | 30 | – | 0 | 1 |
-| Approach and spike | 100 ms | Rewind the ball only | 0 | 48 | – | 0 | 1 |
-| Approach and spike | 100 ms | Rewind the ball and the clock | 1 | 48 | 0.26 | 0 | 1 |
-| Approach and spike | 100 ms | Rewind the ball, the clock and the athlete’s action | 1 | 48 | 0.26 | 0 | 1 |
-| Approach and spike | 100 ms | Movement on arrival, the seat’s ball d ago | 1 | 12 | 3.22 | 0 | 1 |
-| Approach and spike | 100 ms | Movement at its stamp: put back and replay | 5 | 60 | 0.26 | 0 | 1 |
-| Approach and spike | 150 ms | Rewind the ball only | 0 | 72 | – | 0 | 1 |
-| Approach and spike | 150 ms | Rewind the ball and the clock | 1 | 72 | 1.76 | 0 | 1 |
-| Approach and spike | 150 ms | Rewind the ball, the clock and the athlete’s action | 1 | 72 | 1.76 | 0 | 1 |
-| Approach and spike | 150 ms | Movement on arrival, the seat’s ball d ago | 1 | 18 | 4.63 | 0 | 1 |
-| Approach and spike | 150 ms | Movement at its stamp: put back and replay | 5 | 90 | 1.76 | 0 | 1 |
-| Block | 25 ms | Rewind the ball only | 0 | 9 | – | 0 | 1 |
-| Block | 25 ms | Rewind the ball and the clock | 0 | 9 | – | 0 | 1 |
-| Block | 25 ms | Rewind the ball, the clock and the athlete’s action | 0 | 9 | – | 0 | 1 |
-| Block | 25 ms | Movement on arrival, the seat’s ball d ago | 1 | 3 | 0.96 | 0 | 1 |
-| Block | 25 ms | Movement at its stamp: put back and replay | 3 | 9 | – | 0 | 1 |
-| Block | 50 ms | Rewind the ball only | 0 | 18 | – | 0 | 1 |
-| Block | 50 ms | Rewind the ball and the clock | 0 | 18 | – | 0 | 1 |
-| Block | 50 ms | Rewind the ball, the clock and the athlete’s action | 0 | 18 | – | 0 | 1 |
-| Block | 50 ms | Movement on arrival, the seat’s ball d ago | 1 | 6 | 1.66 | 0 | 1 |
-| Block | 50 ms | Movement at its stamp: put back and replay | 3 | 18 | – | 0 | 1 |
-| Block | 100 ms | Rewind the ball only | 0 | 36 | – | 0 | 1 |
-| Block | 100 ms | Rewind the ball and the clock | 0 | 36 | – | 0 | 1 |
-| Block | 100 ms | Rewind the ball, the clock and the athlete’s action | 0 | 36 | – | 0 | 1 |
-| Block | 100 ms | Movement on arrival, the seat’s ball d ago | 1 | 12 | 3.03 | 0 | 1 |
-| Block | 100 ms | Movement at its stamp: put back and replay | 3 | 36 | – | 0 | 1 |
-| Block | 150 ms | Rewind the ball only | 0 | 54 | – | 0 | 1 |
-| Block | 150 ms | Rewind the ball and the clock | 0 | 54 | – | 0 | 1 |
-| Block | 150 ms | Rewind the ball, the clock and the athlete’s action | 0 | 54 | – | 0 | 1 |
-| Block | 150 ms | Movement on arrival, the seat’s ball d ago | 1 | 18 | 4.37 | 0 | 1 |
-| Block | 150 ms | Movement at its stamp: put back and replay | 3 | 54 | – | 0 | 1 |
-| Float serve | 25 ms | Rewind the ball only | 1 | 12 | – | 0 | 1 |
-| Float serve | 25 ms | Rewind the ball and the clock | 1 | 12 | – | 0 | 1 |
-| Float serve | 25 ms | Rewind the ball, the clock and the athlete’s action | 1 | 12 | – | 0 | 1 |
-| Float serve | 25 ms | Movement on arrival, the seat’s ball d ago | 2 | 6 | 0.61 | 0 | 1 |
-| Float serve | 25 ms | Movement at its stamp: put back and replay | 4 | 12 | – | 0 | 1 |
-| Float serve | 50 ms | Rewind the ball only | 1 | 24 | – | 0 | 1 |
-| Float serve | 50 ms | Rewind the ball and the clock | 1 | 24 | – | 0 | 1 |
-| Float serve | 50 ms | Rewind the ball, the clock and the athlete’s action | 1 | 24 | – | 0 | 1 |
-| Float serve | 50 ms | Movement on arrival, the seat’s ball d ago | 2 | 12 | 1.07 | 0 | 1 |
-| Float serve | 50 ms | Movement at its stamp: put back and replay | 4 | 24 | – | 0 | 1 |
-| Float serve | 100 ms | Rewind the ball only | 1 | 48 | – | 0 | 1 |
-| Float serve | 100 ms | Rewind the ball and the clock | 2 | 48 | 0.15 | 0 | 1 |
-| Float serve | 100 ms | Rewind the ball, the clock and the athlete’s action | 2 | 48 | 0.15 | 0 | 1 |
-| Float serve | 100 ms | Movement on arrival, the seat’s ball d ago | 2 | 24 | 1.97 | 0 | 1 |
-| Float serve | 100 ms | Movement at its stamp: put back and replay | 4 | 48 | 0.15 | 0 | 1 |
-| Float serve | 150 ms | Rewind the ball only | 1 | 72 | – | 0 | 1 |
-| Float serve | 150 ms | Rewind the ball and the clock | 2 | 72 | 1.07 | 0 | 1 |
-| Float serve | 150 ms | Rewind the ball, the clock and the athlete’s action | 2 | 72 | 1.07 | 0 | 1 |
-| Float serve | 150 ms | Movement on arrival, the seat’s ball d ago | 2 | 36 | 2.86 | 0 | 1 |
-| Float serve | 150 ms | Movement at its stamp: put back and replay | 4 | 72 | 1.07 | 0 | 1 |
+| Touch | d | Ball, clock and action rewound | Movement on arrival, the seat’s ball d ago | Movement at its stamp: put back and replay |
+| --- | --- | --- | --- | --- |
+| Pass (serve pace) | 25 ms | none (0, 3) | 0.66 m (1, 3) | none (1, 3) |
+| Pass (serve pace) | 50 ms | none (0, 6) | 1.16 m (1, 6) | none (1, 6) |
+| Pass (serve pace) | 100 ms | none (0, 12) | 1.47 m (1, 12, 1 bounce taken back) | none (1, 12) |
+| Pass (serve pace) | 150 ms | none (0, 18) | 1.78 m (1, 18, 1 bounce taken back) | none (1, 18) |
+| Dig, 25 m/s | 25 ms | none (0, 3) | 1.06 m (1, 3) | none (1, 3) |
+| Dig, 25 m/s | 50 ms | none (0, 6) | 1.74 m (1, 6) | none (1, 6) |
+| Dig, 25 m/s | 100 ms | none (0, 12) | 2.66 m (1, 12, 1 bounce taken back) | none (1, 12) |
+| Dig, 25 m/s | 150 ms | 0.80 m (1, 18) | 3.61 m (1, 18, 1 bounce taken back) | 0.80 m (1, 18) |
+| Set, Easy, hands up early | 25 ms | 0.23 m (1, 6) | 0.31 m (20, 60) | 0.23 m (2, 6) |
+| Set, Easy, hands up early | 50 ms | 0.45 m (1, 12) | 0.54 m (20, 120) | 0.45 m (2, 12) |
+| Set, Easy, hands up early | 100 ms | 0.88 m (1, 24) | 1.00 m (20, 240) | 0.88 m (2, 24) |
+| Set, Easy, hands up early | 150 ms | 1.29 m (1, 36, told 2 times) | 1.46 m (20, 360) | 1.29 m (2, 36, told 2 times) |
+| Set, Easy, catch timed | 25 ms | 0.23 m (2, 6) | 0.31 m (20, 60) | 0.23 m (2, 6) |
+| Set, Easy, catch timed | 50 ms | 0.45 m (2, 12) | 0.54 m (20, 120) | 0.45 m (2, 12) |
+| Set, Easy, catch timed | 100 ms | 0.88 m (2, 24) | 1.00 m (20, 240) | 0.88 m (2, 24) |
+| Set, Easy, catch timed | 150 ms | 1.29 m (2, 36, told 2 times) | 1.46 m (20, 360) | 1.29 m (2, 36, told 2 times) |
+| Set, Normal | 25 ms | 0.23 m (2, 6) | 0.31 m (20, 60) | 0.23 m (2, 6) |
+| Set, Normal | 50 ms | 0.45 m (2, 12) | 0.54 m (20, 120) | 0.45 m (2, 12) |
+| Set, Normal | 100 ms | 0.88 m (2, 24) | 1.00 m (20, 240) | 0.88 m (2, 24) |
+| Set, Normal | 150 ms | 1.29 m (2, 36, told 2 times) | 1.46 m (20, 360) | 1.29 m (2, 36, told 2 times) |
+| Set, Hard | 25 ms | 0.23 m (2, 6) | 0.31 m (20, 60) | 0.23 m (2, 6) |
+| Set, Hard | 50 ms | 0.45 m (2, 12) | 0.54 m (20, 120) | 0.45 m (2, 12) |
+| Set, Hard | 100 ms | 0.88 m (2, 24) | 1.00 m (20, 240) | 0.88 m (2, 24) |
+| Set, Hard | 150 ms | 1.29 m (2, 36, told 2 times) | 1.46 m (20, 360) | 1.29 m (2, 36, told 2 times) |
+| Approach and spike | 25 ms | none (0, 12) | 1.02 m (1, 3) | none (5, 15) |
+| Approach and spike | 50 ms | none (0, 24) | 1.76 m (1, 6) | none (5, 30) |
+| Approach and spike | 100 ms | 0.26 m (1, 48) | 3.22 m (1, 12) | 0.26 m (5, 60) |
+| Approach and spike | 150 ms | 1.76 m (1, 72) | 4.63 m (1, 18) | 1.76 m (5, 90) |
+| Block | 25 ms | none (0, 9) | 0.96 m (1, 3) | none (3, 9) |
+| Block | 50 ms | none (0, 18) | 1.66 m (1, 6) | none (3, 18) |
+| Block | 100 ms | none (0, 36) | 3.03 m (1, 12) | none (3, 36) |
+| Block | 150 ms | none (0, 54) | 4.37 m (1, 18) | none (3, 54) |
+| Float serve | 25 ms | none (1, 12) | 0.61 m (2, 6) | none (4, 12) |
+| Float serve | 50 ms | none (1, 24) | 1.07 m (2, 12) | none (4, 24) |
+| Float serve | 100 ms | 0.15 m (2, 48) | 1.97 m (2, 24) | 0.15 m (4, 48) |
+| Float serve | 150 ms | 1.07 m (2, 72) | 2.86 m (2, 36) | 1.07 m (4, 72) |
 
 ### How much has to be kept a tick
 
@@ -740,14 +633,14 @@ The values the harness copied every tick to be able to put a one-seat scene back
 
 | Part | Values |
 | --- | --- |
-| ball | 1454 |
+| ball | 1456 |
 | prediction | 4447 |
 | judge | 7 |
-| contact | 100 |
-| bodies | 84 |
+| contact | 105 |
+| bodies | 86 |
 | actions | 70 |
 | seat | 27 |
-| dice | 1 |
+| dice | 3 |
 
 ## C. What a rewind costs everybody else
 
@@ -1057,3 +950,147 @@ With movement played at its stamp, the same back-dating moves the body too. How 
 | 25 ms | 0.01 | 0.01 | 0.01 | 0.63 | 0.42 |
 | 75 ms | 0.06 | 0.06 | 0.05 | 1.88 | 1.27 |
 | 125 ms | 0.16 | 0.16 | 0.13 | 3.13 | 2.13 |
+
+## E. AHEAD, REWIND and the mix
+
+### What a player sees of other people’s touches
+
+The 1608 touches of the ten rally games (10 seeds, 300 s each). For each design: how late a touch that is not the viewer’s own is on their screen, how far the ball then jumps (median / 95th percentile, m; all touches, and spikes), and the share of touches that come with no jump at all. AHEAD: late by the viewer’s round trip plus a 17 ms buffer, every touch, an AI’s too; "no jump" is the share the server could announce that far ahead with its outcome if a touch were resolved when it is committed (the latency experiments’ rule; the game has no such code, so today it is 0%). REWIND, movement on arrival: a lagging person’s touch is late by that person’s command age for everybody; an AI’s touch is not late at all. REWIND, movement at its stamp: late only by what the command’s lead leaves (the brains’ leads; a person’s set push has none).
+
+#### AHEAD: every touch that is not the viewer’s own
+
+|  | 20 ms round trip | 50 ms round trip | 100 ms round trip | 150 ms round trip |
+| --- | --- | --- | --- | --- |
+| late by | 33 ms | 67 ms | 117 ms | 167 ms |
+| jump, any touch | 0.62 / 1.11 | 1.22 / 2.16 | 2.01 / 3.68 | 2.70 / 5.17 |
+| jump, a spike | 0.97 / 1.14 | 1.91 / 2.25 | 3.29 / 3.88 | 4.64 / 5.46 |
+| no jump at all | 0% | 0% | 0% | 0% |
+| no jump, if touches were resolved when committed | 63% | 56% | 43% | 26% |
+| jump then, any touch | 0.00 / 0.95 | 0.00 / 1.90 | 1.28 / 3.63 | 2.48 / 5.17 |
+
+#### REWIND, movement on arrival: a lagging person’s touch, for everybody
+
+|  | 20 ms round trip | 50 ms round trip | 100 ms round trip | 150 ms round trip |
+| --- | --- | --- | --- | --- |
+| late by | 25 ms | 50 ms | 100 ms | 150 ms |
+| jump, any touch | 0.47 / 0.83 | 0.92 / 1.64 | 1.76 / 3.19 | 2.48 / 4.68 |
+| jump, a spike | 0.73 / 0.86 | 1.44 / 1.70 | 2.84 / 3.34 | 4.19 / 4.94 |
+| no jump at all | 0% | 0% | 0% | 0% |
+
+#### REWIND, movement at its stamp: a lagging person’s touch, for everybody
+
+|  | 20 ms round trip | 50 ms round trip | 100 ms round trip | 150 ms round trip |
+| --- | --- | --- | --- | --- |
+| late by | 25 ms | 50 ms | 100 ms | 150 ms |
+| jump, any touch | 0.00 / 0.00 | 0.00 / 0.00 | 0.00 / 0.56 | 0.00 / 1.89 |
+| jump, a spike | 0.00 / 0.00 | 0.00 / 0.00 | 0.00 / 0.28 | 1.09 / 1.93 |
+| no jump at all | 99% | 97% | 90% | 61% |
+
+### The mix: how often a command misses its tick, and by how much
+
+The latency experiments’ link model (their experiment D; chosen distributions, not a measured network): 600000 commands a case, a packet a tick, each packet carrying the last 2 commands again. A client runs AHEAD by its one-way delay plus the buffer in the first column. "Misses": the share of commands that are not at the server when their tick is played. For those, how late they are (ms): median / 95th percentile / the latest that arrived at all; and the share of all commands that a rewind bounded at 25, 50 and 100 ms would still not reach ("lost": no packet carrying the command arrived).
+
+#### Wired, 1% loss
+
+| Buffer | Misses its tick | Late by: median / 95th / most (ms) | Beyond a 25 ms rewind | Beyond 50 ms | Beyond 100 ms | Lost |
+| --- | --- | --- | --- | --- | --- | --- |
+| 8 ms | 1.03% | 1.3 / 3.2 / 12.3 | 0.000% | 0.000% | 0.000% | 0.0003% |
+| 17 ms | 0.01% | 0.7 / 2.5 / 3.3 | 0.000% | 0.000% | 0.000% | 0.0003% |
+| 25 ms | 0.00% | – | 0.000% | 0.000% | 0.000% | 0.0003% |
+| 33 ms | 0.00% | – | 0.000% | 0.000% | 0.000% | 0.0003% |
+
+#### Wi-Fi, 1% loss
+
+| Buffer | Misses its tick | Late by: median / 95th / most (ms) | Beyond a 25 ms rewind | Beyond 50 ms | Beyond 100 ms | Lost |
+| --- | --- | --- | --- | --- | --- | --- |
+| 8 ms | 25.19% | 2.6 / 10.1 / 63.6 | 0.013% | 0.001% | 0.000% | 0.0003% |
+| 17 ms | 1.89% | 1.7 / 7.8 / 54.6 | 0.003% | 0.001% | 0.000% | 0.0003% |
+| 25 ms | 0.09% | 2.3 / 13.9 / 46.6 | 0.001% | 0.000% | 0.000% | 0.0003% |
+| 33 ms | 0.01% | 4.2 / 18.6 / 38.6 | 0.001% | 0.000% | 0.000% | 0.0003% |
+
+#### Wi-Fi with stalls, 2% loss
+
+| Buffer | Misses its tick | Late by: median / 95th / most (ms) | Beyond a 25 ms rewind | Beyond 50 ms | Beyond 100 ms | Lost |
+| --- | --- | --- | --- | --- | --- | --- |
+| 8 ms | 26.88% | 2.8 / 13.2 / 95.8 | 0.637% | 0.183% | 0.000% | 0.0003% |
+| 17 ms | 3.21% | 3.1 / 43.1 / 86.8 | 0.438% | 0.087% | 0.000% | 0.0003% |
+| 25 ms | 0.94% | 15.3 / 47.2 / 78.8 | 0.296% | 0.032% | 0.000% | 0.0003% |
+| 33 ms | 0.64% | 15.5 / 41.8 / 70.8 | 0.183% | 0.003% | 0.000% | 0.0003% |
+
+#### Over a WebSocket (from ../websocket-loss/RESULTS.md)
+
+The model above loses packets one by one and nothing waits. A room server reached over a WebSocket is one ordered stream: a lost packet holds back everything behind it until it has been sent again. `../websocket-loss/RESULTS.md` measured that on real kernel TCP over an impaired path (not a real network); these rows are copied from its conclusion, not measured here. Inputs at 60 messages a second, a client buffer of 33 ms. A lost packet stalls delivery for about one message gap plus one and a quarter round trips: 37 ms at a 20 ms round trip, 47 ms at 30, 67 ms at 50, 115 to 130 ms at 100, up to 200 ms at 150.
+
+| Round trip | Loss | Commands that miss their tick | Late by: median / 95th (ms) | Beyond a 150 ms rewind |
+| --- | --- | --- | --- | --- |
+| 20 ms | 0.1% | 0.10% | 13 / 22 | 0 |
+| 20 ms | 1% | 1.3% | 13 / 33 | 0.02% |
+| 20 ms | 2% | 2.5% | 13 / 31 | 0 |
+| 30 ms | 0.1% | 0.17% | 15 / 39 | 0 |
+| 30 ms | 1% | 1.8% | 15 / 39 | 0 |
+| 50 ms | 0.1% | 0.32% | 26 / 44 | 0 |
+| 50 ms | 1% | 3.4% | 25 / 45 | 0 |
+| 50 ms | 2% | 7.0% | 21 / 59 | 0 |
+
+So over a WebSocket the mix’s rescue is not a few milliseconds, as in the model, but one to three ticks at the median and 22 to 59 ms at the 95th percentile, for one command in 300 to 1000 on a good link and one in 15 to 80 at 1 to 2% loss. A rescue bound of 50 ms reaches the 95th percentile at 20 to 30 ms round trip and falls just short of it at 50 ms.
+
+## F. Hit-stop and slow motion that only one player sees
+
+### A hit-stop that holds only the hitter’s own picture, then catches up
+
+The game holds a Perfect spike for 70 ms plus up to 35 ms with the ball’s power (`FX.hitStopPerfect`, `hitStopPower`), a Perfect spike that slams the floor for up to 35 ms more, and a stuff block for 50 ms. With the match never stopping, the hitter’s picture is behind the match by the hold when it lets go. "Ball": how far the real ball is from the frozen one by then, at the median speed off a spike in the rallies (29.3 m/s). Played back at a rate r, the picture gains (r - 1) seconds a second: it is level again hold / (r - 1) after it lets go.
+
+| Hold | Behind when it lets go (ms) | Ball (m) | Level again, at 1.1x: after the hold / after the contact (ms) | Level again, at 1.25x: after the hold / after the contact (ms) | Level again, at 1.5x: after the hold / after the contact (ms) |
+| --- | --- | --- | --- | --- | --- |
+| Stuff block | 50 | 1.5 | 500 / 550 | 200 / 250 | 100 / 150 |
+| Perfect spike, least | 70 | 2.0 | 700 / 770 | 280 / 350 | 140 / 210 |
+| Perfect spike, full power | 105 | 3.1 | 1050 / 1155 | 420 / 525 | 210 / 315 |
+| Perfect spike, full power, onto the floor | 140 | 4.1 | 1400 / 1540 | 560 / 700 | 280 / 420 |
+
+#### What the hitter could have to time in that window
+
+From the ten rally games (10 seeds, 300 s each; every athlete is a brain): after each of the 292 spikes and 54 stuff blocks, how long (ms) until the things below. Soonest / 5th percentile / median, and how many times it happened at all. "Begins something": the same athlete’s next action or jump. A ball back off the block is the soonest thing a hitter’s side has to play: its touch, and the tick the arms for it went out.
+
+| After | Until | ms: soonest / 5th / median (how many) |
+| --- | --- | --- |
+| a spike | the block’s touch on it | 25 / 25 / 42 (119) |
+| a spike | the hitter begins something | 1867 / 2698 / 10754 (280) |
+| a spike | the hitter’s own next touch | 2442 / 2715 / 4558 (59) |
+| a spike | the next touch by the hitter’s side (a ball back off the block, or the next rally ball) | 233 / 278 / 3271 (108) |
+| a spike | the arms for that touch go out | 108 / 161 / 2838 (108) |
+| a stuff block | the blocker begins something | 1150 / 2082 / 10625 (49) |
+| a stuff block | the blocker’s own next touch | 1442 / 1754 / 8850 (6) |
+
+The hitter began its next action within 350 ms of the contact (a 70 ms hold caught up at 1.25x) after 0 of 292 spikes and 0 of 54 stuff blocks; within 525 ms (a 105 ms hold at 1.25x) after 0 of 292 spikes and 0 of 54 stuff blocks; within 210 ms (a 70 ms hold at 1.5x) after 0 of 292 spikes and 0 of 54 stuff blocks.
+
+### A slow-motion that only one player sees, before a contact
+
+The real clock (`Pace`, src/app/pace.ts, with its easing) played through each assist. A private slow-down does not slow the match: by the contact it is for, the player’s picture is behind the match by all the real time the slow-down added. "Behind" is that, in ms and in the distance the real ball has gone past the one on screen.
+
+| Assist | Play it covers (ms) | Real time it takes (ms) | Behind at the contact (ms) | Ball (m) | To catch up after, at 1.1x (ms) | To catch up after, at 1.25x (ms) | To catch up after, at 1.5x (ms) |
+| --- | --- | --- | --- | --- | --- | --- | --- |
+| Spike: the last 350 ms at 0.55 | 350 | 568 | 218 | 1.7 | 2183 | 873 | 437 |
+| Set: the last 350 ms before the catch at 0.5 | 350 | 617 | 267 | 2.1 | 2667 | 1067 | 533 |
+| Set: and the 150 ms in the hands at 0.25, to the push | 500 | 1135 | 635 | 0.4 | 6350 | 2540 | 1270 |
+
+(Ball: a set coming down at about 8 m/s onto a hitter or a setter; in the hands it sinks at 0.6 m/s.) The slow-down is before the contact and the lateness is largest at the contact, so there is nothing after which to catch up before the moment it matters: the press the player makes at the contact they are shown reaches the match that many ms after the real ball was there.
+
+### The set’s windows, played at full speed
+
+With no slow-down the set’s windows are what `src/config/skills.ts` says in game time. Today the catch is shown at 0.5 speed and the load at 0.25, so each window is 2 or 4 times as long on screen as it is in play. Half-windows in ms (±), game time, which at full speed is what the player gets; in brackets what they have on screen today. A 60 Hz frame is 16.7 ms.
+
+| Level | Clean catch ± | Green release ±, best touch | Green release ±, worst touch | Good release ±, best touch | Hands up early cost nothing |
+| --- | --- | --- | --- | --- | --- |
+| Easy | 80 (160) | 60.0 (240) | 30.0 (120) | 120 (480) | yes |
+| Normal | 50 (100) | 37.5 (150) | 19.5 (78) | 94 (375) | no |
+| Hard | 30 (60) | 22.5 (90) | 13.5 (54) | 45 (180) | no |
+| Elite | 15 (30) | 13.5 (54) | 9.0 (36) | 20 (81) | no |
+
+| The same for every level | Game time (ms), and at full speed | On screen today (ms) |
+| --- | --- | --- |
+| The ball in the hands before the top of the bar (`TIMING.setLoad`) | 150 | 600 |
+| Held past the top of the bar before it is a lift (`TIMING.setHoldMax`) | 130 | 520 |
+| A catch this late costs the touch the most (`TIMING.setCatchLate`) | 80 | 160 |
+| A catch this early costs the touch the most (`TIMING.setCatchEarly`) | 300 | 600 |
+
+(Spike windows for comparison, never slowed in a shared match: Perfect from -30 to +70 ms, Good to -70 and +110 ms. 8.33 ms is one fixed step.)

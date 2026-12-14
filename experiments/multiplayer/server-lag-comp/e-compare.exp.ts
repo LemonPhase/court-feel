@@ -200,8 +200,29 @@ describe('E: AHEAD, REWIND and the mix', () => {
         '',
       );
     }
+    out.push('### Over a WebSocket (from ../websocket-loss/RESULTS.md)', '');
     out.push(
-      'A room server reached over a WebSocket is one ordered stream: a lost packet holds back everything behind it until it is sent again, which this model (independent packets) does not have. `../websocket-loss/` was measuring that when this was written and had no results file yet; its tails replace these when it does.',
+      'The model above loses packets one by one and nothing waits. A room server reached over a WebSocket is one ordered stream: a lost packet holds back everything behind it until it has been sent again. `../websocket-loss/RESULTS.md` measured that on real kernel TCP over an impaired path (not a real network); these rows are copied from its conclusion, not measured here. Inputs at 60 messages a second, a client buffer of 33 ms. A lost packet stalls delivery for about one message gap plus one and a quarter round trips: 37 ms at a 20 ms round trip, 47 ms at 30, 67 ms at 50, 115 to 130 ms at 100, up to 200 ms at 150.',
+      '',
+    );
+    out.push(
+      table(
+        ['Round trip', 'Loss', 'Commands that miss their tick', 'Late by: median / 95th (ms)', 'Beyond a 150 ms rewind'],
+        [
+          ['20 ms', '0.1%', '0.10%', '13 / 22', '0'],
+          ['20 ms', '1%', '1.3%', '13 / 33', '0.02%'],
+          ['20 ms', '2%', '2.5%', '13 / 31', '0'],
+          ['30 ms', '0.1%', '0.17%', '15 / 39', '0'],
+          ['30 ms', '1%', '1.8%', '15 / 39', '0'],
+          ['50 ms', '0.1%', '0.32%', '26 / 44', '0'],
+          ['50 ms', '1%', '3.4%', '25 / 45', '0'],
+          ['50 ms', '2%', '7.0%', '21 / 59', '0'],
+        ],
+      ),
+      '',
+    );
+    out.push(
+      'So over a WebSocket the mix’s rescue is not a few milliseconds, as in the model, but one to three ticks at the median and 22 to 59 ms at the 95th percentile, for one command in 300 to 1000 on a good link and one in 15 to 80 at 1 to 2% loss. A rescue bound of 50 ms reaches the 95th percentile at 20 to 30 ms round trip and falls just short of it at 50 ms.',
       '',
     );
     writeOut('e-compare.md', out.join('\n'));
