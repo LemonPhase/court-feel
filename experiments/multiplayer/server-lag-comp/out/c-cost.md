@@ -34,7 +34,7 @@ A server that plays a seat’s commands at their stamps (experiment B’s replay
 
 ## (2) What had already happened on the server
 
-1311 touches, each played again from the start of its frame with that touch held back for 150 ms and everything else left to play (the ball flies on untouched; the brains play what they see). Read at d = 25, 50, 100, 150 ms. The share of touches of each kind for which, by the time the server hears of the touch, the thing in the heading had happened.
+1612 touches, each played again from the start of its frame with that touch held back for 150 ms and everything else left to play (the ball flies on untouched; the brains play what they see). Read at d = 25, 50, 100, 150 ms. The share of touches of each kind for which, by the time the server hears of the touch, the thing in the heading had happened.
 
 ### The untouched ball reached the floor
 
@@ -42,14 +42,14 @@ The ball the touch should have met has bounced on the server (and on every machi
 
 | Kind | n | 25 ms | 50 ms | 100 ms | 150 ms |
 | --- | --- | --- | --- | --- | --- |
-| serve | 160 | 0% | 0% | 0% | 0% |
-| pass | 230 | 2% | 12% | 79% | 87% |
-| dig | 193 | 12% | 25% | 95% | 98% |
-| set | 295 | 0% | 0% | 0% | 0% |
-| spike | 233 | 0% | 0% | 0% | 0% |
-| tip | 66 | 0% | 0% | 0% | 0% |
-| block | 134 | 0% | 0% | 0% | 0% |
-| all | 1311 | 2% | 6% | 28% | 30% |
+| serve | 203 | 0% | 0% | 0% | 0% |
+| pass | 277 | 2% | 13% | 78% | 85% |
+| dig | 243 | 12% | 25% | 96% | 98% |
+| set | 362 | 0% | 0% | 0% | 0% |
+| spike | 292 | 0% | 0% | 0% | 0% |
+| tip | 77 | 0% | 0% | 0% | 0% |
+| block | 158 | 0% | 0% | 0% | 0% |
+| all | 1612 | 2% | 6% | 28% | 29% |
 
 ### The judge called the point
 
@@ -57,14 +57,14 @@ The server’s judge ended the rally on the untouched ball: a point that has to 
 
 | Kind | n | 25 ms | 50 ms | 100 ms | 150 ms |
 | --- | --- | --- | --- | --- | --- |
-| serve | 160 | 0% | 0% | 0% | 0% |
-| pass | 230 | 2% | 12% | 79% | 87% |
-| dig | 193 | 12% | 25% | 95% | 98% |
-| set | 295 | 0% | 0% | 0% | 0% |
-| spike | 233 | 0% | 0% | 0% | 0% |
-| tip | 66 | 0% | 0% | 0% | 0% |
-| block | 134 | 1% | 1% | 1% | 1% |
-| all | 1311 | 2% | 6% | 28% | 30% |
+| serve | 203 | 0% | 0% | 0% | 0% |
+| pass | 277 | 2% | 13% | 78% | 85% |
+| dig | 243 | 12% | 25% | 96% | 98% |
+| set | 362 | 0% | 0% | 0% | 0% |
+| spike | 292 | 0% | 0% | 0% | 0% |
+| tip | 77 | 0% | 0% | 0% | 0% |
+| block | 158 | 1% | 1% | 1% | 1% |
+| all | 1612 | 2% | 6% | 28% | 30% |
 
 ### The untouched ball crossed the net’s plane
 
@@ -72,14 +72,14 @@ The ball went over (or under, or outside) on the server before the touch that wo
 
 | Kind | n | 25 ms | 50 ms | 100 ms | 150 ms |
 | --- | --- | --- | --- | --- | --- |
-| serve | 160 | 0% | 0% | 0% | 0% |
-| pass | 230 | 0% | 0% | 0% | 0% |
-| dig | 193 | 0% | 0% | 0% | 0% |
-| set | 295 | 0% | 0% | 0% | 0% |
-| spike | 233 | 0% | 0% | 0% | 0% |
-| tip | 66 | 0% | 0% | 0% | 0% |
-| block | 134 | 52% | 60% | 61% | 61% |
-| all | 1311 | 5% | 6% | 6% | 6% |
+| serve | 203 | 0% | 0% | 0% | 0% |
+| pass | 277 | 0% | 0% | 0% | 0% |
+| dig | 243 | 0% | 0% | 0% | 0% |
+| set | 362 | 0% | 0% | 1% | 1% |
+| spike | 292 | 0% | 0% | 0% | 0% |
+| tip | 77 | 0% | 0% | 0% | 0% |
+| block | 158 | 51% | 59% | 59% | 59% |
+| all | 1612 | 5% | 6% | 6% | 6% |
 
 ### The untouched ball hit the net, the tape, an antenna or a post
 
@@ -87,14 +87,14 @@ The ball went over (or under, or outside) on the server before the touch that wo
 
 | Kind | n | 25 ms | 50 ms | 100 ms | 150 ms |
 | --- | --- | --- | --- | --- | --- |
-| serve | 160 | 0% | 0% | 0% | 0% |
-| pass | 230 | 0% | 0% | 0% | 0% |
-| dig | 193 | 0% | 0% | 0% | 0% |
-| set | 295 | 0% | 1% | 3% | 4% |
-| spike | 233 | 0% | 0% | 0% | 0% |
-| tip | 66 | 0% | 0% | 0% | 3% |
-| block | 134 | 1% | 1% | 1% | 2% |
-| all | 1311 | 0% | 0% | 1% | 1% |
+| serve | 203 | 0% | 0% | 0% | 0% |
+| pass | 277 | 0% | 0% | 0% | 0% |
+| dig | 243 | 0% | 0% | 0% | 0% |
+| set | 362 | 0% | 1% | 3% | 4% |
+| spike | 292 | 0% | 0% | 0% | 0% |
+| tip | 77 | 0% | 0% | 0% | 3% |
+| block | 158 | 1% | 2% | 3% | 3% |
+| all | 1612 | 0% | 0% | 1% | 1% |
 
 ### Another athlete touched the untouched ball
 
@@ -102,14 +102,14 @@ Somebody else’s touch was resolved on the old flight (the contact system annou
 
 | Kind | n | 25 ms | 50 ms | 100 ms | 150 ms |
 | --- | --- | --- | --- | --- | --- |
-| serve | 160 | 0% | 0% | 0% | 0% |
-| pass | 230 | 0% | 0% | 0% | 0% |
-| dig | 193 | 0% | 0% | 0% | 0% |
-| set | 295 | 0% | 0% | 0% | 0% |
-| spike | 233 | 0% | 0% | 0% | 0% |
-| tip | 66 | 0% | 0% | 0% | 0% |
-| block | 134 | 9% | 9% | 9% | 9% |
-| all | 1311 | 1% | 1% | 1% | 1% |
+| serve | 203 | 0% | 0% | 0% | 0% |
+| pass | 277 | 0% | 0% | 0% | 0% |
+| dig | 243 | 0% | 0% | 0% | 0% |
+| set | 362 | 0% | 0% | 0% | 0% |
+| spike | 292 | 0% | 0% | 0% | 0% |
+| tip | 77 | 0% | 0% | 0% | 0% |
+| block | 158 | 10% | 10% | 10% | 10% |
+| all | 1612 | 1% | 1% | 1% | 1% |
 
 ### Another athlete began something on the old flight
 
@@ -117,14 +117,14 @@ An athlete other than the toucher began an action, a jump or a dive in those d t
 
 | Kind | n | 25 ms | 50 ms | 100 ms | 150 ms |
 | --- | --- | --- | --- | --- | --- |
-| serve | 160 | 0% | 0% | 0% | 0% |
-| pass | 230 | 0% | 0% | 0% | 0% |
-| dig | 193 | 0% | 0% | 0% | 0% |
-| set | 295 | 0% | 0% | 0% | 0% |
-| spike | 233 | 0% | 0% | 0% | 0% |
-| tip | 66 | 0% | 0% | 0% | 0% |
-| block | 134 | 0% | 0% | 4% | 19% |
-| all | 1311 | 0% | 0% | 0% | 2% |
+| serve | 203 | 0% | 0% | 0% | 0% |
+| pass | 277 | 0% | 0% | 0% | 0% |
+| dig | 243 | 0% | 0% | 0% | 0% |
+| set | 362 | 0% | 0% | 1% | 1% |
+| spike | 292 | 0% | 0% | 0% | 0% |
+| tip | 77 | 0% | 0% | 0% | 0% |
+| block | 158 | 0% | 0% | 4% | 17% |
+| all | 1612 | 0% | 0% | 0% | 2% |
 
 ### Another athlete’s reaction is late
 
@@ -132,14 +132,14 @@ In the game as it really went, an athlete other than the toucher began an action
 
 | Kind | n | 25 ms | 50 ms | 100 ms | 150 ms |
 | --- | --- | --- | --- | --- | --- |
-| serve | 160 | 0% | 0% | 0% | 0% |
-| pass | 230 | 0% | 0% | 0% | 0% |
-| dig | 193 | 1% | 1% | 1% | 1% |
-| set | 295 | 0% | 0% | 2% | 5% |
-| spike | 233 | 0% | 0% | 0% | 4% |
-| tip | 66 | 0% | 0% | 0% | 0% |
-| block | 134 | 0% | 0% | 10% | 28% |
-| all | 1311 | 0% | 0% | 2% | 5% |
+| serve | 203 | 0% | 0% | 0% | 0% |
+| pass | 277 | 0% | 0% | 0% | 0% |
+| dig | 243 | 0% | 0% | 0% | 0% |
+| set | 362 | 0% | 0% | 2% | 5% |
+| spike | 292 | 0% | 0% | 0% | 3% |
+| tip | 77 | 0% | 0% | 0% | 0% |
+| block | 158 | 0% | 0% | 8% | 25% |
+| all | 1612 | 0% | 0% | 1% | 4% |
 
 ### Any of: a point called, another touch, an action begun on the old flight
 
@@ -147,14 +147,14 @@ What a rewind contradicts in the game itself (not only in the picture).
 
 | Kind | n | 25 ms | 50 ms | 100 ms | 150 ms |
 | --- | --- | --- | --- | --- | --- |
-| serve | 160 | 0% | 0% | 0% | 0% |
-| pass | 230 | 2% | 12% | 79% | 87% |
-| dig | 193 | 12% | 25% | 95% | 98% |
-| set | 295 | 0% | 0% | 0% | 0% |
-| spike | 233 | 0% | 0% | 0% | 0% |
-| tip | 66 | 0% | 0% | 0% | 0% |
-| block | 134 | 10% | 10% | 14% | 28% |
-| all | 1311 | 3% | 7% | 29% | 33% |
+| serve | 203 | 0% | 0% | 0% | 0% |
+| pass | 277 | 2% | 13% | 78% | 86% |
+| dig | 243 | 12% | 25% | 96% | 98% |
+| set | 362 | 0% | 0% | 1% | 1% |
+| spike | 292 | 0% | 0% | 0% | 0% |
+| tip | 77 | 0% | 0% | 0% | 0% |
+| block | 158 | 11% | 11% | 15% | 28% |
+| all | 1612 | 3% | 7% | 30% | 32% |
 
 ### How far the other athletes had gone on the old flight
 
@@ -163,12 +163,12 @@ The furthest any athlete other than the toucher is, at the end of the d, from wh
 | Kind | 25 ms | 50 ms | 100 ms | 150 ms |
 | --- | --- | --- | --- | --- |
 | serve | 0.00 / 0.00 | 0.02 / 0.02 | 0.09 / 0.09 | 0.19 / 0.20 |
-| pass | 0.01 / 0.01 | 0.02 / 0.04 | 0.08 / 0.16 | 0.18 / 0.28 |
+| pass | 0.01 / 0.01 | 0.02 / 0.04 | 0.08 / 0.16 | 0.19 / 0.27 |
 | dig | 0.01 / 0.01 | 0.03 / 0.04 | 0.10 / 0.12 | 0.23 / 0.23 |
-| set | 0.00 / 0.01 | 0.02 / 0.03 | 0.09 / 0.11 | 0.20 / 0.25 |
+| set | 0.00 / 0.01 | 0.02 / 0.03 | 0.09 / 0.12 | 0.20 / 0.25 |
 | spike | 0.00 / 0.01 | 0.02 / 0.04 | 0.08 / 0.16 | 0.18 / 0.32 |
-| tip | 0.00 / 0.01 | 0.01 / 0.03 | 0.04 / 0.14 | 0.07 / 0.28 |
-| block | 0.01 / 0.01 | 0.02 / 0.04 | 0.10 / 0.16 | 0.23 / 0.36 |
+| tip | 0.00 / 0.01 | 0.01 / 0.04 | 0.05 / 0.15 | 0.07 / 0.28 |
+| block | 0.01 / 0.01 | 0.02 / 0.04 | 0.10 / 0.16 | 0.23 / 0.37 |
 | all | 0.00 / 0.01 | 0.02 / 0.04 | 0.09 / 0.15 | 0.20 / 0.32 |
 
 ### The hold before a point is called
@@ -177,14 +177,14 @@ A floor contact the server sees on tick F can be undone by a touch stamped befor
 
 | Kind | Touches whose untouched ball is down within 150 ms | Soonest (ms) | Median (ms) | Latest (ms) | Hold needed at a 150 ms bound (ms) |
 | --- | --- | --- | --- | --- | --- |
-| serve | 0 of 160 | – | – | – | – |
-| pass | 200 of 230 | 8 | 67 | 142 | 142 |
-| dig | 189 of 193 | 0 | 58 | 125 | 150 |
-| set | 0 of 295 | – | – | – | – |
-| spike | 0 of 233 | – | – | – | – |
-| tip | 0 of 66 | – | – | – | – |
-| block | 0 of 134 | – | – | – | – |
-| all | 389 of 1311 | 0 | 58 | 142 | 150 |
+| serve | 0 of 203 | – | – | – | – |
+| pass | 236 of 277 | 0 | 67 | 142 | 150 |
+| dig | 238 of 243 | 0 | 58 | 125 | 150 |
+| set | 0 of 362 | – | – | – | – |
+| spike | 0 of 292 | – | – | – | – |
+| tip | 0 of 77 | – | – | – | – |
+| block | 0 of 158 | – | – | – | – |
+| all | 474 of 1612 | 0 | 58 | 142 | 150 |
 
 ## (3) What the AI has left against a person’s attack
 
