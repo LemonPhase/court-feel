@@ -189,7 +189,7 @@ describe('E: AHEAD, REWIND and the mix', () => {
             return [
               `${k} ms`,
               `${(((late.length + lost) / COMMANDS) * 100).toFixed(2)}%`,
-              late.length ? `${f1(pct(late, 50))} / ${f1(pct(late, 95))} / ${f1(Math.max(...late))}` : '–',
+              late.length ? `${f1(pct(late, 50))} / ${f1(pct(late, 95))} / ${f1(late.reduce((a, b) => Math.max(a, b), 0))}` : '–',
               beyond(25),
               beyond(50),
               beyond(100),

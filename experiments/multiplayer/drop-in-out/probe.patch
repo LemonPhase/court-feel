@@ -1,0 +1,3524 @@
+diff --git a/src/ai/hitter.ts b/src/ai/hitter.ts
+index 9a33885..62419d8 100644
+--- a/src/ai/hitter.ts
++++ b/src/ai/hitter.ts
+@@ -66,6 +66,22 @@ export class HitterBrain implements Brain {
+     public lane: AttackLane,
+   ) {}
+ 
++  /**
++   * PROBE(drop-in-out): this brain is new and its athlete is already loading a jump or in the air
++   * for an attack (a player was playing it a step ago). It finishes the jump and swings at its
++   * set, as a brain that had run the approach itself would from here: it has no plan of its own,
++   * so it keeps the body facing as it is.
++   */
++  adopt(now: number): void {
++    const a = this.athlete;
++    this.plan = { tStart: now, tPress: now - 10, tc: now, hold: 0, runYaw: a.yaw, airYaw: a.yaw } as unknown as ApproachPlan;
++    this.phase = a.state === 'load' ? 'load' : 'air';
++    // (a swing the player had already let go of is theirs: it is not swung again)
++    this.swung = a.action?.kind === 'swing';
++    this.tempo = false;
++    this.err = 0;
++  }
++
+   reset(): void {
+     this.phase = 'ready';
+     this.plan = null;
+diff --git a/src/ai/setter.ts b/src/ai/setter.ts
+index 710ba5b..733c9a8 100644
+--- a/src/ai/setter.ts
++++ b/src/ai/setter.ts
+@@ -124,6 +124,17 @@ export class SetterBrain implements Brain {
+     if (d < (this.bump ? CONTACT.passRadius : CONTACT.setRadius) && ball.vel.y < 0.5) this.doSet(g);
+   }
+ 
++  /**
++   * PROBE(drop-in-out): this brain is new and the ball is already in its athlete's hands (a player
++   * caught it a step ago): it sets it now, to whoever the team calls. False: nobody could be called.
++   */
++  pushNow(g: AiHost): boolean {
++    const lt = g.ball.lastTouch;
++    this.bump = false;
++    this.doSet(g);
++    return g.ball.lastTouch !== lt;
++  }
++
+   private doSet(g: AiHost): void {
+     const a = this.athlete;
+     const call = this.call(g);
+diff --git a/src/ai/team.ts b/src/ai/team.ts
+index eb08eb1..94ce775 100644
+--- a/src/ai/team.ts
++++ b/src/ai/team.ts
+@@ -685,6 +685,41 @@ export class TeamAI {
+     }
+   }
+ 
++  /**
++   * PROBE(drop-in-out): a brain takes over an athlete a player was playing, in the slot it is in.
++   * The brain is new: it has no job until the coordinator's next step, so it stands where it is.
++   */
++  handToBrain(a: Athlete, adopt = false): TeamPlayer {
++    const slot = this.slotOf(a);
++    const b = new TeamPlayer(a, slot, this);
++    b.spot = { x: a.pos.x, z: a.pos.z };
++    this.brains.set(a, b);
++    this.g.setBrain(a, b);
++    this.recountUsers();
++    // `adopt`: off the floor for an attack (the set is theirs, or the arm is already back): the brain finishes it
++    const up = a.state === 'load' || a.state === 'air';
++    const arm = a.action?.kind === 'windup' || (a.action?.kind === 'swing' && !a.action.resolved);
++    if (adopt && b.hitter && up && a.action?.kind !== 'block' && (this.setFor === a || arm)) b.hitter.adopt(this.g.simTime);
++    // `adopt`: a ball in the hands is set now; hands that are up for a ball still to come are taken down (the setter's brain puts its own up)
++    const act = a.action;
++    if (adopt && act && act.kind === 'set' && !act.resolved) {
++      if (!act.absorbing || !b.setter.pushNow(this.g)) a.endAction();
++    }
++    return b;
++  }
++
++  /** PROBE(drop-in-out): a player takes over an athlete a brain was playing: the brain goes (the caller takes it out of the simulation's too) */
++  handToPlayer(a: Athlete): void {
++    this.brains.delete(a);
++    this.recountUsers();
++  }
++
++  /** PROBE(drop-in-out): `userSlot` is one field: the last human slot in slot order, or none */
++  private recountUsers(): void {
++    this.userSlot = null;
++    for (const [slot, p] of this.players) if (!this.brains.has(p)) this.userSlot = slot;
++  }
++
+   /** `a`'s team-mates, and who keeps their line (the user always does) */
+   mates(a: Athlete): Mate[] {
+     const out: Mate[] = [];
+@@ -2059,10 +2094,28 @@ export class TeamAI {
+     return 'L';
+   }
+ 
++  /**
++   * PROBE: who serves. On main it is the back-row outside (the opposite when the user is the
++   * back-row outside, which no position is). With several humans: the first in `serverOrder` a
++   * brain plays, so a human serves only when `humanServes` says so or nobody else can.
++   */
++  serverOrder: Slot[] = ['OH2', 'OPP', 'OH1', 'MB', 'S', 'L'];
++  humanServes = false;
++  server(): Athlete {
++    if (!this.humanServes)
++      for (const slot of this.serverOrder) {
++        const a = this.players.get(slot);
++        if (a && this.brains.has(a)) return a;
++      }
++    return this.players.get(this.serverOrder[0])!;
++  }
++
+   /** begin a serve by this team's server */
+   serve(target: THREE.Vector3, jump = false): Athlete {
+-    const server = this.players.get(this.userSlot === 'OH2' ? 'OPP' : 'OH2')!;
+-    const b = this.brains.get(server)!;
++    const server = this.server();
++    const b = this.brains.get(server);
++    // PROBE: a human serves with their own hands: there is no brain to give the job to
++    if (!b) return server;
+     b.job = 'serve';
+     b.server.serve(target, this.side * -2.5, jump ? 'jump' : 'float');
+     return server;
+diff --git a/src/app/bot.ts b/src/app/bot.ts
+index f7916ff..a7b4b7f 100644
+--- a/src/app/bot.ts
++++ b/src/app/bot.ts
+@@ -59,6 +59,9 @@ function steerExactly(intent: Intent, moveX: number, moveZ: number, sprint: bool
+  */
+ const AUTOPILOT_SEED = 77;
+ 
++/** PROBE: the yaw that faces the net from this side. The autopilots were written for the home side (yaw 0, their court at -z) */
++const netYaw = (side: 1 | -1): number => (side === 1 ? 0 : Math.PI);
++
+ /**
+  * Autopilot for the spike drill. It drives the user's athlete through the
+  * same input path as a player for every action (Space plant/jump, mouse
+@@ -147,7 +150,7 @@ export class SpikeBot {
+       this.holding = false;
+       this.mx = this.mz = 0;
+       this.sprint = false;
+-      g.rig.yaw = 0;
++      g.rig.yaw = netYaw(me.side);
+       g.rig.pitch = g.rig.mode === 'fp' ? 0.25 : -0.3;
+       return;
+     }
+@@ -161,7 +164,7 @@ export class SpikeBot {
+     const aimYaw = yawFromDir(plan.aim.x - plan.contact.x, plan.aim.z - plan.contact.z);
+     switch (this.phase) {
+       case 'approach': {
+-        g.rig.yaw = 0;
++        g.rig.yaw = netYaw(me.side);
+         // open loop: the plan was found by simulating these exact inputs
+         if (now >= plan.tStart - 1e-6) {
+           this.mx = plan.dir.x;
+@@ -278,7 +281,7 @@ export class SpikeBot {
+       a.cmd.moveX = running ? dir.x : 0;
+       a.cmd.moveZ = running ? dir.z : 0;
+       a.cmd.sprint = running;
+-      a.cmd.faceYaw = a.state === 'air' ? this.aimYawGuess : 0;
++      a.cmd.faceYaw = a.state === 'air' ? this.aimYawGuess : netYaw(me.side);
+       if (!pressed && t >= tPress - 1e-9) {
+         a.jumpPress();
+         pressed = true;
+@@ -301,12 +304,12 @@ export class SpikeBot {
+     const hold = PLAYER.loadMax - 0.02;
+     const off = new THREE.Vector3();
+     const prevYaw = me.yaw;
+-    me.yaw = 0;
++    me.yaw = netYaw(me.side);
+     me.idealContact(off, new THREE.Vector3(0, 0, 0));
+     me.yaw = prevYaw;
+     off.y = me.standReach - 0.16;
+     let H = me.jumpMax;
+-    const aim = new THREE.Vector3(2.5, 0, -7);
++    const aim = new THREE.Vector3(2.5 * me.side, 0, -7 * me.side);
+     const drill = drillView(g);
+     const zone = drill?.zone;
+     if (zone && typeof zone.x0 === 'number' && typeof zone.z0 === 'number') aim.set((zone.x0 + zone.x1) / 2, 0, (zone.z0 + zone.z1) / 2);
+@@ -314,7 +317,7 @@ export class SpikeBot {
+     const early: ApproachPlan | null = drill?.earlyPlan && drill.earlyFor === g.ball.lastTouch ? drill.earlyPlan : null;
+     const quick = !early && me.role === 'MB' && g.ball.lastTouch?.kind !== 'set';
+     if (early) {
+-      this.aimYawGuess = 0;
++      this.aimYawGuess = netYaw(me.side);
+       best = { tStart: early.tStart, tPress: early.tPress, tc: early.tc, contact: early.contact, dir: early.dir };
+     } else if (quick) {
+       // middle quick: leave the floor as the setter touches the pass
+@@ -333,8 +336,8 @@ export class SpikeBot {
+         sx = this.b.x;
+       }
+       if (tSet < 0) return;
+-      this.aimYawGuess = 0;
+-      const p = planQuick(me, now, quickSpot(sx, me.side), tSet, 0, 0, hold);
++      this.aimYawGuess = netYaw(me.side);
++      const p = planQuick(me, now, quickSpot(sx, me.side), tSet, netYaw(me.side), netYaw(me.side), hold);
+       if (p) best = { tStart: p.tStart, tPress: p.tPress, tc: p.tc, contact: p.contact, dir: p.dir };
+     }
+     for (let iter = 0; iter < 3 && !quick && !early; iter++) {
+@@ -407,7 +410,7 @@ export class BlockBot {
+     const now = g.simTime;
+     const lt = ball.lastTouch;
+     const theirSet = ball.active && lt && lt.side !== me.side && lt.kind === 'set';
+-    g.rig.yaw = 0;
++    g.rig.yaw = netYaw(me.side);
+     g.rig.pitch = g.rig.mode === 'fp' ? 0.1 : -0.15;
+     this.mx = 0;
+     // commit block: their middle leaving the floor in front of us before the set is a quick
+@@ -520,7 +523,7 @@ export class TouchBot {
+       return;
+     }
+     const pred = ball.ensurePrediction(g.env, now);
+-    let yaw = 0;
++    let yaw = netYaw(me.side);
+     if (this.kind === 'set') {
+       const opts = drillView(g)?.setOptions?.(me);
+       if (opts && opts.length) {
+@@ -533,7 +536,7 @@ export class TouchBot {
+           g.input.down(code);
+           g.input.up(code);
+         }
+-      } else yaw = Math.PI / 2;
++      } else yaw = (Math.PI / 2) * me.side;
+     }
+     g.rig.yaw = yaw;
+     g.rig.pitch = this.kind === 'set' ? 0.3 : -0.1;
+@@ -660,8 +663,9 @@ export class ServeBot {
+   /** look where the serve is aimed, from `from` (the feet, or the ball once the arm is swinging) */
+   private look(from: { x: number; z: number }): void {
+     const g = this.g;
++    const s = g.me.side;
+     g.rig.pitch = aimPitchFor(Math.abs(this.aim.z), g.rig.mode === 'fp');
+-    g.rig.yaw = yawFromDir(this.aim.x - from.x, this.aim.z - from.z);
++    g.rig.yaw = yawFromDir(this.aim.x * s - from.x, this.aim.z * s - from.z);
+   }
+ 
+   /** wind up as the ball comes into reach and release so the hand meets it; true once released */
+@@ -706,7 +710,7 @@ export class ServeBot {
+         this.aim = SERVE_AIMS[this.served % SERVE_AIMS.length];
+         // a standing serve is tossed the way it will be hit; a run-up goes straight in and aims in the air
+         if (standing) this.look(me.pos);
+-        else g.rig.yaw = 0;
++        else g.rig.yaw = netYaw(me.side);
+         if (this.t > 0.5) {
+           inp.down('KeyQ');
+           const q = this.quality;
+@@ -736,13 +740,13 @@ export class ServeBot {
+           }
+           break;
+         }
+-        this.plan = planApproach(me, g.ball.ensurePrediction(g.env, now), now, 0, 0);
++        this.plan = planApproach(me, g.ball.ensurePrediction(g.env, now), now, netYaw(me.side), netYaw(me.side));
+         if (this.plan) this.to('approach');
+         break;
+       }
+       case 'approach': {
+         const plan = this.plan!;
+-        g.rig.yaw = 0;
++        g.rig.yaw = netYaw(me.side);
+         if (now >= plan.tStart - 1e-6) {
+           this.mx = plan.dir.x;
+           this.mz = plan.dir.z;
+diff --git a/src/game/modes/miniRally.ts b/src/game/modes/miniRally.ts
+index 4250955..839d9c3 100644
+--- a/src/game/modes/miniRally.ts
++++ b/src/game/modes/miniRally.ts
+@@ -1,7 +1,8 @@
+-import { AI, MINI_RALLY, SET_PICK } from '../../config';
++import { AI, COURT, MINI_RALLY, SERVE, SET_PICK } from '../../config';
+ import { netYaw } from '../../ai/brain';
+ import { serveAim } from '../../ai/server';
+-import { PASSERS, SLOT_ROLE, SLOTS, TeamAI, USER_SLOT, type SetterRead } from '../../ai/team';
++import { PASSERS, SLOT_KEY, SLOT_ROLE, SLOTS, TeamAI, USER_SLOT, type SetterRead, type Slot } from '../../ai/team';
++import type { RosterEntry } from './mode';
+ import { Athlete } from '../athlete';
+ import {
+   applyCalls,
+@@ -30,6 +31,24 @@ import { Mode } from './mode';
+ 
+ type Phase = 'prepare' | 'serve' | 'live' | 'dead';
+ 
++/**
++ * PROBE: one side's setter calls. On main there is one set of these, the home side's, and it is the
++ * user's (`g.me`). A human setter on either side needs their own: their calls, the brains of the
++ * hitters who run them, and whether this ball's pass is out of system.
++ */
++interface SetSide {
++  team: TeamAI;
++  calls: SetterCalls;
++  hitters: CallHitters;
++  /** this side's setter, when a human plays it (null: a brain sets, or the autopilot demo) */
++  setter: Athlete | null;
++  oos: boolean;
++  callsFor: unknown;
++}
++
++/** PROBE: the lane a human hitter in this slot is set in when a human sets them (as `TeamAI.callSet` has it for the AI setter) */
++const HUMAN_LANE: Partial<Record<Slot, 'OH' | 'MB' | 'OPP' | 'L'>> = { OH1: 'OH', MB: 'MB', OPP: 'OPP', OH2: 'L' };
++
+ /** a backup's set (the libero's) is a high ball to a pin */
+ const PIN_PICKS: readonly SetterKey[] = ['OH', 'OPP'];
+ 
+@@ -64,13 +83,23 @@ export class MiniRally extends Mode {
+   private callIdx = 0;
+   /** the user setter's pick (keys 1-4: outside, middle, opposite, pipe) and calls (the picked key again) */
+   private setterCalls = new SetterCalls();
+-  private callsFor: unknown = null;
+   /** the hitters the user sets, by key (outside OH1, middle, opposite, pipe OH2) */
+   private hitters: CallHitters = new Map();
+   /** the pass to the user setter is off the net: everything goes up high, no middle */
+-  private outOfSystem = false;
++  private get outOfSystem(): boolean {
++    return this.sides[1].oos;
++  }
++  private set outOfSystem(v: boolean) {
++    this.sides[1].oos = v;
++  }
+   /** the floor ring at the spot the user is setting to */
+   private pickRing!: RingMark;
++  /** PROBE: every human in the game, with their side and slot */
++  private humans: RosterEntry[] = [];
++  /** PROBE: each side's setter calls (home's are `setterCalls` and `hitters`, as on main) */
++  private sides!: Record<1 | -1, SetSide>;
++  /** PROBE: who serves this point (a human may: `canServe`) */
++  server: Athlete | null = null;
+ 
+   setup(): void {
+     const g = this.g;
+@@ -86,45 +115,29 @@ export class MiniRally extends Mode {
+     this.home.playsOn = !this.userSetter;
+     this.home.playPool = wheelPlays;
+     this.away.playsOn = true;
+-    const userSlot = USER_SLOT[this.position];
++    this.home.humanServes = this.away.humanServes = !!g.humanServes;
++    // PROBE: the humans come from the host's roster (any slot, either side); without one, the one user at home
++    this.humans = g.humans ?? [{ athlete: g.me, side: 1, slot: USER_SLOT[this.position] }];
+     let seed: number = MINI_RALLY.cast.seed;
+-    for (const slot of SLOTS) {
+-      if (slot === userSlot) {
+-        if (g.autoUser) g.me.isUser = false;
+-        this.home.add(slot, g.me, !g.autoUser);
+-        continue;
++    for (const team of [this.home, this.away]) {
++      for (const slot of SLOTS) {
++        const human = this.humans.find((h) => h.side === team.side && h.slot === slot);
++        if (human) {
++          if (g.autoUser) human.athlete.isUser = false;
++          team.add(slot, human.athlete, !g.autoUser);
++          continue;
++        }
++        const a = new Athlete(SLOT_ROLE[slot], team.side);
++        g.addAthlete(a, seed++);
++        this.spawned.push(a);
++        team.add(slot, a, false);
+       }
+-      const a = new Athlete(SLOT_ROLE[slot], 1);
+-      g.addAthlete(a, seed++);
+-      this.spawned.push(a);
+-      this.home.add(slot, a, false);
+-    }
+-    for (const slot of SLOTS) {
+-      const a = new Athlete(SLOT_ROLE[slot], -1);
+-      g.addAthlete(a, seed++);
+-      this.spawned.push(a);
+-      this.away.add(slot, a, false);
+     }
+     this.hitters.clear();
+-    for (const [k, slot] of [
+-      ['OH', 'OH1'],
+-      ['MB', 'MB'],
+-      ['OPP', 'OPP'],
+-      ['PIPE', 'OH2'],
+-    ] as const) {
+-      const a = this.home.players.get(slot);
+-      const brain = a && !a.isUser ? this.home.brains.get(a)?.hitter : null;
+-      // a hitter whose call is a quick goes on the pass: in system the team's read of it, off a bad pass only when you ask them
+-      const read = (gm: AiHost) => this.home.passToSetter(gm) ?? (this.setterCalls.asksFast(k) ? passToUser(gm, this.g.me) : null);
+-      if (a && brain) this.hitters.set(k, { a, brain, read });
+-    }
+-    // your hitters run your calls (applyCalls, startCallRuns), never a fast set of their own off your pass
+-    if (this.userSetter) {
+-      applyCalls(this.hitters, this.setterCalls, false);
+-      this.setterCalls.canAsk = (k) => canAskFast(g, g.me, this.setterCalls, k);
+-      this.setterCalls.onAsk = (k) => askFast(g, g.me, this.hitters, this.setterCalls, k);
+-      this.setterCalls.canHold = (k) => holdForHigh(this.hitters, k);
+-    }
++    this.sides = {
++      1: this.setSide(this.home, this.setterCalls, this.hitters),
++      [-1]: this.setSide(this.away, new SetterCalls(), new Map()),
++    } as Record<1 | -1, SetSide>;
+     this.pickRing = g.markers.ring(MINI_RALLY.ring.colour, MINI_RALLY.ring.size);
+     this.pickRing.visible = false;
+     g.hud.setTitle('Mini Rally · you are the ' + g.me.stats.name);
+@@ -141,6 +154,109 @@ export class MiniRally extends Mode {
+     );
+   }
+ 
++  /**
++   * PROBE: one side's setter calls, as `setup` built the home side's on main: the brains of its AI
++   * hitters by key, and, when a human sets for it, those hitters running that human's calls.
++   */
++  private setSide(team: TeamAI, calls: SetterCalls, hitters: CallHitters): SetSide {
++    const g = this.g;
++    const S = team.players.get('S');
++    const setter = S && S.isUser && !g.autoUser ? S : null;
++    for (const [k, slot] of [
++      ['OH', 'OH1'],
++      ['MB', 'MB'],
++      ['OPP', 'OPP'],
++      ['PIPE', 'OH2'],
++    ] as const) {
++      const a = team.players.get(slot);
++      const brain = a && !a.isUser ? team.brains.get(a)?.hitter : null;
++      // a hitter whose call is a quick goes on the pass: in system the team's read of it, off a bad pass only when you ask them
++      const read = (gm: AiHost) => team.passToSetter(gm) ?? (calls.asksFast(k) ? passToUser(gm, setter ?? g.me) : null);
++      if (a && brain) hitters.set(k, { a, brain, read });
++    }
++    // your hitters run your calls (applyCalls, startCallRuns), never a fast set of their own off your pass
++    if (setter) {
++      applyCalls(hitters, calls, false);
++      calls.canAsk = (k) => canAskFast(g, setter, calls, k);
++      calls.onAsk = (k) => askFast(g, setter, hitters, calls, k);
++      calls.canHold = (k) => holdForHigh(hitters, k);
++    }
++    return { team, calls, hitters, setter, oos: false, callsFor: null };
++  }
++
++  /**
++   * PROBE(drop-in-out): the cast changed under the drill: a brain took over a player's athlete, or
++   * a player took over a brain's. What `setup` worked out once from the cast is worked out again:
++   * the roster, and for each side who sets and which hitters' brains run a human setter's calls.
++   * The hitters' brains go back to their own lanes first, so that a side whose human setter left
++   * is run by its AI setter as a side that never had one.
++   */
++  reseat(): void {
++    const g = this.g;
++    this.humans = g.humans ?? this.humans;
++    for (const side of [1, -1] as const) {
++      const S = this.sides[side];
++      const was = S.setter;
++      S.hitters.clear();
++      S.calls.canAsk = S.calls.onAsk = S.calls.canHold = null;
++      const next = this.setSide(S.team, S.calls, S.hitters);
++      S.setter = next.setter;
++      // the human setter left: their hitters' brains go back to their own lanes and their own read of the pass
++      if (was && !next.setter) for (const b of S.team.brains.values()) b.baseRun();
++      // the pass is in the air (the calls are locked): the hitters keep the lanes this ball gave them
++      if (next.setter && S.calls.locked) applyCalls(S.hitters, S.calls, S.oos);
++      // (on main: `home.playsOn = !userSetter`, read once. The coordinator calls no play for a human setter anyway)
++      S.team.playsOn = true;
++    }
++  }
++
++  /**
++   * PROBE(drop-in-out): no point is being played and no serve has begun: after the point is
++   * awarded (`dead`) and until the server is told to serve (`prepare`). From then on (`serve`) a
++   * toss may be in the air, and after the serve's contact the ball is live.
++   */
++  get deadBall(): boolean {
++    return this.phase === 'dead' || this.phase === 'prepare';
++  }
++
++  /** PROBE(drop-in-out): where the point is (read by the room, never written) */
++  get pointPhase(): Phase {
++    return this.phase;
++  }
++
++  /**
++   * PROBE(drop-in-out): a brain has just taken over `a`, who may be in the middle of a serve. A
++   * new brain has no job, and the drill tells its server to serve once (`step`, `prepare`), so
++   * without this a server who leaves before the contact leaves the serve to the serve clock.
++   * Returns what it did.
++   */
++  takeOverServe(a: Athlete): 'none' | 'toss' | 'serve' {
++    const g = this.g;
++    if (this.phase !== 'serve' || a.side !== this.servingSide) return 'none';
++    const team = a.side === 1 ? this.home : this.away;
++    const b = team.brains.get(a);
++    if (!b || a !== this.server) return 'none';
++    const recv = a.side === 1 ? this.away : this.home;
++    const passers = (['OH1', 'OH2', 'L'] as const).map((s) => recv.players.get(s)).filter((p) => p !== undefined);
++    const aim = serveAim(
++      passers.map((p) => p.pos),
++      recv.side,
++      g.rng,
++      false,
++    );
++    b.job = 'serve';
++    if (g.contact.serving === a) {
++      // the toss is in the air: the brain swings at it (a standing float's swing, whatever the toss was for).
++      // An arm the player had already drawn back is put down first: the server's brain swings from a toss, not from a wind-up
++      if (a.action?.kind === 'windup') a.startAction('toss', g.simTime);
++      b.server.serve(aim, a.pos.x, 'float');
++      b.server.phase = 'toss';
++      return 'toss';
++    }
++    b.server.serve(aim, a.pos.x, 'float');
++    return 'serve';
++  }
++
+   /** the set call for the next ball the setter gives you (0-based; 0 = your position's default) */
+   selectCall(i: number): void {
+     if (!this.plays || i < 0 || i >= this.plays.length) return;
+@@ -226,17 +342,36 @@ export class MiniRally extends Mode {
+     this.away.serving = this.servingSide === -1;
+     this.home.place(homeForm);
+     this.away.place(awayForm);
+-    const spot = this.home.formSpot(homeForm, USER_SLOT[this.position]);
+-    const me = g.me;
+-    if (first) g.placeUser(spot.x, spot.z, 0);
+-    else if (Math.hypot(me.pos.x - spot.x, me.pos.z - spot.z) > MINI_RALLY.slack) g.returnUser(spot.x, spot.z, 0, MINI_RALLY.walkBackMax);
++    // PROBE: who serves is known before the serve, so that a human server is put behind their end line
++    const serving = this.servingSide === 1 ? this.home : this.away;
++    this.server = serving.server();
++    // PROBE: every human is put on (or walked back to) their own spot, facing their own net
++    for (const h of this.humans) {
++      const team = h.side === 1 ? this.home : this.away;
++      const spot =
++        h.athlete === this.server && h.athlete.isUser
++          ? { x: -2.5 * h.side, z: h.side * (COURT.halfLength + SERVE.float.back) }
++          : team.formSpot(h.side === 1 ? homeForm : awayForm, h.slot);
++      const yaw = netYaw(h.side);
++      const a = h.athlete;
++      const mine = a === g.me;
++      if (first) {
++        if (mine) g.placeUser(spot.x, spot.z, yaw);
++        else g.placeHuman?.(a, spot.x, spot.z, yaw);
++      } else if (Math.hypot(a.pos.x - spot.x, a.pos.z - spot.z) > MINI_RALLY.slack) {
++        if (mine) g.returnUser(spot.x, spot.z, yaw, MINI_RALLY.walkBackMax);
++        else g.returnHuman?.(a, spot.x, spot.z, yaw, MINI_RALLY.walkBackMax);
++      }
++    }
+     this.phase = 'prepare';
+     this.t = 0;
+     this.userTouches = 0;
+-    this.outOfSystem = false;
+     // (after a point the calls were freed at its end, so what you picked since stays; a re-serve
+     // in the middle of a rally frees them here)
+-    if (this.setterCalls.locked) this.setterCalls.nextBall(g.settings.keepSetPick);
++    for (const S of [this.sides[1], this.sides[-1]]) {
++      S.oos = false;
++      if (S.calls.locked) S.calls.nextBall(g.settings.keepSetPick);
++    }
+     this.jumpCalled = false;
+     g.hud.clearCall();
+     this.updateScore();
+@@ -253,11 +388,13 @@ export class MiniRally extends Mode {
+   }
+ 
+   /** our first ball is in the air and the second is the user's (our setter, or the libero backing up) */
+-  userSetsNext(): boolean {
++  userSetsNext(a: Athlete = this.g.me): boolean {
++    // PROBE: asked about an athlete (any seat's, either side); with none, about `g.me` as on main
+     const g = this.g;
+     const lt = g.ball.lastTouch;
+-    if (g.autoUser || !lt || lt.side !== 1 || lt.athlete === g.me || this.home.touches !== 1) return false;
+-    return (lt.kind === 'pass' || lt.kind === 'dig' || lt.kind === 'free') && this.home.secondBy === g.me;
++    const team = a.side === 1 ? this.home : this.away;
++    if (g.autoUser || !lt || lt.side !== a.side || lt.athlete === a || team.touches !== 1) return false;
++    return (lt.kind === 'pass' || lt.kind === 'dig' || lt.kind === 'free') && team.secondBy === a;
+   }
+ 
+   private updateScore(): void {
+@@ -305,6 +442,13 @@ export class MiniRally extends Mode {
+         this.pickRing.fade(SET_PICK.ring.lit, dt);
+       }
+     }
++    // PROBE: a human setter who is not `g.me` picks with their own keys, when the host can hand them over
++    for (const S of [this.sides[1], this.sides[-1]]) {
++      const setter = S.setter;
++      if (!setter || setter === g.me || !g.keyPressedBy) continue;
++      S.calls.canCall = true;
++      S.calls.readKeys({ consumePress: (code) => g.keyPressedBy!(setter, code) });
++    }
+     if (!this.plays) return;
+     for (let i = 0; i < this.plays.length; i++) if (this.g.keyPressed('Digit' + (i + 1))) this.selectCall(i);
+   }
+@@ -350,14 +494,32 @@ export class MiniRally extends Mode {
+   setOptions(a: Athlete) {
+     // the user as setter: their hitters at their calls. As the libero backing up the setter (who
+     // played the first ball) the set is out of system: high balls to the pins, no quick, no pipe
+-    const backup = a !== this.home.players.get('S');
+-    const far = Math.hypot(a.pos.x - SETTER_SPOT.x, a.pos.z - SETTER_SPOT.z) > AI.outOfSystem;
+-    const opts = callOptions(this.g, this.hitters, this.setterCalls, backup || this.outOfSystem || far);
++    // PROBE: of the setter's own side (on main: always the home side's hitters and calls)
++    const S = this.sides[a.side];
++    const s = a.side;
++    const backup = a !== S.team.players.get('S');
++    const far = Math.hypot(a.pos.x - SETTER_SPOT.x * s, a.pos.z - SETTER_SPOT.z * s) > AI.outOfSystem;
++    const oos = backup || S.oos || far;
++    const opts = callOptions(this.g, S.hitters, S.calls, oos);
++    // PROBE: a human hitter has no brain to run a call, so no entry in `hitters`: they are set in
++    // their slot's lane, as the AI setter sets a user (the quick for a middle who is up; else a high ball)
++    for (const [slot, h] of S.team.players) {
++      const lane = HUMAN_LANE[slot];
++      const key = SLOT_KEY[slot];
++      if (!h.isUser || h === a || !lane || !key || this.g.autoUser) continue;
++      if (lane === 'MB' && oos) continue;
++      const set = S.team.callSetFor(h, lane, oos);
++      if (lane === 'MB' && !('onTime' in set && set.onTime)) continue;
++      opts.push({ ...set, label: `${key} human`, key, outOfSystem: oos });
++    }
+     return backup ? opts.filter((o) => o.key !== 'PIPE') : opts;
+   }
+ 
+   setPick(a: Athlete): SetPick | null {
+-    return a === this.g.me ? this.setterCalls.pick : null;
++    if (a === this.g.me) return this.setterCalls.pick;
++    // PROBE: another human setter's own pick
++    const S = this.sides[a.side];
++    return a === S.setter ? S.calls.pick : null;
+   }
+ 
+   /** the setter picks any hitter; the libero, backing up, only the pins (a high ball) */
+@@ -388,7 +550,8 @@ export class MiniRally extends Mode {
+   }
+ 
+   canServe(a: Athlete): boolean {
+-    return this.phase === 'serve' && a.side === this.servingSide && !a.isUser;
++    // PROBE: a human serves when they are the server (on main the user never is)
++    return this.phase === 'serve' && a.side === this.servingSide && (!a.isUser || a === this.server);
+   }
+ 
+   hint(): string {
+@@ -470,19 +633,24 @@ export class MiniRally extends Mode {
+     const yours = this.home.receiver === g.me || backup || this.yourFreeBall;
+     // your pick: locked in once our first ball is played, a fresh one after your set or once the ball is theirs
+     const lt = g.ball.lastTouch;
+-    if (lt !== this.callsFor) {
+-      this.callsFor = lt;
+-      const mine = lt?.athlete === g.me;
+-      if (lt && this.setterCalls.touched({ mine, kind: lt.kind, ours: lt.side === 1 }, this.home.touches, g.settings.keepSetPick)) {
+-        // a pass for you to set: your hitters run your calls (the fast ones before your touch)
+-        this.outOfSystem = false;
+-        if (this.userSetter && !mine) this.outOfSystem = startCallRuns(g, g.me, this.hitters, this.setterCalls);
++    // PROBE: each side's calls (on main: the home side's only, and `mine` is `g.me`'s touch)
++    for (const S of [this.sides[1], this.sides[-1]]) {
++      const side = S.team.side;
++      if (lt !== S.callsFor) {
++        S.callsFor = lt;
++        const by = lt?.athlete ?? null;
++        const mine = !!by && by.side === side && (by === g.me || by.isUser);
++        if (lt && S.calls.touched({ mine, kind: lt.kind, ours: lt.side === side }, S.team.touches, g.settings.keepSetPick)) {
++          // a pass for you to set: your hitters run your calls (the fast ones before your touch)
++          S.oos = false;
++          if (S.setter && by !== S.setter) S.oos = startCallRuns(g, S.setter, S.hitters, S.calls);
++        }
+       }
++      // until the pass, your hitters line up for your calls
++      if (S.setter && !S.calls.locked) applyCalls(S.hitters, S.calls, false);
++      // a hitter who could not make their called run (still at the net from a block) waits for a high ball
++      if (S.setter) syncRuns(S.hitters, S.calls);
+     }
+-    // until the pass, your hitters line up for your calls
+-    if (this.userSetter && !this.setterCalls.locked) applyCalls(this.hitters, this.setterCalls, false);
+-    // a hitter who could not make their called run (still at the net from a block) waits for a high ball
+-    if (this.userSetter) syncRuns(this.hitters, this.setterCalls);
+     if (yours && this.lastReceiverMsg !== g.ball.lastTouch) {
+       this.lastReceiverMsg = g.ball.lastTouch;
+       g.hud.message(backup ? 'Your set!' : 'Your ball!', MINI_RALLY.say.yours);
+@@ -608,7 +776,7 @@ export class MiniRally extends Mode {
+     g.ballLive = false;
+     g.judge.disarm();
+     // the next ball is a new one to call: the keys and the wheel open while the banner shows
+-    this.setterCalls.nextBall(g.settings.keepSetPick);
++    for (const S of [this.sides[1], this.sides[-1]]) S.calls.nextBall(g.settings.keepSetPick);
+     if (winner === 1) this.scoreHome++;
+     else this.scoreAway++;
+     this.reps++;
+diff --git a/src/game/modes/mode.ts b/src/game/modes/mode.ts
+index 44829f5..59e4900 100644
+--- a/src/game/modes/mode.ts
++++ b/src/game/modes/mode.ts
+@@ -59,6 +59,13 @@ export interface DrillHud {
+   clearCall(): void;
+ }
+ 
++/** PROBE: one human's place in a six-a-side game. `slot` is a `Slot` of src/ai/team.ts (a string here: the drills do not import the AI's types into the host) */
++export interface RosterEntry {
++  athlete: Athlete;
++  side: 1 | -1;
++  slot: 'S' | 'OH1' | 'MB' | 'OPP' | 'OH2' | 'L';
++}
++
+ /**
+  * What a drill may use of the game. It is everything a brain may use (`AiHost`), and what a drill
+  * needs on top: the judge, the cast of athletes, the user's seat, the lesson, and the few parts of
+@@ -73,6 +80,16 @@ export interface DrillHost extends AiHost {
+   addAthlete(a: Athlete, seed?: number, kitKind?: 'team' | 'coach'): unknown;
+   removeAthlete(a: Athlete): void;
+ 
++  // ---- PROBE: every human in the game (absent: the one user, `me`, at home in the drill's position)
++  readonly humans?: RosterEntry[];
++  /** PROBE: `placeUser` / `returnUser` for a human who is not `me` */
++  placeHuman?(a: Athlete, x: number, z: number, yaw: number): void;
++  returnHuman?(a: Athlete, x: number, z: number, yaw: number, maxT?: number): void;
++  /** PROBE: `keyPressed` for the human who plays `a` (a command key of their own seat) */
++  keyPressedBy?(a: Athlete, code: string): boolean;
++  /** PROBE: a team's server is its back-row outside whoever plays it (absent: a brain serves whenever one can) */
++  readonly humanServes?: boolean;
++
+   // ---- the user's seat
+   readonly me: Athlete;
+   /** a command key was pressed (`COMMAND_KEYS`: the calls, their block, the next feed). True once for each press */
+@@ -171,7 +188,7 @@ export abstract class Mode {
+   /** the user setter's calls while a play can still be called (before the pass): the play wheel opens on them */
+   playCalls?(): import('../setterCalls').SetterCalls | null;
+   /** the ball in flight is the user's to set (shows where to stand for it) */
+-  userSetsNext?(): boolean;
++  userSetsNext?(a?: Athlete): boolean;
+   canServe?(a: Athlete): boolean;
+   /** redraw the title and the score line (the first-run lesson shortens them, and has just ended) */
+   refreshHud?(): void;
+diff --git a/src/game/seat.ts b/src/game/seat.ts
+index 0684f38..58c541c 100644
+--- a/src/game/seat.ts
++++ b/src/game/seat.ts
+@@ -39,7 +39,7 @@ export interface SeatSim {
+    * player, as the drills have one: with a second seat it has to be asked about an athlete
+    * (docs/adr/0011, not built).
+    */
+-  readonly drill: { userSetsNext?(): boolean } | null;
++  readonly drill: { userSetsNext?(a?: Athlete): boolean } | null;
+ }
+ 
+ /**
+@@ -145,7 +145,7 @@ export class Seat {
+    */
+   beforeStep(): void {
+     const me = this.body;
+-    const sets = !!this.sim.drill?.userSetsNext?.();
++    const sets = !!this.sim.drill?.userSetsNext?.(me);
+     me.jumpSets = sets && !!this.host.autoJumpSet?.();
+     // what the arms get ready for in the air, chosen on the floor (a jump keeps what it went up for)
+     if (me.grounded) me.airIntent = sets ? 'set' : 'attack';
+@@ -214,7 +214,7 @@ export class Seat {
+     const me = this.body;
+     const contact = this.sim.contact;
+     const assist = contact.setAssist(me);
+-    if (!this.intent.helped || assist <= 0 || me.state !== 'ground' || !this.sim.drill?.userSetsNext?.()) return;
++    if (!this.intent.helped || assist <= 0 || me.state !== 'ground' || !this.sim.drill?.userSetsNext?.(me)) return;
+     if (me.action?.kind === 'set' && me.action.absorbing) return;
+     // going up for it: the steps go to where the hop takes off from (the spot, less what your run carries)
+     const jump = contact.setCatch(me)?.jump;
+diff --git a/src/game/simulation.ts b/src/game/simulation.ts
+index 08ba646..7c8ab8b 100644
+--- a/src/game/simulation.ts
++++ b/src/game/simulation.ts
+@@ -57,7 +57,7 @@ export interface SimDrill {
+   setPick?(a: Athlete): SetPick | null;
+   canServe?(a: Athlete): boolean;
+   /** the next ball is the player's to set (a pass is in the air for them): their seat takes the last steps onto it, and takes them up for it */
+-  userSetsNext?(): boolean;
++  userSetsNext?(a?: Athlete): boolean;
+ }
+ 
+ /**
+@@ -109,10 +109,30 @@ export class Simulation implements AiHost {
+ 
+   /** give a player a seat: the athlete is theirs to play from now on */
+   addSeat(athlete: Athlete, host: SeatHost = {}): Seat {
+-    const seat = new Seat(this.seats.length, athlete, this, host);
++    // PROBE(drop-in-out): a seat's id is never reused (on main it is the index when added, which a removal would hand to someone else)
++    const seat = new Seat(this.nextSeatId++, athlete, this, host);
+     this.seats.push(seat);
+     return seat;
+   }
++  private nextSeatId = 0;
++
++  /**
++   * PROBE(drop-in-out): a player's seat is taken away (they left): nothing plays their athlete
++   * until someone gives it a brain. What the seat did for the body every step goes with it (the
++   * auto jump set), and what the athlete is in the middle of is left as it is.
++   */
++  removeSeat(seat: Seat): void {
++    const i = this.seats.indexOf(seat);
++    if (i < 0) return;
++    this.seats.splice(i, 1);
++    seat.athlete.isUser = false;
++    seat.athlete.jumpSets = false;
++  }
++
++  /** PROBE(drop-in-out): take an athlete's brain away (a player is given the athlete) */
++  removeBrain(a: Athlete): void {
++    this.brains.delete(a);
++  }
+ 
+   /** the seat that plays this athlete, if a player does */
+   seatOf(a: Athlete): Seat | undefined {
+diff --git a/tests/probe/baseline.test.ts b/tests/probe/baseline.test.ts
+new file mode 100644
+index 0000000..10dc545
+--- /dev/null
++++ b/tests/probe/baseline.test.ts
+@@ -0,0 +1,44 @@
++import { describe, expect, it } from 'vitest';
++import type { PositionId } from '../../src/config';
++import { headlessGame } from '../headlessGame';
++
++// PROBE (not for merging): a fingerprint of the solo Mini Rally, to show that the multi-seat probe's
++// changes to src/ leave solo play exactly as it was. Printed before the changes and compared after.
++function fingerprint(pos: PositionId, seed: number, seconds: number): string {
++  const game = headlessGame('rally', pos, seed);
++  // FNV-1a over the bytes of every position, every frame
++  let hash = 0x811c9dc5;
++  const h = {
++    update(bytes: Uint8Array | string): void {
++      const b = typeof bytes === 'string' ? new TextEncoder().encode(bytes) : bytes;
++      for (let i = 0; i < b.length; i++) hash = Math.imul(hash ^ b[i], 0x01000193) >>> 0;
++    },
++  };
++  const buf = new Float64Array(3);
++  for (let f = 0; f < seconds * 60; f++) {
++    game.frame();
++    const p = game.sim.ball.state.p;
++    buf[0] = p.x;
++    buf[1] = p.y;
++    buf[2] = p.z;
++    h.update(new Uint8Array(buf.buffer));
++    for (const a of game.sim.athletes) {
++      buf[0] = a.pos.x;
++      buf[1] = a.pos.y;
++      buf[2] = a.pos.z;
++      h.update(new Uint8Array(buf.buffer));
++    }
++  }
++  h.update(game.touches.join('\n'));
++  h.update(game.outcomes.join('\n'));
++  return `${pos}/${seed}: ${hash.toString(16).padStart(8, '0')} touches ${game.touches.length} outcomes ${game.outcomes.length}`;
++}
++
++describe('probe: solo Mini Rally fingerprint', () => {
++  it('prints the fingerprints', { timeout: 600_000 }, () => {
++    const lines: string[] = [];
++    for (const pos of ['OH', 'MB', 'OPP', 'S', 'L'] as PositionId[]) for (const seed of [7, 2024]) lines.push(fingerprint(pos, seed, 120));
++    console.log('FINGERPRINT\n' + lines.join('\n'));
++    expect(lines.length).toBe(10);
++  });
++});
+diff --git a/tests/probe/creator.test.ts b/tests/probe/creator.test.ts
+new file mode 100644
+index 0000000..446db0a
+--- /dev/null
++++ b/tests/probe/creator.test.ts
+@@ -0,0 +1,115 @@
++import { describe, expect, it } from 'vitest';
++import type { MiniRally } from '../../src/game/modes/miniRally';
++import { Room, slotName } from './room';
++
++// PROBE(drop-in-out) step 4: the first seat ("the creator": the drill, the host and the settings
++// are built round it) is the one that leaves. Scenarios that show what still reads seat 0.
++const run = (room: Room, until: number): void => {
++  if (!room.run(until)) throw new Error(room.game.errors.join('\n'));
++};
++type Priv = { userSetter: boolean; userSetsKeys: boolean; position: string; plays: unknown };
++const priv = (m: MiniRally): Priv => m as unknown as Priv;
++
++describe('probe: the creator leaves', () => {
++  it('reports', { timeout: 900_000 }, () => {
++    const out: string[] = [];
++
++    // ---- 1. the creator is the home setter, leaves, and a newcomer takes the home setter
++    {
++      const room = new Room({ seed: 11, creators: [{ side: 1, slot: 'S' }], takeover: 'fixed', grace: 0 });
++      const creator = room.slots.find((s) => s.seat)!;
++      room.join('guest', { side: -1, slot: 'S' });
++      run(room, 30);
++      const me0 = room.sim.me;
++      room.leave(creator.token!);
++      const me1 = room.sim.me;
++      out.push(
++        `1. creator = home S. Before leaving: sim.me is the creator's athlete ${me0 === creator.athlete}. After: sim.me is ${me1 === creator.athlete ? 'still theirs' : `the athlete of ${slotName(room.slots.find((s) => s.athlete === me1)!)} (the next seat in the list)`}; the host's me (a closure on seat 0) is still the creator's athlete: ${room.game.host.me === creator.athlete}, isUser ${room.game.host.me.isUser}`,
++      );
++      out.push(`   the drill: position ${priv(room.mode).position}, userSetter ${priv(room.mode).userSetter}, userSetsKeys ${priv(room.mode).userSetsKeys} (read off the position it was built with, with no human setter at home)`);
++      run(room, 60);
++      room.join('newS', { side: 1, slot: 'S' });
++      run(room, 90);
++      const newS = room.slotOf('newS')!;
++      const guest = room.slotOf('guest')!;
++      // each presses "3" (pick the opposite) between points
++      while (!room.mode.deadBall || room.mode.pointPhase !== 'prepare') room.frame();
++      newS.hands!.input.down('Digit3');
++      guest.hands!.input.down('Digit3');
++      room.frame();
++      newS.hands!.input.up('Digit3');
++      guest.hands!.input.up('Digit3');
++      room.frame();
++      out.push(
++        `   a newcomer on the home setter presses 3: the drill's pick for them is ${room.mode.setPick(newS.athlete) ?? 'none'}; the away human setter presses 3: ${room.mode.setPick(guest.athlete) ?? 'none'} (home: read through seat 0's keys, which nobody presses; away: through their own)`,
++      );
++      run(room, 150);
++      out.push(`   150 s: ${room.counts.points} points, ${room.mode.scoreHome}:${room.mode.scoreAway}, problems ${room.problems().length}`);
++      for (const p of room.problems().slice(0, 5)) out.push(`     ${p}`);
++    }
++
++    // ---- 2. the same on a room built with nobody in seat 0 (a bystander): every player joins the same way
++    {
++      const room = new Room({ seed: 11, takeover: 'fixed', grace: 0 });
++      room.join('first', { side: 1, slot: 'S' });
++      room.join('guest', { side: -1, slot: 'S' });
++      run(room, 30);
++      room.leave('first');
++      run(room, 60);
++      room.join('newS', { side: 1, slot: 'S' });
++      run(room, 90);
++      const newS = room.slotOf('newS')!;
++      while (!room.mode.deadBall || room.mode.pointPhase !== 'prepare') room.frame();
++      newS.hands!.input.down('Digit3');
++      room.frame();
++      newS.hands!.input.up('Digit3');
++      room.frame();
++      out.push(`2. nobody in seat 0 (a bystander off the court), the first player joins like any other: after they leave, a newcomer on the home setter presses 3: pick ${room.mode.setPick(newS.athlete) ?? 'none'}; userSetter ${priv(room.mode).userSetter}`);
++      run(room, 150);
++      out.push(`   150 s: ${room.counts.points} points, problems ${room.problems().length}`);
++    }
++
++    // ---- 3. the creator is the only human at home; two humans away play on
++    {
++      const room = new Room({ seed: 12, creators: [{ side: 1, slot: 'OH1' }], takeover: 'fixed', grace: 0 });
++      const creator = room.slots.find((s) => s.seat)!;
++      room.join('a1', { side: -1, slot: 'OH1' });
++      room.join('a2', { side: -1, slot: 'S' });
++      run(room, 60);
++      const before = room.counts.points;
++      room.leave(creator.token!);
++      run(room, 240);
++      const touches = (token: string): number => room.game.touches.filter((t) => t.a === room.slotOf(token)?.athlete && t.t > 60 && t.grade !== 'Miss').length;
++      out.push(
++        `3. creator = home OH1, the only human at home, leaves at 60 s; two humans away play on to 240 s: ${room.counts.points - before} more points (${room.mode.scoreHome}:${room.mode.scoreAway}), the away humans touched the ball ${touches('a1')} and ${touches('a2')} times after it, problems ${room.problems().length}`,
++      );
++      for (const p of room.problems().slice(0, 5)) out.push(`     ${p}`);
++      out.push(`   last score line written: "${room.game.said.filter((x) => x.startsWith('score')).pop()}" (home is YOU whoever is left)`);
++    }
++
++    // ---- 4. every human leaves
++    {
++      const room = new Room({ seed: 13, creators: [{ side: 1, slot: 'OH1' }], takeover: 'fixed', grace: 0 });
++      const creator = room.slots.find((s) => s.seat)!;
++      room.join('b', { side: 1, slot: 'L' });
++      room.join('c', { side: -1, slot: 'MB' });
++      run(room, 60);
++      const before = room.counts.points;
++      room.leave(creator.token!);
++      room.leave('b');
++      room.leave('c');
++      let simMe = 'an athlete';
++      try {
++        void room.sim.me;
++      } catch (e) {
++        simMe = `throws (${(e as Error).message})`;
++      }
++      run(room, 240);
++      out.push(
++        `4. three humans, all leave at 60 s: the match goes on with twelve brains: ${room.counts.points - before} more points by 240 s (${room.mode.scoreHome}:${room.mode.scoreAway}), problems ${room.problems().length}; seats left ${room.sim.seats.length}; Simulation.me ${simMe}`,
++      );
++    }
++    console.log('PROBE\n' + out.join('\n') + '\nPROBE-END');
++    expect(out.length).toBeGreaterThan(0);
++  });
++});
+diff --git a/tests/probe/join.test.ts b/tests/probe/join.test.ts
+new file mode 100644
+index 0000000..b9986ce
+--- /dev/null
++++ b/tests/probe/join.test.ts
+@@ -0,0 +1,207 @@
++import { describe, expect, it } from 'vitest';
++import { COURT, SERVE } from '../../src/config';
++import { SLOTS, type Slot } from '../../src/ai/team';
++import { Rng } from '../../src/core/mathx';
++import type { Athlete } from '../../src/game/athlete';
++import { Room, type RoomSlot, type Side } from './room';
++
++// PROBE(drop-in-out) step 2: newcomers take over brains' athletes at a dead ball. Every slot is
++// joined and left again and again on its own clock (a leave is made at a dead ball too, so that
++// this run is about joins), and each join is followed: where the point was, where the athlete was
++// and is when the serve is told to go, whether a joiner who is the next server serves, and what the
++// team gives them to do.
++//   JOIN_SEEDS=1,2,3 JOIN_SECONDS=600 JOIN_WHEN=deadBall|dead npx vitest run tests/probe/join.test.ts
++const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
++const SEEDS = (env.JOIN_SEEDS ?? '1,2,3,4').split(',').map(Number);
++const SECONDS = Number(env.JOIN_SECONDS ?? 600);
++const WHEN = (env.JOIN_WHEN ?? 'deadBall') as 'deadBall' | 'dead';
++const LETGO = env.JOIN_LETGO !== '0';
++/** a join after the drill has set the point up has the drill set it up again (`Room.prepareAgain`) */
++const AGAIN = env.JOIN_AGAIN !== '0';
++
++interface Join {
++  seed: number;
++  t: number;
++  side: Side;
++  slot: Slot;
++  phase: string;
++  live: boolean;
++  /** how far the athlete was from the drill's spot for it when taken, and when the next serve was told to go (m) */
++  offAtJoin: number;
++  offAtServe: number;
++  /** they were the server of the next point */
++  server: boolean;
++  /** ...and struck that serve (s after the serve was told to go; -1: the serve clock ran out) */
++  served: number;
++  a: Athlete;
++  until: number;
++  touches: Record<string, number>;
++  setsTo: number;
++  setsToFromHuman: number;
++  attacksOffHumanSet: number;
++}
++
++function play(seed: number) {
++  const room = new Room({ seed, grace: 0, joinWhen: WHEN });
++  room.letGo = LETGO;
++  room.prepareAgain = AGAIN;
++  const rng = new Rng(seed * 104729 + 7);
++  const sim = room.sim;
++  const g = room.game;
++  const mode = room.mode;
++  // each slot's own clock: when it next wants a player, and when that player next wants to go
++  const next = new Map<RoomSlot, number>();
++  for (const s of room.slots) next.set(s, 3 + rng.next() * 25);
++  const joins: Join[] = [];
++  const open = new Map<Athlete, Join>();
++  let seenEvents = 0;
++  let touchIdx = 0;
++  let lastSet: unknown = null;
++  let lastPhase = mode.pointPhase;
++  let serveToldAt = 0;
++  /** the spot the drill has for this athlete as the next serve is told to go */
++  const spot = (s: RoomSlot): { x: number; z: number } => {
++    const team = room.team(s.side);
++    if (mode.server === s.athlete) return { x: -2.5 * s.side, z: s.side * (COURT.halfLength + SERVE.float.back) };
++    return team.formSpot(mode.servingSide === s.side ? 'defense' : 'receive', s.slot);
++  };
++  const off = (s: RoomSlot): number => {
++    const p = spot(s);
++    return Math.hypot(s.athlete.pos.x - p.x, s.athlete.pos.z - p.z);
++  };
++  let ok = true;
++  while (ok && sim.simTime < SECONDS) {
++    const now = sim.simTime;
++    for (const s of room.slots) {
++      if (now < next.get(s)!) continue;
++      if (!s.seat && !room.pending.some((p) => p.side === s.side && p.slot === s.slot)) {
++        room.join(room.token(), { side: s.side, slot: s.slot });
++        next.set(s, now + 35 + rng.next() * 40);
++      } else if (s.seat && mode.deadBall) {
++        room.leave(s.token!, 'bare');
++        open.delete(s.athlete);
++        next.set(s, now + 4 + rng.next() * 20);
++      }
++    }
++    ok = room.frame();
++    // ---- a join was applied this frame
++    for (; seenEvents < room.events.length; seenEvents++) {
++      const e = room.events[seenEvents];
++      if (e.type !== 'join') continue;
++      const s = room.at(e.side!, e.slot!);
++      const j: Join = {
++        seed,
++        t: e.t,
++        side: s.side,
++        slot: s.slot,
++        phase: e.phase!,
++        live: !!e.live,
++        offAtJoin: off(s),
++        offAtServe: -1,
++        server: false,
++        served: -2,
++        a: s.athlete,
++        until: -1,
++        touches: {},
++        setsTo: 0,
++        setsToFromHuman: 0,
++        attacksOffHumanSet: 0,
++      };
++      joins.push(j);
++      open.set(s.athlete, j);
++    }
++    const phase = mode.pointPhase;
++    if (phase === 'serve' && lastPhase !== 'serve') {
++      serveToldAt = sim.simTime;
++      for (const s of room.humans) {
++        const j = open.get(s.athlete);
++        if (!j || j.offAtServe >= 0) continue;
++        j.offAtServe = off(s);
++        j.server = mode.server === s.athlete;
++        if (j.server) j.served = -1;
++      }
++    }
++    lastPhase = phase;
++    for (; touchIdx < g.touches.length; touchIdx++) {
++      const t = g.touches[touchIdx];
++      const j = open.get(t.a);
++      if (t.kind === 'serve' && t.grade !== 'Miss') {
++        if (j && j.server && j.served === -1) j.served = t.t - serveToldAt;
++        // (someone else struck this point's serve: the joiner who was to serve did not)
++        for (const x of open.values()) if (x !== j && x.server && x.served === -1) x.served = -3;
++      }
++      if (!j || t.grade === 'Miss') continue;
++      j.touches[t.kind] = (j.touches[t.kind] ?? 0) + 1;
++      const prev = g.touches[touchIdx - 1];
++      if ((t.kind === 'spike' || t.kind === 'tip') && prev && prev.kind === 'set' && prev.a.side === t.a.side && prev.seat !== null) j.attacksOffHumanSet++;
++    }
++    const lt = sim.ball.lastTouch;
++    if (lt && lt !== lastSet && lt.kind === 'set') {
++      lastSet = lt;
++      const to = room.team(lt.side as Side).setFor;
++      const j = to ? open.get(to) : undefined;
++      if (j) {
++        j.setsTo++;
++        if (lt.athlete && sim.seatOf(lt.athlete)) j.setsToFromHuman++;
++      }
++    }
++  }
++  // (a joiner told to serve in the run's last seconds was cut off by the end of the run, not by the serve clock)
++  for (const j of joins) if (j.server && j.served === -1 && j.until < 0 && SECONDS - serveToldAt < 7 && serveToldAt >= j.t) j.served = -4;
++  return { room, joins, ok };
++}
++
++describe('probe: a newcomer takes over a brain at a dead ball', () => {
++  it('reports', { timeout: 3_600_000 }, () => {
++    const all: Join[] = [];
++    const problems: string[] = [];
++    let points = 0;
++    let secs = 0;
++    let live = 0;
++    let letGo = 0;
++    for (const seed of SEEDS) {
++      const r = play(seed);
++      all.push(...r.joins);
++      points += r.room.counts.points;
++      secs += r.room.sim.simTime;
++      live += r.room.counts.joinWhileLive;
++      letGo += r.room.counts.letGo;
++      for (const p of r.room.problems()) problems.push(`seed ${seed}: ${p}`);
++    }
++    const out: string[] = [];
++    const max = (xs: number[]): string => (xs.length ? Math.max(...xs).toFixed(2) : '-');
++    const med = (xs: number[]): string => (xs.length ? [...xs].sort((a, b) => a - b)[xs.length >> 1].toFixed(2) : '-');
++    out.push(`joins applied when: ${WHEN}; let go of what the brain held: ${LETGO}; the drill sets the point up again after a join in "prepare": ${AGAIN}`);
++    for (const j of all.filter((x) => x.server && x.served === -1))
++      out.push(`  the serve clock ran out on a joiner: seed ${j.seed}, joined at t=${j.t.toFixed(2)} (${j.phase}) as ${j.side === 1 ? 'home' : 'away'} ${j.slot}, ${j.offAtServe.toFixed(2)} m off the serving spot when told to serve`);
++    out.push(`${all.length} joins in ${SEEDS.length} runs (${secs.toFixed(0)} s, ${points} points); applied while the ball was live: ${live}; held actions let go of: ${letGo}`);
++    for (const side of [1, -1] as const) {
++      const js = all.filter((j) => j.side === side);
++      const byPhase = new Map<string, number>();
++      for (const j of js) byPhase.set(j.phase, (byPhase.get(j.phase) ?? 0) + 1);
++      out.push(
++        `${side === 1 ? 'home' : 'away'}: ${js.length} joins (${[...byPhase].map(([k, n]) => `${k} ${n}`).join(', ')}) · off the drill's spot when taken: median ${med(js.map((j) => j.offAtJoin))} m, max ${max(js.map((j) => j.offAtJoin))} m · when the serve is told to go: median ${med(js.filter((j) => j.offAtServe >= 0).map((j) => j.offAtServe))} m, max ${max(js.filter((j) => j.offAtServe >= 0).map((j) => j.offAtServe))} m`,
++      );
++      for (const phase of ['dead', 'prepare']) {
++        const sv = js.filter((j) => j.server && j.phase === phase);
++        const served = sv.filter((j) => j.served >= 0);
++        out.push(
++          `  joined (${phase}) as the next server: ${sv.length}; struck the serve ${served.length} (median ${med(served.map((j) => j.served))} s after being told, max ${max(served.map((j) => j.served))} s); serve clock ran out ${sv.filter((j) => j.served === -1).length}; someone else served ${sv.filter((j) => j.served === -3).length}; the run ended first ${sv.filter((j) => j.served === -4).length}; off the serving spot when told to serve: max ${max(sv.map((j) => j.offAtServe))} m`,
++        );
++      }
++      for (const slot of SLOTS) {
++        const sj = js.filter((j) => j.slot === slot);
++        const sum = (f: (j: Join) => number): number => sj.reduce((n, j) => n + f(j), 0);
++        const kinds = new Map<string, number>();
++        for (const j of sj) for (const [k, n] of Object.entries(j.touches)) kinds.set(k, (kinds.get(k) ?? 0) + n);
++        out.push(
++          `  ${slot}: ${sj.length} joins · touches {${[...kinds].map(([k, n]) => `${k} ${n}`).join(', ')}} · sets to them ${sum((j) => j.setsTo)} (from a human setter ${sum((j) => j.setsToFromHuman)}), attacks off a human's set ${sum((j) => j.attacksOffHumanSet)} · with no touch at all ${sj.filter((j) => !Object.keys(j.touches).length).length}`,
++        );
++      }
++    }
++    out.push(`problems: ${problems.length}`);
++    for (const p of problems.slice(0, 12)) out.push(`  ${p}`);
++    console.log('PROBE\n' + out.join('\n') + '\nPROBE-END');
++    expect(all.length).toBeGreaterThan(0);
++  });
++});
+diff --git a/tests/probe/leaveJoin.test.ts b/tests/probe/leaveJoin.test.ts
+new file mode 100644
+index 0000000..323794a
+--- /dev/null
++++ b/tests/probe/leaveJoin.test.ts
+@@ -0,0 +1,67 @@
++import { describe, expect, it } from 'vitest';
++import type { Slot } from '../../src/ai/team';
++import { brokenInvariants } from '../invariants';
++import { multiSeatGame, type Human } from './multiSeat';
++
++// PROBE: a player leaves in the middle of the game and a brain takes their athlete over, and a
++// player takes over an athlete a brain was playing. Nothing in the drill is told: this is what the
++// code does today when the cast changes under it.
++const HUMANS: Human[] = [
++  { side: 1, slot: 'OH1' },
++  { side: 1, slot: 'S' },
++  { side: -1, slot: 'L' },
++  { side: -1, slot: 'OH1' },
++];
++
++describe('probe: the cast changes in the middle of the game', () => {
++  it('reports', { timeout: 900_000 }, () => {
++    const g = multiSeatGame(HUMANS, { build: 'roster', seed: 5 });
++    const mode = g.mode!;
++    const lines: string[] = [];
++    const count = (from: number, to: number): string => {
++      const pts = g.points.filter((p) => p.t >= from && p.t < to);
++      const t = g.touches.filter((x) => x.t >= from && x.t < to);
++      const sets = (side: 1 | -1, who: Slot): number => {
++        const team = side === 1 ? mode.home : mode.away;
++        const a = team.players.get(who);
++        // sets that went to this athlete: the attack that followed a set of their side was theirs
++        return t.filter((x, i) => (x.kind === 'spike' || x.kind === 'tip') && x.a === a && t[i - 1]?.kind === 'set').length;
++      };
++      return `${from}-${to} s: ${pts.length} points, ${t.length} touches; attacks off a set by home OH1 ${sets(1, 'OH1')}, away OH1 ${sets(-1, 'OH1')}`;
++    };
++    const leave = (i: number): void => {
++      const { seat, human } = g.seats[i];
++      const a = seat.athlete;
++      const team = human.side === 1 ? mode.home : mode.away;
++      a.isUser = false;
++      g.sim.seats.splice(g.sim.seats.indexOf(seat), 1);
++      g.hands.splice(g.hands.findIndex((h) => h.seat === seat), 1);
++      team.add(human.slot, a, false);
++      lines.push(`t=${g.sim.simTime.toFixed(0)}: ${human.side === 1 ? 'home' : 'away'} ${human.slot} left, a brain plays their athlete`);
++    };
++    const run = (until: number): void => {
++      while (g.sim.simTime < until) {
++        const before = g.sim.simTime;
++        if (!g.frame()) throw new Error(g.errors.join('\n'));
++        void before;
++      }
++    };
++    run(100);
++    lines.push(count(0, 100));
++    // the home outside leaves: the home setter is still a human
++    leave(0);
++    run(200);
++    lines.push(count(100, 200));
++    // the away libero leaves
++    leave(g.seats.findIndex((s) => s.human.side === -1 && s.human.slot === 'L'));
++    run(300);
++    lines.push(count(200, 300));
++    const broken = brokenInvariants(g.sim, g.sim.simTime - 1 / 120, 1 / 120);
++    lines.push(`invariants: ${broken.length ? broken.join('; ') : 'none broken'}; ${g.stats.broken.length} broken during play`);
++    lines.push(
++      `cast: bad ${g.stats.badCast}, human with a brain ${g.stats.humanWithBrain} steps, two brains to one ball ${g.stats.twoSent}, brain on a human's ball ${g.stats.brainOnHumansBall}`,
++    );
++    console.log('PROBE\n' + lines.join('\n') + '\nPROBE-END');
++    expect(g.points.length).toBeGreaterThan(5);
++  });
++});
+diff --git a/tests/probe/multiSeat.ts b/tests/probe/multiSeat.ts
+new file mode 100644
+index 0000000..47c54e3
+--- /dev/null
++++ b/tests/probe/multiSeat.ts
+@@ -0,0 +1,714 @@
++// PROBE (not for merging): the Mini Rally with more than one human seat, with nobody watching.
++// A copy of tests/headlessGame.ts, extended: several seats, each on either side of the net, each
++// driven by the app's own autopilots (src/app/bot.ts) through a stand-in for `Input` and the camera.
++import * as THREE from 'three';
++import { DEFAULT_SETTINGS, TIMING, type PositionId, type ServeKind, type Settings } from '../../src/config';
++import { SLOT_ROLE, SLOTS, type Slot, type TeamAI } from '../../src/ai/team';
++import { BlockBot, ServeBot, SpikeBot, TouchBot, type BotQuality } from '../../src/app/bot';
++import type { Game } from '../../src/app/game';
++import { Athlete } from '../../src/game/athlete';
++import { aimTargetFromLook, type ContactEvent } from '../../src/game/contact';
++import { copyIntent, idleIntent, readIntent, takeKey, type Hands, type Intent } from '../../src/game/intent';
++import { NO_MARKERS } from '../../src/game/modes/markers';
++import { MiniRally } from '../../src/game/modes/miniRally';
++import type { DrillHost, DrillHud } from '../../src/game/modes/mode';
++import type { Seat } from '../../src/game/seat';
++import { Simulation } from '../../src/game/simulation';
++import { brokenInvariants } from '../invariants';
++import { NO_HOOKS } from '../simHooks';
++
++export interface Human {
++  side: 1 | -1;
++  slot: Slot;
++}
++
++/** the part of `Input` the autopilots press and an intent is read from: no DOM */
++export class FakeInput implements Hands {
++  private held = new Set<string>();
++  private pressed = new Set<string>();
++  private released = new Set<string>();
++  readonly stick = { active: false, x: 0, y: 0, sprint: false };
++  down(code: string): void {
++    if (this.held.has(code)) return;
++    this.held.add(code);
++    this.pressed.add(code);
++  }
++  up(code: string): void {
++    if (!this.held.has(code)) return;
++    this.held.delete(code);
++    this.released.add(code);
++  }
++  releaseAll(): void {
++    for (const c of [...this.held]) this.up(c);
++  }
++  isDown(code: string): boolean {
++    return this.held.has(code);
++  }
++  consumePress(code: string): boolean {
++    return this.pressed.delete(code);
++  }
++  consumeRelease(code: string): boolean {
++    return this.released.delete(code);
++  }
++  peekPress(code: string): boolean {
++    return this.pressed.has(code);
++  }
++}
++
++type Bot = { step(dt: number): void; steer(intent: Intent): void };
++type HandsKind = 'idle' | 'serve' | 'pass' | 'bump' | 'set' | 'block' | 'spike';
++
++const netYaw = (side: 1 | -1): number => (side === 1 ? 0 : Math.PI);
++
++/**
++ * One player's hands: the app's autopilots, one at a time, picked by what the team coordinator
++ * says is this athlete's to do, and feet that walk to the formation spot when there is nothing to do
++ * (the app's autopilots stand still between touches: a drill walks its one user back).
++ */
++export class SeatHands {
++  readonly input = new FakeInput();
++  readonly rig = { yaw: 0, pitch: -0.3, mode: 'tp' };
++  readonly intent = idleIntent();
++  kind: HandsKind = 'idle';
++  private bot: Bot | null = null;
++  private readonly game: Game;
++  /** the set autopilot sends its options in turn: the turn is kept from one ball to the next (a new autopilot is made for each) */
++  private setTurn = 0;
++  readonly picked: Record<HandsKind, number> = { idle: 0, serve: 0, pass: 0, bump: 0, set: 0, block: 0, spike: 0 };
++
++  constructor(
++    private sim: Simulation,
++    readonly seat: Seat,
++    readonly human: Human,
++    private team: () => TeamAI,
++    private mode: () => MiniRally,
++    settings: Settings,
++    private quality: BotQuality,
++    private opts: { block: boolean; walk: boolean },
++  ) {
++    this.rig.yaw = netYaw(human.side);
++    // eslint-disable-next-line @typescript-eslint/no-this-alias
++    const self = this;
++    // what an autopilot uses of `Game` (src/app/bot.ts): 13 members, none of them the renderer or the DOM
++    this.game = {
++      get me() {
++        return seat.athlete;
++      },
++      ball: sim.ball,
++      env: sim.env,
++      contact: sim.contact,
++      rng: sim.rng,
++      get simTime() {
++        return sim.simTime;
++      },
++      get athletes() {
++        return sim.athletes;
++      },
++      get ballLive() {
++        return sim.ballLive;
++      },
++      input: this.input,
++      rig: this.rig,
++      get mode() {
++        // the autopilots read `mode.home` as "my team": this seat's team, whichever side it is on
++        const m = self.mode();
++        return { home: self.team(), setOptions: (a: Athlete) => m.setOptions(a), canServe: (a: Athlete) => m.canServe(a) };
++      },
++      settings,
++      timeScale: 1,
++      slowmo: 1,
++      inputTime: () => sim.simTime,
++      get serveKind() {
++        return seat.serveKind;
++      },
++    } as unknown as Game;
++  }
++
++  private want(): HandsKind {
++    const me = this.seat.athlete;
++    const team = this.team();
++    const lt = this.sim.ball.lastTouch;
++    const live = this.sim.ball.active && !this.sim.ball.state.rest;
++    if (this.mode().canServe(me) || this.sim.contact.serving === me) return 'serve';
++    // the server of the point to come waits behind the end line (the drill put them there)
++    const phase = (this.mode() as unknown as { phase: string }).phase;
++    if (this.mode().server === me && (phase === 'prepare' || phase === 'serve')) return 'serve';
++    if (!live || !lt) return 'idle';
++    // a ball of our own that the coordinator gave to this player (off our block, a HELP ball, a third
++    // ball nobody can attack): the app's pass autopilot only plays a ball from the other side
++    if (lt.side === me.side && lt.athlete !== me && (team.receiver === me || team.freeBall(this.game) === me)) return 'bump';
++    if (team.receiver === me) return 'pass';
++    if (lt.side === me.side && team.touches === 1 && team.secondBy === me && lt.athlete !== me) return 'set';
++    const hitter = this.human.slot === 'OH1' || this.human.slot === 'MB' || this.human.slot === 'OPP' || this.human.slot === 'OH2';
++    if (hitter && lt.side === me.side && lt.athlete !== me) {
++      if (lt.kind === 'set' && team.setFor === me) return 'spike';
++      if (this.human.slot === 'MB' && (lt.kind === 'pass' || lt.kind === 'dig') && team.passToSetter(this.game)) return 'spike';
++    }
++    const front = this.human.slot === 'OH1' || this.human.slot === 'MB' || this.human.slot === 'OPP';
++    if (this.opts.block && front && lt.side !== me.side && lt.kind === 'set') return 'block';
++    return 'idle';
++  }
++
++  private make(kind: HandsKind): Bot | null {
++    switch (kind) {
++      case 'serve':
++        return new ServeBot(this.game, this.quality);
++      case 'pass':
++        return new TouchBot(this.game, 'pass', this.quality);
++      case 'bump':
++        return new BumpHands(this.sim, this.seat.athlete, this.input, this.rig);
++      case 'set': {
++        const bot = new TouchBot(this.game, 'set', this.quality);
++        (bot as unknown as { pick: number }).pick = this.setTurn++;
++        return bot;
++      }
++      case 'block':
++        return new BlockBot(this.game, this.quality);
++      case 'spike':
++        return new SpikeBot(this.game, this.quality);
++      default:
++        return null;
++    }
++  }
++
++  /** the autopilot in hand may be put down: feet on the floor, nothing half done */
++  private free(): boolean {
++    const me = this.seat.athlete;
++    if (me.state !== 'ground') return false;
++    const act = me.action;
++    if (act && !act.resolved && (act.kind === 'windup' || act.kind === 'swing' || act.kind === 'toss')) return false;
++    if (act && act.kind === 'set' && act.absorbing) return false;
++    const b = this.bot as unknown as { phase?: string } | null;
++    if (this.kind === 'serve' && b?.phase && b.phase !== 'wait') return false;
++    return true;
++  }
++
++  /** where a player with nothing to do stands: the spot the coordinator would give a brain in this slot */
++  private walkHome(intent: Intent): void {
++    const me = this.seat.athlete;
++    const team = this.team();
++    const sit = team.situation;
++    const form =
++      sit === 'dead'
++        ? team.serving
++          ? 'defense'
++          : 'receive'
++        : sit === 'theirServe'
++          ? 'receive'
++          : sit === 'ourFirstBall' || sit === 'ourSet'
++            ? 'offense'
++            : 'defense';
++    const spot = team.formSpot(form, this.human.slot);
++    const dx = spot.x - me.pos.x;
++    const dz = spot.z - me.pos.z;
++    const d = Math.hypot(dx, dz);
++    this.rig.yaw = netYaw(me.side);
++    this.rig.pitch = -0.3;
++    intent.yaw = this.rig.yaw;
++    intent.helped = false;
++    if (d < 0.15 || me.state !== 'ground') {
++      intent.moveX = intent.moveZ = 0;
++      intent.sprint = false;
++      return;
++    }
++    const m = Math.min(1, d / 0.6);
++    intent.moveX = (dx / d) * m;
++    intent.moveZ = (dz / d) * m;
++    intent.sprint = d > 2.5;
++  }
++
++  frame(dt: number): Intent {
++    const want = this.want();
++    if (want !== this.kind && this.free()) {
++      this.input.releaseAll();
++      this.kind = want;
++      this.bot = this.make(want);
++      this.picked[want]++;
++    }
++    this.bot?.step(dt);
++    const intent = readIntent(this.input, this.rig, this.intent);
++    if (this.bot) this.bot.steer(intent);
++    else if (this.opts.walk) this.walkHome(intent);
++    this.seat.hear(dt, intent);
++    return intent;
++  }
++}
++
++/**
++ * A platform under a ball of our own side (the probe's own: the app has no autopilot for it). The
++ * same recipe as the app's pass autopilot: stand so the ball drops onto the platform, press E the
++ * pass's lead time before it gets there.
++ */
++class BumpHands {
++  private mx = 0;
++  private mz = 0;
++  private pressed = false;
++  private b = { x: 0, y: 0, z: 0 };
++  constructor(
++    private sim: Simulation,
++    private me: Athlete,
++    private input: FakeInput,
++    private rig: { yaw: number; pitch: number },
++  ) {}
++  step(): void {
++    const { sim, me } = this;
++    this.mx = this.mz = 0;
++    const ball = sim.ball;
++    if (!ball.active || ball.state.rest || ball.lastTouch?.athlete === me) {
++      this.input.up('KeyE');
++      return;
++    }
++    const now = sim.simTime;
++    const pred = ball.ensurePrediction(sim.env, now);
++    const tArr = pred.descendThrough(me.height * 0.34 + 0.05, now);
++    if (tArr < 0) return;
++    pred.posAt(tArr, this.b);
++    const yaw = netYaw(me.side);
++    this.rig.yaw = yaw;
++    this.rig.pitch = -0.1;
++    const dx = this.b.x + Math.sin(yaw) * 0.45 - me.pos.x;
++    const dz = this.b.z + Math.cos(yaw) * 0.45 - me.pos.z;
++    const d = Math.hypot(dx, dz);
++    if (d > 0.05 && !this.pressed) {
++      const m = Math.min(1, d / 0.5);
++      this.mx = (dx / d) * m;
++      this.mz = (dz / d) * m;
++    }
++    if (!this.pressed && now >= tArr - TIMING.passLead) {
++      this.input.down('KeyE');
++      this.pressed = true;
++    }
++  }
++  steer(intent: Intent): void {
++    intent.moveX = this.mx;
++    intent.moveZ = this.mz;
++    intent.sprint = Math.hypot(this.mx, this.mz) > 0.9;
++    intent.helped = false;
++  }
++}
++
++function silentHud(said: string[], points: PointLine[], now: () => number): DrillHud {
++  const say =
++    (what: string) =>
++    (...args: unknown[]): void => {
++      said.push(`${what} ${args.filter((a) => typeof a === 'string' || typeof a === 'number').join(' ')}`.trim());
++    };
++  return {
++    gradeAside: false,
++    setTitle: say('title'),
++    setScore: say('score'),
++    setStreak: say('streak'),
++    setCallSheet: () => {},
++    showBanner: (text: string, kind?: string) => {
++      said.push(`banner ${text} ${kind ?? ''}`.trim());
++      const m = /^POINT (YOU|THEM) · (.*)$/.exec(text);
++      if (m) points.push({ t: now(), winner: m[1] === 'YOU' ? 1 : -1, reason: m[2] });
++    },
++    message: say('message'),
++    go: say('go'),
++    call: say('call'),
++    clearCall: () => {},
++    topCall: (text: string | null) => said.push(text ? `topCall ${text}` : 'topCall off'),
++  };
++}
++
++const NO_LESSON: DrillHost['tutorial'] = {
++  active: false,
++  serving: false,
++  lesson: 'spike',
++  holdingFeed: () => false,
++  holdingResult: () => false,
++  showPath: () => false,
++  urgeRun: () => false,
++  noteFeed: () => {},
++  noteContact: () => {},
++  noteRepEnd: () => {},
++};
++
++export interface PointLine {
++  t: number;
++  winner: 1 | -1;
++  reason: string;
++}
++
++export interface ProbeOptions {
++  seed?: number;
++  quality?: BotQuality;
++  /**
++   * `naive`: the drill as it is on main, built for the first human; the others are seated on
++   * athletes the drill made, after its setup. `roster`: the probe's changes to the drill and the
++   * coordinator, which are told of every human before the cast is built.
++   */
++  build: 'naive' | 'roster';
++  /** naive only: take the brain off an athlete a second seat is given */
++  dropBrains?: boolean;
++  /** front-row humans go up to block their set */
++  block?: boolean;
++  /** humans with nothing to do walk to their formation spot */
++  walk?: boolean;
++  /** nobody's hands move (the seats are there, and idle) */
++  still?: boolean;
++  /** each team's back-row outside serves, a human too (off: a brain serves whenever the team has one) */
++  humanServes?: boolean;
++  /**
++   * Every seat's hands, a frame at a time, as an earlier game logged them (`log`): no autopilot
++   * runs, each seat is handed its logged intent. What a player on another machine would send.
++   */
++  playback?: Intent[][];
++  /**
++   * Something outside the simulation reads the ball's predicted path before each seat's turn in a
++   * frame and after the last, as the app's display does every frame and as an autopilot does when
++   * it plans. The prediction is worked out the first time it is asked for after a touch, from the
++   * clock at that moment (`BallEntity.ensurePrediction`), so who asks first is part of the play.
++   */
++  look?: boolean;
++}
++
++const POS_OF: Record<Slot, PositionId> = SLOT_ROLE;
++
++/** the Mini Rally with these humans in it, and brains everywhere else */
++export function multiSeatGame(humans: Human[], opts: ProbeOptions) {
++  const said: string[] = [];
++  const points: PointLine[] = [];
++  const touches: { t: number; a: Athlete; kind: string; grade: string; seat: number | null; air: boolean }[] = [];
++  const outcomes: string[] = [];
++  const errors: string[] = [];
++  let mode: MiniRally | null = null;
++  const settings: Settings = { ...DEFAULT_SETTINGS };
++  // every player has the settings a new player has: the assists are on, the body goes up for a set by itself
++  const seatHost = { autoJumpSet: () => settings.autoJumpSet };
++
++  const sim: Simulation = new Simulation({
++    ...NO_HOOKS,
++    aimAssist: () => settings.aimAssist,
++    setAssist: () => settings.setAimAssist,
++    // as the app does: a player's attack goes where their seat looks; a brain's where it aimed
++    aimTargetFor: (a, out) => {
++      const seat = a.isUser ? sim.seatOf(a) : undefined;
++      if (!seat) return out.copy(a.aiAim);
++      const from = a.action && a.action.kind === 'swing' ? a.action.contactPoint : a.pos;
++      return aimTargetFromLook(from.x, from.z, seat.intent.yaw, seat.intent.pitch, seat.intent.firstPerson, a.side, out);
++    },
++    // (the simulation has armed the judge and told the drill by now)
++    contact: (ev: ContactEvent) =>
++      touches.push({
++        t: sim.simTime,
++        a: ev.athlete,
++        kind: ev.kind,
++        grade: ev.grade ?? '',
++        seat: sim.seatOf(ev.athlete)?.id ?? null,
++        air: ev.athlete.state === 'air',
++      }),
++    aiContact: (a, kind) => touches.push({ t: sim.simTime, a, kind, grade: 'ai', seat: sim.seatOf(a)?.id ?? null, air: a.state === 'air' }),
++    outcome: (o) => outcomes.push(`${sim.simTime.toFixed(2)} ${o.kind} ${o.side}`),
++  });
++  sim.rng.reseed(opts.seed ?? 2024);
++
++  // seat 0 is the first human (the drill on main is built round one: `host.me`); with no humans, a
++  // bystander off the court holds it, as the app always has a `me`
++  const first = humans[0] ?? null;
++  const me = new Athlete(first ? POS_OF[first.slot] : 'OH', first?.side ?? 1);
++  me.place(first ? -3.2 : 20, first ? 4.5 * first.side : 20, netYaw(first?.side ?? 1));
++  sim.athletes.push(me);
++  const seat0 = sim.addSeat(me, seatHost);
++  const seats: { seat: Seat; human: Human }[] = first ? [{ seat: seat0, human: first }] : [];
++  // roster build: every human has an athlete and a seat before the drill builds its cast
++  if (opts.build === 'roster') {
++    for (const h of humans.slice(1)) {
++      const a = new Athlete(POS_OF[h.slot], h.side);
++      a.place(0, 5 * h.side, netYaw(h.side));
++      sim.athletes.push(a);
++      seats.push({ seat: sim.addSeat(a, seatHost), human: h });
++    }
++  }
++
++  const host: DrillHost = {
++    get simTime() {
++      return sim.simTime;
++    },
++    rng: sim.rng,
++    ball: sim.ball,
++    env: sim.env,
++    contact: sim.contact,
++    get athletes() {
++      return sim.athletes;
++    },
++    get ballLive() {
++      return sim.ballLive;
++    },
++    set ballLive(live: boolean) {
++      sim.ballLive = live;
++    },
++    setBrain: (a, b) => sim.setBrain(a, b),
++    onAiContact: (a, kind, speed) => sim.onAiContact(a, kind, speed),
++    brains: sim.brains,
++    clearBrains: () => sim.clearBrains(),
++    judge: sim.judge,
++    addAthlete: (a) => {
++      if (!sim.athletes.includes(a)) sim.athletes.push(a);
++    },
++    removeAthlete: (a) => {
++      sim.athletes = sim.athletes.filter((x) => x !== a);
++      sim.brains.delete(a);
++    },
++    get me() {
++      return seat0.athlete;
++    },
++    keyPressed: (code) => {
++      if (!takeKey(seat0.intent, code)) return false;
++      hands[0]?.input.consumePress(code);
++      return true;
++    },
++    settings,
++    get serveKind(): ServeKind {
++      return seat0.serveKind;
++    },
++    set serveKind(kind: ServeKind) {
++      seat0.serveKind = kind;
++    },
++    autoUser: false,
++    placeUser: (x, z, yaw) => seat0.place(x, z, yaw),
++    returnUser: (x, z, yaw, maxT) => seat0.walkTo(x, z, yaw, maxT),
++    get userReturning() {
++      return seat0.walking;
++    },
++    wheelOpen: false,
++    tutorial: NO_LESSON,
++    events: { emit: () => {} },
++    hud: silentHud(said, points, () => sim.simTime),
++    crowd: () => {},
++    markers: NO_MARKERS,
++    rig: { mode: 'tp', pitch: 0 },
++    views: { get: () => undefined },
++    fx: { replay: { contact: new THREE.Vector3() } },
++  };
++  // PROBE: what the drill needs to know of the other humans (see the probe's changes in miniRally.ts)
++  const probeHost = host as DrillHost & {
++    humans?: { athlete: Athlete; side: 1 | -1; slot: Slot }[];
++    placeHuman?: (a: Athlete, x: number, z: number, yaw: number) => void;
++    returnHuman?: (a: Athlete, x: number, z: number, yaw: number, maxT?: number) => void;
++    keyPressedBy?: (a: Athlete, code: string) => boolean;
++    humanServes?: boolean;
++  };
++  if (opts.build === 'roster') {
++    probeHost.humans = seats.map((s) => ({ athlete: s.seat.athlete, side: s.human.side, slot: s.human.slot }));
++    // the walk back and the teleport are the seat's own on this base: any seat has them
++    probeHost.placeHuman = (a, x, z, yaw) => sim.seatOf(a)?.place(x, z, yaw);
++    probeHost.returnHuman = (a, x, z, yaw, maxT) => sim.seatOf(a)?.walkTo(x, z, yaw, maxT);
++    // a command key of that human's own seat: taken from their intent and from their own (stand-in) Input
++    probeHost.keyPressedBy = (a, code) => {
++      const s = sim.seatOf(a);
++      if (!s || !takeKey(s.intent, code)) return false;
++      hands.find((h) => h.seat === s)?.input.consumePress(code);
++      return true;
++    };
++    probeHost.humanServes = !!opts.humanServes;
++  }
++
++  const hands: SeatHands[] = [];
++  /** every frame's intent of every seat, in seat order: the whole of what the players did */
++  const log: Intent[][] = [];
++  const position: PositionId = first ? POS_OF[first.slot] : 'OH';
++  let built = true;
++  try {
++    mode = new MiniRally(host, position);
++    sim.drill = mode;
++    mode.setup();
++    if (opts.build === 'naive') {
++      // seat the other humans on athletes the drill made
++      for (const h of humans.slice(1)) {
++        const team = h.side === 1 ? mode.home : mode.away;
++        const a = team.players.get(h.slot);
++        if (!a) throw new Error(`no athlete in ${h.side === 1 ? 'home' : 'away'} ${h.slot}`);
++        if (opts.dropBrains) {
++          sim.brains.delete(a);
++          team.brains.delete(a);
++        }
++        seats.push({ seat: sim.addSeat(a, seatHost), human: h });
++      }
++    }
++  } catch (e) {
++    built = false;
++    errors.push(`setup: ${(e as Error).stack?.split('\n').slice(0, 4).join(' | ')}`);
++  }
++  const teamOf = (side: 1 | -1): TeamAI => (side === 1 ? mode!.home : mode!.away);
++  if (built)
++    for (const s of seats)
++      hands.push(
++        new SeatHands(sim, s.seat, s.human, () => teamOf(s.human.side), () => mode!, settings, opts.quality ?? 'perfect', {
++          block: opts.block ?? true,
++          walk: opts.walk ?? true,
++        }),
++      );
++
++  // ---- what is watched while it plays
++  const stats = {
++    frames: 0,
++    broken: [] as string[],
++    /** steps on which two brains of one team were both sent to play the ball */
++    twoSent: 0,
++    /** steps on which a brain was sent to a ball the coordinator had given to a human */
++    brainOnHumansBall: 0,
++    /** steps on which a human athlete had a brain as well */
++    humanWithBrain: 0,
++    /** steps on which a slot was empty, or an athlete filled two */
++    badCast: 0,
++    /** steps on which two team-mates on the floor stood within 0.3 m of each other */
++    crowded: 0,
++    crowdedWithHuman: 0,
++    steps: 0,
++  };
++  const check = (): void => {
++    if (!mode) return;
++    stats.steps++;
++    let crowded = false;
++    let crowdedHuman = false;
++    for (const team of [mode.home, mode.away]) {
++      const cast = [...team.players.values()];
++      if (cast.length !== SLOTS.length || new Set(cast).size !== cast.length) stats.badCast++;
++      let playing = 0;
++      for (const [a, b] of team.brains) {
++        if (a.isUser) stats.humanWithBrain++;
++        if (b.job === 'receive' || b.job === 'set' || b.job === 'free') playing++;
++      }
++      if (playing > 1) stats.twoSent++;
++      const lt = sim.ball.lastTouch;
++      const humansBall =
++        sim.ballLive &&
++        ((team.receiver?.isUser ?? false) || (!!lt && lt.side === team.side && team.touches === 1 && (team.secondBy?.isUser ?? false)));
++      if (humansBall && playing > 0) stats.brainOnHumansBall++;
++      for (let i = 0; i < cast.length; i++)
++        for (let j = i + 1; j < cast.length; j++) {
++          const p = cast[i];
++          const q = cast[j];
++          if (p.state !== 'ground' || q.state !== 'ground') continue;
++          if (Math.hypot(p.pos.x - q.pos.x, p.pos.z - q.pos.z) < 0.3) {
++            crowded = true;
++            if (p.isUser || q.isUser) crowdedHuman = true;
++          }
++        }
++    }
++    if (crowded) stats.crowded++;
++    if (crowdedHuman) stats.crowdedWithHuman++;
++  };
++
++  return {
++    sim,
++    seats,
++    hands,
++    get mode() {
++      return mode;
++    },
++    host,
++    said,
++    points,
++    log,
++    touches,
++    outcomes,
++    errors,
++    stats,
++    built,
++    /** play one frame as the app does: every seat's hands, the walk back, two steps, the drill's frame */
++    frame(): boolean {
++      if (!built || !mode) return false;
++      try {
++        // each seat plays its player's hands (and walks them back between points); with nobody's
++        // hands moving it plays what it holds, as tests/headlessGame.ts does
++        const look = (): void => {
++          if (opts.look && sim.ball.active) sim.ball.ensurePrediction(sim.env, sim.simTime);
++        };
++        if (opts.playback) {
++          const row = opts.playback[stats.frames] ?? [];
++          seats.forEach((s, i) => {
++            look();
++            if (row[i]) s.seat.hear(1 / 60, copyIntent(row[i]));
++            else s.seat.frame(1 / 60);
++          });
++        } else if (!opts.still) {
++          // (the copy is taken before the drill's frame takes a command key from the intent)
++          const row: Intent[] = [];
++          for (const h of hands) {
++            look();
++            row.push(copyIntent(h.frame(1 / 60)));
++          }
++          log.push(row);
++        } else for (const s of sim.seats) s.frame(1 / 60);
++        look();
++        for (let i = 0; i < 2; i++) {
++          const before = sim.simTime;
++          sim.step(1 / 120);
++          const broken = brokenInvariants(sim, before, 1 / 120);
++          if (broken.length && stats.broken.length < 5) stats.broken.push(`t=${sim.simTime.toFixed(2)}: ${broken.join('; ')}`);
++          check();
++        }
++        mode.frame(1 / 60);
++        stats.frames++;
++        return true;
++      } catch (e) {
++        errors.push(`t=${sim.simTime.toFixed(2)}: ${(e as Error).stack?.split('\n').slice(0, 5).join(' | ')}`);
++        return false;
++      }
++    },
++  };
++}
++
++export type ProbeGame = ReturnType<typeof multiSeatGame>;
++
++/** play for `seconds` of simulated time (or until it throws) and say what happened */
++export function report(name: string, humans: Human[], opts: ProbeOptions, seconds: number): string {
++  const g = multiSeatGame(humans, opts);
++  const lines: string[] = [
++    `## ${name}  [build=${opts.build}${opts.dropBrains ? ' dropBrains' : ''}${opts.still ? ' still' : ''}${opts.humanServes ? ' humanServes' : ''} seed=${opts.seed ?? 2024}]`,
++  ];
++  lines.push(`humans: ${humans.map((h) => `${h.side === 1 ? 'home' : 'away'} ${h.slot}`).join(', ') || 'none'}`);
++  lines.push(`constructed: ${g.built}`);
++  let ok = g.built;
++  for (let f = 0; ok && f < seconds * 60; f++) ok = g.frame();
++  const m = g.mode;
++  lines.push(`ran: ${g.sim.simTime.toFixed(1)} s of ${seconds} s${g.errors.length ? ' (STOPPED)' : ''}`);
++  for (const e of g.errors) lines.push(`ERROR ${e}`);
++  for (const b of g.stats.broken) lines.push(`INVARIANT ${b}`);
++  if (!m) return lines.join('\n');
++  const serves = g.touches.filter((t) => t.kind === 'serve');
++  const humanServes = serves.filter((t) => t.seat !== null);
++  lines.push(`serves: ${serves.length} (by a human: ${humanServes.length}; home ${serves.filter((t) => t.a.side === 1).length}, away ${serves.filter((t) => t.a.side === -1).length})`);
++  const points = g.points;
++  const reasons = new Map<string, number>();
++  for (const p of points) reasons.set(p.reason, (reasons.get(p.reason) ?? 0) + 1);
++  lines.push(`points: ${points.length} (home ${m.scoreHome} : ${m.scoreAway} away), judge outcomes ${g.outcomes.length}`);
++  lines.push(`  ended by: ${[...reasons].map(([r, n]) => `${r} ${n}`).join(', ')}`);
++  const perPoint = points.length ? (g.touches.filter((t) => t.kind !== 'serve' && t.grade !== 'Miss').length / points.length).toFixed(1) : '-';
++  lines.push(`touches: ${g.touches.length} (${perPoint} clean touches a point after the serve)`);
++  for (const s of g.seats) {
++    const mine = g.touches.filter((t) => t.a === s.seat.athlete);
++    const kinds = new Map<string, number>();
++    for (const t of mine) {
++      const k = `${t.kind}:${t.grade}`;
++      kinds.set(k, (kinds.get(k) ?? 0) + 1);
++    }
++    // what became of this player's attacks and serves: the point, won or lost, or the rally went on
++    const fate = { won: 0, lost: 0, on: 0 };
++    for (const t of mine) {
++      if ((t.kind !== 'spike' && t.kind !== 'tip' && t.kind !== 'serve') || t.grade === 'Miss') continue;
++      const next = g.touches.find((x) => x.t > t.t && x.grade !== 'Miss');
++      const point = points.find((p) => p.t >= t.t);
++      if (point && (!next || next.t > point.t)) fate[point.winner === s.human.side ? 'won' : 'lost']++;
++      else fate.on++;
++    }
++    kinds.set('attacks+serves won/lost/played on', 0);
++    const fateText = `${fate.won}/${fate.lost}/${fate.on}`;
++    const sets = mine.filter((t) => t.kind === 'set');
++    const setsText = sets.length ? `; sets in the air ${sets.filter((t) => t.air).length}/${sets.length}` : '';
++    const h = g.hands.find((x) => x.seat === s.seat);
++    lines.push(
++      `  seat ${s.seat.id} ${s.human.side === 1 ? 'home' : 'away'} ${s.human.slot}: ${mine.length} touches {${[...kinds].filter(([k]) => !k.startsWith('attacks+')).map(([k, n]) => `${k} ${n}`).join(', ')}} attacks+serves won/lost/played on ${fateText}${setsText}; hands picked ${h ? JSON.stringify(h.picked) : '-'}`,
++    );
++  }
++  const st = g.stats;
++  const pct = (n: number): string => `${((100 * n) / Math.max(1, st.steps)).toFixed(2)}%`;
++  lines.push(
++    `cast: bad ${st.badCast}, human with a brain ${st.humanWithBrain} steps; two brains sent to one ball ${st.twoSent} steps; a brain sent to a human's ball ${st.brainOnHumansBall} steps`,
++  );
++  lines.push(`crowding (two team-mates within 0.3 m on the floor): ${pct(st.crowded)} of steps, with a human in it ${pct(st.crowdedWithHuman)}`);
++  return lines.join('\n');
++}
+diff --git a/tests/probe/pipe.test.ts b/tests/probe/pipe.test.ts
+new file mode 100644
+index 0000000..56dd616
+--- /dev/null
++++ b/tests/probe/pipe.test.ts
+@@ -0,0 +1,34 @@
++import { describe, expect, it } from 'vitest';
++import { multiSeatGame } from './multiSeat';
++
++// PROBE: why the autopilot misses the pipe as a human back-row outside (OH2)
++describe('probe: a human back-row outside and the pipe', () => {
++  it('prints each attack', { timeout: 600_000 }, () => {
++    const g = multiSeatGame([{ side: 1, slot: 'OH2' }], { build: 'roster' });
++    const me = g.seats[0].seat.athlete;
++    const lines: string[] = [];
++    let seen = 0;
++    let setAt: { x: number; z: number } | null = null;
++    for (let f = 0; f < 200 * 60; f++) {
++      g.frame();
++      const lt = g.sim.ball.lastTouch;
++      if (lt?.kind === 'set' && lt.side === 1 && g.mode!.home.setFor === me && !setAt) {
++        const pred = g.sim.ball.ensurePrediction(g.sim.env, g.sim.simTime);
++        setAt = { x: pred.land.x, z: pred.land.z };
++        lines.push(
++          `t=${g.sim.simTime.toFixed(2)} set to OH2: lands (${pred.land.x.toFixed(2)}, ${pred.land.z.toFixed(2)}) apex ${pred.apex().y?.toFixed?.(2) ?? '?'}; me at (${me.pos.x.toFixed(2)}, ${me.pos.z.toFixed(2)})`,
++        );
++      }
++      if (lt?.kind !== 'set') setAt = null;
++      for (; seen < g.touches.length; seen++) {
++        const t = g.touches[seen];
++        if (t.a === me && (t.kind === 'spike' || t.kind === 'tip'))
++          lines.push(
++            `  t=${t.t.toFixed(2)} ${t.kind} ${t.grade}: me (${me.pos.x.toFixed(2)}, y ${me.pos.y.toFixed(2)}, ${me.pos.z.toFixed(2)}) ${me.state} ball (${g.sim.ball.pos.x.toFixed(2)}, y ${g.sim.ball.pos.y.toFixed(2)}, ${g.sim.ball.pos.z.toFixed(2)}) note ${me.action?.note ?? me.lastAction?.note ?? ''}`,
++          );
++      }
++    }
++    console.log('PROBE\n' + lines.join('\n') + '\nPROBE-END');
++    expect(lines.length).toBeGreaterThan(0);
++  });
++});
+diff --git a/tests/probe/reconnect.test.ts b/tests/probe/reconnect.test.ts
+new file mode 100644
+index 0000000..fe4ad23
+--- /dev/null
++++ b/tests/probe/reconnect.test.ts
+@@ -0,0 +1,149 @@
++import { describe, expect, it } from 'vitest';
++import { Rng } from '../../src/core/mathx';
++import type { Athlete } from '../../src/game/athlete';
++import { Room, slotName, type Side } from './room';
++
++// PROBE(drop-in-out) step 3: players drop at any moment and come back with their token. Inside the
++// grace period they get their own athlete back, at once or at the next dead ball; after it the slot
++// is anyone's, a newcomer is given it, and the one who came back late is seated as a newcomer.
++//   RECO_SEEDS=1,2,3 RECO_SECONDS=600 RECO_WHEN=now|deadBall RECO_GRACE=15 npx vitest run tests/probe/reconnect.test.ts
++const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
++const SEEDS = (env.RECO_SEEDS ?? '1,2,3,4,5,6').split(',').map(Number);
++const SECONDS = Number(env.RECO_SECONDS ?? 600);
++const WHENS = (env.RECO_WHEN ?? 'now,deadBall').split(',') as ('now' | 'deadBall')[];
++const GRACE = Number(env.RECO_GRACE ?? 15);
++/** a player who is back and waiting for a dead ball keeps their slot however long the rally is (`Room.holdForReturn`) */
++const HOLD = env.RECO_HOLD !== '0';
++
++interface Player {
++  token: string;
++  state: 'seated' | 'gone' | 'waiting';
++  /** the athlete they played when they dropped */
++  was: Athlete | null;
++  side: Side;
++  /** when they next do something */
++  at: number;
++  droppedAt: number;
++}
++
++function play(seed: number, when: 'now' | 'deadBall') {
++  const room = new Room({ seed, grace: GRACE, takeover: 'fixed' });
++  room.holdForReturn = HOLD;
++  const rng = new Rng(seed * 31337 + 5);
++  const sim = room.sim;
++  const players: Player[] = [];
++  // nine players, on the first nine slots in turn (home and away)
++  for (let i = 0; i < 9; i++) {
++    const s = room.slots[(i * 5) % 12];
++    const token = room.token();
++    room.join(token, { side: s.side, slot: s.slot });
++    players.push({ token, state: 'waiting', was: null, side: s.side, at: 20 + rng.next() * 40, droppedAt: 0 });
++  }
++  const n = { drops: 0, inGrace: 0, sameAthlete: 0, otherAthlete: 0, late: 0, lateRefused: 0, lateSlotTaken: 0, lateSeatedElsewhere: 0, waitSum: 0, waits: 0, waitMax: 0 };
++  const returned = new Map<string, number>();
++  const pointsOfReturn: { side: Side; idx: number }[] = [];
++  let seen = 0;
++  let ok = true;
++  while (ok && sim.simTime < SECONDS) {
++    const now = sim.simTime;
++    for (const p of players) {
++      if (now < p.at) continue;
++      const s = room.slotOf(p.token);
++      if (p.state === 'waiting') {
++        if (s?.seat) p.state = 'seated';
++        p.at = now + 15 + rng.next() * 45;
++      } else if (p.state === 'seated' && s?.seat) {
++        // drop, at whatever moment this is
++        p.was = s.athlete;
++        p.side = s.side;
++        room.leave(p.token);
++        n.drops++;
++        p.state = 'gone';
++        p.droppedAt = now;
++        // back inside the grace period three times in four, else after it
++        p.at = now + (rng.next() < 0.75 ? 0.3 + rng.next() * (GRACE - 1) : GRACE + 2 + rng.next() * 15);
++        // someone is waiting for a slot that comes free after the grace period
++        if (p.at - now > GRACE) room.join(`late-${p.token}-${n.drops}`, { side: s.side, slot: s.slot });
++      } else if (p.state === 'gone') {
++        const inGrace = now - p.droppedAt <= GRACE;
++        const r = room.reconnect(p.token, when);
++        if (inGrace) {
++          n.inGrace++;
++          if (r === 'refused') throw new Error(`seed ${seed}: refused inside the grace period at ${now}`);
++          returned.set(p.token, now);
++        } else {
++          n.late++;
++          if (r === 'refused') n.lateRefused++;
++          const old = room.slots.find((x) => x.athlete === p.was)!;
++          if (old.seat && old.token !== p.token) n.lateSlotTaken++;
++          // they are a newcomer now
++          room.join(p.token, { side: p.side });
++        }
++        p.state = 'waiting';
++        p.at = now + 1;
++      }
++    }
++    ok = room.frame();
++    for (; seen < room.events.length; seen++) {
++      const e = room.events[seen];
++      if (e.type === 'reconnect') {
++        const p = players.find((x) => x.token === e.token)!;
++        const s = room.slotOf(e.token)!;
++        if (s.athlete === p.was) n.sameAthlete++;
++        else n.otherAthlete++;
++        const w = e.t - (returned.get(e.token) ?? e.t);
++        n.waitSum += w;
++        n.waits++;
++        n.waitMax = Math.max(n.waitMax, w);
++        if (e.live) pointsOfReturn.push({ side: s.side, idx: room.points.length });
++      } else if (e.type === 'join' && players.some((x) => x.token === e.token && x.was)) n.lateSeatedElsewhere++;
++    }
++  }
++  // the points during which a player came back: how many their side won
++  let won = 0;
++  let lost = 0;
++  for (const r of pointsOfReturn) {
++    const p = room.points[r.idx];
++    if (!p) continue;
++    if (p.winner === r.side) won++;
++    else lost++;
++  }
++  const byMoment = new Map<string, number>();
++  for (const e of room.events) if (e.type === 'reconnect') byMoment.set(e.note ?? '', (byMoment.get(e.note ?? '') ?? 0) + 1);
++  return { room, n, won, lost, byMoment };
++}
++
++describe('probe: a player drops and comes back with their token', () => {
++  it('reports', { timeout: 3_600_000 }, () => {
++    const out: string[] = [];
++    for (const when of WHENS) {
++      const tot = { drops: 0, inGrace: 0, sameAthlete: 0, otherAthlete: 0, late: 0, lateRefused: 0, lateSlotTaken: 0, lateSeatedElsewhere: 0, waitSum: 0, waits: 0, waitMax: 0 };
++      let won = 0;
++      let lost = 0;
++      let points = 0;
++      let secs = 0;
++      const problems: string[] = [];
++      const byMoment = new Map<string, number>();
++      for (const seed of SEEDS) {
++        const r = play(seed, when);
++        for (const k of Object.keys(tot) as (keyof typeof tot)[]) tot[k] = k === 'waitMax' ? Math.max(tot[k], r.n[k]) : tot[k] + r.n[k];
++        won += r.won;
++        lost += r.lost;
++        points += r.room.counts.points;
++        secs += r.room.sim.simTime;
++        for (const [k, v] of r.byMoment) byMoment.set(k, (byMoment.get(k) ?? 0) + v);
++        for (const p of r.room.problems()) problems.push(`seed ${seed}: ${p}`);
++      }
++      out.push(
++        `reconnect ${when}, grace ${GRACE} s, slot held while waiting ${HOLD}: ${SEEDS.length} runs (${secs.toFixed(0)} s, ${points} points) · drops ${tot.drops} · back inside the grace period ${tot.inGrace}: seated on their own athlete ${tot.sameAthlete}, on another ${tot.otherAthlete}, waited mean ${(tot.waitSum / Math.max(1, tot.waits)).toFixed(2)} s, max ${tot.waitMax.toFixed(2)} s · back after it ${tot.late}: refused ${tot.lateRefused}, their slot already someone else's ${tot.lateSlotTaken}, seated as a newcomer ${tot.lateSeatedElsewhere}`,
++      );
++      out.push(`  seated while the ball was live: their side won ${won}, lost ${lost} of those points · what the brain was doing: ${[...byMoment].sort().map(([k, v]) => `${k.replace('the brain: ', '')} ${v}`).join(', ')}`);
++      out.push(`  problems ${problems.length}`);
++      for (const p of problems.slice(0, 8)) out.push(`    ${p}`);
++    }
++    console.log('PROBE\n' + out.join('\n') + '\nPROBE-END');
++    expect(out.length).toBeGreaterThan(0);
++  });
++});
++
++export { slotName };
+diff --git a/tests/probe/replay.test.ts b/tests/probe/replay.test.ts
+new file mode 100644
+index 0000000..8683a5d
+--- /dev/null
++++ b/tests/probe/replay.test.ts
+@@ -0,0 +1,63 @@
++import { describe, expect, it } from 'vitest';
++import { multiSeatGame, type Human, type ProbeGame } from './multiSeat';
++
++// PROBE: a Mini Rally with humans on both sides is the same play from the same start, and the same
++// play again from the log of every seat's intents with no autopilot running (docs/adr/0011: a
++// command carries a seat and a frame). tests/seats.test.ts holds this for two bare seats; this is
++// the whole drill, both teams' brains, the judge and the score.
++const HUMANS: Human[] = [
++  { side: 1, slot: 'OH1' },
++  { side: 1, slot: 'S' },
++  { side: -1, slot: 'OH2' },
++  { side: -1, slot: 'S' },
++  { side: -1, slot: 'L' },
++];
++const FRAMES = 180 * 60;
++
++function play(g: ProbeGame): string {
++  const path: number[] = [];
++  for (let f = 0; f < FRAMES; f++) {
++    if (!g.frame()) throw new Error(g.errors.join('\n'));
++    const p = g.sim.ball.state.p;
++    path.push(p.x, p.y, p.z);
++    for (const a of g.sim.athletes) path.push(a.pos.x, a.pos.y, a.pos.z);
++  }
++  // FNV-1a over the numbers as text is enough to tell two plays apart
++  let hash = 0x811c9dc5;
++  for (const n of path) for (const c of n.toString()) hash = Math.imul(hash ^ c.charCodeAt(0), 0x01000193) >>> 0;
++  const touches = g.touches.map((t) => `${t.t.toFixed(4)} ${t.seat ?? 'ai'} ${t.kind} ${t.grade}`).join('\n');
++  return `${hash.toString(16)} | ${g.touches.length} touches | ${g.points.length} points | ${g.mode!.scoreHome}:${g.mode!.scoreAway}\n${touches}`;
++}
++
++describe('probe: five humans on two sides, played again', () => {
++  const lines: string[] = [];
++  const head = (s: string): string => s.split('\n')[0];
++
++  it('gives the same play from the same seed', { timeout: 900_000 }, () => {
++    const first = play(multiSeatGame(HUMANS, { build: 'roster', seed: 11, humanServes: true }));
++    const again = play(multiSeatGame(HUMANS, { build: 'roster', seed: 11, humanServes: true }));
++    lines.push(`same seed twice: ${head(first)} / ${head(again)}`);
++    expect(again).toEqual(first);
++  });
++
++  // The log of every seat's intents is not enough by itself: the autopilots read the ball's predicted
++  // path while they plan, and the first read after a touch fixes the prediction's clock. With nobody
++  // reading in the replay, the brains read first, one step later, and the play parts.
++  it('does not give the same play from the log alone, when the autopilots were the first to read the ball', { timeout: 900_000 }, () => {
++    const live = multiSeatGame(HUMANS, { build: 'roster', seed: 11, humanServes: true });
++    const first = play(live);
++    const replayed = play(multiSeatGame(HUMANS, { build: 'roster', seed: 11, humanServes: true, playback: live.log }));
++    lines.push(`log alone:       ${head(first)} / ${head(replayed)}`);
++    expect(replayed).not.toEqual(first);
++  });
++
++  it('gives the same play from the log when the ball is read at the same moments in both', { timeout: 900_000 }, () => {
++    const live = multiSeatGame(HUMANS, { build: 'roster', seed: 11, humanServes: true, look: true });
++    const first = play(live);
++    const replayed = play(multiSeatGame(HUMANS, { build: 'roster', seed: 11, humanServes: true, look: true, playback: live.log }));
++    lines.push(`log, ball read:  ${head(first)} / ${head(replayed)}`);
++    console.log('PROBE\n' + lines.join('\n') + '\nPROBE-END');
++    expect(replayed).toEqual(first);
++    expect(live.points.length).toBeGreaterThan(5);
++  });
++});
+diff --git a/tests/probe/room.ts b/tests/probe/room.ts
+new file mode 100644
+index 0000000..ceb872e
+--- /dev/null
++++ b/tests/probe/room.ts
+@@ -0,0 +1,582 @@
++// PROBE(drop-in-out), not for merging: a room. Twelve athletes in the Mini Rally, each played by a
++// brain or by a seat, and the three things a room does to the cast: a brain takes over a seated
++// athlete (a player left), a player takes over a brain's athlete (a join, held until a dead ball),
++// and a player who left comes back to their own athlete (a reconnect, with a token and a grace
++// period). No networking: every seat is in this process, driven by the earlier probe's autopilots.
++import { SLOTS, type Slot, type TeamAI, type TeamPlayer } from '../../src/ai/team';
++import type { BotQuality } from '../../src/app/bot';
++import type { Athlete } from '../../src/game/athlete';
++import { readIntent } from '../../src/game/intent';
++import type { MiniRally } from '../../src/game/modes/miniRally';
++import type { RosterEntry } from '../../src/game/modes/mode';
++import type { Seat } from '../../src/game/seat';
++import type { Settings } from '../../src/config';
++import { multiSeatGame, SeatHands, type Human, type ProbeGame } from './multiSeat';
++
++export type Side = 1 | -1;
++/** how a brain is handed a seated athlete */
++export type TakeoverKind =
++  /** the seat is taken away and a brain is made: nothing else. What the player held is never let go */
++  | 'bare'
++  /** the player's buttons all come up first (a swing goes, a set is pushed, a held toss is thrown), then `bare` */
++  | 'release'
++  /** `bare`, and the drill tells the new brain of a serve it is in the middle of (`MiniRally.takeOverServe`) */
++  | 'fixed'
++  /** `release` and `fixed` */
++  | 'both';
++
++/** what an athlete is in the middle of */
++export type Moment =
++  | 'dead' // between points
++  | 'serve-wait' // the server, told to serve, before the toss
++  | 'toss' // the server's toss is in the air
++  | 'floor' // the ball is live, feet on the floor, nothing in hand
++  | 'approach' // running in for a set (the hands are a spike autopilot's)
++  | 'air-attack' // off the floor (or loading a jump) with nothing begun: going up to hit
++  | 'air-set' // ...going up to set (the body went up by itself: auto jump set)
++  | 'air-block' // ...going up at the net against their ball
++  | 'windup' // the arm is back, the attack button held
++  | 'swing' // the swing is released and has not met the ball
++  | 'set-wait' // hands up for a set the ball has not reached
++  | 'set-hold' // the ball is in the hands
++  | 'block' // loading or in the air on a block
++  | 'pass'; // the platform is out
++
++/** what a brain is in the middle of */
++export type BrainMoment = 'dead' | 'serve-walk' | 'serve-toss' | 'floor' | 'attack-run' | 'attack-air' | 'block' | 'set' | 'receive';
++
++export interface RoomSlot {
++  side: Side;
++  slot: Slot;
++  athlete: Athlete;
++  seat: Seat | null;
++  hands: SeatHands | null;
++  /** who plays it now (null: a brain) */
++  token: string | null;
++  /** who may come back to it, and until when (sim time) */
++  reservedFor: string | null;
++  reservedUntil: number;
++  /** when the brain or the seat that plays it now began (sim time) */
++  since: number;
++}
++
++export interface RoomEvent {
++  tick: number;
++  t: number;
++  type: 'join-queued' | 'join' | 'takeover' | 'reconnect-queued' | 'reconnect' | 'reconnect-refused' | 'grace-over' | 'join-refused';
++  token: string;
++  side?: Side;
++  slot?: Slot;
++  /** what the athlete was in the middle of, and where the point was */
++  moment?: Moment;
++  phase?: string;
++  live?: boolean;
++  note?: string;
++}
++
++export interface RoomOptions {
++  seed?: number;
++  quality?: BotQuality;
++  /** humans the drill is built with (seat 0 is the first: the "creator"). None: seat 0 is a bystander off the court and all twelve are brains */
++  creators?: Human[];
++  takeover?: TakeoverKind;
++  /** how long a slot is kept for the player who left it (s of sim time) */
++  grace?: number;
++  /** when a queued join or reconnect is applied: at a dead ball (the rule), only while the banner shows, or on the next frame whatever is going on */
++  joinWhen?: 'deadBall' | 'dead' | 'now';
++  humanServes?: boolean;
++}
++
++interface Pending {
++  token: string;
++  kind: 'join' | 'reconnect';
++  side?: Side;
++  slot?: Slot;
++  since: number;
++}
++
++export const slotName = (s: { side: Side; slot: Slot }): string => `${s.side === 1 ? 'home' : 'away'} ${s.slot}`;
++
++export class Room {
++  readonly game: ProbeGame;
++  readonly slots: RoomSlot[] = [];
++  readonly events: RoomEvent[] = [];
++  readonly pending: Pending[] = [];
++  /** what broke, as sentences with the time (the first 40) */
++  readonly failures: string[] = [];
++  readonly counts = { steps: 0, frames: 0, points: 0, scoreNotAtDeadBall: 0, joinWhileLive: 0, castBroken: 0, frozen: 0, stuckAction: 0, longGap: 0, letGo: 0, preparedAgain: 0, noHands: 0 };
++  /** every point: when, who won, and what the score was after it */
++  readonly points: { t: number; winner: Side; home: number; away: number }[] = [];
++  private lastScore = { home: 0, away: 0 };
++  private lastPhase = 'prepare';
++  private lastLive = false;
++  private lastPointT = 0;
++  private moved = new Map<Athlete, { t: number; x: number; z: number; flagged: boolean }>();
++  private stuck = new Set<unknown>();
++  /** athletes who stood on one spot for 90 s (looked at by hand: it can be honest) */
++  readonly still: string[] = [];
++  readonly opts: Required<Pick<RoomOptions, 'takeover' | 'grace' | 'joinWhen'>>;
++  private settings: Settings;
++  private quality: BotQuality;
++  private nextToken = 1;
++  /** a player who takes over a brain's athlete lets go of what the brain was holding (off: to see what happens without) */
++  letGo = true;
++  /** a player seated after the drill has set the point up has the drill set it up again */
++  prepareAgain = true;
++  /** a reconnect waiting for a dead ball keeps its slot however long the rally is */
++  holdForReturn = true;
++
++  constructor(o: RoomOptions = {}) {
++    this.opts = { takeover: o.takeover ?? 'both', grace: o.grace ?? 20, joinWhen: o.joinWhen ?? 'deadBall' };
++    this.quality = o.quality ?? 'perfect';
++    const creators = o.creators ?? [];
++    this.game = multiSeatGame(creators, { build: 'roster', seed: o.seed ?? 2024, quality: this.quality, humanServes: o.humanServes ?? true });
++    if (!this.game.built || !this.game.mode) throw new Error(`the room was not built: ${this.game.errors.join('; ')}`);
++    this.settings = this.game.host.settings as Settings;
++    const mode = this.game.mode;
++    for (const side of [1, -1] as const)
++      for (const slot of SLOTS) {
++        const athlete = this.team(side).players.get(slot)!;
++        const made = this.game.seats.find((s) => s.seat.athlete === athlete);
++        this.slots.push({
++          side,
++          slot,
++          athlete,
++          seat: made?.seat ?? null,
++          hands: made ? (this.game.hands.find((h) => h.seat === made.seat) ?? null) : null,
++          token: made ? this.token() : null,
++          reservedFor: null,
++          reservedUntil: 0,
++          since: 0,
++        });
++      }
++    // the drill's roster is whoever is seated now, not who was when it was built
++    Object.defineProperty(this.game.host, 'humans', { configurable: true, get: () => this.roster() });
++    mode.reseat();
++  }
++
++  get sim() {
++    return this.game.sim;
++  }
++  get mode(): MiniRally {
++    return this.game.mode!;
++  }
++  get tick(): number {
++    return Math.round(this.sim.simTime * 120);
++  }
++  team(side: Side): TeamAI {
++    return side === 1 ? this.mode.home : this.mode.away;
++  }
++  token(): string {
++    return `p${this.nextToken++}`;
++  }
++  slotOf(token: string): RoomSlot | undefined {
++    return this.slots.find((s) => s.token === token);
++  }
++  at(side: Side, slot: Slot): RoomSlot {
++    return this.slots.find((s) => s.side === side && s.slot === slot)!;
++  }
++  get humans(): RoomSlot[] {
++    return this.slots.filter((s) => s.seat);
++  }
++  private roster(): RosterEntry[] {
++    return this.humans.map((s) => ({ athlete: s.athlete, side: s.side, slot: s.slot }));
++  }
++
++  /** what this slot's athlete is in the middle of */
++  moment(s: RoomSlot): Moment {
++    const a = s.athlete;
++    const sim = this.sim;
++    const act = a.action;
++    const phase = this.mode.pointPhase;
++    if (sim.contact.serving === a) return 'toss';
++    if (phase === 'serve' && this.mode.server === a) return 'serve-wait';
++    if (!sim.ballLive) return 'dead';
++    if (act && !act.resolved) {
++      if (act.kind === 'set') return act.absorbing ? 'set-hold' : 'set-wait';
++      if (act.kind === 'windup') return 'windup';
++      if (act.kind === 'swing') return 'swing';
++      if (act.kind === 'block' && (a.state === 'air' || a.state === 'load')) return 'block';
++      if (act.kind === 'pass') return 'pass';
++    }
++    if (a.state === 'air' || a.state === 'load') {
++      if (a.airIntent === 'set') return 'air-set';
++      const lt = sim.ball.lastTouch;
++      return lt && lt.side !== a.side ? 'air-block' : 'air-attack';
++    }
++    if (s.hands?.kind === 'spike') return 'approach';
++    return 'floor';
++  }
++
++  /** what the brain that plays this slot's athlete is in the middle of (null: a seat plays it) */
++  brainMoment(s: RoomSlot): BrainMoment | null {
++    const a = s.athlete;
++    const b = this.team(s.side).brains.get(a);
++    if (!b) return null;
++    const sim = this.sim;
++    if (sim.contact.serving === a) return 'serve-toss';
++    if (b.job === 'serve' && b.server.phase !== 'idle' && b.server.phase !== 'done')
++      return b.server.phase === 'walk' || b.server.phase === 'wait' ? 'serve-walk' : 'serve-toss';
++    if (!sim.ballLive) return 'dead';
++    if (b.hitter && b.hitter.phase === 'approach') return 'attack-run';
++    if (b.hitter && (b.hitter.phase === 'load' || b.hitter.phase === 'air')) return 'attack-air';
++    if (a.action?.kind === 'block' && (a.state === 'air' || a.state === 'load')) return 'block';
++    if (b.job === 'set') return 'set';
++    if (b.job === 'receive' || b.job === 'free') return 'receive';
++    return 'floor';
++  }
++
++  /** PROBE: seat a player on this slot's athlete this frame, whatever is going on (what a join held for a dead ball is spared) */
++  seatAtOnce(s: RoomSlot, token: string): void {
++    this.seatNow(s, token, 'join');
++  }
++
++  private log(e: Omit<RoomEvent, 'tick' | 't'>): void {
++    this.events.push({ tick: this.tick, t: this.sim.simTime, ...e });
++  }
++
++  private fail(what: string): void {
++    if (this.failures.length < 40) this.failures.push(`t=${this.sim.simTime.toFixed(2)} (tick ${this.tick}): ${what}`);
++  }
++
++  /**
++   * A player is gone (their socket closed): a brain plays their athlete from the next step. The
++   * slot is kept for them for the grace period.
++   */
++  leave(token: string, kind: TakeoverKind = this.opts.takeover): RoomSlot | null {
++    const s = this.slotOf(token);
++    if (!s || !s.seat) {
++      // not seated: a join still in the queue is dropped
++      const i = this.pending.findIndex((p) => p.token === token);
++      if (i >= 0) this.pending.splice(i, 1);
++      return null;
++    }
++    if (this.leaving.some((l) => l.s === s)) return s;
++    const moment = this.moment(s);
++    const seat = s.seat;
++    const hands = s.hands;
++    const gh = this.game.hands.findIndex((h) => h.seat === seat);
++    if (gh >= 0) this.game.hands.splice(gh, 1);
++    if ((kind === 'release' || kind === 'both') && hands) {
++      // The player's last input is "every button up": the release handlers run (a swing goes, a set
++      // is pushed, a toss is thrown), the seat plays it for one more frame of steps, and the brain
++      // takes over after that. (Done in one go, a set pushed here is nobody's: the team reads whose
++      // set it was in its own step, after the seat has gone.)
++      hands.input.releaseAll();
++      const intent = readIntent(hands.input, hands.rig, hands.intent);
++      intent.moveX = intent.moveZ = 0;
++      intent.sprint = false;
++      seat.hear(1 / 60, intent);
++      s.hands = null;
++      this.leaving.push({ s, token, kind, moment });
++      return s;
++    }
++    this.finishLeave(s, token, kind, moment);
++    return s;
++  }
++
++  private leaving: { s: RoomSlot; token: string; kind: TakeoverKind; moment: Moment }[] = [];
++
++  private finishLeave(s: RoomSlot, token: string, kind: TakeoverKind, moment: Moment): void {
++    const a = s.athlete;
++    const sim = this.sim;
++    const seat = s.seat!;
++    sim.removeSeat(seat);
++    const gs = this.game.seats.findIndex((x) => x.seat === seat);
++    if (gs >= 0) this.game.seats.splice(gs, 1);
++    this.team(s.side).handToBrain(a, kind === 'fixed' || kind === 'both');
++    s.seat = null;
++    s.hands = null;
++    s.token = null;
++    s.reservedFor = token;
++    s.reservedUntil = sim.simTime + this.opts.grace;
++    s.since = sim.simTime;
++    this.mode.reseat();
++    const serve = kind === 'fixed' || kind === 'both' ? this.mode.takeOverServe(a) : 'none';
++    this.log({
++      type: 'takeover',
++      token,
++      side: s.side,
++      slot: s.slot,
++      moment,
++      phase: this.mode.pointPhase,
++      live: sim.ballLive,
++      note: serve === 'none' ? undefined : `serve: ${serve}`,
++    });
++  }
++
++  /** seat a player on a brain's athlete, now. Nothing is placed: the athlete is where the brain left it */
++  private seatNow(s: RoomSlot, token: string, type: 'join' | 'reconnect'): void {
++    const a = s.athlete;
++    const sim = this.sim;
++    const moment = this.moment(s);
++    const was = this.brainMoment(s);
++    if (sim.ballLive) this.counts.joinWhileLive++;
++    this.team(s.side).handToPlayer(a);
++    sim.removeBrain(a);
++    // what the brain was holding (a block, a platform, hands up for a set) is let go of: the player
++    // never pressed for it, so no release of theirs would ever end it
++    const act = a.action;
++    if (this.letGo && act && !act.resolved && act.held && (act.kind === 'block' || act.kind === 'pass' || act.kind === 'set')) {
++      act.held = false;
++      act.releaseT = sim.simTime;
++      this.counts.letGo++;
++    }
++    // (an arm the brain had drawn back is put down: letting go of it would be a swing)
++    if (this.letGo && act && act.kind === 'windup') {
++      a.endAction();
++      this.counts.letGo++;
++    }
++    const seat = sim.addSeat(a, { autoJumpSet: () => this.settings.autoJumpSet });
++    const human: Human = { side: s.side, slot: s.slot };
++    const hands = new SeatHands(sim, seat, human, () => this.team(s.side), () => this.mode, this.settings, this.quality, { block: true, walk: true });
++    // (the seat looks where the athlete faces: nothing turns them)
++    hands.rig.yaw = a.yaw;
++    seat.intent.yaw = a.yaw;
++    this.game.seats.push({ seat, human });
++    this.game.hands.push(hands);
++    s.seat = seat;
++    s.hands = hands;
++    s.token = token;
++    s.reservedFor = null;
++    s.since = sim.simTime;
++    this.mode.reseat();
++    const phase = this.mode.pointPhase;
++    // The drill has already put everyone on their spots for this point and picked its server
++    // (`prepare`): it does that again, so that a newcomer who is the server is behind the end line,
++    // not on the brain's spot in the court. (The drill's own restart: the N key of solo play.)
++    if (this.prepareAgain && phase === 'prepare') {
++      this.mode.restartRep();
++      this.counts.preparedAgain++;
++    }
++    this.log({ type, token, side: s.side, slot: s.slot, moment, phase, live: sim.ballLive, note: `the brain: ${was}` });
++  }
++
++  /** a newcomer asks for a place: held until the next dead ball. `side` and `slot` are what they would like */
++  join(token: string, want: { side?: Side; slot?: Slot } = {}): void {
++    this.pending.push({ token, kind: 'join', ...want, since: this.sim.simTime });
++    this.log({ type: 'join-queued', token, side: want.side, slot: want.slot });
++  }
++
++  /**
++   * A player who left comes back with their token. Inside the grace period they get their own
++   * athlete: at once (`now`), or at the next dead ball. After it the slot is anyone's, and they
++   * are refused (the caller may `join` them as a newcomer).
++   */
++  reconnect(token: string, when: 'now' | 'deadBall'): 'seated' | 'queued' | 'refused' {
++    const s = this.slots.find((x) => x.reservedFor === token);
++    if (!s || this.sim.simTime > s.reservedUntil || s.seat) {
++      this.log({ type: 'reconnect-refused', token });
++      return 'refused';
++    }
++    if (when === 'now') {
++      this.seatNow(s, token, 'reconnect');
++      return 'seated';
++    }
++    // they are back: the grace period has done its job, and the slot is theirs until the dead ball comes
++    // (`holdForReturn` off: the clock runs on, and a rally longer than what is left of it costs them the slot)
++    if (this.holdForReturn) s.reservedUntil = Infinity;
++    this.pending.push({ token, kind: 'reconnect', side: s.side, slot: s.slot, since: this.sim.simTime });
++    this.log({ type: 'reconnect-queued', token, side: s.side, slot: s.slot });
++    return 'queued';
++  }
++
++  /** a slot a newcomer may be given: a brain's, and not kept for someone else */
++  private open(s: RoomSlot, token: string): boolean {
++    return !s.seat && (s.reservedFor === null || s.reservedFor === token);
++  }
++
++  private mayApply(): boolean {
++    const w = this.opts.joinWhen;
++    if (w === 'now') return true;
++    if (w === 'dead') return this.mode.pointPhase === 'dead';
++    return this.mode.deadBall;
++  }
++
++  private applyPending(): void {
++    const now = this.sim.simTime;
++    for (const s of this.slots)
++      if (s.reservedFor && now > s.reservedUntil) {
++        this.log({ type: 'grace-over', token: s.reservedFor, side: s.side, slot: s.slot });
++        // a reconnect still queued for it has run out of time
++        const i = this.pending.findIndex((p) => p.kind === 'reconnect' && p.token === s.reservedFor);
++        if (i >= 0) this.pending.splice(i, 1);
++        s.reservedFor = null;
++      }
++    if (!this.pending.length || !this.mayApply()) return;
++    for (const p of this.pending.splice(0)) {
++      let s: RoomSlot | undefined;
++      if (p.kind === 'reconnect') s = this.slots.find((x) => x.reservedFor === p.token && !x.seat);
++      else {
++        const fits = this.slots.filter((x) => this.open(x, p.token));
++        s =
++          fits.find((x) => x.side === p.side && x.slot === p.slot) ??
++          fits.find((x) => p.side !== undefined && x.side === p.side && p.slot === undefined) ??
++          (p.side === undefined && p.slot === undefined ? fits[0] : undefined) ??
++          // what they asked for is taken: any open slot on their side, then any at all
++          fits.find((x) => x.side === p.side) ??
++          fits[0];
++      }
++      if (!s) {
++        this.log({ type: 'join-refused', token: p.token, note: 'no open slot' });
++        continue;
++      }
++      this.seatNow(s, p.token, p.kind);
++    }
++  }
++
++  /** one frame of the room: the queue, every seat's hands, two steps, the drill's frame, and the room's own checks */
++  frame(): boolean {
++    this.applyPending();
++    const leaving = this.leaving.splice(0);
++    // (a seat whose player has just let go of everything has no hands any more: it plays what it holds)
++    const ok = this.game.frame();
++    for (const l of leaving) this.finishLeave(l.s, l.token, l.kind, l.moment);
++    this.counts.frames++;
++    this.check();
++    return ok;
++  }
++
++  /** play until `t` (sim time). False: it threw */
++  run(until: number): boolean {
++    while (this.sim.simTime < until) if (!this.frame()) return false;
++    return true;
++  }
++
++  /** the room's invariants, once a frame (the simulation's own are checked every step by the game) */
++  private check(): void {
++    const sim = this.sim;
++    const mode = this.mode;
++    const now = sim.simTime;
++    this.counts.steps += 2;
++    // ---- every athlete has exactly one of a seat or a brain, and everyone agrees who that is
++    let bad = false;
++    const seen = new Set<Athlete>();
++    for (const s of this.slots) {
++      const a = this.team(s.side).players.get(s.slot);
++      if (a !== s.athlete) {
++        bad = true;
++        this.fail(`${slotName(s)}: the team has another athlete in the slot`);
++      }
++      if (seen.has(s.athlete)) {
++        bad = true;
++        this.fail(`${slotName(s)}: the athlete fills two slots`);
++      }
++      seen.add(s.athlete);
++      const seat = sim.seatOf(s.athlete);
++      const teamBrain = this.team(s.side).brains.get(s.athlete);
++      const simBrain = sim.brains.get(s.athlete);
++      const n = (seat ? 1 : 0) + (teamBrain ? 1 : 0);
++      if (n !== 1) {
++        bad = true;
++        this.fail(`${slotName(s)}: ${n === 0 ? 'neither a seat nor a brain' : 'a seat and a brain'}`);
++      }
++      if (teamBrain !== simBrain) {
++        bad = true;
++        this.fail(`${slotName(s)}: the team's brain is not the one the simulation steps`);
++      }
++      if (seat !== (s.seat ?? undefined)) {
++        bad = true;
++        this.fail(`${slotName(s)}: the room and the simulation disagree about the seat`);
++      }
++      if (s.athlete.isUser !== !!seat) {
++        bad = true;
++        this.fail(`${slotName(s)}: isUser is ${s.athlete.isUser} with ${seat ? 'a' : 'no'} seat`);
++      }
++    }
++    for (const a of sim.brains.keys())
++      if (!seen.has(a)) {
++        bad = true;
++        this.fail('a brain plays an athlete who is in no slot');
++      }
++    // ---- the drill has heard: its roster and each side's setter and hitters are the cast's
++    const priv = mode as unknown as {
++      humans: RosterEntry[];
++      sides: Record<Side, { setter: Athlete | null; hitters: Map<string, { a: Athlete; brain: unknown }> }>;
++    };
++    if (priv.humans.length !== this.humans.length || priv.humans.some((h) => !sim.seatOf(h.athlete))) {
++      bad = true;
++      this.fail(`the drill's roster has ${priv.humans.length} humans, the room ${this.humans.length}`);
++    }
++    for (const side of [1, -1] as const) {
++      const team = this.team(side);
++      const S = team.players.get('S')!;
++      const want = sim.seatOf(S) ? S : null;
++      if (priv.sides[side].setter !== want) {
++        bad = true;
++        this.fail(`${side === 1 ? 'home' : 'away'}: the drill's human setter is stale`);
++      }
++      for (const [k, h] of priv.sides[side].hitters) {
++        const b = team.brains.get(h.a) as TeamPlayer | undefined;
++        if (!b || b.hitter !== h.brain) {
++          bad = true;
++          this.fail(`${side === 1 ? 'home' : 'away'}: the drill sets hitter ${k} through a brain that is gone`);
++        }
++      }
++    }
++    if (bad) this.counts.castBroken++;
++    // ---- the score only moves as a live ball goes dead, and by one
++    const home = mode.scoreHome;
++    const away = mode.scoreAway;
++    const phase = mode.pointPhase;
++    if (home !== this.lastScore.home || away !== this.lastScore.away) {
++      const by = home - this.lastScore.home + (away - this.lastScore.away);
++      const clean = by === 1 && phase === 'dead' && !sim.ballLive && this.lastLive && (this.lastPhase === 'live' || this.lastPhase === 'serve');
++      if (!clean) {
++        this.counts.scoreNotAtDeadBall++;
++        this.fail(`the score moved by ${by} with the point at ${this.lastPhase} -> ${phase}, live ${this.lastLive} -> ${sim.ballLive}`);
++      }
++      this.points.push({ t: now, winner: home !== this.lastScore.home ? 1 : -1, home, away });
++      this.counts.points++;
++      this.lastPointT = now;
++      this.lastScore = { home, away };
++    }
++    this.lastPhase = phase;
++    this.lastLive = sim.ballLive;
++    // ---- points keep being played
++    if (now - this.lastPointT > 150) {
++      this.counts.longGap++;
++      this.fail(`no point for 150 s`);
++      this.lastPointT = now;
++    }
++    // ---- nobody is left frozen: every athlete moves at some time, and nothing is held for ever
++    for (const s of this.slots) {
++      const a = s.athlete;
++      const m = this.moved.get(a);
++      if (!m || Math.hypot(a.pos.x - m.x, a.pos.z - m.z) > 0.05 || a.pos.y > 0.01) {
++        this.moved.set(a, { t: now, x: a.pos.x, z: a.pos.z, flagged: false });
++      } else if (!m.flagged && now - m.t > 90) {
++        // (not a failure by itself: a back-row player of a side that keeps serving aces has nowhere to go)
++        m.flagged = true;
++        this.counts.frozen++;
++        this.still.push(`t=${now.toFixed(2)}: ${slotName(s)} (${s.seat ? 'a seat' : 'a brain'}) has not moved for 90 s`);
++      }
++      // a seat nobody's hands are on is an athlete nobody plays
++      if (s.seat && !s.hands && !this.leaving.some((l) => l.s === s)) {
++        this.counts.noHands++;
++        this.fail(`${slotName(s)}: a seat with nobody's hands on it`);
++      }
++      const act = a.action;
++      if (act && !act.resolved && now - act.t0 > 6 && !this.stuck.has(act)) {
++        this.stuck.add(act);
++        this.counts.stuckAction++;
++        this.fail(`${slotName(s)} (${s.seat ? 'a seat' : 'a brain'}) has held a ${act.kind} for 6 s`);
++      }
++    }
++  }
++
++  /** everything that went wrong, the game's own checks and the room's, as lines (empty: nothing) */
++  problems(): string[] {
++    const g = this.game;
++    const out: string[] = [];
++    for (const e of g.errors) out.push(`EXCEPTION ${e}`);
++    for (const b of g.stats.broken) out.push(`INVARIANT ${b}`);
++    const st = g.stats;
++    if (st.badCast) out.push(`bad cast on ${st.badCast} steps`);
++    if (st.humanWithBrain) out.push(`a human with a brain on ${st.humanWithBrain} steps`);
++    if (st.twoSent) out.push(`two brains sent to one ball on ${st.twoSent} steps`);
++    if (st.brainOnHumansBall) out.push(`a brain sent to a human's ball on ${st.brainOnHumansBall} steps`);
++    for (const f of this.failures) out.push(`ROOM ${f}`);
++    return out;
++  }
++}
+diff --git a/tests/probe/roomSmoke.test.ts b/tests/probe/roomSmoke.test.ts
+new file mode 100644
+index 0000000..17bae90
+--- /dev/null
++++ b/tests/probe/roomSmoke.test.ts
+@@ -0,0 +1,25 @@
++import { describe, expect, it } from 'vitest';
++import { Room, slotName } from './room';
++
++// PROBE(drop-in-out): the room stands up: twelve brains, three joins at a dead ball, a leave, a reconnect.
++describe('probe: the room', () => {
++  it('plays through joins, a leave and a reconnect', { timeout: 600_000 }, () => {
++    const room = new Room({ seed: 3, grace: 20 });
++    room.run(20);
++    room.join('a', { side: 1, slot: 'OH1' });
++    room.join('b', { side: 1, slot: 'S' });
++    room.join('c', { side: -1, slot: 'OH2' });
++    room.run(80);
++    room.leave('a');
++    room.run(90);
++    expect(room.reconnect('a', 'deadBall')).toBe('queued');
++    room.run(150);
++    room.leave('b');
++    room.run(200);
++    expect(room.reconnect('b', 'now')).toBe('refused');
++    room.run(240);
++    const lines = room.events.map((e) => `${e.tick} ${e.t.toFixed(2)} ${e.type} ${e.token} ${e.side ? slotName({ side: e.side, slot: e.slot ?? 'S' }) : ''} ${e.moment ?? ''} ${e.phase ?? ''} ${e.note ?? ''}`);
++    console.log('PROBE\n' + lines.join('\n') + `\npoints ${room.counts.points} ${room.mode.scoreHome}:${room.mode.scoreAway}\n` + room.problems().join('\n') + '\nPROBE-END');
++    expect(room.problems()).toEqual([]);
++  });
++});
+diff --git a/tests/probe/seatAtOnce.test.ts b/tests/probe/seatAtOnce.test.ts
+new file mode 100644
+index 0000000..f006e14
+--- /dev/null
++++ b/tests/probe/seatAtOnce.test.ts
+@@ -0,0 +1,133 @@
++import { describe, expect, it } from 'vitest';
++import type { Slot } from '../../src/ai/team';
++import type { Athlete } from '../../src/game/athlete';
++import { Room, type BrainMoment, type Side } from './room';
++
++// PROBE(drop-in-out) steps 2 and 3: a player is seated on a brain's athlete at once, in the middle
++// of whatever the brain is doing (a join that is not held for a dead ball, or a reconnect "at
++// once"). Each run waits for a brain to be in the middle of `moment`, seats a player on its
++// athlete, watches what becomes of what the brain was doing, and hands the athlete back to a brain
++// at a dead ball some seconds later. `none`: the moment is only noted and the brain plays on.
++//   ONCE_MOMENTS=attack-air,set ONCE_KINDS=none,seat,seat-keep ONCE_SEEDS=1,2 ONCE_SECONDS=240 npx vitest run tests/probe/seatAtOnce.test.ts
++const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
++const ALL: BrainMoment[] = ['floor', 'attack-run', 'attack-air', 'set', 'receive', 'block', 'serve-walk', 'serve-toss', 'dead'];
++const MOMENTS = (env.ONCE_MOMENTS?.split(',') as BrainMoment[] | undefined) ?? ALL;
++/** `seat`: the player lets go of what the brain held. `seat-keep`: they do not */
++type Kind = 'none' | 'seat' | 'seat-keep';
++const KINDS = (env.ONCE_KINDS?.split(',') as Kind[] | undefined) ?? ['none', 'seat', 'seat-keep'];
++const SEEDS = (env.ONCE_SEEDS ?? '1,2,3,4,5,6').split(',').map(Number);
++const SECONDS = Number(env.ONCE_SECONDS ?? 240);
++
++interface Episode {
++  seed: number;
++  t: number;
++  side: Side;
++  slot: Slot;
++  result: string;
++  landed: number;
++  point: 'won' | 'lost' | 'none';
++  nextServe: number;
++  a: Athlete;
++  touchFrom: number;
++  pointsAt: number;
++}
++
++function play(seed: number, moment: BrainMoment, kind: Kind) {
++  const room = new Room({ seed, grace: 0 });
++  room.letGo = kind !== 'seat-keep';
++  const g = room.game;
++  const sim = room.sim;
++  const episodes: Episode[] = [];
++  const noted = new Map<Athlete, number>();
++  let last = -10;
++  let ok = true;
++  while (ok && sim.simTime < SECONDS) {
++    const now = sim.simTime;
++    if (now - last > 2.5 && now > 8) {
++      const at = room.slots.filter((s) => !s.seat && room.brainMoment(s) === moment && now - s.since > 6 && now - (noted.get(s.athlete) ?? -10) > 6);
++      if (at.length) {
++        const s = at[Math.floor(now * 60) % at.length];
++        const air = s.athlete.state !== 'ground';
++        if (kind === 'none') noted.set(s.athlete, now);
++        else room.seatAtOnce(s, room.token());
++        last = now;
++        episodes.push({
++          seed,
++          t: now,
++          side: s.side,
++          slot: s.slot,
++          result: '',
++          landed: air ? -1 : 0,
++          point: 'none',
++          nextServe: -1,
++          a: s.athlete,
++          touchFrom: g.touches.length,
++          pointsAt: room.points.length,
++        });
++      }
++    }
++    // a brain has it back at a dead ball, 10 s or more later
++    if (room.mode.deadBall) for (const s of room.humans) if (now - s.since > 10) room.leave(s.token!, 'bare');
++    ok = room.frame();
++    for (const e of episodes) if (e.landed < 0 && e.a.state === 'ground') e.landed = sim.simTime - e.t;
++  }
++  for (const e of episodes) {
++    const after = g.touches.slice(e.touchFrom);
++    const mine = (kinds: string[], within: number) => after.find((t) => t.a === e.a && kinds.includes(t.kind) && t.t - e.t <= within);
++    if (moment === 'attack-run' || moment === 'attack-air') {
++      const t = mine(['spike', 'tip'], moment === 'attack-run' ? 3.5 : 2);
++      e.result = !t ? 'no swing' : t.grade === 'Miss' ? 'swung, missed' : 'hit';
++    } else if (moment === 'serve-walk' || moment === 'serve-toss') {
++      const t = mine(['serve'], moment === 'serve-toss' ? 3 : 7);
++      e.result = !t ? 'not served' : t.grade === 'Miss' ? 'swung, missed' : 'served';
++      const next = after.find((x) => x.kind === 'serve' && x.grade !== 'Miss');
++      e.nextServe = next ? next.t - e.t : -1;
++    } else if (moment === 'block') e.result = mine(['block'], 1.5) ? 'block touch' : 'no touch';
++    else if (moment === 'set') {
++      const t = mine(['set', 'pass', 'dig', 'free'], 3);
++      e.result = !t ? 'no touch' : t.kind !== 'set' ? 'bumped' : t.grade === 'Miss' ? 'lift or miss' : 'set';
++    } else if (moment === 'receive') {
++      const t = mine(['pass', 'dig', 'free', 'set'], 2.5);
++      e.result = !t ? 'no touch' : t.grade === 'Miss' ? 'shank' : 'played';
++    } else e.result = '-';
++    const p = room.points[e.pointsAt];
++    e.point = moment === 'dead' || moment.startsWith('serve') || !p ? 'none' : p.winner === e.side ? 'won' : 'lost';
++  }
++  return { room, episodes };
++}
++
++describe('probe: a player is seated on a brain in the middle of what it is doing', () => {
++  it('reports', { timeout: 3_600_000 }, () => {
++    const out: string[] = [];
++    for (const moment of MOMENTS)
++      for (const kind of KINDS) {
++        const eps: Episode[] = [];
++        const problems: string[] = [];
++        let points = 0;
++        let secs = 0;
++        for (const seed of SEEDS) {
++          const r = play(seed, moment, kind);
++          eps.push(...r.episodes);
++          points += r.room.counts.points;
++          secs += r.room.sim.simTime;
++          for (const p of r.room.problems()) problems.push(`seed ${seed}: ${p}`);
++        }
++        const tally = (f: (e: Episode) => string): string => {
++          const m = new Map<string, number>();
++          for (const e of eps) m.set(f(e), (m.get(f(e)) ?? 0) + 1);
++          return [...m].sort().map(([k, n]) => `${k} ${n}`).join(', ');
++        };
++        const landed = eps.filter((e) => e.landed !== 0);
++        const serve = eps.filter((e) => e.nextServe >= 0).map((e) => e.nextServe).sort((a, b) => a - b);
++        out.push(
++          `${moment} / ${kind}: ${eps.length} in ${SEEDS.length} runs (${secs.toFixed(0)} s, ${points} points) · result: ${tally((e) => e.result)} · point: ${tally((e) => e.point)}` +
++            (landed.length ? ` · landed ${landed.filter((e) => e.landed > 0).length}/${landed.length}, slowest ${Math.max(...landed.map((e) => e.landed)).toFixed(2)} s` : '') +
++            (serve.length ? ` · next serve after median ${serve[serve.length >> 1].toFixed(1)} s, max ${serve[serve.length - 1].toFixed(1)} s` : '') +
++            ` · problems ${problems.length}`,
++        );
++        for (const p of problems.slice(0, 4)) out.push(`    ${p}`);
++      }
++    console.log('PROBE\n' + out.join('\n') + '\nPROBE-END');
++    expect(out.length).toBeGreaterThan(0);
++  });
++});
+diff --git a/tests/probe/soak.test.ts b/tests/probe/soak.test.ts
+new file mode 100644
+index 0000000..d570c30
+--- /dev/null
++++ b/tests/probe/soak.test.ts
+@@ -0,0 +1,160 @@
++import { describe, expect, it } from 'vitest';
++import { Rng } from '../../src/core/mathx';
++import { Room, type Side, type TakeoverKind } from './room';
++
++// PROBE(drop-in-out) step 5: a long match with people coming and going on both sides. Fourteen
++// players, each on their own clock: they ask for a place, play, drop at any moment, come back with
++// their token (at once or at the next dead ball, inside the grace period or after it) or stay away.
++// How many are wanted on court drifts from 1 to 12 every two minutes. Every step the simulation's
++// invariants are checked, and every frame the room's (tests/probe/room.ts).
++//   SOAK_SEEDS=1,2,3 SOAK_SECONDS=1320 SOAK_BUILD=server|creator SOAK_TAKEOVER=fixed npx vitest run tests/probe/soak.test.ts
++const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
++const SEEDS = (env.SOAK_SEEDS ?? '1,2,3,4,5,6').split(',').map(Number);
++const SECONDS = Number(env.SOAK_SECONDS ?? 1320);
++const BUILDS = (env.SOAK_BUILD ?? 'server,creator').split(',') as ('server' | 'creator')[];
++const TAKEOVER = (env.SOAK_TAKEOVER ?? 'fixed') as TakeoverKind;
++const GRACE = Number(env.SOAK_GRACE ?? 15);
++const TWICE = env.SOAK_TWICE === '1';
++/** `from,to` (s): print the room's events in that window, to look at a failure */
++const TRACE = env.SOAK_TRACE?.split(',').map(Number);
++
++interface Player {
++  token: string;
++  state: 'out' | 'queued' | 'seated' | 'dropped';
++  at: number;
++  side: Side;
++  since: number;
++}
++
++function play(seed: number, build: 'server' | 'creator') {
++  const room = new Room({ seed, grace: GRACE, takeover: TAKEOVER, creators: build === 'creator' ? [{ side: 1, slot: 'OH1' }] : [] });
++  const rng = new Rng(seed * 65537 + 11);
++  const sim = room.sim;
++  const between = (a: number, b: number): number => a + rng.next() * (b - a);
++  const players: Player[] = [];
++  for (let i = 0; i < 14; i++) players.push({ token: `s${i}`, state: 'out', at: between(1, 30), side: i % 2 ? 1 : -1, since: 0 });
++  if (build === 'creator') {
++    // the creator is one of the players: seated from the start, in seat 0
++    const c = room.slots.find((s) => s.seat)!;
++    players[0] = { token: c.token!, state: 'seated', at: between(15, 60), side: 1, since: 0 };
++  }
++  let want = 4;
++  let wantAt = 0;
++  const n = { asked: 0, dropped: 0, back: 0, backNow: 0, backLater: 0, late: 0, gaveUp: 0 };
++  const seatedFor = new Array<number>(13).fill(0);
++  let ok = true;
++  while (ok && sim.simTime < SECONDS) {
++    const now = sim.simTime;
++    if (now >= wantAt) {
++      want = 1 + Math.floor(rng.next() * 12);
++      wantAt = now + 120;
++    }
++    const onCourt = room.humans.length;
++    const coming = players.filter((p) => p.state === 'queued').length;
++    for (const p of players) {
++      // (what the room did since: a queued player was seated)
++      if (p.state === 'queued' && room.slotOf(p.token)?.seat) {
++        p.state = 'seated';
++        p.at = now + between(6, 70);
++      }
++      if (now < p.at) continue;
++      if (p.state === 'out') {
++        if (onCourt + coming < want) {
++          const r = rng.next();
++          // a side, a side and a slot, or anywhere
++          const slot = room.slots[Math.floor(rng.next() * 12)];
++          room.join(p.token, r < 0.4 ? { side: p.side } : r < 0.8 ? { side: slot.side, slot: slot.slot } : {});
++          n.asked++;
++          p.state = 'queued';
++          p.since = now;
++        }
++        p.at = now + between(2, 20);
++      } else if (p.state === 'queued') {
++        // a minute in the queue (the room is full, or the rally is long): they give up
++        if (now - p.since > 60) {
++          room.leave(p.token);
++          n.gaveUp++;
++          p.state = 'out';
++        }
++        p.at = now + 1;
++      } else if (p.state === 'seated') {
++        // more on court than wanted: someone goes sooner
++        const s = room.slotOf(p.token);
++        if (!s?.seat) {
++          p.at = now + 1;
++          continue;
++        }
++        p.side = s.side;
++        room.leave(p.token);
++        n.dropped++;
++        p.state = 'dropped';
++        p.since = now;
++        const r = rng.next();
++        p.at = r < 0.55 ? now + between(0.2, GRACE - 0.5) : r < 0.75 ? now + GRACE + between(1, 20) : now + between(30, 90);
++      } else if (p.state === 'dropped') {
++        const inGrace = now - p.since <= GRACE;
++        const when = rng.next() < 0.5 ? 'now' : 'deadBall';
++        const r = room.reconnect(p.token, when);
++        if (r === 'refused') {
++          if (inGrace) throw new Error(`seed ${seed}: refused inside the grace period at t=${now}`);
++          n.late++;
++          p.state = 'out';
++          p.at = now + between(0, 5);
++        } else {
++          n.back++;
++          if (r === 'seated') n.backNow++;
++          else n.backLater++;
++          p.state = r === 'seated' ? 'seated' : 'queued';
++          p.since = now;
++          p.at = now + (r === 'seated' ? between(6, 70) : 1);
++        }
++      }
++    }
++    // over the number wanted: the one who has been on longest goes now
++    if (room.humans.length > want) {
++      const longest = players.filter((p) => p.state === 'seated').sort((a, b) => a.at - b.at)[0];
++      if (longest) longest.at = Math.min(longest.at, now + between(0, 10));
++    }
++    ok = room.frame();
++    seatedFor[room.humans.length] += 1 / 60;
++  }
++  const types = new Map<string, number>();
++  for (const e of room.events) types.set(e.type, (types.get(e.type) ?? 0) + 1);
++  const moments = new Map<string, number>();
++  for (const e of room.events) if (e.type === 'takeover') moments.set(e.moment!, (moments.get(e.moment!) ?? 0) + 1);
++  const print = `${room.mode.scoreHome}:${room.mode.scoreAway} ${room.game.touches.length} ${room.events.length} ${sim.ball.pos.x.toFixed(6)}`;
++  return { room, n, types, moments, seatedFor, print, ok };
++}
++
++describe('probe: a long match with people coming and going', () => {
++  it('reports', { timeout: 7_200_000 }, () => {
++    const out: string[] = [];
++    let failures = 0;
++    for (const build of BUILDS)
++      for (const seed of SEEDS) {
++        const r = play(seed, build);
++        const room = r.room;
++        const problems = room.problems();
++        failures += problems.length;
++        const hist = r.seatedFor.map((s, i) => (s > 0 ? `${i}:${s.toFixed(0)}s` : '')).filter(Boolean).join(' ');
++        out.push(
++          `${build} seed ${seed}: ${room.sim.simTime.toFixed(0)} s (${(room.sim.simTime / 60).toFixed(1)} min), ${room.counts.steps} steps · rallies ${room.counts.points} (${room.mode.scoreHome}:${room.mode.scoreAway}) · events ${room.events.length}: ${[...r.types].sort().map(([k, v]) => `${k} ${v}`).join(', ')} · takeovers by moment: ${[...r.moments].sort().map(([k, v]) => `${k} ${v}`).join(', ')}`,
++        );
++        out.push(
++          `   humans on court (time at each count): ${hist} · joins while live ${room.counts.joinWhileLive} (reconnects at once) · let go ${room.counts.letGo}, prepared again ${room.counts.preparedAgain} · score not at a dead ball ${room.counts.scoreNotAtDeadBall}, cast broken ${room.counts.castBroken} frames, stuck actions ${room.counts.stuckAction}, 150 s without a point ${room.counts.longGap}, stood 90 s ${room.counts.frozen} · FAILURES ${problems.length}`,
++        );
++        for (const p of problems.slice(0, 10)) out.push(`     ${p}`);
++        for (const p of room.still.slice(0, 4)) out.push(`     (still) ${p}`);
++        if (TRACE)
++          for (const e of room.events.filter((x) => x.t >= TRACE[0] && x.t <= TRACE[1]))
++            out.push(`     ${e.tick} t=${e.t.toFixed(2)} ${e.type} ${e.token} ${e.side ? (e.side === 1 ? 'home' : 'away') : ''} ${e.slot ?? ''} ${e.moment ?? ''} ${e.phase ?? ''} live=${e.live} ${e.note ?? ''}`);
++        if (TWICE) {
++          const again = play(seed, build);
++          out.push(`   the same seed again: ${again.print === r.print ? 'the same match' : `DIFFERENT (${r.print} / ${again.print})`}`);
++        }
++      }
++    out.push(`total failures: ${failures}`);
++    console.log('PROBE\n' + out.join('\n') + '\nPROBE-END');
++    expect(out.length).toBeGreaterThan(0);
++  });
++});
+diff --git a/tests/probe/step0.test.ts b/tests/probe/step0.test.ts
+new file mode 100644
+index 0000000..291109b
+--- /dev/null
++++ b/tests/probe/step0.test.ts
+@@ -0,0 +1,61 @@
++import { describe, expect, it } from 'vitest';
++import { report } from './multiSeat';
++
++// PROBE step 0: the drill exactly as it is on main. One human is what it was built for; the others
++// are seated on athletes the drill made, after its setup.
++describe('probe step 0: main as it is', () => {
++  it('reports', { timeout: 600_000 }, () => {
++    const out: string[] = [];
++    const T = 180;
++    out.push(report('0a one human (home OH1), still', [{ side: 1, slot: 'OH1' }], { build: 'naive', still: true }, T));
++    out.push(report('0b one human (home OH1), autopilots', [{ side: 1, slot: 'OH1' }], { build: 'naive' }, T));
++    out.push(report('0c one human (home S), autopilots', [{ side: 1, slot: 'S' }], { build: 'naive' }, T));
++    out.push(report('0d one human (home L), autopilots', [{ side: 1, slot: 'L' }], { build: 'naive' }, T));
++    out.push(
++      report(
++        '0e second human seated on the AI setter, brain left on',
++        [
++          { side: 1, slot: 'OH1' },
++          { side: 1, slot: 'S' },
++        ],
++        { build: 'naive' },
++        T,
++      ),
++    );
++    out.push(
++      report(
++        '0f second human seated on the AI setter, brain taken off',
++        [
++          { side: 1, slot: 'OH1' },
++          { side: 1, slot: 'S' },
++        ],
++        { build: 'naive', dropBrains: true },
++        T,
++      ),
++    );
++    out.push(
++      report(
++        '0g second human seated on the AI back-row outside (the server), brain taken off',
++        [
++          { side: 1, slot: 'OH1' },
++          { side: 1, slot: 'OH2' },
++        ],
++        { build: 'naive', dropBrains: true },
++        T,
++      ),
++    );
++    out.push(
++      report(
++        '0h a human on the away side (away OH1), brain taken off',
++        [
++          { side: 1, slot: 'OH1' },
++          { side: -1, slot: 'OH1' },
++        ],
++        { build: 'naive', dropBrains: true },
++        T,
++      ),
++    );
++    console.log('PROBE\n' + out.join('\n\n') + '\nPROBE-END');
++    expect(out.length).toBeGreaterThan(0);
++  });
++});
+diff --git a/tests/probe/steps.test.ts b/tests/probe/steps.test.ts
+new file mode 100644
+index 0000000..d155444
+--- /dev/null
++++ b/tests/probe/steps.test.ts
+@@ -0,0 +1,65 @@
++import { describe, expect, it } from 'vitest';
++import { report, type Human, type ProbeOptions } from './multiSeat';
++
++// PROBE steps (a) to (d): the drill and the coordinator told of every human before the cast is built.
++// Which steps run is picked with PROBE_STEPS (a comma list), so one step can be looked at alone:
++//   PROBE_STEPS=a,b PROBE_SECONDS=300 PROBE_SEEDS=7,2024 npx vitest run tests/probe/steps.test.ts --silent=false
++const H = (side: 1 | -1, ...slots: Human['slot'][]): Human[] => slots.map((slot) => ({ side, slot }));
++const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
++const T = Number(env.PROBE_SECONDS ?? 300);
++const SEEDS = (env.PROBE_SEEDS ?? '2024').split(',').map(Number);
++const want = (env.PROBE_STEPS ?? 'z,a,b,c,d,s').split(',');
++const quality = (env.PROBE_QUALITY ?? 'perfect') as ProbeOptions['quality'];
++const ALL: Human['slot'][] = ['S', 'OH1', 'MB', 'OPP', 'OH2', 'L'];
++
++type Case = [name: string, humans: Human[], opts?: Partial<ProbeOptions>];
++const STEPS: Record<string, Case[]> = {
++  // nobody in a seat on the court: twelve brains, and one human as on main
++  z: [
++    ['z0 no humans (twelve brains)', []],
++    ['z1 one human, home OH1 (what main is built for)', H(1, 'OH1')],
++  ],
++  a: [
++    ['a1 home OH1 + S', H(1, 'OH1', 'S')],
++    ['a2 home OH1 + L', H(1, 'OH1', 'L')],
++    ['a3 home OH1 + MB', H(1, 'OH1', 'MB')],
++    ['a4 home OH1 + OPP', H(1, 'OH1', 'OPP')],
++    ['a5 home OH1 + OH2', H(1, 'OH1', 'OH2')],
++    ['a6 home S + L', H(1, 'S', 'L')],
++    ['a7 home OH2 + L (main: the server has no brain)', H(1, 'OH2', 'L')],
++  ],
++  b: [
++    ['b1 home OH1 + away OH1', [...H(1, 'OH1'), ...H(-1, 'OH1')]],
++    ['b2 home OH1 + away S', [...H(1, 'OH1'), ...H(-1, 'S')]],
++    ['b3 home OH1 + away L', [...H(1, 'OH1'), ...H(-1, 'L')]],
++    ['b4 home OH1 + away MB', [...H(1, 'OH1'), ...H(-1, 'MB')]],
++    ['b5 away OH1 only (nobody at home)', H(-1, 'OH1')],
++  ],
++  c: [
++    ['c1 two a side: OH1 + S each', [...H(1, 'OH1', 'S'), ...H(-1, 'OH1', 'S')]],
++    ['c2 two a side: home OH1 + L, away MB + OPP', [...H(1, 'OH1', 'L'), ...H(-1, 'MB', 'OPP')]],
++    ['c3 two a side: OH2 + S each', [...H(1, 'OH2', 'S'), ...H(-1, 'OH2', 'S')]],
++  ],
++  d: [
++    ['d1 six humans at home', H(1, ...ALL)],
++    ['d2 six humans away', H(-1, ...ALL)],
++    ['d3 twelve humans', [...H(1, ...ALL), ...H(-1, ...ALL)]],
++  ],
++  // a human serves: the back-row outside of each team, whoever plays it
++  s: [
++    ['s1 home OH2 serves', H(1, 'OH2'), { humanServes: true }],
++    ['s2 away OH2 serves', [...H(1, 'OH1'), ...H(-1, 'OH2')], { humanServes: true }],
++    ['s3 both servers human, both setters human', [...H(1, 'OH2', 'S'), ...H(-1, 'OH2', 'S')], { humanServes: true }],
++  ],
++};
++
++describe('probe: humans on either side of the Mini Rally', () => {
++  it('reports', { timeout: 3_600_000 }, () => {
++    const out: string[] = [];
++    for (const step of want)
++      for (const [name, humans, opts] of STEPS[step] ?? [])
++        for (const seed of SEEDS) out.push(report(name, humans, { build: 'roster', seed, quality, ...opts }, T));
++    console.log('PROBE\n' + out.join('\n\n') + '\nPROBE-END');
++    expect(out.length).toBeGreaterThan(0);
++  });
++});
+diff --git a/tests/probe/takeover.test.ts b/tests/probe/takeover.test.ts
+new file mode 100644
+index 0000000..d1beea1
+--- /dev/null
++++ b/tests/probe/takeover.test.ts
+@@ -0,0 +1,223 @@
++import { describe, expect, it } from 'vitest';
++import { SLOTS, type Slot, type TeamPlayer } from '../../src/ai/team';
++import { Rng } from '../../src/core/mathx';
++import type { Athlete } from '../../src/game/athlete';
++import type { Human } from './multiSeat';
++import { Room, slotName, type Moment, type RoomSlot, type Side, type TakeoverKind } from './room';
++
++// PROBE(drop-in-out) step 1: a brain takes over a seated athlete at a chosen moment, again and
++// again over a run. Each run waits for a seated athlete to be in the middle of `moment`, hands it
++// to a brain (`kind`), watches what becomes of what it was doing, and seats a player on it again at
++// a dead ball some seconds later, so one run sees many takeovers.
++//   TAKE_MOMENTS=windup,toss TAKE_KINDS=bare,both TAKE_SEEDS=1,2,3 TAKE_SECONDS=240 TAKE_OUT=file.jsonl npx vitest run tests/probe/takeover.test.ts
++const env = (globalThis as { process?: { env: Record<string, string | undefined> } }).process?.env ?? {};
++const ALL_MOMENTS: Moment[] = ['floor', 'approach', 'air-attack', 'air-set', 'air-block', 'windup', 'swing', 'set-wait', 'set-hold', 'serve-wait', 'toss', 'block', 'pass', 'dead'];
++const MOMENTS = (env.TAKE_MOMENTS?.split(',') as Moment[] | undefined) ?? ALL_MOMENTS;
++/** `none`: nobody is taken over. The moment is only noted, so the same numbers can be read with the player still there */
++type Kind = TakeoverKind | 'none';
++const KINDS = (env.TAKE_KINDS?.split(',') as Kind[] | undefined) ?? ['none', 'bare', 'release', 'fixed', 'both'];
++const SEEDS = (env.TAKE_SEEDS ?? '1,2,3,4,5,6').split(',').map(Number);
++const SECONDS = Number(env.TAKE_SECONDS ?? 240);
++const JSONL = env.TAKE_JSONL === '1';
++/** only the first seat ("the creator": the drill is built around them) is ever taken over */
++const CREATOR = env.TAKE_CREATOR === '1';
++
++interface Episode {
++  seed: number;
++  kind: Kind;
++  moment: Moment;
++  t: number;
++  tick: number;
++  side: Side;
++  slot: Slot;
++  /** what became of what the athlete was doing */
++  result: string;
++  /** s until the feet were on the floor again (0: they were) */
++  landed: number;
++  /** the point being played: won or lost by the athlete's side (dead: none was) */
++  point: 'won' | 'lost' | 'none';
++  /** s until the next serve was struck (serve moments) */
++  nextServe: number;
++}
++
++/** who has played a slot's athlete so far: only brains, or a player at some time */
++type Who = 'human' | 'exhuman' | 'native';
++
++function cast(seed: number, moment: Moment): Human[] {
++  // eight humans: the ones the moment needs (the servers, the setters) and the rest drawn from the seed
++  const must: Slot[] = moment === 'toss' || moment === 'serve-wait' ? ['OH2'] : moment === 'set-hold' || moment === 'set-wait' ? ['S'] : [];
++  const rng = new Rng(seed * 7919 + 13);
++  const all: Human[] = [];
++  for (const side of [1, -1] as const) for (const slot of SLOTS) all.push({ side, slot });
++  const picked = all.filter((h) => must.includes(h.slot));
++  const rest = all.filter((h) => !must.includes(h.slot));
++  while (picked.length < 8 && rest.length) picked.push(...rest.splice(Math.floor(rng.next() * rest.length), 1));
++  return picked;
++}
++
++function play(seed: number, moment: Moment, kind: Kind) {
++  // (the creator's game is built round its first human, as the app's is; the others have a bystander in seat 0)
++  const humans = cast(seed, moment);
++  const room = new Room({ seed, grace: 0, creators: CREATOR ? [humans[0]] : [] });
++  const creatorSlot = CREATOR ? room.at(humans[0].side, humans[0].slot) : null;
++  for (const h of CREATOR ? humans.slice(1) : humans) room.join(room.token(), h);
++  const episodes: (Episode & { a: Athlete; touchFrom: number; pointsAt: number; done: boolean })[] = [];
++  const ever = new Set<Athlete>();
++  const rates: Record<string, { s: number; touches: Record<string, number>; setsTo: number; jobs: Record<string, number> }> = {};
++  const rate = (who: Who, slot: Slot) => (rates[`${who} ${slot}`] ??= { s: 0, touches: {}, setsTo: 0, jobs: {} });
++  const whoOf = (s: RoomSlot): Who => (s.seat ? 'human' : ever.has(s.athlete) ? 'exhuman' : 'native');
++  let lastTake = -10;
++  let touchIdx = 0;
++  let lastSet: unknown = null;
++  const g = room.game;
++  const sim = room.sim;
++  let ok = true;
++  while (ok && sim.simTime < SECONDS) {
++    const now = sim.simTime;
++    for (const s of room.humans) ever.add(s.athlete);
++    // ---- take one over, when someone is in the middle of the moment
++    if (now - lastTake > 2.5 && now > 8) {
++      const seated = creatorSlot ? (creatorSlot.seat ? [creatorSlot] : []) : room.humans;
++      const at = seated.filter((s) => room.moment(s) === moment && now - s.since > 6);
++      if (at.length) {
++        const s = at[Math.floor(now * 60) % at.length];
++        const token = s.token!;
++        const air = s.athlete.state !== 'ground';
++        const touchFrom = g.touches.length;
++        if (kind !== 'none') room.leave(token, kind);
++        // (a moment only noted is not noted again for this athlete for a while)
++        else s.since = now;
++        lastTake = now;
++        episodes.push({
++          seed,
++          kind,
++          moment,
++          t: now,
++          tick: room.tick,
++          side: s.side,
++          slot: s.slot,
++          result: '',
++          landed: air ? -1 : 0,
++          point: 'none',
++          nextServe: -1,
++          a: s.athlete,
++          touchFrom,
++          pointsAt: room.points.length,
++          done: false,
++        });
++      }
++    }
++    // ---- a player takes it again at a dead ball, 12 s or more later
++    for (const s of room.slots)
++      if (!s.seat && ever.has(s.athlete) && now - s.since > 12 && !room.pending.some((p) => p.side === s.side && p.slot === s.slot))
++        room.join(room.token(), { side: s.side, slot: s.slot });
++    ok = room.frame();
++    // ---- watch
++    for (const e of episodes) if (e.landed < 0 && e.a.state === 'ground') e.landed = sim.simTime - e.t;
++    for (const s of room.slots) {
++      const r = rate(whoOf(s), s.slot);
++      r.s += 1 / 60;
++      const b = room.team(s.side).brains.get(s.athlete) as TeamPlayer | undefined;
++      if (b) r.jobs[b.job] = (r.jobs[b.job] ?? 0) + 1;
++    }
++    for (; touchIdx < g.touches.length; touchIdx++) {
++      const t = g.touches[touchIdx];
++      const s = room.slots.find((x) => x.athlete === t.a);
++      if (!s || t.grade === 'Miss') continue;
++      const r = rate(whoOf(s), s.slot);
++      r.touches[t.kind] = (r.touches[t.kind] ?? 0) + 1;
++    }
++    const lt = sim.ball.lastTouch;
++    if (lt && lt !== lastSet && lt.kind === 'set') {
++      lastSet = lt;
++      const to = room.team(lt.side as Side).setFor;
++      const s = to ? room.slots.find((x) => x.athlete === to) : null;
++      if (s) rate(whoOf(s), s.slot).setsTo++;
++    }
++  }
++  // ---- what became of each
++  for (const e of episodes) {
++    const after = g.touches.slice(e.touchFrom);
++    const mine = (kinds: string[], within: number) => after.find((t) => t.a === e.a && kinds.includes(t.kind) && t.t - e.t <= within);
++    const m = e.moment;
++    if (m === 'set-hold' || m === 'set-wait') {
++      const t = mine(['set', 'pass', 'dig', 'free'], 1.2);
++      e.result = !t
++        ? 'no touch (dropped)'
++        : t.kind !== 'set'
++          ? 'bumped with the platform'
++          : t.grade === 'ai'
++            ? 'the brain set it'
++            : t.grade === 'Miss'
++              ? 'lift or miss'
++              : `pushed (${t.grade})`;
++    } else if (m === 'windup' || m === 'swing' || m === 'air-attack' || m === 'approach') {
++      const t = mine(['spike', 'tip', 'serve'], m === 'approach' ? 3.5 : 2);
++      e.result = !t ? 'no swing' : t.grade === 'Miss' ? 'swung, missed' : 'hit';
++    } else if (m === 'toss' || m === 'serve-wait') {
++      const t = mine(['serve'], m === 'toss' ? 3 : 6.5);
++      e.result = !t ? 'not served' : t.grade === 'Miss' ? 'swung, missed' : 'served';
++      const next = after.find((x) => x.kind === 'serve' && x.grade !== 'Miss');
++      e.nextServe = next ? next.t - e.t : -1;
++    } else if (m === 'air-set') {
++      const t = mine(['set', 'pass', 'dig', 'free'], 1.5);
++      e.result = !t ? 'no touch (dropped)' : t.kind !== 'set' ? 'bumped with the platform' : t.grade === 'ai' ? 'the brain set it' : t.grade === 'Miss' ? 'lift or miss' : `set (${t.grade})`;
++    } else if (m === 'block' || m === 'air-block') {
++      const t = mine(['block'], 1.5);
++      e.result = t ? 'block touch' : 'no touch';
++    } else if (m === 'pass') {
++      const t = mine(['pass', 'dig', 'free'], 1.5);
++      e.result = !t ? 'no touch' : t.grade === 'Miss' ? 'shank' : 'passed';
++    } else e.result = '-';
++    const p = room.points[e.pointsAt];
++    e.point = m === 'dead' || !p ? 'none' : p.winner === e.side ? 'won' : 'lost';
++  }
++  return { room, episodes, rates, ok };
++}
++
++describe('probe: a brain takes over a seated athlete', () => {
++  it('reports', { timeout: 3_600_000 }, () => {
++    const out: string[] = [];
++    for (const moment of MOMENTS)
++      for (const kind of KINDS) {
++        const eps: Episode[] = [];
++        const problems: string[] = [];
++        let points = 0;
++        let secs = 0;
++        const rates: ReturnType<typeof play>['rates'] = {};
++        for (const seed of SEEDS) {
++          const r = play(seed, moment, kind);
++          points += r.room.counts.points;
++          secs += r.room.sim.simTime;
++          for (const e of r.episodes) eps.push({ ...e, a: undefined, done: undefined } as unknown as Episode);
++          for (const p of r.room.problems()) problems.push(`seed ${seed}: ${p}`);
++          for (const [k, v] of Object.entries(r.rates)) {
++            const into = (rates[k] ??= { s: 0, touches: {}, setsTo: 0, jobs: {} });
++            into.s += v.s;
++            into.setsTo += v.setsTo;
++            for (const [a, n] of Object.entries(v.touches)) into.touches[a] = (into.touches[a] ?? 0) + n;
++            for (const [a, n] of Object.entries(v.jobs)) into.jobs[a] = (into.jobs[a] ?? 0) + n;
++          }
++        }
++        const tally = (f: (e: Episode) => string): string => {
++          const m = new Map<string, number>();
++          for (const e of eps) m.set(f(e), (m.get(f(e)) ?? 0) + 1);
++          return [...m].map(([k, n]) => `${k} ${n}`).join(', ');
++        };
++        const landed = eps.filter((e) => e.landed !== 0);
++        const serve = eps.filter((e) => e.nextServe >= 0).map((e) => e.nextServe);
++        out.push(
++          `${moment} / ${kind}: ${eps.length} takeovers in ${SEEDS.length} runs (${secs.toFixed(0)} s, ${points} points) · result: ${tally((e) => e.result)} · point: ${tally((e) => e.point)}` +
++            (landed.length ? ` · landed ${landed.filter((e) => e.landed > 0).length}/${landed.length}, slowest ${Math.max(...landed.map((e) => e.landed)).toFixed(2)} s` : '') +
++            (serve.length ? ` · next serve after median ${serve.sort((a, b) => a - b)[serve.length >> 1].toFixed(1)} s, max ${Math.max(...serve).toFixed(1)} s` : '') +
++            ` · problems ${problems.length}`,
++        );
++        for (const p of problems.slice(0, 6)) out.push(`    ${p}`);
++        if (JSONL) out.push('JSONL ' + JSON.stringify({ moment, kind, creator: CREATOR, seeds: SEEDS, secs, points, eps, problems, rates }));
++      }
++    console.log('PROBE\n' + out.join('\n') + '\nPROBE-END');
++    expect(out.length).toBeGreaterThan(0);
++  });
++});
++
++export { slotName };
