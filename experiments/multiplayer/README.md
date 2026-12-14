@@ -1,137 +1,152 @@
-# What the experiments found, and a plan
+# A room server: what the experiments found, and a plan
 
-Seven experiments were run on the real simulation and the real app to test the multiplayer approach in `reports/Volleyball multiplayer netcode research.md`. They confirm the base (one host runs the game, over browser-to-browser data channels) and show that a room with people on both sides of a full rally hits no blocker. They also overturn one part of the earlier suggestion: a guest that runs ahead of the host sees every touch that is not its own late, with the ball jumping a metre or two, and that is now the main open question of feel. Shared slow-mo and hit-stop are not hard to build. The set slow-mo is intrusive when shared, and a shared freeze only lines up between players who are close on the network. Nothing here ran over a real network or on a phone.
+Five experiments tested the shape in issue 18: a dedicated Node.js room server that owns the match, browsers on secure WebSockets, 1 to 12 people with AI in every other slot. They support it. A machine with two cores could hold 15 to 25 rooms, a WebSocket's stalls are small for players within about 50 ms of the server, players can come and go at any moment without breaking the match, and the same room runs unchanged in a Durable Object with no measured gain over the VM. Two parts of the issue need changing: a 150 ms lag-compensation bound is too generous and 50 ms is the place to start, and a slow motion before a contact cannot be one player's own. An earlier round of experiments tested one player's browser as the host; what it found about the simulation still holds, and what it found about browser-to-browser hosting no longer matters. Nothing ran over a real network, on the real VM, in a real browser or on a phone.
 
 ## How to read this folder
 
-Everything under `experiments/multiplayer/` is throwaway: it measures, it is not the start of the feature. Each folder has a `RESULTS.md` with what ran, how to rerun it, and what it does not show. Two switches in the game itself are marked PROTOTYPE in `src/app/game.ts`, `src/fx/effects.ts` and `src/main.ts`. With neither on the link the game is unchanged: `npm run trace:compare` prints `same play` against `1c87970`.
+Everything under `experiments/multiplayer/` is throwaway: it measures, it is not the start of the feature. Each folder has a `RESULTS.md` with what ran, how to rerun it and what it does not show. All numbers are for the game code at commit `d2b35e2`, which is 205 commits behind `main`. The load test also ran the simulation from `main` at `3505e5a`: a step there costs 30 to 65% more.
 
-| Folder | What it measured |
-|---|---|
-| `tick-cost/` | The cost of one simulation step, drill by drill |
-| `shared-clock/` | What the clock does when everyone's touches move it, in the real app, and a check of the late-touch switch |
-| `latency-timing/` | What delay does to each touch, how much notice the host has of a contact, how far the ball jumps when a touch is seen late, and shared slow-mo and hit-stop under latency |
-| `cross-engine/` | The same seeded play in ten builds of three JavaScript engines |
-| `webrtc-loopback/` | Two browsers exchanging game-rate packets over data channels, packet layouts, loss, and a hidden host tab |
-| `multi-seat/` | Humans seated on both sides of the Mini Rally, and every single-player assumption that broke |
-
-## Two switches to play with
-
-Add these to a link on the preview build of this branch. They work in any drill; the Mini Rally shows them best.
-
-| Link ending | What it does | What to feel for |
+| Folder | Round | What it measured |
 |---|---|---|
-| `?mode=rally&pos=OH&everyone=set` | Every set on court, on either side, slows the play as your own set does today | Does a slow-down for someone else's touch break your rhythm? |
-| `?mode=rally&pos=OH&everyone=stop` | Anyone's Perfect spike or stuff block holds the play still | Does a freeze you did not earn read as impact, or as a stutter? |
-| `?mode=rally&pos=OH&everyone=all` | Both | |
-| `?mode=rally&pos=L&late=50` (then `100`, `150`) | A touch that is not yours is drawn that many milliseconds late: the ball flies on, then jumps to where it really is | Can you still read and dig a spike? At which number does it stop feeling like volleyball? |
+| `room-server/` | server | A throwaway room server on two cores: step cost, tick lateness, memory and data for 1 to 120 rooms |
+| `websocket-loss/` | server | Real kernel TCP over an impaired path: how long and how often delivery stalls, and what that does to commands and snapshots |
+| `server-lag-comp/` | server | Every touch at 20 to 150 ms when all players lag, judged on arrival and rewound two ways; what a bound costs |
+| `drop-in-out/` | server | An AI taking over at any moment, a join at the next dead ball, a return, the creator leaving, and a soak |
+| `durable-object/` | server | The same room in Cloudflare's runtime, run locally |
+| `tick-cost/`, `latency-timing/`, `cross-engine/`, `multi-seat/` | first | The step's cost, what delay does to each touch, the same play in ten engine builds, humans on both sides of a rally |
+| `shared-clock/`, `webrtc-loopback/` | first | A slow-mo and hit-stop shared by a room, and browser-to-browser data channels |
 
-The AI's set is one touch with no hold in the hands, so `everyone=set` plays the load's slow-down straight after the AI's touch. It stands in for another person's set; it is not an exact copy. With `late`, only the picture is late: your own touch is timed against the real ball, as a guest's would be.
+Two switches in the game itself are marked PROTOTYPE in `src/app/game.ts`, `src/fx/effects.ts` and `src/main.ts`. With neither on the link the game is unchanged: `npm run trace:compare` printed `same play` against `1c87970`. `?late=<ms>` draws every touch that is not yours that late; it shows what the "client runs ahead" design below looks like. `?everyone=` shares slow-mo and hit-stop with every athlete; the issue makes those local, so it is no longer a question.
 
 ## The answers
 
 | Question | Answer | Where |
 |---|---|---|
-| Does the step cost limit any design? | No. A 6v6 rally step is about 50 µs in Node, 0.6% of a core at 120 Hz. Replaying 24 steps costs about 1.2 ms on average | `tick-cost/` |
-| Can a press be judged when it arrives at the host? | No, past about 50 ms round trip. A spike holds Perfect to about 75 ms of delay and a pass to about 90 ms, but a timed set is never touched from 67 ms on any level | `latency-timing/` A |
-| Does stamping a command with the guest's tick fix it? | Yes, exactly, if the guest runs ahead by its one-way delay plus a buffer: about 8 ms on a clean wired link, 17 ms with light loss, 25 to 33 ms on Wi-Fi. These come from a link model, not a measured network | `latency-timing/` D |
-| What does running ahead cost? | Everyone else's touches are seen late by the round trip plus the buffer. At 67, 117 and 167 ms late the ball jumps a median 1.2, 2.0 and 2.7 m, and a spike 1.9, 3.3 and 4.6 m | `latency-timing/` C |
-| Could the host announce touches before they happen? | Not as the code stands: every touch is resolved on its tick, with dice from one shared stream. If touches were resolved when they are committed, 43 to 50% could be announced with their outcome at 100 ms round trip. A person's spike or serve gives 92 ms of notice; a set push gives none | `latency-timing/` B |
-| Can a guest fly the ball itself between touches? | Yes. From the same start, the largest difference between any two engines over a 3 s flight was 2.5 billionths of a millimetre | `cross-engine/` |
-| Can every machine run the whole game from inputs alone? | Not as the code stands: 1 of 12 Mini Rally runs became a different match within 93 s. With portable maths swapped in, all ten engine builds agreed bit for bit over 59 simulated minutes | `cross-engine/` |
-| Do data channels carry the traffic? | Yes on a clean path: no loss, no reordering, about 1 ms round trip on one machine. A two-player link is 230 to 330 kbit/s; a six-player host about 1.1 to 1.7 Mbit/s | `webrtc-loopback/` |
-| Does the host survive a hidden tab? | Only if a Worker drives the tick. Main-thread timers drop to once a second; a Worker stays at 120 Hz and the channel keeps flowing, for at least five minutes | `webrtc-loopback/` |
-| Can several people sit in a full rally? | Yes. With the probe's changes, rallies ran 300 simulated seconds in each of 46 runs, up to twelve humans, with no exception and no broken invariant, and solo play stayed identical | `multi-seat/` |
+| How many rooms fit on 2 vCPU and 4 GB? | 15 to 25 with headroom, as one event loop per core with about 10 rooms in each. 40 still plays, with about 1% of ticks a whole tick late | `room-server/` |
+| What limits it first? | Tick punctuality. A step is about 50 µs but takes over 4 ms about 25 times a minute in each room, when the AI plans, and every room in that loop waits. CPU reaches 50% of two cores at 43 to 53 rooms; memory is 1.5 to 2 MB a room | `room-server/` |
+| How much data? | At 30 snapshots a second a player costs about 120 kbit/s out and 91 kbit/s in with overheads. Ten rooms for three hours every evening is about 290 GB a month out with 6 players a room, 580 GB with 12 | `room-server/` |
+| Does a WebSocket's in-order delivery hurt? | A little, at these distances. One lost packet stops delivery for 37, 47 and 67 ms at round trips of 20, 30 and 50 ms. With a 33 ms client buffer and a 20 to 30 ms round trip, 0.6 to 1.8% of commands are late at 0.5 to 1% loss, against 0.02% or less as datagrams | `websocket-loss/` |
+| Does lag compensation rescue them? | Yes. Up to 2% loss at 20 to 50 ms, 98 to 100% of late commands are less than 150 ms late, and most less than 50 | `websocket-loss/`, `server-lag-comp/` |
+| Is play acceptable with no compensation? | At 20 ms, for everything but a Hard set. At 50 ms a timed set drops to Good. At 100 ms a timed set is never touched | `server-lag-comp/` A |
+| Can the server rewind a touch faithfully? | Yes in a test harness, exactly, in 72 of 72 cases. Not with what the code offers: it takes the clock, the action's state, the body and the dice as well as the ball | `server-lag-comp/` B |
+| Is 150 ms the right bound? | No. It lets a nearby client hide 125 ms, and a touch placed that far back finds the point already called and the ball already past the block. Start at 50 ms | `server-lag-comp/` C, D |
+| Can players drop in and out? | Yes. 6,861 takeovers, 3,254 dead-ball joins and 572 returns ran with no exception and no broken invariant, and solo play stayed identical | `drop-in-out/` |
+| Does the match survive its creator leaving? | Nothing crashes. But the drill is still built around the first seat: an AI that replaces a creator who was setting never calls a play | `drop-in-out/` |
+| Is a Durable Object worth it? | Not on cost or speed. It plays the same touches as Node at the same step cost. It is worth a deployed test only for players on another continent | `durable-object/` |
 
-## Slow-mo and hit-stop in a shared game
+## Timing under a server
 
-It is not hard to build. Every slow-down is decided in one place above the simulation, and the `everyone` switch that shares it is about forty lines. The simulation can answer the same questions for any athlete that it answers for the player today.
+Under a server every player has lag and nobody is the host. There are three ways to honour a command stamped with a tick, and the choice decides what players see.
 
-Three things stand between that switch and a real shared session, and none is large:
+| | The player's own touch | Other touches at a 20 / 50 ms round trip | What the server has to do |
+|---|---|---|---|
+| **Judge on arrival** | Right at 20 ms, the set suffers at 50 ms | Seen one way late, smoothly | Nothing new |
+| **Client runs ahead** by its delay plus a buffer | Exact, if the command is on time | Every touch that is not yours, the AI's too, is 33 / 67 ms late and the ball jumps a median 0.6 / 1.2 m | Apply a command on its tick. The client flies the ball itself |
+| **Server replays from the stamp** | Exact | 99% / 97% arrive with no jump. A person's set push always jumps | Put the athlete and the ball back to the stamped tick and play forward; hold a floor call for the bound |
 
-- **The slow-mo eases once per frame, by the frame's real length.** After one set, machines at 30 to 240 frames a second are 0.5 to 2.3 ticks apart. A shared slow-mo has to be a schedule in ticks that the host sets.
-- **The hit-stop is decided by the effects on each machine.** It has to be decided from the contact itself.
-- **A freeze reaches other machines late.** A guest that only follows the host's tick count stops 8 to 26 ticks past the contact, with a spiked ball already 1.9 to 6 m from the hand. To freeze on the same tick the host must announce it first. A person's swing gives 92 ms of notice, which is enough at 25 ms one way and never at 50 ms. A slow-mo is kinder: 95% of set slow-mo starts could be announced in time at 50 ms one way, and a guest only runs 3 to 9 ticks ahead of its place and falls back.
+Those figures assume a 17 ms buffer. With the 33 ms buffer a WebSocket needs, the same arithmetic gives 53 and 83 ms late. `?late=` shows it: you found 100 very noticeable.
 
-The cost that matters is how it plays:
+A fourth way was measured and is not recommended at any distance: testing a late touch against the ball as it was, without replaying the athlete. It has a rewind's costs without the replay's saving.
 
-| Human players | Set slow-mo shared | Hit-stop shared |
-|---|---|---|
-| 1 setter (today) | 13% of real time slowed, a slow-down every 10 s | none |
-| 4, two a side | 24% slowed, rallies 13% longer, every 5.6 s | 0.4% of time, every 19 s |
-| 12 | 34% slowed, rallies 17% longer, every 3.4 s | 1.4% of time, every 5.5 s |
+The replay works for volleyball because a touch is committed before it happens: a swing is released 92 ms before contact, arms go out for a pass 250 ms ahead. A command that reaches the server 50 ms after its stamp still arrives before the ball does, so the touch happens on the server's own tick and nobody sees it placed in the past.
 
-Brains stood in for people in these numbers, half of human swings were assumed Perfect, and only rally time is counted. The in-app measurement in `shared-clock/` counts the pauses between points too, so its shares read lower.
+### What the replay needs from the code
 
-What is suggested, for you to overrule after playing the switches:
+None of it exists today. Each piece is rated small to medium.
 
-- **Set slow-mo: a room setting, off by default.** Shared, it slows a quarter of a four-player game for touches that are mostly someone else's. One player's time cannot run slower than another's, so there is no private version. Off, the set windows are played at full speed, and they were sized for quarter speed: which set level a room plays is a decision that comes with this one.
-- **Hit-stop: each machine holds its own picture, and catches up.** The hitter's machine holds the frame for the 70 to 105 ms it does today, then runs its picture slightly fast for a moment to rejoin. Nobody else stops. This keeps the punch for the one who earned it and needs no agreement between machines. It is not built or tested: it is the first thing to try in the two-seat stage below. A shared freeze stays possible between players under about 50 ms round trip.
-- **Slow-mo assist, the play wheel's slow-down, the lesson and the auto replay stay solo-only**, as the earlier decision record says.
+- Copy and restore for the ball, an athlete and its action, a seat, the judge and the contact system's memory.
+- A clock handed to a touch, because timing errors are read from the clock.
+- Dice for each contact (the issue already lists per-contact seeds). Resolved late against the shared stream, a float serve lands up to 0.9 m away.
+- A ball prediction dated by the ball, not by whoever reads it first.
+- Contact events and floor calls that can be held for the bound.
+- Two things easy to miss: `src/ai/giveWay.ts` keeps state in a module-level map, and hitters carry callbacks that are switched on and off. A copy of the game without the first plays different touches within seconds.
 
-## What changes in the earlier suggestion
+### What the bound costs
 
-- **Stamped commands: confirmed, and required.** Judging on arrival loses the set at any ordinary latency.
-- **The ball flown locally from the host's contact events: confirmed as safe.** Engines agree on flight far below anything visible.
-- **Running the guest ahead has a price the earlier report understated.** The report said corrections would come "only in the short interval after another human's contact". Measured, that interval follows every touch but the guest's own, AI touches included, and the jump is one to three metres. This is the Roblox games' known weakness, and the `late` switch shows it.
-- **"Every machine simulates" is closer than the decision record assumed.** Portable maths made ten engine builds agree bit for bit. It is not needed for the plan below; it becomes interesting if verified replays or a different way of syncing are ever wanted. Safari and Firefox themselves could not be run here.
-- **A bug that blocks any of this was found twice.** The ball's predicted flight is dated by the clock of whoever reads it first after a touch, so the play depends on which ticks a frame falls between. A replay from logged commands does not reproduce the play, and a host and a guest would not agree. It is queued as a task of its own.
+A client 20 ms away can hide the bound less 25 ms: 25 ms at a 50 ms bound, 125 ms at 150. Tying the allowed age of a command to the server's own measurement of that client's round trip cuts it to about 17 ms. A client that also delays its pings keeps all of it, and no rule on stamps closes that. At a 50 ms bound the hidden time changes no grade; at 150 ms it turns every reactive touch into a Perfect.
+
+## The transport
+
+WebSockets hold up for friends in Europe playing through Frankfurt. The figures are real Linux TCP over an impaired path on one machine, with Node clients, not browsers.
+
+- **Stalls:** about 20 a minute at 0.5% loss and 40 at 1%, each as long as the table above says. Stalls over 250 ms need a retransmission to be lost again and are rare up to 2% loss.
+- **Where it breaks:** a round trip of 100 ms or more (3.8% of commands late at 0.5% loss; at 150 ms the stall outlasts any rescue), 5% loss at any distance, and Wi-Fi that drops out for 20 to 80 ms at a time, where it is about twice as bad as datagrams.
+- **Settings to start with:** a 33 ms client buffer; 30 snapshots a second, 60 for rooms of two to four if the data allows, never 20; `TCP_NODELAY` on (off, 22 to 72% of commands were late with no loss at all); compression off; BBR on the server.
+- **An unreliable path later:** plan the seam, not the build. A WebRTC data channel from headless Chromium to a Node server opened in 157 ms with no relay and carried the traffic; WebTransport datagrams did too. Build one only if real sessions show busy Wi-Fi or mobile problems. Cheaper first: the same inputs on two WebSocket connections cut late commands from 1.7% to 0.03% under independent loss, and not at all in a dropout.
+
+## The server
+
+- **One event loop per core, about 10 rooms in each.** The 99th-percentile tick lateness passes 4 ms at about 10 rooms in one loop. Past that, rooms run slow; nothing crashes.
+- **Shutdown:** a killed server gives clients close code 1006 within milliseconds. A drain on SIGTERM tells clients, closes with 1012 and answers new joins with 503. A frozen server says nothing, so a client needs its own watchdog on the snapshot stream.
+- **The machine was shared and busy during the runs**, and identical runs differ by up to a fifth. The ladder leans pessimistic. A VM's vCPU may be slower or shared: measure again there.
+- **In a Durable Object** the room loads, plays the same touches and costs the same per step. Its timers are coarser (ticks 3.0 ms late at the 99th percentile against 1.6 ms in Node), an active room cannot hibernate, and a deploy or one of Cloudflare's own updates resets a running room. A typical month is about $5.45 to $7.70 where the VM adds nothing. It was run locally only.
+
+## Players coming and going
+
+A seat and an AI brain can be swapped on an athlete between any two steps, either way. The probe that showed it added 143 lines to five source files on top of the earlier multi-seat changes.
+
+- **A bare takeover never breaks anything, but loses what was in hand.** A dropped server leaves the serve waiting 11.4 s for the serve clock instead of 1.9 s, and a ball in the setter's hands is set 1 time in 103. Telling the new brain what it is in the middle of fixes the serve (163 of 164) and the set (91 of 91). A swing in progress stays poor.
+- **A takeover has to happen between steps.** A set pushed on the step its setter left belonged to nobody, and 69 of 73 of those points were lost in a first version.
+- **A dead ball is the drill's `dead` or `prepare` phase.** A join in `prepare` needs the point set up again, or a newcomer serves from inside the court.
+- **A return at the next dead ball is always safe**, with a mean wait of 3.3 s and a longest of 26 s. At once is not safe while the brain is in the air to attack, blocking or has a toss up.
+- **When every person leaves, the match plays on with twelve brains for ever.**
+
+## Hit-stop and slow motion
+
+The issue makes both local. One works that way and one cannot.
+
+- **Hit-stop works as a held picture that catches up.** After a 70 to 105 ms hold the picture is level again 280 to 420 ms later at 1.25 times speed. The hitter's next action is at least 1.2 s away in the recordings. This is arithmetic; the picture was not built.
+- **A slow motion before a contact cannot be local.** A private slow-down leaves the picture 218 ms behind at a spike's contact and 635 ms behind at a set's push, furthest behind exactly when it matters. It can be an effect after the fact, nothing, or a rule for the whole room.
+- **Without it the set is played at full speed:** green within 60 ms on Easy, 37.5 on Normal, 22.5 on Hard and 13.5 on Elite. The windows were sized for quarter speed. Only Easy with hands up early survives a 50 ms round trip uncompensated.
+
+## What the first round's findings are worth now
+
+| Finding | Under a server |
+|---|---|
+| A step costs about 50 µs | Holds, with a catch: the slow steps, not the average, set how many rooms share a loop |
+| Judging a press on arrival loses the set | Holds, and now for every player |
+| A stamped command makes the player's own timing exact | Holds. The buffer is 33 ms over a WebSocket, not 8 to 17 |
+| Other people's touches arrive late and the ball jumps | Holds for "client runs ahead", for everyone, with no host spared. The replay avoids it |
+| Engines agree on a ball's flight to a billionth of a millimetre | Holds, and it is what lets a client fly the ball between the server's contact events |
+| The whole game differs between engines | No longer matters. One server runs it. Portable maths is not needed |
+| Humans can sit on both sides of a rally after about a week of refactors | Holds, and it comes first |
+| The ball's prediction is dated by whoever reads it first | Holds, and matters more: a server and a client read at different moments |
+| Shared slow-mo and hit-stop, and what they cost a room | No longer matters. They are local |
+| Data channels between browsers, a relay, signaling, a host's hidden tab | No longer matters for a first version. The data-channel result becomes the upgrade path to the server |
+| Packet layouts and sizes | Hold. Over TCP an input need not repeat earlier ones |
 
 ## The plan
 
-The goal you set: create a room, people join and pick a team, empty positions are filled with AI or left empty, and the room plays a game to a set score on different devices.
+The same phases as issue 18, with what the experiments add.
 
-| Stage | What it is | Why here |
+| Phase | What it is | What the experiments add |
 |---|---|---|
-| 1. A simulation that does not care who is asking | The prediction dating fixed. Input applied per tick, not per frame. A roster in place of the one player; drill questions asked about an athlete; setter calls per side; the team AI without its single human slot. A test harness with seats on both sides and a trace run that holds it | All refactors that leave solo play the same, except the one fix. The probe estimates about a week of small pull requests. Everything later stands on it |
-| 2. The match | A set to a score, win by two, service order, a person serving in a rally from either side, a human setter setting a human hitter, a seat handed to an AI and taken back | Overlaps the solo match mode you are building. Human serving and human-to-human sets change the play, so each is asked first |
-| 3. Two seats, one machine, a pretend wire | A host and a guest in one page with a delay, jitter and loss you can turn. The guest's view is built for real: its own athlete predicted, the ball flown from contact events, everyone else from snapshots, commands stamped | This is where the feel questions are settled by playing, before any network: how late touches are shown, the hit-stop, the set slow-mo, the buffer. It also forces the pieces the wire needs: commands on a tick, plain-data events, a snapshot, a tick-based clock |
-| 4. A real wire | The transport behind a small interface (a sketch is in `webrtc-loopback/transport.ts`), data channels, a room code, a signaling channel, a relay, a build check in the handshake, the host's tick in a Worker | First milestone on two devices: the same rally on both |
-| 5. The room | The lobby: who is in, which team and position, ready, AI fill, the room's settings, the score and the end of the game, a player leaving or joining | Your milestone |
-| 6. Holding up | Reconnecting, a log line per session, phones and Safari, relay-only for strangers | Only measurable on real networks |
+| 0. A headless match | The match split from the view; per-player controllers; local-only presentation; per-contact seeds | Fix the prediction dating first. Input applied per tick, not per frame. A cast that can change: seats removed and reseated, and a drill with nobody special in the first seat, which is the largest piece. Copy and restore for the state a replay touches. A test game whose cast changes, held by a trace run, before any of the rules below |
+| 1. A simulated network | Server and client in one process with delay, jitter and loss | Feed it the measured stalls, not only independent loss. Try the three ways in order of cost: judge on arrival with no smoothing of the ball, which is free; then "runs ahead" with a 50 ms rescue; then the replay with a 50 ms bound. Build the hit-stop as a held picture. Decide the takeover and join rules here |
+| 2. A room on the VM | Room codes, tokens, AI fill, takeover, dead-ball joins, limits, draining | One event loop per core. Admit 15 to 25 rooms at first and count late ticks. The settings in "The transport". A watchdog in the client. Confirm what the VM is, then run the load ladder on it |
+| 3. Real networks | A club play-test; counters for round trip, jitter, late commands and stalls | Add the unreliable path only if the counters show the busy Wi-Fi or mobile rows. Test a Durable Object only for players on another continent |
 
-Stages 1 and 2 can run alongside solo work now. Stage 3 should come before stage 4: every open question about feel can be answered there on one machine.
-
-### Showing other people's touches
-
-Stage 3 has to choose between these, by play:
-
-| Option | What the player sees | Cost |
-|---|---|---|
-| Show them late and let the ball jump | What `?late=` shows today | Nothing to build. Fine near 50 ms, rough past 100 ms |
-| Ease the drawn ball onto its real path over a few frames | A swerve in place of a jump | Small, and only the picture. The drawn ball is briefly not the real one, which the game's rule about the ball argues against |
-| Resolve a swing when it is released, and announce it | Spikes and serves arrive on time up to about 75 ms late; sets, digs and blocks still jump | A change to how the simulation resolves a touch, and to where the dice are rolled |
-| Hold everyone's view of the ball a fixed moment in the past, and judge each touch against what its player saw | No jumps for anyone | The largest: the host has to place a touch into the ball's recent past, hold the point decision while it might, and the AI reacts late to a person's hit. The one open-source volleyball game designed for latency does a version of this |
-
-The first two are cheap enough to try in the same week. The suggestion is to start there and only reach for the third if play says so.
-
-### Wire settings to start with
-
-From the data-channel trial, all to be re-measured on real networks:
-
-- Inputs at 60 packets a second, each carrying the last 8 intents (110 bytes). Later, every intent since the host's last acknowledged tick.
-- Snapshots at 60 a second for two players, 30 for six. A 12-athlete snapshot is 352 to 520 bytes.
-- Datagrams of at most 1100 bytes, so each is one packet.
-- Skip a send while more than about 1200 bytes are queued. The unreliable channel is still slowed by the browser when the path loses packets: at 10% loss and a 100 ms round trip, 120 inputs and 60 snapshots a second did not fit, and 60 and 30 did.
-- Events (a contact, a point, the lobby) on a reliable channel. They took up to 1 to 2 s at 10% loss, so nothing timed should wait on one.
+Phase 0 can run alongside the match work now. The replay's hooks, the changing cast and a late joiner's first snapshot all need the same thing: simulation state that can be copied and restored. It is worth building once.
 
 ## Decisions that are yours
 
-1. **Other people's touches**: which of the four options above, after playing `?late=`.
-2. **Set slow-mo in a room**: off, or a room setting; and which set level a room plays at full speed.
-3. **Hit-stop in a room**: each machine's own picture, a shared freeze, or none.
-4. **The match**: fixed positions or rotation, who serves, and the rules of a person's serve in a rally (clock, foot fault, a dropped toss).
-5. **Whose ball it is between two people**: does the game assign it, or do people call it and the AI cover?
-6. **The help a person gets against the AI** (the set bias, the softer block, the AI serve that is never out): does it apply to every person, and person against person?
-7. **Which settings are the room's and which a player's own.** Net height and the roof are the room's. Set difficulty, set by feel and custom bodies are open.
-8. **Leaving and joining mid-set**: wait, AI takes the seat, or the game ends.
-9. **The services**: a signaling channel and a relay are new server-side pieces and need accounts. Supabase Realtime or a Cloudflare Durable Object for signaling; Cloudflare for the relay.
-10. **Friends by room code only for the first version?** Strangers bring relay-only mode, host trust and moderation.
+1. **How a stamped command is honoured**: judge on arrival, the client runs ahead, or the server replays. The suggestion is to aim for the replay and to play the free one first.
+2. **The lag-compensation bound**: 50 ms to start, in place of 150.
+3. **Slow motion**: an effect after the fact, nothing, or a room rule; and which set level a room plays at full speed.
+4. **A takeover**: does a brain finish what a player left in mid-air, or let it go? Does a point in which a player dropped count?
+5. **A return**: at once, at the dead ball, or at once only when the brain has nothing begun; and how long the grace period is.
+6. **When everyone has left**: pause, play on, or end.
+7. **A late joiner**: which athlete they get, whether they keep their own body and hitting hand, and what a full room does.
+8. **The room's settings**: net height and roof are the room's. Set level and set by feel must be too, unless the contact system asks each athlete.
+9. **Carried over from the first round**: who serves and the rules of a person's serve; a human setter with a human middle; the help a person gets against the AI, person against person; whose side is "home" on each screen.
+10. **A deployed test of a Durable Object** needs a Cloudflare account and a deploy.
 
 ## What nobody has tested
 
-- A real network: getting through home routers and phone carriers, the relay, real loss and jitter.
-- Safari and Firefox themselves, phones, and any machine that is not x86-64 Linux.
-- A person's hands in a whole rally under latency. Scripted hands and brains stood in.
-- Five guests on one host at once, and long sessions.
-- The suggested hit-stop (hold your own picture and catch up) and all four ways of showing other people's touches. Only the first exists, as `?late=`.
+- A real network, the real VM, a shared or throttled vCPU, and sessions longer than 15 minutes on the server.
+- A real browser as the client, Firefox, Safari and phones.
+- A person's hands in a whole rally under lag. Scripted hands and brains stood in everywhere.
+- More than one human seat on the load-test server; the replay's cost in a full room; one person's block against another person's rewound spike.
+- The hit-stop as a held picture, and the client's side of all three timing designs. Only "runs ahead" can be seen, through `?late=`.
+- Anything on Cloudflare's network.
+- A few single odd cases in the drop-in-and-out runs (a seat or a brain holding a ball or a wind-up for about 6 s) were found and not looked into. Their commands are in `drop-in-out/RESULTS.md`.
