@@ -5,7 +5,8 @@ import type { Athlete } from './athlete';
 import type { SetOption } from './contact';
 import type { AiHost } from './brains';
 import { attackHeight, isQuick, LANES, needsGoodPass, quickSetFor, quickSpot, SETTER_TARGET, setterTouchY, type AttackLane } from './plays';
-import { passZone } from './passZone';
+import { offNet, passZone } from './passZone';
+import { highApex, highSpot, laneApex } from './setFlight';
 import { wheelPlays } from './playbook';
 import { SET_PICKS, SETTER_KEYS, type SetPick, type SetterCalls, type SetterKey } from './setterCalls';
 
@@ -135,7 +136,7 @@ function runFast(h: CallHitter, at: { x: number; y: number; z: number }, tSet: n
   const y = attackHeight(h.a);
   const contact = new THREE.Vector3(lane.x, y, lane.z);
   const v = { x: 0, y: 0, z: 0 };
-  const arc = solveApex({ ...at }, contact, y + lane.apexAbove, { x: 0, y: 0, z: 0 }, v);
+  const arc = solveApex({ ...at }, contact, laneApex(lane, at, y), { x: 0, y: 0, z: 0 }, v);
   h.brain.runTo(contact, tSet + arc.T);
 }
 
@@ -221,15 +222,17 @@ export function passToUser(g: AiHost, setter: Athlete): { t: number; x: number }
 }
 
 /**
- * Your set options: each hitter at their call, or a high ball when you asked for one or the pass
- * is off the net (`oos`: then no middle, as nobody sets a middle a high ball, unless you asked
- * them for the quick). Off a semi-system pass (the calls locked with `semi`) each hitter is at the
+ * Your set options, as `setter`, from where you stand: each hitter at their call, or a high ball
+ * when you asked for one or the pass is off the net (`oos`: then no middle, as nobody sets a middle
+ * a high ball, unless you asked them for the quick). Off a semi-system pass (the calls locked with `semi`) each hitter is at the
  * set the pass allows (semiPlay), the middle only inside the 3 m line: your green is the green of
  * the set you put up, not narrowed for the pass (MatusGib, 2026-12-05).
  */
-export function callOptions(g: AiHost, hitters: CallHitters, calls: SetterCalls, oos: boolean): SetOption[] {
+export function callOptions(g: AiHost, setter: Athlete, hitters: CallHitters, calls: SetterCalls, oos: boolean): SetOption[] {
   const W = CONTACT.setTouch.window;
   const out: SetOption[] = [];
+  const from = { x: setter.pos.x, y: setter.pos.y + setterTouchY(setter), z: setter.pos.z };
+  const off = offNet(from, setter.side);
   for (const [k, h] of hitters) {
     const asked = calls.canCall && calls.asksFast(k);
     if (k === 'MB' && ((oos && !asked) || calls.semiOff(k))) continue;
@@ -245,18 +248,19 @@ export function callOptions(g: AiHost, hitters: CallHitters, calls: SetterCalls,
     }
     const lane = sideLane(callLane(calls, k, oos), h.a.side);
     const y = attackHeight(h.a);
-    // a high ball: no faster than the position's high ball, a little higher off a bad pass
-    const highAbove = Math.max(lane.apexAbove, HIGH_APEX[k]) + (oos ? AI.outOfSystemApex : 0);
-    const apexAbove = high ? highAbove : lane.apexAbove;
+    // a high ball: no faster than the position's high ball, higher off a bad pass the further off the net
+    const top = y + Math.max(lane.apexAbove, HIGH_APEX[k]);
+    const spot = oos && high ? highSpot(lane, off, h.a.side) : lane;
     out.push({
-      target: { x: lane.x, y, z: lane.z },
-      apex: y + apexAbove,
+      target: { x: spot.x, y, z: spot.z },
+      apex: high ? (oos ? highApex(top, off) : top) : laneApex(lane, from, y),
       hitter: h.a,
       label,
       key: k,
       fast: !high && needsGoodPass(p),
       window: high ? W.high : W[p.tier ?? 'high'],
       outOfSystem: oos && high,
+      far: oos ? 1 : 0,
     });
   }
   return out;

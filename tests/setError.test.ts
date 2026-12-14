@@ -49,7 +49,7 @@ describe("the setter's accuracy follows the pass", () => {
     expect(hard).toBeGreaterThan(1.6 * easy);
   });
 
-  it('a set to you is never less accurate, whatever the pass', () => {
-    expect(sets(3, true)).toEqual(sets(1, true));
+  it('a set to you is as accurate as one to an AI hitter, whatever the pass (MatusGib, 2026-12-13)', () => {
+    for (const err of [1, 3]) expect(sets(err, true)).toEqual(sets(err, false));
   });
 });

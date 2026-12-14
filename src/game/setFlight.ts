@@ -1,0 +1,82 @@
+import { BALL, CONTACT, COURT } from '../config';
+import { clamp, clamp01, lerp } from '../core/mathx';
+import type { V3 } from '../physics/ball';
+import { SETTER_SPOT, type AttackLane } from './plays';
+
+/**
+ * How a set flies from where it is set, the same for an AI setter and for you: a tempo set at its
+ * call's ball speed, a high ball out of system by how far off the net it is set. Pure functions.
+ */
+
+/** how long (s) a tempo set to a pin at `to` flies from `from`, at the ball speed over the floor that takes `spotT` s from the setter's spot (never under `CONTACT.setSpeed.minT`) */
+export function setTime(from: { x: number; z: number }, to: { x: number; z: number }, spotT: number): number {
+  const s = Math.sign(to.z);
+  const spot = Math.hypot(to.x - SETTER_SPOT.x * s, to.z - SETTER_SPOT.z * s);
+  return Math.max(CONTACT.setSpeed.minT, (spotT * Math.hypot(to.x - from.x, to.z - from.z)) / spot);
+}
+
+/**
+ * The top of the arc (m) of a set to `lane`, met at `y`, from the hands at `from`. A tempo set to a
+ * pin (a go, a fast back, a hut: `AttackLane.tempo`) has the ball speed over the floor it has from
+ * the setter's spot, off the floor or in a jump, from anywhere: a short one is lower and there
+ * sooner. Any other goes `apexAbove` over the hitter's hand.
+ */
+export function laneApex(lane: AttackLane, from: V3, y: number): number {
+  const top = y + lane.apexAbove;
+  if (!lane.tempo) return top;
+  const g = BALL.gravity;
+  // from the setter's spot: up to `top` and down to the hand
+  const T0 = Math.sqrt((2 * Math.max(0, top - from.y)) / g) + Math.sqrt((2 * lane.apexAbove) / g);
+  const T = setTime(from, lane, T0);
+  const up = Math.max(0, (y - from.y) / T + (g * T) / 2);
+  const S = CONTACT.setSpeed;
+  return clamp(from.y + (up * up) / (2 * g), y + S.minAbove, y + S.maxAbove);
+}
+
+/** the top of an out-of-system high ball set `off` m off the net: `top` (its arc in system), higher the further off it is set */
+export function highApex(top: number, off: number): number {
+  const H = CONTACT.highSet;
+  return top + H.up + H.perM * Math.max(0, off - H.near);
+}
+
+/** where an out-of-system high ball set `off` m off the net is aimed: the pin's spot from near, further in and off the net from deep (a back-row set keeps its own) */
+export function highSpot(lane: { x: number; z: number }, off: number, side: 1 | -1): { x: number; z: number } {
+  const H = CONTACT.highSet;
+  if (Math.abs(lane.z) > H.deepZ) return { x: lane.x, z: lane.z };
+  const k = clamp01((off - H.near) / (H.deep - H.near));
+  return { x: lerp(lane.x, Math.sign(lane.x) * (COURT.halfWidth - H.deepIn), k), z: lerp(lane.z, side * H.deepZ, k) };
+}
+
+/** a setter's moment with the ball: what they were doing, how they stand to the set, and the ball coming at them */
+export interface SetMoment {
+  /** how long (s) their feet were still */
+  still: number;
+  /** how fast (m/s) they are still moving */
+  speed: number;
+  /** how far (rad) the body is turned from the line of the set: 0 facing it, pi the back to it */
+  turn: number;
+  /** how fast (m/s) the ball comes at them across the floor (a ball falling from high is an easy one) */
+  across: number;
+  /** its spin (rad/s) */
+  spin: number;
+  /** played with the forearms */
+  bump: boolean;
+}
+
+/** how much trouble a setter is in, 0 (set and square under a soft pass) to 1 (`CONTACT.highSet.pressure`) */
+export function setPressure(m: SetMoment): number {
+  const P = CONTACT.highSet.pressure;
+  return clamp01(
+    P.unset * (1 - clamp01(m.still / P.setAfter)) +
+      P.moving * clamp01(m.speed / P.run) +
+      P.turned * ((1 - Math.cos(m.turn)) / 2) +
+      P.hard * clamp01((m.across - P.across[0]) / (P.across[1] - P.across[0])) +
+      P.spinning * clamp01(m.spin / P.spin) +
+      (m.bump ? P.bump : 0),
+  );
+}
+
+/** how far (m) an out-of-system set that travels `dist` m over the floor is typically missed: by its distance, up to twice that under `pressure` (0-1) */
+export function highMiss(dist: number, pressure: number): number {
+  return CONTACT.highSet.miss * dist * (1 + pressure);
+}

@@ -17,6 +17,8 @@ export interface AttackLane {
   z: number;
   /** apex of the set, metres above the contact height */
   apexAbove: number;
+  /** a tempo set to a pin: `apexAbove` is its height from the setter's spot, and from anywhere else it goes at the same ball speed (laneApex) */
+  tempo?: boolean;
   /** approach start */
   sx: number;
   sz: number;
@@ -172,7 +174,7 @@ const BASE_CALLS: Record<'OH' | 'MB' | 'OPP', SetPlay[]> = {
     {
       name: 'Go (fast to the pin)',
       short: 'Go',
-      lane: { ...LANES.OH, x: -4.0, z: 0.85, apexAbove: 0.45, sx: -4.85, sz: 3.5, label: 'Outside go' },
+      lane: { ...LANES.OH, x: -4.0, z: 0.85, apexAbove: 0.45, tempo: true, sx: -4.85, sz: 3.5, label: 'Outside go' },
       tier: 'tempo',
     },
     // run in from outside and hit between the middle and the pin
@@ -208,7 +210,16 @@ const BASE_CALLS: Record<'OH' | 'MB' | 'OPP', SetPlay[]> = {
     {
       name: 'Fast back',
       short: 'Fast',
-      lane: { ...LANES.OPP, x: 3.95, z: 0.85, apexAbove: 0.45, sx: 4.7, sz: 3.3, label: 'Opposite fast back' },
+      lane: {
+        ...LANES.OPP,
+        x: 3.95,
+        z: 0.85,
+        apexAbove: 0.45,
+        tempo: true,
+        sx: 4.7,
+        sz: 3.3,
+        label: 'Opposite fast back',
+      },
       tier: 'tempo',
     },
     // close behind the setter
@@ -260,7 +271,12 @@ const own = (pos: 'OH' | 'MB' | 'OPP', short: string): SetPlay => BASE_CALLS[pos
 export const SETTER_PLAYS: Record<'OH' | 'MB' | 'OPP' | 'PIPE', SetPlay[]> = {
   OH: [
     own('OH', 'High'),
-    { name: 'Hut (lower outside)', short: 'Hut', lane: { ...LANES.OH, apexAbove: PLAYBOOK.hut, label: 'Outside hut' }, tier: 'hut' },
+    {
+      name: 'Hut (lower outside)',
+      short: 'Hut',
+      lane: { ...LANES.OH, apexAbove: PLAYBOOK.hut, tempo: true, label: 'Outside hut' },
+      tier: 'hut',
+    },
     own('OH', 'Go'),
     own('OH', '3'),
     {

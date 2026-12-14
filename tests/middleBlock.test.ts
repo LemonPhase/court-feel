@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AI, PLAYER, SET_LEVELS } from '../src/config';
 import { Rng } from '../src/core/mathx';
 import { Athlete } from '../src/game/athlete';
+import { highApex } from '../src/game/setFlight';
 import { attackHeight, laneFor, quickSpot, SETTER_PLAYS, SETTER_SPOT, SETTER_TARGET } from '../src/game/plays';
 import { BallRead } from '../src/ai/read';
 import { MiddleBlocker, type Guess } from '../src/ai/middle';
@@ -117,7 +118,10 @@ function net(opts: { seed?: number; guess?: Guess | null; theirMiddleX?: number;
       const lane = laneFor(to === 'outside' ? 'OH' : 'OPP', THEM);
       // (the height their pin hitter would meet it at: that hitter is not on the court)
       const y = attackHeight(new Athlete(to === 'outside' ? 'OH' : 'OPP', THEM));
-      s.send({ from, to: { x: lane.x, y, z: lane.z }, apex: y + lane.apexAbove + (outOfSystem ? AI.outOfSystemApex : 0) }, by);
+      s.send(
+        { from, to: { x: lane.x, y, z: lane.z }, apex: outOfSystem ? highApex(y + lane.apexAbove, Math.abs(from.z)) : y + lane.apexAbove },
+        by,
+      );
       tc = ball.ensurePrediction(sim.env).descendThrough(y, sim.simTime);
       attackX = lane.x;
       wing?.place(lane.x + Math.sign(lane.x) * AI.defence.shade, 0.45, 0);

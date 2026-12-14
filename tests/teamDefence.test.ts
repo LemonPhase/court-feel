@@ -1641,10 +1641,9 @@ describe('a hard ball is played as well as it can be, and no better (Mini Rally)
     }
   });
 
-  it('a set to the user is always clean, however hard the ball was', () => {
-    const toYou = liberoSets(1, true);
-    expect(toYou).toEqual(liberoSets(0, true));
-    expect(avg(toYou)).toBeLessThan(0.2);
+  it('a set to you misses as a set to an AI hitter does: no special treatment (MatusGib, 2026-12-13)', () => {
+    expect(liberoSets(1, true)).toEqual(liberoSets(1, false));
+    expect(liberoSets(0, true)).toEqual(liberoSets(0, false));
   });
 
   it('an AI dive keeps the ball alive and no more: it pops up somewhere toward the middle, never the same place twice, not to the setter; your own dive still passes to the setter', () => {

@@ -143,7 +143,7 @@ export class SetterDrill extends Mode {
 
   setOptions(a: Athlete): SetOption[] {
     const call = worseCall(this.pass, passCall(a.pos, a.side));
-    const opts = callOptions(this.g, this.hitters, this.calls, call === 'out');
+    const opts = callOptions(this.g, a, this.hitters, this.calls, call === 'out');
     const dump = dumpOption(this.calls, a, this.g.env.netTop);
     if (dump) opts.push(dump);
     return opts;

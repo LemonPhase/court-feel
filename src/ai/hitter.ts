@@ -3,7 +3,8 @@ import { AI, BALL, CONTACT, COURT, PLAYER, SIM, TIMING } from '../config';
 import { clamp, yawFromDir } from '../core/mathx';
 import type { Athlete } from '../game/athlete';
 import type { AiHost, Brain } from '../game/brains';
-import { attackHeight, quickSpot, type AttackLane } from '../game/plays';
+import { attackHeight, quickSpot, SETTER_SPOT, type AttackLane } from '../game/plays';
+import { setTime } from '../game/setFlight';
 import {
   bendFor,
   isInsideRun,
@@ -66,7 +67,7 @@ export class HitterBrain implements Brain {
    * leaves the floor with the setter's touch; a pin hitter on a fast set is mid-run then.
    * If the set goes elsewhere the run was a decoy.
    */
-  passToSetter: ((g: AiHost) => { t: number; x: number } | null) | null = null;
+  passToSetter: ((g: AiHost) => { t: number; x: number; z?: number } | null) | null = null;
   /** a middle's call: how far along the net in front of the setter the quick is hit (shoot, back quick) */
   inFront: number | undefined = undefined;
   /**
@@ -185,6 +186,15 @@ export class HitterBrain implements Brain {
     this.missedRun = false;
   }
 
+  /**
+   * Run the fast set a semi-system pass (`pass`) allows (a go or a hut, a fast back): as `runTo`,
+   * and no fast set of its own off this pass.
+   */
+  runSemi(pass: unknown, contact: THREE.Vector3, tc: number): void {
+    this.quickFor = pass;
+    this.runTo(contact, tc);
+  }
+
   /** the setter asked for a high ball instead: drop a called run not yet started (false: already running it) */
   holdRun(): boolean {
     if (this.phase !== 'ready') return false;
@@ -277,7 +287,7 @@ export class HitterBrain implements Brain {
           // the middle backs off the net to its approach start before the quick
           if (ps && offNet && !gone && now >= this.arcRetryT && this.readyToRun(spot, now, ps.t)) {
             // a pin hitter runs a fast set (a go, a fast back) on some good passes: already
-            // running when the setter touches it, met AI.tempo.flight after the touch
+            // running when the setter touches it, met as soon after as the set's speed has it there
             const fast = !this.lane.quick && g.rng.next() < AI.tempo.share;
             const contact = new THREE.Vector3(this.lane.x, attackHeight(a), this.lane.z);
             const plan = this.lane.quick
@@ -287,7 +297,7 @@ export class HitterBrain implements Brain {
                     a,
                     now,
                     contact,
-                    ps.t + AI.tempo.flight,
+                    ps.t + setTime({ x: ps.x, z: ps.z ?? SETTER_SPOT.z * a.side }, this.lane, AI.tempo.flight),
                     face,
                     this.insideYaw(contact.x, contact.z) ?? face,
                     undefined,

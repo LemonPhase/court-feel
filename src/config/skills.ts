@@ -512,6 +512,58 @@ export const CONTACT = {
     oosFast: 0.5,
   },
   /**
+   * A tempo set to a pin is set at one ball speed, whatever the distance (MatusGib, 2026-12-13: a
+   * setter near the pin sets a shorter ball, not a slower one): the speed the call has from the
+   * setter's spot (laneApex, setTime), about 5.5 m/s over the floor for a go, 4.5 for a hut, more in
+   * a jump set. Elite men's sets to the outside go 5.0 m/s off a perfect pass and 4.7 off a good one, the
+   * same to a near hitter as to a far one (Lima et al. 2024, Retos 58). Never under `minT` s
+   * (our own estimate: the hitter still has to get up), and always `minAbove` m over the hand, never
+   * more than `maxAbove` m, the outside's high ball (a ball that far is pushed a little faster: at
+   * its own speed a hut from the other side of the court would go up higher than a high ball).
+   */
+  setSpeed: { minT: 0.55, minAbove: 0.15, maxAbove: 1.65 },
+  /**
+   * A high ball out of system, yours and an AI's alike. It tops out `up` m higher than in system from
+   * `near` m off the net, and `perM` m more for each metre further off: about 5.2 m up from 3.5 m,
+   * about 6 m from 8.5 m (MatusGib, 2026-12-14; coaches' figures for a high ball, 2 to 3 m over the
+   * net, say nothing of the distance). From `deep` m off and further it is aimed `deepZ` m off the net
+   * (a coaching drill's 5 ft; 3-5 ft off scored most in 1353 college sets, Mortensen 2007) and
+   * `deepIn` m inside the sideline (MatusGib: between the sources' "inside" and "wide"), easing to
+   * there from the pin's own spot.
+   *
+   * It is typically missed by `miss` m for each metre it travels, a coach's rule of thumb (1 ft at
+   * 20 ft: J. Forman): 0.3 m from 3.5 m off the net, 0.45 m from 8.5 m. Up to twice that under
+   * pressure, the sum of its parts (shares, our own estimates): `unset` with the feet not still for
+   * `setAfter` s, `moving` at a run of `run` m/s, `turned` with the back to the target, `hard` for a
+   * ball coming across the floor at the top of `across` m/s, `spinning` at `spin` rad/s, `bump` off
+   * the forearms. Off the net it is missed by `depth` of that, and in height by `height` of it; it is
+   * never aimed nearer the net than `netRoom` m.
+   */
+  highSet: {
+    up: 0.4,
+    near: 3.5,
+    perM: 0.16,
+    deep: 6,
+    deepZ: 1.5,
+    deepIn: 0.75,
+    miss: 0.052,
+    depth: 0.6,
+    height: 0.4,
+    netRoom: 0.4,
+    pressure: {
+      unset: 0.3,
+      setAfter: 0.4,
+      moving: 0.3,
+      run: 4,
+      turned: 0.4,
+      hard: 0.4,
+      across: [4, 12] as [number, number],
+      spinning: 0.2,
+      spin: 40,
+      bump: 0.3,
+    },
+  },
+  /**
    * The setter's dump (front row only): the second ball sent over the net, from no more than
    * `maxOff` m off it. `short` lands just behind the block, `deep` in the far corner (home-side
    * coordinates, mirrored for the other side); it peaks `apexShort` / `apexDeep` m above the

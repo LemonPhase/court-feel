@@ -36,6 +36,7 @@ import {
 } from './firstTouch';
 import { offNet, passZone } from './passZone';
 import { oneHandBall, oneHandKind } from './oneHand';
+import { highMiss, setPressure } from './setFlight';
 import { dimsFor } from './proportions';
 import { HANDS_FWD, HANDS_UP, planSetJump, TAPE_TOUCH, type SetJumpPlan } from './setJump';
 import {
@@ -140,6 +141,8 @@ export interface SetOption {
   window?: number;
   /** a high ball off a pass out of system: there is nothing to hide, everyone in the gym knows where it is going */
   outOfSystem?: boolean;
+  /** how much of a deep set's miss it carries, 0-1 (highMiss): out of system every set, however well it is timed */
+  far?: number;
 }
 
 /** the set coming down onto a setter's hands, then loading in them (see ContactSystem.setPreview) */
@@ -1467,6 +1470,7 @@ export class ContactSystem {
       const shape = setShape(a.pos, a.side, best.fast ?? false, best.window);
       const wider = this.setWider();
       act.touch = setTouch(a.stillT, act.catchErr, act.minD, r, shape, level, this.airBalance(a), wider);
+      act.pressure = this.setterPressure(a, best.target, false);
       const w = setWindow(act.touch, level, wider);
       act.green = w.green;
       act.good = w.good;
@@ -1657,11 +1661,15 @@ export class ContactSystem {
     const n1 = gauss(h.rand);
     const n2 = gauss(h.rand);
     const n3 = gauss(h.rand);
+    // (out of system the distance and the trouble you were in add to it, a green release too)
+    const H = CONTACT.highSet;
+    const far = (best.far ?? 0) * highMiss(len, act.pressure);
     const tgt = {
-      x: best.target.x + (dx / len) * miss.shift + n1 * miss.spread,
+      x: best.target.x + (dx / len) * miss.shift + n1 * Math.hypot(miss.spread, far),
       y: best.target.y,
-      z: best.target.z + (dz / len) * miss.shift + n2 * miss.spread * 0.5,
+      z: best.target.z + (dz / len) * miss.shift + n2 * Math.hypot(miss.spread * 0.5, far * H.depth),
     };
+    if (far > 0) tgt.z = a.side * Math.max(H.netRoom, a.side * tgt.z);
     const out = { x: 0, y: 0, z: 0 };
     if (best.dump) {
       // over the net to their floor. A green or a good one is lifted until it clears the tape; an
@@ -1681,7 +1689,7 @@ export class ContactSystem {
     } else {
       // (one hand to a pin: a short ball, never a high one)
       const top = act.oneHand ? oneHandApex(best) : best.apex;
-      const apex = Math.max(tgt.y + 0.15, top - miss.apexDrop + n3 * miss.spread * 0.6);
+      const apex = Math.max(tgt.y + 0.15, top - miss.apexDrop + n3 * Math.hypot(miss.spread * 0.6, far * H.height));
       solveApex(from, tgt, Math.max(from.y + 0.1, apex), { x: 0, y: 0, z: 0 }, out);
     }
     ball.hit(out, { x: 0, y: 0, z: 0 }, 0, t);
@@ -1805,6 +1813,21 @@ export class ContactSystem {
       pips: setPips(touch, false),
       bar: null,
     };
+  }
+
+  /** how much trouble a setter is in as the ball reaches their hands (setPressure), for a set to `target` */
+  setterPressure(a: Athlete, target: V3, bump: boolean): number {
+    const { ball } = this.host;
+    const v = ball.vel;
+    const w = ball.state.w;
+    return setPressure({
+      still: a.stillT,
+      speed: a.speed,
+      turn: wrapAngle(yawFromDir(target.x - ball.pos.x, target.z - ball.pos.z) - a.yaw),
+      across: Math.hypot(v.x, v.z),
+      spin: Math.hypot(w.x, w.y, w.z),
+      bump,
+    });
   }
 
   /**

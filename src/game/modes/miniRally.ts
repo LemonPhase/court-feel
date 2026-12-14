@@ -29,6 +29,7 @@ import { solveApex } from '../../physics/solve';
 import { wheelPlays } from '../playbook';
 import type { RouteView } from '../routes';
 import { semiPlay } from '../semiSystem';
+import { laneApex } from '../setFlight';
 import { DEFAULT_PICK, SETTER_KEYS, SetterCalls, type SetPick, type SetterKey } from '../setterCalls';
 import { kbd } from '../../core/kbd';
 import type { GuideMark, RingMark } from './markers';
@@ -397,7 +398,7 @@ export class MiniRally extends Mode {
     g.ball.ensurePrediction(g.env).posAt(ps.t, from);
     const y = attackHeight(g.me);
     const contact = new THREE.Vector3(lane.x, y, lane.z);
-    const arc = solveApex(from, contact, y + lane.apexAbove, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
+    const arc = solveApex(from, contact, laneApex(lane, from, y), { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
     return { kind: 'point', contact, tc: ps.t + arc.T, key };
   }
 
@@ -632,7 +633,7 @@ export class MiniRally extends Mode {
     // played the first ball) the set is out of system: high balls to the pins, no quick, no pipe
     const backup = a !== this.home.players.get('S');
     const call = backup ? 'out' : worseCall(this.pass, passCall(a.pos, a.side));
-    const opts = callOptions(this.g, this.hitters, this.setterCalls, call === 'out');
+    const opts = callOptions(this.g, a, this.hitters, this.setterCalls, call === 'out');
     return backup ? opts.filter((o) => o.key !== 'PIPE') : opts;
   }
 

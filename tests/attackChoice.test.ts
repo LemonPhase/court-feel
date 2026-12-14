@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AI } from '../src/config';
 import type { Athlete } from '../src/game/athlete';
-import { laneFor, SETTER_TARGET } from '../src/game/plays';
+import { laneFor, SETTER_SPOT, SETTER_TARGET } from '../src/game/plays';
 import { HitterBrain } from '../src/ai/hitter';
 import { scene, type Scene } from './scene';
 
@@ -96,7 +96,8 @@ describe('attack shot choice (Mini Rally AI)', () => {
     expect(brain.phase).toBe('approach');
     const f = brain.tempoBall!;
     expect(f).not.toBeNull();
-    expect(f.t - 0.9).toBeCloseTo(AI.tempo.flight, 2);
+    const D = (x: number) => Math.hypot(lane.x - x, lane.z - SETTER_SPOT.z);
+    expect(f.t - 0.9).toBeCloseTo((AI.tempo.flight * D(1.0)) / D(SETTER_SPOT.x), 2);
     // met at the pin, inside the antenna
     expect(Math.abs(f.contact.x - lane.x)).toBeLessThan(0.3);
     // the run starts before the setter's touch: a fast set leaves no time to start after it

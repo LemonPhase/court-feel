@@ -32,8 +32,8 @@
 // the net after a block (`transition`, `approachOff`: no quick from the net) and covering our
 // hitter in the real 3-2 spots (`cover`: when, the middle at the net, the setter on the 3 m line,
 // the back row behind and deep, how fast a coverer reads a ball off the block); when the setter
-// calls the pass (`setterRead`), how far off the net is out of system (`outOfSystem`) and how much
-// higher an out-of-system set goes (`outOfSystemApex`); the AI's serves (`serve`: jump share,
+// calls the pass (`setterRead`), where off the net it is in, semi- or out of system
+// (`zones`); the AI's serves (`serve`: jump share,
 // run-up, toss, error, where they aim); the attack: swing timing error (`attackErr`), the open spot
 // (`openShot*`, `digReach`, `digTop`, `blockReachBand`), where a quick goes (`quickShot`), how
 // often the setter goes to the middle (`quickWeight`), fast sets to the pins (`tempo`), tool, roll
@@ -965,12 +965,13 @@ export const AI = {
   /**
    * Fast sets to the pins in system (a go, a fast back): on a good pass a pin hitter is
    * already running when the setter touches it (`share` of good passes), and the set meets the
-   * hand `flight` s later. In the 2021 Olympic men's final the set to zone 4 flew 0.97 s on
+   * hand `flight` s later from the setter's spot, and at the same ball speed from anywhere else
+   * (setTime). In the 2021 Olympic men's final the set to zone 4 flew 0.97 s on
    * average, down from 1.12 s in 2000 (Offensive pass tactics of setters in Olympic finals,
    * Papers on Anthropology 2023); a faster set gives the block and the defence less time.
-   * The setter sends it only if the hand is due `minT`-`maxT` s after the touch.
+   * The setter sends it only if the hand is due within `fit` (shares) of the time that takes.
    */
-  tempo: { share: 0.5, flight: 0.95, minT: 0.6, maxT: 1.2 },
+  tempo: { share: 0.5, flight: 0.95, fit: [0.65, 1.25] as [number, number] },
   /**
    * Combination plays (COMBOS, the play wheel) run by an AI setter. On their free ball ("FREE!")
    * the setter calls one `free` of the time, and it runs off any pass in system. Before their serve
@@ -1110,8 +1111,8 @@ export const AI = {
    * zone of the pass (`zones.err`), with each metre (`perM`) the setter takes it further from their
    * spot than a perfect pass (`quickWeight.perfectOff`), and with each metre (`perLong`) the set
    * travels past `short` (from the setter's spot either pin is under it): the far set from off the
-   * spot is the hardest. Never on a set to the user. Starting values, by eye (MatusGib's report,
-   * 2026-12-05: more spread in system, the far set harder).
+   * spot is the hardest. Off the net the distance itself counts too (`CONTACT.highSet`). Starting
+   * values, by eye (MatusGib's report, 2026-12-05: more spread in system, the far set harder).
    */
   setError: { perM: 0.25, perLong: 0.15, short: 5.5 },
   /**
@@ -1129,8 +1130,6 @@ export const AI = {
    */
   transitionReady: 0.5,
   transitionLatest: 0.95,
-  /** an out-of-system set (and a backup's set, when the setter played the first ball) goes this much (m) higher */
-  outOfSystemApex: 0.4,
   /**
    * An AI hitter's run across the court curves (src/game/approach.ts, bendFor): a run more than
    * `straight` rad off square to the net bends by `share` of the excess, at most `maxBend` rad,

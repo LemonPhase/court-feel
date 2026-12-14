@@ -75,6 +75,8 @@ export interface Action {
   catchErr: number;
   /** set: the touch, fixed at the catch */
   touch: SetTouch | null;
+  /** a set: how much trouble the setter was in at the catch, 0-1 (setPressure) */
+  pressure: number;
   /** a pass: the form it is played with (the AI picks overhand; the contact finds a side or diving touch) */
   form: PassForm;
   /** a set with the net hand (a ball over the net: src/game/oneHand.ts): a push in front or a flick back */
@@ -768,6 +770,7 @@ export class Athlete {
       good: 0,
       catchErr: 0,
       touch: null,
+      pressure: 0,
       form: 'platform',
     };
     this.action = act;

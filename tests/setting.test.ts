@@ -148,12 +148,14 @@ describe('the set window: your touch and the level set its size', () => {
       const g = headlessGame('setter', 'S');
       const mode = g.mode as unknown as { hitters: CallHitters; calls: SetterCalls };
       const { calls, hitters } = mode;
+      const setter = g.seat.athlete;
+      setter.place(SETTER_SPOT.x, d, 0);
       for (let i = 0; i < 8 && calls.play('OH').short !== 'Go'; i++) calls.press('OH');
       expect(calls.play('OH').short).toBe('Go');
       // (the pipe on a bic: their high pipe would stay high)
       for (let i = 0; i < 8 && calls.play('PIPE').short !== 'Bic'; i++) calls.press('PIPE');
       calls.lock(false, { x: SETTER_SPOT.x, z: d, side: 1 });
-      const opts = callOptions(g.sim, hitters, calls, false);
+      const opts = callOptions(g.sim, setter, hitters, calls, false);
       const o = (k: string) => opts.find((x) => x.key === k);
       return { o, oh: hitters.get('OH')!.a };
     };
@@ -165,7 +167,9 @@ describe('the set window: your touch and the level set its size', () => {
     expect(near.o('OH')!.outOfSystem).toBeFalsy();
     const far = sheet(3.3);
     expect(far.o('OH')!.label).toBe('OH Hut');
-    expect(far.o('OH')!.apex - attackHeight(far.oh)).toBeCloseTo(PLAYBOOK.hut, 6);
+    // (from out there it is a longer ball than from the setter's spot, so at the hut's speed a little higher)
+    expect(far.o('OH')!.apex - attackHeight(far.oh)).toBeGreaterThan(PLAYBOOK.hut);
+    expect(far.o('OH')!.apex - attackHeight(far.oh)).toBeLessThan(PLAYBOOK.hut + 0.6);
     // (beyond the 3 m line no quick: no middle on the sheet)
     expect(far.o('MB')).toBeUndefined();
   });
@@ -176,9 +180,13 @@ describe('the set window: your touch and the level set its size', () => {
     const { calls, hitters } = mode;
     calls.lock(true);
     const oh = hitters.get('OH')!.a;
-    const high = callOptions(g.sim, hitters, calls, true).find((x) => x.key === 'OH')!;
+    const high = callOptions(g.sim, g.seat.athlete, hitters, calls, true).find((x) => x.key === 'OH')!;
     expect(high.apex - attackHeight(oh)).toBeGreaterThan(LANES.OH.apexAbove);
     expect(high.outOfSystem).toBe(true);
+    expect(high.far).toBe(1);
+    // higher still from deep
+    g.seat.athlete.place(1, 8);
+    expect(callOptions(g.sim, g.seat.athlete, hitters, calls, true).find((x) => x.key === 'OH')!.apex).toBeGreaterThan(high.apex + 0.4);
   });
   it('early comes up short, late goes flat and long, and a green has the least spread', () => {
     const w = win(1, 0);
@@ -622,6 +630,8 @@ function setRep(o: {
   key?: SetPick | null;
   /** the outside's set is this kind (its share of a high ball's green) instead of a high ball */
   window?: number;
+  /** the outside's set is one out of system (SetOption.far) */
+  far?: number;
   /** the setter is front row: the dump is an option (key 'DUMP') */
   dump?: boolean;
   lookAt?: 'OH' | 'OPP';
@@ -642,7 +652,7 @@ function setRep(o: {
   noPreview?: boolean;
 }) {
   const options: SetOption[] = [
-    { target: OH_TARGET, apex: OH_TARGET.y + 1.65, hitter: null, label: 'OH High', key: 'OH', window: o.window },
+    { target: OH_TARGET, apex: OH_TARGET.y + 1.65, hitter: null, label: 'OH High', key: 'OH', window: o.window, far: o.far },
     { target: OPP_TARGET, apex: OPP_TARGET.y + 1.55, hitter: null, label: 'OPP Back', key: 'OPP' },
   ];
   if (o.oneHand && !o.noMiddle)
@@ -772,6 +782,26 @@ describe('the timed set (real contact system)', () => {
     expect(r.result?.green).toBe(true);
     expect(r.set.note.startsWith('Green')).toBe(true);
     expect(Math.hypot(r.landed.x - OH_TARGET.x, r.landed.z - OH_TARGET.z)).toBeLessThan(0.2);
+  });
+  it('out of system your green misses as an AI setter does: by the distance it goes, and more with your feet still moving (MatusGib, 2026-12-14)', () => {
+    const miss = (o: { far?: number; runFor?: number }) => {
+      let sum = 0;
+      const n = 24;
+      for (let seed = 1; seed <= n; seed++) {
+        const r = setRep({ key: 'OH', seed, ...o });
+        // (your timing is still what is graded)
+        expect(r.set.grade).toBe('Perfect');
+        sum += Math.hypot(r.landed.x - OH_TARGET.x, r.landed.z - OH_TARGET.z);
+      }
+      return sum / n;
+    };
+    const clean = miss({});
+    const far = miss({ far: 1 });
+    const hurried = miss({ far: 1, runFor: 0 });
+    expect(clean).toBeLessThan(0.1);
+    expect(far).toBeGreaterThan(0.2);
+    expect(far).toBeLessThan(0.5);
+    expect(hurried).toBeGreaterThan(far * 1.1);
   });
   it('the ball sits in the hands while the bar fills: the set leaves setLoad after the ball reaches them', () => {
     const r = setRep({ key: 'OH' });
