@@ -3,7 +3,7 @@
 //
 //   node run.mjs <scratch dir> <name> [--rooms 10] [--clients 6] [--snap 30] [--measure 60] [--warmup 15]
 //                [--workers 0] [--procs 1] [--timer ceil|spin] [--auto 1|0] [--tls 0|1] [--sample 10]
-//                [--server-cores 0,1] [--bot-cores 2,3] [--port 9200] [--node-args "..."]
+//                [--server-cores 0,1] [--bot-cores 2,3] [--port 9200] [--node-args "..."] [--dist dist] [--buttons 0|1] [--lib ws|uws]
 //
 // <scratch dir> holds dist/ (from build.mjs) beside the node_modules with `ws`; the result goes to
 // <scratch dir>/out/<name>.json. Nothing is written into the repository.
@@ -39,10 +39,15 @@ const opt = {
   port: '9200',
   'node-args': '',
   buttons: '0',
+  // the bundle folder inside <scratch dir>: another one holds the build against another commit
+  dist: 'dist',
+  // ws, or uws (uWebSockets.js)
+  lib: 'ws',
+  prio: '',
 };
 for (let i = 0; i < rest.length; i += 2) opt[rest[i].replace(/^--/, '')] = rest[i + 1];
 
-const dist = path.join(scratch, 'dist');
+const dist = path.join(scratch, opt.dist);
 const outDir = path.join(scratch, 'out');
 mkdirSync(outDir, { recursive: true });
 const rooms = Number(opt.rooms);
@@ -54,7 +59,11 @@ const nodeArgs = opt['node-args'] ? opt['node-args'].split(' ') : [];
 
 const started = [];
 function start(cores, argv, label) {
-  const child = spawn('taskset', ['-c', cores, 'node', ...argv], { stdio: ['ignore', 'pipe', 'inherit'] });
+  // --prio: a command put in front (for example "nice -n -20" or "chrt -r 10"), for a machine other programs are using
+  const front = opt.prio ? opt.prio.split(' ') : [];
+  const child = spawn(front[0] ?? 'taskset', [...front.slice(1), ...(front.length ? ['taskset'] : []), '-c', cores, 'node', ...argv], {
+    stdio: ['ignore', 'pipe', 'inherit'],
+  });
   /** resolves when the child has printed a line that starts with "listening" */
   child.listening = new Promise((resolve) => {
     child.stdout.on('data', (d) => {
@@ -93,7 +102,7 @@ for (let p = 0; p < procs; p++) {
     path.join(dist, 'server.mjs'),
     ...['--port', port, '--rooms', count, '--room-base', first, '--clients', clients, '--snap', opt.snap],
     ...['--workers', workers, '--auto', opt.auto, '--warmup', opt.warmup, '--measure', opt.measure],
-    ...['--timer', opt.timer, '--sample', opt.sample, '--out', out],
+    ...['--timer', opt.timer, '--sample', opt.sample, '--lib', opt.lib, '--out', out],
     ...(opt.tls === '1' ? ['--tls', path.join(scratch, 'tls')] : []),
   ].map(String);
   // one process a core when there are several; otherwise the process has all the server's cores
@@ -131,6 +140,14 @@ clearTimeout(limit);
 
 const read = (file) => (existsSync(file) ? JSON.parse(readFileSync(file, 'utf8')) : null);
 const result = { name, options: opt, servers: serverOuts.map(read), bots: botOuts.map(read) };
+// CPU time in the window that was neither the servers' nor the bots': other programs on this machine
+// (and the kernel's own work for the loopback sockets that is charged to no process), in cores
+if (result.servers.every(Boolean) && result.bots.every(Boolean)) {
+  const wall = result.servers[0].wall;
+  const busy = result.servers[0].cores.reduce((x, c) => x + c.busy, 0);
+  const ours = result.servers.reduce((x, s) => x + s.cpu.user + s.cpu.system, 0) + result.bots.reduce((x, b) => x + b.cpu, 0);
+  result.foreign = (busy - ours) / wall;
+}
 const file = path.join(outDir, `${name}.json`);
 writeFileSync(file, JSON.stringify(result));
 for (const f of [...serverOuts, ...botOuts]) rmSync(f, { force: true });

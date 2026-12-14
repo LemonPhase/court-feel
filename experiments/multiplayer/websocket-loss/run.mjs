@@ -115,6 +115,11 @@ const SETS = {
       ...[0.01, 0.02, 0.05].map((loss) => make('bbr', { rttMs, loss, cc: 'bbr' })),
       ...[0.02, 0.05].map((outage) => make('bbr', { rttMs, outage, cc: 'bbr' })),
     ]),
+  // two settings a Linux server can change for what it sends (here both ends have them: read the snapshots)
+  rtomin: () =>
+    [30, 100].flatMap((rttMs) => [0.02, 0.05].map((loss) => make('rtomin', { rttMs, loss, sysctl: { tcp_rto_min_us: 50_000 } }))),
+  thin: () =>
+    [30, 100].flatMap((rttMs) => [0.02, 0.05].map((loss) => make('thin', { rttMs, loss, sysctl: { tcp_thin_linear_timeouts: 1 } }))),
   tls: () => [0, 0.01, 0.02].map((loss) => make('tls', { rttMs: 50, loss, tls })),
   // links put together to look like a player's: chosen, not measured (RESULTS.md, "Which rows a player lives in")
   mix: () =>

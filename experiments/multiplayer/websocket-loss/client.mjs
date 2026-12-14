@@ -9,7 +9,7 @@ import { createRequire } from 'node:module';
 import path from 'node:path';
 import process from 'node:process';
 import { tickAt } from './metrics.mjs';
-import { KIND, PEER, PORT, Records, UDP_INPUT_BYTES, decode, encode, every, inputBytes, now } from './traffic.mjs';
+import { KIND, PEER, PING_BYTES, PORT, Records, UDP_INPUT_BYTES, decode, encode, every, inputBytes, now } from './traffic.mjs';
 
 const cfg = JSON.parse(process.argv[2]);
 const { WebSocket: WS } = createRequire(path.join(cfg.scratch, 'x.js'))('ws');
@@ -49,7 +49,7 @@ for (let i = 0; i < 8; i++) setTimeout(() => udp.send(start, PORT, PEER), i * 10
 const tick = () => tickAt(now(), t0);
 every(t0, 0, 1000 / 60, end, (k) => udp.send(encode(KIND.udpInput, k, tick(), UDP_INPUT_BYTES), PORT, PEER));
 // a ping ten times a second: the round trip and the loss of the path itself, while the run goes on
-every(t0, 3, 100, end, (k) => udp.send(encode(KIND.ping, k, tick(), 32), PORT, PEER));
+every(t0, 3, 100, end, (k) => udp.send(encode(KIND.ping, k, tick(), PING_BYTES), PORT, PEER));
 
 setTimeout(
   () => {

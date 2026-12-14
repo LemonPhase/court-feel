@@ -6,8 +6,11 @@ import process from 'node:process';
 import { KIND, TICK_MS, readRecords } from './traffic.mjs';
 import {
   BUFFERS_MS,
+  NOISE_MS,
   STALL_MS,
   commandFigures,
+  machineLate,
+  machineMask,
   mean,
   needsDatagram,
   needsInOrder,
@@ -80,9 +83,18 @@ function load(name) {
   // the first and last two seconds are left out: the start of the streams, and messages still on their way at the end
   const from = meta.t0 + 2000;
   const to = meta.end - 2000;
-  const minutes = (to - from) / 60000;
+  // the datagrams are the machine's own witnesses: where they arrived later than the path made them, that stretch is left out
+  const udpInputs = stream(up, UDP, KIND.udpInput, from, to);
+  const udpSnaps = stream(down, UDP, KIND.udpSnapshot, from, to);
+  const maskUp = machineMask(udpInputs, meta.t0, 1000 / 60);
+  const maskDown = machineMask(udpSnaps, meta.t0, 1000 / 60);
+  const cleanUp = (messages) => messages.filter((m) => maskUp.clean(m.sent));
+  const cleanDown = (messages) => messages.filter((m) => maskDown.clean(m.sent));
+  const leftOut = { up: maskUp.length(from, to) / (to - from), down: maskDown.length(from, to) / (to - from) };
+  const minutes = { up: ((to - from) * (1 - leftOut.up)) / 60000, down: ((to - from) * (1 - leftOut.down)) / 60000 };
   const ticks = [];
-  for (let g = Math.ceil((from + 200 - meta.t0) / TICK_MS); g <= Math.floor((to - 200 - meta.t0) / TICK_MS); g++) ticks.push(g);
+  for (let g = Math.ceil((from + 200 - meta.t0) / TICK_MS); g <= Math.floor((to - 200 - meta.t0) / TICK_MS); g++)
+    if (maskUp.clean(meta.t0 + g * TICK_MS)) ticks.push(g);
 
   const inputs = new Map();
   const snaps = new Map();
@@ -92,11 +104,10 @@ function load(name) {
     if (k.snapHz) snaps.set(k.id, stream(down, k.id, KIND.snapshot, from, to));
     if (k.eventHz) events.set(k.id, stream(down, k.id, KIND.event, from, to));
   }
-  const udpInputs = stream(up, UDP, KIND.udpInput, from, to);
-  const udpSnaps = stream(down, UDP, KIND.udpSnapshot, from, to);
   const pongs = stream(down, UDP, KIND.pong, from, to);
   const pings = Math.round((to - from) / 100);
   const data = { name, c, meta, link, counters, base, from, to, minutes, ticks, inputs, snaps, events, udpInputs, udpSnaps, pongs, pings };
+  Object.assign(data, { maskDown, cleanUp, cleanDown, leftOut });
   cache.set(name, data);
   return data;
 }
@@ -116,6 +127,7 @@ const twin = (d, set) =>
 function pathRows(cases) {
   return cases.map((d) => {
     const rtt = sortUp(d.pongs.map((p) => p.received - p.sent));
+    const late = sortUp([...d.udpInputs, ...d.udpSnaps].map(machineLate));
     const p = d.link.packets;
     const lost = (dir, proto) => (p[dir][proto].packets ? p[dir][proto].lost / p[dir][proto].packets : NaN);
     return [
@@ -123,12 +135,13 @@ function pathRows(cases) {
       jitterName(d.c),
       lossName(d.c),
       (d.c.durMs / 1000).toFixed(0),
-      `${ms(pct(rtt, 0))} / ${ms(pct(rtt, 50))} / ${ms(pct(rtt, 99))} / ${ms(pct(rtt, 100))}`,
+      `${ms(pct(rtt, 0))} / ${ms(pct(rtt, 50))}`,
       share(1 - d.pongs.length / d.pings),
       `${share(lost('up', 'udp'))} / ${share(lost('down', 'udp'))}`,
       `${share(lost('up', 'tcp'))} / ${share(lost('down', 'tcp'))}`,
       d.link.outages.count || d.link.holds.count || '',
-      `${d.link.handover.mean_late_ms.toFixed(2)} / ${d.link.handover.max_late_ms.toFixed(1)}`,
+      `${ms(pct(late, 50))} / ${ms(pct(late, 99))} / ${ms(pct(late, 100))}`,
+      `${share(d.leftOut.up)} / ${share(d.leftOut.down)}`,
     ];
   });
 }
@@ -137,12 +150,13 @@ const PATH_HEAD = [
   'jitter (ms)',
   'loss asked',
   'run (s)',
-  'ping round trip: min / median / p99 / max (ms)',
+  'ping round trip: least / median (ms)',
   'pings with no answer',
   'datagrams lost: up / down',
   'TCP packets lost: up / down',
   'outages or holds',
-  'forwarder late: mean / worst (ms)',
+  'the machine late: median / p99 / worst (ms)',
+  'left out: up / down',
 ];
 
 // ---------------------------------------------------------------------------------------------
@@ -159,7 +173,7 @@ const DELAY_HEAD = [
   'stall length: median / p95 / max',
   'messages in the burst after: median / max',
 ];
-function delayCells(d, streams) {
+function delayCells(d, streams, minutes) {
   const over = sortUp(streams.flatMap((s) => s.map((m) => m.received - m.sent - d.base)));
   const st = streams.map((s) => stalls(s, d.base));
   const lengths = sortUp(st.flatMap((s) => s.lengths));
@@ -167,13 +181,19 @@ function delayCells(d, streams) {
   return [
     ms(mean(over)),
     ...[50, 95, 99, 99.9, 100].map((p) => ms(pct(over, p))),
-    ...STALL_MS.map((_, i) => rate(st.reduce((n, s) => n + s.counts[i], 0) / streams.length / d.minutes)),
+    ...STALL_MS.map((_, i) => rate(st.reduce((n, s) => n + s.counts[i], 0) / streams.length / minutes)),
     lengths.length ? `${ms(pct(lengths, 50))} / ${ms(pct(lengths, 95))} / ${ms(pct(lengths, 100))}` : '',
     bursts.length ? `${pct(bursts, 50)} / ${pct(bursts, 100)}` : '',
   ];
 }
-const lead = (d, withJitter) => [d.c.rttMs, ...(withJitter ? [jitterName(d.c)] : []), lossName(d.c)];
-const LEAD = (withJitter) => ['round trip (ms)', ...(withJitter ? ['jitter (ms)'] : []), 'loss'];
+/** the columns that name a case; `withJitter` is false, true, or 'mix' for the links put together to look like a player's */
+const lead = (d, withJitter) => [
+  ...(withJitter === 'mix' ? [d.c.label] : []),
+  d.c.rttMs,
+  ...(withJitter ? [jitterName(d.c)] : []),
+  lossName(d.c),
+];
+const LEAD = (withJitter) => [...(withJitter === 'mix' ? ['link'] : []), 'round trip (ms)', ...(withJitter ? ['jitter (ms)'] : []), 'loss'];
 const snapConn = (d, hz) => d.c.conns.find((k) => k.snapHz === hz);
 
 function delayTables(label, cases, withJitter) {
@@ -183,14 +203,14 @@ function delayTables(label, cases, withJitter) {
     `${label}: inputs, client to server, 60 messages a second`,
     note,
     [...LEAD(withJitter), ...DELAY_HEAD],
-    cases.map((d) => [...lead(d, withJitter), ...delayCells(d, [...d.inputs.values()])]),
+    cases.map((d) => [...lead(d, withJitter), ...delayCells(d, [...d.inputs.values()].map(d.cleanUp), d.minutes.up)]),
   );
   for (const hz of [60, 30, 20])
     table(
       `${label}: snapshots, server to client, ${hz} a second`,
       note,
       [...LEAD(withJitter), ...DELAY_HEAD],
-      cases.map((d) => [...lead(d, withJitter), ...delayCells(d, [d.snaps.get(snapConn(d, hz).id)])]),
+      cases.map((d) => [...lead(d, withJitter), ...delayCells(d, [d.cleanDown(d.snaps.get(snapConn(d, hz).id))], d.minutes.down)]),
     );
 }
 
@@ -280,7 +300,7 @@ function commandTables(label, cases, withJitter) {
 // snapshots: how stale the newest one is
 
 function staleCells(messages, d) {
-  const s = staleness(messages, d.base, d.from, d.to);
+  const s = staleness(messages, d.base, d.from, d.to, d.maskDown, d.base);
   const long = s.gaps.filter((g) => g > GAP_MS);
   return [...[50, 95, 99, 100].map((p) => ms(pct(s.samples, p))), rate(long.length / s.minutes), ms(Math.max(0, ...s.gaps))];
 }
@@ -312,33 +332,43 @@ const grid = of('grid');
 const burst = of('burst');
 const jitter = of('jitter');
 const hold = of('hold');
+const mix = of('mix');
 
 header('T1. The path, checked');
 console.log(
-  'Each row is one case: what the forwarder was asked for, and what a ping ten times a second, the datagram streams and the TCP packets saw of it during the run. "Forwarder late": how long after its due time the forwarder handed a packet back to the kernel.\n',
+  `Each row is one case: what the forwarder was asked for, and what a ping ten times a second, the datagram streams and the TCP packets saw of it during the run. "The machine late": how much later a datagram arrived than the delay the forwarder gave it, which is this machine's own scheduling and nothing a network does. "Left out": the share of the run in which that, or the sender's own lateness in sending, was over ${NOISE_MS} ms, which every table below leaves out, for the WebSocket and the datagrams alike.\n`,
 );
 table('Each packet lost on its own', '', PATH_HEAD, pathRows(grid));
 table('Loss in outages of 20 to 80 ms, both directions at once', '', PATH_HEAD, pathRows(burst));
 table('Jitter', '', PATH_HEAD, pathRows(jitter));
 table('The link held for 20 to 80 ms at a time, nothing lost by it', '', PATH_HEAD, pathRows(hold));
+table(
+  'Links put together to look like a player’s',
+  '',
+  ['link', ...PATH_HEAD],
+  pathRows(mix).map((r, i) => [mix[i].c.label, ...r]),
+);
 
 header('T2. Delivery delay over a WebSocket');
 delayTables('Each packet lost on its own', grid, false);
 delayTables('Loss in outages', burst, false);
 delayTables('Jitter', jitter, true);
 delayTables('The link held', hold, false);
+delayTables('Links like a player’s', mix, 'mix');
 
 header('T3. Commands: late, rescued, and the buffer they need');
 commandTables('Each packet lost on its own', grid, false);
 commandTables('Loss in outages', burst, false);
 commandTables('Jitter', jitter, true);
 commandTables('The link held', hold, false);
+commandTables('Links like a player’s', mix, 'mix');
 
 header('T4. Snapshots: how stale, and how often nothing new');
 staleTables('Each packet lost on its own', grid, false);
 staleTables('Loss in outages', burst, false);
 staleTables('Jitter', jitter, true);
 staleTables('The link held', hold, false);
+staleTables('Links like a player’s', mix, 'mix');
 
 header('T5. Reliable events on the same WebSocket');
 table(
@@ -346,7 +376,7 @@ table(
   'Delay beyond the one-way delay (ms), the three connections of a case together.',
   ['round trip (ms)', 'loss', 'mean', 'p50', 'p95', 'p99', 'max'],
   [...grid, ...burst].map((d) => {
-    const over = sortUp([...d.events.values()].flatMap((s) => s.map((m) => m.received - m.sent - d.base)));
+    const over = sortUp([...d.events.values()].flatMap((s) => d.cleanDown(s).map((m) => m.received - m.sent - d.base)));
     return [d.c.rttMs, lossName(d.c), ms(mean(over)), ...[50, 95, 99, 100].map((p) => ms(pct(over, p)))];
   }),
 );
@@ -365,7 +395,7 @@ const compare = (label, set, otherName) => {
     ]) {
       const f = wsCommands(x);
       const snap = staleCells(x.snaps.get(snapConn(x, 60).id), x);
-      const inDelay = sortUp([...x.inputs.values()].flatMap((s) => s.map((m) => m.received - m.sent - x.base)));
+      const inDelay = sortUp([...x.inputs.values()].flatMap((s) => x.cleanUp(s).map((m) => m.received - m.sent - x.base)));
       rows.push([
         d.c.rttMs,
         lossName(d.c),
@@ -404,6 +434,8 @@ const COMPARE_HEAD = [
 compare('TCP_NODELAY off (Nagle on)', 'nagle', 'Nagle on');
 compare('BBR in place of CUBIC', 'bbr', 'BBR');
 compare('TLS (wss) in place of plain ws', 'tls', 'wss');
+compare('The retransmission timer’s floor at 50 ms in place of 200 ms (net.ipv4.tcp_rto_min_us)', 'rtomin', 'floor 50 ms');
+compare('Timeouts that do not back off for a thin stream (net.ipv4.tcp_thin_linear_timeouts)', 'thin', 'linear timeouts');
 
 const soften = of('soften');
 table(

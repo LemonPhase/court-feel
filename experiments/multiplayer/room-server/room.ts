@@ -56,6 +56,14 @@ const NO_LESSON: DrillHost['tutorial'] = {
   noteRepEnd: () => {},
 };
 
+/**
+ * What a drill's host has on origin/main (3505e5a) that it does not have on this branch: the HUD's
+ * run rings, the lesson's step, and (in the constructor) the simulation's wide chase and the seat's
+ * approach assist. They are here so the same file builds against that commit's simulation
+ * (`build.mjs --root`, RESULTS.md step 7). This branch's drill never asks for them.
+ */
+const NEWER = { hud: { runRings: () => {} }, tutorial: { step: 0 } };
+
 /** a touch as the wire names it: the codec's contact event carries the action that made it */
 const WIRE_KIND: Record<TouchKind, WireContact['kind']> = {
   spike: 'swing',
@@ -113,10 +121,15 @@ export class Room {
     });
     this.scene = s;
     const { sim } = s;
-    const me = s.athlete(o.pos, 1, { x: -3.2, z: 4.5, yaw: 0 }, { user: { autoJumpSet: () => settings.autoJumpSet } });
+    // Four members below are origin/main's and not this branch's (see NEWER): this branch ignores them
+    const user = {
+      autoJumpSet: () => settings.autoJumpSet,
+      approachAssist: () => (settings as { approachAssist?: number }).approachAssist ?? 0,
+    };
+    const me = s.athlete(o.pos, 1, { x: -3.2, z: 4.5, yaw: 0 }, { user });
     const seat = sim.seatOf(me)!;
 
-    const host: DrillHost = {
+    const host = {
       get simTime() {
         return sim.simTime;
       },
@@ -132,6 +145,9 @@ export class Room {
       },
       set ballLive(live: boolean) {
         sim.ballLive = live;
+      },
+      get chase() {
+        return (sim as { chase?: unknown }).chase;
       },
       setBrain: (a, b) => sim.setBrain(a, b),
       onAiContact: (a, kind, speed) => sim.onAiContact(a, kind, speed),
@@ -163,15 +179,15 @@ export class Room {
         return seat.walking;
       },
       wheelOpen: false,
-      tutorial: NO_LESSON,
+      tutorial: { ...NO_LESSON, ...NEWER.tutorial },
       events: { emit: () => {} },
-      hud: SILENT_HUD,
+      hud: { ...SILENT_HUD, ...NEWER.hud },
       crowd: () => {},
       markers: NO_MARKERS,
       rig: { mode: 'tp', pitch: 0 },
       views: { get: () => undefined },
       fx: { replay: { contact: new THREE.Vector3() } },
-    };
+    } as DrillHost;
 
     const mode = createMode('rally', host, o.pos);
     sim.drill = mode;

@@ -52,6 +52,8 @@ interface Args {
   roomBase: number;
   /** simulated seconds a throwaway room is played at start, flat out, so the engine has compiled the hot paths */
   prewarm: number;
+  /** the WebSocket library: `ws`, or uWebSockets.js for comparison */
+  lib: 'ws' | 'uws';
 }
 
 function parseArgs(argv: string[]): Args {
@@ -74,6 +76,7 @@ function parseArgs(argv: string[]): Args {
     grace: Number(a.grace ?? 1000),
     roomBase: Number(a['room-base'] ?? 0),
     prewarm: Number(a.prewarm ?? 120),
+    lib: a.lib === 'uws' ? 'uws' : 'ws',
   };
 }
 
@@ -92,11 +95,12 @@ const MAX_INTENTS = 9;
 const DROPS = ['malformed', 'wrongSeat', 'rate', 'old', 'outOfWindow', 'noSeat'] as const;
 type Drop = (typeof DROPS)[number];
 
-/** the part of a `ws` socket this file uses */
+/** the part of a `ws` socket this file uses (uWebSockets.js is given the same face: `listenUws`) */
 interface Ws {
   readyState: number;
   bufferedAmount: number;
-  _socket: Socket;
+  /** only its counters are read: bytes written to and read from the socket */
+  _socket: Pick<Socket, 'bytesWritten' | 'bytesRead'>;
   send(data: Uint8Array | string, cb?: (err?: Error) => void): void;
   close(code?: number, reason?: string): void;
   terminate(): void;
@@ -105,6 +109,51 @@ interface Ws {
   on(event: 'error', fn: (err: Error) => void): void;
 }
 const OPEN = 1;
+
+/** the part of uWebSockets.js this file uses */
+interface UwsSocket {
+  getUserData(): { hosted: HostedRoom; index: number; face: UwsFace | null };
+  getBufferedAmount(): number;
+  send(data: Uint8Array | string, isBinary: boolean): number;
+  end(code?: number, reason?: string): void;
+  close(): void;
+}
+interface UwsFace {
+  heard: { message?: (data: Buffer, isBinary: boolean) => void; close?: (code: number) => void };
+  counters: { bytesWritten: number; bytesRead: number };
+  shut(): void;
+}
+interface UwsRes {
+  writeStatus(status: string): UwsRes;
+  end(): void;
+  upgrade(data: object, key: string, protocol: string, extensions: string, context: unknown): void;
+}
+interface UwsReq {
+  getQuery(key: string): string;
+  getHeader(name: string): string;
+}
+interface UwsApp {
+  ws(
+    pattern: string,
+    behaviour: {
+      compression: number;
+      maxPayloadLength: number;
+      idleTimeout: number;
+      maxBackpressure: number;
+      upgrade(res: UwsRes, req: UwsReq, context: unknown): void;
+      open(ws: UwsSocket): void;
+      message(ws: UwsSocket, message: ArrayBuffer, isBinary: boolean): void;
+      close(ws: UwsSocket, code: number): void;
+    },
+  ): UwsApp;
+  listen(host: string, port: number, cb: (token: unknown) => void): UwsApp;
+}
+interface UwsModule {
+  App(): UwsApp;
+  SSLApp(o: { cert_file_name: string; key_file_name: string }): UwsApp;
+  DISABLED: number;
+  us_listen_socket_close(token: unknown): void;
+}
 
 interface Client {
   ws: Ws;
@@ -246,6 +295,7 @@ class Host {
 
   listen(): Promise<void> {
     const { args } = this;
+    if (args.lib === 'uws') return this.listenUws();
     this.http = args.tls
       ? createHttpsServer({ cert: readFileSync(path.join(args.tls, 'cert.pem')), key: readFileSync(path.join(args.tls, 'key.pem')) })
       : createHttpServer();
@@ -266,6 +316,99 @@ class Host {
     return new Promise((resolve) => this.http!.listen(this.port, '127.0.0.1', resolve));
   }
 
+  /**
+   * The same server on uWebSockets.js, for comparison: its sockets are wrapped to look like `ws`
+   * ones. It does not say how many bytes a socket carried, so the counters here are the payloads
+   * plus the frame header each one is known to have (2 or 4 bytes out; 6 or 8 in, with the mask).
+   */
+  private async listenUws(): Promise<void> {
+    const { args } = this;
+    // @ts-expect-error uWebSockets.js is installed in the scratch directory, outside the repository
+    const uws = (await import('uWebSockets.js')).default as UwsModule;
+    const app = args.tls
+      ? uws.SSLApp({ cert_file_name: path.join(args.tls, 'cert.pem'), key_file_name: path.join(args.tls, 'key.pem') })
+      : uws.App();
+    const framed = (n: number, mask: number): number => n + (n < 126 ? 2 : 4) + mask;
+    app.ws('/*', {
+      compression: uws.DISABLED,
+      maxPayloadLength: 4096,
+      idleTimeout: 0,
+      maxBackpressure: 16 * BACKLOG,
+      upgrade: (res, req, context) => {
+        const hosted = this.byId.get(Number(req.getQuery('room')));
+        const index = Number(req.getQuery('client'));
+        if (this.draining || !hosted || !(index >= 0 && index < 12)) {
+          res.writeStatus(this.draining ? '503 Service Unavailable' : '404 Not Found').end();
+          return;
+        }
+        res.upgrade(
+          { hosted, index, face: null },
+          req.getHeader('sec-websocket-key'),
+          req.getHeader('sec-websocket-protocol'),
+          req.getHeader('sec-websocket-extensions'),
+          context,
+        );
+      },
+      open: (raw) => {
+        const data = raw.getUserData();
+        const heard: { message?: (data: Buffer, isBinary: boolean) => void; close?: (code: number) => void } = {};
+        const counters = { bytesWritten: 0, bytesRead: 0 };
+        let open = true;
+        const face = {
+          get readyState() {
+            return open ? OPEN : 3;
+          },
+          get bufferedAmount() {
+            return open ? raw.getBufferedAmount() : 0;
+          },
+          _socket: counters,
+          send: (bytes: Uint8Array | string) => {
+            if (!open) return;
+            counters.bytesWritten += framed(bytes.length, 0);
+            raw.send(bytes, typeof bytes !== 'string');
+          },
+          close: (code?: number, reason?: string) => {
+            if (open) raw.end(code, reason);
+          },
+          terminate: () => {
+            if (open) raw.close();
+          },
+          on: (event: string, fn: never) => {
+            (heard as Record<string, unknown>)[event] = fn;
+          },
+          heard,
+          counters,
+          shut: () => {
+            open = false;
+          },
+        };
+        data.face = face;
+        this.joined(data.hosted, data.index, face as Ws);
+      },
+      message: (raw, message, isBinary) => {
+        const face = raw.getUserData().face!;
+        face.counters.bytesRead += framed(message.byteLength, 4);
+        // the bytes are only lent for this call: everything that reads them does so before it returns
+        face.heard.message?.(Buffer.from(message), isBinary);
+      },
+      close: (raw, code) => {
+        const face = raw.getUserData().face!;
+        face.shut();
+        face.heard.close?.(code);
+      },
+    });
+    await new Promise<void>((resolve, reject) =>
+      app.listen('127.0.0.1', this.port, (token) => {
+        this.uwsToken = token;
+        this.uws = uws;
+        if (token) resolve();
+        else reject(new Error(`uWebSockets.js could not listen on ${this.port}`));
+      }),
+    );
+  }
+  private uws: UwsModule | null = null;
+  private uwsToken: unknown = null;
+
   private joined(hosted: HostedRoom, index: number, ws: Ws): void {
     const client: Client = { ws, index, lastTick: 0, tokens: BURST, tokensAt: performance.now(), wrote0: 0, read0: 0 };
     hosted.clients.push(client);
@@ -280,7 +423,7 @@ class Host {
         // when the tick that made a snapshot stamped 0 would have been due, on the wall clock (ms):
         // a snapshot stamped T is made by the tick due at tick0 + T / 120 s. A bot on this machine
         // reads the same clock, so it can say how old a snapshot is when it arrives. (After a slip
-        // every tick is due later than this says, and the bots read ages too young by that much.)
+        // every tick is due later, and a `clock` message says so.)
         tick0: performance.timeOrigin + this.t0 - TICK_MS,
       }),
     );
@@ -375,6 +518,9 @@ class Host {
       this.slipped += drop;
       this.t0 += drop * TICK_MS;
       due = this.args.catchup;
+      // the clients are told where the ticks are due from now on (they time snapshots against it)
+      const clock = JSON.stringify({ t: 'clock', tick0: performance.timeOrigin + this.t0 - TICK_MS });
+      for (const r of this.rooms) for (const c of r.clients) if (c.ws.readyState === OPEN) c.ws.send(clock);
     }
     this.wakes++;
     this.stepsPerWake[due] = (this.stepsPerWake[due] ?? 0) + 1;
@@ -509,8 +655,8 @@ class Host {
       for (const c of all) c.ws.close(1012, 'restart');
       // a client that does not answer the close is cut after a second
       setTimeout(() => {
-        for (const r of this.rooms) for (const c of r.clients) c.ws.terminate();
-        this.http?.close();
+        for (const r of this.rooms) for (const c of [...r.clients]) c.ws.terminate();
+        this.stopListening();
         done();
       }, 1000);
     }, this.args.grace);
@@ -518,8 +664,14 @@ class Host {
 
   /** the run is over: a normal close for everyone */
   closeAll(): void {
-    for (const r of this.rooms) for (const c of r.clients) c.ws.close(1000, 'done');
+    for (const r of this.rooms) for (const c of [...r.clients]) c.ws.close(1000, 'done');
+    this.stopListening();
+  }
+
+  private stopListening(): void {
     this.http?.close();
+    if (this.uwsToken) this.uws?.us_listen_socket_close(this.uwsToken);
+    this.uwsToken = null;
   }
 }
 

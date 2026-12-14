@@ -43,7 +43,19 @@ export function encode(kind, seq, tick, bytes) {
   return b;
 }
 
-export const decode = (b) => ({ kind: b.readUInt8(0), seq: b.readUInt32LE(1), sent: b.readDoubleLE(5), tick: b.readUInt32LE(13) });
+/** a datagram of the experiment also carries the forwarder's stamp: when it entered the path and when it was due out (ms) */
+const STAMPED = new Set([KIND.udpInput, KIND.udpSnapshot, KIND.ping, KIND.pong]);
+/** the smallest datagram that has room for the stamp */
+export const PING_BYTES = 40;
+
+export function decode(b) {
+  const m = { kind: b.readUInt8(0), seq: b.readUInt32LE(1), sent: b.readDoubleLE(5), tick: b.readUInt32LE(13), entered: 0, due: 0 };
+  if (STAMPED.has(m.kind)) {
+    m.entered = b.readDoubleLE(17);
+    m.due = b.readDoubleLE(25);
+  }
+  return m;
+}
 
 /**
  * Calls `fire(k)` for k = 0, 1, 2... at `t0 + phase + k * period` until `end`. Each timer is aimed at
@@ -66,9 +78,10 @@ export function every(t0, phaseMs, periodMs, end, fire) {
 }
 
 /**
- * What arrived: one row for each message (connection, kind, seq, tick, sent, received), kept in
+ * What arrived: one row for each message (connection, kind, seq, tick, sent, received, and a datagram's stamp), kept in
  * memory until the end, in blocks made ahead of time so that recording never makes the process pause.
  */
+const COLUMNS = 8;
 export class Records {
   constructor() {
     this.blocks = [];
@@ -79,22 +92,24 @@ export class Records {
       this.blocks.push(new Float64Array(Records.BLOCK));
       this.used = 0;
     }
-    this.blocks.at(-1).set([conn, m.kind, m.seq, m.tick, m.sent, received], this.used);
-    this.used += 6;
+    this.blocks.at(-1).set([conn, m.kind, m.seq, m.tick, m.sent, received, m.entered, m.due], this.used);
+    this.used += COLUMNS;
   }
   save(file) {
     const whole = this.blocks.map((b, i) => (i === this.blocks.length - 1 ? b.subarray(0, this.used) : b));
     fs.writeFileSync(file, Buffer.concat(whole.map((b) => Buffer.from(b.buffer, b.byteOffset, b.byteLength))));
   }
 }
-Records.BLOCK = 6 * 16384;
+Records.BLOCK = COLUMNS * 16384;
 
 /** the rows of a file `Records.save` wrote */
 export function readRecords(file) {
   const raw = fs.readFileSync(file);
   const f = new Float64Array(raw.buffer, raw.byteOffset, raw.byteLength / 8);
   const rows = [];
-  for (let i = 0; i < f.length; i += 6)
-    rows.push({ conn: f[i], kind: f[i + 1], seq: f[i + 2], tick: f[i + 3], sent: f[i + 4], received: f[i + 5] });
+  for (let i = 0; i < f.length; i += COLUMNS) {
+    const [conn, kind, seq, tick, sent, received, entered, due] = f.subarray(i, i + COLUMNS);
+    rows.push({ conn, kind, seq, tick, sent, received, entered, due });
+  }
   return rows;
 }

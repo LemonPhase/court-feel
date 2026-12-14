@@ -33,9 +33,12 @@ const stop = async (p) => {
   await p.exited;
 };
 
+// The forwarder is one thread that sleeps until the next packet is due: real-time priority is safe
+// for it and keeps the path's own timing clean when the machine is busy with other work.
 const forwarder = start(
-  'python3',
+  'chrt',
   [
+    ...['-f', '10', 'python3'],
     path.join(here, 'impair.py'),
     ...['--delay-ms', c.rttMs / 2, '--jitter-ms', c.jitterMs, '--reorder', c.reorder, '--loss', c.loss],
     ...['--outage', c.outage, '--hold', c.hold, '--seed', c.seed, '--stats', out('path.json')],
@@ -44,6 +47,9 @@ const forwarder = start(
   'ready',
 );
 await forwarder.ready;
+
+// a case may change a TCP setting: written inside this namespace, it is this namespace's own and goes with it
+for (const [name, value] of Object.entries(c.sysctl ?? {})) fs.writeFileSync(`/proc/sys/net/ipv4/${name}`, String(value));
 
 // the congestion control is asked for socket by socket (tcpcc.c): the machine's default stays as it is
 const env = { LD_PRELOAD: c.shim, WSL_TCP_CC: c.cc };

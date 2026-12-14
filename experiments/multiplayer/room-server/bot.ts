@@ -87,6 +87,8 @@ const counts = { snapshots: 0, snapshotBytes: 0, contacts: 0, contactBytes: 0, i
 /** what a bot saw happen to its connection, for the shutdown runs */
 const events: { room: number; client: number; what: string; at: number; code?: number; reason?: string; sinceLast?: number }[] = [];
 const closes: Record<string, number> = {};
+/** this process's CPU time when counting began, so the run can say how much CPU the bots took in the window */
+let cpuFrom: NodeJS.CpuUsage | null = null;
 let socketRead = 0;
 let socketWritten = 0;
 
@@ -149,12 +151,16 @@ class Bot {
     if (!isBinary) {
       const m = JSON.parse(data.toString()) as { t: string; hz: number; tick: number; tick0: number; inMs?: number; reason?: string };
       if (m.t === 'hello') {
+        if (!cpuFrom) setTimeout(() => (cpuFrom = process.cpuUsage()), args.skip * 1000);
+        cpuFrom ??= process.cpuUsage();
         this.hz = m.hz;
         this.tick0 = m.tick0;
         this.lastTick = m.tick;
         this.lastAt = now;
         this.countFrom = now + args.skip * 1000;
         this.open = true;
+      } else if (m.t === 'clock') {
+        this.tick0 = m.tick0;
       } else if (m.t === 'drain') {
         events.push({ room: this.room, client: this.client, what: `drain notice: ${m.reason}, closing in ${m.inMs} ms`, at: wallNow() });
       }
@@ -240,6 +246,7 @@ function finish(): void {
     socketRead,
     socketWritten,
     sendLate: sendLate.summary(),
+    cpu: cpuFrom ? (process.cpuUsage(cpuFrom).user + process.cpuUsage(cpuFrom).system) / 1e6 : 0,
     events: events.length > 400 ? events.slice(0, 400) : events,
   };
   if (args.out) writeFileSync(args.out, JSON.stringify(result));

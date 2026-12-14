@@ -17,6 +17,56 @@ export const tickAt = (sent, t0) => Math.max(0, Math.floor((sent - t0 + 0.5) / T
 export const stream = (rows, conn, kind, from, to) =>
   rows.filter((r) => r.conn === conn && r.kind === kind && r.sent >= from && r.sent < to).sort((a, b) => a.seq - b.seq);
 
+/** a datagram is the machine's own witness: it arrived this much later than the path alone made it (ms) */
+export const machineLate = (m) => m.received - m.sent - (m.due - m.entered);
+/** from this much lateness on, the stretch of time around a datagram is left out of every figure */
+export const NOISE_MS = 2;
+
+/**
+ * The stretches of sending time in which the machine itself was late, read off the datagrams that
+ * went the same way at the same moments. A datagram due to be sent at d (`t0 + seq * periodMs`),
+ * sent at s and delivered n ms later than the forwarder's delay marks d - period .. s + n: anything
+ * made or sent in that stretch met the same stalled process, the sender's or the receiver's. The
+ * datagram before it was still on time. Returns `clean(t)`, `cleanSpan(a, b)` and `length(from, to)`.
+ */
+export function machineMask(datagrams, t0, periodMs) {
+  const raw = [];
+  for (const m of datagrams) {
+    const due = t0 + m.seq * periodMs;
+    const late = machineLate(m);
+    if (late + Math.max(0, m.sent - due) > NOISE_MS) raw.push([due - periodMs - 1, m.sent + Math.max(0, late) + 1]);
+  }
+  raw.sort((a, b) => a[0] - b[0]);
+  const bad = [];
+  for (const [lo, hi] of raw) {
+    if (bad.length && lo <= bad.at(-1)[1]) bad.at(-1)[1] = Math.max(bad.at(-1)[1], hi);
+    else bad.push([lo, hi]);
+  }
+  /** the index of the last stretch that starts at or before t, or -1 */
+  const before = (t) => {
+    let lo = -1;
+    let hi = bad.length - 1;
+    while (lo < hi) {
+      const mid = (lo + hi + 1) >> 1;
+      if (bad[mid][0] <= t) lo = mid;
+      else hi = mid - 1;
+    }
+    return lo;
+  };
+  const clean = (t) => {
+    const i = before(t);
+    return i < 0 || bad[i][1] < t;
+  };
+  /** true when no stretch touches a..b */
+  const cleanSpan = (a, b) => {
+    const i = before(b);
+    return i < 0 || bad[i][1] < a;
+  };
+  /** the length of the stretches inside from..to (ms) */
+  const length = (from, to) => bad.reduce((sum, [lo, hi]) => sum + Math.max(0, Math.min(hi, to) - Math.max(lo, from)), 0);
+  return { clean, cleanSpan, length };
+}
+
 export const STALL_MS = [25, 50, 100, 150, 250];
 
 /**
@@ -114,9 +164,10 @@ export function commandFigures(need, ticks, baseMs) {
 /**
  * How stale the newest snapshot a client holds is, sampled every millisecond: the time since that
  * snapshot was sent, beyond the path's one-way delay. Older snapshots that arrive after a newer one
- * are dropped. `gaps` are the stretches with no newer snapshot at all.
+ * are dropped. `gaps` are the stretches with no newer snapshot at all. Moments at which the machine
+ * itself was late (`mask`, in sending time: a moment of arrival is `shiftMs` later) are left out.
  */
-export function staleness(messages, baseMs, from, to) {
+export function staleness(messages, baseMs, from, to, mask, shiftMs) {
   const byArrival = [...messages].sort((a, b) => a.received - b.received);
   const updates = [];
   let newest = -Infinity;
@@ -129,9 +180,11 @@ export function staleness(messages, baseMs, from, to) {
   let i = -1;
   for (let t = from; t < to; t += 1) {
     while (i + 1 < updates.length && updates[i + 1].received <= t) i++;
-    if (i >= 0) samples.push(t - updates[i].sent - baseMs);
+    if (i >= 0 && mask.clean(t - shiftMs)) samples.push(t - updates[i].sent - baseMs);
   }
   const gaps = [];
-  for (let k = 1; k < updates.length; k++) gaps.push(updates[k].received - updates[k - 1].received);
-  return { samples: sortUp(samples), gaps, minutes: (to - from) / 60000 };
+  for (let k = 1; k < updates.length; k++)
+    if (mask.cleanSpan(updates[k - 1].received - shiftMs, updates[k].received - shiftMs))
+      gaps.push(updates[k].received - updates[k - 1].received);
+  return { samples: sortUp(samples), gaps, minutes: samples.length / 60000 };
 }

@@ -12,8 +12,10 @@ PEER (any other address of the /24) has its packets handed to this program, whic
 
 The kernel then receives a packet from PEER for LOCAL and delivers it to the server's socket, which
 listens on LOCAL. The server's replies go to PEER, so they come here too and go back the same way.
-Swapping two addresses leaves the IP and TCP/UDP checksums valid, so the packets are not touched
+Swapping two addresses leaves the IP and TCP/UDP checksums valid, so TCP packets are not touched
 otherwise. Both ends are the kernel's own TCP: this program only delays and loses IP packets.
+The experiment's own UDP datagrams are also stamped with the time they came in and the time they
+are due out, so the analysis can tell the path's delay from the machine's own lateness.
 
 Loss is drawn from a seeded generator, so the same seed and the same packet order drop the same
 packets. The clock is CLOCK_MONOTONIC, the one Node's process.hrtime reads.
@@ -42,6 +44,10 @@ SIOCGIFFLAGS = 0x8913
 SIOCSIFFLAGS = 0x8914
 SIOCSIFMTU = 0x8922
 IFF_UP = 0x1
+# the experiment's datagrams (traffic.mjs): the first byte is the kind, bytes 17 to 32 are left for the stamp
+STAMPED_KINDS = (4, 5, 6, 7)
+STAMP_AT = 17
+STAMP_END = 33
 
 
 def open_tun(name, local, mtu):
@@ -193,8 +199,16 @@ def main():
             if not a.reorder or held_until is not None:
                 release = max(release, last_release[direction])
             last_release[direction] = max(last_release[direction], release)
+            body = pkt[20:]
+            start = ihl + 8
+            if proto == "udp" and len(pkt) >= start + STAMP_END and pkt[start] in STAMPED_KINDS:
+                # the path's own record, written into the experiment's datagrams: when the packet came in
+                # and when it is due out (ms), so the receiver can tell the path's delay from the machine's
+                # own lateness. The UDP checksum is set to 0, which IPv4 reads as "none".
+                stamp = struct.pack("<dd", t * 1000, release * 1000)
+                body = pkt[20 : ihl + 6] + b"\0\0" + pkt[start : start + STAMP_AT] + stamp + pkt[start + STAMP_END :]
             order += 1
-            heapq.heappush(heap, (release, order, pkt[:12] + peer + local + pkt[20:]))
+            heapq.heappush(heap, (release, order, pkt[:12] + peer + local + body))
 
     if a.stats:
         with open(a.stats, "w") as f:

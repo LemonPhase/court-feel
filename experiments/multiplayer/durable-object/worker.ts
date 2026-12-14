@@ -96,6 +96,27 @@ function probe(): Record<string, unknown> {
   };
 }
 
+/**
+ * What does the clock read inside a timer's callback that ran late? A timer is set for 5 ms, the
+ * code then works for some 60 ms without yielding, and the callback reads the clock when it at last
+ * runs: about 60 ms after the start is the real time, 5 ms is the time it was due.
+ */
+async function lateTimer(): Promise<Record<string, number>> {
+  const t0 = Date.now();
+  let inCallback = -1;
+  const fired = new Promise<void>((resolve) =>
+    setTimeout(() => {
+      inCallback = Date.now() - t0;
+      resolve();
+    }, 5),
+  );
+  let x = 0;
+  for (let i = 0; i < 4e7; i++) x += Math.sqrt(i);
+  const afterWork = Date.now() - t0 + (x > 0 ? 0 : 1);
+  await fired;
+  return { timerDueAfterMs: 5, clockAfterTheWorkMs: afterWork, clockInTheLateCallbackMs: inCallback };
+}
+
 export class RoomObject {
   private readonly instance = ++built;
   private loop: RoomLoop | null = null;
@@ -121,7 +142,7 @@ export class RoomObject {
       // what the object's own clock says the run took: on Cloudflare this reads 0, since the clock stands still while code runs
       return json({ ...result, seconds, insideMs: Date.now() - d0 });
     }
-    if (url.pathname === '/probe') return json({ where: 'the object', ...probe() });
+    if (url.pathname === '/probe') return json({ where: 'the object', ...probe(), lateTimer: await lateTimer() });
     if (url.pathname === '/stats') return json(this.stats());
     if (url.pathname !== '/ws') return new Response('not here', { status: 404 });
     if (request.headers.get('upgrade') !== 'websocket') return new Response('a WebSocket is expected', { status: 426 });
@@ -262,7 +283,8 @@ export class RoomObject {
 export default {
   async fetch(request: Request, env: Env): Promise<Response> {
     const url = new URL(request.url);
-    if (url.pathname === '/probe' && url.searchParams.get('in') !== 'object') return json({ where: 'the Worker', ...probe() });
+    if (url.pathname === '/probe' && url.searchParams.get('in') !== 'object')
+      return json({ where: 'the Worker', ...probe(), lateTimer: await lateTimer() });
     const room = url.searchParams.get('room') ?? 'bench';
     return env.ROOMS.get(env.ROOMS.idFromName(room)).fetch(request);
   },
