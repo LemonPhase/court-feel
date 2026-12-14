@@ -954,7 +954,9 @@ level's smallest green.
 
 **One ball speed for a tempo set.** A go, a fast back or a hut keeps its ball
 speed wherever it is set from: from near the pin it is a short, low ball that is
-there sooner, from far away a longer one, not the same time in the air.
+there sooner, from far away a longer one, not the same time in the air. A fast
+back has less ground to cover, so from further off it is pushed harder instead:
+as long in the air as from your spot, until it flies as fast as a go.
 
 **The one-hand set.** A pass coming down over the tape (its centre past the net,
 but not all of it) can't be taken with two hands without the far one going over

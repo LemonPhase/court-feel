@@ -967,8 +967,9 @@ export const AI = {
   /**
    * Fast sets to the pins in system (a go, a fast back): on a good pass a pin hitter is
    * already running when the setter touches it (`share` of the passes in system, `semi` of the
-   * semi-system ones: the rest wait for a high ball), and the set meets the hand `flight` s later from the setter's spot, and at the same ball speed from anywhere else
-   * (setTime). In the 2021 Olympic men's final the set to zone 4 flew 0.97 s on
+   * semi-system ones: the rest wait for a high ball), and the set meets the hand `flight` s later from the setter's spot, and at
+   * the same ball speed from anywhere else (a back set from further off: as long, up to a go's speed;
+   * setTime). In the 2021 Olympic men's final the set to zone 4 flew 0.97 s on
    * average, down from 1.12 s in 2000 (Offensive pass tactics of setters in Olympic finals,
    * Papers on Anthropology 2023); a faster set gives the block and the defence less time.
    * The setter sends it only if the hand is due within `fit` (shares) of the time that takes.

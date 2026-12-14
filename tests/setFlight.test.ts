@@ -57,12 +57,37 @@ describe('a tempo set is set at one speed, not in one time (MatusGib, 2026-12-13
   });
 
   it('a fast set to either pin takes its time from the setter’s spot, the fast back as long as the go, and less from nearer', () => {
-    for (const pos of ['OH', 'OPP'] as const) {
-      const pin = laneFor(pos, 1);
-      expect(setTime(SETTER_SPOT, pin, AI.tempo.flight)).toBeCloseTo(AI.tempo.flight, 6);
-      const part = { x: pin.x + (SETTER_SPOT.x - pin.x) * 0.7, z: pin.z + (SETTER_SPOT.z - pin.z) * 0.7 };
-      expect(setTime(part, pin, AI.tempo.flight)).toBeCloseTo(AI.tempo.flight * 0.7, 6);
+    for (const side of [1, -1] as const)
+      for (const pos of ['OH', 'OPP'] as const) {
+        const pin = laneFor(pos, side);
+        const spot = { x: SETTER_SPOT.x * side, z: SETTER_SPOT.z * side };
+        expect(setTime(spot, pin, AI.tempo.flight)).toBeCloseTo(AI.tempo.flight, 6);
+        const part = { x: pin.x + (spot.x - pin.x) * 0.85, z: pin.z + (spot.z - pin.z) * 0.85 };
+        expect(setTime(part, pin, AI.tempo.flight)).toBeCloseTo(AI.tempo.flight * 0.85, 6);
+      }
+  });
+
+  /** the fast back set from `d` m away from where it is hit */
+  const fastBack = (d: number) => {
+    const pin = laneFor('OPP', 1);
+    return setTime({ x: pin.x - d, z: pin.z }, pin, AI.tempo.flight);
+  };
+
+  it('a fast back set from further off than the setter’s spot is pushed harder, up to a go’s speed, not left in the air (MatusGib, 2026-12-14)', () => {
+    // (the go covers 5.2 m in the time the back set has for 2.9)
+    const go = Math.hypot(laneFor('OH', 1).x - SETTER_SPOT.x, laneFor('OH', 1).z - SETTER_SPOT.z) / AI.tempo.flight;
+    for (const d of [3, 4, 5]) expect(fastBack(d), `${d} m`).toBeCloseTo(AI.tempo.flight, 6);
+    for (const d of [6, 7]) expect(d / fastBack(d), `${d} m`).toBeCloseTo(go, 6);
+  });
+
+  it('a fast back set is sooner than the high back set from anywhere between the pins', () => {
+    for (const x of [2.5, SETTER_SPOT.x, 0, -2]) {
+      expect(tempo('OPP', 'Fast', x, 2.5).T, `${x}`).toBeLessThan(tempo('OPP', 'Back', x, 2.5).T - 0.15);
     }
+  });
+
+  it('a fast back set from close still gives the opposite 0.75 s: it comes from behind the setter', () => {
+    for (const d of [0.5, 1.5, 2]) expect(fastBack(d), `${d} m`).toBeCloseTo(0.75, 6);
   });
 
   it('a high ball goes by its height, not by a speed', () => {

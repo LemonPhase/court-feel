@@ -520,8 +520,13 @@ export const CONTACT = {
    * (our own estimate: the hitter still has to get up), and always `minAbove` m over the hand, never
    * more than `maxAbove` m, the outside's high ball (a ball that far is pushed a little faster: at
    * its own speed a hut from the other side of the court would go up higher than a high ball).
+   * A fast back set has a go's time over 2.9 m instead of 5.2, so only 3 m/s: at that speed from 5 m
+   * off it flew 1.6 s, longer than the high back set (1.25 s). From further off than the setter's
+   * spot it keeps its time, until it goes at a go's speed; from close it has at least `minBack` s
+   * (MatusGib, 2026-12-14: "a lot slower when they are far away and very quick when they are close").
+   * We found no measured time for a back set: both are our own estimates.
    */
-  setSpeed: { minT: 0.55, minAbove: 0.15, maxAbove: 1.65 },
+  setSpeed: { minT: 0.55, minBack: 0.75, minAbove: 0.15, maxAbove: 1.65 },
   /**
    * A high ball out of system, yours and an AI's alike. It tops out `up` m higher than in system from
    * `near` m off the net, and `perM` m more for each metre further off: about 5.2 m up from 3.5 m,

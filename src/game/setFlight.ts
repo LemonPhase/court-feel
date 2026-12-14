@@ -1,25 +1,36 @@
 import { BALL, CONTACT, COURT } from '../config';
 import { clamp, clamp01, lerp } from '../core/mathx';
 import type { V3 } from '../physics/ball';
-import { SETTER_SPOT, type AttackLane } from './plays';
+import { LANES, SETTER_SPOT, type AttackLane } from './plays';
 
 /**
  * How a set flies from where it is set, the same for an AI setter and for you: a tempo set at its
  * call's ball speed, a high ball out of system by how far off the net it is set. Pure functions.
  */
 
-/** how long (s) a tempo set to a pin at `to` flies from `from`, at the ball speed over the floor that takes `spotT` s from the setter's spot (never under `CONTACT.setSpeed.minT`) */
+/** how far (m) it is over the floor from the setter's spot to the outside's pin: the ground a go covers */
+const GO_DIST = Math.hypot(LANES.OH.x - SETTER_SPOT.x, LANES.OH.z - SETTER_SPOT.z);
+
+/**
+ * How long (s) a tempo set to a pin at `to` flies from `from`, at the ball speed over the floor that
+ * takes `spotT` s from the setter's spot (never under `CONTACT.setSpeed.minT`). A back set has only a
+ * short way to go from there, so its speed is a slow one: from further off it is pushed harder and
+ * takes no longer, until it goes at a go's speed (never under `minBack`).
+ */
 export function setTime(from: { x: number; z: number }, to: { x: number; z: number }, spotT: number): number {
   const s = Math.sign(to.z);
   const spot = Math.hypot(to.x - SETTER_SPOT.x * s, to.z - SETTER_SPOT.z * s);
-  return Math.max(CONTACT.setSpeed.minT, (spotT * Math.hypot(to.x - from.x, to.z - from.z)) / spot);
+  const dist = Math.hypot(to.x - from.x, to.z - from.z);
+  const S = CONTACT.setSpeed;
+  if (to.x * s < SETTER_SPOT.x) return Math.max(S.minT, (spotT * dist) / spot);
+  return Math.max(S.minBack, spotT * (dist < spot ? dist / spot : Math.max(1, dist / GO_DIST)));
 }
 
 /**
  * The top of the arc (m) of a set to `lane`, met at `y`, from the hands at `from`. A tempo set to a
  * pin (a go, a fast back, a hut: `AttackLane.tempo`) has the ball speed over the floor it has from
- * the setter's spot, off the floor or in a jump, from anywhere: a short one is lower and there
- * sooner. Any other goes `apexAbove` over the hitter's hand.
+ * the setter's spot, off the floor or in a jump, from anywhere (a back set from far off: setTime): a
+ * short one is lower and there sooner. Any other goes `apexAbove` over the hitter's hand.
  */
 export function laneApex(lane: AttackLane, from: V3, y: number): number {
   const top = y + lane.apexAbove;
