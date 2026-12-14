@@ -98,7 +98,8 @@ describe('E: AHEAD, REWIND and the mix', () => {
 
   it('reads the rallies', () => {
     eachRecording({}, (rec) => {
-      for (const n of notices(rec)) rows.push({ kind: n.c.kind, pre: n.hit.pre, post: n.hit.post, known: n.known ? n.coming : 0, commit: n.sinceCommit });
+      for (const n of notices(rec))
+        rows.push({ kind: n.c.kind, pre: n.hit.pre, post: n.hit.post, known: n.known ? n.coming : 0, commit: n.sinceCommit });
     });
     expect(rows.length).toBeGreaterThan(1000);
   });
@@ -114,7 +115,11 @@ describe('E: AHEAD, REWIND and the mix', () => {
       '',
     );
     const head = ['', ...ROUND_TRIPS.map((r) => `${r} ms round trip`)];
-    const cells = (late: (r: number) => number, none: ((x: Row, ticks: number) => boolean) | null, by: (x: Row, ticks: number) => number): Cell[][] => [
+    const cells = (
+      late: (r: number) => number,
+      none: ((x: Row, ticks: number) => boolean) | null,
+      by: (x: Row, ticks: number) => number,
+    ): Cell[][] => [
       ['late by', ...ROUND_TRIPS.map((r) => `${f0(msOf(late(r)))} ms`)],
       ['jump, any touch', ...ROUND_TRIPS.map((r) => two(rows.map((x) => apart(x.pre, x.post, by(x, late(r))))))],
       ['jump, a spike', ...ROUND_TRIPS.map((r) => two(spikes.map((x) => apart(x.pre, x.post, by(x, late(r))))))],
@@ -134,7 +139,13 @@ describe('E: AHEAD, REWIND and the mix', () => {
       '',
     );
     out.push('### REWIND, movement on arrival: a lagging person’s touch, for everybody', '');
-    out.push(table(head, cells(ticksOf, null, (_x, t) => t)), '');
+    out.push(
+      table(
+        head,
+        cells(ticksOf, null, (_x, t) => t),
+      ),
+      '',
+    );
     out.push('### REWIND, movement at its stamp: a lagging person’s touch, for everybody', '');
     out.push(
       table(
@@ -158,7 +169,15 @@ describe('E: AHEAD, REWIND and the mix', () => {
       out.push(`### ${link.label}`, '');
       out.push(
         table(
-          ['Buffer', 'Misses its tick', 'Late by: median / 95th / most (ms)', 'Beyond a 25 ms rewind', 'Beyond 50 ms', 'Beyond 100 ms', 'Lost'],
+          [
+            'Buffer',
+            'Misses its tick',
+            'Late by: median / 95th / most (ms)',
+            'Beyond a 25 ms rewind',
+            'Beyond 50 ms',
+            'Beyond 100 ms',
+            'Lost',
+          ],
           [8, 17, 25, 33].map((k): Cell[] => {
             const late: number[] = [];
             let lost = 0;
