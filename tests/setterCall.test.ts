@@ -15,6 +15,8 @@ import {
 } from '../src/game/plays';
 import { HitterBrain } from '../src/ai/hitter';
 import { offNet } from '../src/game/passZone';
+import { startCallRuns } from '../src/game/callRuns';
+import { SetterCalls } from '../src/game/setterCalls';
 import { highSpot } from '../src/game/setFlight';
 import { USER_SLOT, type SetterRead } from '../src/ai/team';
 import { scene } from './scene';
@@ -134,6 +136,17 @@ describe("the setter's call on the pass (Mini Rally)", () => {
     expect(call({ x: -3, z: 6 }, far, 1.5)).toBe('in');
     expect(call({ x: -3, z: 6 }, SETTER_SPOT, 0.8)).toBe('in');
     expect(call({ x: 2.6, z: 3 }, far, 0.8)).toBe('in');
+  });
+
+  it('the same ball to you as the setter is called high too, and is in system with time under it', () => {
+    const call = (time: number) => {
+      const { s, sim, team, me } = homeTeam('S');
+      const to = { x: 3, y: setterTouchY(me), z: 0.9 };
+      s.send({ from: { x: -3, y: 0.85, z: 6 }, to, time }, { athlete: team.players.get('L')!, kind: 'dig', side: 1 });
+      return startCallRuns(sim, me, new Map(), new SetterCalls());
+    };
+    expect(call(0.8)).toBe('out');
+    expect(call(1.5)).toBe('in');
   });
 
   it('the set follows the call: a called go is fast in system and a high ball out of system', () => {
