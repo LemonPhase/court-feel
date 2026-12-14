@@ -113,7 +113,9 @@ export interface Watched {
  * of `attackT`, when the set comes to be hit as the blocker reads it: a middle running the quick
  * goes up as the set leaves the setter, its hand by the ball's flight there, and is a decoy, not
  * the hitter (taken for one, it pulled the AI's blocks up with it: stuffs 11.5% to 8.9% of
- * attacks). Nobody going up for it: `named`, met when the blocker cannot tell (-1). The one who
+ * attacks). Nor while `named` is on their way in for it (`comingForIt`): on a go the decoy's hand
+ * is by the flight less than `other` s before the hit, and the pin blocker took it for an inside
+ * ball and was late for its own hitter. Nobody going up for it: `named`, met when the blocker cannot tell (-1). The one who
  * touched it last (`toucher`, the setter) is not a hitter of it.
  */
 export function watchHitter(
@@ -129,6 +131,7 @@ export function watchHitter(
   if (named) {
     const t = hitterContact(named, flight, now, out);
     if (t > 0) return { hitter: named, t };
+    if (comingForIt(named)) return { hitter: named, t: -1 };
   }
   for (const h of athletes) {
     if (h === named || h === toucher || h.side === side || !hitterSeenUp(h)) continue;
@@ -139,6 +142,11 @@ export function watchHitter(
     }
   }
   return { hitter: named, t: -1 };
+}
+
+/** the hitter a set is for is running in for it (`AI.freeRead.run` m/s or more towards the net) or planting */
+function comingForIt(h: Athlete): boolean {
+  return h.state === 'load' || (h.state === 'ground' && h.vel.z * h.side < -AI.freeRead.run);
 }
 
 /** a blocker watching hitter `h` has seen them go up: in the air, or `AI.hitterRead.plant` s into their plant */

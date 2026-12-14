@@ -1093,7 +1093,9 @@ export class TeamAI {
   /**
    * A ball sent over that will land `AI.between.obvious` m or more past a line, once it has been in
    * the air `AI.between.read` s: the side that wins the point (the one it lands by), else 0. A ball
-   * coming down on the side that played it last is still theirs to chase, however far out.
+   * coming down on the side that played it last is still theirs to chase, however far out, and a set
+   * is an attack until it has crossed the net: a go from off the net would land wide on the other
+   * side, and the block it is aimed past must not give it up.
    */
   private goingOut(): 1 | -1 | 0 {
     const g = this.g;
@@ -1101,6 +1103,8 @@ export class TeamAI {
     const lt = ball.lastTouch;
     const B = AI.between;
     if (!lt || g.simTime - lt.t < B.read) return 0;
+    // (a set still on its own side of the net is their hitter's to hit, wherever it would land if they let it go)
+    if (lt.kind === 'set' && ball.pos.z * lt.side > 0) return 0;
     // (a first ball out wide that may be chased back is not over: FIVB 10.1.2)
     if (g.chase) return 0;
     const land = ball.ensurePrediction(g.env).land;

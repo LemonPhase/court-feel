@@ -732,13 +732,14 @@ describe('whom a blocker watches when the set is for someone else (AI.hitterRead
    * A high ball to their outside (met on the way down at MEET), and one of theirs, `other`, who
    * jumps so their hand is on its flight `after` s after it leaves the setter's hands (they plant
    * before the set if need be, as a middle running the quick does). Returns whom our blocker
-   * watches a moment before that hand meets the flight, the outside still on the floor.
+   * watches a moment before that hand meets the flight, the outside still on the floor: waiting, or
+   * on their run in (`coming`). `above`: the set's height over MEET (a go: low).
    */
-  const watched = (after: number) => {
+  const watched = (after: number, o: { above?: number; coming?: boolean } = {}) => {
     const sim = new Simulation(NO_HOOKS);
     const from = { x: SETTER_TARGET.x * THEM, y: 2.5, z: SETTER_TARGET.z * THEM };
     const v = { x: 0, y: 0, z: 0 };
-    solveApex(from, { x: 4.0, y: MEET, z: -0.9 }, MEET + 1.65, NO_SPIN, v);
+    solveApex(from, { x: 4.0, y: MEET, z: -0.9 }, MEET + (o.above ?? 1.65), NO_SPIN, v);
     const setter = new Athlete('S', THEM);
     sim.ball.launch(from, v, NO_SPIN, 0, sim.simTime);
     sim.ball.lastTouch = { athlete: setter, kind: 'set', t: sim.simTime, side: THEM };
@@ -747,6 +748,7 @@ describe('whom a blocker watches when the set is for someone else (AI.hitterRead
     const there = pred.posAt(after, { x: 0, y: 0, z: 0 });
     const outside = new Athlete('OH', THEM);
     outside.place(4.3, -3.5, Math.PI);
+    if (o.coming) outside.vel.z = AI.freeRead.run + 1;
     const other = new Athlete('MB', THEM);
     sim.athletes.push(outside, other);
     // their jump from a press at `p`: where its hand is at the top, and when
@@ -770,6 +772,15 @@ describe('whom a blocker watches when the set is for someone else (AI.hitterRead
   it('a decoy whose hand meets the set as it leaves the setter is not the hitter: the blocker keeps on the one the set is for', () => {
     const r = watched(0.15);
     expect(r.w.hitter).toBe(r.outside);
+  });
+
+  it('on a go the middle’s decoy meets its flight not long before the hit: with their outside running in for it, the blocker in front of them is not fooled', () => {
+    const go = { above: 0.4, coming: true };
+    const r = watched(0.5, go);
+    expect(r.w.hitter).toBe(r.outside);
+    // (the outside standing still: the one going up is the one to block)
+    const s = watched(0.5, { above: 0.4 });
+    expect(s.w.hitter).toBe(s.other);
   });
 
   it('one who goes up for it as it comes to be hit is the hitter, whoever the set was for', () => {

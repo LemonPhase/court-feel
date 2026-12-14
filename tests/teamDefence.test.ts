@@ -2942,6 +2942,32 @@ describe('between points (Mini Rally)', () => {
     expect(deep.gone).toEqual({});
   });
 
+  it('a go set to their pin from 2.8 m off the net would land out on our side if nobody hit it: it is still an attack to block, not a ball going out, until it has gone past their hitter', () => {
+    const t = homeTeam();
+    const lane = laneFor('OH', -1);
+    const from = { x: -SETTER_SPOT.x, y: 2.6, z: -2.8 };
+    t.touch('set', -1, from, { x: lane.x, y: 3.25, z: lane.z }, 3.25 + 0.4);
+    const land = t.ball.ensurePrediction(t.s.sim.env).land;
+    expect(land.z).toBeGreaterThan(0);
+    expect(land.x).toBeGreaterThan(COURT.halfWidth + AI.between.obvious);
+    // (all the way to their hitter's hand, past the moment a ball going out is read)
+    const set = t.s.sim.simTime;
+    const hit = t.ball.ensurePrediction(t.s.sim.env).descendThrough(3.25, set);
+    expect(hit - set).toBeGreaterThan(AI.between.read + 0.1);
+    const jobs = new Set<string>();
+    const over = new Set<unknown>();
+    t.run(hit - set, () => {
+      approaching(t);
+      over.add(t.team.overBy);
+      jobs.add(t.brain('OPP').job);
+    });
+    expect([...over]).toEqual([null]);
+    expect([...jobs]).toEqual(['block']);
+    // nobody hit it: over the net and dropping wide of the line, it is going out
+    t.run(0.4);
+    expect(t.team.overBy).toBe('out');
+  });
+
   it('between points everyone jogs to where the next serve puts them: nobody jumps into place as it is set up', () => {
     const last = new Map<Athlete, { x: number; z: number }>();
     let jumps = 0;
