@@ -60,6 +60,13 @@ const PLANS = {
     run('quiet-workers2-k6-s30-n20', 20, 6, 30, { workers: 2 }),
     run('quiet-main-k6-s30-n20', 20, 6, 30, { dist: 'dist-main' }),
   ],
+  // plain ws, ws with TLS in the process, and uWebSockets.js, one after another under the same conditions
+  trio: [
+    run('trio-ws-k12-s30-n20', 20, 12, 30),
+    run('trio-tls-k12-s30-n20', 20, 12, 30, { tls: 1 }),
+    run('trio-uws-k12-s30-n20', 20, 12, 30, { lib: 'uws' }),
+    run('trio-ws-k12-s30-n20-again', 20, 12, 30),
+  ],
   // the same run with and without real-time priority, for when the machine is quiet: what does the priority itself change?
   calib: [run('calib-plain-k6-s30-n10', 10, 6, 30), run('calib-rr-k6-s30-n10', 10, 6, 30, { prio: 'chrt -r 10' })],
 };
