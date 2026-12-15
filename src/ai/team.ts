@@ -2686,8 +2686,12 @@ export class TeamAI {
     const db = Math.hypot(bx, bz);
     const near = db < W.clear;
     if (near) {
-      bx = db > 0 ? (bx / db) * W.clear : (a.pos.x - p.x) * W.clear;
-      bz = db > 0 ? (bz / db) * W.clear : (a.pos.z - p.z) * W.clear;
+      // (the start right on the pass: clear of it on the player's side of it, or off the net from it)
+      const ux = db > 0 ? bx : a.pos.x - p.x;
+      const uz = db > 0 ? bz : a.pos.z - p.z;
+      const du = Math.hypot(ux, uz);
+      bx = du > 0 ? (ux / du) * W.clear : 0;
+      bz = du > 0 ? (uz / du) * W.clear : this.side * W.clear;
     }
     // the way there passes the libero playing it: round it instead, a step round the circle at a time
     const ax = a.pos.x - p.x;
