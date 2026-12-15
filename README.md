@@ -782,7 +782,12 @@ screen show them. Only your player uses them; AI players keep the defaults.
      only from behind the 3 m line and may not block: an attack above the net
      after a take-off in the front zone is **BACK-ROW ATTACK**, a block is
      **BACK-ROW BLOCK**, yours too. As the back-row outside your routes are the
-     pipe's, as the back-row opposite the D. As the setter in the front row the
+     pipe's, as the back-row opposite the D. The setter's calls go by that place
+     too: off a semi-system pass the back-row outside hears the pipe the pass
+     allows (**BIC!**, **BACK BIC!**), and the high ball off the cover of a
+     blocked attack is the front-row pin hitter's only (a back-row opposite
+     keeps the D, and is never sent to the net for a fast back or a one-hand
+     ball). As the setter in the front row the
      dump (5) is yours, as in the Setter Drill.
    * **The libero.** Seven a side: the libero plays the back row for whichever
      middle is there, never serves, never blocks and never attacks the ball
