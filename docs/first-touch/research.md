@@ -309,3 +309,26 @@ Digs to a hand set: 22-27 m/s 51% before, 54% after; 27+ m/s 36% and 36%. All-AI
 before, 46.5% after. Off target as before: the float is passed better than its target (already so
 before this change), the jump float 6 points better, and the fast jump serve's misses are fewer
 semi-system and more out than the real shares.
+
+### A little wider (2026-12-15)
+
+With that, the AI passed every serve better than its target, and nearly every Perfect pass of a float
+was in system. MatusGib: "tone it down to match real life better, dont overfit and force values if it
+is unnatural". So Perfect's and Good's base spread went up a little (0.34 to 0.5 m and 1.05 to 1.2 m),
+the same for every ball: no serve is tuned by itself. The grades keep their order, and a Perfect pass
+of a free ball is now eased too (`easy.share` 0.4): it had come off no nearer its aim than a Good one.
+All-AI Mini Rally, 2,000 s on each of 12 runs, the late passer's fix (`AI.passLatest`) in both: in
+system, before and after.
+
+| Serve | Before | After | Target (§7) |
+|---|---|---|---|
+| Standing float | 88% | 85% | 68-78% |
+| Jump float | 72% | 67% | 52-62% |
+| Jump serve < 84 km/h | 63% | 61% | 55-65% |
+| Jump serve 84-97 km/h | 41% | 36% | 24-34% |
+| A Perfect press on a fast jump serve | 87% (of 87) | 81% (of 64) | 55-65% |
+
+Hard digs (22-27 m/s) to a hand set 52% before, 48% after; kill rate 37.3% and 37.7% of attacks.
+Still above the targets on floats and on a Perfect press: left there on purpose. The target for a
+standing float is borrowed from slow jump serves (no elite men's study of standing floats was found),
+and reaching the last points would take a rule for one kind of serve.

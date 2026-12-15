@@ -265,6 +265,20 @@ describe('first touch: the timing sets how far off the pass goes', () => {
     }
   });
 
+  it('on a free ball too, a Perfect pass comes off clearly nearer its aim than a Good one', () => {
+    // (a ball with no difficulty of its own, met about half way out on the arms, as the game's passers do)
+    const off = (grade: Grade) => {
+      const rng = new Rng(7);
+      const out: PassSpread = { depth: 0, side: 0, apex: 0 };
+      const v = Array.from({ length: 4000 }, () => {
+        passSpread(grade, CONTACT.firstTouch.offW * 0.5, 0, 0.8, 'platform', () => rng.gauss(), out);
+        return Math.hypot(out.depth, out.side);
+      }).sort((a, b) => a - b);
+      return v[v.length >> 1];
+    };
+    expect(off('Good')).toBeGreaterThan(off('Perfect') * 1.5);
+  });
+
   it('a hard spike dug on time is graded by its timing (Good), not marked Late for its pace', () => {
     // (pressed 0.1 s before the ideal: inside the Good window; the dice keep it off a shank)
     const d = touch(24, { by: 'spike', steep: true, lead: TIMING.digLead + 0.1, roll: 0.99 });

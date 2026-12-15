@@ -741,11 +741,15 @@ export const CONTACT = {
    * because reception does not fall evenly with the serve: it holds up to about 84 km/h and then
    * breaks (63% perfect under 69 km/h, 14% over 98, Petr & Vencúrik 2024). A miss toward the net
    * is `tight` of one away from it: a passer keeps the ball off the net. One `grow` for every grade,
-   * so the timing costs the same share on any ball: a platform out late misses about twice as far
-   * as one timed Good and a Miss about three times, on a float and on a hard spike alike, and on a
+   * so the timing costs the same share on any ball: a platform out late misses about 1.7 times as
+   * far as one timed Good and a Miss about 2.3 times, on a float and on a hard spike alike, and on a
    * hard ball, where every miss is bigger, the late one costs more metres. Perfect on a float: about
-   * 0.3 m and 0.3 m up or down (never the same ball twice, MatusGib 2026-12-05); on a 100 km/h jump
-   * serve about a metre. (The first version grew Perfect 15 times as fast as the rest and Early and
+   * 0.4 m and 0.3 m up or down (never the same ball twice, MatusGib 2026-12-05); on a 100 km/h jump
+   * serve about a metre. (With the one `grow` Perfect was 0.34 m and Good 1.05: nearly every Perfect
+   * pass of a float was in system, and every serve was passed better than elite men pass it.
+   * MatusGib, 2026-12-15: "tone it down to match real life better, dont overfit". Both a little
+   * wider, on every ball alike; no serve is tuned by itself, so some are still passed better than
+   * the real shares.) (The first version grew Perfect 15 times as fast as the rest and Early and
    * Late slower than Good, 0.8 against 1.2: on a hard ball every grade came off about as far from
    * its aim, a 20 m/s spike dug late 1.38 m against 1.37 m dug Good, and past Perfect the timing
    * barely changed the pass. MatusGib, 2026-12-15: "the quality of the dig or pass should matter".)
@@ -756,12 +760,12 @@ export const CONTACT = {
    * slow, no float) is the easiest first ball there is, and a passer under it in time is off only
    * by the arms' angle (MatusGib, 2026-12-06: "the free ball passing needs to be better"). The
    * ball's, because the game's passers meet a free ball about half way out on the arms: on the
-   * whole difficulty the ramp was spent before it helped. Good's `share`, 0.32, brings a Good free
+   * whole difficulty the ramp was spent before it helped. Good's `share`, 0.28, brings a Good free
    * ball back to what it was before the first touch: about 0.3 m off its aim (1 sd), 93% in system
    * in the all-AI probe (68% with no ramp, 94% before the first touch). A float that does not
    * float is an easy ball too, and is eased a little (about 3 points more in system on a standing
-   * float). A Perfect pass is already tight and keeps its own spread (`share` 1), so no two are the
-   * same. A mistimed one is eased less: Early and Late keep 0.39 of their spread, a Miss 0.49 of it,
+   * float). A Perfect pass is eased too, so on a free ball it still comes off nearer its aim than a Good
+   * one (about 0.16 m against 0.3 m, 1 sd), and no two are the same. A mistimed one is eased less: Early and Late keep 0.39 of their spread, a Miss 0.49 of it,
    * so on a free ball a platform out late still comes off about 0.65 m off the net from its aim
    * (1 sd, ball control 0.8), against 0.24 m timed Good (the first version eased every grade alike:
    * a late free ball came off within 0.24 m, as close as a Good one, and the timing barely mattered
@@ -814,15 +818,15 @@ export const CONTACT = {
     handsSpread: 0.7,
     offW: 0.35,
     spread: {
-      Perfect: { depth: 0.34, side: 0.25, apex: 0.21 },
-      Good: { depth: 1.05, side: 0.62, apex: 0.31 },
+      Perfect: { depth: 0.5, side: 0.35, apex: 0.3 },
+      Good: { depth: 1.2, side: 0.71, apex: 0.35 },
       Early: { depth: 2.0, side: 1.45, apex: 0.62 },
       Late: { depth: 2.0, side: 1.45, apex: 0.62 },
       Miss: { depth: 2.75, side: 2.0, apex: 0.88 },
     },
     grow: 1.25,
     tight: 0.5,
-    easy: { d: 0.1, share: { Perfect: 1, Good: 0.32, Early: 0.43, Late: 0.43, Miss: 0.53 } },
+    easy: { d: 0.1, share: { Perfect: 0.4, Good: 0.28, Early: 0.43, Late: 0.43, Miss: 0.53 } },
     skill: [1.3, 0.5] as [number, number],
     bounce: { rebound: 0.38, slide: 0.7, share: { Perfect: 0.04, Good: 0.15, Early: 0.35, Late: 0.4, Miss: 0.5 }, max: 0.6 },
     spinKick: 0.25,

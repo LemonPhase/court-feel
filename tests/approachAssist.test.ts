@@ -464,8 +464,8 @@ describe('the approach assist in the Mini Rally: off the net on every pass, and 
     // stood: 3.2 m off the start at the pass. Now it starts at the hit (the ball is known to come
     // over). (A go is run before the set: what counts is that the run started from the start.)
     const closest: number[] = [];
-    // (seeds where our side digs their attack and sets it: a handful of times in 150 s each)
-    for (const seed of [3, 14, 17, 19, 20]) {
+    // (our side digs their attack and sets it about once in 150 s: rallies until it has five times)
+    for (let seed = 1; closest.length < 5 && seed <= 30; seed++) {
       const game = headlessGame('rally', 'OH', seed);
       (game.host.settings as Settings).approachAssist = 1;
       const mode = game.mode as MiniRally;
@@ -498,7 +498,7 @@ describe('the approach assist in the Mini Rally: off the net on every pass, and 
     }
     expect(closest.length).toBeGreaterThanOrEqual(4);
     expect(closest.filter((d) => d <= ASSIST.approach.transitionNear).length).toBeGreaterThanOrEqual(closest.length - 1);
-  }, 60_000);
+  }, 180_000);
 
   it("a new call before the setter has called the pass is a new run: it is planned and timed again, not the old call's", () => {
     const game = headlessGame('rally', 'OH', 1);
