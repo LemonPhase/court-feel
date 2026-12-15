@@ -15,9 +15,11 @@ import type { Grade, PassForm } from './athlete';
 // aim it, which a key press cannot. Two things are bent on purpose. A Perfect press is always a
 // good ball (`CONTACT.firstTouch.cap`): a real pro still shanks a 100 km/h serve now and then, but
 // in a game the timing is all the player controls, and a perfect press that ends out of system
-// reads as unfair, not real (MatusGib, 2026-12-05). And the all-AI shares are tuned to elite men's
-// plus about 10 points in system, taken from out of system and errors, so rallies still happen
-// (docs/first-touch/research.md, section 7; tests/firstTouch.test.ts holds the rest).
+// reads as unfair, not real (MatusGib, 2026-12-05): tests/firstTouch.test.ts holds that rule. And
+// the all-AI shares are tuned to elite men's plus about 10 points in system, taken from out of
+// system and errors, so rallies still happen. No test holds that allowance: it is measured, in
+// docs/first-touch/research.md (section 7) and by the probe run by hand
+// (tests/firstTouch.probe.test.ts).
 
 /** what a passer meets: the ball and the touch, as `firstTouchDifficulty` reads them */
 export interface FirstTouchRead {
