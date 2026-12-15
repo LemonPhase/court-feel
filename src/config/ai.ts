@@ -376,9 +376,15 @@ export const AI = {
    * spread of a hitter early or late on a set (`early` to `late`), and a little more. A middle
    * running the quick, whose hand passes the set as it leaves the setter, is a decoy: taken for the
    * hitter, it pulled the AI's middle up with it (all-AI Mini Rally: stuffs 11.5% to 8.9% of
-   * attacks; in 600 s their middle was taken for the hitter 125 times). Our own choice.
+   * attacks; in 600 s their middle was taken for the hitter 125 times). Our own choice. Except while
+   * the hitter the set is for is still coming for it, running `run` m/s or more towards the net (or
+   * planting): then that is who the blocker watches, whoever else meets the ball first (`comingForIt`),
+   * so the middle's decoy on a go does not make the pin blocker late for its own hitter. A hitter on
+   * the last steps of an approach runs faster than this; one waiting or drifting does not. The same
+   * as the free-ball read's run (`freeRead.run`) today, our own number, kept apart so tuning one does
+   * not move the other.
    */
-  hitterRead: { early: 0.15, late: 0.25, reach: 0.8, plant: 0.12, short: 0.02, other: 0.35 },
+  hitterRead: { early: 0.15, late: 0.25, reach: 0.8, plant: 0.12, short: 0.02, other: 0.35, run: 2.5 },
   /**
    * The AI blockers' own numbers (`src/ai/blocker.ts`, `src/ai/middle.ts`), named so they can be
    * tuned and a level can change them. Unless said otherwise each is a first guess from the first

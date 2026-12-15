@@ -748,7 +748,7 @@ describe('whom a blocker watches when the set is for someone else (AI.hitterRead
     const there = pred.posAt(after, { x: 0, y: 0, z: 0 });
     const outside = new Athlete('OH', THEM);
     outside.place(4.3, -3.5, Math.PI);
-    if (o.coming) outside.vel.z = AI.freeRead.run + 1;
+    if (o.coming) outside.vel.z = AI.hitterRead.run + 1;
     const other = new Athlete('MB', THEM);
     sim.athletes.push(outside, other);
     // their jump from a press at `p`: where its hand is at the top, and when

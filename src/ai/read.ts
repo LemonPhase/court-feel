@@ -144,9 +144,9 @@ export function watchHitter(
   return { hitter: named, t: -1 };
 }
 
-/** the hitter a set is for is running in for it (`AI.freeRead.run` m/s or more towards the net) or planting */
+/** the hitter a set is for is running in for it (`AI.hitterRead.run` m/s or more towards the net) or planting */
 function comingForIt(h: Athlete): boolean {
-  return h.state === 'load' || (h.state === 'ground' && h.vel.z * h.side < -AI.freeRead.run);
+  return h.state === 'load' || (h.state === 'ground' && h.vel.z * h.side < -AI.hitterRead.run);
 }
 
 /** a blocker watching hitter `h` has seen them go up: in the air, or `AI.hitterRead.plant` s into their plant */
