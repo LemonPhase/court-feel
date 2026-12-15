@@ -159,7 +159,12 @@ export class ReceiveDrill extends Mode {
     const s = a.side;
     const ball = this.g.ball;
     // an attack is dug high to the dig target (a slow tip to the setter); a serve goes to the setter's target
-    if (isAttackOn(s, ball.lastTouch)) return (this.aim = firstBallAim(s, ball.lastTouch, ball.speed()));
+    if (isAttackOn(s, ball.lastTouch)) {
+      const aim = (this.aim = firstBallAim(s, ball.lastTouch, ball.speed()));
+      // (the ring is where the dig is aimed and scored: `ratePass` rates it against this aim)
+      if (s === 1) this.digRing.place(aim.x, aim.z);
+      return aim;
+    }
     this.aim = null;
     return { x: SETTER_TARGET.x * s, y: RECEIVE_DRILL.target.y, z: SETTER_TARGET.z * s, apex: RECEIVE_DRILL.target.apex };
   }
@@ -245,6 +250,13 @@ export class ReceiveDrill extends Mode {
 
   onContact(ev: ContactEvent): void {
     const g = this.g;
+    // their attack: the ring goes where a ball that fast is dug (a tip to the setter, a hard spike to
+    // the dig target, `firstBallAim`); it comes in a little slower, and the ring moves to the aim
+    // itself at your touch (`passTarget`)
+    if (ev.athlete.side === -1 && (ev.kind === 'spike' || ev.kind === 'tip')) {
+      const aim = firstBallAim(1, { kind: ev.kind, side: -1 }, ev.speed);
+      this.digRing.place(aim.x, aim.z);
+    }
     if (ev.athlete === g.me && (ev.kind === 'pass' || ev.kind === 'dig')) {
       const r = ratePass(g, 1, this.aim ?? undefined);
       this.passed = { rating: r.rating, grade: ev.grade ?? '' };
