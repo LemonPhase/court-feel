@@ -1679,7 +1679,8 @@ export class TeamAI {
     ] as const) {
       const a = this.players.get(slot);
       const h = a && a !== r.setter && !a.isUser ? this.brains.get(a)?.hitter : null;
-      if (!a || !h) continue;
+      // (a match, the setter in the front row: the opposite is in the back row, and its D is no faster off this pass)
+      if (!a || !h || (slot === 'OPP' && this.setterFront)) continue;
       if (!touch) {
         if (this.semiRuns.delete(a)) h.holdRun();
         continue;

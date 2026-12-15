@@ -1,9 +1,10 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { AI, CONTACT, COURT, PLAYBOOK, type PositionId } from '../src/config';
+import { AI, CONTACT, COURT, MATCH, PLAYBOOK, type PositionId } from '../src/config';
 import { Athlete } from '../src/game/athlete';
 import {
   attackHeight,
+  D_PLAY,
   handSetAllowed,
   laneFor,
   LANES,
@@ -14,6 +15,7 @@ import {
   setterTouchY,
 } from '../src/game/plays';
 import { HitterBrain } from '../src/ai/hitter';
+import { Rotation, type Slot } from '../src/game/rotation';
 import { offNet } from '../src/game/passZone';
 import { startCallRuns } from '../src/game/callRuns';
 import { SetterCalls } from '../src/game/setterCalls';
@@ -718,5 +720,49 @@ describe('semi-system, the tape ball and the late setter (Mini Rally)', () => {
       return team.setErr(sim, setter, { target: { x: l.x, y: 3.2, z: l.z }, apex: 5 });
     };
     expect(to('OH')).toBeGreaterThan(to('OPP') * 1.2);
+  });
+});
+
+/**
+ * A match's fourth rotation for this team: the setter at 4, in the front row, and the opposite at 1,
+ * a back-row hitter whose ball is the D. The setter is put where it has released to by the pass.
+ */
+function setterAtFour(t: ReturnType<typeof homeTeam>): void {
+  const slots: Slot[] = ['S', 'OH1', 'MB', 'OPP', 'OH2', 'L'];
+  const rot = new Rotation();
+  rot.turns = 3;
+  const seats = Object.fromEntries(slots.map((x) => [x, t.team.players.get(x)!])) as Record<Slot, Athlete>;
+  const serve = Object.fromEntries(slots.map((x) => [x, rot.serveSpot(x)])) as Record<Slot, { x: number; z: number }>;
+  t.team.seatAll(seats, {
+    setterFront: true,
+    serverSlot: rot.serverSlot,
+    lineUp: { receive: MATCH.receive[rot.turns], serve, keep: MATCH.keepOrder },
+  });
+  t.s.place(t.team, 'receive');
+  t.team.players.get('S')!.place(SETTER_SPOT.x, SETTER_SPOT.z, 0);
+}
+
+describe('the setter in the front row (a match): the opposite is a back-row hitter', () => {
+  it('off a semi-system pass the back-row opposite is not sent on a fast back to the net: it waits behind the 3 m line and is set the D', () => {
+    let dBalls = 0;
+    for (let seed = 1; seed <= 10; seed++) {
+      const t = homeTeam('L', seed);
+      setterAtFour(t);
+      const S = t.team.players.get('S')!;
+      const OPP = t.team.players.get('OPP')!;
+      t.pass(SETTER_TARGET.x, 2.5);
+      t.flight();
+      expect(t.team.read!.call).toBe('semi');
+      // (a fast back is hit at the net: from the back row it is a fault, FIVB 13.2.3)
+      expect(running(t.team, 'OPP'), `seed ${seed}`).toBe(false);
+      expect(OPP.pos.z, `seed ${seed}`).toBeGreaterThan(COURT.attackLine);
+      for (let i = 0; i < 60; i++) {
+        const set = t.team.callSet(t.sim, S);
+        if (set.hitter !== OPP) continue;
+        dBalls++;
+        expect(set.target.z).toBeCloseTo(D_PLAY.lane.z, 6);
+      }
+    }
+    expect(dBalls).toBeGreaterThan(0);
   });
 });
