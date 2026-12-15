@@ -108,6 +108,8 @@ export class HitterBrain implements Brain {
     this.missedRun = false;
     this.tempo = false;
     this.pulledUp = false;
+    this.plannedAround = null;
+    this.arcRetryT = 0;
     this.settle();
   }
 
