@@ -47,7 +47,7 @@ describe('semi-system: each hitter runs a set the pass allows', () => {
   });
 
   it('the pipe runs a bic in front of the setter or a back bic behind, met near the middle of the court either way', () => {
-    for (const c of ['High', 'Bic', 'Back bic', 'Behind']) {
+    for (const c of ['Bic', 'Back bic', 'Behind']) {
       const front = semiPlay('PIPE', call('PIPE', c), right(2.5), 1)!;
       const behind = semiPlay('PIPE', call('PIPE', c), left(2.5), 1)!;
       expect(front.short).toBe('Bic');
@@ -55,6 +55,10 @@ describe('semi-system: each hitter runs a set the pass allows', () => {
       expect(front.lane.x).toBeCloseTo(LANES.L.x, 6);
       expect(behind.lane.x).toBeCloseTo(LANES.L.x, 6);
     }
+  });
+
+  it("a high pipe stays high, as the outside's does: the high ball is never made faster", () => {
+    for (const at of [right(2.5), left(2.5), right(3.3)]) expect(semiPlay('PIPE', call('PIPE', 'High'), at, 1)!.short).toBe('High');
   });
 
   it('on the far side of the net the same: their setter pulled towards their left pin sets the back 1', () => {

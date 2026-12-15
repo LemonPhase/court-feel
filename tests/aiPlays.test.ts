@@ -129,7 +129,8 @@ describe('AI setters run combination plays (Mini Rally)', () => {
     const hitter = (slot: Slot) => t.brains.get(t.players.get(slot)!)!.hitter!;
     expect(['Outside go', 'Outside hut', 'Outside high ball (4)']).toContain(hitter('OH1').lane.label);
     expect(hitter('MB').inFront).toBeCloseTo(SET_PLAYS.MB!.find((p) => p.short === 'Shoot')!.inFront!, 6);
-    expect(hitter('OH2').lane.label).toBe('Back-row bic');
+    // (the pipe: a bic in front of the setter, or the high pipe the play called: a high ball stays high)
+    expect(['Back-row bic', 'Back-row high pipe']).toContain(hitter('OH2').lane.label);
   });
 
   it('your call wins: the play is built around your route, and no two front-row hitters hit from one spot', () => {

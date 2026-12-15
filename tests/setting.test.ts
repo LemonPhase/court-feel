@@ -150,6 +150,8 @@ describe('the set window: your touch and the level set its size', () => {
       const { calls, hitters } = mode;
       for (let i = 0; i < 8 && calls.play('OH').short !== 'Go'; i++) calls.press('OH');
       expect(calls.play('OH').short).toBe('Go');
+      // (the pipe on a bic: their high pipe would stay high)
+      for (let i = 0; i < 8 && calls.play('PIPE').short !== 'Bic'; i++) calls.press('PIPE');
       calls.lock(false, { x: SETTER_SPOT.x, z: d, side: 1 });
       const opts = callOptions(g.sim, hitters, calls, false);
       const o = (k: string) => opts.find((x) => x.key === k);

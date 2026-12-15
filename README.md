@@ -586,7 +586,7 @@ screen show them. Only your player uses them; AI players keep the defaults.
    | Call | Means |
    |---|---|
    | **HIGH!** (orange) | Out of system: the pass is more than 3.5 m off the net, outside the court, or the setter gets there with no time to spare beyond the 3 m line (inside it they set it from the floor, the quick too). Everything goes up high: no quick, and a called go / 3 / fast back / back 2 becomes a high ball. Wait for it. |
-   | **GO!**, **HUT!**, **SHOOT!**, **BACK 1!**... (gold) | Semi-system: the pass is 1.5 to 3.5 m off the net, or out towards the left pin. A hut is a set, not the name of the pass: the setter calls the set you run off it. The outside's go within 3 m of the net, a hut further off (a 3 or a 2 becomes the go or the hut; a high ball stays high); the opposite's fast, back set or back 1 (a back 2 or an X becomes the fast); the middle's shoot, or a back 1 with the setter pulled past the middle, only inside the 3 m line and a quarter as often (**NO QUICK** further off); the pipe's bic or back bic, met near the middle of the court. The setter jump-sets it, moving or not. |
+   | **GO!**, **HUT!**, **SHOOT!**, **BACK 1!**... (gold) | Semi-system: the pass is 1.5 to 3.5 m off the net, or out towards the left pin. A hut is a set, not the name of the pass: the setter calls the set you run off it. The outside's go within 3 m of the net, a hut further off (a 3 or a 2 becomes the go or the hut; a high ball stays high); the opposite's fast, back set or back 1 (a back 2 or an X becomes the fast); the middle's shoot, or a back 1 with the setter pulled past the middle, only inside the 3 m line and a quarter as often (**NO QUICK** further off); the pipe's bic or back bic, met near the middle of the court (a high pipe stays high). The setter jump-sets it, moving or not. |
    | **GO!**, **1!**, **FAST!**... (cyan) | In system (within 1.5 m of the net, from the middle of the left half to the right sideline; a ball on the tape too: the setter jumps for it), and your call needs the good pass (a quick or a fast set): it is on, start your approach. |
    | **HELP!** (orange) | The setter cannot get there; someone else plays the second ball, no set. |
 
@@ -929,7 +929,8 @@ net, or out towards the left pin) your hitters run the set the pass allows, and
 the call sheet shows it: the outside a go within 3 m of the net and a hut further
 off, the opposite a fast (or the back 1 inside 3 m), the middle a shoot (a back 1
 with you pulled past the middle of the court) only inside the 3 m line, the pipe
-a bic or a back bic near the middle. Your green is the green of the set you put
+a bic or a back bic near the middle. A high ball, the outside's or the pipe's,
+stays high. Your green is the green of the set you put
 up: the pass does not narrow it. A ball on the tape is
 in system: you jump-set it. You can still ask a hitter for their fast set with their key again
 (the outside's go, the opposite's fast back, the middle's quick, or the fast

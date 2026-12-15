@@ -17,7 +17,8 @@ import type { SetterKey } from './setterCalls';
  *   the net, so the 1 would be on top of them), a back 1 with the setter past the middle (a shoot
  *   would be hit out at the pin); further off no quick (null);
  * - pipe: a bic in front of the setter, a back bic with the setter past the middle; met near the
- *   middle of the court either way, where the pipe is.
+ *   middle of the court either way, where the pipe is. A high pipe stays high, as the outside's
+ *   high ball does: a semi-system pass never makes a high ball faster (MatusGib, 2026-12-14).
  */
 export function semiPlay(k: SetterKey, called: SetPlay, at: { x: number; z: number }, side: 1 | -1): SetPlay | null {
   const Z = AI.zones;
@@ -35,6 +36,7 @@ export function semiPlay(k: SetterKey, called: SetPlay, at: { x: number; z: numb
     case 'MB':
       return d <= Z.semiQuickMax ? play(past ? 'Back 1' : 'Shoot') : null;
     case 'PIPE': {
+      if (keep('High')) return called;
       const p = play(past ? 'Back bic' : 'Bic');
       return { ...p, lane: { ...p.lane, x: LANES.L.x, sx: LANES.L.sx } };
     }
