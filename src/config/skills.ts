@@ -742,7 +742,14 @@ export const CONTACT = {
    * breaks (63% perfect under 69 km/h, 14% over 98, Petr & Vencúrik 2024). A miss toward the net
    * is `tight` of one away from it: a passer keeps the ball off the net. Perfect on a float: about
    * 0.3 m and 0.3 m up or down (never the same ball twice, MatusGib 2026-12-05); on a 100 km/h jump
-   * serve about a metre. Its pace follows from where it comes down and how
+   * serve about a metre. Early and Late grow slower than Good (0.8 against 1.2), so from about
+   * difficulty 0.5 a late platform's draw is the smaller off the net, and the larger `bounce` share
+   * only makes up for it: a 20 m/s spike dug late comes off about as near its aim as one dug Good
+   * (median 1.38 m against 1.37 m, 30 seeds). Open, for the owner (review of #204): one `grow` for
+   * every grade past Perfect puts them in order, but each one tried moved the tuned AI shares
+   * (all-AI probe, 6 seeds x 4,000 s): 1.2 for all (Early/Late `depth` 1.8) and 1.0 for all put the
+   * fast jump serve over the net 13% of the time (target 5-9%); 0.8 for all digs a 27+ m/s spike
+   * to a hand set 50% of the time against 39%. Its pace follows from where it comes down and how
    * high: a landing and an apex fix the flight, so there is no third draw for it. Below `easy.d` of
    * the ball's own difficulty (its pace, spin and float, not how it is met; a float that barely
    * floats) a pass spreads less, down to `easy.share` of it at none, by grade: a free ball (high,
