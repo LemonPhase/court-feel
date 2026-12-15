@@ -101,7 +101,10 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
       { k: '1 to 4', a: 'Pick a hitter. Again: their next set' },
       { k: 'C', a: 'Hold: the play wheel. Let go on a play. Plays (top bar) makes your own' },
       { k: 'G', a: 'Front row: the opposite hits the D, and 5 is your dump' },
-      { k: 'Right mouse', a: 'Set: press as it reaches your hands, release in the green' },
+      {
+        k: 'Right mouse',
+        a: 'Set: press as it reaches your hands, release in the green. Over the tape: one hand to the middle, it goes as you press',
+      },
     ],
     touch: [
       { k: 'Left thumb', a: 'Get under the ball' },
@@ -193,11 +196,19 @@ export const COMING_FORMATS: readonly { title: string; short: string }[] = [
   { title: 'Best of 5', short: 'First to three sets. The full match.' },
 ];
 
-/** your setter's calls in a rally (the bubble over their head) */
-export const SETTER_CALLS: readonly { word: string; out: boolean; means: string }[] = [
-  { word: 'GO!', out: false, means: "Or 1!, FAST!... (your call's name). In system: start your approach." },
-  { word: 'HIGH!', out: true, means: 'Out of system. Wait for the high ball.' },
-  { word: 'HELP!', out: true, means: "The setter can't get there. No set this time." },
+/**
+ * your setter's calls in a rally (the bubble over their head), in the bubble's colour: `in` blue,
+ * `semi` gold, `out` orange
+ */
+export const SETTER_CALLS: readonly { word: string; kind: 'in' | 'semi' | 'out'; means: string }[] = [
+  { word: 'GO!', kind: 'in', means: "Or 1!, FAST!... (your call's name). In system: start your approach." },
+  {
+    word: 'GO!',
+    kind: 'semi',
+    means: 'Or HUT!, SHOOT!, BIC!... Semi-system: the set the pass lets you run. Start your approach for that one.',
+  },
+  { word: 'HIGH!', kind: 'out', means: 'Out of system. Wait for the high ball.' },
+  { word: 'HELP!', kind: 'out', means: "The setter can't get there. No set this time." },
 ];
 
 export interface KeyGroup {

@@ -58,7 +58,7 @@ export interface DrillHud {
     who: string,
     word: string,
     sub: string,
-    kind: 'in' | 'out',
+    kind: 'in' | 'semi' | 'out',
     anchor: ((out: THREE.Vector3) => THREE.Vector3) | null,
     dur?: number,
   ): void;
@@ -189,6 +189,8 @@ export abstract class Mode {
   setOptions?(a: Athlete): import('../contact').SetOption[];
   /** what the user setter picked with a key: a hitter, or the dump (null: no key) */
   setPick?(a: Athlete): import('../setterCalls').SetPick | null;
+  /** how many pick keys the user setter has pressed so far (SetterCalls.presses) */
+  setPresses?(a: Athlete): number;
   /** the user sets in this drill: who they can pick now (the touch chips; the dump only from the front row). Null: they don't set */
   setterPicks?(): readonly import('../setterCalls').SetPick[] | null;
   /** the user is a hitter calling their own route (keys 1-5): the route strip and panel (C) show them. Null: no routes */

@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BALL, COURT, PLAYER, SIM, TIMING, type Hand, type PositionId, type PositionStats } from '../config';
+import { BALL, CONTACT, COURT, PLAYER, SIM, TIMING, type Hand, type PositionId, type PositionStats } from '../config';
 import { BOARD_X, BOARD_Z } from '../physics/ball';
 import type { HandPlate } from '../physics/handContact';
 import { standingReach } from './proportions';
@@ -60,6 +60,8 @@ export interface Action {
   minD: number;
   /** swing power 0..1 from how long the wind-up was held */
   charge: number;
+  /** an AI serve: how hard it is hit (m/s off the hand), in place of what the grade and the body give */
+  pace?: number;
   /** wind-up: the closest approach seen so far for the current ball (time, distance, which touch) */
   idealT: number;
   idealD: number;
@@ -75,8 +77,12 @@ export interface Action {
   catchErr: number;
   /** set: the touch, fixed at the catch */
   touch: SetTouch | null;
+  /** a set: how much trouble the setter was in at the catch, 0-1 (setPressure) */
+  pressure: number;
   /** a pass: the form it is played with (the AI picks overhand; the contact finds a side or diving touch) */
   form: PassForm;
+  /** a set with the net hand (a ball over the net: src/game/oneHand.ts): a push in front or a flick back */
+  oneHand?: 'front' | 'back';
 }
 
 export interface AthleteCmd {
@@ -180,7 +186,9 @@ export class Athlete {
   lastTouchT = -10;
   /** how long (s) the feet have been still on the floor (below TIMING.setStillSpeed): a setter who beat the ball to the spot */
   stillT = 0;
-  /** this athlete jump-sets a pass in system: the body goes up by itself (the user's auto jump set, an AI setter; setJump.ts) */
+  /** how far (rad, signed) the body has turned lately: each turn fades over CONTACT.highSet.pressure.spunFor s (a setter spinning round to their target) */
+  spun = 0;
+  /** this athlete jump-sets any pass not out of system: the body goes up by itself (the user's auto jump set, an AI setter; setJump.ts) */
   jumpSets = false;
   /** the plant under way is a set jump's: a hop to this height (m) off the shortest plant (null: an ordinary jump) */
   hopH: number | null = null;
@@ -201,7 +209,7 @@ export class Athlete {
   readyAmount = 1;
   /** look target for head IK (set by game) */
   readonly lookAt = new THREE.Vector3(0, 2, 0);
-  /** where an AI player looks instead of at the ball (between points, our own serve: `AI.gaze`); null: the ball */
+  /** where a player looks instead of at the ball (between points, our own serve: `AI.gaze`; you too, in Mini Rally); null: the ball */
   gaze: { x: number; y: number; z: number } | null = null;
   /** what the arms prepare for while airborne */
   airIntent: 'attack' | 'block' | 'set' | 'neutral' = 'attack';
@@ -270,6 +278,7 @@ export class Athlete {
     this.rpos.copy(this.pos);
     this.vel.set(0, 0, 0);
     if (yaw !== undefined) this.yaw = this.prevYaw = this.ryaw = yaw;
+    this.spun = 0;
     this.settle();
   }
 
@@ -423,6 +432,7 @@ export class Athlete {
   step(dt: number, time: number): void {
     this.time = time;
     this.prevPos.copy(this.pos);
+    this.spun = (this.spun + wrapAngle(this.yaw - this.prevYaw)) * Math.exp(-dt / CONTACT.highSet.pressure.spunFor);
     this.prevYaw = this.yaw;
     this.stateT += dt;
     this.stillT = this.state === 'ground' && this.speed < TIMING.setStillSpeed ? this.stillT + dt : 0;
@@ -766,6 +776,7 @@ export class Athlete {
       good: 0,
       catchErr: 0,
       touch: null,
+      pressure: 0,
       form: 'platform',
     };
     this.action = act;

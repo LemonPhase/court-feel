@@ -112,7 +112,7 @@ function play(opts: {
     }
     if (state.p.y <= BALL.radius + 0.01) break;
   }
-  return { e, off: e ? Math.hypot(e.target.x - TARGET.x, e.target.z - TARGET.z) : NaN, vy: v.y, v, up: top - at.y, over };
+  return { e, off: e ? Math.hypot(e.target.x - TARGET.x, e.target.z - TARGET.z) : NaN, vy: v.y, v, up: top - at.y, top, over };
 }
 
 /** a spike from their outside at 20 m/s, met by our defender's platform `side` m to their right */
@@ -270,8 +270,11 @@ describe('a dive (PLAYER.dive*, CONTACT.diveOut)', () => {
   it('an AI dive is aimed no higher than a dive can send it: a clean one goes up as high as it was aimed (AI.diveUp, CONTACT.passPower.dive)', () => {
     const hands = handsAt(PLAYER.diveDown * 1.5, -1, 0);
     const high = AI.diveUp.apex[1];
-    const x = diveAt(0, { x: hands.x + 1.5, y: 0.9, z: hands.z - 1.5, apex: hands.y + high });
-    expect(x.up).toBeGreaterThan(high - 0.1);
+    const aim = { x: hands.x + 1.5, y: 0.9, z: hands.z - 1.5, apex: hands.y + high };
+    const x = diveAt(0, aim);
+    // (its peak against the apex it was aimed at: the touch is met a little above the hands, as the
+    // ball comes within `CONTACT.centred` of them, and the rise from there is that much less)
+    expect(x.top).toBeGreaterThan(aim.apex - 0.1);
   });
 });
 
@@ -426,6 +429,8 @@ describe('the ball off the block', () => {
     expect(yours).toEqual(theirs);
   });
 
+  /** a ball the setter takes this far (m) from their spot is no pass to run an offence off (the old in-system circle) */
+  const OFF_SPOT = 1.6;
   /** a ball off their block coming down onto our coverer's platform at (0, 5.55): `T` s from `from` */
   const cover = (from: V3, T: number, lead: number, rand?: () => number, offTheirBlock = true, recycle = false) =>
     play({ from, to: { x: 0, y: H * 0.34, z: 6 - 0.45 }, T, lead, offTheirBlock, recycle, rand });
@@ -444,11 +449,11 @@ describe('the ball off the block', () => {
     expect(passed.e?.note).not.toBe('Covered');
     expect(slow.off).toBeLessThan(hard.off);
     expect(slow.off).toBeGreaterThan(passed.off);
-    expect(passed.off).toBeLessThan(AI.outOfSystem);
+    expect(passed.off).toBeLessThan(OFF_SPOT);
     // the stuff is out of the coverer's control: up, within a few metres of where it was dug
     const near = Math.hypot(hard.e.target.x - hard.e.point.x, hard.e.target.z - hard.e.point.z);
     expect(near).toBeLessThanOrEqual(CONTACT.covered.stuff.pop[1] + 0.01);
-    expect(hard.off).toBeGreaterThan(AI.outOfSystem + 1);
+    expect(hard.off).toBeGreaterThan(OFF_SPOT + 1);
   });
 
   it('a stuff kept up is mostly luck: low and flat or high, short or long, any direction; the recycled ball still goes up to the setter', () => {
@@ -476,7 +481,7 @@ describe('the ball off the block', () => {
     expect(mean(stuffs, rise)).toBeLessThan(mean(recycled, rise) - 0.5);
     expect(mean(stuffs, (c) => c.off)).toBeGreaterThan(mean(recycled, (c) => c.off) + 1);
     // few of them are a pass the setter can run an offence off
-    expect(stuffs.filter((c) => c.off < AI.outOfSystem).length).toBeLessThan(8);
+    expect(stuffs.filter((c) => c.off < OFF_SPOT).length).toBeLessThan(8);
   });
 
   it('no two covers of a stuff come off the same: the ball goes up somewhere near the coverer', () => {

@@ -265,7 +265,7 @@ Settings → **Spike timing collar** turns it off (on by default).
 | Shift | Approach / sprint (Settings → Controls → **Auto sprint** on: you always sprint, and Shift walks) |
 | Space | Plant and jump. **Hold** to load a stronger jump, release to take off (auto at 0.3 s) |
 | Left mouse | Attack. **Press and hold** to wind up (the arm draws back and a ring around the crosshair fills: the longer you hold, the harder the hit, full power at ~0.3 s), **release** to swing — timing is graded on the release: Perfect from about 0.12 s to 0.025 s before the ball reaches your hand (a fully drawn arm comes through a touch faster), Good on either side, and the late side is the forgiving one: releasing just as the ball arrives is still Good. A quick **tap** = tip (short) or roll shot (deep). Landing without releasing drops the swing. Also hits your serve: release as the toss comes down (a toss still on its way up cannot be hit). |
-| Right mouse | Block (hands up, they press over the net in the air). When the ball is dropping onto you from your own side it **sets** instead: press as the ball reaches your hands (the catch), hold while the bar beside the ball fills, release in the green (the push). One press per ball. Off a pass in system your body jumps for it by itself (the jump set; Settings: **Auto jump set**). See "The timed set" below. |
+| Right mouse | Block (hands up, they press over the net in the air). When the ball is dropping onto you from your own side it **sets** instead: press as the ball reaches your hands (the catch), hold while the bar beside the ball fills, release in the green (the push). One press per ball. Off a pass in system or semi-system your body jumps for it by itself (the jump set; Settings: **Auto jump set**). See "The timed set" below. |
 | 1 2 3 4 | **While you block**, the shape of it: both hands left, both hands right, a wide **Y** (more net, with a hole in the middle), or the hands hidden (a ball on its way out goes out). The same key again is the plain block. The hands take as long to get there as arms do, so a late change is a late block. Out of a block these keys are your calls, as below. |
 | E | Bump / pass / dig (press early so the platform is ready; hold it). **Press it twice quickly to dive** for a ball you can't reach on your feet: you go the way you are moving (or straight ahead), further the faster you are running, and you are on the floor for a second and a half or more. Aim assist turns the dive at the ball, up to 30° to either side, and holds back one that is a bit early until your hands get there with it. |
 | Q | Serve toss (Serve Drill; Free Play too). **Hold** it: the longer the hold, the higher the toss (and for a jump float or a jump serve, the further ahead, for a longer run-up), tossed when you let go (a tap is the lowest; the ring around the crosshair fills to the highest at 0.8 s). It is the toss of the serve you picked with 1 / 2 / 3. Then serve it with the spike's controls: run in (Shift + W) and jump (Space) for a jump float or a jump serve, hold and release Left mouse to hit |
@@ -274,7 +274,7 @@ Settings → **Spike timing collar** turns it off (on by default).
 | N | Reset / skip the current rep (Mini Rally: re-serve) |
 | 1 to 5 | Spike Drill and Mini Rally, as a hitter: your route for the next ball (the outside's High, Hut, Go, 3, 2; the middle's 1, Push, Shoot, Back 1; the opposite's Back, Fast, Back 2, Back 1, X — see "Calls, plays and the dump"). Serve Drill: 1 / 2 / 3 is your serve (standing float, jump float, jump serve) |
 | C (hitter) | Spike Drill and Mini Rally, as a hitter: the route panel. Your half of the court from above with every route's run and where it is hit, its tempo, and the play your setter has called with your team-mates' routes in it. C again closes it; the game does not stop for it. |
-| 1 / 2 / 3 / 4 | When you set (Setter Drill, Mini Rally as the setter or libero): pick the hitter (outside, middle, opposite, pipe). No key: the outside. Press the picked one again for their next set: before the pass it steps through their calls (the pass locks them); once the pass is played it asks for a high ball (again: back to their call), unless they are already on a fast run. Off a pass far off the net everyone gets a high ball, and the key again asks that hitter for their fast set instead (picking the middle is the ask); they must hear it in time. |
+| 1 / 2 / 3 / 4 | When you set (Setter Drill, Mini Rally as the setter or libero): pick the hitter (outside, middle, opposite, pipe). No key: the outside. Press the picked one again for their next set: before the pass it steps through their calls (the pass locks them); once the pass is played it asks for a high ball (again: back to their call), unless they are already on a fast run. Off a semi-system pass each hitter runs the set the pass allows (see "Out of system" below). Off a HIGH! pass everyone gets a high ball, and the key again asks that hitter for their fast set instead (picking the middle is the ask); they must hear it in time. |
 | 5 | Setter Drill, front row: your dump (again: short behind the block, or the deep corner). |
 | C | When you set: the play wheel. Hold C, move the mouse towards a play and let go (or press C, then the play's number or click). It calls a combination for all your hitters at once; before the pass only. In the Mini Rally it opens from the end of a point until our next pass (the serve waits while it is open; in a rally it sits at the side and the game does not slow for it). |
 | Plays (start screen, top bar) | Make your own play (one set for each hitter), name it, and put it on the play wheel in place of one of the built-in ones. |
@@ -299,7 +299,7 @@ Hold the phone sideways.
 | Right thumb, drag anywhere | Look / aim, exactly like the mouse (Settings → Touch aim sensitivity). |
 | **JUMP** | Hold to load, release to take off (auto at 0.3 s). Roll the thumb from JUMP onto HIT without lifting: you take off and the wind-up starts. |
 | **HIT** | Hold to wind up (the ring around your thumb fills), release to swing, tap = tip. Drag while holding to aim. While you are loading or in the air, **the whole right half of the screen is HIT**, so the thumb does not have to find the button after the jump. |
-| **BLOCK** | Hands up and load a jump; release to take off. The hands stay up until you land. When the ball is dropping onto you from your side the button reads **SET** and sets instead (it loads no jump: off a pass in system your body goes up by itself, the jump set): press as the ball reaches your hands, release in the green. Let go of SET in a jump set and the ball goes at once, in the air. **Holding BLOCK, slide your finger to shape the block:** left or right for both hands that way, up for a wide Y, down to hide the hands, back to the middle for the plain block. It stays as it is when you let go, and the button says which it is. |
+| **BLOCK** | Hands up and load a jump; release to take off. The hands stay up until you land. When the ball is dropping onto you from your side the button reads **SET** and sets instead (it loads no jump: off a pass in system or semi-system your body goes up by itself, the jump set): press as the ball reaches your hands, release in the green. Let go of SET in a jump set and the ball goes at once, in the air. **Holding BLOCK, slide your finger to shape the block:** left or right for both hands that way, up for a wide Y, down to hide the hands, back to the middle for the plain block. It stays as it is when you let go, and the button says which it is. |
 | **PASS** | Hold: platform ready. Tap it twice quickly to dive. |
 | **TOSS** | Serve toss (Serve Drill, Free Play). Hold it longer for a higher toss. |
 | Top bar | One thin bar along the top edge. Right: pause, the score (Mini Rally, with a gold dot on the serving side), reset rep (the drills) and REPLAY when your last attempt can be watched again; the camera is the pause menu's View. Left: one chip per route (Spike Drill, Mini Rally, as a hitter) and ROUTES for the route panel (drag on it to scroll, tap a route to call it; ROUTES again closes it), or, when you set, one chip per hitter with the call they run (tap a hitter to pick, again for their next set; PLAY calls a play until the pass: hold it, slide onto a play on the wheel and let go, or tap PLAY, then touch a play and let go; Setter Drill: ROW for the front row, DUMP; Mini Rally: HELP). Each call is in its hitter's colour, as on the call cards, and the one that is on is underlined. Also the opposing block toggle (Spike Drill), your serve (Serve Drill) or feed types (Free Play). |
@@ -419,9 +419,10 @@ screen show them. Only your player uses them; AI players keep the defaults.
    Their middle runs a quick on every ball: to stop it, jump with them
    (commit) — if the set goes outside, you were fooled by the decoy.
 4. **Serve Receive / Dig** — float serves and attacks come at you; pass to the
-   green setter target. The floats move in the air (see the Serve Drill): the
-   landing marker shows where the ball was heading a moment ago, not where it
-   will break. Passes are rated 0–3; your setter and hitter finish
+   green setter target, and dig an attack high to the green ring 2.5 m off the
+   net (the dig target, shown on an attack rep). The floats move in the air
+   (see the Serve Drill): the landing marker shows where the ball was heading a
+   moment ago, not where it will break. Passes are rated 0–3; your setter and hitter finish
    good passes.
 5. **Setter Drill** — passes come in. Pick a hitter with **1 / 2 / 3 / 4**
    (outside, middle, opposite, pipe; a marker sits over the hitter and the
@@ -533,7 +534,10 @@ screen show them. Only your player uses them; AI players keep the defaults.
    ball off a block, a soft block too) every ball the libero gets its arms to in
    time is the libero's, even one dropping beside you at the net, so you can
    turn and transition to hit. It calls "MINE!" on every free ball it takes and
-   on every ball it takes off a team-mate (you too) who was nearer. A second
+   on every ball it takes off a team-mate (you too) who was nearer. A team-mate
+   it calls off gives way: a moment later it goes to where it starts its attack
+   (the middle back to its pipe start), taking the pass as good, keeping clear of
+   the libero on the way. A second
    ball the setter can't get to is the libero's too (it calls off whoever was
    sent, you too, and sets a high ball to a pin); when the libero can't get there
    either, whoever is closest and gets under it in time sets it. Out of system
@@ -541,7 +545,7 @@ screen show them. Only your player uses them; AI players keep the defaults.
    only as good as the ball lets it be (the less time, the further from the
    setter's spot and the longer the run under it, most of all a run away from
    the net, the more it can be wide, tight or short), and only one barely
-   reached is just bumped up high (a set to you is always clean; however
+   reached is just bumped up high (a set to you misses the same way; however
    rough, a backup's set is still a high ball, never a line drive over the
    net). A second ball nobody gets under is just kept up by an AI player:
    somewhere towards the middle of the court, a metre away or five, low or
@@ -559,6 +563,9 @@ screen show them. Only your player uses them; AI players keep the defaults.
    setter (in system about half the time); a stuff that is kept up is mostly
    luck: it comes off the arms in any direction, barely off the floor and
    fast or up high beside the coverer, and is rarely a pass anyone can set.
+   When it was your attack from a pin that was blocked, the set after the cover, if
+   it comes to you, is a high ball whatever you had called ("HIGH! off the cover"), so
+   you have time to get off the net and run in again.
    A dive takes a second and a half or more to get up from (longer after a long slide). An AI hitter who is under the ball never sends a light ball
    sailing out: it tips it, rolls it to the open court or pushes it off the
    block's outside hand, or it swings through it hard. A
@@ -585,11 +592,15 @@ screen show them. Only your player uses them; AI players keep the defaults.
 
    | Call | Means |
    |---|---|
-   | **HIGH!** (orange) | Out of system: the pass is too far off the net. Everything goes up high: no quick, and a called go / 3 / fast back / back 2 becomes a high ball. Wait for it. |
-   | **GO!**, **1!**, **FAST!**... (cyan) | In system, and your call needs the good pass (a quick or a fast set): it is on, start your approach. |
+   | **HIGH!** (orange) | Out of system: the pass is more than 3.5 m off the net, outside the court, or the setter gets there with no time to spare beyond the 3 m line (inside it they set it from the floor, the quick too). So is the rare ball that is low and quick, hard across the court and taken well off the setter's spot along the net (far from one pin or the other) all at once, wherever it comes down. Everything goes up high: no quick, and a called go / 3 / fast back / back 2 becomes a high ball. The further off the net it is set from, the higher it goes (about 5 m from 3.5 m off, about 6 m from 8.5 m), the further inside the pin and off the net it is aimed, and the more it misses: wait for it, and be ready to adjust. |
+   | **GO!**, **HUT!**, **SHOOT!**, **BACK 1!**... (gold) | Semi-system: the pass is 1.5 to 3.5 m off the net, or out towards the left pin. A hut is a set, not the name of the pass: the setter calls the set you run off it. The outside's go within 3 m of the net, a hut further off (a 3 or a 2 becomes the go or the hut; a high ball stays high); the opposite's fast or back set (a back 1 becomes the back set, high to the pin; a back 2 or an X the fast); the middle's shoot, or a back 1 with the setter pulled past the middle, only inside the 3 m line: half as often within 2 m of the net, a quarter as often from there to 3 m (**NO QUICK** further off; an AI middle goes with the setter: it waits about as far from them as it will hit the quick, runs its approach round them, and keeps its body open to them, watching them and the ball); the pipe's bic or back bic, met near the middle of the court (a high pipe stays high). The setter jump-sets it, moving or not. Your AI pins run theirs too, on fewer passes than in system: the rest of the time they wait for a high ball. |
+   | **GO!**, **1!**, **FAST!**... (cyan) | In system (within 1.5 m of the net, from the middle of the left half to the right sideline; a ball on the tape too: the setter jumps for it), and your call needs the good pass (a quick or a fast set): it is on, start your approach. |
    | **HELP!** (orange) | The setter cannot get there; someone else plays the second ball, no set. |
 
-   The call is the decision, not a guess: the set always follows it.
+   The call is the decision, not a guess: the set always follows it. A setter
+   calls only a ball it can set: one that never comes up to its hands (a low
+   dig) it can only get up with the platform, and it says nothing. Your hitters
+   wait for the high ball that comes off its arms.
 
    **Their middle blocker reads you.** Before the set it lines up on your middle as
    they come in: right across from them near the middle of the net, part of the way
@@ -654,7 +665,7 @@ screen show them. Only your player uses them; AI players keep the defaults.
    that isn't coming fast, never at a hard ball or a fast deflection off the block, and
    for a jump serve, read off the toss ("Jump serve · step back" along the top of the
    screen, gone once the server leaves the floor), the three passers start a metre deeper. Nobody dives into the net either, and a pass coming down on
-   the tape is called out of system. A ball of theirs dropping at the net is still
+   the tape is still in system: the setter jumps to set it. A ball of theirs dropping at the net is still
    theirs while they can play it (a tight pass their setter gets to, a tight set their
    hitter goes up for): nobody leaves the net for it, only a real overpass is yours. A
    platform put out for a ball that never came comes back in, and a mistimed tip drops
@@ -678,11 +689,13 @@ screen show them. Only your player uses them; AI players keep the defaults.
    round a moment after their hips.
 
    **Serves and passes are men's volleyball.** About 6 serves in 10 are jump serves
-   (met in the air behind the end line, harder, and missed more often), the rest
+   (met in the air behind the end line), hit at anything from about 65 to 100 km/h, now and
+   then harder and once in a long while up to 125; the rest
    floats, which break in the air as yours do (see the Serve Drill), so the landing
    marker follows them a moment late. Servers aim at the seams between passers and the deep corners (floats
    now and then short). A fast serve, or one that makes you move, comes off the
-   platform less accurately, and a hard ball off a mistimed or off-centre platform
+   platform less accurately (topspin makes a hard serve harder to pass, a slow jump serve is easier
+   than a float at the same speed), and a hard ball off a mistimed or off-centre platform
    can be shanked: off the arms sideways, usually out of play. The same goes for
    the AI's passes and digs, and for yours.
 
@@ -777,7 +790,7 @@ Setting works like a jump shot in NBA 2K, with one press per ball:
    missed is seen leaving it. A green set has a small clear note; an early
    or late one sounds like the slap it was.
 
-**The jump set.** Off a pass in system a setter jumps to set: the ball is met
+**The jump set.** Off any pass but one out of system a setter jumps to set: the ball is met
 at the top of a small jump, about 0.35 m higher and sooner than off the floor,
 so it has less far to go (measured in the Setter Drill, the same passes: the
 ball is at the hitter about 0.12 s sooner) and their block has that much less
@@ -790,15 +803,15 @@ ball (the steps set aim assist takes for you go to that take-off point); a hard
 drift through the touch costs green, as moving feet do on the floor
 ("drifting"). Your body stays down when the hop would not get the hands to the
 ball (more than 0.35 m off, or flying through it), when the pass is out of
-system (more than 1.6 m from the setter's spot: that ball is set from the
-floor, with the legs under it), or when there is no time left to get up. Turn
+system (more than 3.5 m off the net or outside the court: that ball is set from
+the floor, with the legs under it), or when there is no time left to get up. Turn
 the setting off and the jump is yours (Space): the ring and the bar follow the
 jump you took, a ball met on the way up or down costs green ("off the top of
 the jump"), and since you meet the ball earlier on its way down you stand a
 little towards the pass.
 
-AI setters jump set too, in system (a libero backing up the setter stays on the
-floor). And a jump set makes you an attacker: front row, with the dump on, their
+AI setters jump set too, in system and semi-system, on the move as well (a
+libero backing up the setter stays on the floor). And a jump set makes you an attacker: front row, with the dump on, their
 middle has to honour you until the ball leaves your hands, so it reads that set
 0.05 s later than one off the floor (`AI.middle.dumpHold`; a starting value). A
 set from the floor, or from the back row, holds nobody.
@@ -922,12 +935,45 @@ other; `PLAYBOOK.minGap`); on court a hitter's key skips such a set too. Name it
 on the wheel (and shows as "Yours") until you put the built-in one back, and it
 is kept in this browser.
 
-**Out of system** (a pass more than 1.6 m from your spot) everyone waits for a
-high ball. You can still ask a hitter for their fast set with their key again
+**Out of system** (HIGH!: a pass more than 3.5 m off the net, or outside the
+court) everyone waits for a high ball. It goes higher the further off the net you
+set it from, and it is never as exact as one from the net: your timing is graded
+as ever, but even a green misses by about 0.3 m from 3.5 m off the net and
+0.45 m from 8.5 m, up to twice that if you are still moving, badly turned,
+spin round to your hitter only as the ball comes, or take a hard or spinning
+ball, and up to three times from behind the end line: get there, turn to your
+target, then set. The AI setters miss the same way, whoever they
+set. **Semi-system** (1.5 to 3.5 m off the
+net, or out towards the left pin) your hitters run the set the pass allows, and
+the call sheet shows it: the outside a go within 3 m of the net and a hut further
+off, the opposite a fast (a called back 1 becomes the high back set to the pin), the middle a shoot (a back 1
+with you pulled past the middle of the court) only inside the 3 m line, the pipe
+a bic or a back bic near the middle. A high ball, the outside's or the pipe's,
+stays high. Your green is the green of the set you put
+up: the pass does not narrow it. A ball on the tape is
+in system: you jump-set it. You can still ask a hitter for their fast set with their key again
 (the outside's go, the opposite's fast back, the middle's quick, or the fast
 call they already had), if they hear it at least 0.75 s before the ball leaves
 your hands (0.6 s for a quick). It is very hard: even a perfect touch gets the
 level's smallest green.
+
+**One ball speed for a tempo set.** A go, a fast back or a hut keeps its ball
+speed wherever it is set from: from near the pin it is a short, low ball that is
+there sooner, from far away a longer one, not the same time in the air. A fast
+back has less ground to cover, so from further off it is pushed harder instead:
+as long in the air as from your spot, until it flies as fast as a go.
+
+**The one-hand set.** A pass coming down over the tape (its centre past the net,
+but not all of it) can't be taken with two hands without the far one going over
+the net, so you jump and set it with the net hand. The game picks the middle for
+you, whatever they run, and the label over them reads "One hand". There is no
+load: the ball leaves as you press, so the catch is the set, graded in a green
+half your level's best (±30 ms of game time on Easy), and it is never a lift. A
+pin is possible only if you pick one once the ball is over the net, and it is far
+harder: about a third of that green,
+and a short ball, never a high one. Auto jump set goes up for it as for any
+jump set, the net arm meeting it over the tape. The AI setter does the same (a push to a middle in front, a
+flick back to one behind), and only sets a pin when the middle is down or not up for the quick.
 
 A high ball to a pin off a pass out of system fools nobody, however well you set
 it: there is one place that ball can go, so their middle reads it and closes the
@@ -1041,6 +1087,25 @@ jump, the touch on their hands and the block shadow from your contact point.
   sets on the catch and the release of your push, in a window your touch and
   the level set (see "The timed set"); blocks on how high you were when the
   ball arrived.
+* **The first touch.** A pass, free ball or dig is aimed (the setter's target;
+  for an attack a dig target of its own, high and about 2.5 m off the net, and
+  the setter's target again for a slow tip or roll shot), then it varies with
+  the ball, the way real ones do: the harder the ball is to pass (its speed,
+  its topspin, a float that breaks, you still running, especially toward or
+  away from the net, a low ball, a reach to the side or a dive, the edge of the
+  arms) and the worse your timing, the more it spreads off the net, along it
+  and in height, and the more of it comes off the arms the way the ball really
+  bounces. The timing costs the same share on any ball: a platform out early or
+  late misses about 1.7 times as far as one timed Good, a Miss about 2.3 times,
+  and a hard spike dug on time is graded on your timing like any other ball.
+  A free ball (slow, no spin, no float) is the easiest ball there is:
+  timed only Good, it still comes off close to the setter. A topspin serve comes off higher and a little shorter than a float
+  (the spin kicks it up the arms), the pass keeps half the serve's spin, and a
+  hard spike dug well goes up high near you. No two Perfect passes are the
+  same, but a Perfect press is always a good ball: never shanked, never over
+  the net and never worse than semi-system. Tuned to elite men's reception
+  numbers with a gameplay allowance ([research](docs/first-touch/research.md),
+  [ADR 0017](docs/adr/0017-a-first-touch-is-aimed-then-spread-by-the-ball.md)).
 * **Buffering.** Presses that can't happen yet (e.g. jump while landing) are
   held for 120 ms.
 * **Assist.** Aim assist (settings, 0–100%) adds a little reach and a gentle

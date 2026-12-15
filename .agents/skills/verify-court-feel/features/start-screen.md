@@ -12,6 +12,7 @@ The start screen has four sections, switched from the top bar: Home, Train, Play
 - `start-view` chooses first or third person and saves it.
 - `start-play` starts the section's drill in the selected position and view: the `PLAY` button, the Enter key or a double-click on a row.
 - `start-continue` shows the last played drill, position and view on Home after a reload, with `CONTINUE`.
+- `start-calls` lists your setter's calls in the Mini Rally's panel (Play), each word in its bubble's colour: `GO!` blue (in system, your call), `GO!` gold (semi-system, the set the pass allows: `HUT!`, `SHOOT!`, `BIC!`...), `HIGH!` and `HELP!` orange.
 - `start-first-play` declines the tutorial offer when a first-time visitor starts a drill without `Skip to the drills`.
 
 ## How to get to it (user POV)

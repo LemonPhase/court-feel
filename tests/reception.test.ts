@@ -3,9 +3,12 @@ import * as THREE from 'three';
 import { CONTACT, COURT, PLAYER, TIMING } from '../src/config';
 import { lerp } from '../src/core/mathx';
 import type { Brain } from '../src/game/brains';
-import { serveAim } from '../src/ai/server';
+import { ServerBrain, serveAim } from '../src/ai/server';
 import { Rng } from '../src/core/mathx';
 import { DT, scene } from './scene';
+import type { ContactEvent } from '../src/game/contact';
+import type { MiniRally } from '../src/game/modes/miniRally';
+import { headlessGame } from './headlessGame';
 
 const TARGET = { x: 1, y: 2.35, z: 0.9, apex: 4 };
 
@@ -70,7 +73,8 @@ describe('serve reception (contact)', () => {
   it('a passer still moving when the ball arrives passes it less accurately than one who is set', () => {
     const set = receive(15);
     const moving = receive(15, { moving: 0.8 });
-    expect(moving.off).toBeGreaterThan(set.off * 1.4);
+    // (by its share of the difficulty: every grade grows alike with it, Perfect too, CONTACT.firstTouch)
+    expect(moving.off).toBeGreaterThan(set.off * 1.1);
   });
 
   it('a hard-driven ball off a mistimed platform can be shanked; a slow one never is', () => {
@@ -144,4 +148,81 @@ describe('where the AI serves (Mini Rally)', () => {
     }
     expect(floatShort).toBeGreaterThan(10);
   });
+});
+
+describe("an AI passer's timing (Mini Rally)", () => {
+  it('a passer under a hard serve always gets the platform out, however late: no serve drops at the feet of one who never moved their arms', () => {
+    // (every passer as late as they come, every serve a jump serve)
+    const real = ServerBrain.prototype.serve;
+    ServerBrain.prototype.serve = function (t, x) {
+      return real.call(this, t, x, 'jump');
+    };
+    let passed = 0;
+    let watched = 0;
+    try {
+      let serve = false;
+      let under = false;
+      const g = headlessGame('rally', 'L', 1, {
+        autoUser: true,
+        watch: {
+          contact: (ev: ContactEvent) => {
+            if (serve && ev.kind !== 'serve') passed++;
+            serve = ev.kind === 'serve';
+            under = false;
+          },
+          outcome: () => {
+            if (serve && under) watched++;
+            serve = false;
+          },
+        },
+      });
+      const mode = g.mode as MiniRally;
+      for (let f = 0; f < 120 * 60; f++)
+        g.frame(undefined, () => {
+          for (const team of [mode.home, mode.away])
+            for (const b of team.brains.values()) (b as unknown as { errDraw: number }).errDraw = 3;
+          const p = g.sim.ball.pos;
+          if (serve && p.y < 1)
+            under ||= g.sim.athletes.some((a) => a.state === 'ground' && Math.hypot(a.pos.x - p.x, a.pos.z - p.z) < 0.5);
+        });
+    } finally {
+      ServerBrain.prototype.serve = real;
+    }
+    expect(watched).toBe(0);
+    expect(passed).toBeGreaterThan(3);
+  }, 60_000);
+
+  it('on a fast jump serve an AI passer is out early about as often as late, not nearly always early', () => {
+    // (all-AI rallies, every serve a jump serve: the grades of the receptions of those over 84 km/h)
+    const real = ServerBrain.prototype.serve;
+    ServerBrain.prototype.serve = function (t, x) {
+      return real.call(this, t, x, 'jump');
+    };
+    const grades: Record<string, number> = {};
+    try {
+      for (const seed of [1, 2, 3, 4, 5]) {
+        let fast = false;
+        const g = headlessGame('rally', 'L', seed, {
+          autoUser: true,
+          watch: {
+            contact: (ev: ContactEvent) => {
+              if (ev.kind === 'serve') fast = ev.speed * 3.6 >= 84;
+              else if (fast && (ev.kind === 'pass' || ev.kind === 'dig')) {
+                const k = ev.note === 'Shanked' ? 'Shanked' : (ev.grade ?? '?');
+                grades[k] = (grades[k] ?? 0) + 1;
+                fast = false;
+              } else fast = false;
+            },
+          },
+        });
+        for (let f = 0; f < 600 * 60; f++) g.frame();
+      }
+    } finally {
+      ServerBrain.prototype.serve = real;
+    }
+    const n = Object.values(grades).reduce((a, b) => a + b, 0);
+    expect(n).toBeGreaterThan(30);
+    expect((grades.Early ?? 0) / n).toBeLessThan(0.4);
+    expect(grades.Early ?? 0).toBeLessThan(2.5 * (grades.Late ?? 0));
+  }, 240_000);
 });

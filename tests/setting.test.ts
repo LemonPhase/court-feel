@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { AI, ASSIST, BALL, CONTACT, COURT, SET_LEVEL_IDS, SET_LEVELS, SIM, TIMING, type SetLevel } from '../src/config';
+import { ASSIST, BALL, CONTACT, COURT, PLAYBOOK, SET_LEVEL_IDS, SET_LEVELS, SIM, TIMING, type SetLevel } from '../src/config';
 import { Rng } from '../src/core/mathx';
 import { Athlete } from '../src/game/athlete';
 import type { ContactEvent, SetOption, SetPreview } from '../src/game/contact';
-import { D_PLAY, isQuick, needsGoodPass, SETTER_PLAYS, SETTER_SPOT } from '../src/game/plays';
-import { callSheet, dumpOption } from '../src/game/callRuns';
+import { attackHeight, D_PLAY, isQuick, LANES, needsGoodPass, SETTER_PLAYS, SETTER_SPOT } from '../src/game/plays';
+import { callOptions, callSheet, dumpOption, type CallHitters } from '../src/game/callRuns';
+import { headlessGame } from './headlessGame';
 import { COMBOS } from '../src/game/combos';
 import { clashes, SETTER_KEYS, SetterCalls, type SetPick, type SetterKey } from '../src/game/setterCalls';
 import { wheelSlice } from '../src/ui/playWheel';
@@ -133,10 +134,63 @@ describe('the set window: your touch and the level set its size', () => {
     const hard: SetShape = { window: W.inside, fast: true, outOfSystem: true };
     for (const id of SET_LEVEL_IDS) expect(win(0, -1, 1, hard, id).green).toBe(SET_LEVELS[id].green[1]);
   });
-  it('a pass the setter takes far from their spot is out of system', () => {
-    expect(setShape({ x: 1, z: 3 }, 1, false).outOfSystem).toBe(true);
+  it('a pass more than 3.5 m off the net is out of system; off a semi-system pass on the 3 m line your green is as in system', () => {
+    expect(setShape({ x: 1, z: 3.8 }, 1, false).outOfSystem).toBe(true);
+    expect(setShape({ x: -1, z: -3.8 }, -1, false).outOfSystem).toBe(true);
     expect(setShape(SETTER_SPOT, 1, false).outOfSystem).toBe(false);
-    expect(AI.outOfSystem).toBeLessThan(3 - SETTER_SPOT.z);
+    const hut = setShape({ x: 1, z: 3.0 }, 1, false);
+    expect(hut.outOfSystem).toBe(false);
+    expect(win(1, 0, 0, hut).green).toBeCloseTo(win(1, 0, 0, setShape(SETTER_SPOT, 1, false)).green, 9);
+  });
+
+  it('off a semi-system pass your call sheet keeps your go inside the 3 m line, a hut further off; the middle runs a shoot, the pipe a bic', () => {
+    const sheet = (d: number) => {
+      const g = headlessGame('setter', 'S');
+      const mode = g.mode as unknown as { hitters: CallHitters; calls: SetterCalls };
+      const { calls, hitters } = mode;
+      const setter = g.seat.athlete;
+      setter.place(SETTER_SPOT.x, d, 0);
+      for (let i = 0; i < 8 && calls.play('OH').short !== 'Go'; i++) calls.press('OH');
+      expect(calls.play('OH').short).toBe('Go');
+      // (the pipe on a bic: their high pipe would stay high)
+      for (let i = 0; i < 8 && calls.play('PIPE').short !== 'Bic'; i++) calls.press('PIPE');
+      calls.lock(false, { x: SETTER_SPOT.x, z: d, side: 1 });
+      const opts = callOptions(g.sim, setter, hitters, calls, false);
+      const o = (k: string) => opts.find((x) => x.key === k);
+      return { o, oh: hitters.get('OH')!.a };
+    };
+    const near = sheet(2.5);
+    expect(near.o('OH')!.label).toBe('OH Go');
+    expect(near.o('OH')!.fast).toBe(true);
+    expect(near.o('MB')!.label).toBe('MB Shoot');
+    expect(near.o('PIPE')!.label).toBe('Pipe Bic');
+    expect(near.o('OH')!.outOfSystem).toBeFalsy();
+    const far = sheet(3.3);
+    expect(far.o('OH')!.label).toBe('OH Hut');
+    // (from out there it is a longer ball than from the setter's spot, so at the hut's speed a little higher)
+    expect(far.o('OH')!.apex - attackHeight(far.oh)).toBeGreaterThan(PLAYBOOK.hut);
+    expect(far.o('OH')!.apex - attackHeight(far.oh)).toBeLessThan(PLAYBOOK.hut + 0.6);
+    // (beyond the 3 m line no quick: no middle on the sheet)
+    expect(far.o('MB')).toBeUndefined();
+    // your set carries part of a deep set's miss, more the further off the net, as an AI setter's does (TeamAI.callSet)
+    expect(near.o('OH')!.far).toBeGreaterThan(0);
+    expect(far.o('OH')!.far).toBeGreaterThan(near.o('OH')!.far! + 0.2);
+    expect(far.o('OH')!.far).toBeLessThan(1);
+  });
+
+  it('out of system your call sheet sends a high ball, a little higher than the high ball', () => {
+    const g = headlessGame('setter', 'S');
+    const mode = g.mode as unknown as { hitters: CallHitters; calls: SetterCalls };
+    const { calls, hitters } = mode;
+    calls.lock(true);
+    const oh = hitters.get('OH')!.a;
+    const high = callOptions(g.sim, g.seat.athlete, hitters, calls, true).find((x) => x.key === 'OH')!;
+    expect(high.apex - attackHeight(oh)).toBeGreaterThan(LANES.OH.apexAbove);
+    expect(high.outOfSystem).toBe(true);
+    expect(high.far).toBe(1);
+    // higher still from deep
+    g.seat.athlete.place(1, 8);
+    expect(callOptions(g.sim, g.seat.athlete, hitters, calls, true).find((x) => x.key === 'OH')!.apex).toBeGreaterThan(high.apex + 0.4);
   });
   it('early comes up short, late goes flat and long, and a green has the least spread', () => {
     const w = win(1, 0);
@@ -555,6 +609,14 @@ describe('the setter front row: the D and the dump', () => {
 // ------------------------------------------------------------------ the set through the real contact system
 const OH_TARGET = { x: -4.05, y: 3.25, z: 0.9 };
 const OPP_TARGET = { x: 4.0, y: 3.34, z: 0.9 };
+const MB_TARGET = { x: 0.3, y: 3.1, z: 0.6 };
+/** a ball over the tape, as a jumping setter meets it (m) */
+const ONE_HAND_Y = 2.57;
+/** you take off this long (s) before it comes, to be at the top of your jump */
+const ONE_HAND_JUMP = 0.4;
+/** the pass that comes down over the tape: high, from 3 m off the net, so it drops nearly straight onto it */
+const ONE_HAND_FROM = { x: 0, y: 0.85, z: 3 };
+const ONE_HAND_APEX = 5.5;
 
 /**
  * A pass dropping onto a home setter at their spot, in a real simulation: the setter is the player
@@ -572,26 +634,47 @@ function setRep(o: {
   key?: SetPick | null;
   /** the outside's set is this kind (its share of a high ball's green) instead of a high ball */
   window?: number;
+  /** the outside's set is one out of system (SetOption.far) */
+  far?: number;
   /** the setter is front row: the dump is an option (key 'DUMP') */
   dump?: boolean;
   lookAt?: 'OH' | 'OPP';
   runFor?: number;
+  /** you look the other way until this long (s) before the ball arrives, then spin round to your hitter */
+  spin?: number;
   level?: SetLevel;
   seed?: number;
   /** the set ring and bar are off: you set by feel */
   byFeel?: boolean;
+  /** the pass comes down over the tape (oneHandBall), the setter at the net: the middle is on too */
+  oneHand?: boolean;
+  /** a backup's set over the tape: the pins only, no middle to set */
+  noMiddle?: boolean;
+  /** Settings: Auto jump set: the body goes up by itself (else you jump for a ball over the tape) */
+  autoJump?: boolean;
+  /** this key is pressed 0.1 s before the ball arrives (after the bar showed it over the net, at 0.2 s): the same key as `key` is a fresh press of it */
+  keyAfter?: SetPick;
+  /** no frame draws a preview (an autopilot, a headless run): `pre` stays null */
+  noPreview?: boolean;
 }) {
   const options: SetOption[] = [
-    { target: OH_TARGET, apex: OH_TARGET.y + 1.65, hitter: null, label: 'OH High', key: 'OH', window: o.window },
+    { target: OH_TARGET, apex: OH_TARGET.y + 1.65, hitter: null, label: 'OH High', key: 'OH', window: o.window, far: o.far },
     { target: OPP_TARGET, apex: OPP_TARGET.y + 1.55, hitter: null, label: 'OPP Back', key: 'OPP' },
   ];
+  if (o.oneHand && !o.noMiddle)
+    options.push({ target: MB_TARGET, apex: MB_TARGET.y + 0.4, hitter: null, label: 'MB 1', key: 'MB', fast: true });
+  let T = Infinity;
   const s = scene({
     seed: o.seed ?? 3,
     hooks: { setLevel: () => o.level ?? 'easy', setByFeel: () => o.byFeel ?? false },
     drill: {
       passTarget: () => ({ x: 1, y: 2.35, z: 0.9, apex: 4 }),
       setOptions: () => options,
-      setPick: () => o.key ?? null,
+      // (yours to set: the bar shows the ball coming, and the game sees it is over the net)
+      userSetsNext: () => !!o.oneHand,
+      setPick: () => (o.keyAfter && sim.simTime > T - 0.1 ? o.keyAfter : (o.key ?? null)),
+      // (a key picked before the ball is one press; the key after it, another)
+      setPresses: () => (o.key ? 1 : 0) + (o.keyAfter && sim.simTime > T - 0.1 ? 1 : 0),
       canServe: () => false,
     },
   });
@@ -599,7 +682,13 @@ function setRep(o: {
   const cs = sim.contact;
   const ball = sim.ball;
   // the player's setter, facing the outside (-x), as a setter stands
-  const a = s.athlete('S', 1, { x: SETTER_SPOT.x, z: SETTER_SPOT.z, yaw: Math.PI / 2 }, { user: true });
+  // (a ball over the tape: the setter is up at the net, the ball past it beside the net hand)
+  const a = s.athlete(
+    'S',
+    1,
+    { x: SETTER_SPOT.x, z: o.oneHand ? 0.25 : SETTER_SPOT.z, yaw: Math.PI / 2 },
+    { user: o.autoJump ? { autoJumpSet: () => true } : true },
+  );
   if (o.dump) {
     const calls = new SetterCalls();
     calls.frontRow = true;
@@ -612,8 +701,11 @@ function setRep(o: {
   const P = cs.handsPoint(a, new THREE.Vector3());
   const from = { x: -1, y: 0.85, z: 6.4 };
   const v = { x: 0, y: 0, z: 0 };
-  const T = solveApex(from, { x: P.x, y: P.y, z: P.z }, 4.4, { x: 0, y: 0, z: 0 }, v).T;
-  s.send({ from, v }, { athlete: null, kind: 'pass', side: 1 });
+  // (over the tape the ball is above the net: the setter jumps for it (below), met where the AI's jump set meets one)
+  T = o.oneHand
+    ? solveApex(ONE_HAND_FROM, { x: P.x, y: ONE_HAND_Y, z: -0.06 }, ONE_HAND_APEX, { x: 0, y: 0, z: 0 }, v).T
+    : solveApex(from, { x: P.x, y: P.y, z: P.z }, 4.4, { x: 0, y: 0, z: 0 }, v).T;
+  s.send({ from: o.oneHand ? ONE_HAND_FROM : from, v }, { athlete: null, kind: 'pass', side: 1 });
   const spot = cs.setSpot(a, { x: 0, y: 0, z: 0 });
   const land = { ...ball.ensurePrediction(sim.env).land };
   const presses = (o.presses ?? [0]).map((p) => T + p);
@@ -630,8 +722,15 @@ function setRep(o: {
     const t = sim.simTime + DT;
     // shuffle on the spot (a few cm each way) until `runFor` before the ball arrives
     const running = o.runFor !== undefined && t < T - o.runFor;
-    a.cmd = { moveX: running ? 0.5 * Math.sign(Math.sin(t * 12)) : 0, moveZ: 0, sprint: false, faceYaw: Math.PI / 2 };
+    a.cmd = {
+      moveX: running ? 0.5 * Math.sign(Math.sin(t * 12)) : 0,
+      moveZ: 0,
+      sprint: false,
+      faceYaw: o.spin !== undefined && t < T - o.spin ? -Math.PI / 2 : Math.PI / 2,
+    };
     seat.intent.yaw = Math.atan2(-(look.x - a.pos.x), -(look.z - a.pos.z));
+    // (a ball over the tape: you jump for it, at the top of your jump as it comes)
+    if (o.oneHand && !o.autoJump && a.grounded && t >= T - ONE_HAND_JUMP) a.hop(a.computeJumpHeight());
     while (presses.length && t >= presses[0]) {
       // a press lands on the frame's time (exactly when asked, here)
       cs.pressSet(a, presses.shift()!);
@@ -653,7 +752,7 @@ function setRep(o: {
     }
     const zBefore = ball.pos.z;
     s.step();
-    if (!pre && t >= T - 0.2) pre = cs.setPreview(a);
+    if (!pre && !o.noPreview && t >= T - 0.2) pre = cs.setPreview(a);
     if (!set && s.touches.length) {
       set = s.touches[0].ev;
       setT = s.touches[0].t;
@@ -694,6 +793,29 @@ describe('the timed set (real contact system)', () => {
     expect(r.result?.green).toBe(true);
     expect(r.set.note.startsWith('Green')).toBe(true);
     expect(Math.hypot(r.landed.x - OH_TARGET.x, r.landed.z - OH_TARGET.z)).toBeLessThan(0.2);
+  });
+  it('out of system your green misses as an AI setter does: by the distance it goes, and more with your feet still moving or after a spin at the last moment (MatusGib, 2026-12-14)', () => {
+    const miss = (o: { far?: number; runFor?: number; spin?: number }) => {
+      let sum = 0;
+      const n = 24;
+      for (let seed = 1; seed <= n; seed++) {
+        const r = setRep({ key: 'OH', seed, ...o });
+        // (your timing is still what is graded)
+        expect(r.set.grade).toBe('Perfect');
+        sum += Math.hypot(r.landed.x - OH_TARGET.x, r.landed.z - OH_TARGET.z);
+      }
+      return sum / n;
+    };
+    const clean = miss({});
+    const far = miss({ far: 1 });
+    const hurried = miss({ far: 1, runFor: 0 });
+    expect(clean).toBeLessThan(0.1);
+    expect(far).toBeGreaterThan(0.2);
+    expect(far).toBeLessThan(0.5);
+    expect(hurried).toBeGreaterThan(far * 1.1);
+    // (still on your feet, but round to your hitter only as the ball comes; a spin long over costs nothing)
+    expect(miss({ far: 1, spin: 0.35 })).toBeGreaterThan(far * 1.3);
+    expect(miss({ far: 1, spin: 2.5 })).toBeLessThan(far * 1.05);
   });
   it('the ball sits in the hands while the bar fills: the set leaves setLoad after the ball reaches them', () => {
     const r = setRep({ key: 'OH' });
@@ -774,6 +896,93 @@ describe('the timed set (real contact system)', () => {
     expect(early.landed.x).toBeGreaterThan(OH_TARGET.x + 0.2);
     expect(late.apex).toBeLessThan(good.apex);
   });
+  it('a pass coming down over the tape is yours to set, not to block: the bar shows it coming, and the middle', () => {
+    const r = setRep({ oneHand: true, key: 'OH' });
+    expect(r.pre).not.toBeNull();
+    expect(r.pre!.option?.key).toBe('MB');
+    expect(r.pre!.oneHand).toBe(true);
+    // (the ring shows the green it will be graded in: one hand's, on the catch)
+    expect(r.pre!.green).toBeCloseTo(SET_LEVELS.easy.green[0] * CONTACT.oneHand.share, 6);
+  });
+
+  it('your one-hand set (a ball over the tape) leaves as you press: no load in the hand, and never a lift', () => {
+    const r = setRep({ oneHand: true, key: 'MB', releaseAt: null });
+    expect(r.act?.oneHand).toBeDefined();
+    expect(r.setT - r.T).toBeLessThan(2 * DT);
+    expect(r.set.fault).toBeUndefined();
+    expect(r.set.grade).toBe('Perfect');
+    expect(r.set.note).toContain('One hand · MB');
+  });
+
+  it('with Auto jump set on, the body goes up for a pass over the tape by itself, and you set it with one hand', () => {
+    const r = setRep({ oneHand: true, autoJump: true, key: 'OH' });
+    expect(r.act?.oneHand).toBeDefined();
+    expect(r.picked?.key).toBe('MB');
+    expect(r.set.grade).toBe('Perfect');
+    expect(Math.hypot(r.landed.x - MB_TARGET.x, r.landed.z - MB_TARGET.z)).toBeLessThan(0.4);
+  });
+
+  it('a backup setting a ball over the tape (no middle to set) sets it as a backup does: not one-handed, to the pin they picked', () => {
+    const r = setRep({ oneHand: true, noMiddle: true, key: 'OH' });
+    expect(r.act?.oneHand).toBeUndefined();
+    expect(r.picked?.key).toBe('OH');
+  });
+
+  it('on every level one hand is harder than two: its green is narrower than a clean two-hand set, and never luck (a frame of the slow-mo at the catch)', () => {
+    const frame = ASSIST.setSlowmoCatch / 60;
+    for (const level of SET_LEVEL_IDS) {
+      const mb = setRep({ oneHand: true, key: 'MB', level }).result!.window;
+      const pin = setRep({ oneHand: true, key: 'OH', keyAfter: 'OPP', presses: [-0.05], level }).result!.window;
+      expect(mb, level).toBeLessThan(SET_LEVELS[level].green[0]);
+      expect(pin, level).toBeLessThanOrEqual(mb);
+      expect(pin * 2, level).toBeGreaterThanOrEqual(frame);
+    }
+  });
+
+  it('a ball wholly past the net when it reaches your hands is theirs: no set (rule 11.4.1)', () => {
+    for (const late of [0.02, 0.04]) {
+      const r = setRep({ oneHand: true, key: 'MB', presses: [late] });
+      expect(r.set, `pressed ${late} s late`).toBeNull();
+    }
+  });
+
+  it('on a ball over the net the game picks the middle for you, whoever you had picked', () => {
+    for (const key of [null, 'OH', 'OPP'] as const) {
+      const r = setRep({ oneHand: true, key });
+      expect(r.picked?.key, `picked ${key}`).toBe('MB');
+      expect(Math.hypot(r.landed.x - MB_TARGET.x, r.landed.z - MB_TARGET.z), `picked ${key}`).toBeLessThan(0.4);
+    }
+  });
+
+  it('a pin from one hand is your call once the ball is over, and graded far harder: a catch green to the middle is not to the pin', () => {
+    // (early: a ball over the tape is gone past the net a few hundredths after it comes)
+    const early = -SET_LEVELS.easy.green[0] * CONTACT.oneHand.share * 0.6;
+    const mb = setRep({ oneHand: true, key: 'OH', presses: [early] });
+    expect(mb.picked?.key).toBe('MB');
+    expect(mb.set.grade).toBe('Perfect');
+    const pin = setRep({ oneHand: true, key: 'OH', keyAfter: 'OPP', presses: [early] });
+    expect(pin.picked?.key).toBe('OPP');
+    expect(pin.set.grade).not.toBe('Perfect');
+    expect(pin.result!.window).toBeCloseTo(mb.result!.window * CONTACT.oneHand.pinWindow, 6);
+    // and a short ball, never a high one
+    expect(pin.apex).toBeLessThan(OPP_TARGET.y + CONTACT.oneHand.pinApex + 0.15);
+  });
+
+  it('the key of the hitter you already had picked (Keep my pick), pressed again once the ball is over, is that pin you chose', () => {
+    const early = -SET_LEVELS.easy.green[0] * CONTACT.oneHand.share * 0.6;
+    const pin = setRep({ oneHand: true, key: 'OH', keyAfter: 'OH', presses: [early] });
+    expect(pin.picked?.key).toBe('OH');
+  });
+
+  it('a pin from one hand is your call with no frame drawn too: when the ball shows as over is read from the step, not the preview', () => {
+    const early = -SET_LEVELS.easy.green[0] * CONTACT.oneHand.share * 0.6;
+    const pin = setRep({ oneHand: true, key: 'OH', keyAfter: 'OPP', presses: [early], noPreview: true });
+    expect(pin.pre).toBeNull();
+    expect(pin.picked?.key).toBe('OPP');
+    const mb = setRep({ oneHand: true, key: 'OH', presses: [early], noPreview: true });
+    expect(mb.picked?.key).toBe('MB');
+  });
+
   it('a set picked with a key goes to that hitter wherever the camera looks', () => {
     const r = setRep({ key: 'OH', lookAt: 'OPP' });
     expect(r.picked?.key).toBe('OH');

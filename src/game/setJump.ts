@@ -1,9 +1,9 @@
 import * as THREE from 'three';
-import { AI, BALL, PLAYER, SIM, TIMING } from '../config';
+import { BALL, CONTACT, PLAYER, SIM, TIMING } from '../config';
 import { dirFromYaw } from '../core/mathx';
 import type { V3 } from '../physics/ball';
 import { Athlete } from './athlete';
-import { SETTER_SPOT } from './plays';
+import { passZone } from './passZone';
 
 /**
  * The jump set: the setter meets the pass at the top of a small jump, higher and sooner than off
@@ -35,6 +35,8 @@ export interface SetTouchKind {
 }
 export const USER_TOUCH: SetTouchKind = { above: 0, hold: TIMING.setLoad };
 export const AI_TOUCH: SetTouchKind = { above: 0, hold: 0 };
+/** a ball the hands would only meet over the net: met over the tape with the net arm up, and sent at once (one hand) */
+export const TAPE_TOUCH: SetTouchKind = { above: CONTACT.setReachUp, hold: 0 };
 
 /** a setter's hop: its height, and where the body is at the catch (the ball is then in the hands across the top) */
 export interface SetHop {
@@ -93,8 +95,9 @@ export interface SetJumpPlan {
 
 /**
  * The jump `a` would take to set the ball now in flight (at `now`), or null when there is none
- * to take: the ball never comes down onto the hands, the pass is out of system (it comes down
- * further than AI.outOfSystem from the setter's spot), or the moment to plant has gone.
+ * to take: the ball never comes down onto the hands, the pass is out of system (HIGH!: AI.zones;
+ * in system, on the tape and semi-system it is jump-set: a setter goes up for every ball they
+ * can, MatusGib 2026-12-05), or the moment to plant has gone.
  */
 export function planSetJump(a: Athlete, flight: Flight, now: number, touch: SetTouchKind = USER_TOUCH): SetJumpPlan | null {
   const hop = setHop(a, touch.hold);
@@ -103,7 +106,8 @@ export function planSetJump(a: Athlete, flight: Flight, now: number, touch: SetT
   const pressT = catchT - hop.lead;
   if (now > pressT + PLAYER.setJump.late) return null;
   const at = flight.posAt(catchT, { x: 0, y: 0, z: 0 });
-  if (Math.hypot(at.x - SETTER_SPOT.x * a.side, at.z - SETTER_SPOT.z * a.side) > AI.outOfSystem) return null;
+  const zone = passZone(at, a.side);
+  if (zone === 'out') return null;
   return { pressT, catchT, feetY: hop.feetY, vy: hop.vy, at, hop };
 }
 

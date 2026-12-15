@@ -20,6 +20,8 @@ export interface ServeRunOptions {
    * toss from a standing start `back` m behind the end line (the Serve drill stands them at `SERVE[kind].back`).
    */
   user?: { back: number };
+  /** how hard the server hits it (m/s off the hand), in place of the pace they draw */
+  pace?: number;
   role?: 'OH' | 'OPP' | 'MB' | 'S' | 'L';
   /** the rolls of the simulation's dice (0.5 every time unless given: no spread on the aim, the same float every serve) */
   rand?: () => number;
@@ -93,6 +95,7 @@ export function serveRun(o: ServeRunOptions = {}) {
   for (let i = 0; i < SIM.hz * 8; i++) {
     const z0 = ball.pos.z;
     s.step();
+    if (o.pace !== undefined && brain.phase === 'toss') brain.pace = o.pace;
     const now = sim.simTime;
     if (Number.isNaN(r.tossT) && ball.lastTouch?.kind === 'feed') r.tossT = now;
     // the run-up as the server's body shows it (the brain's plan is its own): the step they break into the run, and the step they plant
