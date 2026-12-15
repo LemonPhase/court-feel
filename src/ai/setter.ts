@@ -287,8 +287,9 @@ export class SetterBrain implements Brain {
     const bp = ball.pos;
     act.contactPoint.set(bp.x, bp.y, bp.z);
     // a ball over the net two hands can't get round: the team's setter plays it with the net hand
-    // (a backup, and a drill's feeder, set it as ever)
-    if (!this.bump && this.jumps && oneHandBall(bp, a.side)) act.oneHand = oneHandKind(bp, call.target, this.faceYaw);
+    // (a backup, and a drill's feeder, set it as ever). Read where the ball is now, as TeamAI.callSet
+    // does: a ball the read had over the tape that is not at the touch is set with two hands, and drawn so
+    act.oneHand = !this.bump && this.jumps && oneHandBall(bp, a.side) ? oneHandKind(bp, call.target, this.faceYaw) : undefined;
     // imprecision: grows when the setter was moving, and with a harder set (a worse pass, a longer set)
     const harder = call.hitter?.isUser ? 1 : (call.err ?? 1);
     const err = this.accuracy * (0.4 + Math.min(1.5, a.speed) * 0.5) * harder;
