@@ -1087,7 +1087,11 @@ export class ContactSystem {
         this.firstTouchOut(a, form, from, T, sp, k, share, diveEdge(dBest, r), incoming, out);
         if (!capped || this.passStaysUp(from, out, this._w, T.y, a.side)) break;
         if (i >= F.cap.tries) {
-          this.firstTouchOut(a, form, from, T, sp, 0, 0, diveEdge(dBest, r), incoming, out);
+          // (aimed with no spread and no bounce: the plain aim. It is sent even if it too would
+          // not stay up, which the cap's tries have never been seen to reach: 0 of 4,191 Perfect
+          // receptions in the all-AI probe, tests/firstTouch.probe.test.ts)
+          k = 0;
+          this.firstTouchOut(a, form, from, T, sp, k, 0, diveEdge(dBest, r), incoming, out);
           break;
         }
         k *= F.cap.shrink;
