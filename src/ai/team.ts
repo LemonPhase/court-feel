@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AI, BALL, CONTACT, COURT, PLAYER, TIMING, type PositionId } from '../config';
+import { AI, BALL, CONTACT, COURT, PLAYBOOK, PLAYER, TIMING, type PositionId } from '../config';
 import { clamp, lerp, Rng, wrapAngle, yawFromDir } from '../core/mathx';
 import type { V3 } from '../physics/ball';
 import type { Athlete, AthleteCmd } from '../game/athlete';
@@ -18,7 +18,6 @@ import { planSetJump, setHop } from '../game/setJump';
 import {
   attackHeight,
   BACKUP_TARGET,
-  HUT_APEX,
   isQuick,
   laneFor,
   PIPE_HIGH_Z,
@@ -1537,7 +1536,7 @@ export class TeamAI {
     const zone = read ? read.zone : passZone(at, s);
     const said = setter !== this.players.get('S') ? 'out' : read ? read.call : zone === 'tight' ? 'in' : zone;
     const E = AI.zones.err;
-    const high = !set.time && set.apex - set.target.y >= HUT_APEX;
+    const high = !set.time && set.apex - set.target.y >= PLAYBOOK.hut;
     const z =
       said === 'out' || said === 'help' ? E.out : said === 'semi' ? E.semi : zone === 'tight' ? (high ? E.tightHigh : E.tight) : E.in;
     const R = AI.setError;

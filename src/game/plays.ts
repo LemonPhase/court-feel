@@ -1,4 +1,4 @@
-import { AI, CONTACT, COURT, PLAYER, type PositionId, type SetTier } from '../config';
+import { AI, CONTACT, COURT, PLAYBOOK, PLAYER, type PositionId, type SetTier } from '../config';
 import { clamp } from '../core/mathx';
 import type { V3 } from '../physics/ball';
 import { predictJump } from './approach';
@@ -253,13 +253,10 @@ const own = (pos: 'OH' | 'MB' | 'OPP', short: string): SetPlay => BASE_CALLS[pos
  * or as near as the run allows: nothing gives the play away before they break inside (AI.insideRun).
  * A slide is not here: it needs a one-foot take-off off a curved run, which hitters can't do yet.
  */
-/** a hut: the lower, quicker high ball to a pin (m over the hitter's hand), the outside's set off a semi-system pass past the 3 m line */
-export const HUT_APEX = 1.15;
-
 export const SETTER_PLAYS: Record<'OH' | 'MB' | 'OPP' | 'PIPE', SetPlay[]> = {
   OH: [
     own('OH', 'High'),
-    { name: 'Hut (lower outside)', short: 'Hut', lane: { ...LANES.OH, apexAbove: HUT_APEX, label: 'Outside hut' }, tier: 'hut' },
+    { name: 'Hut (lower outside)', short: 'Hut', lane: { ...LANES.OH, apexAbove: PLAYBOOK.hut, label: 'Outside hut' }, tier: 'hut' },
     own('OH', 'Go'),
     own('OH', '3'),
     {

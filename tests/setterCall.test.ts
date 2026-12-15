@@ -1,18 +1,8 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { AI, CONTACT, COURT, type PositionId } from '../src/config';
+import { AI, CONTACT, COURT, PLAYBOOK, type PositionId } from '../src/config';
 import { Athlete } from '../src/game/athlete';
-import {
-  attackHeight,
-  handSetAllowed,
-  HUT_APEX,
-  laneFor,
-  LANES,
-  needsGoodPass,
-  SET_PLAYS,
-  SETTER_SPOT,
-  SETTER_TARGET,
-} from '../src/game/plays';
+import { attackHeight, handSetAllowed, laneFor, LANES, needsGoodPass, SET_PLAYS, SETTER_SPOT, SETTER_TARGET } from '../src/game/plays';
 import { HitterBrain } from '../src/ai/hitter';
 import { offNet } from '../src/game/passZone';
 import { USER_SLOT, type SetterRead } from '../src/ai/team';
@@ -441,7 +431,7 @@ describe('semi-system, the tape ball and the late setter (Mini Rally)', () => {
     expect(near.above).toBeCloseTo(call('Go').lane.apexAbove, 6);
     const far = rep('Go', SETTER_TARGET.x, 3.3);
     expect(far.team.read!.call).toBe('semi');
-    expect(far.above).toBeCloseTo(HUT_APEX, 6);
+    expect(far.above).toBeCloseTo(PLAYBOOK.hut, 6);
     expect((far.set as { time?: number }).time).toBeUndefined();
   });
 

@@ -1,10 +1,10 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { ASSIST, BALL, CONTACT, COURT, SET_LEVEL_IDS, SET_LEVELS, SIM, TIMING, type SetLevel } from '../src/config';
+import { ASSIST, BALL, CONTACT, COURT, PLAYBOOK, SET_LEVEL_IDS, SET_LEVELS, SIM, TIMING, type SetLevel } from '../src/config';
 import { Rng } from '../src/core/mathx';
 import { Athlete } from '../src/game/athlete';
 import type { ContactEvent, SetOption, SetPreview } from '../src/game/contact';
-import { attackHeight, D_PLAY, HUT_APEX, isQuick, LANES, needsGoodPass, SETTER_PLAYS, SETTER_SPOT } from '../src/game/plays';
+import { attackHeight, D_PLAY, isQuick, LANES, needsGoodPass, SETTER_PLAYS, SETTER_SPOT } from '../src/game/plays';
 import { callOptions, callSheet, dumpOption, type CallHitters } from '../src/game/callRuns';
 import { headlessGame } from './headlessGame';
 import { COMBOS } from '../src/game/combos';
@@ -165,7 +165,7 @@ describe('the set window: your touch and the level set its size', () => {
     expect(near.o('OH')!.outOfSystem).toBeFalsy();
     const far = sheet(3.3);
     expect(far.o('OH')!.label).toBe('OH Hut');
-    expect(far.o('OH')!.apex - attackHeight(far.oh)).toBeCloseTo(HUT_APEX, 6);
+    expect(far.o('OH')!.apex - attackHeight(far.oh)).toBeCloseTo(PLAYBOOK.hut, 6);
     // (beyond the 3 m line no quick: no middle on the sheet)
     expect(far.o('MB')).toBeUndefined();
   });

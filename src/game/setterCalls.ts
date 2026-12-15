@@ -206,9 +206,8 @@ export class SetterCalls {
 
   /** out of system: the fast set this hitter can be asked for (their call if it is one, else their first fast one) */
   fastPlay(k: SetterKey): SetPlay | null {
-    const plays = this.plays(k);
-    const called = plays[this.call[k] % plays.length];
-    return needsGoodPass(called) ? called : (plays.find(needsGoodPass) ?? null);
+    const called = this.called(k);
+    return needsGoodPass(called) ? called : (this.plays(k).find(needsGoodPass) ?? null);
   }
 
   /** out of system: this hitter was asked for their fast set and is running it */
@@ -235,8 +234,7 @@ export class SetterCalls {
   /** the call a hitter runs (out of system and asked: their fast set; off a semi-system pass, the set it allows) */
   play(k: SetterKey): SetPlay {
     if (this.asksFast(k)) return this.fastPlay(k)!;
-    const plays = this.plays(k);
-    const called = plays[this.call[k] % plays.length];
+    const called = this.called(k);
     const s = this.semi;
     return (s && semiPlay(k, called, s, s.side)) || called;
   }
@@ -244,7 +242,13 @@ export class SetterCalls {
   /** off this semi-system pass this hitter has no set (the middle beyond the 3 m line: no quick) */
   semiOff(k: SetterKey): boolean {
     const s = this.semi;
-    return !!s && !semiPlay(k, this.plays(k)[this.call[k] % this.plays(k).length], s, s.side);
+    return !!s && !semiPlay(k, this.called(k), s, s.side);
+  }
+
+  /** the call this hitter has on, as called before the pass (what the pass makes of it: `play`) */
+  private called(k: SetterKey): SetPlay {
+    const plays = this.plays(k);
+    return plays[this.call[k] % plays.length];
   }
 
   /** where a hitter's high ball goes (out of system, or asked for one) */

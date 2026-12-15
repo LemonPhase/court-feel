@@ -904,6 +904,9 @@ export const ASSIST = {
  * X): they would run into each other. The tandem and the X leave 0.75-0.9 m, at two tempos.
  * `nameMax`: the longest name that fits the wheel. `hutTop`: a set that peaks less than this many m
  * over the tape is a hut (medium tempo) on the route strip, higher a high ball; the hut peaks at
- * 1.15 m, the high balls at 1.45-1.65 m (`LANES` in game/plays.ts).
+ * `hut` m, the high balls at 1.45-1.65 m (`LANES` in game/plays.ts).
+ * `hut`: the hut's peak, m over the hitter's hand: the lower, quicker high ball to a pin, and the
+ * outside's set off a semi-system pass past the 3 m line. A set from the floor that peaks at least
+ * this high is a high ball to an AI setter's error off a tight pass (TeamAI.setErr).
  */
-export const PLAYBOOK = { minGap: 0.6, nameMax: 16, hutTop: 1.4 } as const;
+export const PLAYBOOK = { minGap: 0.6, nameMax: 16, hutTop: 1.4, hut: 1.15 } as const;

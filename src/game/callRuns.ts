@@ -142,6 +142,12 @@ const PASS_CALLS: readonly PassCall[] = ['in', 'semi', 'out'];
 export function worseCall(a: PassCall, b: PassCall): PassCall {
   return PASS_CALLS.indexOf(a) > PASS_CALLS.indexOf(b) ? a : b;
 }
+/**
+ * Your pass as the setter takes it at `at` (null: nobody touched it, HIGH!). A ball on the tape
+ * (`tight`) is called in system: the setter jump-sets it, a little less accurately, and the hitters
+ * run their calls (MatusGib, 2026-12-05). Where it matters, the zone (`passZone`) still tells them
+ * apart: the AI setter's error off the tape (`TeamAI.setErr`).
+ */
 export function passCall(at: { x: number; z: number } | null, side: 1 | -1): PassCall {
   const z = at ? passZone(at, side) : 'out';
   return z === 'tight' ? 'in' : z;
