@@ -607,7 +607,7 @@ describe('the approach assist in the Mini Rally: off the net on every pass, and 
       if (lt?.side !== 1 || home.touches !== 1 || lt.kind === 'serve') continue;
       // (our first pass goes over the net: sent there by hand, as too few do to wait for one)
       ball.launch({ x: ball.pos.x, y: ball.pos.y, z: ball.pos.z }, { x: 0, y: 9, z: -ball.pos.z / 0.9 });
-      // (the same first touch, read again)
+      // (the same first touch, read again: the team keeps its answer for a touch in `overFor`)
       ball.lastTouch = lt;
       (home as unknown as { overFor: unknown }).overFor = null;
       expect(home.overpass(game.sim)).toBe(true);

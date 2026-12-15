@@ -839,7 +839,7 @@ export const CONTACT = {
    * in the all-AI probe (68% with no ramp, 94% before the first touch). A float that does not
    * float is an easy ball too, and is eased a little (about 3 points more in system on a standing
    * float). A Perfect pass is eased too, so on a free ball it still comes off nearer its aim than a Good
-   * one (about 0.16 m against 0.3 m, 1 sd), and no two are the same. A mistimed one is eased less: Early and Late keep 0.39 of their spread, a Miss 0.49 of it,
+   * one (about 0.16 m against 0.3 m, 1 sd), and no two are the same. A mistimed one is eased less: Early and Late keep 0.43 of their spread, a Miss 0.53 of it,
    * so on a free ball a platform out late still comes off about 0.65 m off the net from its aim
    * (1 sd, ball control 0.8), against 0.24 m timed Good (the first version eased every grade alike:
    * a late free ball came off within 0.24 m, as close as a Good one, and the timing barely mattered

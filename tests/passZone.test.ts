@@ -46,7 +46,7 @@ describe('where the setter takes the pass', () => {
     expect(offNet({ z: -0.05 }, 1)).toBeCloseTo(-0.05);
   });
 
-  it('semi-system: the middle can still get a quick from inside the 3 m line, at a quarter of the chance, half within 2 m of it; from further off never', () => {
+  it('semi-system: the middle can still get a quick from inside the 3 m line, at a quarter of the chance, half within 2 m of the net; from further off never', () => {
     expect(middleQuick('in', 1.0)).toBe(1);
     expect(middleQuick('tight', 0.1)).toBe(1);
     expect(middleQuick('semi', 1.6)).toBeCloseTo(0.5, 9);
