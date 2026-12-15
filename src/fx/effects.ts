@@ -296,8 +296,11 @@ export class Effects {
     });
     ev.on('crowd', ({ amount, cheer }) => this.audio.crowd(amount, cheer));
     ev.on('setterCall', ({ athlete, call }) => {
+      // (a set is on, in system or semi-system: the short "go!", whatever the bubble names, as an
+      // in-system 1! or FAST! has always shouted. Turned down: a voice for each set's name; the
+      // bubble's colour, gold, says the pass was semi-system)
       const d = athlete.pos.distanceTo(g.rig.camera.position);
-      this.audio.shout(call === 'in' ? 'go' : call === 'out' ? 'high' : 'help', clamp01(1.2 - d / 12));
+      this.audio.shout(call === 'in' || call === 'semi' ? 'go' : call === 'out' ? 'high' : 'help', clamp01(1.2 - d / 12));
     });
   }
 

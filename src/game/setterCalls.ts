@@ -1,5 +1,6 @@
 import { PLAYBOOK } from '../config';
 import { COMBOS, type Combo } from './combos';
+import { semiPlay } from './semiSystem';
 import { D_PLAY, isQuick, LANES, needsGoodPass, SETTER_PLAYS, SETTER_TARGET, type AttackLane, type SetPlay } from './plays';
 
 /** the hitters a setter can pick, in key order: 1 outside, 2 middle, 3 opposite, 4 pipe */
@@ -60,12 +61,19 @@ export function clashes(calls: Record<SetterKey, string>): boolean {
  */
 export class SetterCalls {
   pick: SetPick | null = null;
+  /**
+   * Every key press so far (1-5), the picked hitter's key again too. A press is a choice even when
+   * it leaves the pick as it was (Keep my pick): the one-hand set counts presses, not changes.
+   */
+  presses = 0;
   /** the pass is on its way: tempos are locked */
   locked = false;
   /** the hitters run your calls (false for a backup's set: every ball goes up high, the keys only pick) */
   canCall = true;
   /** this ball's pass is out of system: high balls, unless you ask a hitter for their fast set */
   oos = false;
+  /** this ball's pass is semi-system, taken here: each hitter runs the set it allows (semiPlay) */
+  semi: { x: number; z: number; side: 1 | -1 } | null = null;
   /** the setter is front row: the opposite hits the D from the back row, and the dump is on */
   frontRow = false;
   /** the dump goes deep (the far corner) instead of short behind the block */
@@ -89,6 +97,7 @@ export class SetterCalls {
   }
 
   press(k: SetPick): void {
+    this.presses++;
     if (k === 'DUMP') {
       if (!this.frontRow) return;
       if (this.pick === 'DUMP') this.dumpDeep = !this.dumpDeep;
@@ -151,10 +160,11 @@ export class SetterCalls {
     });
   }
 
-  /** the pass is played: lock the tempos; `oos` it is out of system */
-  lock(oos = false): void {
+  /** the pass is played: lock the tempos; `oos` it is out of system, `semi` where a semi-system pass is taken */
+  lock(oos = false, semi: { x: number; z: number; side: 1 | -1 } | null = null): void {
     this.locked = true;
     this.oos = oos;
+    this.semi = oos ? null : semi;
   }
 
   /**
@@ -168,6 +178,7 @@ export class SetterCalls {
     }
     this.locked = false;
     this.oos = false;
+    this.semi = null;
     this.high.clear();
     this.fast.clear();
     this.late = null;
@@ -195,9 +206,8 @@ export class SetterCalls {
 
   /** out of system: the fast set this hitter can be asked for (their call if it is one, else their first fast one) */
   fastPlay(k: SetterKey): SetPlay | null {
-    const plays = this.plays(k);
-    const called = plays[this.call[k] % plays.length];
-    return needsGoodPass(called) ? called : (plays.find(needsGoodPass) ?? null);
+    const called = this.called(k);
+    return needsGoodPass(called) ? called : (this.plays(k).find(needsGoodPass) ?? null);
   }
 
   /** out of system: this hitter was asked for their fast set and is running it */
@@ -221,9 +231,22 @@ export class SetterCalls {
     return k;
   }
 
-  /** the call a hitter runs (out of system and asked: their fast set) */
+  /** the call a hitter runs (out of system and asked: their fast set; off a semi-system pass, the set it allows) */
   play(k: SetterKey): SetPlay {
     if (this.asksFast(k)) return this.fastPlay(k)!;
+    const called = this.called(k);
+    const s = this.semi;
+    return (s && semiPlay(k, called, s, s.side)) || called;
+  }
+
+  /** off this semi-system pass this hitter has no set (the middle beyond the 3 m line: no quick) */
+  semiOff(k: SetterKey): boolean {
+    const s = this.semi;
+    return !!s && !semiPlay(k, this.called(k), s, s.side);
+  }
+
+  /** the call this hitter has on, as called before the pass (what the pass makes of it: `play`) */
+  private called(k: SetterKey): SetPlay {
     const plays = this.plays(k);
     return plays[this.call[k] % plays.length];
   }

@@ -12,19 +12,24 @@ import {
   callSpot,
   canAskFast,
   holdForHigh,
+  passCall,
   passToUser,
   startCallRuns,
   syncRuns,
+  worseCall,
   type CallHitters,
+  type PassCall,
 } from '../callRuns';
 import type { ContactEvent } from '../contact';
 import type { AiHost } from '../brains';
 import type { Outcome } from '../judge';
-import { attackHeight, BACKUP_TARGET, isQuick, laneFor, needsGoodPass, quickSpot, SET_PLAYS, SETTER_SPOT, type SetPlay } from '../plays';
+import { attackHeight, BACKUP_TARGET, isQuick, laneFor, needsGoodPass, quickSpot, SET_PLAYS, type SetPlay } from '../plays';
 import { rallyAttackPhase, type AttackTarget } from '../approachAssist';
 import { solveApex } from '../../physics/solve';
 import { wheelPlays } from '../playbook';
 import type { RouteView } from '../routes';
+import { semiPlay } from '../semiSystem';
+import { laneApex } from '../setFlight';
 import { DEFAULT_PICK, SETTER_KEYS, SetterCalls, type SetPick, type SetterKey } from '../setterCalls';
 import { kbd } from '../../core/kbd';
 import type { GuideMark, RingMark } from './markers';
@@ -73,8 +78,11 @@ export class MiniRally extends Mode {
   private callsFor: unknown = null;
   /** the hitters the user sets, by key (outside OH1, middle, opposite, pipe OH2) */
   private hitters: CallHitters = new Map();
-  /** the pass to the user setter is off the net: everything goes up high, no middle */
-  private outOfSystem = false;
+  /** the pass to the user setter: off a HIGH! one the fast calls are off (a high ball), no middle; off a semi-system one each runs the set it allows */
+  private pass: PassCall = 'in';
+  private get outOfSystem(): boolean {
+    return this.pass === 'out';
+  }
   /** the first ball you called HELP on (said once) */
   private helpFor: unknown = null;
   /** the floor ring at the spot the user is setting to */
@@ -91,6 +99,8 @@ export class MiniRally extends Mode {
    */
   teardown(): void {
     this.g.hud.runRings(null, null);
+    // (your eyes are your own again in the next drill)
+    this.g.me.gaze = null;
     super.teardown();
   }
 
@@ -201,24 +211,44 @@ export class MiniRally extends Mode {
 
   /**
    * Our setter has read the pass. Out of system ("HIGH!": no quick, a called fast set goes
-   * up high) is always called; in system only when your call needs the good pass (a quick, a
-   * go, a fast back...), to say it is on. Shown in a bubble over the setter and shouted.
+   * up high) is always called; in system only when your call needs the good pass (a quick, a go,
+   * a fast back...), to say it is on. Off a semi-system pass the call is the set you run there
+   * (semiPlay: "GO!" or "HUT!", "SHOOT!" or "BACK 1!", "NO QUICK" past the 3 m line), when it is a
+   * fast one or not your call. After your own blocked attack it is HIGH! off any pass (`COVER_PLAY`). Shown in a bubble over the setter and shouted.
    */
   private setterCall(r: SetterRead): void {
     const g = this.g;
     // HELP called for you at the read (Settings: Auto help call): as if you had pressed H, which a
     // lesson does not silence either (your hitters must still wait for a high ball)
     if (r.setter === g.me && r.call === 'help') return this.callHelp();
+    // a ball the setter can only get up (it never comes to the hands): no set, so no call
+    if (r.bumps) return;
     // tutorial reps are a quiet court: no setter bubble (the lesson is one coach line)
     if (g.tutorial.active) return;
     if (!this.hitter) return;
     const play = this.play;
     let word: string;
     let sub: string;
-    if (r.call === 'in') {
+    // (you were just blocked at a pin and your team covered it: your next ball is a high one, off any pass)
+    const cover = !!this.home.coverPlay && (r.call === 'in' || r.call === 'semi');
+    if (cover) {
+      word = 'HIGH!';
+      sub = 'off the cover';
+    } else if (r.call === 'in') {
       if (!play || !needsGoodPass(play)) return;
       word = `${play.short.toUpperCase()}!`;
       sub = 'in system';
+    } else if (r.call === 'semi') {
+      const run = this.semiRun(r);
+      if (this.position === 'MB') {
+        word = run ? `${run.short.toUpperCase()}!` : 'NO QUICK';
+        sub = run ? 'semi-system · only if you are up' : 'semi-system';
+      } else {
+        // (a high ball stays your high ball: nothing to call)
+        if (!play || !run || (run === play && !needsGoodPass(run))) return;
+        word = `${run.short.toUpperCase()}!`;
+        sub = 'semi-system';
+      }
     } else if (r.call === 'out') {
       word = 'HIGH!';
       sub = this.position === 'MB' ? 'out of system · no quick' : 'out of system';
@@ -229,10 +259,11 @@ export class MiniRally extends Mode {
     }
     const s = r.setter;
     // (the 0.42 m a call's bubble sits over a head stays written in these callbacks: see MINI_RALLY in config)
-    g.hud.call(this.setterName(s), word, sub, r.call === 'in' ? 'in' : 'out', (out) =>
+    const call = cover ? 'out' : r.call;
+    g.hud.call(this.setterName(s), word, sub, call === 'in' || call === 'semi' ? call : 'out', (out) =>
       out.set(s.rpos.x, s.rpos.y + s.height + 0.42, s.rpos.z),
     );
-    g.events.emit('setterCall', { athlete: s, call: r.call });
+    g.events.emit('setterCall', { athlete: s, call });
   }
 
   /**
@@ -247,6 +278,12 @@ export class MiniRally extends Mode {
     applyCalls(this.hitters, this.setterCalls, true);
     g.hud.call('YOU', 'HELP!', "can't get there", 'out', (out) => out.set(g.me.rpos.x, g.me.rpos.y + g.me.height + 0.42, g.me.rpos.z));
     g.events.emit('setterCall', { athlete: g.me, call: 'help' });
+  }
+
+  /** off this semi-system pass, the set you run (null: the middle, no quick from there) */
+  private semiRun(r: SetterRead): SetPlay | null {
+    const play = this.play;
+    return play ? semiPlay(this.position as SetterKey, play, r.at, 1) : null;
   }
 
   /** who is setting for us: the setter, or the libero backing up when the setter played the first ball */
@@ -354,9 +391,9 @@ export class MiniRally extends Mode {
     return Math.hypot(me.pos.x - lane.sx, me.pos.z - lane.sz) > ASSIST.approach.transitionNear;
   }
 
-  /** your call (or your position's first) and its lane */
+  /** your call (or your position's first) as you run it on this ball (off a semi-system pass, the set it allows: `TeamAI.userCall`) and its lane */
   private yourCall(): { play: SetPlay | null; lane: ReturnType<typeof laneFor> } {
-    const play = this.home.userPlay ?? SET_PLAYS[this.position]?.[0] ?? null;
+    const play = this.home.userCall() ?? SET_PLAYS[this.position]?.[0] ?? null;
     return { play, lane: play?.lane ?? laneFor(this.position, 1) };
   }
 
@@ -369,7 +406,7 @@ export class MiniRally extends Mode {
     g.ball.ensurePrediction(g.env).posAt(ps.t, from);
     const y = attackHeight(g.me);
     const contact = new THREE.Vector3(lane.x, y, lane.z);
-    const arc = solveApex(from, contact, y + lane.apexAbove, { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
+    const arc = solveApex(from, contact, laneApex(lane, from, y), { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
     return { kind: 'point', contact, tc: ps.t + arc.T, key };
   }
 
@@ -453,7 +490,7 @@ export class MiniRally extends Mode {
     this.phase = 'prepare';
     this.t = 0;
     this.userTouches = 0;
-    this.outOfSystem = false;
+    this.pass = 'in';
     // (after a point the calls were freed at its end, so what you picked since stays; a re-serve
     // in the middle of a rally frees them here)
     if (this.setterCalls.locked) this.setterCalls.nextBall(g.settings.keepSetPick);
@@ -603,13 +640,17 @@ export class MiniRally extends Mode {
     // the user as setter: their hitters at their calls. As the libero backing up the setter (who
     // played the first ball) the set is out of system: high balls to the pins, no quick, no pipe
     const backup = a !== this.home.players.get('S');
-    const far = Math.hypot(a.pos.x - SETTER_SPOT.x, a.pos.z - SETTER_SPOT.z) > AI.outOfSystem;
-    const opts = callOptions(this.g, this.hitters, this.setterCalls, backup || this.outOfSystem || far);
+    const call = backup ? 'out' : worseCall(this.pass, passCall(a.pos, a.side));
+    const opts = callOptions(this.g, a, this.hitters, this.setterCalls, call === 'out');
     return backup ? opts.filter((o) => o.key !== 'PIPE') : opts;
   }
 
   setPick(a: Athlete): SetPick | null {
     return a === this.g.me ? this.setterCalls.pick : null;
+  }
+
+  setPresses(a: Athlete): number {
+    return a === this.g.me ? this.setterCalls.presses : 0;
   }
 
   /** the setter picks any hitter; the libero, backing up, only the pins (a high ball) */
@@ -662,6 +703,12 @@ export class MiniRally extends Mode {
     const read = this.hitter && this.home.touches === 1 ? this.read : null;
     const who = read ? this.setterName(read.setter) : 'SETTER';
     if (read?.call === 'out') return `${who}: HIGH · out of system · ${me.role === 'MB' ? 'no quick this time' : 'wait for the high ball'}`;
+    if (read?.call === 'semi') {
+      const run = this.semiRun(read);
+      if (me.role === 'MB')
+        return `${who}: semi-system · ${run ? `run the ${run.short.toLowerCase()}, it may still come` : 'no quick this time'}`;
+      return `${who}: semi-system · ${run ? `your ${run.short.toLowerCase()}` : 'your set'}`;
+    }
     if (read?.call === 'help') return `${who}: HELP · they can't get to it · no set this time`;
     if ((me.role === 'MB' || (this.play && isQuick(this.play))) && this.home.passToSetter(g))
       return `QUICK · ${read ? 'in system · ' : ''}run in now · ${kbd('Space')} as the setter touches it · hold/release ${kbd('LMB')}`;
@@ -740,8 +787,8 @@ export class MiniRally extends Mode {
       const mine = lt?.athlete === g.me;
       if (lt && this.setterCalls.touched({ mine, kind: lt.kind, ours: lt.side === 1 }, this.home.touches, g.settings.keepSetPick)) {
         // a pass for you to set: your hitters run your calls (the fast ones before your touch)
-        this.outOfSystem = false;
-        if (this.userSetter && !mine) this.outOfSystem = startCallRuns(g, g.me, this.hitters, this.setterCalls);
+        this.pass = 'in';
+        if (this.userSetter && !mine) this.pass = startCallRuns(g, g.me, this.hitters, this.setterCalls);
       }
     }
     // until the pass, your hitters line up for your calls

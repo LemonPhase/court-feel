@@ -1,7 +1,7 @@
-import { AI, CONTACT, SET_LEVELS, TIMING, type SetLevel } from '../config';
+import { CONTACT, SET_LEVELS, TIMING, type SetLevel } from '../config';
 import { clamp01, lerp } from '../core/mathx';
 import type { Grade } from './athlete';
-import { SETTER_SPOT } from './plays';
+import { passZone } from './passZone';
 
 /**
  * The timed set (NBA 2K style): one press per ball. You press as the ball reaches your hands (the
@@ -17,7 +17,7 @@ export interface SetShape {
   window: number;
   /** a quick or a second-tempo set (go, 3 ball, fast back, back 2, shoot, back quick) */
   fast: boolean;
-  /** the setter took it far from their spot: a pass off the net */
+  /** the setter took it out of system (HIGH!: more than AI.zones.semiMax off the net, or outside the court) */
   outOfSystem: boolean;
 }
 
@@ -57,7 +57,7 @@ export function setShape(feet: { x: number; z: number }, side: 1 | -1, fast: boo
   return {
     window: share,
     fast,
-    outOfSystem: Math.hypot(feet.x - SETTER_SPOT.x * side, feet.z - SETTER_SPOT.z * side) > AI.outOfSystem,
+    outOfSystem: passZone(feet, side) === 'out',
   };
 }
 

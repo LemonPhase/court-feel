@@ -14,6 +14,11 @@ const world = (o: THREE.Object3D) => o.getWorldPosition(new THREE.Vector3());
 
 /** the setter's spot, facing the left antenna (the home side's setter faces -x) */
 export const SPOT = { x: 1.1, z: 0.65, yaw: Math.PI / 2 };
+/**
+ * where a one-hand set meets the ball, from the feet: this far (m) to the net side and in front, this
+ * many heights up (where the AI's jump set met a pass 6 cm over the tape: oneHandSet.test.ts)
+ */
+export const ONE_HAND = { side: 0.28, fwd: 0.13, up: 1.17 };
 
 /** the ball's velocity off the hands, for the setter at SPOT (world) */
 export const OUT = {
@@ -74,6 +79,8 @@ export interface SetOpts {
   late?: boolean;
   /** a second set started this long (s) after the touch, while the first one's arms are still coming down */
   again?: number;
+  /** a one-hand set (a ball over the net): the net hand meets it above the net shoulder, a push in front or a flick back */
+  oneHand?: 'front' | 'back';
 }
 
 /**
@@ -96,7 +103,15 @@ export function runSet(opts: SetOpts): { frames: Frame[]; a: Athlete; v: Athlete
   };
   for (let i = 0; i < Math.round(((opts.before ?? 0) + 0.4) * SIM.hz); i++) step();
   const f = dirFromYaw(a.yaw);
-  const zone = new THREE.Vector3(a.pos.x + f.x * HANDS_FWD, a.height + HANDS_UP, a.pos.z + f.z * HANDS_FWD);
+  const r = rightFromYaw(a.yaw);
+  // (one hand: up beside the net shoulder, the right one facing the left pin)
+  const zone = opts.oneHand
+    ? new THREE.Vector3(
+        a.pos.x + r.x * ONE_HAND.side + f.x * ONE_HAND.fwd,
+        a.height * ONE_HAND.up,
+        a.pos.z + r.z * ONE_HAND.side + f.z * ONE_HAND.fwd,
+      )
+    : new THREE.Vector3(a.pos.x + f.x * HANDS_FWD, a.height + HANDS_UP, a.pos.z + f.z * HANDS_FWD);
   v.setZone = zone;
   const ball = new THREE.Vector3();
   const vel = new THREE.Vector3();
@@ -158,14 +173,20 @@ export function runSet(opts: SetOpts): { frames: Frame[]; a: Athlete; v: Athlete
   for (let tau = 0.7; tau > DT / 2; tau -= DT) {
     ball.set(zone.x - vIn.x * tau, zone.y - vIn.y0 * tau + 0.5 * BALL.gravity * tau * tau, zone.z - vIn.z * tau);
     vel.set(vIn.x, vIn.y0 - BALL.gravity * tau, vIn.z);
-    if (!act && !opts.late && tau <= 0.4 + 1e-9) act = a.startAction('set', t);
+    if (!act && !opts.late && tau <= 0.4 + 1e-9) {
+      act = a.startAction('set', t);
+      act.oneHand = opts.oneHand;
+    }
     a.ballPos = ball;
     a.ballVel = vel;
     a.lookAt.copy(ball);
     step();
     sample(-tau + DT);
   }
-  act ??= a.startAction('set', t);
+  if (!act) {
+    act = a.startAction('set', t);
+    act.oneHand = opts.oneHand;
+  }
   // the ball reaches the hands
   ball.copy(zone);
   let tc = t;

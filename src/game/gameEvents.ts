@@ -21,5 +21,5 @@ export type GameEvents = {
   land: { athlete: Athlete; impact: number };
   takeoff: { athlete: Athlete };
   /** a team-mate's call to the user (the setter's read of the pass: in system, high, help) */
-  setterCall: { athlete: Athlete; call: 'in' | 'out' | 'help' };
+  setterCall: { athlete: Athlete; call: 'in' | 'semi' | 'out' | 'help' };
 };

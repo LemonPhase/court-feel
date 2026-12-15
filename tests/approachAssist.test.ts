@@ -20,6 +20,7 @@ import type { SpikeDrill } from '../src/game/modes/spikeDrill';
 import { laneFor, SET_PLAYS } from '../src/game/plays';
 import { guideSpot, ringMet, RunCue, runRings } from '../src/game/runCue';
 import { Athlete, FEET_OFF_NET } from '../src/game/athlete';
+import { solveApex } from '../src/physics/solve';
 import { idleIntent } from '../src/game/intent';
 import { headlessGame } from './headlessGame';
 
@@ -463,7 +464,8 @@ describe('the approach assist in the Mini Rally: off the net on every pass, and 
     // stood: 3.2 m off the start at the pass. Now it starts at the hit (the ball is known to come
     // over). (A go is run before the set: what counts is that the run started from the start.)
     const closest: number[] = [];
-    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
+    // (our side digs their attack and sets it about once in 150 s: rallies until it has five times)
+    for (let seed = 1; closest.length < 5 && seed <= 30; seed++) {
       const game = headlessGame('rally', 'OH', seed);
       (game.host.settings as Settings).approachAssist = 1;
       const mode = game.mode as MiniRally;
@@ -496,7 +498,7 @@ describe('the approach assist in the Mini Rally: off the net on every pass, and 
     }
     expect(closest.length).toBeGreaterThanOrEqual(4);
     expect(closest.filter((d) => d <= ASSIST.approach.transitionNear).length).toBeGreaterThanOrEqual(closest.length - 1);
-  }, 60_000);
+  }, 180_000);
 
   it("a new call before the setter has called the pass is a new run: it is planned and timed again, not the old call's", () => {
     const game = headlessGame('rally', 'OH', 1);
@@ -521,6 +523,41 @@ describe('the approach assist in the Mini Rally: off the net on every pass, and 
       for (let k = 0; k < 120 && game.sim.ball.lastTouch === lt; k++) game.frame();
     }
     expect(checked).toBeGreaterThanOrEqual(2);
+  }, 60_000);
+
+  it('off a semi-system pass the run is to the set you get, not the one you called: an outside who called the 3 is run to the go at the pin', () => {
+    const game = headlessGame('rally', 'OH', 1);
+    (game.host.settings as Settings).approachAssist = 1;
+    const mode = game.mode as MiniRally;
+    const home = mode.home;
+    const me = game.seat.athlete;
+    const plays = SET_PLAYS.OH!;
+    mode.selectCall(plays.findIndex((p) => p.short === '3'));
+    const go = plays.find((p) => p.short === 'Go')!;
+    let sent: unknown = null;
+    let checked = 0;
+    for (let f = 0; f < 90 * 60 && !checked; f++) {
+      game.frame();
+      const ball = game.sim.ball;
+      const lt = ball.lastTouch;
+      if (lt?.side !== 1 || lt.kind === 'serve' || home.touches !== 1 || lt.athlete === me) continue;
+      if (sent !== lt) {
+        // the pass goes 2.4 m off the net
+        sent = lt;
+        const v = { x: 0, y: 0, z: 0 };
+        solveApex({ ...ball.state.p }, { x: 1, y: 2.3, z: 2.4 }, 4.6, { x: 0, y: 0, z: 0 }, v);
+        ball.hit(v, { x: 0, y: 0, z: 0 }, 0, game.sim.simTime);
+        // (you at your run's start, so the run is planned)
+        game.seat.place(go.lane.sx, go.lane.sz, 0);
+        continue;
+      }
+      if (home.read?.touch !== lt || home.read.call !== 'semi') continue;
+      const at = mode.userAttack();
+      if (at?.kind !== 'point') continue;
+      expect(at.contact.x).toBeCloseTo(go.lane.x, 6);
+      checked++;
+    }
+    expect(checked).toBe(1);
   }, 60_000);
 
   it('between points and through the serve, the assist runs nobody: the receive and base spots are yours', () => {
@@ -556,26 +593,32 @@ describe('the approach assist in the Mini Rally: off the net on every pass, and 
   });
 
   it("an outside at the net as our pass goes over is not pulled back to their run's start", () => {
-    // (seed 30: the libero's pass of the first serve goes over the net)
-    const game = headlessGame('rally', 'OH', 30);
+    const game = headlessGame('rally', 'OH', 20);
     (game.host.settings as Settings).approachAssist = 1;
     const mode = game.mode as MiniRally;
     const home = mode.home;
     const me = game.seat.athlete;
+    const { ball } = game.sim;
     const lane = laneFor('OH', 1);
     let at: { x: number; z: number } | null = null;
-    for (let f = 0; f < 60 * 12 && !at; f++) {
+    for (let f = 0; f < 60 * 60 && !at; f++) {
       game.frame();
-      const lt = game.sim.ball.lastTouch;
-      if (lt?.side === 1 && home.touches === 1 && lt.kind !== 'serve' && home.overpass(game.sim)) {
-        game.seat.place(lane.x, 0.8, 0);
-        at = { x: me.pos.x, z: me.pos.z };
-      }
+      const lt = ball.lastTouch;
+      if (lt?.side !== 1 || home.touches !== 1 || lt.kind === 'serve') continue;
+      // (our first pass goes over the net: sent there by hand, as too few do to wait for one)
+      ball.launch({ x: ball.pos.x, y: ball.pos.y, z: ball.pos.z }, { x: 0, y: 9, z: -ball.pos.z / 0.9 });
+      // (the same first touch, read again: the team keeps its answer for a touch in `overFor`)
+      ball.lastTouch = lt;
+      (home as unknown as { overFor: unknown }).overFor = null;
+      expect(home.overpass(game.sim)).toBe(true);
+      game.seat.place(lane.x, 0.8, 0);
+      at = { x: me.pos.x, z: me.pos.z };
     }
     expect(at).not.toBeNull();
     let runs = 0;
     for (let f = 0; f < 40; f++) {
       game.frame();
+      expect(home.touches).toBe(1);
       if (mode.userAttack()) runs++;
     }
     expect(runs).toBe(0);
@@ -911,26 +954,29 @@ describe('the timing rings: when to start your run and when to press jump', () =
   });
 
   it("a set to someone else: your run still plays out, and its path runs from your run's start", () => {
-    // (seed 1000: our setter's first set to the middle comes 26 s in)
-    const game = headlessGame('rally', 'OH', 1000);
-    (game.host.settings as Settings).approachAssist = 1;
-    const mode = game.mode as MiniRally;
-    const me = game.seat.athlete;
     const lane = laneFor('OH', 1);
     let checked = false;
-    for (let f = 0; f < 40 * 60 && !checked; f++) {
-      game.frame();
-      const lt = game.sim.ball.lastTouch;
-      if (lt?.kind === 'set' && lt.side === 1 && mode.home.touches === 2 && mode.home.setFor !== me && me.state === 'ground') {
-        const run = mode.runGuide();
-        if (!mode.runCue.plan) continue;
-        expect(run?.from).toEqual({ x: lane.sx, z: lane.sz });
-        expect(run?.target.kind).not.toBe('ball');
-        checked = true;
+    // (our setter has no liking for you: the case comes up in two minutes on nearly any seed)
+    for (let seed = 1000; seed < 1005 && !checked; seed++) {
+      const game = headlessGame('rally', 'OH', seed);
+      (game.host.settings as Settings).approachAssist = 1;
+      const mode = game.mode as MiniRally;
+      mode.home.userSetBias = 0;
+      const me = game.seat.athlete;
+      for (let f = 0; f < 120 * 60 && !checked; f++) {
+        game.frame();
+        const lt = game.sim.ball.lastTouch;
+        if (lt?.kind === 'set' && lt.side === 1 && mode.home.touches === 2 && mode.home.setFor !== me && me.state === 'ground') {
+          const run = mode.runGuide();
+          if (!mode.runCue.plan) continue;
+          expect(run?.from).toEqual({ x: lane.sx, z: lane.sz });
+          expect(run?.target.kind).not.toBe('ball');
+          checked = true;
+        }
       }
     }
     expect(checked).toBe(true);
-  });
+  }, 60_000);
 
   it('while our pass goes up the spot shows where your run starts; once your run is planned, where you take off', () => {
     const a = hitter(0, 6);

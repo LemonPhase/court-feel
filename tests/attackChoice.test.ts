@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
 import { AI } from '../src/config';
 import type { Athlete } from '../src/game/athlete';
-import { laneFor, SETTER_TARGET } from '../src/game/plays';
+import { attackHeight, laneFor, SETTER_SPOT, SETTER_TARGET } from '../src/game/plays';
 import { HitterBrain } from '../src/ai/hitter';
 import { scene, type Scene } from './scene';
 
@@ -96,11 +97,35 @@ describe('attack shot choice (Mini Rally AI)', () => {
     expect(brain.phase).toBe('approach');
     const f = brain.tempoBall!;
     expect(f).not.toBeNull();
-    expect(f.t - 0.9).toBeCloseTo(AI.tempo.flight, 2);
+    const D = (x: number) => Math.hypot(lane.x - x, lane.z - SETTER_SPOT.z);
+    expect(f.t - 0.9).toBeCloseTo((AI.tempo.flight * D(1.0)) / D(SETTER_SPOT.x), 2);
     // met at the pin, inside the antenna
     expect(Math.abs(f.contact.x - lane.x)).toBeLessThan(0.3);
     // the run starts before the setter's touch: a fast set leaves no time to start after it
     expect(brain.plan!.tStart).toBeLessThan(0.9);
+  });
+
+  it('a called run later in the rally is the call, not a fast set of its own, after a fast set of its own earlier', () => {
+    const s = scene({ dice: { roll: 0 } });
+    const lane = laneFor('OH', 1);
+    const a = s.athlete('OH', 1, { x: lane.sx, z: lane.sz });
+    const brain = new HitterBrain(a, lane);
+    s.sim.setBrain(a, brain);
+    passUp(s);
+    brain.passToSetter = () => ({ t: 0.9, x: 1.0 });
+    s.step();
+    expect(brain.tempoBall).not.toBeNull();
+    // that attack is over (recover leaves it ready, no plan), and the next ball's run is called:
+    // a play, or the set a semi-system pass allows. The setter sets it from the call, not as a fast
+    // set of the hitter's own (TeamAI.pickSet, semiRun)
+    brain.phase = 'ready';
+    brain.plan = null;
+    brain.passToSetter = null;
+    passUp(s);
+    brain.runTo(new THREE.Vector3(lane.x, attackHeight(a), lane.z), s.sim.simTime + 2.0);
+    s.run(1.5, () => brain.phase === 'approach');
+    expect(brain.phase).toBe('approach');
+    expect(brain.tempoBall).toBeNull();
   });
 
   it('a pin hitter does not run a fast set every time: the rest wait for a high ball', () => {
