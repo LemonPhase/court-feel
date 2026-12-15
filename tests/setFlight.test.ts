@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { AI, CONTACT, COURT } from '../src/config';
 import { attackHeight, laneFor, SET_PLAYS, SETTER_SPOT } from '../src/game/plays';
-import { highApex, highMiss, highSpot, laneApex, setPressure, setTime, type SetMoment } from '../src/game/setFlight';
+import { deepShare, highApex, highMiss, highSpot, laneApex, setPressure, setSpread, setTime, type SetMoment } from '../src/game/setFlight';
 import { solveApex } from '../src/physics/solve';
 import { Athlete } from '../src/game/athlete';
 
@@ -140,6 +140,20 @@ describe('an out-of-system set', () => {
 
   it('is missed by up to twice as much by a setter in every kind of trouble, never more', () => {
     expect(miss(6, 1)).toBeCloseTo(2 * miss(6), 6);
+  });
+
+  it('carries all of the deep miss out of system, none in system, and a share semi-system that grows the further off the net', () => {
+    expect(deepShare(5, true)).toBe(1);
+    expect(deepShare(AI.zones.inMax, false)).toBe(0);
+    expect(deepShare(2.5, false)).toBeGreaterThan(0);
+    expect(deepShare(3.3, false)).toBeGreaterThan(deepShare(2.5, false));
+    expect(deepShare(AI.zones.semiMax, false)).toBe(1);
+  });
+
+  it('misses by at least the deep miss, more only when the touch’s own miss is bigger: not the two on top of each other', () => {
+    expect(setSpread(0, miss(6))).toBe(miss(6));
+    expect(setSpread(0.1, miss(6))).toBe(miss(6));
+    expect(setSpread(1, miss(6))).toBe(1);
   });
 });
 

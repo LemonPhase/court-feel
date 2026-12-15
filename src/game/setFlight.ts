@@ -1,4 +1,4 @@
-import { BALL, CONTACT, COURT } from '../config';
+import { AI, BALL, CONTACT, COURT } from '../config';
 import { clamp, clamp01, lerp } from '../core/mathx';
 import type { V3 } from '../physics/ball';
 import { LANES, SETTER_SPOT, type AttackLane } from './plays';
@@ -100,4 +100,25 @@ export function setPressure(m: SetMoment): number {
 /** how far (m) an out-of-system set that travels `dist` m over the floor is typically missed: by its distance, and by as much again for each 1 of `pressure` (setPressure) */
 export function highMiss(dist: number, pressure: number): number {
   return CONTACT.highSet.miss * dist * (1 + pressure);
+}
+
+/**
+ * How much of a deep set's miss (highMiss) a set from `off` m off the net carries, 0-1: all of it
+ * out of system (`outOfSystem`), none inside `AI.zones.inMax`, and a share in between that grows to
+ * all of it at `AI.zones.semiMax`. The same for an AI setter (TeamAI.callSet) and for you (callOptions).
+ */
+export function deepShare(off: number, outOfSystem: boolean): number {
+  const Z = AI.zones;
+  return outOfSystem ? 1 : clamp01((off - Z.inMax) / (Z.semiMax - Z.inMax));
+}
+
+/**
+ * How widely (m) a set is spread: its own miss (`own`: an AI setter's imprecision, your release's
+ * spread) or the deep miss (`deep`: highMiss times deepShare), whichever is the bigger. The deep miss
+ * is the least it misses by. Not the two on top of each other: an AI setter's own miss already grows
+ * with a worse pass (AI.zones.err, AI.setError), so adding both would count the pass twice. The same
+ * for an AI setter and for you.
+ */
+export function setSpread(own: number, deep: number): number {
+  return Math.max(own, deep);
 }

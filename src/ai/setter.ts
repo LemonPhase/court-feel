@@ -7,7 +7,7 @@ import { solveApex, solveFixedTime } from '../physics/solve';
 import type { Athlete } from '../game/athlete';
 import type { AiHost, Brain } from '../game/brains';
 import { oneHandBall, oneHandKind } from '../game/oneHand';
-import { highMiss } from '../game/setFlight';
+import { highMiss, setSpread } from '../game/setFlight';
 import { AI_TOUCH, autoSetJump, HANDS_UP, planSetJump, setHop, takeoffSpot, type SetJumpPlan, type SetTouchKind } from '../game/setJump';
 import { moveTo, stop } from './brain';
 import { clamp, wrapAngle, yawFromDir } from '../core/mathx';
@@ -63,7 +63,7 @@ export interface SetCall {
   time?: number;
   /** how much harder than off a perfect pass this set is to put on the spot (times the error) */
   err?: number;
-  /** how much of a deep set's miss it carries, 0-1 (highMiss): all of it out of system */
+  /** how much of a deep set's miss it carries, 0-1 (highMiss, deepShare): all of it out of system, semi-system a share */
   far?: number;
 }
 
@@ -295,14 +295,14 @@ export class SetterBrain implements Brain {
     act.oneHand = !this.bump && this.jumps && oneHandBall(bp, a.side) ? oneHandKind(bp, call.target, this.faceYaw) : undefined;
     // imprecision: grows when the setter was moving, and with a harder set (a worse pass, a longer set)
     const err = this.accuracy * (0.4 + Math.min(1.5, a.speed) * 0.5) * (call.err ?? 1);
-    // (from far off the net by its distance, and by how much trouble the setter is in: highMiss)
+    // (from far off the net at least by its distance, and by how much trouble the setter is in: highMiss, setSpread)
     const H = CONTACT.highSet;
     const dist = Math.hypot(call.target.x - bp.x, call.target.z - bp.z);
     const far = call.far ? call.far * highMiss(dist, g.contact.setterPressure(a, call.target, this.bump)) : 0;
     const t = {
-      x: call.target.x + g.rng.gauss() * Math.max(err * 0.5, far),
+      x: call.target.x + g.rng.gauss() * setSpread(err * 0.5, far),
       y: call.target.y,
-      z: call.target.z + g.rng.gauss() * Math.max(err * 0.3, far * H.depth),
+      z: call.target.z + g.rng.gauss() * setSpread(err * 0.3, far * H.depth),
     };
     if (far > 0) t.z = a.side * Math.max(H.netRoom, a.side * t.z);
     let apex = call.apex;
@@ -318,7 +318,7 @@ export class SetterBrain implements Brain {
     const out = { x: 0, y: 0, z: 0 };
     const from = { x: bp.x, y: bp.y, z: bp.z };
     if (call.time) solveFixedTime(from, t, Math.max(0.15, call.time + g.rng.gauss() * err * 0.06), { x: 0, y: 0, z: 0 }, out);
-    else solveApex(from, t, apex + g.rng.gauss() * Math.max(err * 0.2, far * H.height), { x: 0, y: 0, z: 0 }, out);
+    else solveApex(from, t, apex + g.rng.gauss() * setSpread(err * 0.2, far * H.height), { x: 0, y: 0, z: 0 }, out);
     ball.hit(out, { x: 0, y: 0, z: 0 }, 0, g.simTime);
     ball.lastTouch = { athlete: a, kind: 'set', t: g.simTime, side: a.side };
     a.lastTouchT = g.simTime;

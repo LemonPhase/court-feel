@@ -6,7 +6,7 @@ import type { SetOption } from './contact';
 import type { AiHost } from './brains';
 import { attackHeight, isQuick, LANES, needsGoodPass, quickSetFor, quickSpot, SETTER_TARGET, setterTouchY, type AttackLane } from './plays';
 import { hurriedPass, offNet, passZone } from './passZone';
-import { highApex, highSpot, laneApex } from './setFlight';
+import { deepShare, highApex, highSpot, laneApex } from './setFlight';
 import { wheelPlays } from './playbook';
 import { SET_PICKS, SETTER_KEYS, type SetPick, type SetterCalls, type SetterKey } from './setterCalls';
 
@@ -262,7 +262,8 @@ export function callOptions(g: AiHost, setter: Athlete, hitters: CallHitters, ca
       fast: !high && needsGoodPass(p),
       window: high ? W.high : W[p.tier ?? 'high'],
       outOfSystem: oos && high,
-      far: oos ? 1 : 0,
+      // (semi-system a share of it, more the further off the net, as an AI setter's: deepShare)
+      far: deepShare(off, oos),
     });
   }
   return out;

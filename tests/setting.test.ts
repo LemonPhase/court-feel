@@ -172,6 +172,10 @@ describe('the set window: your touch and the level set its size', () => {
     expect(far.o('OH')!.apex - attackHeight(far.oh)).toBeLessThan(PLAYBOOK.hut + 0.6);
     // (beyond the 3 m line no quick: no middle on the sheet)
     expect(far.o('MB')).toBeUndefined();
+    // your set carries part of a deep set's miss, more the further off the net, as an AI setter's does (TeamAI.callSet)
+    expect(near.o('OH')!.far).toBeGreaterThan(0);
+    expect(far.o('OH')!.far).toBeGreaterThan(near.o('OH')!.far! + 0.2);
+    expect(far.o('OH')!.far).toBeLessThan(1);
   });
 
   it('out of system your call sheet sends a high ball, a little higher than the high ball', () => {

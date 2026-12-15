@@ -14,7 +14,7 @@ import type { TeamPlayView } from '../game/routes';
 import { clashes, clashWith, SETTER_KEYS, SetterCalls, type SetterKey } from '../game/setterCalls';
 import { oneHandBall } from '../game/oneHand';
 import { semiPlay } from '../game/semiSystem';
-import { highApex, highSpot, laneApex, setTime } from '../game/setFlight';
+import { deepShare, highApex, highSpot, laneApex, setTime } from '../game/setFlight';
 import { hurriedPass, middleQuick, offNet, passZone, type PassZone, setsUser } from '../game/passZone';
 import { planSetJump, setHop } from '../game/setJump';
 import {
@@ -1616,8 +1616,7 @@ export class TeamAI {
     }
     const set = this.pickSet(g, setter);
     // (out of system the whole of a deep set's miss; semi-system a share, more the further off the net)
-    const Z = AI.zones;
-    const far = this.setInSystem ? clamp((offNet(g.ball.pos, this.side) - Z.inMax) / (Z.semiMax - Z.inMax), 0, 1) : 1;
+    const far = deepShare(offNet(g.ball.pos, this.side), !this.setInSystem);
     return { ...set, err: this.setErr(g, setter, set), far };
   }
 

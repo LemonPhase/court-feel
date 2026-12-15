@@ -36,7 +36,7 @@ import {
 } from './firstTouch';
 import { offNet, passZone } from './passZone';
 import { oneHandBall, oneHandKind } from './oneHand';
-import { highMiss, setPressure } from './setFlight';
+import { highMiss, setPressure, setSpread } from './setFlight';
 import { dimsFor } from './proportions';
 import { HANDS_FWD, HANDS_UP, planSetJump, TAPE_TOUCH, type SetJumpPlan } from './setJump';
 import {
@@ -141,7 +141,7 @@ export interface SetOption {
   window?: number;
   /** a high ball off a pass out of system: there is nothing to hide, everyone in the gym knows where it is going */
   outOfSystem?: boolean;
-  /** how much of a deep set's miss it carries, 0-1 (highMiss): out of system every set, however well it is timed */
+  /** how much of a deep set's miss it carries, 0-1 (highMiss, deepShare): out of system all of it, however well it is timed; semi-system a share */
   far?: number;
 }
 
@@ -1661,13 +1661,14 @@ export class ContactSystem {
     const n1 = gauss(h.rand);
     const n2 = gauss(h.rand);
     const n3 = gauss(h.rand);
-    // (out of system the distance and the trouble you were in add to it, a green release too)
+    // (off the net the distance and the trouble you were in are the least it misses by, a green
+    // release too, as an AI setter's: setSpread)
     const H = CONTACT.highSet;
     const far = (best.far ?? 0) * highMiss(len, act.pressure);
     const tgt = {
-      x: best.target.x + (dx / len) * miss.shift + n1 * Math.hypot(miss.spread, far),
+      x: best.target.x + (dx / len) * miss.shift + n1 * setSpread(miss.spread, far),
       y: best.target.y,
-      z: best.target.z + (dz / len) * miss.shift + n2 * Math.hypot(miss.spread * 0.5, far * H.depth),
+      z: best.target.z + (dz / len) * miss.shift + n2 * setSpread(miss.spread * 0.5, far * H.depth),
     };
     if (far > 0) tgt.z = a.side * Math.max(H.netRoom, a.side * tgt.z);
     const out = { x: 0, y: 0, z: 0 };
@@ -1689,7 +1690,7 @@ export class ContactSystem {
     } else {
       // (one hand to a pin: a short ball, never a high one)
       const top = act.oneHand ? oneHandApex(best) : best.apex;
-      const apex = Math.max(tgt.y + 0.15, top - miss.apexDrop + n3 * Math.hypot(miss.spread * 0.6, far * H.height));
+      const apex = Math.max(tgt.y + 0.15, top - miss.apexDrop + n3 * setSpread(miss.spread * 0.6, far * H.height));
       solveApex(from, tgt, Math.max(from.y + 0.1, apex), { x: 0, y: 0, z: 0 }, out);
     }
     ball.hit(out, { x: 0, y: 0, z: 0 }, 0, t);
