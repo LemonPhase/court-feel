@@ -765,7 +765,7 @@ export class Menu {
     const callList = h('div', 'calls');
     for (const c of SETTER_CALLS) {
       const r = h('div', 'call');
-      r.append(txt('b', c.out ? 'out' : '', c.word), txt('span', '', c.means));
+      r.append(txt('b', c.kind === 'in' ? '' : c.kind, c.word), txt('span', '', c.means));
       callList.append(r);
     }
     const all = btn('link', 'All controls');

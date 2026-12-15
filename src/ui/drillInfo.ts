@@ -196,16 +196,19 @@ export const COMING_FORMATS: readonly { title: string; short: string }[] = [
   { title: 'Best of 5', short: 'First to three sets. The full match.' },
 ];
 
-/** your setter's calls in a rally (the bubble over their head) */
-export const SETTER_CALLS: readonly { word: string; out: boolean; means: string }[] = [
-  { word: 'GO!', out: false, means: "Or 1!, FAST!... (your call's name). In system: start your approach." },
+/**
+ * your setter's calls in a rally (the bubble over their head), in the bubble's colour: `in` blue,
+ * `semi` gold, `out` orange
+ */
+export const SETTER_CALLS: readonly { word: string; kind: 'in' | 'semi' | 'out'; means: string }[] = [
+  { word: 'GO!', kind: 'in', means: "Or 1!, FAST!... (your call's name). In system: start your approach." },
   {
-    word: 'HUT!',
-    out: false,
-    means: 'Or SHOOT!, BIC!... Semi-system: the set the pass allows. Off the net a go is a hut further than 3 m; the middle runs a shoot.',
+    word: 'GO!',
+    kind: 'semi',
+    means: 'Or HUT!, SHOOT!, BIC!... Semi-system: the set the pass lets you run. Start your approach for that one.',
   },
-  { word: 'HIGH!', out: true, means: 'Out of system. Wait for the high ball.' },
-  { word: 'HELP!', out: true, means: "The setter can't get there. No set this time." },
+  { word: 'HIGH!', kind: 'out', means: 'Out of system. Wait for the high ball.' },
+  { word: 'HELP!', kind: 'out', means: "The setter can't get there. No set this time." },
 ];
 
 export interface KeyGroup {
