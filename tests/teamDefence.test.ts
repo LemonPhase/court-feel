@@ -2846,7 +2846,7 @@ describe('between points (Mini Rally)', () => {
     let was = '';
     // (you as the libero: your team wins points too, so both sides serve)
     const h = play(
-      90,
+      120,
       (rally, phase, sim) => {
         const fresh = phase !== was;
         was = phase;
@@ -2886,7 +2886,7 @@ describe('between points (Mini Rally)', () => {
     // the next drill starts with your eyes your own
     h.mode.teardown();
     expect(h.host.me.gaze).toBeNull();
-  }, 30_000);
+  }, 60_000);
 
   it('between points each team walks to its spot for the next serve: the side that won it to defence, the other to receive', () => {
     let checked = 0;

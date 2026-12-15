@@ -37,18 +37,20 @@ export function hurriedPass(time: number, across: number, at: { x: number; z: nu
 
 /**
  * How much of its weight the middle's quick keeps off a pass in `zone`, `d` m off the net: all of
- * it in system (on the tape too), `AI.zones.semiQuickWeight` off a semi-system pass from within
- * `AI.zones.semiQuickMax`, none further off or out of system.
+ * it in system (on the tape too), off a semi-system pass `AI.zones.semiQuickNear` close to the net
+ * and `AI.zones.semiQuickWeight` from within `AI.zones.semiQuickMax`, none further off or out of system.
  */
 export function middleQuick(zone: PassZone, d: number): number {
   if (zone === 'in' || zone === 'tight') return 1;
-  return zone === 'semi' && d < AI.zones.semiQuickMax ? AI.zones.semiQuickWeight : 0;
+  const Z = AI.zones;
+  if (zone !== 'semi' || d >= Z.semiQuickMax) return 0;
+  return d < Z.semiQuickNear.d ? Z.semiQuickNear.weight : Z.semiQuickWeight;
 }
 
 /**
  * Does the setter set you (the user) on this ball? `roll` 0..1 (the dice), `bias` how often they set
  * you when you are an option (TeamAI.userSetBias), `share` your option's share of its weight: the
- * middle's quick off a semi-system pass is a quarter as likely for you as for an AI middle (middleQuick).
+ * middle's quick off a semi-system pass is as much less likely for you as for an AI middle (middleQuick).
  */
 export function setsUser(roll: number, bias: number, share: number): boolean {
   return roll < bias * share;

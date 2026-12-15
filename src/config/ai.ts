@@ -1076,7 +1076,10 @@ export const AI = {
    *   allows (src/game/semiSystem.ts): the outside's go within `goMax` off the net (a hut further
    *   off), the middle's quick (a shoot, or a back 1 with the setter pulled past `middleX`, the
    *   middle of the court where the pipe is met) only within `semiQuickMax`, at `semiQuickWeight`
-   *   of its weight;
+   *   of its weight, `semiQuickNear.weight` of it within `semiQuickNear.d` (MatusGib, 2026-12-15: the
+   *   middle was up for it on over half of those passes and got about 2% of the sets. Men's setters
+   *   have the first tempo on 98% of the time from 1-2 m off the net and 85% from 3 m,
+   *   Millán-Sánchez et al. 2020);
    * - HIGH (out of system): further, past a sideline, or the setter late (not under the ball
    *   `late` s before it comes down to the hands).
    * `hurried`: any pass that is all three at once, in the setter's hands within `time` s of the first
@@ -1102,6 +1105,7 @@ export const AI = {
     goMax: 3,
     semiQuickMax: 3,
     semiQuickWeight: 0.25,
+    semiQuickNear: { d: 2, weight: 0.5 },
     middleX: -0.4,
     late: 0.15,
     hurried: { time: 1.2, across: 4, far: 5.4 },
