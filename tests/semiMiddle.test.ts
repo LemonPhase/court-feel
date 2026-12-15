@@ -100,6 +100,30 @@ describe('semi-system: the middle goes with the setter', () => {
     expect(h.plan!.from.z).toBeGreaterThan(h.plan!.contact.z + 1);
   });
 
+  it('a call made again on the same spot (a new read of the same setter) does not plan its quick again: a back 1', () => {
+    const s = scene({ seed: 7 });
+    const team = s.team(1, { user: USER_SLOT.OH, place: 'receive' });
+    const mb = team.players.get('MB')!;
+    const h = team.brains.get(mb)!.hitter!;
+    s.send(
+      { from: { x: 2.4, y: 0.85, z: 6.0 }, to: { x: -1.2, y: 2.5, z: 2.2 }, apex: 4.1 },
+      { athlete: team.players.get('L')!, kind: 'pass', side: 1 },
+    );
+    s.run(2, () => !!team.read);
+    expect(team.read!.call).toBe('semi');
+    s.run(3, () => h.phase === 'approach');
+    const plan = h.plan;
+    expect(plan, 'it plans the quick').not.toBeNull();
+    expect(plan!.tStart, 'planned before its run is under way').toBeGreaterThan(s.sim.simTime + 0.1);
+    // (the same spot, as a new object every step: as a call applied each frame would give it)
+    s.run(3, () => {
+      if (h.around) h.around = { x: h.around.x, z: h.around.z };
+      return mb.state === 'load' || mb.state === 'air';
+    });
+    expect(mb.state === 'load' || mb.state === 'air', 'it plants for the quick').toBe(true);
+    expect(h.plan, 'the quick it planned').toBe(plan);
+  });
+
   it('with no first ball of ours in play (the set made, the rally over) the middle no longer goes round that setter: it keeps to its own start', () => {
     const s = scene({ seed: 7 });
     const lane = laneFor('MB', 1);

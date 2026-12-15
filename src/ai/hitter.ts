@@ -25,6 +25,12 @@ import { openShot, type BlockHands, type Digger } from './openShot';
 
 const _run = new THREE.Vector3();
 
+/** two setters' spots a middle goes round (null: in system) are the same, to `AI.semiMiddle.replan` */
+function sameAround(a: { x: number; z: number } | null, b: { x: number; z: number } | null): boolean {
+  if (!a || !b) return a === b;
+  return Math.hypot(a.x - b.x, a.z - b.z) < AI.semiMiddle.replan;
+}
+
 /**
  * AI attacker: waits at its approach start, reads a set meant for it, plans a
  * simulated approach (same kinematics as the user), jumps, picks a shot
@@ -341,7 +347,7 @@ export class HitterBrain implements Brain {
         // a middle who planned its quick off its own read of the pass, then hears the setter's call
         // off the net before its run is under way: it goes with the setter instead (AI.semiMiddle),
         // onto its circle round them, and plans the quick again from there
-        if (this.lane.quick && !this.tempo && this.around !== this.plannedAround && !running) {
+        if (this.lane.quick && !this.tempo && !sameAround(this.around, this.plannedAround) && !running) {
           this.phase = 'ready';
           this.plan = null;
           this.quickFor = null;

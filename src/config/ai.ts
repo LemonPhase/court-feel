@@ -1076,6 +1076,10 @@ export const AI = {
    * - `run`: about the length of the shoot's own run in system (its start to its spot, 2.5 m).
    * - `open`: about 45°, halfway between running at the spot and facing the setter (a step
    *   sideways is slower: PLAYER.sideScale). Facing the setter square would make the run a shuffle.
+   * - `replan`: a middle whose quick is planned but not yet under way plans it again once the
+   *   setter's spot it was planned round moves this far (m), or it goes into or out of system.
+   *   Under the 0.6 m the setter's read has to move to be read again (`TeamAI.readPass`), so every
+   *   new read re-plans; a call made again on the same spot does not.
    * Sources: MatusGib, 2026-12-06 ("their approach should mimic it and be more circular keeping
    * the same distance to the setter as the final shoot, their body open to the setter, constantly
    * looking at him and the ball"); USA Volleyball, "Pro tips for attacking middle blockers" ("open
@@ -1083,7 +1087,7 @@ export const AI = {
    * where the toss is"); The Art of Coaching Volleyball, "Remedy common middle attack issues"
    * (approach the setter's new position with the shoulders open to the setter).
    */
-  semiMiddle: { run: 2.5, open: 0.8, maxTurn: 1.2 },
+  semiMiddle: { run: 2.5, open: 0.8, maxTurn: 1.2, replan: 0.3 },
   /**
    * An AI setter's set gets harder to put on the spot (SetterBrain's error, times this) with the
    * zone of the pass (`zones.err`), with each metre (`perM`) the setter takes it further from their
