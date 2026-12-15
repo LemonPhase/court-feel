@@ -371,8 +371,9 @@ the AI receivers reach every serve, the hardest too (#206).
 MatusGib: "make the passing a bit better the passes seem to be too bad right now on the jump serves".
 Two causes: a missed pass drifted too far toward the net, so too many hard serves came straight back
 over it, and topspin counted for a lot on top of the speed. So `tight` went from 0.5 to 0.35 and
-`topspinW` from 0.3 to 0.2, for your passes and the AI's alike. Tried and left alone: `grow` (it made
-hard spikes much easier to dig), the bounce off the arms (less of it gave more overpasses, not fewer).
+`topspinW` from 0.3 to 0.2, for your passes and the AI's alike. Tried and left alone: a lower `grow`
+(1.0 with the rest: 51% in system at 84-97 km/h, more than a bit), the bounce off the arms (less of it
+gave no fewer overpasses).
 All-AI Mini Rally with a quarter of the jump serves over 100 km/h, so that there are enough to count
 (18,000 s before, 24,000 s after): in / semi / out / over / error.
 
