@@ -398,6 +398,25 @@ describe('the match: faults of the back row', () => {
   });
 });
 
+describe('the match: the eyes of a player who goes off', () => {
+  it('a player who goes off watches the ball from the side, you too: the eyes are not left on the point over the net they were on', () => {
+    const g = start('MB', { serve: -1 });
+    // two side-outs of ours: you are at 1, serving
+    g.point(1);
+    g.point(-1);
+    g.point(1);
+    expect(g.match.server(1)).toBe(g.host.me);
+    // on our own serve every eye of ours is ahead, over the net (`TeamAI.gazeAt`), as the rally ends
+    for (const a of g.sim.athletes) a.gaze = { x: a.pos.x, y: 1.6, z: -6 * a.side };
+    // they win it: you go off for our libero, and their libero goes off for the middle who serves
+    g.point(-1);
+    expect(g.match.benched(1)).toBe(g.host.me);
+    expect(g.match.benched(-1).role).toBe('L');
+    g.run(0.5);
+    for (const side of [1, -1] as const) expect(g.match.benched(side).gaze, `the one of ${side} who is off`).toBeNull();
+  });
+});
+
 describe('the match: what the hint line tells a back-row player', () => {
   it('a back-row setter at the net is not told to block', () => {
     const g = start('S', { serve: -1 });

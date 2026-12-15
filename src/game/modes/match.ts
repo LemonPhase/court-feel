@@ -243,6 +243,8 @@ export class Match extends MiniRally {
    */
   private sitOut(side: Side, put: boolean): void {
     const a = this.benched(side);
+    // (from the side it watches the ball, you too: the eyes are not left where the team last put them, `TeamAI.gazeAt`)
+    a.gaze = null;
     if (a.isUser) return;
     const at = this.benchSpot(side);
     if (put) a.place(at.x, at.z, at.yaw);
