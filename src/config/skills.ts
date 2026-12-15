@@ -688,6 +688,8 @@ export const CONTACT = {
    * tape, whichever is higher: slower, but over.
    */
   serveSafe: 0.6,
+  /** ...and an AI jump serve too hard to clear the tape and still land in, aimed as deep as it goes, is eased to `share` of its pace at a time (`tries`: aiming deeper counts too) */
+  serveEase: { share: 0.97, tries: 12 },
   /** an AI attack pushed deeper to clear the tape stays this far (m) inside the end line (an AI serve: `serveSafe`) */
   deepIn: 0.3,
   serveSafeApex: 1.0,
@@ -787,8 +789,12 @@ export const CONTACT = {
    *   past `speed[1]` up to `speedTop` times `speedW` (about 26 m/s): a spike met at 25 m/s is
    *   harder to dig than the hardest serve is to pass.
    * - `topspin`: its topspin (rad/s, about the axis square to its flight), `topspinW` at `topspinFull`
-   *   (a jump serve leaves the hand at `serveJumpSpin` and keeps most of it). A spin serve dips late
-   *   and kicks off the arms (`spinKick`).
+   *   (a jump serve leaves the hand at `serveJumpSpin` and keeps most of it), and only on a fast
+   *   ball: nothing up to `topspinSpeed[0]` m/s at the platform (54 km/h), all of it from
+   *   `topspinSpeed[1]` (72 km/h), evenly in between. A hard spin serve dips late and kicks off the
+   *   arms (`spinKick`); a slow one flies a true line and is easier than a float as fast, which moves
+   *   (MatusGib, 2026-12-15: "a slow jump serve is very easy to pass, easier than the same speed
+   *   float, but it gets a lot more difficult with a hard one"). It used to count the same at any speed.
    * - `float`: a float still floating (its `knuckle`, 0-1), `floatW`, and `floatBreakW` more while it
    *   is breaking at the touch: the late break puts the ball off the middle of the arms.
    * - the passer still moving, `forwardW` at a full run toward or away from the net and `sidewaysW`
@@ -875,6 +881,7 @@ export const CONTACT = {
     speedTop: 1.6,
     topspinFull: 40,
     topspinW: 0.3,
+    topspinSpeed: [15, 20] as [number, number],
     floatW: 0.15,
     floatBreakW: 0.2,
     forwardW: 0.6,

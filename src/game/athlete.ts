@@ -60,6 +60,8 @@ export interface Action {
   minD: number;
   /** swing power 0..1 from how long the wind-up was held */
   charge: number;
+  /** an AI serve: how hard it is hit (m/s off the hand), in place of what the grade and the body give */
+  pace?: number;
   /** wind-up: the closest approach seen so far for the current ball (time, distance, which touch) */
   idealT: number;
   idealD: number;

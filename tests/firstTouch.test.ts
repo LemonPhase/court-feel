@@ -89,7 +89,6 @@ describe('first touch: how hard the ball is to pass', () => {
     const d0 = firstTouchDifficulty(easy);
     for (const harder of [
       { speed: 22 },
-      { topspin: 40 },
       { float: 1 },
       { forward: 0.6 },
       { sideways: 0.6 },
@@ -99,6 +98,27 @@ describe('first touch: how hard the ball is to pass', () => {
       { off: 0.5 },
     ])
       expect(firstTouchDifficulty({ ...easy, ...harder })).toBeGreaterThan(d0);
+    // (topspin on a fast ball: on a slow one it is nothing, below)
+    expect(firstTouchDifficulty({ ...easy, speed: 20, topspin: 40 })).toBeGreaterThan(firstTouchDifficulty({ ...easy, speed: 20 }));
+  });
+
+  it('a slow jump serve is easier to pass than a float as fast, and a hard one much harder', () => {
+    // (a 70 km/h jump serve and a 70 km/h jump float both reach the passer at about 15 m/s)
+    const jump = (speed: number) => firstTouchDifficulty({ ...easy, speed, topspin: 32 });
+    const float = (speed: number) => firstTouchDifficulty({ ...easy, speed, float: 0.55, breaking: 0.3 });
+    for (const speed of [13, 14, 15, 15.5]) expect(jump(speed), `${speed} m/s`).toBeLessThan(float(speed));
+    expect(jump(20)).toBeGreaterThan(2.5 * jump(15.5));
+  });
+
+  it('every bit faster is harder, with no step, up to the hardest serve there is', () => {
+    // (a 125 km/h serve reaches the passer at about 24.5 m/s)
+    let last = firstTouchDifficulty({ ...easy, speed: 14, topspin: 40 });
+    for (let speed = 14.5; speed <= 24.5; speed += 0.5) {
+      const d = firstTouchDifficulty({ ...easy, speed, topspin: 40 });
+      expect(d, `${speed} m/s`).toBeGreaterThan(last);
+      expect(d - last, `${speed} m/s`).toBeLessThan(0.1);
+      last = d;
+    }
   });
 
   it('running forward or back to the ball costs more than the same run sideways (Paulo 2016)', () => {

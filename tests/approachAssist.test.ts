@@ -948,27 +948,29 @@ describe('the timing rings: when to start your run and when to press jump', () =
   });
 
   it("a set to someone else: your run still plays out, and its path runs from your run's start", () => {
-    const game = headlessGame('rally', 'OH', 1000);
-    (game.host.settings as Settings).approachAssist = 1;
-    const mode = game.mode as MiniRally;
-    // (our setter has no liking for you, and two minutes: the case comes up on nearly any seed)
-    mode.home.userSetBias = 0;
-    const me = game.seat.athlete;
     const lane = laneFor('OH', 1);
     let checked = false;
-    for (let f = 0; f < 120 * 60 && !checked; f++) {
-      game.frame();
-      const lt = game.sim.ball.lastTouch;
-      if (lt?.kind === 'set' && lt.side === 1 && mode.home.touches === 2 && mode.home.setFor !== me && me.state === 'ground') {
-        const run = mode.runGuide();
-        if (!mode.runCue.plan) continue;
-        expect(run?.from).toEqual({ x: lane.sx, z: lane.sz });
-        expect(run?.target.kind).not.toBe('ball');
-        checked = true;
+    // (our setter has no liking for you: the case comes up in two minutes on nearly any seed)
+    for (let seed = 1000; seed < 1005 && !checked; seed++) {
+      const game = headlessGame('rally', 'OH', seed);
+      (game.host.settings as Settings).approachAssist = 1;
+      const mode = game.mode as MiniRally;
+      mode.home.userSetBias = 0;
+      const me = game.seat.athlete;
+      for (let f = 0; f < 120 * 60 && !checked; f++) {
+        game.frame();
+        const lt = game.sim.ball.lastTouch;
+        if (lt?.kind === 'set' && lt.side === 1 && mode.home.touches === 2 && mode.home.setFor !== me && me.state === 'ground') {
+          const run = mode.runGuide();
+          if (!mode.runCue.plan) continue;
+          expect(run?.from).toEqual({ x: lane.sx, z: lane.sz });
+          expect(run?.target.kind).not.toBe('ball');
+          checked = true;
+        }
       }
     }
     expect(checked).toBe(true);
-  }, 30_000);
+  }, 60_000);
 
   it('while our pass goes up the spot shows where your run starts; once your run is planned, where you take off', () => {
     const a = hitter(0, 6);

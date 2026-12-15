@@ -686,11 +686,13 @@ screen show them. Only your player uses them; AI players keep the defaults.
    round a moment after their hips.
 
    **Serves and passes are men's volleyball.** About 6 serves in 10 are jump serves
-   (met in the air behind the end line, harder, and missed more often), the rest
+   (met in the air behind the end line), hit at anything from about 65 to 100 km/h, now and
+   then harder and once in a long while up to 125; the rest
    floats, which break in the air as yours do (see the Serve Drill), so the landing
    marker follows them a moment late. Servers aim at the seams between passers and the deep corners (floats
    now and then short). A fast serve, or one that makes you move, comes off the
-   platform less accurately, and a hard ball off a mistimed or off-centre platform
+   platform less accurately (topspin makes a hard serve harder to pass, a slow jump serve is easier
+   than a float at the same speed), and a hard ball off a mistimed or off-centre platform
    can be shanked: off the arms sideways, usually out of play. The same goes for
    the AI's passes and digs, and for yours.
 

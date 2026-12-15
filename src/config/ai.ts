@@ -33,7 +33,7 @@
 // hitter in the real 3-2 spots (`cover`: when, the middle at the net, the setter on the 3 m line,
 // the back row behind and deep, how fast a coverer reads a ball off the block); when the setter
 // calls the pass (`setterRead`), where off the net it is in, semi- or out of system
-// (`zones`); the AI's serves (`serve`: jump share,
+// (`zones`); the AI's serves (`serve`: how hard (`pace`), jump share,
 // run-up, toss, error, where they aim); the attack: swing timing error (`attackErr`), the open spot
 // (`openShot*`, `digReach`, `digTop`, `blockReachBand`), where a quick goes (`quickShot`), how
 // often the setter goes to the middle (`quickWeight`), fast sets to the pins (`tempo`), tool, roll
@@ -55,7 +55,7 @@
 // (`transitionReady`, `transitionLatest`); how often an AI setter runs a play from the wheel, on a
 // free ball and off a perfect serve-receive pass (`plays`)
 
-import { BLOCK } from './skills';
+import { BLOCK, type ServeKind } from './skills';
 
 export const AI = {
   reactionTime: 0.18,
@@ -919,8 +919,25 @@ export const AI = {
    * long, or late, into the net, it is not whiffed). The jump
    * serve is the riskiest serve: it misses most (FIVB beach: over 20% of jump serves are errors;
    * men's indoor studies: the jump serve has the highest error rate).
+   *
+   * How hard (`pace`, m/s off the hand): each serve is hit at a pace of its own, anywhere in the
+   * kind's `range` and most often the middle of it (the mean of two even draws): a standing float
+   * 49-63 km/h, a jump float 59-74, a jump serve 68-100. `big` is the rare one that goes for the
+   * ace: `share` of the jump serves, over the range and up to `top` (125 km/h, the hardest measured
+   * in men's international play, Häyrinen et al. 2007), the harder the rarer (an even draw to the
+   * power `rarer`): about one jump serve in 40 leaves the hand over 100 km/h and one in 300 over 115
+   * (MatusGib, 2026-12-15: "the normal range should top out at 100", "very rare a serve is above
+   * 115"; only the long way, to the deep corners, has room for 125: `CONTACT.serveEase`). A
+   * mistimed swing takes up to `mistimed` of it, the share growing with the square of the error. A
+   * server with less power than an outside hitter (1) hits that much softer. It used to come from the
+   * contact's grade alone: 65-70, 85-90 or 90-95 km/h and nothing in between.
    */
   serve: {
+    pace: {
+      range: { float: [13.6, 17.5], jumpFloat: [16.4, 20.5], jump: [18.9, 27.8] } as Record<ServeKind, [number, number]>,
+      big: { share: 0.04, top: 34.7, rarer: 2 },
+      mistimed: 0.1,
+    },
     jump: 0.6,
     jumpBack: 4.5,
     jumpStep: 0.8,

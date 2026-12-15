@@ -2968,9 +2968,9 @@ describe('between points (Mini Rally)', () => {
       const h = headlessGame('rally', 'OH', 3);
       const rally = h.mode as MiniRally;
       const { sim } = h;
-      // (into the rally: the serve has been played)
+      // (into a rally: a serve has been played. One served at you, who stand still here, is not)
       const on = () => (rally as unknown as { phase: string }).phase === 'live' && sim.ball.lastTouch?.kind !== 'serve';
-      for (let f = 0; f < 60 * 20 && !on(); f++) h.frame();
+      for (let f = 0; f < 60 * 60 && !on(); f++) h.frame();
       expect(on()).toBe(true);
       const from = rally.away.players.get('OH1')!;
       sim.ball.launch({ x: 0, y: 3, z: -2 }, { x: 0, y: 5, z: vz });

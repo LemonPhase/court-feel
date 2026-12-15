@@ -17,6 +17,8 @@ export class ServerBrain implements Brain {
   phase: 'idle' | 'walk' | 'wait' | 'toss' | 'approach' | 'load' | 'air' | 'done' = 'idle';
   private t = 0;
   private err = 0;
+  /** how hard this serve is hit (m/s off the hand), mistimed or not: drawn with the toss (`servePace`) */
+  pace = 0;
   target = new THREE.Vector3();
   spotX = 0;
   /** which serve this is */
@@ -83,6 +85,7 @@ export class ServerBrain implements Brain {
             this.phase = 'toss';
             const e = g.rng.gauss() * (this.jump ? AI.serve.jumpErr : AI.serve.floatErr);
             this.err = Math.max(-AI.serve.errMax, Math.min(AI.serve.errMax, e));
+            this.pace = servePace(this.kind, this.err, a.stats.power, g.rng);
           }
         }
         break;
@@ -146,11 +149,25 @@ export class ServerBrain implements Brain {
     const info = g.contact.ideal(a, g.simTime, look);
     if (info && g.simTime >= info.t - ContactSystem.swingLead(1) + Math.min(this.err, 0)) {
       a.aiAim.copy(this.target);
-      g.contact.startSwing(a, { aiErr: this.err });
+      g.contact.startSwing(a, { aiErr: this.err, pace: a.isUser ? undefined : this.pace });
       this.swung = true;
       if (this.phase === 'toss') this.phase = 'done';
     }
   }
+}
+
+/**
+ * How hard an AI server hits a serve (m/s off the hand, `AI.serve.pace`): a pace of its own inside
+ * the kind's range, now and then a jump serve over it, less what mistiming it by `err` s costs and
+ * what the server's `power` is short of an outside hitter's.
+ */
+export function servePace(kind: ServeKind, err: number, power: number, rng: Pick<Rng, 'next'>): number {
+  const { range, big, mistimed } = AI.serve.pace;
+  const [lo, hi] = range[kind];
+  const u = (rng.next() + rng.next()) / 2;
+  const goes = rng.next() < big.share && kind === 'jump';
+  const pace = goes ? hi + (big.top - hi) * Math.pow(rng.next(), big.rarer) : lo + (hi - lo) * u;
+  return pace * (1 - mistimed * (err / AI.serve.errMax) ** 2) * Math.min(1, power);
 }
 
 /**

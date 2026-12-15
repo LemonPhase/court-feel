@@ -200,7 +200,7 @@ describe("an AI passer's timing (Mini Rally)", () => {
     };
     const grades: Record<string, number> = {};
     try {
-      for (const seed of [1, 2]) {
+      for (const seed of [1, 2, 3, 4, 5]) {
         let fast = false;
         const g = headlessGame('rally', 'L', seed, {
           autoUser: true,
@@ -224,5 +224,5 @@ describe("an AI passer's timing (Mini Rally)", () => {
     expect(n).toBeGreaterThan(30);
     expect((grades.Early ?? 0) / n).toBeLessThan(0.4);
     expect(grades.Early ?? 0).toBeLessThan(2.5 * (grades.Late ?? 0));
-  }, 120_000);
+  }, 240_000);
 });

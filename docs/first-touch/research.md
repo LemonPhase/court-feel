@@ -180,8 +180,8 @@ Mini Rally's serves, measured: every standing float leaves the hand under 70 km/
 passer at about 12 m/s); a jump float under 84 km/h (14-16 m/s at the passer); the AI jump serve
 either hard, 84-97 km/h (about 19.5 m/s at the passer, 60% of them), or a softer one under 70 km/h
 (15.5 m/s). None reaches 98 km/h, the speed of an elite men's hardest jump serve (73-104 km/h): a
-known gap, not changed here. So the targets are read per speed band, and the ≥ 98 km/h row has no
-serves to measure.
+known gap, not changed here (closed since: "Serves at every speed", §9). So the targets are read per
+speed band, and the ≥ 98 km/h row has no serves to measure.
 
 | Serve (hand speed) | Real: in / semi / out / over / err+ace | Target |
 |---|---|---|
@@ -332,3 +332,36 @@ Hard digs (22-27 m/s) to a hand set 52% before, 48% after; kill rate 37.3% and 3
 Still above the targets on floats and on a Perfect press: left there on purpose. The target for a
 standing float is borrowed from slow jump serves (no elite men's study of standing floats was found),
 and reaching the last points would take a rule for one kind of serve.
+
+### Serves at every speed (2026-12-15)
+
+MatusGib: "a slow jump serve is very easy to pass, easier than the same speed float, but it gets a lot
+more difficult with a hard one". Measured first (1,141 AI receptions): topspin made a ball as much
+harder at any speed, so a jump serve reaching the passer at 52-56 km/h was harder (0.45) than a jump
+float as fast (0.33); and the AI's jump serve left the hand at 65-70, 85-90 or 90-95 km/h, by its
+timing grade, never in between (0 of 545 at 72-84).
+
+Now topspin counts from 54 km/h at the passer and fully from 72 (`CONTACT.firstTouch.topspinSpeed`),
+and an AI serve has a pace of its own (`AI.serve.pace`): a jump serve 68-100 km/h, about one in 40 over
+100 and one in 300 over 115, 125 at most. The ball's difficulty (`ballDifficulty`), jump serves by
+speed off the hand (and at the passer):
+
+| Off the hand | 70-75 | 80-85 | 90-95 | 100-105 | 110-115 | 115+ km/h |
+|---|---|---|---|---|---|---|
+| At the passer | 58 | 64 | 71 | 77 | 84 | 87 km/h |
+| Difficulty | 0.36 | 0.59 | 0.83 | 0.97 | 1.11 | 1.18 |
+
+At 52-56 km/h at the passer a jump serve is now 0.24, a jump float 0.36. Receptions, in / semi / out /
+over / error (after: 30,000 s with the game's serves; the last row 18,000 s with every jump serve a
+rare hard one, as they are too rare to count otherwise):
+
+| Jump serve | Before (#217) | After | n | Target (§7) |
+|---|---|---|---|---|
+| < 84 km/h | 62 / 26 / 9 / 3 / 0 | **54** / 26 / 10 / 5 / 4 | 761 | 55-65 / 25-32 / 5-10 / ≤ 4 / ≤ 4 |
+| 84-97 km/h | 38 / 25 / 17 / 10 / 9 | **34** / 25 / 20 / 11 / 10 | 374 | 24-34 / 33-42 / 14-22 / 5-9 / 8-14 |
+| ≥ 98 km/h | none | **25** / 16 / 23 / 17 / 19 | 578 | 20-28 / 28-36 / 18-26 / 6-10 / 12-20 |
+
+(The first row before is all 65-70 km/h serves; after, nearly all are 70-83, so the two are not the same
+serves.) No other number of the pass was changed: the bands came out near their targets. Off them: the
+hardest serves go back over the net too often (17%) and fewer are semi-system. There are still no aces:
+the AI receivers reach every serve, the hardest too (#206).

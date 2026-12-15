@@ -408,12 +408,13 @@ export class ContactSystem {
   /** begin a spike/serve swing now (the release of the wind-up) */
   startSwing(
     a: Athlete,
-    opts: { aiErr?: number; charge?: number; tip?: boolean; push?: boolean; seen?: { t: number; d: number } } = {},
+    opts: { aiErr?: number; charge?: number; tip?: boolean; push?: boolean; seen?: { t: number; d: number }; pace?: number } = {},
   ): Action {
     const h = this.host;
     const t = h.simTime;
     const act = a.startAction('swing', t);
     act.charge = opts.charge ?? 1;
+    act.pace = opts.pace;
     act.tip = opts.tip ?? false;
     act.push = act.tip && (opts.push ?? false);
     const lead = ContactSystem.swingLead(act.tip ? 0 : act.charge);
@@ -642,10 +643,11 @@ export class ContactSystem {
       // jump (a hop off the spot adds height, not pace), and from higher up it flies flatter
       const run = inAir ? clamp01(a.loadApproach / (pos.approachSpeed * SERVE.floatRun)) : 0;
       speed =
+        act.pace ??
         lerp(CONTACT.serveFloatSpeed, SERVE.jumpFloatSpeed, run) *
-        (rank === 3 ? 1.08 : rank === 2 ? 1 : 0.88) *
-        lerp(0.9, 1.05, pos.power - 0.75) *
-        lerp(0.85, 1, power);
+          (rank === 3 ? 1.08 : rank === 2 ? 1 : 0.88) *
+          lerp(0.9, 1.05, pos.power - 0.75) *
+          lerp(0.85, 1, power);
       const land = { x: 0, y: 0, z: 0 };
       const p0 = { x: bp.x, y: bp.y, z: bp.z };
       solveSpeedToFloor(p0, target.x, target.z, speed, 0, out, w, land, -0.6, 0.7);
@@ -681,6 +683,8 @@ export class ContactSystem {
             : CONTACT.spikeOk;
       const gradeK = serve ? (rank === 3 ? 1.1 : rank === 2 ? 1 : 0.8) : 1;
       speed = base * gradeK * pos.power * lerp(0.88, 1.0, hf) * (dc > reach ? 0.86 : 1) * power;
+      // (an AI server's serve is as hard as they meant it: `AI.serve.pace`)
+      if (serve && act.pace !== undefined) speed = act.pace * (inAir ? 1 : SERVE.standingSpin);
       // hit on the move (an AI pin hitter going inside): the body's speed along the shot is in the hand too
       if (!serve && a.swingCarry) {
         const dx = target.x - bp.x;
@@ -697,14 +701,15 @@ export class ContactSystem {
       const tape = 0.12;
       if (!a.isUser) {
         // AI attackers read the net: from deep or low contacts they hit deeper / softer
-        for (let k = 0; k < 6; k++) {
+        for (let k = 0; k < (serve ? CONTACT.serveEase.tries : 6); k++) {
           const c = netClearance(p0, out, w);
           if (!c || c.y > h.env.netTop + R + tape) break;
           // deeper, but never past the end line (an AI serve kept CONTACT.serveSafe inside it)
           if (Math.abs(target.z) < COURT.halfLength - 0.8)
             target.z = side * Math.min(Math.abs(target.z) + 1.0, COURT.halfLength - (safeServe ? CONTACT.serveSafe : CONTACT.deepIn));
-          else speed *= 0.85;
-          solveSpeedToFloor(p0, target.x, target.z, speed, spin * 0.8, out, w, land);
+          else speed *= serve ? CONTACT.serveEase.share : 0.85;
+          // (a serve keeps its topspin: that is what brings a hard one down inside the line)
+          solveSpeedToFloor(p0, target.x, target.z, speed, serve ? spin : spin * 0.8, out, w, land);
         }
       }
       if (serve && grade === 'Early' && !safeServe) {

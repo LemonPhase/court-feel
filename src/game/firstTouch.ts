@@ -33,7 +33,7 @@ export function ballDifficulty(r: FirstTouchRead): number {
   const F = CONTACT.firstTouch;
   return (
     F.speedW * clamp((r.speed - F.speed[0]) / (F.speed[1] - F.speed[0]), 0, F.speedTop) +
-    F.topspinW * clamp01(r.topspin / F.topspinFull) +
+    F.topspinW * clamp01(r.topspin / F.topspinFull) * clamp01((r.speed - F.topspinSpeed[0]) / (F.topspinSpeed[1] - F.topspinSpeed[0])) +
     clamp01(r.float) * (F.floatW + F.floatBreakW * clamp01(r.breaking ?? 0))
   );
 }
