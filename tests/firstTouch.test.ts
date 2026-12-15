@@ -245,6 +245,46 @@ describe('first touch: digs', () => {
   });
 });
 
+describe('first touch: the timing sets how far off the pass goes', () => {
+  /** the median miss (m) of a pass's draw from its aim, off the net and along it, from 4,000 draws (ball control 0.8) */
+  const miss = (grade: Grade, d: number) => {
+    const rng = new Rng(7);
+    const out: PassSpread = { depth: 0, side: 0, apex: 0 };
+    const v = Array.from({ length: 4000 }, () => {
+      passSpread(grade, d, d, 0.8, 'platform', () => rng.gauss(), out);
+      return Math.hypot(out.depth, out.side);
+    }).sort((a, b) => a - b);
+    return v[v.length >> 1];
+  };
+
+  it('on an easy ball and on the hardest, Perfect comes off nearest its aim, then Good, then Early or Late, then a Miss, each clearly further', () => {
+    for (const d of [0.2, 0.5, 0.8, 1.1, 1.4]) {
+      expect(miss('Good', d)).toBeGreaterThan(miss('Perfect', d) * 2);
+      for (const g of ['Early', 'Late'] as const) expect(miss(g, d)).toBeGreaterThan(miss('Good', d) * 1.5);
+      expect(miss('Miss', d)).toBeGreaterThan(miss('Late', d) * 1.2);
+    }
+  });
+
+  it('a hard spike dug on time is graded by its timing (Good), not marked Late for its pace', () => {
+    // (pressed 0.1 s before the ideal: inside the Good window; the dice keep it off a shank)
+    const d = touch(24, { by: 'spike', steep: true, lead: TIMING.digLead + 0.1, roll: 0.99 });
+    expect(d.grade).toBe('Good');
+  });
+
+  it('a hard spike dug late comes down clearly further from where the dig was aimed than one dug Good', () => {
+    const aim = firstBallAim(1, { kind: 'spike', side: -1 }, 24);
+    const off = (lead: number, grade: string) => {
+      const ds = SEEDS.map((seed) => touch(24, { seed, by: 'spike', steep: true, lead })).filter((p) => p.note !== 'Shanked');
+      for (const p of ds) expect(p.grade).toBe(grade);
+      const v = ds.map((p) => (Number.isFinite(p.at.x) ? Math.hypot(p.at.x - aim.x, p.at.z - aim.z) : 99)).sort((a, b) => a - b);
+      return v[v.length >> 1];
+    };
+    const good = off(TIMING.digLead + 0.1, 'Good');
+    const late = off(0.02, 'Late');
+    expect(late).toBeGreaterThan(good * 1.4);
+  });
+});
+
 describe('first touch: a Perfect press is always a good ball', () => {
   it('a Perfect press is never shanked, even off the side of the arms on the hardest ball', () => {
     // (the dice come up under any shank chance there is)

@@ -181,8 +181,8 @@ export class TeamPlayer implements Brain {
   readonly hitter: HitterBrain | null;
   readonly blocker: BlockerBrain | MiddleBlocker;
   readonly server: ServerBrain;
-  private pressT = -1;
-  private err = 0;
+  /** this ball's platform timing error, a standard normal draw: one a ball, drawn with the form */
+  private errDraw = 0;
   /** this ball, out of reach, is dived for anyway (decided once a ball) */
   private anyway = false;
   private anywayFor: unknown = null;
@@ -273,7 +273,6 @@ export class TeamPlayer implements Brain {
     this.hitter?.reset();
     this.blocker.reset();
     this.server.phase = 'idle';
-    this.pressT = -1;
     this.setRead.reset();
     this.hitRead.reset();
     this.readSpot = null;
@@ -612,6 +611,7 @@ export class TeamPlayer implements Brain {
       // (a free ball over from deep in the court is bumped, never pushed with the fingers)
       const deep = this.team.touches >= 2 && this.b.z * a.side > AI.freeOver.bumpFrom;
       this.hands = ok && !deep && g.rng.next() < AI.overhand.share;
+      this.errDraw = g.rng.gauss();
     }
     // our ball out wide in their free zone (FIVB 10.1.2): played back with the platform, from over there
     const chase = g.chase;
@@ -703,7 +703,6 @@ export class TeamPlayer implements Brain {
           // (not into the boards or a post: then it plays it on its feet if it can)
           if (a.dive(yawFromDir(dx, dz))) {
             a.startAction('pass', now);
-            this.pressT = now;
             return;
           }
         }
@@ -724,7 +723,6 @@ export class TeamPlayer implements Brain {
           // (not into the boards or a post: then it plays it on its feet if it can)
           if (a.dive(yawFromDir(dx, dz))) {
             a.startAction('pass', now);
-            this.pressT = now;
             return;
           }
         }
@@ -751,11 +749,13 @@ export class TeamPlayer implements Brain {
     // sprint whenever a shuffle would not get there with the platform ready in time
     const d = moveTo(a, sx, sz, { face: dist < 1.1 ? face : undefined, arrive: 0.35, sprintDist: 1e9 });
     a.cmd.sprint = dist > 0.9 && needSpeed > a.stats.shuffleSpeed * 0.75;
-    if (this.pressT < 0) this.err = g.rng.gauss() * (0.03 + (1 - this.skill) * 0.12) * (1 + AI.passPressure * fast) - (d > 0.8 ? 0.1 : 0);
-    if (!busy && !(act?.kind === 'pass' && !act.resolved) && now >= tArr - lead + this.err && onFoot) {
+    // (one draw a ball: drawn again every step, the press came on the first step whose draw was early
+    // enough, so the AI's platform was nearly always early, and more so the faster the ball)
+    const pressure = lt?.kind === 'serve' ? AI.passPressure : AI.digPressure;
+    const err = this.errDraw * (0.03 + (1 - this.skill) * 0.12) * (1 + pressure * fast) - (d > 0.8 ? 0.1 : 0);
+    if (!busy && !(act?.kind === 'pass' && !act.resolved) && now >= tArr - lead + err && onFoot) {
       const p = a.startAction('pass', now);
       p.form = hands ? 'hands' : 'platform';
-      this.pressT = now;
     }
   }
   /**

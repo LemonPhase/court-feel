@@ -1017,7 +1017,6 @@ export class ContactSystem {
       note = note || 'Off the platform';
     }
     const dig = incoming > 14;
-    if (dig && grade === 'Good' && incoming > 22) grade = 'Late';
     if (form === 'side' && grade === 'Perfect') grade = 'Good';
     // a dive is about getting there at all: Good only when the ball is mostly under control (see
     // `diveOut`), a scrape is late

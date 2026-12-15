@@ -3,9 +3,11 @@ import * as THREE from 'three';
 import { CONTACT, COURT, PLAYER, TIMING } from '../src/config';
 import { lerp } from '../src/core/mathx';
 import type { Brain } from '../src/game/brains';
-import { serveAim } from '../src/ai/server';
+import { ServerBrain, serveAim } from '../src/ai/server';
 import { Rng } from '../src/core/mathx';
 import { DT, scene } from './scene';
+import type { ContactEvent } from '../src/game/contact';
+import { headlessGame } from './headlessGame';
 
 const TARGET = { x: 1, y: 2.35, z: 0.9, apex: 4 };
 
@@ -70,7 +72,8 @@ describe('serve reception (contact)', () => {
   it('a passer still moving when the ball arrives passes it less accurately than one who is set', () => {
     const set = receive(15);
     const moving = receive(15, { moving: 0.8 });
-    expect(moving.off).toBeGreaterThan(set.off * 1.4);
+    // (by its share of the difficulty: every grade grows alike with it, Perfect too, CONTACT.firstTouch)
+    expect(moving.off).toBeGreaterThan(set.off * 1.1);
   });
 
   it('a hard-driven ball off a mistimed platform can be shanked; a slow one never is', () => {
@@ -144,4 +147,40 @@ describe('where the AI serves (Mini Rally)', () => {
     }
     expect(floatShort).toBeGreaterThan(10);
   });
+});
+
+describe("an AI passer's timing (Mini Rally)", () => {
+  it('on a fast jump serve an AI passer is out early about as often as late, not nearly always early', () => {
+    // (all-AI rallies, every serve a jump serve: the grades of the receptions of those over 84 km/h)
+    const real = ServerBrain.prototype.serve;
+    ServerBrain.prototype.serve = function (t, x) {
+      return real.call(this, t, x, 'jump');
+    };
+    const grades: Record<string, number> = {};
+    try {
+      for (const seed of [1, 2]) {
+        let fast = false;
+        const g = headlessGame('rally', 'L', seed, {
+          autoUser: true,
+          watch: {
+            contact: (ev: ContactEvent) => {
+              if (ev.kind === 'serve') fast = ev.speed * 3.6 >= 84;
+              else if (fast && (ev.kind === 'pass' || ev.kind === 'dig')) {
+                const k = ev.note === 'Shanked' ? 'Shanked' : (ev.grade ?? '?');
+                grades[k] = (grades[k] ?? 0) + 1;
+                fast = false;
+              } else fast = false;
+            },
+          },
+        });
+        for (let f = 0; f < 600 * 60; f++) g.frame();
+      }
+    } finally {
+      ServerBrain.prototype.serve = real;
+    }
+    const n = Object.values(grades).reduce((a, b) => a + b, 0);
+    expect(n).toBeGreaterThan(30);
+    expect((grades.Early ?? 0) / n).toBeLessThan(0.4);
+    expect(grades.Early ?? 0).toBeLessThan(2.5 * (grades.Late ?? 0));
+  }, 120_000);
 });

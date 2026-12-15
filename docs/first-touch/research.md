@@ -262,3 +262,50 @@ the game's serves; 40.6% and 41.6% with the serves in turn (39.8% and 40.8% toge
 
 Off target: the slow jump serve (< 70 km/h) is passed about 5 points worse than its target and goes
 over a little more often (7%, target ≤ 4%); the fast one (84-97 km/h) 3 points better. The kill rate is short of elite men's 50% (§7).
+
+## 9. The grades in order (2026-12-15)
+
+Reported (MatusGib, from the review of #204): past Perfect the timing barely changed where a pass or
+dig went. Causes: Good, Early and Late had the same spread off the net (1.7 m), Early and Late grew
+slower with the difficulty than Good (0.8 against 1.2) and Perfect 15 times as fast; a dig of a ball
+over 22 m/s timed Good was marked Late (a rule from the first version, before the difficulty counted
+the pace), so "Late" was every hard dig and was tuned as one; and the AI passer drew its timing error
+again on every step until it pressed, so it pressed on the first step whose draw was early enough
+and was nearly always early on a fast ball (54% of its receptions of a fast jump serve Early, 6%
+Perfect).
+
+Now one `grow` for every grade (1.25), the grades spaced (1 sd off the net: Perfect 0.34 m, Good
+1.05, Early and Late 2.0, Miss 2.75), the 22 m/s rule gone, the AI's error drawn once a ball, and
+its pressure on a fast ball split: `AI.passPressure` 3.5 on a serve, `AI.digPressure` 1.0 on
+anything else. The median miss of the draw from the aim (ball control 0.8, no bounce, no cap):
+
+| Difficulty | Perfect | Good | Early/Late | Miss |
+|---|---|---|---|---|
+| 0.2 (an easy float) | 0.27 m | 0.75 m | 1.61 m | 2.21 m |
+| 0.6 | 0.38 m | 1.05 m | 2.21 m | 3.03 m |
+| 1.0 (a hard serve or spike) | 0.59 m | 1.61 m | 3.44 m | 4.70 m |
+| 1.3 | 0.81 m | 2.24 m | 4.75 m | 6.56 m |
+
+All-AI Mini Rally (the probe, 4,000 s on each of 12 seeds, six with the game's serves, six with the
+three in turn), before (#204 at 00be3d7) and after: in / semi / out / over / error.
+
+| Serve | Before | After | Target (§7) |
+|---|---|---|---|
+| Standing float | 86 / 11 / 1 / 1 / 0 | 90 / 10 / 0 / 0 / 0 | 68-78 / 18-25 / 3-8 / ≤ 3 / ≤ 3 |
+| Jump float | 60 / 25 / 9 / 4 / 2 | 68 / 23 / 6 / 1 / 1 | 52-62 / 25-32 / 6-12 / ≤ 3 / ≤ 5 |
+| Jump serve < 70 km/h | 55 / 28 / 8 / 5 / 3 | 60 / 25 / 7 / 3 / 2 | 55-65 / 25-32 / 5-10 / ≤ 4 / ≤ 4 |
+| Jump serve 84-97 km/h | 36 / 29 / 18 / 10 / 8 | 36 / 18 / 13 / 8 / 8 | 24-34 / 33-42 / 14-22 / 5-9 / 8-14 |
+
+By grade, a fast jump serve's reception in system, and a hard dig (22 m/s and more) to a hand set:
+
+| | Perfect | Good | Early | Late |
+|---|---|---|---|---|
+| Fast jump serve, before | 64% | 29% | 41% | 38% |
+| Fast jump serve, after | 86% | 46% | 30% | 29% |
+| Hard dig, before | 81% | 45% | | 50% |
+| Hard dig, after | 96% | 70% | | 34% |
+
+Digs to a hand set: 22-27 m/s 51% before, 54% after; 27+ m/s 36% and 36%. All-AI kill rate 45.8%
+before, 46.5% after. Off target as before: the float is passed better than its target (already so
+before this change), the jump float 6 points better, and the fast jump serve's misses are fewer
+semi-system and more out than the real shares.

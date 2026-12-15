@@ -1077,7 +1077,10 @@ jump, the touch on their hands and the block shadow from your contact point.
   away from the net, a low ball, a reach to the side or a dive, the edge of the
   arms) and the worse your timing, the more it spreads off the net, along it
   and in height, and the more of it comes off the arms the way the ball really
-  bounces. A free ball (slow, no spin, no float) is the easiest ball there is:
+  bounces. The timing costs the same share on any ball: a platform out early or
+  late misses about twice as far as one timed Good, a Miss about three times,
+  and a hard spike dug on time is graded on your timing like any other ball.
+  A free ball (slow, no spin, no float) is the easiest ball there is:
   timed only Good, it still comes off close to the setter. A topspin serve comes off higher and a little shorter than a float
   (the spin kicks it up the arms), the pass keeps half the serve's spin, and a
   hard spike dug well goes up high near you. No two Perfect passes are the

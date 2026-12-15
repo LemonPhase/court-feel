@@ -78,7 +78,7 @@ export function passSpread(
   // (an easy ball, a free ball most of all, is passed tighter, however it is met, and the better
   // timed the tighter: `easy`)
   const easy = lerp(F.easy.share[grade], 1, clamp01(ball / F.easy.d));
-  const k = (1 + S.grow * d * d) * easy * (F.skill[0] - F.skill[1] * control) * (form === 'hands' ? F.handsSpread : 1);
+  const k = (1 + F.grow * d * d) * easy * (F.skill[0] - F.skill[1] * control) * (form === 'hands' ? F.handsSpread : 1);
   const g = gauss();
   // (a miss toward the net is a smaller one: a passer keeps it off the net)
   out.depth = g * S.depth * k * (g < 0 ? F.tight : 1);

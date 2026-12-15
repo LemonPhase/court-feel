@@ -464,7 +464,8 @@ describe('the approach assist in the Mini Rally: off the net on every pass, and 
     // stood: 3.2 m off the start at the pass. Now it starts at the hit (the ball is known to come
     // over). (A go is run before the set: what counts is that the run started from the start.)
     const closest: number[] = [];
-    for (const seed of [1, 2, 3, 4, 5, 6, 7, 8, 9, 10]) {
+    // (seeds where our side digs their attack and sets it: a handful of times in 150 s each)
+    for (const seed of [3, 14, 17, 19, 20]) {
       const game = headlessGame('rally', 'OH', seed);
       (game.host.settings as Settings).approachAssist = 1;
       const mode = game.mode as MiniRally;
@@ -592,8 +593,8 @@ describe('the approach assist in the Mini Rally: off the net on every pass, and 
   });
 
   it("an outside at the net as our pass goes over is not pulled back to their run's start", () => {
-    // (seed 46: the libero's first dig goes over the net)
-    const game = headlessGame('rally', 'OH', 46);
+    // (seed 20: the libero's first dig goes over the net)
+    const game = headlessGame('rally', 'OH', 20);
     (game.host.settings as Settings).approachAssist = 1;
     const mode = game.mode as MiniRally;
     const home = mode.home;
@@ -947,8 +948,8 @@ describe('the timing rings: when to start your run and when to press jump', () =
   });
 
   it("a set to someone else: your run still plays out, and its path runs from your run's start", () => {
-    // (seed 1000: our setter's first set to the middle comes 26 s in)
-    const game = headlessGame('rally', 'OH', 1000);
+    // (seed 1006: our setter's first set to someone else comes 7 s in)
+    const game = headlessGame('rally', 'OH', 1006);
     (game.host.settings as Settings).approachAssist = 1;
     const mode = game.mode as MiniRally;
     const me = game.seat.athlete;

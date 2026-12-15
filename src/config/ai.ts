@@ -1033,8 +1033,19 @@ export const AI = {
   },
   /** an AI player lets a ball go that will land more than this (m) out; closer to the line it is too close to call and played */
   outJudge: 0.2,
-  /** an AI passer's platform timing error grows by this factor at a ball arriving at 22 m/s or more (from 12 m/s up): less time to read it */
-  passPressure: 1.0,
+  /**
+   * An AI passer's platform timing error grows by `passPressure` on a serve arriving at 22 m/s or
+   * more (from 12 m/s up): less time to read it, and its float or spin to read too. On anything
+   * else (a dig of an attack, a free ball) by `digPressure`: a defender waits for a spike set and
+   * low, the platform already out, and plays it as a reaction. Tuned in the all-AI probe
+   * (tests/firstTouch.probe.test.ts) to the reception targets of docs/first-touch/research.md and
+   * the kill rate before. (One factor for both was 1.0 while the error was drawn again every step,
+   * which made the AI early on every fast ball; drawn once a ball, a serve at 1.0 was passed in
+   * system 57% of the time at 84-97 km/h, target 24-34%, and at 3 the kill rate rose 3 points
+   * from defenders out early or late on a spike.)
+   */
+  passPressure: 3.5,
+  digPressure: 1.0,
   /**
    * Where the setter takes the pass (src/game/passZone.ts), in m off the net on their own side and
    * along it (court x, mirrored for the away team):
