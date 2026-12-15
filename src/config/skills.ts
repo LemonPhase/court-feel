@@ -742,18 +742,23 @@ export const CONTACT = {
    * breaks (63% perfect under 69 km/h, 14% over 98, Petr & Vencúrik 2024). A miss toward the net
    * is `tight` of one away from it: a passer keeps the ball off the net. Perfect on a float: about
    * 0.3 m and 0.3 m up or down (never the same ball twice, MatusGib 2026-12-05); on a 100 km/h jump
-   * serve about a metre. Its pace follows from where it comes down and how high: a landing and an
-   * apex fix the flight, so there is no third draw for it. Below `easy.d` of the ball's own
-   * difficulty (its pace, spin and float, not how it is met; a float that barely floats) a pass that
-   * is not Perfect spreads less, down to `easy.share` of it at none: a free ball (high, slow, no
-   * float) is the easiest first ball there is, and a passer under it in time is off only by the
-   * arms' angle (MatusGib, 2026-12-06: "the free ball passing needs to be better"). The ball's,
-   * because the game's passers meet a free ball about half way out on the arms: on the whole
-   * difficulty the ramp was spent before it helped. `share` 0.2 brings a Good free ball back to what it was before the
-   * first touch: about 0.3 m off its aim (1 sd), 93% in system in the all-AI probe (68% with no
-   * ramp, 94% before the first touch). A float that does not float is an easy ball too, and is eased
-   * a little (about 3 points more in system on a standing float). A Perfect pass is already tight
-   * and keeps its own spread, so no two are the same.
+   * serve about a metre. Its pace follows from where it comes down and how
+   * high: a landing and an apex fix the flight, so there is no third draw for it. Below `easy.d` of
+   * the ball's own difficulty (its pace, spin and float, not how it is met; a float that barely
+   * floats) a pass spreads less, down to `easy.share` of it at none, by grade: a free ball (high,
+   * slow, no float) is the easiest first ball there is, and a passer under it in time is off only
+   * by the arms' angle (MatusGib, 2026-12-06: "the free ball passing needs to be better"). The
+   * ball's, because the game's passers meet a free ball about half way out on the arms: on the
+   * whole difficulty the ramp was spent before it helped. Good's `share`, 0.2, brings a Good free
+   * ball back to what it was before the first touch: about 0.3 m off its aim (1 sd), 93% in system
+   * in the all-AI probe (68% with no ramp, 94% before the first touch). A float that does not
+   * float is an easy ball too, and is eased a little (about 3 points more in system on a standing
+   * float). A Perfect pass is already tight and keeps its own spread (`share` 1), so no two are the
+   * same. A mistimed one is eased less: Early and Late keep half their spread, a Miss 0.7 of it,
+   * so on a free ball a platform out late still comes off about 0.65 m off the net from its aim
+   * (1 sd, ball control 0.8), against 0.24 m timed Good (the first version eased every grade alike:
+   * a late free ball came off within 0.24 m, as close as a Good one, and the timing barely mattered
+   * on the easiest ball in the game; review of #204).
    *
    * The ball's own bounce (`bounce`): the ball rebounds off a platform turned to send it to the aim
    * (its face square to the line between the ball coming in and the pass going out, as a mirror),
@@ -809,7 +814,7 @@ export const CONTACT = {
       Miss: { depth: 2.1, side: 1.7, apex: 0.8, grow: 0.8 },
     },
     tight: 0.5,
-    easy: { d: 0.1, share: 0.2 },
+    easy: { d: 0.1, share: { Perfect: 1, Good: 0.2, Early: 0.5, Late: 0.5, Miss: 0.7 } },
     skill: [1.3, 0.5] as [number, number],
     bounce: { rebound: 0.38, slide: 0.7, share: { Perfect: 0.04, Good: 0.15, Early: 0.35, Late: 0.4, Miss: 0.5 }, max: 0.6 },
     spinKick: 0.25,

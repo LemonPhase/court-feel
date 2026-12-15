@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { AI, CONTACT, COURT, TIMING } from '../src/config';
 import { lerp, Rng } from '../src/core/mathx';
+import type { Grade } from '../src/game/athlete';
 import type { Brain } from '../src/game/brains';
 import type { TouchKind } from '../src/game/ballEntity';
 import { ballDifficulty, firstTouchDifficulty, passSpread, type FirstTouchRead, type PassSpread } from '../src/game/firstTouch';
@@ -132,6 +133,20 @@ describe('first touch: a free ball is the easiest ball', () => {
     const float = goodDepth({ ...set, speed: 12.5, float: 1, breaking: 0.3 });
     expect(free).toBeLessThan(0.75);
     expect(float).toBeGreaterThan(free * 1.8);
+  });
+
+  it('a free ball timed Early or Late comes off clearly wider than one timed Good, and a Miss wider still', () => {
+    // (the easy ball forgives a little, not the timing: a platform out late is still late)
+    const d = firstTouchDifficulty(set);
+    const ball = ballDifficulty(set);
+    const depth = (grade: Grade) => {
+      const rng = new Rng(7);
+      const out: PassSpread = { depth: 0, side: 0, apex: 0 };
+      return sd(Array.from({ length: 4000 }, () => passSpread(grade, d, ball, 0.8, 'platform', () => rng.gauss(), out).depth));
+    };
+    const good = depth('Good');
+    for (const g of ['Early', 'Late'] as const) expect(depth(g)).toBeGreaterThan(good * 1.8);
+    expect(depth('Miss')).toBeGreaterThan(depth('Late'));
   });
 });
 
