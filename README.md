@@ -545,7 +545,7 @@ screen show them. Only your player uses them; AI players keep the defaults.
    only as good as the ball lets it be (the less time, the further from the
    setter's spot and the longer the run under it, most of all a run away from
    the net, the more it can be wide, tight or short), and only one barely
-   reached is just bumped up high (a set to you is always clean; however
+   reached is just bumped up high (a set to you misses the same way; however
    rough, a backup's set is still a high ball, never a line drive over the
    net). A second ball nobody gets under is just kept up by an AI player:
    somewhere towards the middle of the court, a metre away or five, low or

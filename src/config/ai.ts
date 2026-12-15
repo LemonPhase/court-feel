@@ -269,7 +269,7 @@ export const AI = {
    * 3 m line. A set that is tried misses its target by `miss` m (along the net, off the net, apex:
    * one sigma) times the difficulty, but never peaks lower than `minApex` m above the hitter's
    * contact: however rough, it is a high ball its hitter has time to get to, not a line drive
-   * over the net. A set to the user is always clean (playability: the user's sets stay perfect).
+   * over the net. A set to the user misses the same way (MatusGib, 2026-12-13: no special treatment).
    */
   backupSet: {
     base: 0.2,
