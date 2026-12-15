@@ -160,9 +160,15 @@ export class HitterBrain implements Brain {
     return this.plan && (this.phase === 'approach' || this.phase === 'load') ? this.plan.tPress + this.plan.hold : undefined;
   }
 
-  /** run an approach planned before the set: a second-tempo call (on the last steps as the setter touches it) */
+  /**
+   * Run an approach planned before the set: a second-tempo call (on the last steps as the setter
+   * touches it). The set comes from the call (a play's route, or what a semi-system pass allows:
+   * TeamAI.semiRun), never as a fast set of the hitter's own (`tempo`), even with one run earlier
+   * in the rally: that would send it the fixed-time set and drop it from the semi-system pins.
+   */
   runPlan(plan: ApproachPlan, g: AiHost): void {
     this.take(plan);
+    this.tempo = false;
     this.phase = 'approach';
     this.swung = false;
     this.err = g.rng.gauss() * (0.012 + (1 - this.skill) * 0.06);
