@@ -548,7 +548,8 @@ describe('semi-system, the tape ball and the late setter (Mini Rally)', () => {
     expect(Math.abs(inSystem - AI.tempo.share)).toBeLessThan(0.12);
     expect(Math.abs(semi - AI.tempo.semi)).toBeLessThan(0.12);
     expect(inSystem).toBeGreaterThan(semi + 0.1);
-  });
+    // (120 passes played out: about 5 s on CI, over the 5 s default)
+  }, 60_000);
 
   it('out of system an AI sets a higher ball, further in and off the net, from 8 m off the net than from 4 m', () => {
     const high = (z: number) => {
