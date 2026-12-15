@@ -4,7 +4,7 @@ import { COURT, MATCH, SERVE, type PositionId, type Settings } from '../src/conf
 import type { Athlete } from '../src/game/athlete';
 import type { ContactEvent } from '../src/game/contact';
 import { Match } from '../src/game/modes/match';
-import { D_PLAY, SETTER_PLAYS, SETTER_SPOT } from '../src/game/plays';
+import { COVER_PLAY, D_PLAY, SETTER_PLAYS, SETTER_SPOT } from '../src/game/plays';
 import { outOfOrder, type CourtPos, type Slot } from '../src/game/rotation';
 import { solveApex } from '../src/physics/solve';
 import { headlessGame } from './headlessGame';
@@ -495,6 +495,25 @@ describe('the match: your run (the approach assist and the run-up guide) goes by
     expect(g.match.userAttack()).toBeNull();
     ourPass(g);
     expect(g.match.userAttack()).toMatchObject({ kind: 'start', x: D_PLAY.lane.sx, z: D_PLAY.lane.sz });
+  });
+
+  it("blocked and covered as the back-row opposite, your next ball is still the D: the high ball of the cover is the front-row pin hitter's", () => {
+    const g = start('OPP', { serve: 1 });
+    const home = g.match.home;
+    // in the front row (the setter in the back row) the cover brings you a high back set at the pin
+    home.userBlocked = true;
+    expect(home.userCall()).toBe(COVER_PLAY.OPP);
+    // three side-outs of ours: the setter is at 4, you are at 1
+    for (let i = 0; i < 3; i++) {
+      g.point(-1);
+      g.point(1);
+    }
+    g.point(-1);
+    expect(g.match.rotation(1).setterFront).toBe(true);
+    home.userBlocked = true;
+    // (a high back set is hit at the net: from the back row it is a fault, FIVB 13.2.3)
+    expect(home.coverPlay).toBeNull();
+    expect(home.userCall()).toBe(D_PLAY);
   });
 
   it('a middle who served plays the back row for that rally: no run to the net, on our pass or on their attack', () => {

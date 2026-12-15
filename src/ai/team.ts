@@ -1722,6 +1722,8 @@ export class TeamAI {
   /** the high ball the user gets next, just blocked at a pin and covered (`COVER_PLAY`); null: their call */
   get coverPlay(): SetPlay | null {
     const key = this.userSlot ? SLOT_KEY[this.userSlot] : undefined;
+    // (a match, the setter in the front row: the opposite is in the back row, and its ball stays the D)
+    if (this.userSlot === 'OPP' && this.setterFront) return null;
     return (this.userBlocked && key && COVER_PLAY[key]) || null;
   }
 
