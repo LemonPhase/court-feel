@@ -89,6 +89,12 @@ describe('the next set after you are blocked and your team covers it (MatusGib, 
     expect(team.userCall()!.short).toBe('Go');
   });
 
+  it('nor past the point: lined up for the next serve, your go is back', () => {
+    const { team } = coverThenSet({ pos: 'OH', call: 'Go' });
+    team.place('receive');
+    expect(team.userCall()!.short).toBe('Go');
+  });
+
   it('the setter calls it HIGH!, so you know to wait', () => {
     const said = (blocked: boolean) => {
       const g = headlessGame('rally', 'OH');

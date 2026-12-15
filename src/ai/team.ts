@@ -856,7 +856,7 @@ export class TeamAI {
   private op: V3 = { x: 0, y: 0, z: 0 };
   userSlot: Slot | null = null;
   private lastTouchRef: Touch | null = null;
-  /** the user's own attack came back off their block and the ball is still ours: the next set to them is a high ball (`COVER_PLAY`) */
+  /** the user's own attack came back off the other side's block and the ball is still ours: the next set to them is a high ball (`COVER_PLAY`). Off at the next point (`place`) */
   userBlocked = false;
   /** set selection bias towards the user (when the user is a front-row hitter) */
   userSetBias = 0.6;
@@ -1022,6 +1022,7 @@ export class TeamAI {
     this.setForTouch = null;
     this.receiver = null;
     this.read = null;
+    this.userBlocked = false;
     this.ourServe = false;
     this.serveFault = false;
     this.endPlay();
