@@ -1775,6 +1775,8 @@ export class TeamAI {
     ] as const) {
       const h = this.players.get(slot);
       if (!h || h === setter || h.state === 'dive') continue;
+      // (a match, the setter in the front row: the opposite is in the back row, not at the pin)
+      if (slot === 'OPP' && this.setterFront) continue;
       // (nor you, just blocked: your next ball is a high one, and one hand can't set that)
       if (h.isUser && this.coverPlay) continue;
       const d = Math.abs(laneFor(lane, this.side).x - g.ball.pos.x);

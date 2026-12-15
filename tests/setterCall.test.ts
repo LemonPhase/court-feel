@@ -765,4 +765,18 @@ describe('the setter in the front row (a match): the opposite is a back-row hitt
     }
     expect(dBalls).toBeGreaterThan(0);
   });
+
+  it('a ball over the tape for one hand, the middle down: the front-row setter pushes it to the outside, not low to the back-row opposite at the net', () => {
+    const to = (front: boolean) => {
+      const t = homeTeam('L');
+      if (front) setterAtFour(t);
+      t.team.players.get('MB')!.state = 'dive';
+      // (over the tape, nearer the right pin than the left)
+      t.ball.launch({ x: 2, y: 2.9, z: -0.08 }, { x: 0, y: 0, z: 0 });
+      return t.team.callSet(t.sim, t.team.players.get('S')!).hitter;
+    };
+    // (the setter in the back row: the opposite is at the net, the nearer pin)
+    expect(to(false)?.role).toBe('OPP');
+    expect(to(true)?.role).toBe('OH');
+  });
 });
