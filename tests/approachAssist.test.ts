@@ -593,26 +593,32 @@ describe('the approach assist in the Mini Rally: off the net on every pass, and 
   });
 
   it("an outside at the net as our pass goes over is not pulled back to their run's start", () => {
-    // (seed 20: the libero's first dig goes over the net)
     const game = headlessGame('rally', 'OH', 20);
     (game.host.settings as Settings).approachAssist = 1;
     const mode = game.mode as MiniRally;
     const home = mode.home;
     const me = game.seat.athlete;
+    const { ball } = game.sim;
     const lane = laneFor('OH', 1);
     let at: { x: number; z: number } | null = null;
-    for (let f = 0; f < 60 * 12 && !at; f++) {
+    for (let f = 0; f < 60 * 60 && !at; f++) {
       game.frame();
-      const lt = game.sim.ball.lastTouch;
-      if (lt?.side === 1 && home.touches === 1 && lt.kind !== 'serve' && home.overpass(game.sim)) {
-        game.seat.place(lane.x, 0.8, 0);
-        at = { x: me.pos.x, z: me.pos.z };
-      }
+      const lt = ball.lastTouch;
+      if (lt?.side !== 1 || home.touches !== 1 || lt.kind === 'serve') continue;
+      // (our first pass goes over the net: sent there by hand, as too few do to wait for one)
+      ball.launch({ x: ball.pos.x, y: ball.pos.y, z: ball.pos.z }, { x: 0, y: 9, z: -ball.pos.z / 0.9 });
+      // (the same first touch, read again)
+      ball.lastTouch = lt;
+      (home as unknown as { overFor: unknown }).overFor = null;
+      expect(home.overpass(game.sim)).toBe(true);
+      game.seat.place(lane.x, 0.8, 0);
+      at = { x: me.pos.x, z: me.pos.z };
     }
     expect(at).not.toBeNull();
     let runs = 0;
     for (let f = 0; f < 40; f++) {
       game.frame();
+      expect(home.touches).toBe(1);
       if (mode.userAttack()) runs++;
     }
     expect(runs).toBe(0);

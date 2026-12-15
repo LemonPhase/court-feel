@@ -812,7 +812,9 @@ export const CONTACT = {
    * difficulty²) and the passer's skill (x (`skill[0]` - `skill[1]` x ball control)). Squared,
    * because reception does not fall evenly with the serve: it holds up to about 84 km/h and then
    * breaks (63% perfect under 69 km/h, 14% over 98, Petr & Vencúrik 2024). A miss toward the net
-   * is `tight` of one away from it: a passer keeps the ball off the net. One `grow` for every grade,
+   * is `tight` of one away from it: a passer keeps the ball off the net. (0.5 at first: 12% of hard
+   * jump serves came straight back over it, elite men 7%. MatusGib, 2026-12-15: "the passes seem to
+   * be too bad right now on the jump serves"; `topspinW` came down from 0.3 with it.) One `grow` for every grade,
    * so the timing costs the same share on any ball: a platform out late misses about 1.7 times as
    * far as one timed Good and a Miss about 2.3 times, on a float and on a hard spike alike, and on a
    * hard ball, where every miss is bigger, the late one costs more metres. Perfect on a float: about
@@ -880,7 +882,7 @@ export const CONTACT = {
     speedW: 0.65,
     speedTop: 1.6,
     topspinFull: 40,
-    topspinW: 0.3,
+    topspinW: 0.2,
     topspinSpeed: [15, 20] as [number, number],
     floatW: 0.15,
     floatBreakW: 0.2,
@@ -898,7 +900,7 @@ export const CONTACT = {
       Miss: { depth: 2.75, side: 2.0, apex: 0.88 },
     },
     grow: 1.25,
-    tight: 0.5,
+    tight: 0.35,
     easy: { d: 0.1, share: { Perfect: 0.4, Good: 0.28, Early: 0.43, Late: 0.43, Miss: 0.53 } },
     skill: [1.3, 0.5] as [number, number],
     bounce: { rebound: 0.38, slide: 0.7, share: { Perfect: 0.04, Good: 0.15, Early: 0.35, Late: 0.4, Miss: 0.5 }, max: 0.6 },

@@ -365,3 +365,25 @@ rare hard one, as they are too rare to count otherwise):
 serves.) No other number of the pass was changed: the bands came out near their targets. Off them: the
 hardest serves go back over the net too often (17%) and fewer are semi-system. There are still no aces:
 the AI receivers reach every serve, the hardest too (#206).
+
+### Jump serves passed a little better (2026-12-15)
+
+MatusGib: "make the passing a bit better the passes seem to be too bad right now on the jump serves".
+Two causes: a missed pass drifted too far toward the net, so too many hard serves came straight back
+over it, and topspin counted for a lot on top of the speed. So `tight` went from 0.5 to 0.35 and
+`topspinW` from 0.3 to 0.2, for your passes and the AI's alike. Tried and left alone: `grow` (it made
+hard spikes much easier to dig), the bounce off the arms (less of it gave more overpasses, not fewer).
+All-AI Mini Rally with a quarter of the jump serves over 100 km/h, so that there are enough to count
+(18,000 s before, 24,000 s after): in / semi / out / over / error.
+
+| Jump serve | Before | After | Target (§7) |
+|---|---|---|---|
+| < 84 km/h | 50 / 30 / 10 / 5 / 4 | **60** / 27 / 9 / 2 / 2 | 55-65 / 25-32 / 5-10 / ≤ 4 / ≤ 4 |
+| 84-97 km/h | 35 / 23 / 22 / 12 / 9 | **48** / 24 / 16 / 6 / 7 | 24-34 / 33-42 / 14-22 / 5-9 / 8-14 |
+| ≥ 98 km/h | 29 / 15 / 27 / 12 / 16 | **30** / 23 / 22 / 10 / 14 | 20-28 / 28-36 / 18-26 / 6-10 / 12-20 |
+
+Standing floats as before (86% in system). Hard spikes (22-27 m/s) are dug to a hand set 56% of the
+time, from 49%; kills stay at 39% of attacks (12 seeds × 1,500 s). The 84-97 km/h band is now passed
+better than elite men pass it: the player's call, over the study. The difficulties in the table of the
+section above are now 0.34, 0.53, 0.74, 0.88, 1.01 and 1.08; at 52-56 km/h at the passer still 0.24 for
+a jump serve and 0.36 for a jump float.

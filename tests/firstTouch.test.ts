@@ -134,6 +134,22 @@ describe('first touch: how hard the ball is to pass', () => {
   });
 });
 
+describe('first touch: a hard jump serve', () => {
+  it('a missed pass stays on our side: toward the net it misses less than half as far as away from it', () => {
+    const rng = new Rng(7);
+    const out: PassSpread = { depth: 0, side: 0, apex: 0 };
+    // (a 95 km/h jump serve at the passer, the platform out late)
+    const r: FirstTouchRead = { speed: 20, topspin: 35, float: 0, forward: 0, sideways: 0, low: 0, form: 'platform', off: 0.3 };
+    const depth = Array.from(
+      { length: 4000 },
+      () => passSpread('Late', firstTouchDifficulty(r), ballDifficulty(r), 0.8, 'platform', () => rng.gauss(), out).depth,
+    );
+    const toward = -mean(depth.filter((x) => x < 0));
+    const away = mean(depth.filter((x) => x > 0));
+    expect(toward).toBeLessThan(0.45 * away);
+  });
+});
+
 describe('first touch: a free ball is the easiest ball', () => {
   /** 1 sd (m) of a Good pass's miss off the net, from 4,000 draws, for the ball `r` played by a libero (ball control 1) */
   const goodDepth = (r: FirstTouchRead) => {
