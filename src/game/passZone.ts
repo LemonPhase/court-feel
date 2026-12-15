@@ -25,12 +25,14 @@ export function passZone(at: { x: number; z: number }, side: 1 | -1): PassZone {
 /**
  * Is a pass one the setter can only put up high, wherever it comes down (`AI.zones.hurried`)? All
  * three at once: in their hands at `at` within `time` s of the first touch, coming `across` m/s or
- * more over the floor, and further than `far` m from one of the pins.
+ * more over the floor, and further than `far` m from the further of the two pins (the outside's from
+ * the setter's spot: a ball taken much off the spot either way along the net). Why the further pin
+ * and not the nearer: see `AI.zones`.
  */
 export function hurriedPass(time: number, across: number, at: { x: number; z: number }, side: 1 | -1): boolean {
   const H = AI.zones.hurried;
-  const far = Math.max(...[LANES.OH, LANES.OPP].map((l) => Math.hypot(at.x - l.x * side, at.z - l.z * side)));
-  return time < H.time && across > H.across && far > H.far;
+  const further = Math.max(...[LANES.OH, LANES.OPP].map((l) => Math.hypot(at.x - l.x * side, at.z - l.z * side)));
+  return time < H.time && across > H.across && further > H.far;
 }
 
 /**

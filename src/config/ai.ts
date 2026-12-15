@@ -1074,8 +1074,14 @@ export const AI = {
    * - HIGH (out of system): further, past a sideline, or the setter late (not under the ball
    *   `late` s before it comes down to the hands).
    * `hurried`: any pass that is all three at once, in the setter's hands within `time` s of the first
-   * touch (a low one), coming `across` m/s or more over the floor, and further than `far` m from one
-   * of the pins (5.1 m from the setter's spot), is HIGH too (src/game/passZone.ts, hurriedPass). One
+   * touch (a low one), coming `across` m/s or more over the floor, and further than `far` m from the
+   * further of the two pins, is HIGH too (src/game/passZone.ts, hurriedPass). From the setter's spot
+   * the further pin is the outside's, 5.1 m off, so a ball taken much off the spot either way along
+   * the net counts: towards the opposite it leaves the outside's pin far behind, towards the outside
+   * the opposite's (a ball at (-2, 1) is 6 m from it), and every set must go a long way one way or
+   * the other. The further pin, not the nearer: on a low, hard ball the setter has no time to square
+   * up to the near pin either (MatusGib's report, 2026-12-13: a low, quick ball on the far side of
+   * the court still set in system). One
    * or two of them are an ordinary ball, so it is only the worst few in a hundred (MatusGib,
    * 2026-12-14: "this should only trigger in the combination of the 3 being bad").
    * `err` scales the AI setter's error by the zone.

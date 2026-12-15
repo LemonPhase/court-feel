@@ -1478,7 +1478,7 @@ export class TeamAI {
    * but a call only ever gets worse (in, semi-system, HIGH!): once "high" is called the set goes up
    * high. A setter who gets under it with less than `AI.zones.late` s to spare beyond the 3 m line
    * (`AI.zones.semiQuickMax`) calls it high too (inside it they set it from the floor), so does one
-   * with a low, hard ball far from a pin (hurriedPass), and a backup setting for the setter (who played the first ball) always does.
+   * with a low, hard ball far from the further pin (hurriedPass), and a backup setting for the setter (who played the first ball) always does.
    */
   private readPass(g: AiHost, setter: Athlete, lt: Touch, help: boolean): void {
     const r = this.read && this.read.touch === lt ? this.read : null;
@@ -1501,7 +1501,7 @@ export class TeamAI {
     const late =
       !!at && !help && offNet(at, s) > AI.zones.semiQuickMax && this.spareFor(setter, -1, { x: at.x, y: 0, z: at.z }) < AI.zones.late;
     const down = g.ball.ensurePrediction(g.env).descendThrough(setterTouchY(setter), g.simTime);
-    // (nor with a low, hard ball far from a pin: hurriedPass)
+    // (nor with a low, hard ball far from the further pin: hurriedPass)
     const hurried = !!at && down > 0 && hurriedPass(down - lt.t, Math.hypot(g.ball.vel.x, g.ball.vel.z), at, s);
     // a ball that never comes up to the hands (judged where it comes down, not where it is set) can
     // only be got up, as the setter plays it (`underTheHands`): no set to call
