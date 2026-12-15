@@ -58,6 +58,8 @@ export interface SimDrill {
   setOptions?(a: Athlete): SetOption[];
   /** the hitter the player picked for this set, if any */
   setPick?(a: Athlete): SetPick | null;
+  /** how many pick keys the player has pressed so far */
+  setPresses?(a: Athlete): number;
   canServe?(a: Athlete): boolean;
   /** the next ball is the player's to set (a pass is in the air for them): their seat takes the last steps onto it, and takes them up for it */
   userSetsNext?(): boolean;
@@ -107,6 +109,7 @@ export class Simulation implements AiHost {
       passTarget: (a) => this.playBack(a) ?? this.drill?.passTarget?.(a) ?? defaultPassTarget(a),
       setOptions: (a) => this.drill?.setOptions?.(a) ?? defaultSetOptions(a),
       setPick: (a) => this.drill?.setPick?.(a) ?? null,
+      setPresses: (a) => this.drill?.setPresses?.(a) ?? 0,
       setLevel: () => hooks.setLevel?.() ?? 'easy',
       canServe: (a) => (this.drill?.canServe ? this.drill.canServe(a) : !this.ball.active || this.ball.state.rest),
     });

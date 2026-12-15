@@ -634,8 +634,10 @@ function setRep(o: {
   noMiddle?: boolean;
   /** Settings: Auto jump set: the body goes up by itself (else you jump for a ball over the tape) */
   autoJump?: boolean;
-  /** this key is picked from 0.1 s before the ball arrives (after the bar showed it over the net, at 0.2 s) */
+  /** this key is pressed 0.1 s before the ball arrives (after the bar showed it over the net, at 0.2 s): the same key as `key` is a fresh press of it */
   keyAfter?: SetPick;
+  /** no frame draws a preview (an autopilot, a headless run): `pre` stays null */
+  noPreview?: boolean;
 }) {
   const options: SetOption[] = [
     { target: OH_TARGET, apex: OH_TARGET.y + 1.65, hitter: null, label: 'OH High', key: 'OH', window: o.window },
@@ -653,6 +655,8 @@ function setRep(o: {
       // (yours to set: the bar shows the ball coming, and the game sees it is over the net)
       userSetsNext: () => !!o.oneHand,
       setPick: () => (o.keyAfter && sim.simTime > T - 0.1 ? o.keyAfter : (o.key ?? null)),
+      // (a key picked before the ball is one press; the key after it, another)
+      setPresses: () => (o.key ? 1 : 0) + (o.keyAfter && sim.simTime > T - 0.1 ? 1 : 0),
       canServe: () => false,
     },
   });
@@ -725,7 +729,7 @@ function setRep(o: {
     }
     const zBefore = ball.pos.z;
     s.step();
-    if (!pre && t >= T - 0.2) pre = cs.setPreview(a);
+    if (!pre && !o.noPreview && t >= T - 0.2) pre = cs.setPreview(a);
     if (!set && s.touches.length) {
       set = s.touches[0].ev;
       setT = s.touches[0].t;
@@ -916,6 +920,21 @@ describe('the timed set (real contact system)', () => {
     expect(pin.result!.window).toBeCloseTo(mb.result!.window * CONTACT.oneHand.pinWindow, 6);
     // and a short ball, never a high one
     expect(pin.apex).toBeLessThan(OPP_TARGET.y + CONTACT.oneHand.pinApex + 0.15);
+  });
+
+  it('the key of the hitter you already had picked (Keep my pick), pressed again once the ball is over, is that pin you chose', () => {
+    const early = -SET_LEVELS.easy.green[0] * CONTACT.oneHand.share * 0.6;
+    const pin = setRep({ oneHand: true, key: 'OH', keyAfter: 'OH', presses: [early] });
+    expect(pin.picked?.key).toBe('OH');
+  });
+
+  it('a pin from one hand is your call with no frame drawn too: when the ball shows as over is read from the step, not the preview', () => {
+    const early = -SET_LEVELS.easy.green[0] * CONTACT.oneHand.share * 0.6;
+    const pin = setRep({ oneHand: true, key: 'OH', keyAfter: 'OPP', presses: [early], noPreview: true });
+    expect(pin.pre).toBeNull();
+    expect(pin.picked?.key).toBe('OPP');
+    const mb = setRep({ oneHand: true, key: 'OH', presses: [early], noPreview: true });
+    expect(mb.picked?.key).toBe('MB');
   });
 
   it('a set picked with a key goes to that hitter wherever the camera looks', () => {

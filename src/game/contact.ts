@@ -89,6 +89,8 @@ export interface ContactHost {
   setOptions(a: Athlete): SetOption[];
   /** the hitter the setter picked with a key (SetOption.key), or null: the aim picks */
   setPick?(a: Athlete): SetPick | null;
+  /** how many pick keys the setter has pressed so far (SetterCalls.presses): a press counts even when the pick stays */
+  setPresses?(a: Athlete): number;
   /** the set difficulty (Settings: Set difficulty; default easy) */
   setLevel?(): SetLevel;
   /** can this athlete toss a serve now */
@@ -377,6 +379,7 @@ export class ContactSystem {
     if (this.serving && (!h.ball.inPlay || lt?.athlete !== this.serving || lt.kind !== 'feed' || h.ball.pos.y <= R + 0.02))
       this.serving = null;
     for (const a of athletes) {
+      if (a.isUser) this.watchOneHand(a);
       const act = a.action;
       // a block: keep this step's hands on the action, as the block has them (what is drawn)
       if (act && act.kind === 'block') {
@@ -1438,24 +1441,38 @@ export class ContactSystem {
     return { green, good: green * SET_LEVELS[level].goodMul };
   }
 
-  /** your pick when this ball first showed as a one-hand ball: a key pressed after it is a pin you chose */
-  private oneHandPick = new WeakMap<Athlete, { touch: unknown; pick: SetPick | null }>();
+  /** how many keys you had pressed when this ball first showed as a one-hand ball: a press after it is a pin you chose */
+  private oneHandPick = new WeakMap<Athlete, { touch: unknown; presses: number }>();
+
+  /**
+   * Per step, for a player: the first step this ball reads as one for your one hand (its catch over
+   * the tape), note how many keys you had pressed. Read from the step, not the preview a frame
+   * draws, so when it is noted does not depend on the frame rate, and a run with no previews (an
+   * autopilot, a headless run) notes it too.
+   */
+  private watchOneHand(a: Athlete): void {
+    const h = this.host;
+    if (!h.setPresses || !this.ballIncoming(a)) return;
+    const touch = h.ball.lastTouch;
+    if (!touch || touch.side !== a.side || this.oneHandPick.get(a)?.touch === touch) return;
+    const c = this.setCatch(a);
+    if (!c || !this.oneHandFor(a, c.at, h.setOptions(a))) return;
+    this.oneHandPick.set(a, { touch, presses: h.setPresses(a) });
+  }
 
   /**
    * Your set off a ball over the net (oneHandBall): the game picks the middle for you, whatever they
-   * run. A pin only if you picked one once the ball was over (a key pressed after). Null: a
-   * two-hand ball, or no middle to set.
+   * run. A pin only if you picked one once the ball was over: a key pressed after it showed as one
+   * (watchOneHand), the picked hitter's key again too (Keep my pick leaves the pick as it was).
+   * Null: a two-hand ball, or no middle to set.
    */
   private oneHandOption(a: Athlete, opts: SetOption[], from: V3): SetOption | null {
     if (!this.oneHandFor(a, from, opts)) return null;
-    const key = this.host.setPick?.(a) ?? null;
-    const touch = this.host.ball.lastTouch;
-    let m = this.oneHandPick.get(a);
-    if (!m || m.touch !== touch) {
-      m = { touch, pick: key };
-      this.oneHandPick.set(a, m);
-    }
-    const picked = key !== m.pick ? opts.find((o) => o.key === key) : undefined;
+    const h = this.host;
+    const m = this.oneHandPick.get(a);
+    const after = !!m && m.touch === h.ball.lastTouch && (h.setPresses?.(a) ?? 0) > m.presses;
+    const key = after ? (h.setPick?.(a) ?? null) : null;
+    const picked = key ? opts.find((o) => o.key === key) : undefined;
     return picked ?? opts.find((o) => o.key === 'MB') ?? null;
   }
 

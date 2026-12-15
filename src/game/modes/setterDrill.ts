@@ -167,6 +167,10 @@ export class SetterDrill extends Mode {
     return a === this.g.me ? this.calls.pick : null;
   }
 
+  setPresses(a: Athlete): number {
+    return a === this.g.me ? this.calls.presses : 0;
+  }
+
   /** what can't be set this ball: the middle off a bad pass once it is too late to ask, the dump from too far off the net */
   private off(): SetPick[] {
     const off: SetPick[] = [];

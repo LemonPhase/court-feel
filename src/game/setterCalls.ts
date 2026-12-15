@@ -61,6 +61,11 @@ export function clashes(calls: Record<SetterKey, string>): boolean {
  */
 export class SetterCalls {
   pick: SetPick | null = null;
+  /**
+   * Every key press so far (1-5), the picked hitter's key again too. A press is a choice even when
+   * it leaves the pick as it was (Keep my pick): the one-hand set counts presses, not changes.
+   */
+  presses = 0;
   /** the pass is on its way: tempos are locked */
   locked = false;
   /** the hitters run your calls (false for a backup's set: every ball goes up high, the keys only pick) */
@@ -92,6 +97,7 @@ export class SetterCalls {
   }
 
   press(k: SetPick): void {
+    this.presses++;
     if (k === 'DUMP') {
       if (!this.frontRow) return;
       if (this.pick === 'DUMP') this.dumpDeep = !this.dumpDeep;

@@ -638,6 +638,10 @@ export class MiniRally extends Mode {
     return a === this.g.me ? this.setterCalls.pick : null;
   }
 
+  setPresses(a: Athlete): number {
+    return a === this.g.me ? this.setterCalls.presses : 0;
+  }
+
   /** the setter picks any hitter; the libero, backing up, only the pins (a high ball) */
   setterPicks(): readonly SetPick[] | null {
     if (!this.userSetsKeys) return null;
