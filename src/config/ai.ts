@@ -925,12 +925,16 @@ export const AI = {
    * 49-63 km/h, a jump float 59-74, a jump serve 68-100. `big` is the rare one that goes for the
    * ace: `share` of the jump serves, over the range and up to `top` (125 km/h, the hardest measured
    * in men's international play, Häyrinen et al. 2007), the harder the rarer (an even draw to the
-   * power `rarer`): about one jump serve in 40 leaves the hand over 100 km/h and one in 300 over 115
+   * power `rarer`): about one jump serve in 40 is meant over 100 km/h and one in 200 over 115
    * (MatusGib, 2026-12-15: "the normal range should top out at 100", "very rare a serve is above
-   * 115"; only the long way, to the deep corners, has room for 125: `CONTACT.serveEase`). A
-   * mistimed swing takes up to `mistimed` of it, the share growing with the square of the error. A
-   * server with less power than an outside hitter (1) hits that much softer. It used to come from the
-   * contact's grade alone: 65-70, 85-90 or 90-95 km/h and nothing in between.
+   * 115"; only the long way, to the deep corners, has room for 125, and the others are eased to about
+   * 116 at most: `CONTACT.serveEase`). A mistimed swing takes up to `mistimed` of it, the share growing
+   * with the square of the error. The server's power (`POSITIONS`, an outside hitter's is 1) scales it:
+   * an opposite's ordinary jump serves are 8% harder, still 100 km/h at most, and their rare ones as
+   * hard and as rare as anyone's. The AI's servers are outside hitters in the Mini Rally and an
+   * opposite, floating it, in the Serve Receive drill; nobody serves a jump float yet (its range is
+   * for whoever does). It used to come from the contact's grade alone: 65-70, 85-90 or 90-95 km/h and
+   * nothing in between.
    */
   serve: {
     pace: {

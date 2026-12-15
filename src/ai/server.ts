@@ -158,8 +158,10 @@ export class ServerBrain implements Brain {
 
 /**
  * How hard an AI server hits a serve (m/s off the hand, `AI.serve.pace`): a pace of its own inside
- * the kind's range, now and then a jump serve over it, less what mistiming it by `err` s costs and
- * what the server's `power` is short of an outside hitter's.
+ * the kind's range, now and then a jump serve over it, less what mistiming it by `err` s costs, and
+ * harder or softer with the server's `power` (1: an outside hitter's). A stronger arm gives an
+ * ordinary jump serve more pace, up to the top of the range; the rare one over it is everything
+ * anybody has, and a float is a clean touch, not a hard one.
  */
 export function servePace(kind: ServeKind, err: number, power: number, rng: Pick<Rng, 'next'>): number {
   const { range, big, mistimed } = AI.serve.pace;
@@ -167,7 +169,8 @@ export function servePace(kind: ServeKind, err: number, power: number, rng: Pick
   const u = (rng.next() + rng.next()) / 2;
   const goes = rng.next() < big.share && kind === 'jump';
   const pace = goes ? hi + (big.top - hi) * Math.pow(rng.next(), big.rarer) : lo + (hi - lo) * u;
-  return pace * (1 - mistimed * (err / AI.serve.errMax) ** 2) * Math.min(1, power);
+  const most = kind === 'jump' && !goes ? hi : pace;
+  return Math.min(most, pace * power) * (1 - mistimed * (err / AI.serve.errMax) ** 2);
 }
 
 /**

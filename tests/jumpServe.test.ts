@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { AI, COURT } from '../src/config';
+import { AI, COURT, POSITIONS } from '../src/config';
 import { servePace } from '../src/ai/server';
 import { Rng } from '../src/core/mathx';
 import { serveRun } from './serveRun';
@@ -130,6 +130,20 @@ describe('how hard the AI serves', () => {
     expect(at(-m)).toBeCloseTo(at(m), 9);
     expect(at(m)).toBeGreaterThan(0.85 * at(0));
     expect(at(0, 0.8)).toBeLessThan(at(0));
-    expect(at(0, 1.08)).toBe(at(0));
+  });
+
+  it('a stronger arm serves a jump serve harder, inside the same limits', () => {
+    const opp = POSITIONS.OPP.power;
+    const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
+    const oh = paces('jump');
+    const strong = paces('jump', opp);
+    expect(mean(strong) / mean(oh)).toBeGreaterThan(1.06);
+    expect(mean(strong) / mean(oh)).toBeLessThan(opp);
+    // as rare over 100 km/h and over 115 as anyone's, and never over 125
+    expect(share(strong, 100.1)).toBeCloseTo(share(oh, 100.1), 9);
+    expect(share(strong, 115)).toBeCloseTo(share(oh, 115), 9);
+    expect(strong[N - 1]).toBeCloseTo(oh[N - 1], 9);
+    // (a float is a clean touch, not a hard one: the arm behind it adds nothing)
+    expect(paces('float', opp)).toEqual(paces('float'));
   });
 });

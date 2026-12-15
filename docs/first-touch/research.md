@@ -343,7 +343,7 @@ timing grade, never in between (0 of 545 at 72-84).
 
 Now topspin counts from 54 km/h at the passer and fully from 72 (`CONTACT.firstTouch.topspinSpeed`),
 and an AI serve has a pace of its own (`AI.serve.pace`): a jump serve 68-100 km/h, about one in 40 over
-100 and one in 300 over 115, 125 at most. The ball's difficulty (`ballDifficulty`), jump serves by
+100 and one in 200 over 115, 125 at most (as the server means it; one not aimed at a deep corner is eased to about 116). The ball's difficulty (`ballDifficulty`), jump serves by
 speed off the hand (and at the passer):
 
 | Off the hand | 70-75 | 80-85 | 90-95 | 100-105 | 110-115 | 115+ km/h |

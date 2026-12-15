@@ -683,7 +683,9 @@ export class ContactSystem {
             : CONTACT.spikeOk;
       const gradeK = serve ? (rank === 3 ? 1.1 : rank === 2 ? 1 : 0.8) : 1;
       speed = base * gradeK * pos.power * lerp(0.88, 1.0, hf) * (dc > reach ? 0.86 : 1) * power;
-      // (an AI server's serve is as hard as they meant it: `AI.serve.pace`)
+      // (an AI server's serve is as hard as they meant it, power and timing counted: `AI.serve.pace`.
+      // What a low or stretched contact costs above is left out: they always meet it near the top of
+      // the jump, 0.97-0.98 of the way up and well inside their reach in 303 of 303 serves)
       if (serve && act.pace !== undefined) speed = act.pace * (inAir ? 1 : SERVE.standingSpin);
       // hit on the move (an AI pin hitter going inside): the body's speed along the shot is in the hand too
       if (!serve && a.swingCarry) {
