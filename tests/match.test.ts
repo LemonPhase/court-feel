@@ -6,6 +6,7 @@ import type { ContactEvent } from '../src/game/contact';
 import { Match } from '../src/game/modes/match';
 import { COVER_PLAY, D_PLAY, SETTER_PLAYS, SETTER_SPOT } from '../src/game/plays';
 import { outOfOrder, type CourtPos, type Slot } from '../src/game/rotation';
+import type { SetterRead } from '../src/ai/team';
 import { solveApex } from '../src/physics/solve';
 import { headlessGame } from './headlessGame';
 
@@ -514,6 +515,33 @@ describe('the match: your run (the approach assist and the run-up guide) goes by
     // (a high back set is hit at the net: from the back row it is a fault, FIVB 13.2.3)
     expect(home.coverPlay).toBeNull();
     expect(home.userCall()).toBe(D_PLAY);
+  });
+
+  it("off a semi-system pass the back-row outside is called the pipe the pass allows (BIC!, BACK BIC!), not the front-row outside's go or hut", () => {
+    const said = (x: number) => {
+      const g = start('OH', { serve: -1 });
+      // two side-outs of ours and theirs: you are at 6, the back-row outside, and they serve
+      for (let i = 0; i < 2; i++) {
+        g.point(1);
+        g.point(-1);
+      }
+      expect(g.match.home.slotOf(g.host.me)).toBe('OH2');
+      (g.match as unknown as { selectCall(i: number): void }).selectCall(SETTER_PLAYS.PIPE.findIndex((p) => p.short === 'Bic'));
+      const home = g.match.home as unknown as { onRead(r: SetterRead): void };
+      const setter = g.match.home.players.get('S')!;
+      const from = g.said.length;
+      home.onRead({ touch: null, setter, call: 'semi', zone: 'semi', at: { x, z: 2.5 }, off: 2.5 });
+      return {
+        call: g.said
+          .slice(from)
+          .filter((l) => l.startsWith('call'))
+          .join(' | '),
+        g,
+      };
+    };
+    expect(said(SETTER_SPOT.x).call).toBe('call SETTER BIC! semi-system semi');
+    // (the setter pulled past the middle of the court: the bic behind them)
+    expect(said(-2).call).toBe('call SETTER BACK BIC! semi-system semi');
   });
 
   it('a middle who served plays the back row for that rally: no run to the net, on our pass or on their attack', () => {

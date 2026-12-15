@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { AI, ASSIST, MINI_RALLY, SET_PICK, SPIKE_DRILL } from '../../config';
 import { serveAim } from '../../ai/server';
-import { PASSERS, SLOT_ROLE, SLOTS, TeamAI, USER_SLOT, type SetterRead, type Slot } from '../../ai/team';
+import { PASSERS, SLOT_KEY, SLOT_ROLE, SLOTS, TeamAI, USER_SLOT, type SetterRead, type Slot } from '../../ai/team';
 import { Athlete } from '../athlete';
 import {
   applyCalls,
@@ -324,10 +324,14 @@ export class MiniRally extends Mode {
     g.events.emit('setterCall', { athlete: g.me, call: 'help' });
   }
 
-  /** off this semi-system pass, the set you run (null: the middle, no quick from there) */
+  /**
+   * Off this semi-system pass, the set you run (null: the middle, no quick from there). By the job
+   * you hold, as the team sets it (`TeamAI.userCall`): in a match the pipe's as the back-row outside.
+   */
   private semiRun(r: SetterRead): SetPlay | null {
     const play = this.play;
-    return play ? semiPlay(this.position as SetterKey, play, r.at, 1) : null;
+    const key = SLOT_KEY[this.userSlot];
+    return play && key ? semiPlay(key, play, r.at, 1) : null;
   }
 
   /** who is setting for us: the setter, or the libero backing up when the setter played the first ball */
