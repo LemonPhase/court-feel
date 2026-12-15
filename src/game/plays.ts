@@ -238,6 +238,23 @@ export function isQuick(play: SetPlay): boolean {
 }
 
 /**
+ * The ball a pin hitter (you) gets right after being blocked and covered, in place of the call
+ * (`TeamAI.userCall`): a high ball to your own pin, as high as a HIGH! one set from near the net. A go
+ * off a good cover was there before you were off the net again (MatusGib, 2026-12-15: "no time for
+ * the player to react to the ball"). Yours only: the AI hitters are set as off any pass. The middle
+ * has none: their quick is only ever set when they are already up for it, and a high ball for them
+ * instead would take sets from the others.
+ */
+export const COVER_PLAY: Partial<Record<PositionId | 'PIPE', SetPlay>> = {
+  OH: highBall('High ball', LANES.OH),
+  OPP: highBall('High back set', LANES.OPP),
+};
+
+function highBall(name: string, lane: AttackLane): SetPlay {
+  return { name, short: 'High', lane: { ...lane, apexAbove: lane.apexAbove + CONTACT.highSet.up, label: name } };
+}
+
+/**
  * Back-row attack from the right (the "D"): what the opposite hits when the setter is front row.
  * As the pipe, met 2 m off the net after a take-off behind the 3 m line.
  */

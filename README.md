@@ -563,6 +563,9 @@ screen show them. Only your player uses them; AI players keep the defaults.
    setter (in system about half the time); a stuff that is kept up is mostly
    luck: it comes off the arms in any direction, barely off the floor and
    fast or up high beside the coverer, and is rarely a pass anyone can set.
+   When it was your attack from a pin that was blocked, the set after the cover, if
+   it comes to you, is a high ball whatever you had called ("HIGH! off the cover"), so
+   you have time to get off the net and run in again.
    A dive takes a second and a half or more to get up from (longer after a long slide). An AI hitter who is under the ball never sends a light ball
    sailing out: it tips it, rolls it to the open court or pushes it off the
    block's outside hand, or it swings through it hard. A

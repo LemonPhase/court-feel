@@ -23,6 +23,7 @@ import {
   firstBallAim,
   isQuick,
   laneFor,
+  COVER_PLAY,
   PIPE_HIGH_Z,
   quickSetFor,
   SET_PLAYS,
@@ -854,7 +855,9 @@ export class TeamAI {
   private over = false;
   private op: V3 = { x: 0, y: 0, z: 0 };
   userSlot: Slot | null = null;
-  private lastTouchRef: unknown = null;
+  private lastTouchRef: Touch | null = null;
+  /** the user's own attack came back off their block and the ball is still ours: the next set to them is a high ball (`COVER_PLAY`) */
+  userBlocked = false;
   /** set selection bias towards the user (when the user is a front-row hitter) */
   userSetBias = 0.6;
   private ownCall: SetPlay | null = null;
@@ -1597,10 +1600,21 @@ export class TeamAI {
     return run && on && run.touch === this.g.ball.lastTouch ? run.lane : null;
   }
 
-  /** the user's call as they run it on this ball: off a semi-system pass, the set it allows (semiPlay) */
+  /** the high ball the user gets next, just blocked at a pin and covered (`COVER_PLAY`); null: their call */
+  get coverPlay(): SetPlay | null {
+    const key = this.userSlot ? SLOT_KEY[this.userSlot] : undefined;
+    return (this.userBlocked && key && COVER_PLAY[key]) || null;
+  }
+
+  /**
+   * The user's call as they run it on this ball: off a semi-system pass, the set it allows
+   * (semiPlay); off the cover of their own blocked attack, a high ball (`COVER_PLAY`)
+   */
   userCall(): SetPlay | null {
     const route = this.userRoute();
     if (!route) return this.userPlay;
+    const cover = this.coverPlay;
+    if (cover) return cover;
     const r = this.read;
     const semi = r && r.touch === this.g.ball.lastTouch && r.call === 'semi';
     return semi ? (semiPlay(route.key, route.play, r.at, this.side) ?? route.play) : route.play;
@@ -1642,6 +1656,8 @@ export class TeamAI {
     ] as const) {
       const h = this.players.get(slot);
       if (!h || h === setter || h.state === 'dive') continue;
+      // (nor you, just blocked: your next ball is a high one, and one hand can't set that)
+      if (h.isUser && this.coverPlay) continue;
       const d = Math.abs(laneFor(lane, this.side).x - g.ball.pos.x);
       if (!best || d < best.d) best = { h, lane, d };
     }
@@ -1795,7 +1811,13 @@ export class TeamAI {
   private trackTouches(): void {
     const lt = this.g.ball.lastTouch;
     if (!lt || lt === this.lastTouchRef) return;
+    const was = this.lastTouchRef;
     this.lastTouchRef = lt;
+    // the user's attack came off their block: theirs to hit again until the other side (or a new
+    // attack of ours) plays the ball. (A second blocker's touch changes nothing)
+    if (lt.kind === 'block' && lt.side !== this.side) {
+      if (was?.kind !== 'block') this.userBlocked = !!was?.athlete?.isUser && (was.kind === 'spike' || was.kind === 'tip');
+    } else if (lt.side !== this.side || !FREE_KINDS.has(lt.kind)) this.userBlocked = false;
     // every spike of theirs is scouted once, whoever of ours is at the net (the user too)
     this.scout.watch(this.g, this.side);
     // the serving team may not play its own serve: only the other side can

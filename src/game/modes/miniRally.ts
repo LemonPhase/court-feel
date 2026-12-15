@@ -214,7 +214,7 @@ export class MiniRally extends Mode {
    * up high) is always called; in system only when your call needs the good pass (a quick, a go,
    * a fast back...), to say it is on. Off a semi-system pass the call is the set you run there
    * (semiPlay: "GO!" or "HUT!", "SHOOT!" or "BACK 1!", "NO QUICK" past the 3 m line), when it is a
-   * fast one or not your call. Shown in a bubble over the setter and shouted.
+   * fast one or not your call. After your own blocked attack it is HIGH! off any pass (`COVER_PLAY`). Shown in a bubble over the setter and shouted.
    */
   private setterCall(r: SetterRead): void {
     const g = this.g;
@@ -229,7 +229,12 @@ export class MiniRally extends Mode {
     const play = this.play;
     let word: string;
     let sub: string;
-    if (r.call === 'in') {
+    // (you were just blocked at a pin and your team covered it: your next ball is a high one, off any pass)
+    const cover = !!this.home.coverPlay && (r.call === 'in' || r.call === 'semi');
+    if (cover) {
+      word = 'HIGH!';
+      sub = 'off the cover';
+    } else if (r.call === 'in') {
       if (!play || !needsGoodPass(play)) return;
       word = `${play.short.toUpperCase()}!`;
       sub = 'in system';
@@ -254,10 +259,11 @@ export class MiniRally extends Mode {
     }
     const s = r.setter;
     // (the 0.42 m a call's bubble sits over a head stays written in these callbacks: see MINI_RALLY in config)
-    g.hud.call(this.setterName(s), word, sub, r.call === 'in' || r.call === 'semi' ? r.call : 'out', (out) =>
+    const call = cover ? 'out' : r.call;
+    g.hud.call(this.setterName(s), word, sub, call === 'in' || call === 'semi' ? call : 'out', (out) =>
       out.set(s.rpos.x, s.rpos.y + s.height + 0.42, s.rpos.z),
     );
-    g.events.emit('setterCall', { athlete: s, call: r.call });
+    g.events.emit('setterCall', { athlete: s, call });
   }
 
   /**
