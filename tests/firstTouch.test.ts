@@ -1,8 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { AI, CONTACT, COURT, TIMING } from '../src/config';
+import { AI, CONTACT, COURT, PLAYER, TIMING } from '../src/config';
 import { lerp, Rng } from '../src/core/mathx';
-import type { Grade } from '../src/game/athlete';
+import type { Athlete, Grade, PassForm } from '../src/game/athlete';
 import type { Brain } from '../src/game/brains';
 import type { TouchKind } from '../src/game/ballEntity';
 import { ballDifficulty, firstTouchDifficulty, passSpread, type FirstTouchRead, type PassSpread } from '../src/game/firstTouch';
@@ -147,6 +147,31 @@ describe('first touch: a free ball is the easiest ball', () => {
     const good = depth('Good');
     for (const g of ['Early', 'Late'] as const) expect(depth(g)).toBeGreaterThan(good * 1.8);
     expect(depth('Miss')).toBeGreaterThan(depth('Late'));
+  });
+});
+
+describe('first touch: a dive at full stretch', () => {
+  it('reads a ball met down at the floor as a low one, never as none or as no number', () => {
+    // (the diver's arms are down at `CONTACT.diveLow`: how low the ball is is still measured from a standing platform)
+    const s = scene();
+    const a = s.athlete('L', 1, { x: 0, z: 6 });
+    a.dive(Math.PI);
+    for (let t = 0; t < PLAYER.diveDown + 0.05; t += DT) a.step(DT, t);
+    expect(a.state).toBe('dive');
+    const read = (y: number) => {
+      s.send({ from: { x: 0, y, z: 5 }, v: { x: 0, y: 0, z: 1 } });
+      return (s.sim.contact as unknown as { firstTouchRead(a: Athlete, f: PassForm, off: number): FirstTouchRead }).firstTouchRead(
+        a,
+        'dive',
+        0,
+      ).low;
+    };
+    for (const y of [CONTACT.diveLow - 0.05, CONTACT.diveLow, CONTACT.diveLow + 0.15]) {
+      const low = read(y);
+      expect(Number.isFinite(low), `low at ${y} m`).toBe(true);
+      expect(low).toBeGreaterThan(0.5);
+      expect(low).toBeLessThanOrEqual(1);
+    }
   });
 });
 
