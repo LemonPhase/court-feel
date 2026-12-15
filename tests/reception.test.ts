@@ -7,6 +7,7 @@ import { ServerBrain, serveAim } from '../src/ai/server';
 import { Rng } from '../src/core/mathx';
 import { DT, scene } from './scene';
 import type { ContactEvent } from '../src/game/contact';
+import type { MiniRally } from '../src/game/modes/miniRally';
 import { headlessGame } from './headlessGame';
 
 const TARGET = { x: 1, y: 2.35, z: 0.9, apex: 4 };
@@ -150,6 +151,47 @@ describe('where the AI serves (Mini Rally)', () => {
 });
 
 describe("an AI passer's timing (Mini Rally)", () => {
+  it('a passer under a hard serve always gets the platform out, however late: no serve drops at the feet of one who never moved their arms', () => {
+    // (every passer as late as they come, every serve a jump serve)
+    const real = ServerBrain.prototype.serve;
+    ServerBrain.prototype.serve = function (t, x) {
+      return real.call(this, t, x, 'jump');
+    };
+    let passed = 0;
+    let watched = 0;
+    try {
+      let serve = false;
+      let under = false;
+      const g = headlessGame('rally', 'L', 1, {
+        autoUser: true,
+        watch: {
+          contact: (ev: ContactEvent) => {
+            if (serve && ev.kind !== 'serve') passed++;
+            serve = ev.kind === 'serve';
+            under = false;
+          },
+          outcome: () => {
+            if (serve && under) watched++;
+            serve = false;
+          },
+        },
+      });
+      const mode = g.mode as MiniRally;
+      for (let f = 0; f < 120 * 60; f++)
+        g.frame(undefined, () => {
+          for (const team of [mode.home, mode.away])
+            for (const b of team.brains.values()) (b as unknown as { errDraw: number }).errDraw = 3;
+          const p = g.sim.ball.pos;
+          if (serve && p.y < 1)
+            under ||= g.sim.athletes.some((a) => a.state === 'ground' && Math.hypot(a.pos.x - p.x, a.pos.z - p.z) < 0.5);
+        });
+    } finally {
+      ServerBrain.prototype.serve = real;
+    }
+    expect(watched).toBe(0);
+    expect(passed).toBeGreaterThan(3);
+  }, 60_000);
+
   it('on a fast jump serve an AI passer is out early about as often as late, not nearly always early', () => {
     // (all-AI rallies, every serve a jump serve: the grades of the receptions of those over 84 km/h)
     const real = ServerBrain.prototype.serve;

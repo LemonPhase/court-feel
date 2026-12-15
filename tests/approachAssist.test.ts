@@ -948,14 +948,15 @@ describe('the timing rings: when to start your run and when to press jump', () =
   });
 
   it("a set to someone else: your run still plays out, and its path runs from your run's start", () => {
-    // (seed 1006: our setter's first set to someone else comes 7 s in)
-    const game = headlessGame('rally', 'OH', 1006);
+    const game = headlessGame('rally', 'OH', 1000);
     (game.host.settings as Settings).approachAssist = 1;
     const mode = game.mode as MiniRally;
+    // (our setter has no liking for you, and two minutes: the case comes up on nearly any seed)
+    mode.home.userSetBias = 0;
     const me = game.seat.athlete;
     const lane = laneFor('OH', 1);
     let checked = false;
-    for (let f = 0; f < 40 * 60 && !checked; f++) {
+    for (let f = 0; f < 120 * 60 && !checked; f++) {
       game.frame();
       const lt = game.sim.ball.lastTouch;
       if (lt?.kind === 'set' && lt.side === 1 && mode.home.touches === 2 && mode.home.setFor !== me && me.state === 'ground') {
@@ -967,7 +968,7 @@ describe('the timing rings: when to start your run and when to press jump', () =
       }
     }
     expect(checked).toBe(true);
-  });
+  }, 30_000);
 
   it('while our pass goes up the spot shows where your run starts; once your run is planned, where you take off', () => {
     const a = hitter(0, 6);

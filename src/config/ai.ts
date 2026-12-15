@@ -1047,6 +1047,12 @@ export const AI = {
   passPressure: 3.5,
   digPressure: 1.0,
   /**
+   * However late its timing error, an AI passer starts the platform no later than this (s) before the
+   * ball is on it: a late one is a late pass or a shank, never arms that stay down as the ball lands
+   * at the feet (18% of the jump serves over 84 km/h did, all-AI, before this).
+   */
+  passLatest: 0.03,
+  /**
    * Where the setter takes the pass (src/game/passZone.ts), in m off the net on their own side and
    * along it (court x, mirrored for the away team):
    * - `tight`: closer than `tight` to the net (on the tape): still in system, jump-set, but the

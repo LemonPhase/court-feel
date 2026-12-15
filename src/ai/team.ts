@@ -752,7 +752,8 @@ export class TeamPlayer implements Brain {
     // (one draw a ball: drawn again every step, the press came on the first step whose draw was early
     // enough, so the AI's platform was nearly always early, and more so the faster the ball)
     const pressure = lt?.kind === 'serve' ? AI.passPressure : AI.digPressure;
-    const err = this.errDraw * (0.03 + (1 - this.skill) * 0.12) * (1 + pressure * fast) - (d > 0.8 ? 0.1 : 0);
+    const drawn = this.errDraw * (0.03 + (1 - this.skill) * 0.12) * (1 + pressure * fast) - (d > 0.8 ? 0.1 : 0);
+    const err = Math.min(drawn, lead - AI.passLatest);
     if (!busy && !(act?.kind === 'pass' && !act.resolved) && now >= tArr - lead + err && onFoot) {
       const p = a.startAction('pass', now);
       p.form = hands ? 'hands' : 'platform';

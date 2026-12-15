@@ -756,7 +756,7 @@ export const CONTACT = {
    * slow, no float) is the easiest first ball there is, and a passer under it in time is off only
    * by the arms' angle (MatusGib, 2026-12-06: "the free ball passing needs to be better"). The
    * ball's, because the game's passers meet a free ball about half way out on the arms: on the
-   * whole difficulty the ramp was spent before it helped. Good's `share`, 0.28, brings a Good free
+   * whole difficulty the ramp was spent before it helped. Good's `share`, 0.32, brings a Good free
    * ball back to what it was before the first touch: about 0.3 m off its aim (1 sd), 93% in system
    * in the all-AI probe (68% with no ramp, 94% before the first touch). A float that does not
    * float is an easy ball too, and is eased a little (about 3 points more in system on a standing
