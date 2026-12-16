@@ -967,8 +967,8 @@ describe('the match: with the setter at 1 the opposite goes round behind the pas
    * each: as the opposite crossed the middle of the court, how far from the net it was, the three
    * passers if the serve was still to be passed, and where they stood for it; the nearest it came
    * on the way there to a passer with the serve still to pass, and to one already off to hit (the
-   * outside whose serve it is not leaves for the left as the opposite leaves it); who our setter
-   * set, and whether the opposite hit a set that was its own.
+   * outside whose serve it is not leaves for the left pin, across the opposite's way back); who
+   * our setter set, and whether the opposite hit a set that was its own.
    */
   const rotationOne = (seed: number, free: boolean, rallies: number) => {
     const h = headlessGame('match', 'L', seed, { autoUser: true });
@@ -1051,8 +1051,9 @@ describe('the match: with the setter at 1 the opposite goes round behind the pas
       else expect(c.opp, told).toBeGreaterThan(Math.min(...c.stood));
       // and it went by them clear of their bodies: no passer has to move out of its way
       expect(c.nearest, `${what}: ${c.nearest.toFixed(2)} m from a passer`).toBeGreaterThan(AI.giveWay.touch);
-      // (one already off to its own run and the opposite pass each other, at the nearest shoulder to shoulder)
-      expect(c.brush, `${what}: ${c.brush.toFixed(2)} m from a hitter`).toBeGreaterThan(PLAYER.shoulder - 0.1);
+      // nor one already off to its own run: the outside it comes round first lets it by before
+      // leaving for the left pin (`TeamAI.letsRound`)
+      expect(c.brush, `${what}: ${c.brush.toFixed(2)} m from a hitter`).toBeGreaterThan(AI.giveWay.touch);
     }
   };
 

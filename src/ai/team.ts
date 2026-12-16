@@ -469,7 +469,8 @@ export class TeamPlayer implements Brain {
           const lane = this.hitter.lane;
           const h = this.hitter;
           // (in a match, from a place across the court: round the back of the passers first, `TeamAI.wayRound`)
-          const round = this.team.wayRound(this.slot, a, { x: lane.sx, z: lane.sz });
+          // (and the passer it comes round first lets it by before leaving for its own run: `TeamAI.letsRound`)
+          const round = this.team.wayRound(this.slot, a, { x: lane.sx, z: lane.sz }) ?? this.team.letsRound(a);
           h.holdSpot = round ?? (this.team.outOfSystem(g) ? { x: lane.sx, z: lane.sz + a.side * AI.sit.outDeep } : null);
           // waiting, open to the play (the pass, the setter); with a moment to be there by, walked to on it
           const to = h.holdSpot ?? { x: lane.sx, z: lane.sz };
@@ -2848,6 +2849,19 @@ export class TeamAI {
   }
 
   /**
+   * The passer a hitter on its way round comes by first stays where it is until that hitter is
+   * behind it, when the serve is not its own to pass and it would leave for its own run: with the
+   * setter at 1 the outside's run is at the left pin, across the opposite's way back from the
+   * side line, and by the book both leave as the serve is hit (they met at 0.4 m, through each
+   * other; under the trial rule the opposite is past it before the serve is hit). Where it
+   * waits, or null: nobody to let by.
+   */
+  letsRound(a: Athlete): Spot | null {
+    for (const w of this.rounding.values()) if (!w.over && w.i <= 1 && w.passers[0]?.a === a) return { x: a.pos.x, z: a.pos.z };
+    return null;
+  }
+
+  /**
    * The corners of `a`'s way round still to turn (`wayRound`), the next one first; the ones it has
    * turned are behind it for good. A passer's corner is behind its place for this serve (one who
    * has left it, forward to a short serve or across to pass, draws nobody after it), behind where
@@ -2880,10 +2894,13 @@ export class TeamAI {
           : last
             ? // (no further across than where it is going)
               { x: p.at.x + dir * Math.min(R.beside, (w.to.x * s - p.at.x) * dir), z }
-            : { x: p.at.x, z: Math.max(z, deep) + R.behind };
-      // (a corner is turned a stride short of it: the way round is a curve, not a square)
-      // (and the last one is behind a hitter who is already nearer the net than it: off on a fast set's run)
-      const turned = !c || (ax - c.x) * dir >= 0 || Math.hypot(ax - c.x, az - c.z) < R.reach || (last && az <= c.z);
+            : // (a passer gone back to the end line for a deep serve leaves no room behind it in the court: in front of that one)
+              { x: p.at.x, z: Math.max(z, deep) + (Math.max(z, deep) + R.behind > COURT.halfLength ? -R.behind : R.behind) };
+      // (a corner is turned a stride short of it: the way round is a curve, not a square. The first is
+      // straight back from its place, so it is turned by depth, not by how far across it is; and the
+      // last one is behind a hitter who is already nearer the net than it: off on a fast set's run)
+      const near = !!c && Math.hypot(ax - c.x, az - c.z) < R.reach;
+      const turned = !c || near || (first ? az >= c.z : (ax - c.x) * dir >= 0) || (last && az <= c.z);
       if (turned && out.length === 0) w.i = i + 1;
       else if (c) out.push({ x: c.x * s, z: c.z * s });
     }
