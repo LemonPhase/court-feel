@@ -202,7 +202,7 @@ export class MiddleBlocker implements Brain {
     if (t < 0) return false;
     pred.posAt(t, this.b);
     const s = -this.athlete.side as 1 | -1;
-    return middleQuick(passZone(this.b, s), offNet(this.b, s)) > 0;
+    return middleQuick(passZone(this.b, s, this.ai.semiSystem), offNet(this.b, s)) > 0;
   }
 
   /** a commit block: up with their middle's quick, timed off their plant and take-off */

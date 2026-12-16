@@ -3,7 +3,8 @@ import { LANES } from './plays';
 
 /**
  * Where the setter takes the pass: in system, on the tape (`tight`, still in system), semi-system
- * (`semi`) or HIGH (`out`, out of system). Zones in AI.zones.
+ * (`semi`) or HIGH (`out`, out of system). Zones in AI.zones. A team that plays no semi-system
+ * (`semi` false: `AI.semiSystem` at its level, Rec and Club) calls a semi-system pass HIGH.
  */
 export type PassZone = 'in' | 'tight' | 'semi' | 'out';
 
@@ -13,12 +14,12 @@ export function offNet(at: { z: number }, side: 1 | -1): number {
 }
 
 /** the zone a pass taken at `at` (the setter's feet, or the ball over them) is in, for `side` */
-export function passZone(at: { x: number; z: number }, side: 1 | -1): PassZone {
+export function passZone(at: { x: number; z: number }, side: 1 | -1, semi = true): PassZone {
   const Z = AI.zones;
   const x = at.x * side;
   const d = offNet(at, side);
   if (Math.abs(x) > COURT.halfWidth || d > Z.semiMax) return 'out';
-  if (x < Z.leftX || d > Z.inMax) return 'semi';
+  if (x < Z.leftX || d > Z.inMax) return semi ? 'semi' : 'out';
   return d < Z.tight ? 'tight' : 'in';
 }
 

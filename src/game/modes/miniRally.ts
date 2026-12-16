@@ -646,7 +646,7 @@ export class MiniRally extends Mode {
     // the user as setter: their hitters at their calls. As the libero backing up the setter (who
     // played the first ball) the set is out of system: high balls to the pins, no quick, no pipe
     const backup = a !== this.home.players.get('S');
-    const call = backup ? 'out' : worseCall(this.pass, passCall(a.pos, a.side));
+    const call = backup ? 'out' : worseCall(this.pass, passCall(a.pos, a.side, this.home.ai.semiSystem));
     const opts = callOptions(this.g, a, this.hitters, this.setterCalls, call === 'out');
     return backup ? opts.filter((o) => o.key !== 'PIPE') : opts;
   }

@@ -1356,6 +1356,14 @@ export const AI = {
   setToYou: 1,
   userHighSet: 1,
   /**
+   * Does this team's setter play a semi-system pass as one (`semiSystem`)? At Pro yes: off a pass
+   * 1.5-3.5 m off the net each hitter runs the set it allows (src/game/semiSystem.ts). Where no
+   * (Rec and Club) a pass is in system or HIGH: past `zones.inMax` the hitters wait for the high
+   * ball, as a social setter sets one off any pass they have to run for (MatusGib, 2026-12-16:
+   * "semi system maybe not for lower levels").
+   */
+  semiSystem: true,
+  /**
    * An AI blocker's hands (`BLOCK`; your own are always full size and firm): the AI's lower skill is
    * how firm its hands are (`firm`: the share of the masses behind them), how far it turns the
    * outside hand in (`turnIn`: the share of `BLOCK.turnIn`), how wide each hand is spread (`width`)
@@ -1397,7 +1405,19 @@ export const FACETS = {
   /** serve receive and free balls: the first ball that is not an attack */
   pass: ['defenderSkill', 'overhand', 'pick', 'passPressure'],
   /** the setter: who gets the ball, the tempo, plays, the jump set, the look across the net */
-  set: ['setterAccuracy', 'setWeight', 'quickWeight', 'tempo', 'pipe', 'plays', 'jumpSet', 'setterSees', 'setToYou', 'userHighSet'],
+  set: [
+    'setterAccuracy',
+    'setWeight',
+    'quickWeight',
+    'tempo',
+    'pipe',
+    'plays',
+    'jumpSet',
+    'setterSees',
+    'setToYou',
+    'userHighSet',
+    'semiSystem',
+  ],
   /** the hitter: the shot, the error, the tip, the open spot, the free ball off a bad pass */
   attack: [
     'hitterSkill',
@@ -1489,6 +1509,7 @@ export const LEVELS: Record<LevelId, Level> = {
         setterSees: { share: 0, isolate: 0 },
         setToYou: 0,
         userHighSet: 0.5,
+        semiSystem: false,
       },
       attack: {
         hitterSkill: 0.5,
@@ -1542,6 +1563,7 @@ export const LEVELS: Record<LevelId, Level> = {
         setterSees: { share: 0, isolate: 0 },
         setToYou: 0,
         userHighSet: 0.6,
+        semiSystem: false,
       },
       attack: {
         hitterSkill: 0.65,

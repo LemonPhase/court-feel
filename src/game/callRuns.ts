@@ -153,8 +153,8 @@ export function worseCall(a: PassCall, b: PassCall): PassCall {
  * run their calls (MatusGib, 2026-12-05). Where it matters, the zone (`passZone`) still tells them
  * apart: the AI setter's error off the tape (`TeamAI.setErr`).
  */
-export function passCall(at: { x: number; z: number } | null, side: 1 | -1): PassCall {
-  const z = at ? passZone(at, side) : 'out';
+export function passCall(at: { x: number; z: number } | null, side: 1 | -1, semi = true): PassCall {
+  const z = at ? passZone(at, side, semi) : 'out';
   return z === 'tight' ? 'in' : z;
 }
 
@@ -171,7 +171,7 @@ export function startCallRuns(g: AiHost, setter: Athlete, hitters: CallHitters, 
   const touch = touchOf(g, setter);
   const v = g.ball.vel;
   const hurried = !!touch && hurriedPass(touch.t - (g.ball.lastTouch?.t ?? g.simTime), Math.hypot(v.x, v.z), touch.at, setter.side);
-  const call = hurried ? 'out' : passCall(touch?.at ?? null, setter.side);
+  const call = hurried ? 'out' : passCall(touch?.at ?? null, setter.side, setter.ai.semiSystem);
   const oos = call === 'out';
   calls.lock(oos, call === 'semi' && touch ? { x: touch.at.x, z: touch.at.z, side: setter.side } : null);
   applyCalls(hitters, calls, oos);

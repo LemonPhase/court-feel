@@ -53,11 +53,11 @@ export interface SetWindow {
 }
 
 /** the set's shape for a setter standing at `feet` on `side`: the kind of set (`share`, of a high ball's green) and where they took the pass */
-export function setShape(feet: { x: number; z: number }, side: 1 | -1, fast: boolean, share = 1): SetShape {
+export function setShape(feet: { x: number; z: number }, side: 1 | -1, fast: boolean, share = 1, semi = true): SetShape {
   return {
     window: share,
     fast,
-    outOfSystem: passZone(feet, side) === 'out',
+    outOfSystem: passZone(feet, side, semi) === 'out',
   };
 }
 

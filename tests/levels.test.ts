@@ -29,6 +29,9 @@ import { Rng } from '../src/core/mathx';
 import { Athlete } from '../src/game/athlete';
 import type { Touch } from '../src/game/ballEntity';
 import { headlessGame } from './headlessGame';
+import { passZone } from '../src/game/passZone';
+import { passCall } from '../src/game/callRuns';
+import { setShape } from '../src/game/setTiming';
 import { playLevel, type TeamCard } from './levelProbe';
 
 // Levels of play (issues #137 and #53, docs/adr/0012 and 0018): a level is a league, written as
@@ -79,6 +82,7 @@ const LEVEL_ORDER: Record<string, 1 | -1 | 0> = {
   // set
   setterAccuracy: -1,
   setToYou: 1,
+  semiSystem: 1,
   userHighSet: 1,
   'setWeight.outside': -1,
   'quickWeight.good': 1,
@@ -369,6 +373,24 @@ function passToOurSetter(level: LevelId) {
   };
   return { us, them, middleShows, sets, pass: () => ball.lastTouch };
 }
+
+describe('in system or a high ball (`AI.semiSystem`)', () => {
+  // (a pass taken 2.5 m off the net, in the middle of the court: semi-system on main)
+  const at = { x: 0.5, z: 2.5 };
+  it('at Rec and Club a pass 2.5 m off the net is a high ball, for the AI setter and for you; at College and Pro it is semi-system', () => {
+    for (const level of ['rec', 'club'] as const) {
+      const Z = tuningFor(level, 'yours').semiSystem;
+      expect(passZone(at, 1, Z), level).toBe('out');
+      expect(passCall(at, 1, Z), level).toBe('out');
+      expect(setShape(at, 1, false, 1, Z).outOfSystem, level).toBe(true);
+    }
+    for (const level of ['college', 'pro'] as const) expect(passZone(at, 1, tuningFor(level, 'yours').semiSystem), level).toBe('semi');
+  });
+
+  it('a pass inside 1.5 m is in system at every level', () => {
+    for (const level of LEVEL_IDS) expect(passZone({ x: 0.5, z: 1.2 }, 1, tuningFor(level, 'theirs').semiSystem), level).toBe('in');
+  });
+});
 
 describe("the setter's look across the net", () => {
   it('a Pro setter sets away from a middle who has committed on the quick', () => {
