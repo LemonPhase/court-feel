@@ -17,14 +17,19 @@ function dirToUv(az: number, el: number): [number, number] {
   return [u, Math.acos(y) / Math.PI];
 }
 
-/** The sky, painted once: a gradient from the zenith to the horizon, a sun or a moon, banks of cloud (the stars are `makeStars`) */
+/**
+ * The sky, painted once: a gradient from the zenith to the horizon, a sun or a moon, banks of cloud (the stars are `makeStars`).
+ * Drawn in units of a 2048 x 1024 canvas onto one half that size: on screen the dome is magnified several times
+ * either way, and the smaller one is a quarter of the painting and of the upload when the venue is built.
+ */
 export function makeSkyTexture(sky: Sky): THREE.CanvasTexture {
   const W = 2048;
   const H = 1024;
   const c = document.createElement('canvas');
-  c.width = W;
-  c.height = H;
+  c.width = W / 2;
+  c.height = H / 2;
   const ctx = c.getContext('2d')!;
+  ctx.scale(1 / 2, 1 / 2);
   const g = ctx.createLinearGradient(0, 0, 0, H);
   g.addColorStop(0, css(sky.zenith));
   g.addColorStop(0.37, css(sky.mid));
