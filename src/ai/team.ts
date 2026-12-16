@@ -1160,6 +1160,7 @@ export class TeamAI {
     this.earlyFor = null;
     this.rounding.clear();
     this.pipeFar = null;
+    this.forgetCover();
     this.touches = 0;
     this.setFor = null;
     this.setForTouch = null;
@@ -1984,6 +1985,13 @@ export class TeamAI {
     }
     // a way round the passers is for our first ball off their serve: once they have played the ball it is over (`wayRound`)
     if (lt.side !== this.side && lt.kind !== 'serve' && lt.kind !== 'feed') for (const w of this.rounding.values()) w.over = true;
+    // The cover is for the attack off the set it was made for (`cover`): it holds through that
+    // attack and their block of it, and any other touch ends it. It was kept until the next set,
+    // so an attack with no set before it (the user's dump as the setter, #186) sent the team to
+    // the cover of an attack long over, a player who had since gone off for the libero with them:
+    // one with no brain in this six, and the step threw.
+    const covered = lt.side === this.side ? lt.kind === 'set' || lt.kind === 'spike' || lt.kind === 'tip' : lt.kind === 'block';
+    if (!covered) this.forgetCover();
     // their touches since the ball was last ours (a block is not one, and starts a fresh three)
     if (lt.side === this.side || lt.kind === 'block' || lt.kind === 'serve' || lt.kind === 'feed') this.theirTouches = 0;
     else this.theirTouches++;
@@ -3409,6 +3417,11 @@ export class TeamAI {
   }
   /** this attack of ours the libero stays on the far side of the pipe's run from where it defends (`clearOfPipe`); null: not looked at yet */
   private pipeFar: boolean | null = null;
+  /** no attack of ours is being covered (`trackTouches`, a new rally) */
+  private forgetCover(): void {
+    this.coverFor = null;
+    this.coverSpots = [];
+  }
   private coverDue = 0;
   private coverFor: unknown = null;
   private coverSpots: { a: Athlete; spot: Spot }[] = [];

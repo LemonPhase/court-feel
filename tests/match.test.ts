@@ -1515,3 +1515,34 @@ describe('the match: an AI server hits the serve it tosses', () => {
     expect(jumps.others).toBeGreaterThan(5);
   }, 60_000);
 });
+
+describe('the match: your dump as the setter (issue #186)', () => {
+  it('a second ball sent over with no set before it (your dump) does not send the team back to the cover of an attack long over, with a player in it who has since gone off for the libero: the game goes on', () => {
+    const g = start('S', { serve: -1 });
+    const home = g.match.home;
+    const cover = home as unknown as { coverSpots: { a: Athlete }[] };
+    // a rally of ours with a set in it: the team covers its hitter, the front-row middle with them
+    const covering = () => cover.coverSpots.find((c) => c.a.role === 'MB')?.a;
+    g.run(300, () => !!covering());
+    const mb = covering();
+    expect(mb, 'a middle of ours covered a hitter').toBeTruthy();
+    // side-outs until that middle is off the court for the libero
+    for (let i = 0; i < 12 && g.match.benched(1) !== mb; i++) {
+      g.point(1);
+      g.point(-1);
+    }
+    expect(g.match.benched(1)).toBe(mb);
+    // their serve is passed: our first ball is in the air on our side
+    const ours = () => {
+      const lt = g.sim.ball.lastTouch;
+      return g.inside.phase === 'live' && home.touches === 1 && lt?.side === 1 && lt.athlete !== g.host.me && g.sim.ball.pos.z > 0.5;
+    };
+    g.run(300, ours);
+    expect(ours()).toBe(true);
+    // you send it over on the second touch: the contact system reports your dump as a tip
+    g.sim.ball.lastTouch = { athlete: g.host.me, kind: 'tip', t: g.sim.simTime, side: 1 };
+    expect(() => g.run(0.2)).not.toThrow();
+    // and nobody of ours runs to a hitter's cover: there was no set to cover
+    for (const [a, b] of home.brains) expect(b.job, `${a.role}'s job`).not.toBe('cover');
+  });
+});
