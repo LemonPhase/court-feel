@@ -1671,7 +1671,8 @@ export class ContactSystem {
     // (off the net the distance and the trouble you were in are the least it misses by, a green
     // release too, as an AI setter's: setSpread)
     const H = CONTACT.highSet;
-    const far = (best.far ?? 0) * highMiss(len, act.pressure);
+    // (below Pro your own high ball keeps `userHighSet` of that miss: your level's)
+    const far = (best.far ?? 0) * highMiss(len, act.pressure) * a.ai.userHighSet;
     const tgt = {
       x: best.target.x + (dx / len) * miss.shift + n1 * setSpread(miss.spread, far),
       y: best.target.y,

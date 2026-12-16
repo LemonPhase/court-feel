@@ -78,6 +78,8 @@ const LEVEL_ORDER: Record<string, 1 | -1 | 0> = {
   'serve.spread': -1,
   // set
   setterAccuracy: -1,
+  setToYou: 1,
+  userHighSet: 1,
   'setWeight.outside': -1,
   'quickWeight.good': 1,
   'quickWeight.perfect': 1,

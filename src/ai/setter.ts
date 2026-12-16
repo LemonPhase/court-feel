@@ -301,11 +301,13 @@ export class SetterBrain implements Brain {
     // does: a ball the read had over the tape that is not at the touch is set with two hands, and drawn so
     act.oneHand = !this.bump && this.jumps && oneHandBall(bp, a.side) ? oneHandKind(bp, call.target, this.faceYaw) : undefined;
     // imprecision: grows when the setter was moving, and with a harder set (a worse pass, a longer set)
-    const err = this.accuracy * (0.4 + Math.min(1.5, a.speed) * 0.5) * (call.err ?? 1);
+    // (a set to you keeps `setToYou` of the miss: below Pro a level hands you a better ball)
+    const you = call.hitter?.isUser ? this.ai.setToYou : 1;
+    const err = this.accuracy * (0.4 + Math.min(1.5, a.speed) * 0.5) * (call.err ?? 1) * you;
     // (from far off the net at least by its distance, and by how much trouble the setter is in: highMiss, setSpread)
     const H = CONTACT.highSet;
     const dist = Math.hypot(call.target.x - bp.x, call.target.z - bp.z);
-    const far = call.far ? call.far * highMiss(dist, g.contact.setterPressure(a, call.target, this.bump)) : 0;
+    const far = call.far ? call.far * highMiss(dist, g.contact.setterPressure(a, call.target, this.bump)) * you : 0;
     const t = {
       x: call.target.x + g.rng.gauss() * setSpread(err * 0.5, far),
       y: call.target.y,
@@ -313,7 +315,7 @@ export class SetterBrain implements Brain {
     };
     if (far > 0) t.z = a.side * Math.max(H.netRoom, a.side * t.z);
     let apex = call.apex;
-    const miss = this.sloppy;
+    const miss = this.sloppy * you;
     if (miss > 0 && !call.time) {
       const M = this.ai.backupSet.miss;
       t.x += g.rng.gauss() * M.x * miss;

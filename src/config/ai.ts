@@ -1344,6 +1344,18 @@ export const AI = {
    */
   userSpikeShank: 0,
   /**
+   * How much of an AI setter's miss a set to the user keeps (`setToYou`, 0-1): its spread, the high
+   * ball's miss from off the net and a backup setter's roughness, all times this. At Pro (1) a set to
+   * you misses as one to anyone (MatusGib, 2026-12-13); below it a level hands you a better ball, at
+   * Rec and Club a perfect one (MatusGib, 2026-12-16: "set consistency precision should be perfect on
+   * lower levels"). Sets to the AI hitters miss as ever.
+   * `userHighSet` is the same for your own out-of-system set (a green one too): the share of the miss
+   * by its distance and the trouble you were in that it keeps (`CONTACT.highSet`). Your timing is
+   * graded as ever; only what a clean release costs from far off is softer below Pro.
+   */
+  setToYou: 1,
+  userHighSet: 1,
+  /**
    * An AI blocker's hands (`BLOCK`; your own are always full size and firm): the AI's lower skill is
    * how firm its hands are (`firm`: the share of the masses behind them), how far it turns the
    * outside hand in (`turnIn`: the share of `BLOCK.turnIn`), how wide each hand is spread (`width`)
@@ -1385,7 +1397,7 @@ export const FACETS = {
   /** serve receive and free balls: the first ball that is not an attack */
   pass: ['defenderSkill', 'overhand', 'pick', 'passPressure'],
   /** the setter: who gets the ball, the tempo, plays, the jump set, the look across the net */
-  set: ['setterAccuracy', 'setWeight', 'quickWeight', 'tempo', 'pipe', 'plays', 'jumpSet', 'setterSees'],
+  set: ['setterAccuracy', 'setWeight', 'quickWeight', 'tempo', 'pipe', 'plays', 'jumpSet', 'setterSees', 'setToYou', 'userHighSet'],
   /** the hitter: the shot, the error, the tip, the open spot, the free ball off a bad pass */
   attack: [
     'hitterSkill',
@@ -1475,6 +1487,8 @@ export const LEVELS: Record<LevelId, Level> = {
         plays: { free: 0, receive: 0 },
         jumpSet: false,
         setterSees: { share: 0, isolate: 0 },
+        setToYou: 0,
+        userHighSet: 0.5,
       },
       attack: {
         hitterSkill: 0.5,
@@ -1526,6 +1540,8 @@ export const LEVELS: Record<LevelId, Level> = {
         plays: { free: 0.2, receive: 0 },
         jumpSet: false,
         setterSees: { share: 0, isolate: 0 },
+        setToYou: 0,
+        userHighSet: 0.6,
       },
       attack: {
         hitterSkill: 0.65,
@@ -1573,6 +1589,8 @@ export const LEVELS: Record<LevelId, Level> = {
         pipe: { inSystem: 0.25, outOfSystem: 0.05 },
         plays: { free: 0.4, receive: 0.15 },
         setterSees: { share: 0.5, isolate: 0.2 },
+        setToYou: 0.5,
+        userHighSet: 0.8,
       },
       attack: {
         hitterSkill: 0.72,

@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { AI, BALL, COURT, PLAYER, SIM, type PositionId } from '../src/config';
+import { AI, BALL, COURT, PLAYER, SIM, type AiTuning, type PositionId } from '../src/config';
+import { tuningFor } from '../src/core/level';
 import { wrapAngle, yawFromDir } from '../src/core/mathx';
 import type { Athlete } from '../src/game/athlete';
 import type { TouchKind } from '../src/game/ballEntity';
@@ -1572,7 +1573,7 @@ describe('a hard ball is played as well as it can be, and no better (Mini Rally)
    * its call: a high ball to the outside's pin (`toUser`: the outside is you). `drop` drops the
    * ball onto its hands and plays on until it is set (the hands meet it where it comes nearest them).
    */
-  const liberoSetting = (sloppy: number, toUser = false) => {
+  const liberoSetting = (sloppy: number, toUser = false, ai?: AiTuning) => {
     const s = scene({ seed: 3 });
     const lane = laneFor('OH', 1);
     const target = { x: lane.x, y: 3.25, z: lane.z };
@@ -1584,6 +1585,7 @@ describe('a hard ball is played as well as it can be, and no better (Mini Rally)
       { x: 0, z: 4 },
       {
         brain: (a) => {
+          if (ai) a.ai = ai;
           const sb = new SetterBrain(a, { x: 0, z: 4 }, Math.PI / 2);
           sb.sloppy = sloppy;
           sb.call = () => ({ target, apex: target.y + lane.apexAbove, hitter });
@@ -1602,8 +1604,8 @@ describe('a hard ball is played as well as it can be, and no better (Mini Rally)
    * `n` sets by the libero from behind the 3 m line to the outside's pin, `sloppy` as hard as the
    * ball made it: how far each passes from where it was meant to meet the hitter's hand
    */
-  const liberoSets = (sloppy: number, toUser: boolean, n = 30) => {
-    const { s, L, target, drop } = liberoSetting(sloppy, toUser);
+  const liberoSets = (sloppy: number, toUser: boolean, n = 30, ai?: AiTuning) => {
+    const { s, L, target, drop } = liberoSetting(sloppy, toUser, ai);
     const misses: number[] = [];
     for (let i = 0; i < n; i++) {
       // the ball drops onto the libero's hands
@@ -1644,6 +1646,12 @@ describe('a hard ball is played as well as it can be, and no better (Mini Rally)
   it('a set to you misses as a set to an AI hitter does: no special treatment (MatusGib, 2026-12-13)', () => {
     expect(liberoSets(1, true)).toEqual(liberoSets(1, false));
     expect(liberoSets(0, true)).toEqual(liberoSets(0, false));
+  });
+
+  it("at Rec a backup's set to you off a hard ball comes down on its spot (`AI.setToYou`); to an AI hitter it still misses", () => {
+    const rec = tuningFor('rec', 'yours');
+    expect(Math.max(...liberoSets(1, true, 20, rec))).toBeLessThan(0.03);
+    expect(avg(liberoSets(1, false, 20, rec))).toBeGreaterThan(0.6);
   });
 
   it('an AI dive keeps the ball alive and no more: it pops up somewhere toward the middle, never the same place twice, not to the setter; your own dive still passes to the setter', () => {
