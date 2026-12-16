@@ -1474,7 +1474,7 @@ export class ContactSystem {
     act.oneHand = undefined;
     if (opts.length) {
       const best = this.chooseSetOption(a, opts, bp);
-      const shape = setShape(a.pos, a.side, best.fast ?? false, best.window, a.ai.semiSystem);
+      const shape = setShape(a.pos, a.side, best.fast ?? false, best.window, a.ai.semiAs);
       const wider = this.setWider();
       act.touch = setTouch(a.stillT, act.catchErr, act.minD, r, shape, level, this.airBalance(a), wider);
       act.pressure = this.setterPressure(a, best.target, false);
@@ -1653,7 +1653,7 @@ export class ContactSystem {
         act.catchErr,
         act.minD,
         this.setReach(a),
-        setShape(a.pos, a.side, !!best.fast, best.window, a.ai.semiSystem),
+        setShape(a.pos, a.side, !!best.fast, best.window, a.ai.semiAs),
         level,
         this.airBalance(a),
         wider,

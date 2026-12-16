@@ -590,13 +590,19 @@ screen show them. Only your player uses them; AI players keep the defaults.
    spike, so at Rec a decent hit scores. Lower down a hitter plays it safe:
    it tips far more and hardly ever hits out, and a Rec hitter who cannot get
    to a ball off a bad pass sets it back over with the hands. Its serves get
-   tougher (jump serves, seams, deep; a Rec server puts it in the middle).
-   Both teams pass well at every level, so most attacks come in system.
-   From College a team sees across the net: the off
-   blocker drops off the net to dig, their pin blocker learns where you hit,
-   and the setter sets away from a middle who has guessed; at Pro the setter
-   also sets the hitter in front of the lowest block, the server goes at the
-   passer who has passed worst, and the team covers its hitter every time.
+   faster and tougher (a Rec float is 45-54 km/h at the middle of the court,
+   a Club serve 80 at most, a College one 90, a Pro jump serve up to 125 now
+   and then; jump serves, seams, deep). Both teams pass well at every level,
+   so most attacks come in system. A semi-system pass is played as in system
+   at Rec and as a high ball at Club. Below College every set to you comes
+   down on its spot, in system and out; at College it misses half as much as
+   to anyone, at Pro as much. College is the game as it was before the
+   levels, a little softer: a block halfway to Club's, a floor defence a step
+   below Pro's, slower serves. From College a team sees across the net: the
+   off blocker drops off the net to dig, their pin blocker learns where you
+   hit, the setter sets away from a middle who has guessed and sets the
+   hitter in front of the lowest block, the server goes at the passer who has
+   passed worst, and the team covers its hitter every time.
    Your own timing never changes with the level (that is the set difficulty
    and the assists), and the AI never misses a serve at any level. As a hitter
    (OH, MB, OPP) keys **1 / 2 / 3** call your set, the same calls as in the

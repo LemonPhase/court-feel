@@ -1343,7 +1343,7 @@ export class TeamAI {
       return;
     }
     const touch = this.setterTouch(g);
-    const zone = touch ? passZone(touch.at, this.side, this.ai.semiSystem) : 'out';
+    const zone = touch ? passZone(touch.at, this.side, this.ai.semiAs) : 'out';
     // a free-ball play runs off a semi-system pass too, each hitter on the set the pass allows (semiPlay)
     const semi = p.on === 'free' && zone === 'semi';
     const good = !!touch && (p.on === 'receive' ? touch.off <= this.ai.quickWeight.perfectOff : zone === 'in' || zone === 'tight' || semi);
@@ -1504,7 +1504,7 @@ export class TeamAI {
     const touch = this.setterMeets(g);
     // (a quick off a pass in system, or off a semi-system pass inside the 3 m line; none once
     // the setter has called it HIGH!: the middle heard it)
-    if (!touch || middleQuick(passZone(touch.at, this.side, this.ai.semiSystem), offNet(touch.at, this.side)) === 0) return null;
+    if (!touch || middleQuick(passZone(touch.at, this.side, this.ai.semiAs), offNet(touch.at, this.side)) === 0) return null;
     const r = this.read;
     if (r && r.touch === g.ball.lastTouch && (r.call === 'out' || r.call === 'help')) return null;
     return touch;
@@ -1551,7 +1551,7 @@ export class TeamAI {
     const off = at ? Math.hypot(at.x - SETTER_SPOT.x * s, at.z - SETTER_SPOT.z * s) : Infinity;
     const backup = setter !== this.players.get('S');
     // where they take it (a ball on the tape is still in system: jump-set, just harder)
-    const zone: PassZone = at ? passZone(at, s, this.ai.semiSystem) : 'out';
+    const zone: PassZone = at ? passZone(at, s, this.ai.semiAs) : 'out';
     // with no time to spare under it the setter can only put it up high (inside the 3 m line they
     // still set it from the floor, the quick too)
     const late =
@@ -1737,7 +1737,7 @@ export class TeamAI {
     const s = this.side;
     const read = this.read && this.read.touch === g.ball.lastTouch && this.read.setter === setter ? this.read : null;
     const at = read ? read.at : setter.pos;
-    const zone = read ? read.zone : passZone(at, s, this.ai.semiSystem);
+    const zone = read ? read.zone : passZone(at, s, this.ai.semiAs);
     const said = setter !== this.players.get('S') ? 'out' : read ? read.call : zone === 'tight' ? 'in' : zone;
     const E = this.ai.zones.err;
     const high = !set.time && set.apex - set.target.y >= PLAYBOOK.hut;
@@ -1771,7 +1771,7 @@ export class TeamAI {
     // in system, semi-system or HIGH! is what the setter called on the pass (the hitters heard it, so the
     // set must agree); without a read (none was made for this ball) judge it from where the setter is
     const read = this.read && this.read.touch === g.ball.lastTouch && this.read.setter === setter ? this.read : null;
-    const here = passZone(setter.pos, s, this.ai.semiSystem);
+    const here = passZone(setter.pos, s, this.ai.semiAs);
     const said: SetterRead['call'] = backup ? 'out' : read ? read.call : here === 'out' ? 'out' : here === 'semi' ? 'semi' : 'in';
     const outOfSystem = said === 'out' || said === 'help';
     const semi = said === 'semi';

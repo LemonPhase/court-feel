@@ -106,7 +106,7 @@ export function planSetJump(a: Athlete, flight: Flight, now: number, touch: SetT
   const pressT = catchT - hop.lead;
   if (now > pressT + PLAYER.setJump.late) return null;
   const at = flight.posAt(catchT, { x: 0, y: 0, z: 0 });
-  const zone = passZone(at, a.side, a.ai.semiSystem);
+  const zone = passZone(at, a.side, a.ai.semiAs);
   if (zone === 'out') return null;
   return { pressT, catchT, feetY: hop.feetY, vy: hop.vy, at, hop };
 }

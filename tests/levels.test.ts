@@ -24,7 +24,7 @@ import { solveApex } from '../src/physics/solve';
 import { tuningFor } from '../src/core/level';
 import { readSpots } from '../src/ai/defence';
 import { Scout } from '../src/ai/scout';
-import { serveAim } from '../src/ai/server';
+import { serveAim, servePace } from '../src/ai/server';
 import { Rng } from '../src/core/mathx';
 import { Athlete } from '../src/game/athlete';
 import type { Touch } from '../src/game/ballEntity';
@@ -78,11 +78,18 @@ const LEVEL_ORDER: Record<string, 1 | -1 | 0> = {
   'serve.body': -1,
   'serve.middle': -1,
   'serve.weakest': 1,
+  // (the serve's pace: both ends of each kind's range, and the rare big one, rise with the league)
+  'serve.pace.range.float.0': 1,
+  'serve.pace.range.float.1': 1,
+  'serve.pace.range.jump.0': 1,
+  'serve.pace.range.jump.1': 1,
+  'serve.pace.big.share': 1,
   'serve.spread': -1,
   // set
   setterAccuracy: -1,
   setToYou: 1,
-  semiSystem: 1,
+  // (no order: Rec plays a semi-system pass as in system, Club as HIGH, College and Pro as one)
+  semiAs: 0,
   userHighSet: 1,
   'setWeight.outside': -1,
   'quickWeight.good': 1,
@@ -274,6 +281,20 @@ describe('a level is a league: what its players do', () => {
     { x: 3, z: 6 },
   ];
 
+  it('serves slow down with the league: a Rec float is never over 54 km/h, a Club serve never over 80, a College one never over 90; a Pro jump serve can go over 100', () => {
+    /** the fastest of 2000 serves of `kind` at `level`, timed clean, by an opposite's arm (km/h) */
+    const top = (level: LevelId, kind: 'float' | 'jump') => {
+      const rng = new Rng(4);
+      let most = 0;
+      for (let i = 0; i < 2000; i++) most = Math.max(most, servePace(tuningFor(level, 'theirs'), kind, 0, 1.08, rng) * 3.6);
+      return most;
+    };
+    expect(top('rec', 'float')).toBeLessThanOrEqual(54 + 1e-9);
+    for (const kind of ['float', 'jump'] as const) expect(top('club', kind), kind).toBeLessThanOrEqual(80 + 1e-9);
+    expect(top('college', 'jump')).toBeLessThanOrEqual(90 + 1e-9);
+    expect(top('pro', 'jump')).toBeGreaterThan(100);
+  });
+
   it('a Rec server just gets it in: mostly the middle of the court, never a seam, a corner or short', () => {
     const ai = tuningFor('rec', 'theirs');
     const rng = new Rng(5);
@@ -301,7 +322,7 @@ describe('a level is a league: what its players do', () => {
       return worst - other;
     };
     expect(count('pro')).toBeGreaterThan(60);
-    expect(Math.abs(count('college'))).toBeLessThan(40);
+    expect(Math.abs(count('club'))).toBeLessThan(40);
   });
 
   it("the server's team scouts their passers: the one whose passes came down furthest off the setter's spot, once two passes are seen", () => {
@@ -374,21 +395,24 @@ function passToOurSetter(level: LevelId) {
   return { us, them, middleShows, sets, pass: () => ball.lastTouch };
 }
 
-describe('in system or a high ball (`AI.semiSystem`)', () => {
-  // (a pass taken 2.5 m off the net, in the middle of the court: semi-system on main)
+describe('a semi-system pass by level (`AI.semiAs`)', () => {
+  // (a pass taken 2.5 m off the net, in the middle of the court: semi-system at Pro)
   const at = { x: 0.5, z: 2.5 };
-  it('at Rec and Club a pass 2.5 m off the net is a high ball, for the AI setter and for you; at College and Pro it is semi-system', () => {
-    for (const level of ['rec', 'club'] as const) {
-      const Z = tuningFor(level, 'yours').semiSystem;
-      expect(passZone(at, 1, Z), level).toBe('out');
-      expect(passCall(at, 1, Z), level).toBe('out');
-      expect(setShape(at, 1, false, 1, Z).outOfSystem, level).toBe(true);
-    }
-    for (const level of ['college', 'pro'] as const) expect(passZone(at, 1, tuningFor(level, 'yours').semiSystem), level).toBe('semi');
+  const semiAs = (level: LevelId) => tuningFor(level, 'yours').semiAs;
+  it('2.5 m off the net: at Club a high ball, for the AI setter and for you; at Rec in system; at College and Pro semi-system', () => {
+    expect(passZone(at, 1, semiAs('club'))).toBe('out');
+    expect(passCall(at, 1, semiAs('club'))).toBe('out');
+    expect(setShape(at, 1, false, 1, semiAs('club')).outOfSystem).toBe(true);
+    expect(passZone(at, 1, semiAs('rec'))).toBe('in');
+    expect(passCall(at, 1, semiAs('rec'))).toBe('in');
+    for (const level of ['college', 'pro'] as const) expect(passZone(at, 1, semiAs(level)), level).toBe('semi');
   });
 
-  it('a pass inside 1.5 m is in system at every level', () => {
-    for (const level of LEVEL_IDS) expect(passZone({ x: 0.5, z: 1.2 }, 1, tuningFor(level, 'theirs').semiSystem), level).toBe('in');
+  it('past 3.5 m off the net it is a high ball at every level, and inside 1.5 m in system', () => {
+    for (const level of LEVEL_IDS) {
+      expect(passZone({ x: 0.5, z: 4 }, 1, semiAs(level)), level).toBe('out');
+      expect(passZone({ x: 0.5, z: 1.2 }, 1, semiAs(level)), level).toBe('in');
+    }
   });
 });
 

@@ -57,6 +57,9 @@
 
 import { BLOCK, type ServeKind } from './skills';
 
+/** how a team plays a semi-system pass: as one, in system, or HIGH (`AI.semiAs`) */
+export type SemiAs = 'semi' | 'in' | 'out';
+
 export const AI = {
   reactionTime: 0.18,
   /**
@@ -1356,13 +1359,14 @@ export const AI = {
   setToYou: 1,
   userHighSet: 1,
   /**
-   * Does this team's setter play a semi-system pass as one (`semiSystem`)? At Pro yes: off a pass
-   * 1.5-3.5 m off the net each hitter runs the set it allows (src/game/semiSystem.ts). Where no
-   * (Rec and Club) a pass is in system or HIGH: past `zones.inMax` the hitters wait for the high
-   * ball, as a social setter sets one off any pass they have to run for (MatusGib, 2026-12-16:
-   * "semi system maybe not for lower levels").
+   * How this team's setter plays a semi-system pass, 1.5-3.5 m off the net (`semiAs`). At Pro and
+   * College as one (`semi`): each hitter runs the set it allows (src/game/semiSystem.ts). At Club as
+   * HIGH (`out`): the hitters wait for the high ball, as a club setter sets one off a pass they have
+   * to run for (MatusGib, 2026-12-16: "semi system maybe not for lower levels"). At Rec as in system
+   * (`in`): a social setter just sets it, and played as HIGH it made Rec much harder (the level card:
+   * your team won 71% of the points, not 85%; your own kills 64%, not 80%).
    */
-  semiSystem: true,
+  semiAs: 'semi' as SemiAs,
   /**
    * An AI blocker's hands (`BLOCK`; your own are always full size and firm): the AI's lower skill is
    * how firm its hands are (`firm`: the share of the masses behind them), how far it turns the
@@ -1416,7 +1420,7 @@ export const FACETS = {
     'setterSees',
     'setToYou',
     'userHighSet',
-    'semiSystem',
+    'semiAs',
   ],
   /** the hitter: the shot, the error, the tip, the open spot, the free ball off a bad pass */
   attack: [
@@ -1479,15 +1483,23 @@ export interface Level {
  * - Out of system a Rec hitter often sets the ball back over with the hands (`outOfSystemFree`).
  * What never changes: the timing windows (`TIMING`, the `CONTACT` windows, `SET_LEVELS`), the ball,
  * the physics, your body and your assists. The AI never misses a serve at any level.
- * - Rec: high balls to the outside, tips and soft shots that don't look at the block, serves at the
- *   middle of the court, a small, soft, late block that never commits and hardly ever stuffs (a
- *   decent hit of yours scores), slow diggers who don't dive and shank your hard spike, no cover.
- * - Club: the odd quick, line or cross from the set, serves to zones 1 and 5, a middle who commits
- *   sometimes, hitter cover; the off-blocker stays at the net, so the tip behind the block is open.
- * - College: fast sets and the pipe, the open spot most of the time, serves at seams and corners, a
- *   setter who sets away from a committed middle half the time, tip cover, a slow scout of your shots.
- * - Pro: all of it; the server goes at your weakest passer, the setter isolates a hitter on a lower
- *   block, the block scouts you within a few balls.
+ * Round 4 (MatusGib, 2026-12-16): Pro is the real thing, with no help for you; College is the game as it
+ * was before the levels, a little softer; Rec and Club are the steps down. Serves slow down with the
+ * league (`serve.pace`), and below College a set to you is perfect (`setToYou`).
+ * - Rec: floats of 45-54 km/h at the middle of the court; high balls to the outside, a semi-system
+ *   pass set as in system (`semiAs`), tips and soft shots that don't look at the block; a small,
+ *   soft, late block that never commits and hardly ever stuffs (a decent hit of yours scores); slow
+ *   diggers who don't dive and shank your hard spike; no cover.
+ * - Club: floats and the odd jump serve, 80 km/h at most, to zones 1 and 5; the odd quick, line or
+ *   cross; a semi-system pass is a high ball; a middle who commits sometimes; hitter cover; the
+ *   off-blocker stays at the net, so the tip behind the block is open.
+ * - College (it was National: a national side plays above a pro club): Pro's attack, sets and
+ *   serves at 90 km/h at most; a block halfway between Club's and Pro's, a floor defence a step below
+ *   Pro's, sets to you that miss half as much, and the two old bends toward you (a shank of your hard
+ *   spike, a misread of your block).
+ * - Pro: all of it, with nothing for you: the server goes at your weakest passer, the setter
+ *   isolates a hitter on a lower block, the block scouts you within a few balls, and a set to you
+ *   misses as anyone's.
  * The AI setter never dumps: the Mini Rally's setter is always in the back row (no rotations yet, #3).
  * Starting values; nobody who plays volleyball has played them yet.
  */
@@ -1497,7 +1509,21 @@ export const LEVELS: Record<LevelId, Level> = {
     note: 'A social league: high balls and tips, slow defence, few errors. Every point is yours to win.',
     facets: {
       body: { body: { jump: 0.72, power: 0.75 } },
-      serve: { serve: { jump: 0, floatErr: 0.1, seam: 0, deep: 0, short: 0, body: 0.3, middle: 1, weakest: 0, spread: 1.0 } },
+      serve: {
+        serve: {
+          // (a float that just gets over: 45-54 km/h)
+          pace: { range: { float: [12.5, 15], jump: [16, 20] }, big: { share: 0 } },
+          jump: 0,
+          floatErr: 0.1,
+          seam: 0,
+          deep: 0,
+          short: 0,
+          body: 0.3,
+          middle: 1,
+          weakest: 0,
+          spread: 1.0,
+        },
+      },
       set: {
         setterAccuracy: 0.3,
         setWeight: { outside: 3 },
@@ -1509,7 +1535,7 @@ export const LEVELS: Record<LevelId, Level> = {
         setterSees: { share: 0, isolate: 0 },
         setToYou: 0,
         userHighSet: 0.5,
-        semiSystem: false,
+        semiAs: 'in',
       },
       attack: {
         hitterSkill: 0.5,
@@ -1551,7 +1577,21 @@ export const LEVELS: Record<LevelId, Level> = {
     note: 'A club side: the odd quick, a middle who is often late, hitter cover.',
     facets: {
       body: { body: { jump: 0.84, power: 0.82 } },
-      serve: { serve: { jump: 0.1, floatErr: 0.09, seam: 0.1, deep: 0.5, short: 0, body: 0.3, middle: 0.2, weakest: 0, spread: 0.8 } },
+      serve: {
+        serve: {
+          // (a float 47-59 km/h, now and then a jump serve 61-80)
+          pace: { range: { float: [13, 16.5], jump: [17, 22.2] }, big: { share: 0 } },
+          jump: 0.1,
+          floatErr: 0.09,
+          seam: 0.1,
+          deep: 0.5,
+          short: 0,
+          body: 0.3,
+          middle: 0.2,
+          weakest: 0,
+          spread: 0.8,
+        },
+      },
       set: {
         setterAccuracy: 0.22,
         setWeight: { outside: 2.5 },
@@ -1563,7 +1603,7 @@ export const LEVELS: Record<LevelId, Level> = {
         setterSees: { share: 0, isolate: 0 },
         setToYou: 0,
         userHighSet: 0.6,
-        semiSystem: false,
+        semiAs: 'out',
       },
       attack: {
         hitterSkill: 0.65,
@@ -1578,7 +1618,7 @@ export const LEVELS: Record<LevelId, Level> = {
         recycleShot: 0,
         offSpeed: { adjust: 0.15 },
         outOfSystemFree: 0.15,
-        userBlockMisread: 0.22,
+        userBlockMisread: 0.3,
       },
       block: {
         middle: { react: 0.22, reactSd: 0.06, readErr: 1.3, commit: 0.05, cheat: 0.05 },
@@ -1594,7 +1634,7 @@ export const LEVELS: Record<LevelId, Level> = {
         digSkill: 0.55,
         digPressure: 1.3,
         footSpeed: 0.94,
-        userSpikeShank: 0.45,
+        userSpikeShank: 0.7,
       },
     },
   },
@@ -1602,39 +1642,19 @@ export const LEVELS: Record<LevelId, Level> = {
     label: 'College',
     note: 'A college side: the game as it is, with softer serves and a block that is easier to beat.',
     facets: {
-      body: { body: { jump: 0.93, power: 0.92 } },
-      serve: { serve: { jump: 0.4, floatErr: 0.08, seam: 0.45, deep: 0.35, short: 0.1, body: 0.1, middle: 0, weakest: 0, spread: 0.7 } },
-      set: {
-        setterAccuracy: 0.17,
-        quickWeight: { good: 0.4, perfect: 0.7 },
-        tempo: { share: 0.3, semi: 0.2 },
-        pipe: { inSystem: 0.25, outOfSystem: 0.05 },
-        plays: { free: 0.4, receive: 0.15 },
-        setterSees: { share: 0.5, isolate: 0.2 },
-        setToYou: 0.5,
-        userHighSet: 0.8,
-      },
-      attack: {
-        hitterSkill: 0.72,
-        attackErr: 0.05,
-        tipChance: 0.15,
-        openShotIn: 0.7,
-        openShotOut: 0.25,
-        blockAvoid: 0.25,
-        seamShot: 0.8,
-        toolShot: 0.7,
-        rollShot: 0.25,
-        recycleShot: 0.4,
-        offSpeed: { adjust: 0.25 },
-        userBlockMisread: 0.12,
-      },
+      // (nothing over 90 km/h: a jump serve up to 25 m/s, and no rare big one)
+      serve: { serve: { pace: { range: { jump: [18.1, 25] }, big: { share: 0 } } } },
+      set: { setToYou: 0.5, userHighSet: 0.8 },
+      attack: { userBlockMisread: 0.3 },
+      // (the block, both teams', halfway between Club's and Pro's: later, misreads more, softer hands)
       block: {
-        middle: { react: 0.16, reactSd: 0.05, readErr: 1.1, commit: 0.1, cheat: 0.05 },
+        middle: { react: 0.17, reactSd: 0.05, readErr: 1.1, commit: 0.075, cheat: 0.075 },
         blockerSkill: 0.4,
         blockHands: { firm: 0.75, turnIn: 0.6, width: 0.92, press: 0.85 },
         wing: { scout: 0.12 },
-        blocking: { jumpErr: [0.03, 0.09] },
+        blocking: { react: { pin: [0.135, 0.25] }, readErr: [0.175, 0.7], jumpErr: [0.03, 0.09] },
       },
+      // (their floor defence a step below Pro's; yours digs at Pro at every level)
       dig: {
         reactionTime: 0.2,
         defence: { react: 0.3, reactSd: 0.06, readErr: 1.1, hitReact: 0.29, hitReactSd: 0.05 },
@@ -1642,7 +1662,7 @@ export const LEVELS: Record<LevelId, Level> = {
         digSkill: 0.62,
         digPressure: 1.1,
         footSpeed: 0.97,
-        userSpikeShank: 0.25,
+        userSpikeShank: 0.6,
       },
     },
   },
