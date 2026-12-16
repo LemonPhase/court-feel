@@ -1351,13 +1351,11 @@ export const AI = {
    * ball's miss from off the net and a backup setter's roughness, all times this. At Pro (1) a set to
    * you misses as one to anyone (MatusGib, 2026-12-13); below it a level hands you a better ball, at
    * Rec and Club a perfect one (MatusGib, 2026-12-16: "set consistency precision should be perfect on
-   * lower levels"). Sets to the AI hitters miss as ever.
-   * `userHighSet` is the same for your own out-of-system set (a green one too): the share of the miss
-   * by its distance and the trouble you were in that it keeps (`CONTACT.highSet`). Your timing is
-   * graded as ever; only what a clean release costs from far off is softer below Pro.
+   * lower levels"). Sets to the AI hitters miss as ever. Your own set misses as it does at Pro at
+   * every level: a level makes the game easier through the other team and the balls you are given,
+   * never through your own touch (MatusGib, 2026-12-16: make the block worse, not your sets quicker).
    */
   setToYou: 1,
-  userHighSet: 1,
   /**
    * How this team's setter plays a semi-system pass, 1.5-3.5 m off the net (`semiAs`). At Pro and
    * College as one (`semi`): each hitter runs the set it allows (src/game/semiSystem.ts). At Club as
@@ -1409,19 +1407,7 @@ export const FACETS = {
   /** serve receive and free balls: the first ball that is not an attack */
   pass: ['defenderSkill', 'overhand', 'pick', 'passPressure'],
   /** the setter: who gets the ball, the tempo, plays, the jump set, the look across the net */
-  set: [
-    'setterAccuracy',
-    'setWeight',
-    'quickWeight',
-    'tempo',
-    'pipe',
-    'plays',
-    'jumpSet',
-    'setterSees',
-    'setToYou',
-    'userHighSet',
-    'semiAs',
-  ],
+  set: ['setterAccuracy', 'setWeight', 'quickWeight', 'tempo', 'pipe', 'plays', 'jumpSet', 'setterSees', 'setToYou', 'semiAs'],
   /** the hitter: the shot, the error, the tip, the open spot, the free ball off a bad pass */
   attack: [
     'hitterSkill',
@@ -1534,7 +1520,6 @@ export const LEVELS: Record<LevelId, Level> = {
         jumpSet: false,
         setterSees: { share: 0, isolate: 0 },
         setToYou: 0,
-        userHighSet: 0.5,
         semiAs: 'in',
       },
       attack: {
@@ -1602,7 +1587,6 @@ export const LEVELS: Record<LevelId, Level> = {
         jumpSet: false,
         setterSees: { share: 0, isolate: 0 },
         setToYou: 0,
-        userHighSet: 0.6,
         semiAs: 'out',
       },
       attack: {
@@ -1644,7 +1628,7 @@ export const LEVELS: Record<LevelId, Level> = {
     facets: {
       // (nothing over 90 km/h: a jump serve up to 25 m/s, and no rare big one)
       serve: { serve: { pace: { range: { jump: [18.1, 25] }, big: { share: 0 } } } },
-      set: { setToYou: 0.5, userHighSet: 0.8 },
+      set: { setToYou: 0.5 },
       attack: { userBlockMisread: 0.3 },
       // (the block, both teams', halfway between Club's and Pro's: later, misreads more, softer hands)
       block: {

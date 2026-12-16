@@ -75,9 +75,10 @@ test, and two seats or two matches (#18) cannot hold two levels at once.
 - What the levels are for (round 4, MatusGib, 2026-12-16): Pro is the real
   game with nothing bent for you; College is the game as it was before the
   levels, a little softer; Rec and Club are the steps down. So below College a
-  set to you comes down on its spot (`AI.setToYou`) and your own high ball
-  misses less from far off (`AI.userHighSet`): the help goes to what you are
-  given, never to your timing. Serves slow down with the league
+  set to you comes down on its spot (`AI.setToYou`). The help goes to the
+  other team and to what you are given, never to your own touch: a level
+  makes their block worse rather than your sets quicker (MatusGib,
+  2026-12-16), so your own set misses as it does at Pro. Serves slow down with the league
   (`AI.serve.pace`). A semi-system pass is a high ball at Club and in system
   at Rec (`AI.semiAs`); at Rec the high ball cost your team 14 points in 100
   on the card, more than a social league's setter would.

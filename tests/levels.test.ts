@@ -90,7 +90,6 @@ const LEVEL_ORDER: Record<string, 1 | -1 | 0> = {
   setToYou: 1,
   // (no order: Rec plays a semi-system pass as in system, Club as HIGH, College and Pro as one)
   semiAs: 0,
-  userHighSet: 1,
   'setWeight.outside': -1,
   'quickWeight.good': 1,
   'quickWeight.perfect': 1,

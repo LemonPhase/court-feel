@@ -832,10 +832,8 @@ describe('the timed set (real contact system)', () => {
     // (still on your feet, but round to your hitter only as the ball comes; a spin long over costs nothing)
     expect(miss({ far: 1, spin: 0.35 })).toBeGreaterThan(far * 1.3);
     expect(miss({ far: 1, spin: 2.5 })).toBeLessThan(far * 1.05);
-    // below Pro your own high ball keeps less of that miss (`AI.userHighSet`): at Rec half of it
-    const rec = miss({ far: 1, ai: tuningFor('rec', 'yours') });
-    expect(rec).toBeGreaterThan(far * 0.4);
-    expect(rec).toBeLessThan(far * 0.6);
+    // and the same at every level: a level never softens your own touch
+    expect(miss({ far: 1, ai: tuningFor('rec', 'yours') })).toBeCloseTo(far, 6);
   });
   it('the ball sits in the hands while the bar fills: the set leaves setLoad after the ball reaches them', () => {
     const r = setRep({ key: 'OH' });
