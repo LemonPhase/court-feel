@@ -119,8 +119,8 @@ const SETTER_FRONT: Record<Slot, Slot> = { S: 'OPP', OPP: 'S', OH1: 'OH1', MB: '
 export interface LineUp {
   /** for their serve */
   receive: Record<Slot, Spot>;
-  /** for our own, until it is hit */
-  serve: Record<Slot, Spot>;
+  /** for our own: where the server waits for the whistle, behind the end line (the other five stand where they defend from) */
+  server: Spot;
   /** how far (m) nearer the net, or further from it, an AI player keeps than the user when the line-up has them so (`MATCH.keepOrder`) */
   keep: number;
 }
@@ -1091,13 +1091,14 @@ export class TeamAI {
   }
 
   /**
-   * Where a job stands until the serve is hit. In a match the serving team is in rotational order
-   * too (`lineUp.serve`), and goes to its own places in defence once the ball is hit.
+   * Where a job stands until the serve is hit. A match's server waits behind the end line
+   * (`lineUp.server`). The rest of the serving team stands where it defends from: only the
+   * receivers must be in rotational order (FIVB 7.4 as changed for 2025-2028).
    */
   startSpot(form: 'receive' | 'defense' | 'offense', slot: Slot): Spot {
     const l = this.lineUp;
-    if (!l || !this.serving || form !== 'defense') return this.formSpot(form, slot);
-    return { x: l.serve[slot].x * this.side, z: l.serve[slot].z * this.side };
+    if (!l || !this.serving || form !== 'defense' || slot !== this.serverSlot) return this.formSpot(form, slot);
+    return { x: l.server.x * this.side, z: l.server.z * this.side };
   }
 
   /**
@@ -2765,13 +2766,13 @@ export class TeamAI {
    * or further from it as the line-up has the two, wherever the user has stopped. So a passer who
    * steps back for a jump serve never ends up behind a user who did not, and a setter waiting
    * behind a user who did step back steps back with them. `z` and the result are metres from the
-   * net. A user who serves is behind the end line and outside the order.
+   * net. Only while we receive: the serving team has no order to keep (`anchor`).
    */
   private inOrderWithUser(form: 'receive' | 'defense' | 'offense', slot: Slot, z: number): number {
     const u = this.user;
     const us = this.userSlot;
     const l = this.lineUp;
-    if (!u || !us || !l || us === slot || (this.serving && us === this.serverSlot)) return z;
+    if (!u || !us || !l || us === slot) return z;
     const mine = this.startSpot(form, slot).z * this.side;
     const theirs = this.startSpot(form, us).z * this.side;
     const at = u.pos.z * this.side;
@@ -2799,15 +2800,15 @@ export class TeamAI {
    */
   anchor(form: 'receive' | 'defense' | 'offense', slot: Slot, a: Athlete): Spot {
     const base = this.live ? this.formSpot(form, slot) : this.startSpot(form, slot);
-    // a match's server waits for the whistle behind the end line (`lineUp.serve`): the one spot that
+    // a match's server waits for the whistle behind the end line (`lineUp.server`): the one spot that
     // is not in our own court, and nothing of the play moves it
     if (!this.live && this.lineUp && this.serving && form === 'defense' && slot === this.serverSlot) return base;
     const C = AI.sit;
     const me = this.brains.get(a);
-    // a match, until the serve is hit: everyone stands on their own spot of the line-up, so the team
-    // is in rotational order as it is hit (FIVB 7.4). A habit of a step either way would put two
-    // players who stand a step apart there the wrong way round
-    const inOrder = !this.live && !!this.lineUp;
+    // a match, until their serve is hit: everyone stands on their own spot of the line-up, so the team
+    // is in rotational order as it is hit (FIVB 7.4: the receiving team's rule). A habit of a step
+    // either way would put two players who stand a step apart there the wrong way round
+    const inOrder = !this.live && !!this.lineUp && !this.serving;
     let x = base.x + (inOrder ? 0 : (me?.personal.x ?? 0));
     let z = base.z + (inOrder ? 0 : (me?.personal.z ?? 0));
     const sit = this.situation;
@@ -3206,8 +3207,8 @@ export class TeamAI {
     const server = this.players.get(slot)!;
     const b = this.brains.get(server)!;
     b.job = 'serve';
-    // (a match's server serves from where along the line it waited for the whistle: `lineUp.serve`)
-    const x = this.lineUp ? this.lineUp.serve[slot].x * this.side : this.side * -2.5;
+    // (a match's server serves from where along the line it waited for the whistle: `lineUp.server`)
+    const x = this.lineUp ? this.lineUp.server.x * this.side : this.side * -2.5;
     b.server.serve(target, x, jump ? 'jump' : 'float');
     return server;
   }

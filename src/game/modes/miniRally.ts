@@ -911,7 +911,7 @@ export class MiniRally extends Mode {
     const T = MINI_RALLY.timing;
     switch (this.phase) {
       case 'prepare':
-        if (this.t > T.prepare && !g.wheelOpen && this.serverSet()) {
+        if (this.t > T.prepare && !g.wheelOpen && this.teamsSet()) {
           this.home.straggle(this.servingSide === 1 ? 'defense' : 'receive', AI.between.keep);
           this.away.straggle(this.servingSide === -1 ? 'defense' : 'receive', AI.between.keep);
           // still over the net as the serve comes (their side is closed until it is struck): on your
@@ -973,8 +973,8 @@ export class MiniRally extends Mode {
     (this.servingSide === 1 ? this.home : this.away).serve(aim, jump);
   }
 
-  /** the whistle can go: the server has the ball (a match waits for a server still on the way back to the end line) */
-  protected serverSet(): boolean {
+  /** the whistle can go: both teams are ready (a match waits for a server still on the way back to the end line, and for the receivers to be on their places) */
+  protected teamsSet(): boolean {
     return true;
   }
 

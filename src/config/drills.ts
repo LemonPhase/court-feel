@@ -465,8 +465,9 @@ export type BestOf = (typeof BEST_OF)[number];
  *   a spot: the hall draws no benches yet.
  * - `receive`: where each job stands for their serve, for each rotation (the number of turns the
  *   team has made, 0 to 5), in the team's own frame: `x` to the team's right, `z` from the net.
- *   Every one is in rotational order at the serve (7.4: tests/rotation.test.ts holds that, and
- *   tests/match.test.ts that the players are still in it as the serve is hit), with at least
+ *   Every one is in rotational order at the serve (7.4, the receiving team's rule:
+ *   tests/rotation.test.ts holds that, and tests/match.test.ts that the players are still in it
+ *   as the serve is hit), with at least
  *   0.7 m between two who must not change sides, and nobody past 4.2 m from the middle, where
  *   the coordinator stops them. The same three pass in each: the two outsides and the libero.
  *   They are the usual 5-1 serve-receive shapes from coaching diagrams, with these choices where teams differ: with the
@@ -479,18 +480,24 @@ export type BestOf = (typeof BEST_OF)[number];
  *   stays at least this far (m) nearer the net than you, and one behind you this far further from
  *   it, wherever you have stopped: when a passer steps back for a jump serve and you do not, they
  *   stop short of you. A step of a foot's length; their own number, not measured.
- * - `serveLine`: where the serving team stands until its serve is hit, by court position: the
- *   front row together at the net, in order, so the switch to their own places is a step or two.
- *   Position 1 is the server, who waits for the whistle behind the end line, where the serve is
+ * - `serverSpot`: where the server waits for the whistle, behind the end line, where the serve is
  *   tossed from: `x` is where along the line (2.5 m to the left of the middle, where the Mini
  *   Rally's server has always served from: their own number, and a server may serve from anywhere
  *   along the line, FIVB 12.4.3), `z` where a standing float starts (the end line at 9 m and
  *   `SERVE.float.back` behind it). A server with a jump serve in mind waits `AI.serve.jumpBack`
  *   behind the line instead (`Match.planServe`). It stood on its place in the court (2.6, 6) and
  *   went back after the whistle: "Players serving start in their base position and then run back,
- *   which looks odd" (play-test of #183, issue #186).
+ *   which looks odd" (play-test of #183, issue #186). The other five of the serving team have no
+ *   place here: since the 2025-2028 rules only the receiving team must be in rotational order as
+ *   the serve is hit, and the serving team is free to stand anywhere on its own court (7.4; from
+ *   issue #186 and federation summaries of the change, the rule book itself not read). So they
+ *   stand where they defend from (`FORM.defense`: the middle in the middle of the net with a
+ *   blocker either side, the back row in its base), which is where a team went the moment its
+ *   serve was hit when it still had to line up in order. Until this was reworded the match stood
+ *   them in order, the front row together at the net (six spots here, `serveLine`).
  * - `timing`: a set's result stays up `setBreak` s before the next set is set up. The whistle for
- *   a serve waits for an AI server who is still on the way back to the end line, at most
+ *   a serve waits for an AI server who is still on the way back to the end line, and for AI
+ *   receivers still on the way to their places (`Match.teamsSet`), at most
  *   `serverWait` s longer than it would have come (`MINI_RALLY.timing.prepare`); past that the
  *   server is put there. The player who rotates to 1 comes from the net: up to 13 m to where a jump
  *   serve starts, about 4 s at a run, most of it gone by the time the ball is set up. Their own
@@ -556,14 +563,7 @@ export const MATCH = {
       L: { x: 2.8, z: 6 },
     },
   ],
-  serveLine: [
-    { x: -2.5, z: 10.1 },
-    { x: 1.5, z: 0.9 },
-    { x: 0, z: 0.9 },
-    { x: -1.5, z: 0.9 },
-    { x: -2.6, z: 6 },
-    { x: 0.3, z: 7 },
-  ],
+  serverSpot: { x: -2.5, z: 10.1 },
   timing: { setBreak: 6, serverWait: 4 },
   crowd: { yourSet: 1.4, theirSet: 0.5, match: 1.6 },
   say: { serve: 1.6, place: 3, set: 5, match: 8 },

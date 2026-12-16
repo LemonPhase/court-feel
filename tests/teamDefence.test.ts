@@ -244,11 +244,10 @@ describe('the defence reads their set (Mini Rally, perimeter)', () => {
         const rot = new Rotation();
         rot.turns = 3;
         const seats = Object.fromEntries(SLOTS.map((x) => [x, t.team.players.get(x)!])) as Record<Slot, Athlete>;
-        const serve = Object.fromEntries(SLOTS.map((x) => [x, rot.serveSpot(x)])) as Record<Slot, { x: number; z: number }>;
         t.team.seatAll(seats, {
           setterFront: true,
           serverSlot: rot.serverSlot,
-          lineUp: { receive: MATCH.receive[rot.turns], serve, keep: MATCH.keepOrder },
+          lineUp: { receive: MATCH.receive[rot.turns], server: MATCH.serverSpot, keep: MATCH.keepOrder },
         });
         t.place('defense');
       }

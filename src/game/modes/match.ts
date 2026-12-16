@@ -223,15 +223,11 @@ export class Match extends MiniRally {
       q.seated = key;
       const jobs = q.rot.jobs(serving);
       const seats = {} as Record<Slot, Athlete>;
-      const serve = {} as Record<Slot, Spot>;
-      for (const s of SLOTS) {
-        seats[s] = q.who[jobs[s]];
-        serve[s] = q.rot.serveSpot(s);
-      }
+      for (const s of SLOTS) seats[s] = q.who[jobs[s]];
       q.team.seatAll(seats, {
         setterFront: q.rot.setterFront,
         serverSlot: q.rot.serverSlot,
-        lineUp: { receive: MATCH.receive[q.rot.turns], serve, keep: MATCH.keepOrder },
+        lineUp: { receive: MATCH.receive[q.rot.turns], server: MATCH.serverSpot, keep: MATCH.keepOrder },
       });
       this.sitOut(side, put);
     }
@@ -447,7 +443,7 @@ export class Match extends MiniRally {
    * The serve an AI server will hit next, decided as the point before ends (a jump serve
    * `AI.serve.jump` of the time, as in the Mini Rally, which decides at the whistle), so the server
    * goes straight to where that serve starts from and is there for the whistle: by the end line for
-   * a float (`MATCH.serveLine`), a run-up back for a jump serve (`AI.serve.jumpBack`). A server
+   * a float (`MATCH.serverSpot`), a run-up back for a jump serve (`AI.serve.jumpBack`). A server
    * knows what they are going to serve before they take the ball.
    */
   private planServe(): void {
@@ -455,8 +451,8 @@ export class Match extends MiniRally {
     this.jumpNext = this.g.rng.next() < AI.serve.jump;
     const q = this.squad(this.servingSide);
     const line = q.team.lineUp;
-    const by = q.rot.serveSpot(q.rot.serverSlot);
-    if (line) line.serve[q.rot.serverSlot] = { x: by.x, z: by.z + (this.jumpNext ? AI.serve.jumpBack - SERVE.float.back : 0) };
+    const by = MATCH.serverSpot;
+    if (line) line.server = { x: by.x, z: by.z + (this.jumpNext ? AI.serve.jumpBack - SERVE.float.back : 0) };
   }
 
   protected override serveIsJump(): boolean {
@@ -464,16 +460,20 @@ export class Match extends MiniRally {
   }
 
   /**
-   * The whistle waits for the server to be behind the end line, as a referee does: an AI server
-   * within a step of where it serves from (`AI.between.arrive`), for at most
+   * The whistle waits for both teams to be ready, as a referee does: the AI receivers on their
+   * places, where they are in rotational order (FIVB 7.4; a team that has just served walks back
+   * from where it defended, up to 7 m for an opposite who receives on the other side), and an AI
+   * server behind the end line, each within a step of the spot (`AI.between.arrive`). For at most
    * `MATCH.timing.serverWait` s. (You: until you have been walked there, `step`.)
    */
-  protected override serverSet(): boolean {
-    if (this.userServes || this.t > MINI_RALLY.timing.prepare + MATCH.timing.serverWait) return true;
+  protected override teamsSet(): boolean {
+    if (this.t > MINI_RALLY.timing.prepare + MATCH.timing.serverWait) return true;
+    const there = (a: Athlete, at: Spot) => Math.hypot(at.x - a.pos.x, at.z - a.pos.z) <= AI.between.arrive;
+    const receivers = this.squad(-this.servingSide as Side).team;
+    for (const [slot, a] of receivers.players) if (!a.isUser && !there(a, receivers.startSpot('receive', slot))) return false;
+    if (this.userServes) return true;
     const q = this.squad(this.servingSide);
-    const a = this.server(this.servingSide);
-    const at = q.team.startSpot('defense', q.rot.serverSlot);
-    return Math.hypot(at.x - a.pos.x, at.z - a.pos.z) <= AI.between.arrive;
+    return there(this.server(this.servingSide), q.team.startSpot('defense', q.rot.serverSlot));
   }
 
   /** your serve is yours to hit: nobody serves it for you */

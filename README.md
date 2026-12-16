@@ -755,12 +755,16 @@ screen show them. Only your player uses them; AI players keep the defaults.
      turn one place clockwise every time they win the serve back. So everyone
      serves in turn, and you play the front row and the back row as your place
      comes round: the title line says where you are ("at 4, left front").
-     Until the serve is hit both teams stand in rotational order: the receiving
-     team in the serve-receive shape of that rotation (the same three pass in
-     every one: the two outsides and the libero), the serving team with its
-     front row together at the net and its server behind the end line, where
-     the serve starts from (a jump server a run-up further back). The server
-     goes back there as the point before ends, and the whistle waits for them.
+     Until the serve is hit the receiving team stands in rotational order, in
+     the serve-receive shape of that rotation (the same three pass in every
+     one: the two outsides and the libero). The serving team does not have to
+     (FIVB 7.4 as changed for 2025-2028: only the receivers must be in order,
+     the servers may stand anywhere on their court): it stands where it defends
+     from, the middle in the middle of the net with a blocker either side and
+     the back row behind them, and its server behind the end line, where the
+     serve starts from (a jump server a run-up further back). The server goes
+     back there as the point before ends, and the whistle waits for them and
+     for the receivers to be on their places.
      Then everyone goes to their own job.
      Between points the players walk to their places for the next serve: the
      places of the new rotation when their team has just turned.

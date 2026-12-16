@@ -83,18 +83,42 @@ describe('the match: who is on the court', () => {
     expect(g.match.rotation(1).posOfSlot('OH1')).toBe(2);
   });
 
-  it('until the serve is hit both teams stand in rotational order, in every rotation (FIVB 7.4)', () => {
+  it('for the whistle the receiving team stands in rotational order, in every rotation (FIVB 7.4)', () => {
     const g = start('S', { serve: -1 });
     // twelve side-outs take both teams through all six rotations, receiving and serving
     for (let i = 0; i < 12; i++) {
       // (everyone walks to their place, you too: they are on it for the whistle)
       expect(g.run(6, () => g.inside.phase === 'serve')).toBe(true);
-      for (const side of [1, -1] as const) {
-        const serving = g.match.servingSide === side;
-        expect(outOfOrder(g.standing(side), serving), `turn ${g.match.rotation(side).turns} of ${side}, serving ${serving}`).toBeNull();
-      }
-      g.point(-g.match.servingSide as Side);
+      const side = -g.match.servingSide as Side;
+      expect(outOfOrder(g.standing(side)), `turn ${g.match.rotation(side).turns} of ${side}`).toBeNull();
+      g.point(side);
     }
+  });
+
+  it('the serving team stands where it defends from, not in its order (FIVB 7.4 as changed for 2025-2028: it is free to stand anywhere on its court)', () => {
+    const g = start('L', { serve: -1 });
+    let free = 0;
+    for (let i = 0; i < 12; i++) {
+      expect(g.run(6, () => g.inside.phase === 'serve')).toBe(true);
+      const side = g.match.servingSide;
+      const team = g.team(side);
+      const server = g.match.server(side);
+      // the server behind the end line; the other five on their own places in defence: the middle in
+      // the middle of the net with a blocker either side, the back row deep behind them
+      expect(Math.abs(server.pos.z)).toBeGreaterThan(COURT.halfLength);
+      for (const [slot, a] of team.players) {
+        if (a === server || a.isUser) continue;
+        const base = team.formSpot('defense', slot);
+        // (each is a step off the book spot, their own habit: `AI.sit`)
+        expect(Math.hypot(a.pos.x - base.x, a.pos.z - base.z), `${slot} of ${side}, turn ${g.match.rotation(side).turns}`).toBeLessThan(1);
+      }
+      const front = team.frontRow().filter((a) => a !== server);
+      for (const a of front) expect(Math.abs(a.pos.z)).toBeLessThan(COURT.attackLine);
+      if (outOfOrder(g.standing(side))) free++;
+      g.point(-side as Side);
+    }
+    // (in most rotations that is not the order: before 2025 they stood in it and switched after the hit)
+    expect(free).toBeGreaterThan(6);
   });
 });
 
@@ -654,9 +678,9 @@ describe('the match: between points', () => {
     expect(g.match.rotation(1).turns).toBe(1);
     // (a step of the simulation at a sprint is under 0.1 m)
     expect(biggestStep(g, others)).toBeLessThan(0.3);
-    // and they are there for the whistle: in order, the front row at the net
-    expect(outOfOrder(g.standing(1), true)).toBeNull();
-    expect(outOfOrder(g.standing(-1), false)).toBeNull();
+    // and they are there for the whistle: the receivers in order, our front row at the net
+    expect(outOfOrder(g.standing(-1))).toBeNull();
+    for (const a of g.match.home.frontRow()) expect(a.pos.z).toBeLessThan(COURT.attackLine);
   });
 
   it('when a middle’s serve is lost the libero walks on for them and the middle walks off to the side: neither is put there', () => {
@@ -825,7 +849,7 @@ describe('the match: sets', () => {
 });
 
 describe('the match: played', () => {
-  it('rallies are played out as the teams rotate: at every serve both teams are in order as it is hit, both teams serve from more than one rotation, and no AI player makes a fault of the back row', () => {
+  it('rallies are played out as the teams rotate: at every serve the receiving team is in order as it is hit, both teams serve from more than one rotation, and no AI player makes a fault of the back row', () => {
     const g = start('L', { seed: 11, serve: -1 });
     let serves = 0;
     const servedAt: Record<Side, Set<number>> = { 1: new Set(), [-1]: new Set() };
@@ -837,10 +861,9 @@ describe('the match: played', () => {
       serves = n;
       const serving = g.match.servingSide;
       servedAt[serving].add(g.match.rotation(serving).turns);
-      for (const side of [1, -1] as const) {
-        const out = outOfOrder(g.standing(side), side === serving);
-        if (out) broken.push(`serve ${n}, side ${side}, turn ${g.match.rotation(side).turns}: ${out.join(' and ')}`);
-      }
+      const side = -serving as Side;
+      const out = outOfOrder(g.standing(side));
+      if (out) broken.push(`serve ${n}, side ${side}, turn ${g.match.rotation(side).turns}: ${out.join(' and ')}`);
     };
     g.run(240, () => g.match.scoreHome + g.match.scoreAway >= 14, atTheHit);
     expect(g.match.scoreHome + g.match.scoreAway).toBeGreaterThanOrEqual(14);

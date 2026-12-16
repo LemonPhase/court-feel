@@ -111,32 +111,28 @@ export class Rotation {
     const who = this.jobs(true)[slot];
     return this.posOf(who === 'L' ? this.middle(false) : who);
   }
-
-  /** where a job stands while its own team serves, until the serve is hit (`MATCH.serveLine`: team frame) */
-  serveSpot(slot: Slot): Spot {
-    return MATCH.serveLine[this.posOfSlot(slot) - 1];
-  }
 }
 
 /**
- * The order at the serve (FIVB 7.4): each front-row player nearer the net than the back-row player
- * behind them, and each player on their own side of the ones beside them in their row. `spots` are
- * in the team's frame (`x` to its right, `z` from the net), by court position. `serving`: the
- * server is free of it (7.4). The first two places found out of order (the one that should be in
- * front or to the left first), or null.
+ * The order at the serve (FIVB 7.4), which is the receiving team's: each front-row player nearer
+ * the net than the back-row player behind them, and each player on their own side of the ones
+ * beside them in their row. The serving team is not asked: since the 2025-2028 rules it is free to
+ * stand anywhere on its own court (it had to be in order too, bar the server; from issue #186 and
+ * federation summaries of the change, the rule book itself not read). `spots` are in the team's
+ * frame (`x` to its right, `z` from the net), by court position. The first two places found out of
+ * order (the one that should be in front or to the left first), or null.
  */
-export function outOfOrder(spots: Record<CourtPos, Spot>, serving = false): [CourtPos, CourtPos] | null {
-  const free = (p: CourtPos) => serving && p === 1;
+export function outOfOrder(spots: Record<CourtPos, Spot>): [CourtPos, CourtPos] | null {
   for (let i = 0; i < FRONT.length; i++) {
     const f = FRONT[i];
     const b = BACK[i];
-    if (!free(b) && spots[f].z >= spots[b].z) return [f, b];
+    if (spots[f].z >= spots[b].z) return [f, b];
   }
   for (const row of [FRONT, BACK])
     for (let i = 0; i + 1 < row.length; i++) {
       const l = row[i];
       const r = row[i + 1];
-      if (!free(l) && !free(r) && spots[l].x >= spots[r].x) return [l, r];
+      if (spots[l].x >= spots[r].x) return [l, r];
     }
   return null;
 }

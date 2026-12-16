@@ -732,11 +732,10 @@ function setterAtFour(t: ReturnType<typeof homeTeam>): void {
   const rot = new Rotation();
   rot.turns = 3;
   const seats = Object.fromEntries(slots.map((x) => [x, t.team.players.get(x)!])) as Record<Slot, Athlete>;
-  const serve = Object.fromEntries(slots.map((x) => [x, rot.serveSpot(x)])) as Record<Slot, { x: number; z: number }>;
   t.team.seatAll(seats, {
     setterFront: true,
     serverSlot: rot.serverSlot,
-    lineUp: { receive: MATCH.receive[rot.turns], serve, keep: MATCH.keepOrder },
+    lineUp: { receive: MATCH.receive[rot.turns], server: MATCH.serverSpot, keep: MATCH.keepOrder },
   });
   t.s.place(t.team, 'receive');
   t.team.players.get('S')!.place(SETTER_SPOT.x, SETTER_SPOT.z, 0);

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { MATCH } from '../src/config';
+import { COURT, MATCH } from '../src/config';
 import type { Slot } from '../src/ai/team';
 import { COURT_POSITIONS, outOfOrder, Rotation, SERVICE_ORDER, type CourtPos } from '../src/game/rotation';
 
@@ -153,10 +153,6 @@ describe('the order at the serve (FIVB 7.4)', () => {
     expect(outOfOrder(spots([-1, 3, 0, -3, -3, 0], legalZ))).toEqual([6, 1]);
   });
 
-  it('the server is not part of it', () => {
-    expect(outOfOrder(spots([-1, 3, 0, -3, -3, 0], legalZ), true)).toBeNull();
-  });
-
   it('every serve-receive formation is in order, in all six rotations', () => {
     for (let t = 0; t < 6; t++) {
       const r = after(t);
@@ -175,11 +171,9 @@ describe('the order at the serve (FIVB 7.4)', () => {
     }
   });
 
-  it('the serving team lines up in order too, its front row together at the net', () => {
-    for (let t = 0; t < 6; t++) {
-      const r = after(t);
-      const at = Object.fromEntries(SLOTS.map((s) => [r.posOfSlot(s), r.serveSpot(s)])) as Record<CourtPos, { x: number; z: number }>;
-      expect(outOfOrder(at, true), `rotation ${t}`).toBeNull();
-    }
+  it('the serving team has no line-up of its own: only its server has a place, behind the end line (7.4 as changed for 2025-2028, 12.4.3)', () => {
+    // (the other five stand where they defend from: tests/match.test.ts)
+    expect(MATCH.serverSpot.z).toBeGreaterThan(COURT.halfLength);
+    expect(Math.abs(MATCH.serverSpot.x)).toBeLessThan(COURT.halfWidth);
   });
 });
