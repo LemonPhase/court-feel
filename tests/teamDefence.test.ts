@@ -592,10 +592,12 @@ describe('the body follows the ball (Mini Rally)', () => {
     // our pass shanked flat across our court, from the back-row outside to our right sideline
     t.touch('pass', 1, { x: oh2.pos.x, y: 0.8, z: oh2.pos.z }, { x: 4.6, y: 0.75, z: 2.5 }, 2.4, oh2);
     // the body of each player who stands and watches it (before anyone is sent after it), step to
-    // step (not the setter's: it pivots in steps on its own side, below)
+    // step (not the setter's: it pivots in steps on its own side, below). (For a second: the
+    // libero, the one who watches, first takes its step up beside the pipe's run, `AI.pipe.clear`.
+    // It was watched for 0.6 s, its first two steps of a run across the court after the pass.)
     const last = new Map<Athlete, number>();
     let most = 0;
-    t.run(0.6, () => {
+    t.run(1, () => {
       for (const [a, b] of t.team.brains) {
         if (b.job !== 'base' || a === oh2 || b.slot === 'S' || !a.grounded || a.speed > 0.3) {
           last.delete(a);

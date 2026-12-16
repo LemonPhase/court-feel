@@ -4,7 +4,7 @@ import { AI, COURT, MATCH, PLAYER, SERVE, type PositionId, type Settings } from 
 import type { Athlete } from '../src/game/athlete';
 import type { ContactEvent } from '../src/game/contact';
 import { Match } from '../src/game/modes/match';
-import { COVER_PLAY, D_PLAY, SETTER_PLAYS, SETTER_SPOT } from '../src/game/plays';
+import { COVER_PLAY, D_PLAY, LANES, SETTER_PLAYS, SETTER_SPOT } from '../src/game/plays';
 import { outOfOrder, type CourtPos, type Slot } from '../src/game/rotation';
 import type { SetterRead } from '../src/ai/team';
 import { solveApex } from '../src/physics/solve';
@@ -1110,6 +1110,98 @@ describe('the match: with the setter at 1 the opposite goes round behind the pas
   );
 });
 
+describe('the match: the libero keeps out of the pipe (issue #186)', () => {
+  /**
+   * Two matches of four minutes, all twelve played by the game. Every time a team has the ball,
+   * from its first touch to its third, with its libero free (on its feet, not the one playing the
+   * ball) and its back-row outside waiting or running for the pipe (after the set: when the set is
+   * the pipe): did the libero cross from one side of that hitter to the other in front of it, in
+   * its run (`LANES.L`: straight at the net from where it starts, 3.25 m long), the libero the one
+   * who moved across (a hitter walking to where its run starts passes behind a libero who stands
+   * nearer the net); and as the setter set, how far to the side of that run it was when it was in
+   * front of the hitter.
+   */
+  const possessions = () => {
+    let n = 0;
+    let sets = 0;
+    const across: string[] = [];
+    const inLane: string[] = [];
+    const run = LANES.L.sz - LANES.L.z;
+    for (const seed of [3, 11]) {
+      const h = headlessGame('match', 'S', seed, { autoUser: true });
+      const match = h.mode as Match;
+      const inside = match as unknown as Inside;
+      let seen = h.touches.length;
+      /** the side that has the ball: its touches, which side of its pipe hitter its libero was on (and where the two were), and whether it has set */
+      const has = new Map<Side, { touches: number; was: number; lx: number; px: number; set: boolean }>();
+      for (let f = 0; f < 60 * 240 && !match.match.over; f++) {
+        h.frame();
+        for (; seen < h.touches.length; seen++) {
+          const m = /^\S+ (\S+?)([HA]) (\w+)/.exec(h.touches[seen]);
+          if (!m) continue;
+          const side: Side = m[2] === 'H' ? 1 : -1;
+          const team = side === 1 ? match.home : match.away;
+          const libero = team.players.get('L')!;
+          const pipe = team.players.get('OH2')!;
+          has.delete(-side as Side);
+          if (m[3] === 'serve' || m[3] === 'block') continue;
+          let q = has.get(side);
+          if (!q) {
+            n++;
+            has.set(side, (q = { touches: 0, was: 0, lx: 0, px: 0, set: false }));
+          }
+          q.touches++;
+          // (the second ball: from here the pipe is on only when this is its set)
+          if (q.touches === 2) q.set = true;
+          if (q.touches === 2 && m[3] === 'set' && h.sim.ball.lastTouch?.athlete !== libero) {
+            sets++;
+            const ahead = (pipe.pos.z - libero.pos.z) * side;
+            const off = Math.abs(libero.pos.x * side - LANES.L.sx);
+            if (libero.state === 'ground' && ahead > 0 && ahead < run && off < AI.pipe.clear - 0.3)
+              inLane.push(
+                `seed ${seed}, ${h.sim.simTime.toFixed(1)} s: ${off.toFixed(2)} m from the pipe's run, ${ahead.toFixed(1)} m in front of its hitter`,
+              );
+          }
+          if (q.touches >= 3) has.delete(side);
+        }
+        if (inside.phase !== 'live') has.clear();
+        for (const [side, q] of has) {
+          const team = side === 1 ? match.home : match.away;
+          const libero = team.players.get('L')!;
+          const pipe = team.players.get('OH2')!;
+          const job = team.brains.get(libero)?.job;
+          const on = q.set ? team.setFor === pipe : team.brains.get(pipe)?.job === 'attack';
+          const free = on && (job === 'base' || job === 'cover') && libero.state === 'ground';
+          const now = Math.sign(libero.pos.x - pipe.pos.x);
+          const ahead = (pipe.pos.z - libero.pos.z) * side;
+          const moved = Math.abs(libero.pos.x - q.lx) > Math.abs(pipe.pos.x - q.px);
+          if (free && moved && now !== 0 && q.was !== 0 && now !== q.was && ahead > 0 && ahead < run)
+            across.push(`seed ${seed}, ${h.sim.simTime.toFixed(1)} s, side ${side}: ${ahead.toFixed(1)} m in front of it`);
+          q.lx = libero.pos.x;
+          q.px = pipe.pos.x;
+          if (now !== 0) q.was = free ? now : 0;
+        }
+      }
+    }
+    return { n, sets, across, inLane };
+  };
+
+  it(
+    'while its team builds an attack the libero never crosses in front of the pipe hitter, in its run, and as the setter sets it is beside that run, not in it',
+    { timeout: 60000 },
+    () => {
+      const r = possessions();
+      expect(r.n).toBeGreaterThan(60);
+      expect(r.sets).toBeGreaterThan(50);
+      // (it crossed in front of the hitter in a third of them: after a serve passed on the right, on
+      // its way to left back, where it defends from)
+      expect(r.across).toEqual([]);
+      // (it followed the pass towards the setter into the hitter's way: 1.1 m from the run on average)
+      expect(r.inLane).toEqual([]);
+    },
+  );
+});
+
 describe('the match: blockers do not change sides when they need not (issue #186)', () => {
   it("the serving team's front row is on its blocking sides from the whistle: none of them passes another along the net around the serve", () => {
     // (while the serving team lined up in rotational order its three blockers changed places at
@@ -1392,15 +1484,18 @@ describe('the match: the 2026 trial rule, the receivers may leave their order as
 });
 
 describe('the match: an AI server hits the serve it tosses', () => {
-  it("nobody runs past their own toss, whoever serves: no AI serve is taken again in five minutes of three matches, the middles' jump serves among them", () => {
+  it("nobody runs past their own toss, whoever serves: no AI serve is taken again in five minutes each of three matches or more, the middles' jump serves among them", () => {
     // (a middle who had run inside as a hitter, a shoot or a back 1, kept that run's speed through
     // the plant of the next jump serve and flew past the toss: seed 3 at 157 s, seed 11 at 282 s,
     // and each serve after it. The ball came down untouched and the serve was taken again)
     const again: string[] = [];
     const jumps = { MB: 0, others: 0 };
-    // (a third match since the opposite goes round the back with its setter at 1, #186: the two
-    // then went another way and held three jump serves of a middle between them)
-    for (const seed of [3, 11, 5]) {
+    // (three matches, and more until six jump serves of a middle are in them: how many a match holds
+    // moves with every change to the play. Two matches held enough until the opposite went round the
+    // back with its setter at 1, three until the libero stayed out of the pipe, #186)
+    const seeds = [3, 11, 5, 7, 13, 17];
+    for (const [i, seed] of seeds.entries()) {
+      if (i >= 3 && jumps.MB > 5 && jumps.others > 5) break;
       const g = start('L', { seed });
       const inside = g.inside as unknown as Inside & { jumpNext: boolean };
       let was = inside.phase;

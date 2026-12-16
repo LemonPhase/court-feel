@@ -1159,6 +1159,7 @@ export class TeamAI {
     this.theirTouches = 0;
     this.earlyFor = null;
     this.rounding.clear();
+    this.pipeFar = null;
     this.touches = 0;
     this.setFor = null;
     this.setForTouch = null;
@@ -2639,6 +2640,7 @@ export class TeamAI {
         }
       }
     }
+    if (form !== 'offense') this.pipeFar = null;
     // assign everyone else to the formation (hitters get 'attack' in offense)
     const attackFlying = live && lt && lt.side !== this.side && (lt.kind === 'spike' || lt.kind === 'tip');
     for (const [slot, a] of this.players) {
@@ -2646,7 +2648,7 @@ export class TeamAI {
       const held = attackFlying ? this.brains.get(a)?.readSpot : null;
       const spot = held ?? this.anchor(form, slot, a);
       if (form === 'offense' && (slot === 'OH1' || slot === 'MB' || slot === 'OPP' || slot === 'OH2')) setJob(a, 'attack', spot);
-      else setJob(a, 'base', spot);
+      else setJob(a, 'base', form === 'offense' && slot === 'L' ? this.clearOfPipe(a, spot) : spot);
     }
     // serving
     for (const [a, j] of jobs) {
@@ -3343,7 +3345,8 @@ export class TeamAI {
                 // the back row on that side behind on the sideline, then deep down the line and cross
                 { who: 'MB', x: hx - k * C.inside, z: C.net },
                 { who: 'S', x: hx - k * C.inside * 0.6, z: C.line },
-                { who: k < 0 ? 'L' : 'OH2', x: hx, z: hz + C.behind },
+                // (the back-row player on that side: the libero from left back, or from the far side when it passed there, `clearOfPipe`)
+                { who: k < 0 === !this.pipeFar ? 'L' : 'OH2', x: hx, z: hz + C.behind },
                 { who: null, x: hx * 0.6, z: C.deep },
                 { who: null, x: -k * 1.5, z: C.deep },
               ];
@@ -3366,8 +3369,46 @@ export class TeamAI {
         free.splice(best, 1);
       }
     }
-    for (const c of this.coverSpots) if (!jobs.has(c.a)) setJob(c.a, 'cover', c.spot, false, this.coverDue);
+    // (the libero covering the pipe stays beside its run, on its own side of it: `clearOfPipe`)
+    const pipe = this.slotOf(h) === 'OH2';
+    for (const c of this.coverSpots) {
+      if (jobs.has(c.a)) continue;
+      const spot = pipe && this.slotOf(c.a) === 'L' ? this.clearOfPipe(c.a, c.spot) : c.spot;
+      setJob(c.a, 'cover', spot, false, this.coverDue);
+    }
   }
+
+  /**
+   * The libero keeps out of the pipe while we build our attack (`AI.pipe.clear`; "The libero gets
+   * in the way of the pipe", play-test of #183, issue #186). `spot` is where it would wait or cover:
+   * on the left, where it defends from. After a serve it passed on the right it ran there in front
+   * of the back-row outside, who waits in the middle for the pipe (in a third of a team's
+   * attacks), and it followed the pass towards the setter into that hitter's run. Now its place
+   * is beside the pipe's run, never in it; and one that is on the far side of the run as the
+   * attack starts (on its feet again, after a dive), clear of it or with the hitter between it
+   * and its own side, stays on that side for this attack (`pipeFar`: the mirror of its place),
+   * as a back row covers from where it passed and changes places once the ball is over the net.
+   * (One standing in the run with the hitter still to come in from the far side, as when the
+   * libero passes in the middle, steps out to its own side, away from the hitter.)
+   */
+  private clearOfPipe(a: Athlete, spot: Spot): Spot {
+    const p = this.players.get('OH2');
+    if (!p || p === a) return spot;
+    const s = this.side;
+    const clear = AI.pipe.clear;
+    // (the team's own frame: `x` to its right, `z` from the net)
+    const run = (this.brains.get(p)?.hitter?.lane.sx ?? FORM.offense.OH2.x * s) * s;
+    if (this.pipeFar === null) {
+      if (a.state !== 'ground') return spot;
+      const x = a.pos.x * s;
+      this.pipeFar = x > run + clear || (x > run && x > p.pos.x * s);
+    }
+    // (the far side: no further out than a body inside the side line)
+    const far = Math.min(Math.max(run + run - spot.x * s, run + clear), COURT.halfWidth - PLAYER.shoulder);
+    return { x: (this.pipeFar ? far : Math.min(spot.x * s, run - clear)) * s, z: spot.z };
+  }
+  /** this attack of ours the libero stays on the far side of the pipe's run from where it defends (`clearOfPipe`); null: not looked at yet */
+  private pipeFar: boolean | null = null;
   private coverDue = 0;
   private coverFor: unknown = null;
   private coverSpots: { a: Athlete; spot: Spot }[] = [];

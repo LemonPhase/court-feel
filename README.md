@@ -519,7 +519,10 @@ screen show them. Only your player uses them; AI players keep the defaults.
    kept up by a dive or flying hard across you may not get over. After
    every block the front row gets off the net to approach (unless the block sent
    the ball back over), and the team covers its hitter low, in the real
-   coverage spots. A soft ball into a well-formed block can come back off the
+   coverage spots. The libero keeps out of the pipe: while its team builds
+   an attack it stands beside the back-row hitter's run, never in it, on the
+   side it passed from, and goes back to left back once the ball is over the
+   net. A soft ball into a well-formed block can come back off the
    hands for the cover to dig up and attack again (out of system), and the AI
    never misses a serve (yours still can). Win or
    lose the point. "Your ball!"

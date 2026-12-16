@@ -928,8 +928,12 @@ export const AI = {
    * `open` of the time in system; otherwise it takes one of its usual deep shots (line, cross, the
    * seam). It used to go to the same corner (MatusGib, 2026-11-15; measured before: 9 of 11
    * shots at the open spot, 6 of them the same deep corner).
+   * The libero keeps out of it while its team builds an attack (`TeamAI.clearOfPipe`; "The libero
+   * gets in the way of the pipe", MatusGib, issue #186): its place is at least `clear` m to the
+   * side of where the pipe's run starts, on the side of the hitter it is on as the attack starts.
+   * Their own number: two bodies side by side with an arm's swing between them.
    */
-  pipe: { inSystem: 0.35, outOfSystem: 0.1, open: 0.4 },
+  pipe: { inSystem: 0.35, outOfSystem: 0.1, open: 0.4, clear: 1.6 },
   /**
    * Mini Rally serves (`src/ai/server.ts`). `jump` of the serves are jump serves: the server starts
    * `jumpBack` m behind the end line, walks `jumpStep` m into the toss, tosses the ball `jumpTossHigh` m over their standing reach
