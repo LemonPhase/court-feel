@@ -912,6 +912,50 @@ describe('the match: played', () => {
   }, 60_000);
 });
 
+describe('the match: blockers do not change sides when they need not (issue #186)', () => {
+  it("the serving team's front row is on its blocking sides from the whistle: none of them passes another along the net around the serve", () => {
+    // (while the serving team lined up in rotational order its three blockers changed places at
+    // the net as the serve was hit, through each other: 141 times in 88 serves, measured on
+    // a9f6db8. The serving team has no order to keep: FIVB 7.4)
+    let serves = 0;
+    const passed: string[] = [];
+    for (const seed of [3, 11]) {
+      const h = headlessGame('match', 'OH', seed, { autoUser: true });
+      const match = h.mode as Match;
+      const inside = match as unknown as Inside;
+      let was = inside.phase;
+      let hit = -1;
+      const before = new Map<string, number>();
+      for (let f = 0; f < 60 * 150; f++) {
+        h.frame();
+        const now = h.sim.simTime;
+        if (was !== 'serve' && inside.phase === 'serve') {
+          before.clear();
+          hit = -1;
+          serves++;
+        }
+        if (was === 'serve' && inside.phase === 'live') hit = now;
+        was = inside.phase;
+        // from the whistle until four seconds after the serve is hit
+        if (inside.phase !== 'serve' && !(inside.phase === 'live' && hit > 0 && now - hit < 4)) continue;
+        const front = (match.servingSide === 1 ? match.home : match.away).frontRow();
+        for (let a = 0; a < front.length; a++)
+          for (let b = a + 1; b < front.length; b++) {
+            const [A, B] = [front[a], front[b]];
+            const dx = A.pos.x - B.pos.x;
+            const was = before.get(`${a}${b}`);
+            before.set(`${a}${b}`, dx);
+            const atNet = Math.abs(A.pos.z) < 2 && Math.abs(B.pos.z) < 2;
+            if (atNet && was !== undefined && was * dx < 0)
+              passed.push(`seed ${seed}, ${now.toFixed(1)} s: the ${A.role} and the ${B.role}`);
+          }
+      }
+    }
+    expect(serves).toBeGreaterThan(20);
+    expect(passed).toEqual([]);
+  }, 60_000);
+});
+
 describe("the match: the receiving team's order at the serve, by the book: until it is hit (FIVB 7.4, 7.5)", () => {
   type Game = ReturnType<typeof start>;
   /** their serve is whistled: you are a receiver, on your place */
