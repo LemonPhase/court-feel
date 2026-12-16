@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { AI, COURT, MATCH, PLAYER, SERVE, type PositionId, type Settings } from '../src/config';
+import { AI, CONTACT, COURT, MATCH, PLAYER, SERVE, type PositionId, type Settings } from '../src/config';
 import type { Athlete } from '../src/game/athlete';
+import type { CallSheetView } from '../src/game/callRuns';
 import type { ContactEvent } from '../src/game/contact';
 import { Match } from '../src/game/modes/match';
 import { COVER_PLAY, D_PLAY, LANES, SETTER_PLAYS, SETTER_SPOT } from '../src/game/plays';
 import { outOfOrder, type CourtPos, type Slot } from '../src/game/rotation';
+import type { SetPick } from '../src/game/setterCalls';
 import type { SetterRead } from '../src/ai/team';
 import { solveApex } from '../src/physics/solve';
 import { headlessGame } from './headlessGame';
@@ -1544,5 +1546,58 @@ describe('the match: your dump as the setter (issue #186)', () => {
     expect(() => g.run(0.2)).not.toThrow();
     // and nobody of ours runs to a hitter's cover: there was no set to cover
     for (const [a, b] of home.brains) expect(b.job, `${a.role}'s job`).not.toBe('cover');
+  });
+
+  /** you are the setter (at 4 in the front row, or at 1), their serve is passed and the second ball is yours; `strip()` is the call strip as the HUD is given it */
+  const yourSet = (front: boolean) => {
+    const g = start('S', { serve: -1 });
+    // three side-outs of ours bring the setter to 4; then they win one, and serve
+    for (let i = 0; front && i < 3; i++) {
+      g.point(1);
+      g.point(-1);
+    }
+    expect(g.match.rotation(1).setterFront).toBe(front);
+    let sheet: CallSheetView | null = null;
+    g.host.hud.setCallSheet = (v) => (sheet = v);
+    for (let i = 0; i < 8 && !g.match.userSetsNext(); i++) {
+      g.run(40, () => g.match.userSetsNext() || (g.inside.phase === 'dead' && g.inside.t > 0.5));
+      if (!g.match.userSetsNext()) g.point(-1);
+    }
+    expect(g.match.userSetsNext()).toBe(true);
+    const strip = () => {
+      g.match.frame(1 / 60);
+      return Object.fromEntries(sheet!.items.map((i) => [i.id, i])) as Record<SetPick, CallSheetView['items'][number]>;
+    };
+    return { ...g, strip };
+  };
+
+  it('in the front row the line under the score names the dump with your other keys while the ball is yours to set, as the Setter Drill does; in the back row there is none to name', () => {
+    expect(yourSet(true).match.hint()).toMatch(/<kbd>5<\/kbd> dump/);
+    const back = yourSet(false).match.hint();
+    expect(back).toMatch(/Your set/);
+    expect(back).not.toMatch(/dump/i);
+  });
+
+  it('the call strip does not light a dump that is not on: too far off the net your pick is dimmed and the strip lights the outside, where the ball will go; back at the net the dump is lit', () => {
+    const g = yourSet(true);
+    g.seat.intent.keys.push('Digit5');
+    // 3 m off the net: further than a dump is on from (`CONTACT.dump.maxOff`)
+    g.host.me.place(1, CONTACT.dump.maxOff + 1.4, Math.PI / 2);
+    let s = g.strip();
+    expect(s.DUMP.picked).toBe(true);
+    expect([s.DUMP.off, s.DUMP.lit, s.OH.lit]).toEqual([true, false, true]);
+    // (and still so once a team-mate is to take the second ball, here at your call for help: the pass is in the air, and the hands are yours if you get there)
+    g.seat.intent.keys.push('KeyH');
+    g.run(0.1);
+    s = g.strip();
+    expect(g.match.userSetsNext()).toBe(false);
+    expect(g.match.home.touches).toBe(1);
+    expect([s.DUMP.off, s.DUMP.lit, s.OH.lit]).toEqual([true, false, true]);
+    // the ball goes where the strip says: to the outside
+    expect(g.match.setOptions(g.host.me).some((o) => o.dump)).toBe(false);
+    g.host.me.place(1, 0.8, Math.PI / 2);
+    s = g.strip();
+    expect([s.DUMP.off, s.DUMP.lit, s.OH.lit]).toEqual([false, true, false]);
+    expect(g.match.setOptions(g.host.me).some((o) => o.dump)).toBe(true);
   });
 });

@@ -573,10 +573,15 @@ export class MiniRally extends Mode {
 
   /** our first ball is in the air and the second is the user's (our setter, or the libero backing up) */
   userSetsNext(): boolean {
+    return this.firstBallUp() && this.home.secondBy === this.g.me;
+  }
+
+  /** our first ball, played by a team-mate, is in the air: the second is still to be played (by the user, or by whoever the team sends) */
+  private firstBallUp(): boolean {
     const g = this.g;
     const lt = g.ball.lastTouch;
     if (g.autoUser || !lt || lt.side !== 1 || lt.athlete === g.me || this.home.touches !== 1) return false;
-    return (lt.kind === 'pass' || lt.kind === 'dig' || lt.kind === 'free') && this.home.secondBy === g.me;
+    return lt.kind === 'pass' || lt.kind === 'dig' || lt.kind === 'free';
   }
 
   /** your route, for the score line: this ball's, and the next's once you have called it */
@@ -615,10 +620,18 @@ export class MiniRally extends Mode {
       // (off a bad pass the middle is on only once you asked them for the quick, in time)
       const noMiddle = oos && !c.asksFast('MB');
       const lit: SetterKey = to === 'DUMP' || !keys.includes(to) || (to === 'MB' && noMiddle) ? DEFAULT_PICK : to;
-      // (a front-row setter's dump is a pick of its own: it has no hitter and no ring)
-      const shown: SetPick = to === 'DUMP' && keys.includes(to) ? to : lit;
+      // A front-row setter's dump is a pick of its own: it has no hitter and no ring. With our
+      // first ball in the air and you too far off the net for it (`dumpOption`) it is off, as in
+      // the Setter Drill: dimmed, and the strip lights where the ball will go. (It stayed lit,
+      // and the ball went to the outside: found measuring the dump for #186.) Before the pass it
+      // is not dimmed: where you wait for the serve says nothing about where you will set from.
+      const noDump = this.firstBallUp() && to === 'DUMP' && keys.includes(to) && !dumpOption(c, g.me, g.env.netTop);
+      const shown: SetPick = to === 'DUMP' && keys.includes(to) && !noDump ? to : lit;
       const late = this.userSetter && this.outOfSystem && noMiddle && !canAskFast(g, g.me, c, 'MB');
-      g.hud.setCallSheet(callSheet(c, keys, shown, late ? ['MB'] : []));
+      const off: SetPick[] = [];
+      if (late) off.push('MB');
+      if (noDump) off.push('DUMP');
+      g.hud.setCallSheet(callSheet(c, keys, shown, off));
       // the spot you are setting to, in the hitter's colour, while the ball is yours to set
       const show = yours && g.settings.hitterSpots && shown === lit;
       this.pickRing.visible = show;
@@ -748,7 +761,9 @@ export class MiniRally extends Mode {
   /** the key hint for the user's set (the call strip above it shows the hitters and calls) */
   private setterKeysHint(): string {
     const again = this.outOfSystem ? 'again: their fast set' : 'again: high';
-    const pick = this.userSetter ? `${kbd('1')}-${kbd('4')} who · ${again}` : `${kbd('1')} OH ${kbd('3')} OPP`;
+    // (in the front row, a match: the dump is yours, and the line says its key as the Setter Drill's does)
+    const dump = this.setterCalls.frontRow ? ` · ${kbd('5')} dump` : '';
+    const pick = this.userSetter ? `${kbd('1')}-${kbd('4')} who · ${again}${dump}` : `${kbd('1')} OH ${kbd('3')} OPP`;
     return `${kbd('RMB')} as it reaches your hands, release in the green · ${pick} · ${kbd('H')} help`;
   }
 

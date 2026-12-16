@@ -1078,7 +1078,10 @@ row; in the front row the opposite is behind you and hits the D. The dump is
 timed like a set and goes over the net from within 1.6 m of it, short behind the
 block or (5 again) to the deep corner. Nothing is scripted: a green one clears
 the tape and lands on its spot, an early or late one comes off the hands low and
-may find the net, and their block and back row play it as a tip.
+may find the net, and their block and back row play it as a tip. In a Match it
+is yours in the three rotations you are in the front row: the call strip shows
+it as a fifth chip and the hint names its key. Picked from further off the net
+than that, the chip is dimmed and the ball goes to the outside.
 
 Settings: **Keep my pick** (on by default) keeps the hitter you picked for the
 next ball (off, each ball starts on the outside). **Hitter spots on the floor**
