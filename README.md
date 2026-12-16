@@ -1307,7 +1307,7 @@ folder (`import { AI } from '../config'`), which is its [`index.ts`](src/config/
 | [`input.ts`](src/config/input.ts) | `TOUCH` | The input: the touch controls as it reads them |
 | [`body.ts`](src/config/body.ts) | `POSITIONS`, `BODY`, `PLAYER` | The simulation: an athlete's body, the positions, the custom body, how it moves, jumps, dives and turns |
 | [`skills.ts`](src/config/skills.ts) | `TIMING`, `SET_LEVEL_IDS`, `SET_LEVELS`, `BLOCK`, `CONTACT`, `SERVE_KINDS`, `SERVE`, `ASSIST`, `PLAYBOOK` | The simulation: the timing windows, the block's hands and how the ball comes off them, what a touch does to the ball, the serves, the plays, what assist does for the body |
-| [`ai.ts`](src/config/ai.ts) | `AI`, `FACETS`, `YOURS_AT_PRO`, `LEVEL_IDS`, `LEVELS` | The brains: how the AI players read, decide and err, as a Pro side plays (and the drills' AI); the Mini Rally's levels of play, each a set of overrides of `AI` numbers facet by facet (body, serve, pass, set, attack, block, dig), and the facets your team plays at Pro at every level (pass and dig). Each team carries its own copy (`tuningFor` in `src/core/level.ts`, docs/adr/0017) |
+| [`ai.ts`](src/config/ai.ts) | `AI`, `FACETS`, `YOURS_AT_PRO`, `LEVEL_IDS`, `LEVELS` | The brains: how the AI players read, decide and err, as a Pro side plays (and the drills' AI); the Mini Rally's levels of play, each a set of overrides of `AI` numbers facet by facet (body, serve, pass, set, attack, block, dig), and the facets your team plays at Pro at every level (pass and dig). Each team carries its own copy (`tuningFor` in `src/core/level.ts`, docs/adr/0018) |
 | [`drills.ts`](src/config/drills.ts) | `SERVE_DRILL`, `COACH_TOSS`, `RUN_UP_GO`, `SET_PICK`, `BLOCK_DRILL`, `FREE_PLAY`, `SETTER_DRILL`, `RECEIVE_DRILL`, `SPIKE_DRILL`, `MINI_RALLY`, `TUTORIAL` | The drills: each drill's own numbers, and the lessons' |
 | [`display.ts`](src/config/display.ts) | `CAMERA`, `BALL_LOOK`, `ARENA`, `CHARACTER`, `FX`, `AUDIO` | The display: the camera, the ball, the hall, the athletes, the effects, the sound |
 | [`venues.ts`](src/config/venues.ts) | `VENUES`, `VENUE_IDS` | The display: the five venues, looks and sound, except for the open sky |
@@ -1523,7 +1523,7 @@ a new trace run, or a line `Unchecked: <reason>` that says why no check can hold
   the unit tests, trace runs and end-to-end checks that hold it, or says
   `manual` and why. The test fails when something that exists has no entry, and
   when an entry names a check that is not there.
-* Levels of play (docs/adr/0017): `tests/levels.test.ts` (part of `npm test`)
+* Levels of play (docs/adr/0018): `tests/levels.test.ts` (part of `npm test`)
   holds the levels table (each number in one facet, `LEVEL_ORDER`: which way
   every tuned number goes from Rec to Pro, so a new override needs a direction),
   each team's own tuning (your team passes and digs at Pro, nothing writes `AI`)

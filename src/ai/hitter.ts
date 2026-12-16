@@ -108,7 +108,7 @@ export class HitterBrain implements Brain {
     this.tipChance = athlete.ai.tipChance;
   }
 
-  /** how this hitter plays: its team's level (docs/adr/0017) */
+  /** how this hitter plays: its team's level (docs/adr/0018) */
   private get ai(): AiTuning {
     return this.athlete.ai;
   }

@@ -363,7 +363,7 @@ export type SetTier = 'high' | 'hut' | 'quick' | 'backQuick' | 'backQuickOpp' | 
  *
  * The AI blockers: their skill is their hands (`AI.blockHands`: how firm, how far the outside hand
  * turns in, and below Pro how wide and how far over the net), which each team carries for its level
- * (docs/adr/0017), against anyone's attack. A Pro presses as far as you do: pressing is a trade
+ * (docs/adr/0018), against anyone's attack. A Pro presses as far as you do: pressing is a trade
  * (over the net a falling spike is met higher, so a press touches fewer high balls and stops more
  * steep ones), and a blocker that pressed less than you would touch more than you (measured: 52% of
  * a sweep of attacks for an AI pressing three quarters as far, 48% for you). Their hands are the

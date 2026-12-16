@@ -31,7 +31,7 @@ import type { Touch } from '../src/game/ballEntity';
 import { headlessGame } from './headlessGame';
 import { playLevel, type TeamCard } from './levelProbe';
 
-// Levels of play (issues #137 and #53, docs/adr/0012 and 0017): a level is a league, written as
+// Levels of play (issues #137 and #53, docs/adr/0012 and 0018): a level is a league, written as
 // overrides of the AI's named numbers, grouped by facet (body, serve, pass, set, attack, block, dig).
 // Each team carries its own tuning: theirs plays the whole level, yours plays it too except for the
 // facets that stay Pro (`YOURS_AT_PRO`: your team passes and digs like a Pro side at every level, so

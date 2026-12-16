@@ -35,7 +35,7 @@ export class ServerBrain implements Brain {
 
   constructor(public athlete: Athlete) {}
 
-  /** how this server serves: its team's level (docs/adr/0017) */
+  /** how this server serves: its team's level (docs/adr/0018) */
   private get ai(): AiTuning {
     return this.athlete.ai;
   }
