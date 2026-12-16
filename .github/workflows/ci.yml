@@ -63,7 +63,7 @@ jobs:
       # the steps that judge by the title and the description read them as they are now
       pull-requests: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # the pull request merged into its base (HEAD), and the commit it goes into (HEAD^1)
           fetch-depth: 2
@@ -116,7 +116,7 @@ jobs:
     runs-on: ubuntu-latest
     timeout-minutes: 30
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
@@ -152,7 +152,7 @@ jobs:
       # the comparison reads the pull request's title as it is now: only a feat or a fix may differ
       pull-requests: read
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           # the pull request merged into its base (HEAD), the commit it goes into (HEAD^1), and what the
           # comparison checks out beside this checkout

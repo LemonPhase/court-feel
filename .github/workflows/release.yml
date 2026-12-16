@@ -47,7 +47,7 @@ jobs:
             echo "::error::The RELEASE_DEPLOY_KEY secret is missing. See the top of .github/workflows/release.yml."
             exit 1
           fi
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v7
         with:
           fetch-depth: 0 # the ancestry checks below need main and release
           ssh-key: ${{ secrets.RELEASE_DEPLOY_KEY }}
