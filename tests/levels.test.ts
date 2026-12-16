@@ -69,7 +69,7 @@ const LEVEL_ORDER: Record<string, 1 | -1 | 0> = {
   'serve.jump': 1,
   'serve.floatErr': -1,
   'serve.seam': 1,
-  // (a Club server floats it deep; from National the serve goes at the seams and short instead)
+  // (a Club server floats it deep; from College the serve goes at the seams and short instead)
   'serve.deep': 0,
   'serve.short': 1,
   'serve.body': -1,
@@ -280,7 +280,7 @@ describe('a level is a league: what its players do', () => {
     expect([ai.serve.seam, ai.serve.deep, ai.serve.short, ai.serve.weakest]).toEqual([0, 0, 0, 0]);
   });
 
-  it('a Pro server goes at the passer who has passed worst; a National one does not look', () => {
+  it('a Pro server goes at the passer who has passed worst; a Club one does not look', () => {
     const near = (p: { x: number; z: number }, q: { x: number; z: number }) => Math.hypot(p.x - q.x, -p.z - q.z) < 1.2;
     const count = (level: LevelId) => {
       const ai = tuningFor(level, 'theirs');
@@ -295,7 +295,7 @@ describe('a level is a league: what its players do', () => {
       return worst - other;
     };
     expect(count('pro')).toBeGreaterThan(60);
-    expect(Math.abs(count('national'))).toBeLessThan(40);
+    expect(Math.abs(count('college'))).toBeLessThan(40);
   });
 
   it("the server's team scouts their passers: the one whose passes came down furthest off the setter's spot, once two passes are seen", () => {
@@ -313,11 +313,11 @@ describe('a level is a league: what its players do', () => {
     expect(scout.passes.get(b)!.off).toBeCloseTo(0.3 + AI.serve.worstPass, 6);
   });
 
-  it('at Rec and Club the off-blocker stays at the net, so the tip behind the block is open; from National it drops to cover it', () => {
+  it('at Rec and Club the off-blocker stays at the net, so the tip behind the block is open; from College it drops to cover it', () => {
     const off = (level: LevelId) => readSpots(tuningFor(level, 'theirs'), { x: 3.5, off: 0.5, kind: 'pin' }).OH1!.z;
     expect(off('rec')).toBeLessThan(1.5);
     expect(off('club')).toBeLessThan(1.5);
-    expect(off('national')).toBeGreaterThan(2.5);
+    expect(off('college')).toBeGreaterThan(2.5);
     expect(off('pro')).toBeGreaterThan(2.5);
   });
 });

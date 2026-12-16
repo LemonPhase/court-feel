@@ -58,7 +58,7 @@ test, and two seats or two matches (#18) cannot hold two levels at once.
   would fail on the dice. Your own attack's line takes your team-mates' level
   too: at Club your setter's slower, higher balls give their block time to
   close (with your setter held at Pro, 8 seeds, your kills read 59% at Club
-  and 48% at National).
+  and 48% at National, now College).
 - A brain takes some numbers from `athlete.ai` as it is made and reads the
   rest as it plays, so the tuning is set before the brains are made
   (`TeamAI.add`). A player who plays at another level than their team (the

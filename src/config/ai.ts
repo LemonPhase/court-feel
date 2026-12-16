@@ -1420,8 +1420,8 @@ export type FacetOverrides<F extends Facet> = Overrides<Pick<AiTuning, (typeof F
  */
 export const YOURS_AT_PRO: readonly Facet[] = ['pass', 'dig'];
 
-export type LevelId = 'rec' | 'club' | 'national' | 'pro';
-export const LEVEL_IDS: readonly LevelId[] = ['rec', 'club', 'national', 'pro'];
+export type LevelId = 'rec' | 'club' | 'college' | 'pro';
+export const LEVEL_IDS: readonly LevelId[] = ['rec', 'club', 'college', 'pro'];
 export const isLevelId = (v: unknown): v is LevelId => typeof v === 'string' && (LEVEL_IDS as readonly string[]).includes(v);
 
 export interface Level {
@@ -1452,7 +1452,7 @@ export interface Level {
  *   decent hit of yours scores), slow diggers who don't dive and shank your hard spike, no cover.
  * - Club: the odd quick, line or cross from the set, serves to zones 1 and 5, a middle who commits
  *   sometimes, hitter cover; the off-blocker stays at the net, so the tip behind the block is open.
- * - National: fast sets and the pipe, the open spot most of the time, serves at seams and corners, a
+ * - College: fast sets and the pipe, the open spot most of the time, serves at seams and corners, a
  *   setter who sets away from a committed middle half the time, tip cover, a slow scout of your shots.
  * - Pro: all of it; the server goes at your weakest passer, the setter isolates a hitter on a lower
  *   block, the block scouts you within a few balls.
@@ -1560,9 +1560,9 @@ export const LEVELS: Record<LevelId, Level> = {
       },
     },
   },
-  national: {
-    label: 'National',
-    note: 'A national league: fast sets, the open spot, a block that reads.',
+  college: {
+    label: 'College',
+    note: 'A college side: the game as it is, with softer serves and a block that is easier to beat.',
     facets: {
       body: { body: { jump: 0.93, power: 0.92 } },
       serve: { serve: { jump: 0.4, floatErr: 0.08, seam: 0.45, deep: 0.35, short: 0.1, body: 0.1, middle: 0, weakest: 0, spread: 0.7 } },

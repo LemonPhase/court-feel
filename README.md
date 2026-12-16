@@ -576,7 +576,7 @@ screen show them. Only your player uses them; AI players keep the defaults.
    of your hard spikes and its
    hitters now and then misread your block (at Pro it plays you as it plays
    anyone). **Level** (on the Mini Rally panel, or `&level=` in the link):
-   the league both teams play in, Rec, Club (to start), National or Pro. Your
+   the league both teams play in, Rec, Club (to start), College or Pro. Your
    team passes and digs like a Pro side at every level (the points are yours to
    win, not handed to the other side); everything else, its hitters and block
    included, plays at the level, the same as theirs. Higher up the AI reacts
@@ -592,7 +592,7 @@ screen show them. Only your player uses them; AI players keep the defaults.
    to a ball off a bad pass sets it back over with the hands. Its serves get
    tougher (jump serves, seams, deep; a Rec server puts it in the middle).
    Both teams pass well at every level, so most attacks come in system.
-   From National a team sees across the net: the off
+   From College a team sees across the net: the off
    blocker drops off the net to dig, their pin blocker learns where you hit,
    and the setter sets away from a middle who has guessed; at Pro the setter
    also sets the hitter in front of the lowest block, the server goes at the
@@ -1539,7 +1539,7 @@ a new trace run, or a line `Unchecked: <reason>` that says why no check can hold
 * URL shortcuts for quick testing: `?mode=spike&pos=OH&cam=fp&bot=perfect`
   (modes: free, spike, block, receive, setter, rally; bots: perfect, good,
   sloppy, tip; `&hand=left` plays as a lefty, `&venue=seaside` moves the court for that visit, `&level=rec` plays the Mini Rally at
-  that level: rec, club, national, pro). Unknown values are ignored: an
+  that level: rec, club, college, pro). Unknown values are ignored: an
   unknown mode opens the menu, an unknown position falls back to OH.
   `?tutorial=0` starts the first-run lesson at the welcome (0 welcome,
   1 together, 2 slow motion, 3 full speed); add `&lesson=float`,

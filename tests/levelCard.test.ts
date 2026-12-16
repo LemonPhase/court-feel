@@ -28,7 +28,7 @@ describe.runIf(import.meta.env.MODE === 'card')('the level card', () => {
     // no level clearly easier than the one below it: on the pooled line, neither your team's share of
     // the points nor your own attack's kills is higher than at the level below by more than the
     // noise (`NOISE` standard errors of the gap). Neighbouring levels are only a few points apart on
-    // four seeds (PR #165's review read Club as harder to attack against than National, 43% kills
+    // four seeds (PR #165's review read Club as harder to attack against than National (now College), 43% kills
     // against 48%: 8 seeds put it at 47% and 49%), so a strict order would fail on the dice
     const rates = (c: LevelCard) => ({ won: [c.yours.won, c.points], kills: [c.you.kills, c.you.attacks] }) as const;
     for (let i = 1; i < LEVEL_IDS.length; i++) {
