@@ -1,5 +1,6 @@
 import { AI, BALL, COURT, MATCH, MINI_RALLY, SERVE, SERVE_DRILL, SERVE_KINDS, type PositionId, type ServeKind } from '../../config';
 import { moveTo } from '../../ai/brain';
+import { giveWay, type Mate } from '../../ai/giveWay';
 import { SLOT_KEY, SLOTS, type TeamAI } from '../../ai/team';
 import { kbd } from '../../core/kbd';
 import { yawFromDir } from '../../core/mathx';
@@ -41,18 +42,27 @@ interface Squad {
 /**
  * The one of the seven who is off the court: goes to the side and watches from there. It walks
  * there as the others walk back between points (`AI.between`), turning to the court over the last
- * of it: a middle the libero comes on for leaves the court on its feet.
+ * of it: a middle the libero comes on for leaves the court on its feet. On the way it goes round
+ * its team-mates (`on`: the six on the court), the one who comes on for it first: the two pass
+ * each other at the side line. (It walked the straight line to the side, which is the line the
+ * other runs on by: they went through each other, 0.02 to 0.45 m apart, and through whoever was
+ * walking back across it. #52, and the play-test of #183, issue #186.)
  */
 class Off implements Brain {
   constructor(
     public athlete: Athlete,
     private at: Spot & { yaw: number },
+    private on: () => Iterable<Athlete>,
   ) {}
   step(): void {
     const a = this.athlete;
     const B = AI.between;
     const near = Math.hypot(this.at.x - a.pos.x, this.at.z - a.pos.z) <= B.turn;
     moveTo(a, this.at.x, this.at.z, { face: near ? this.at.yaw : undefined, arrive: B.arrive, sprintDist: Infinity, urgency: B.jog });
+    // (all of the room is theirs: they have a place to be for the whistle, the one going off has none)
+    const mates: Mate[] = [];
+    for (const m of this.on()) if (m !== a) mates.push({ athlete: m, firm: true });
+    giveWay(a, mates);
   }
 }
 
@@ -261,7 +271,7 @@ export class Match extends MiniRally {
     if (a.isUser) return;
     const at = this.benchSpot(side);
     if (put) a.place(at.x, at.z, at.yaw);
-    this.g.setBrain(a, new Off(a, at));
+    this.g.setBrain(a, new Off(a, at, () => this.squad(side).team.players.values()));
   }
 
   /**

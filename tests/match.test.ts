@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { AI, COURT, MATCH, SERVE, type PositionId, type Settings } from '../src/config';
+import { AI, COURT, MATCH, PLAYER, SERVE, type PositionId, type Settings } from '../src/config';
 import type { Athlete } from '../src/game/athlete';
 import type { ContactEvent } from '../src/game/contact';
 import { Match } from '../src/game/modes/match';
@@ -706,6 +706,39 @@ describe('the match: between points', () => {
     expect(Math.abs(libero.pos.x)).toBeLessThan(COURT.halfWidth);
     expect(g.run(8, () => dist(middle, side) < 0.5)).toBe(true);
   });
+
+  it(
+    'the one who goes off and the one who comes on pass each other at the side, and nobody walks through the one going off (#52; issue #186)',
+    { timeout: 60000 },
+    () => {
+      // all twelve played by the game, two matches of four minutes: every replacement of a libero and a middle in them
+      let swaps = 0;
+      const through: string[] = [];
+      for (const seed of [5, 11]) {
+        const h = headlessGame('match', 'S', seed, { autoUser: true });
+        const match = h.mode as Match;
+        const was = new Map<Side, Athlete>();
+        for (let f = 0; f < 240 * 60; f++) {
+          h.frame();
+          for (const side of [1, -1] as const) {
+            const off = match.benched(side);
+            if (was.get(side) !== off) swaps++;
+            was.set(side, off);
+            // (on its feet and on its way: the one who is off, against each of the six of its team)
+            if (Math.hypot(off.vel.x, off.vel.z) < 0.1) continue;
+            for (const a of (side === 1 ? match.home : match.away).players.values()) {
+              const d = Math.hypot(a.pos.x - off.pos.x, a.pos.z - off.pos.z);
+              // (shoulders touch at 0.5 m, and two walking the same way may brush; a hand's width nearer is one body in the other)
+              if (d < PLAYER.shoulder - 0.1)
+                through.push(`seed ${seed}, ${h.sim.simTime.toFixed(1)} s: the ${off.role} going off and the ${a.role}, ${d.toFixed(2)} m`);
+            }
+          }
+        }
+      }
+      expect(swaps).toBeGreaterThan(8);
+      expect(through.slice(0, 5)).toEqual([]);
+    },
+  );
 
   it('for a reaction time after the whistle every player carries on as they were, whoever won the rally: a team that rotates too', () => {
     const after = (winner: Side) => {
