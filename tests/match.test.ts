@@ -864,3 +864,31 @@ describe('the match: played', () => {
     expect(play()).toBe(play());
   }, 60_000);
 });
+
+describe('the match: an AI server hits the serve it tosses', () => {
+  it("nobody runs past their own toss, whoever serves: no AI serve is taken again in five minutes of two matches, the middles' jump serves among them", () => {
+    // (a middle who had run inside as a hitter, a shoot or a back 1, kept that run's speed through
+    // the plant of the next jump serve and flew past the toss: seed 3 at 157 s, seed 11 at 282 s,
+    // and each serve after it. The ball came down untouched and the serve was taken again)
+    const again: string[] = [];
+    const jumps = { MB: 0, others: 0 };
+    for (const seed of [3, 11]) {
+      const g = start('L', { seed });
+      const inside = g.inside as unknown as Inside & { jumpNext: boolean };
+      let was = inside.phase;
+      for (let f = 0; f < 60 * 300 && !g.match.match.over; f++) {
+        g.frame();
+        const now = inside.phase;
+        if (was === 'serve' && now !== 'serve') {
+          const server = g.match.server(g.match.servingSide);
+          if (now !== 'live') again.push(`seed ${seed}, ${(f / 60).toFixed(0)} s: the ${server.role}`);
+          else if (inside.jumpNext) jumps[server.role === 'MB' ? 'MB' : 'others']++;
+        }
+        was = now;
+      }
+    }
+    expect(again).toEqual([]);
+    expect(jumps.MB).toBeGreaterThan(5);
+    expect(jumps.others).toBeGreaterThan(5);
+  }, 60_000);
+});
