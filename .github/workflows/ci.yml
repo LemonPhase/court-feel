@@ -133,7 +133,7 @@ jobs:
       - name: Upload screenshots and report
         # only from a run that failed: kept from every run, they filled the account's Actions storage
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: e2e-report
           path: scripts/out/
@@ -195,7 +195,7 @@ jobs:
           GITHUB_TOKEN: ${{ github.token }}
       - name: Upload the traces
         if: failure()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: trace
           path: |
