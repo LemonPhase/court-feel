@@ -587,7 +587,8 @@ screen show them. Only your player uses them; AI players keep the defaults.
    softer and later (its hands are narrower and stay on its side of the tape,
    its blockers react to the set later, misread it and mistime the jump, it
    hardly ever stuffs), the same block against anyone's attack, and its diggers shank your hard
-   spike, so at Rec a decent hit scores. Lower down a hitter plays it safe:
+   spike, so at Rec a decent hit scores; a Rec defender even plays a ball
+   landing up to a metre out. Lower down a hitter plays it safe:
    it tips far more and hardly ever hits out, and a Rec hitter who cannot get
    to a ball off a bad pass sets it back over with the hands. Its serves get
    faster and tougher (a Rec float is 45-54 km/h at the middle of the court,
@@ -597,8 +598,8 @@ screen show them. Only your player uses them; AI players keep the defaults.
    at Rec and as a high ball at Club. Below College every set to you comes
    down on its spot, in system and out; at College it misses half as much as
    to anyone, at Pro as much. College is the game as it was before the
-   levels, a little softer: a block halfway to Club's, a floor defence a step
-   below Pro's, slower serves. From College a team sees across the net: the
+   levels, a little softer: players who jump and hit a little less, a block
+   halfway to Club's, a floor defence a step below Pro's, slower serves. From College a team sees across the net: the
    off blocker drops off the net to dig, their pin blocker learns where you
    hit, the setter sets away from a middle who has guessed and sets the
    hitter in front of the lowest block, the server goes at the passer who has
