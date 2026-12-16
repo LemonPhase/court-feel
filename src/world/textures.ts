@@ -11,9 +11,9 @@ function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContex
 
 /**
  * The floor's textures are painted once a page load, the first time a venue needs them, and kept: painting
- * them is most of the work of changing venue (the grit of a painted court alone is about 100 ms on a laptop),
- * and the same seed always paints the same picture. The arena draws clones of them, so what they take on
- * the graphics card is freed with the arena; what is kept is the canvases, about 4 MB each.
+ * them is the largest part of building a venue, and the same seed always paints the same picture. The arena
+ * draws clones of them, so what they take on the graphics card is freed with the arena; what is kept is the
+ * canvases, about 4 MB for each one 1024 px square.
  */
 function paintedOnce<K, T>(paint: (key: K) => T): (key: K) => T {
   const done = new Map<K, T>();
@@ -129,15 +129,16 @@ export const makePaintTextures = paintedOnce(paintCourt);
 function paintCourt(strength: number): { map: THREE.CanvasTexture; rough: THREE.CanvasTexture; bump: THREE.CanvasTexture } {
   const size = 1024;
   const [c, ctx] = canvas(size, size);
-  const [rc, rctx] = canvas(size, size);
+  // the sheen holds only the coats, soft patches 80 to 260 px across: a quarter of the size draws them the same
+  // and is a sixteenth of the painting and the upload
+  const [rc, rctx] = canvas(size / 4, size / 4);
   const [bc, bctx] = canvas(size, size);
   const rng = new Rng(77);
   ctx.fillStyle = 'rgb(238,238,238)';
   ctx.fillRect(0, 0, size, size);
   rctx.fillStyle = 'rgb(236,236,236)';
-  rctx.fillRect(0, 0, size, size);
-  bctx.fillStyle = 'rgb(128,128,128)';
-  bctx.fillRect(0, 0, size, size);
+  rctx.fillRect(0, 0, size / 4, size / 4);
+  rctx.scale(1 / 4, 1 / 4);
   // a soft patch, drawn again across each edge it crosses so the tile wraps
   const patch = (g: CanvasRenderingContext2D, x: number, y: number, rx: number, ry: number, rot: number, rgb: string, a: number) => {
     for (const ox of [-size, 0, size]) {
@@ -184,17 +185,37 @@ function paintCourt(strength: number): { map: THREE.CanvasTexture; rough: THREE.
       rng.range(0.1, 0.3) * strength,
     );
   }
-  // the grit: sand in the paint, a couple of millimetres across
+  // the grit: sand in the paint, a couple of millimetres across. Laid in the pixels themselves (`grain`): as
+  // 180 000 `fillRect`s it was most of the time it took to build a painted court. The paint's grains go on a
+  // layer of their own that is then laid over the coats in one draw: laying each over the one before is the
+  // same, and the canvas is never read back.
+  const n = size * size;
+  /** the grains on the paint, premultiplied: grey, then cover */
+  const layer = new Float32Array(n * 2);
+  /** the bump: mid grey, raised where a grain is light and sunk where it is dark */
+  const bump = new Float32Array(n).fill(128);
   for (let i = 0; i < 90000; i++) {
     const x = rng.range(0, size);
     const y = rng.range(0, size);
     const r = rng.range(0.5, 1.3);
     const up = rng.next() < 0.5;
-    ctx.fillStyle = up ? `rgba(255,255,255,${0.2 * strength})` : `rgba(90,90,90,${0.16 * strength})`;
-    ctx.fillRect(x, y, r, r);
-    bctx.fillStyle = up ? 'rgba(255,255,255,0.5)' : 'rgba(0,0,0,0.5)';
-    bctx.fillRect(x, y, r, r);
+    grain(layer, bump, size, x, y, r, up ? 255 : 90, (up ? 0.2 : 0.16) * strength, up ? 255 : 0, 0.5);
   }
+  const top = new ImageData(size, size);
+  const bumpPx = new ImageData(size, size);
+  const tp = top.data;
+  const bp = bumpPx.data;
+  for (let i = 0, j = 0; i < n; i++, j += 4) {
+    const cover = layer[i * 2 + 1];
+    tp[j] = tp[j + 1] = tp[j + 2] = cover > 0 ? layer[i * 2] / cover : 0;
+    tp[j + 3] = cover * 255;
+    bp[j] = bp[j + 1] = bp[j + 2] = bump[i];
+    bp[j + 3] = 255;
+  }
+  const [tc, tctx] = canvas(size, size);
+  tctx.putImageData(top, 0, 0);
+  ctx.drawImage(tc, 0, 0);
+  bctx.putImageData(bumpPx, 0, 0);
   const wrap = (cv: HTMLCanvasElement, srgb: boolean) => {
     const t = new THREE.CanvasTexture(cv);
     if (srgb) t.colorSpace = THREE.SRGBColorSpace;
@@ -203,6 +224,40 @@ function paintCourt(strength: number): { map: THREE.CanvasTexture; rough: THREE.
     return t;
   };
   return { map: wrap(c, true), rough: wrap(rc, false), bump: wrap(bc, false) };
+}
+
+/**
+ * One grain, a square of side `r` px at (x, y), laid over the pixels it touches by the share of each pixel
+ * it covers, as the canvas draws a small `fillRect`; clipped at the edge, as the canvas is. On `layer`
+ * (premultiplied grey and cover, two floats a pixel) in grey `grey` at opacity `a`; on `bump` (one grey a
+ * pixel, opaque) in `bumpGrey` at `bumpA`.
+ */
+function grain(
+  layer: Float32Array,
+  bump: Float32Array,
+  size: number,
+  x: number,
+  y: number,
+  r: number,
+  grey: number,
+  a: number,
+  bumpGrey: number,
+  bumpA: number,
+): void {
+  const x1 = Math.min(x + r, size);
+  const y1 = Math.min(y + r, size);
+  for (let py = Math.floor(y); py < y1; py++) {
+    const cy = Math.min(py + 1, y1) - Math.max(py, y);
+    for (let qx = Math.floor(x); qx < x1; qx++) {
+      const share = cy * (Math.min(qx + 1, x1) - Math.max(qx, x));
+      const i = py * size + qx;
+      const k = a * share;
+      layer[i * 2] = grey * k + layer[i * 2] * (1 - k);
+      layer[i * 2 + 1] = k + layer[i * 2 + 1] * (1 - k);
+      const kb = bumpA * share;
+      bump[i] += (bumpGrey - bump[i]) * kb;
+    }
+  }
 }
 
 /** Net mesh: 10cm squares of dark cord, knotted at the crossings. Tile covers 1m x 1m. */
