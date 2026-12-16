@@ -17,7 +17,10 @@ const sides = new WeakMap<Athlete, WeakMap<Athlete, 1 | -1>>();
  * closer than `AI.giveWay.room`, step off their path to one side, the same side until they are
  * clear. A team-mate who keeps their line gets all the room; two walkers share it, and head-on they
  * both pass on the right. Only the command changes: the athlete's own kinematics still decide how
- * fast it can sidestep. Giving way is by priority, not by collisions: athletes still don't collide
+ * fast it can sidestep. At the net (both within `AI.giveWay.net` of it) the side is always the one
+ * away from the net: with the centre line on the other, a player who picked the net side stopped
+ * in front of the team-mate and never got past ("three players needing to pass each other with the
+ * net in the way", play-test of #183, issue #186). Giving way is by priority, not by collisions: athletes still don't collide
  * physically, so whoever plays the ball (or is committed to an approach or a jump) never gets bumped.
  */
 export function giveWay(a: Athlete, mates: readonly Mate[]): void {
@@ -58,6 +61,8 @@ export function giveWay(a: Athlete, mates: readonly Mate[]): void {
       if (side === undefined) {
         const away = -(cx * px + cz * pz);
         side = Math.abs(away) > 1e-3 ? (away > 0 ? 1 : -1) : 1;
+        // at the net there is one way round a team-mate, behind them: the centre line is on the other side
+        if (Math.abs(o.pos.z) < G.net && Math.abs(a.pos.z) < G.net && Math.abs(pz) > 1e-3) side = pz * a.side > 0 ? 1 : -1;
         mine.set(o, side);
       }
       ax = px * side;
@@ -101,18 +106,26 @@ export function giveWay(a: Athlete, mates: readonly Mate[]): void {
 }
 
 /**
- * Team-mates at the net (one of them in the air: a block, a quick) don't pass through each other:
- * a player moving into another stops at their shoulder (`PLAYER.shoulder`), the other holds. A
- * closing middle drifts into the seam and stops against its pin blocker. Applies to the user too.
+ * Team-mates at the net don't pass through each other when one of them is in the air (a block, a
+ * quick) or is `blocking` (at the net to block, on the floor or loading its jump): a player moving
+ * into another stops at their shoulder (`PLAYER.shoulder`), the other holds. A closing middle
+ * drifts into the seam and stops against its pin blocker. Applies to the user too.
+ *
+ * On the floor it was only in the air: two blockers loading their jumps side by side stood 0.13 m
+ * apart, one inside the other, and a blocker walked through an outside who had just landed (#52,
+ * and "then fix the overlap anyway", issue #186). Two on the floor with nobody blocking are left
+ * to `giveWay`: a middle runs its quick past its setter's shoulder, and holding it there would
+ * move its take-off.
  */
-export function shoulderToShoulder(players: readonly Athlete[]): void {
+export function shoulderToShoulder(players: readonly Athlete[], blocking: (a: Athlete) => boolean = () => false): void {
   const S = PLAYER.shoulder;
+  const net = AI.giveWay.net;
   for (let i = 0; i < players.length; i++)
     for (let j = i + 1; j < players.length; j++) {
       const a = players[i];
       const b = players[j];
-      if (Math.abs(a.pos.z) > 1.5 || Math.abs(b.pos.z) > 1.5) continue;
-      if (a.state !== 'air' && b.state !== 'air') continue;
+      if (Math.abs(a.pos.z) > net || Math.abs(b.pos.z) > net) continue;
+      if (a.state !== 'air' && b.state !== 'air' && !blocking(a) && !blocking(b)) continue;
       const dx = b.pos.x - a.pos.x;
       if (Math.abs(dx) >= S || Math.abs(a.pos.z - b.pos.z) >= S) continue;
       const dir = dx >= 0 ? 1 : -1;

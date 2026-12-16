@@ -64,8 +64,12 @@ export const AI = {
    * (centre to centre) from the others, looking `ahead` s along both paths, steering off with up to
    * `push` times its own command, and never steps towards a team-mate closer than `touch` m. Whoever
    * plays the ball (or the user) keeps their line; two walkers share it, passing on the right.
+   * `net` (m): this near the net it is "at the net": the way round a team-mate there is behind
+   * them, and team-mates there meet shoulder to shoulder (`shoulderToShoulder`). The depth of the
+   * strip the blockers and the hitters at the net work in, their own number (it was written out in
+   * the code).
    */
-  giveWay: { room: 0.9, ahead: 0.5, push: 1.5, touch: 0.6 },
+  giveWay: { room: 0.9, ahead: 0.5, push: 1.5, touch: 0.6, net: 1.5 },
   /**
    * Mini Rally defenders reading their set (the back row, the off-blocker peeling off the net and
    * the middle back stepping into a seam: `TeamPlayer.digging`) go to their read as fast as they

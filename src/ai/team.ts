@@ -1077,6 +1077,11 @@ export class TeamAI {
     return out;
   }
 
+  /** at the net to block: sent there by the team, or (you, or a jump still going) with the hands up for it */
+  private blocking(a: Athlete): boolean {
+    return this.brains.get(a)?.job === 'block' || a.action?.kind === 'block';
+  }
+
   frontRow(): Athlete[] {
     return (['OH1', 'MB', this.setterFront ? 'S' : 'OPP'] as Slot[]).map((s) => this.players.get(s)!).filter(Boolean);
   }
@@ -2233,7 +2238,7 @@ export class TeamAI {
     const now = g.simTime;
     this.trackTouches();
     // team-mates at the net meet shoulder to shoulder, never through each other
-    shoulderToShoulder([...this.players.values()]);
+    shoulderToShoulder([...this.players.values()], (a) => this.blocking(a));
     const live = ball.active && !ball.state.rest && g.ballLive;
     this.live = live;
     // a match under the trial rule (`LineUp.free`): their toss is up and we have seen it, a reaction
