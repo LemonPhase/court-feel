@@ -1098,7 +1098,11 @@ export const AI = {
     short: 3.3,
     guess: 1.0,
   },
-  /** an AI player lets a ball go that will land more than this (m) out; closer to the line it is too close to call and played */
+  /**
+   * An AI player lets a ball go that will land more than this (m) out; closer to the line it is too
+   * close to call and played. A social (Rec) player plays one well out (1.2 m): long runs, a weaker
+   * hitter in your slot, your team won 2 more points in 100 at Rec, held on seeds no tuning saw.
+   */
   outJudge: 0.2,
   /**
    * An AI passer's platform timing error grows by `passPressure` on a serve arriving at 22 m/s or
@@ -1426,8 +1430,8 @@ export const FACETS = {
   ],
   /** the block: the middle's read and commit, the pins, how each blocker reacts, reads and times the jump, the AI's hands: how firm, how wide, how far over the net */
   block: ['middle', 'blockerSkill', 'blockHands', 'wing', 'blocking'],
-  /** floor defence against an attack: reactions, reads, dives, the dig, cover, the user's shank */
-  dig: ['reactionTime', 'defence', 'dive', 'digSkill', 'digPressure', 'cover', 'footSpeed', 'userSpikeShank'],
+  /** floor defence against an attack: reactions, reads, dives, the dig, cover, which balls are let go as out, the user's shank */
+  dig: ['reactionTime', 'defence', 'dive', 'digSkill', 'digPressure', 'cover', 'footSpeed', 'outJudge', 'userSpikeShank'],
 } as const satisfies Record<string, readonly (keyof AiTuning)[]>;
 export type Facet = keyof typeof FACETS;
 export const FACET_IDS = Object.keys(FACETS) as Facet[];
@@ -1553,6 +1557,7 @@ export const LEVELS: Record<LevelId, Level> = {
         digPressure: 1.5,
         cover: { share: 0 },
         footSpeed: 0.9,
+        outJudge: 1.2,
         userSpikeShank: 0.85,
       },
     },
@@ -1626,10 +1631,13 @@ export const LEVELS: Record<LevelId, Level> = {
     label: 'College',
     note: 'A college side: the game as it is, with softer serves and a block that is easier to beat.',
     facets: {
+      // (a college player jumps and hits a little less than a pro: their attack no longer kills more
+      // than Pro's into College's softer block. Long runs, held-out seeds: their kills 3.6 points lower)
+      body: { body: { jump: 0.96, power: 0.94 } },
       // (nothing over 90 km/h: a jump serve up to 25 m/s, and no rare big one)
       serve: { serve: { pace: { range: { jump: [18.1, 25] }, big: { share: 0 } } } },
       set: { setToYou: 0.5 },
-      attack: { userBlockMisread: 0.3 },
+      attack: { hitterSkill: 0.72, userBlockMisread: 0.3 },
       // (the block, both teams', halfway between Club's and Pro's: later, misreads more, softer hands)
       block: {
         middle: { react: 0.17, reactSd: 0.05, readErr: 1.1, commit: 0.075, cheat: 0.075 },

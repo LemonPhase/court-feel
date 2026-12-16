@@ -4,6 +4,7 @@ import {
   ASSIST,
   BALL,
   CONTACT,
+  COURT,
   FACET_IDS,
   FACETS,
   LEVEL_IDS,
@@ -22,6 +23,7 @@ import { laneFor, SETTER_SPOT, SETTER_TARGET } from '../src/game/plays';
 import type { V3 } from '../src/physics/ball';
 import { solveApex } from '../src/physics/solve';
 import { tuningFor } from '../src/core/level';
+import { scene } from './scene';
 import { readSpots } from '../src/ai/defence';
 import { Scout } from '../src/ai/scout';
 import { serveAim, servePace } from '../src/ai/server';
@@ -150,6 +152,8 @@ const LEVEL_ORDER: Record<string, 1 | -1 | 0> = {
   digPressure: -1,
   'cover.share': 1,
   footSpeed: 1,
+  // (a social player plays a ball well out; a Pro lets anything clearly out go)
+  outJudge: -1,
   userSpikeShank: -1,
 };
 
@@ -292,6 +296,29 @@ describe('a level is a league: what its players do', () => {
     for (const kind of ['float', 'jump'] as const) expect(top('club', kind), kind).toBeLessThanOrEqual(80 + 1e-9);
     expect(top('college', 'jump')).toBeLessThanOrEqual(90 + 1e-9);
     expect(top('pro', 'jump')).toBeGreaterThan(100);
+  });
+
+  it('a ball landing 0.7 m past the end line: a Pro defence lets it go every time, a Rec one plays it', () => {
+    /** how many of five such spikes, across the court, a defence at `level` touched */
+    const played = (level: LevelId) => {
+      let n = 0;
+      for (const x of [-3, -1.5, 0, 1.5, 3]) {
+        const s = scene({ seed: 3 });
+        s.team(1, { ai: tuningFor(level, 'theirs'), place: 'defense' });
+        const them = s.athlete('OH', -1, { x: -3, z: -1 });
+        // (16 m/s from 3 m up, aimed 1.5 m out: drag brings it down about 0.7 m past the line)
+        const from = { x, y: 3, z: -1 };
+        const to = { x, y: BALL.radius, z: COURT.halfLength + 1.5 };
+        const t = (to.z - from.z) / 16;
+        const vy = (to.y - from.y + 0.5 * BALL.gravity * t * t) / t;
+        s.send({ from, v: { x: 0, y: vy, z: (to.z - from.z) / t } }, { athlete: them, kind: 'spike', side: -1 });
+        s.run(2, () => false);
+        if (s.touches.some((e) => e.ev.athlete?.side === 1)) n++;
+      }
+      return n;
+    };
+    expect(played('pro')).toBe(0);
+    expect(played('rec')).toBeGreaterThanOrEqual(2);
   });
 
   it('a Rec server just gets it in: mostly the middle of the court, never a seam, a corner or short', () => {
