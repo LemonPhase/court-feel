@@ -481,7 +481,8 @@ export type BestOf = (typeof BEST_OF)[number];
  *   it, wherever you have stopped: when a passer steps back for a jump serve and you do not, they
  *   stop short of you. A step of a foot's length; their own number, not measured.
  * - `orderFault`: the receiving team's positional fault (7.5: a team out of rotational order as
- *   the serve is hit loses the rally), which the game calls on you only: its own players stand on
+ *   the serve is hit loses the rally; as the server tosses under `freeAtToss`), which the game
+ *   calls on you only: its own players stand on
  *   the line-up's places. `slack` (m): you are out of order once the middle of your body is this
  *   far past the player you must stay behind, in front of or beside. The rule goes by the feet,
  *   and with a foot level with theirs you are still in order (7.4.3, from memory of the book, not
@@ -492,6 +493,21 @@ export type BestOf = (typeof BEST_OF)[number];
  *   (`AI.sit.jumpBack`), no more. So a step back with the passers is no fault, and a setter who
  *   leaves for the net early is: a team-mate who followed you all the way there (as they did
  *   while nothing was called) would be pulled out of the pass. Their own numbers, not measured.
+ * - `freeAtToss`: the receivers may leave their rotational order once the serving action has
+ *   started, not only once the serve is hit. A TRIAL RULE, not the book's: the FIVB tests it in
+ *   2026 (the Nations League, the U17 World Championships and the Continental Championships:
+ *   the receiving team must be in order at the referee's whistle and may move once the server
+ *   begins the serving action; from issue #186 and from news reports of the announcement, the
+ *   test's own text was not read) and may change it or drop it after the season. `false` plays by
+ *   the book (7.4: in order until the service hit). On, because the play-test that asked for the
+ *   order to be called asked for this with it (issue #186), it is what the top of the sport plays
+ *   this year, and it is the kinder rule to a newcomer: the order can cost a point for the second
+ *   or so between the whistle and the toss, not until the hit. What the game takes as the start
+ *   of the serving action is the toss leaving the hand: the one moment a float and a jump serve
+ *   share and a receiver can see (a jump server's walk into the toss comes before it; whether a
+ *   referee counts from that first step is not known here). What the teams do with it
+ *   (`TeamAI.leaveEarly`): the setter leaves for the net on the toss and the middle and the
+ *   opposite for their runs, a reaction time after it (`AI.reactionTime`); the three passers stay.
  * - `serverSpot`: where the server waits for the whistle, behind the end line, where the serve is
  *   tossed from: `x` is where along the line (2.5 m to the left of the middle, where the Mini
  *   Rally's server has always served from: their own number, and a server may serve from anywhere
@@ -577,6 +593,7 @@ export const MATCH = {
     },
   ],
   orderFault: { slack: 0.3, give: 1 },
+  freeAtToss: true as boolean,
   serverSpot: { x: -2.5, z: 10.1 },
   timing: { setBreak: 6, serverWait: 4 },
   crowd: { yourSet: 1.4, theirSet: 0.5, match: 1.6 },

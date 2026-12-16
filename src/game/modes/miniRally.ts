@@ -855,6 +855,7 @@ export class MiniRally extends Mode {
     if (this.tossAfter !== null && g.ball.lastLaunchT > this.tossAfter) {
       this.tossT = g.ball.lastLaunchT;
       this.tossAfter = null;
+      this.tossed();
     }
     this.home.autoHelp = g.settings.autoHelp;
     this.home.step();
@@ -959,6 +960,9 @@ export class MiniRally extends Mode {
         break;
     }
   }
+
+  /** the serve's toss has left the hand (a match judges the receivers' order then, under its trial rule) */
+  protected tossed(): void {}
 
   /** the passers' call of a jump serve goes up at the top of the screen, or comes down (a match has other lines for that place: it says which is up) */
   protected sayJump(up: boolean): void {

@@ -100,6 +100,12 @@ export class Match extends MiniRally {
   private serveSaid = false;
   /** the passers' call of their jump serve is up (`sayJump`) */
   private jumpUp = false;
+  /**
+   * The receivers may leave their rotational order as the server tosses, not only as the serve is
+   * hit: the 2026 trial rule (`MATCH.freeAtToss`, which says why it is on). Read as the teams are
+   * seated: change it before `newMatch`.
+   */
+  freeAtToss: boolean = MATCH.freeAtToss;
   /** the serve an AI server has in mind for the next ball is a jump serve (`planServe`) */
   private jumpNext = false;
 
@@ -232,7 +238,13 @@ export class Match extends MiniRally {
       q.team.seatAll(seats, {
         setterFront: q.rot.setterFront,
         serverSlot: q.rot.serverSlot,
-        lineUp: { receive: MATCH.receive[q.rot.turns], server: MATCH.serverSpot, keep: MATCH.keepOrder, give: MATCH.orderFault.give },
+        lineUp: {
+          receive: MATCH.receive[q.rot.turns],
+          server: MATCH.serverSpot,
+          keep: MATCH.keepOrder,
+          give: MATCH.orderFault.give,
+          free: this.freeAtToss,
+        },
       });
       this.sitOut(side, put);
     }
@@ -396,9 +408,23 @@ export class Match extends MiniRally {
     };
   }
 
-  /** the receivers' order still counts: from the walk back to your place until the serve is hit */
+  /**
+   * The receivers' order still counts: from the walk back to your place until the serve is hit, or
+   * under the trial rule until their server has tossed (`freeAtToss`).
+   */
   private get orderCounts(): boolean {
-    return (this.phase === 'prepare' && !this.g.userReturning) || this.phase === 'serve';
+    if (this.phase === 'prepare') return !this.g.userReturning;
+    return this.phase === 'serve' && (!this.freeAtToss || this.tossAfter !== null);
+  }
+
+  /** the moment the order is judged, as the lines say it */
+  private get orderUntil(): string {
+    return this.freeAtToss ? 'their server tosses' : 'the serve is hit';
+  }
+
+  /** their toss has left the hand: under the trial rule the receivers' order is judged now, and is over */
+  protected override tossed(): void {
+    if (this.freeAtToss && this.servingSide === -1) this.callOrder();
   }
 
   /** you are out of order and it can still cost the point: what is wrong (`userOrder`) */
@@ -407,8 +433,9 @@ export class Match extends MiniRally {
   }
 
   /**
-   * The serve is hit: a receiver out of rotational order then has lost the rally (FIVB 7.5.1), you
-   * included. The banner says OUT OF ROTATION and a line says what it was, by the place and the
+   * The serve is hit (under the trial rule: tossed, `freeAtToss`): a receiver out of rotational
+   * order then has lost the rally (FIVB 7.5.1), you included. The banner says OUT OF ROTATION and
+   * a line says what it was, by the place and the
    * player, and what the place asks: nobody is to lose a point without being told why. (Until now
    * nothing called it: "you can be out of rotation in serve receive and nothing calls it", a
    * setter at 1 already at the net when the serve was hit. Play-test of #183, issue #186.)
@@ -419,7 +446,7 @@ export class Match extends MiniRally {
     const w = o.wrong;
     this.reason = 'OUT OF ROTATION';
     this.endPoint(-1);
-    this.g.hud.message(`You were ${w.was} ${w.who} · at ${o.pos} you stay ${w.keep} them until the serve is hit`, MATCH.say.fault);
+    this.g.hud.message(`You were ${w.was} ${w.who} · at ${o.pos} you stay ${w.keep} them until ${this.orderUntil}`, MATCH.say.fault);
   }
 
   /** your route is not on the score line while the next serve is yours: the keys pick the serve then */
@@ -491,7 +518,7 @@ export class Match extends MiniRally {
     const me = this.g.me;
     // until their serve is hit: the players your place keeps you in order with
     const order = this.orderCounts ? this.userOrder() : null;
-    if (order) return `Hold your place until the serve is hit: ${order.held.map((h) => `${h.keep} ${h.who}`).join(' · ')}${calls}`;
+    if (order) return `Hold your place until ${this.orderUntil}: ${order.held.map((h) => `${h.keep} ${h.who}`).join(' · ')}${calls}`;
     if (!this.backRow(me)) return super.restHint(calls);
     const play =
       me.role === 'L'
@@ -629,7 +656,8 @@ export class Match extends MiniRally {
     const a = ev.athlete;
     const fault = this.phase === 'live' ? this.faultOf(ev) : null;
     // their serve is hit, and well: the receivers' order is judged now (the server's own fault at the hit comes first, FIVB 7.5.2)
-    if (ev.kind === 'serve' && !fault && a.side === -1 && this.phase === 'live') this.callOrder();
+    // (under the trial rule it was judged at the toss: `tossed`)
+    if (ev.kind === 'serve' && !fault && a.side === -1 && this.phase === 'live' && !this.freeAtToss) this.callOrder();
     // a libero's overhand set from the front zone: the attack off it may not be above the net (FIVB 19.3.1.4)
     this.frontSet = ev.kind === 'set' && a.role === 'L' && Math.abs(a.pos.z) <= COURT.attackLine ? a.side : 0;
     if (!fault) return;
@@ -729,7 +757,7 @@ export class Match extends MiniRally {
     if (this.userServing() || this.serveIsMine())
       return `YOUR SERVE · ${kbd('1')} ${kbd('2')} ${kbd('3')} ${SERVE[this.serveKind].name} · ${kbd('Q')} toss, hold: higher · ${kbd('LMB')} hit`;
     const wrong = this.orderWarning();
-    if (wrong) return `OUT OF ROTATION · get ${wrong.keep} ${wrong.who} before the serve is hit`;
+    if (wrong) return `OUT OF ROTATION · get ${wrong.keep} ${wrong.who} before ${this.orderUntil}`;
     return super.hint();
   }
 

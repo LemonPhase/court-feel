@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { COURT, MATCH, SERVE, type PositionId, type Settings } from '../src/config';
+import { AI, COURT, MATCH, SERVE, type PositionId, type Settings } from '../src/config';
 import type { Athlete } from '../src/game/athlete';
 import type { ContactEvent } from '../src/game/contact';
 import { Match } from '../src/game/modes/match';
@@ -22,10 +22,15 @@ interface Inside {
   t: number;
 }
 
-function start(pos: PositionId, opts: { seed?: number; bestOf?: 1 | 3 | 5; serve?: Side } = {}) {
+/**
+ * `free`: the 2026 trial rule, the receivers may leave their order as the server tosses
+ * (`MATCH.freeAtToss`); false: the rule of the book, not before the serve is hit.
+ */
+function start(pos: PositionId, opts: { seed?: number; bestOf?: 1 | 3 | 5; serve?: Side; free?: boolean } = {}) {
   const h = headlessGame('match', pos, opts.seed ?? 7);
   const match = h.mode as Match;
-  if (opts.bestOf || opts.serve) {
+  if (opts.free !== undefined) match.freeAtToss = opts.free;
+  if (opts.bestOf || opts.serve || opts.free !== undefined) {
     // the same match, with the length asked for and the toss called
     (h.host.settings as Settings).bestOf = opts.bestOf ?? 1;
     match.newMatch(opts.serve);
@@ -849,34 +854,53 @@ describe('the match: sets', () => {
 });
 
 describe('the match: played', () => {
-  it('rallies are played out as the teams rotate: at every serve the receiving team is in order as it is hit, both teams serve from more than one rotation, and no AI player makes a fault of the back row', () => {
-    const g = start('L', { seed: 11, serve: -1 });
-    let serves = 0;
-    const servedAt: Record<Side, Set<number>> = { 1: new Set(), [-1]: new Set() };
-    const broken: string[] = [];
-    // as the serve is hit (FIVB 7.4): looked at on the very step, before anyone has moved off
-    const atTheHit = () => {
-      const n = g.touches.filter((t) => t.includes(' serve ')).length;
-      if (n === serves) return;
-      serves = n;
-      const serving = g.match.servingSide;
-      servedAt[serving].add(g.match.rotation(serving).turns);
-      const side = -serving as Side;
-      const out = outOfOrder(g.standing(side));
-      if (out) broken.push(`serve ${n}, side ${side}, turn ${g.match.rotation(side).turns}: ${out.join(' and ')}`);
-    };
-    g.run(240, () => g.match.scoreHome + g.match.scoreAway >= 14, atTheHit);
-    expect(g.match.scoreHome + g.match.scoreAway).toBeGreaterThanOrEqual(14);
-    expect(g.touches.some((t) => t.includes('H serve'))).toBe(true);
-    expect(g.touches.some((t) => t.includes('A serve'))).toBe(true);
-    expect(g.touches.some((t) => t.includes('spike'))).toBe(true);
-    const banners = g.said.filter((s) => s.startsWith('banner'));
-    for (const fault of ['BACK-ROW ATTACK', 'BACK-ROW BLOCK', 'LIBERO ATTACK'])
-      expect(banners.filter((b) => b.includes(fault))).toEqual([]);
-    expect(broken).toEqual([]);
-    expect(servedAt[1].size).toBeGreaterThan(1);
-    expect(servedAt[-1].size).toBeGreaterThan(1);
-  }, 120_000);
+  it.each([
+    ['as it is hit, by the book', false, 11],
+    ['as the server tosses, by the 2026 trial rule', true, 3],
+  ])(
+    'rallies are played out as the teams rotate: at every serve the receiving team is in order %s, both teams serve from more than one rotation, and no AI player makes a fault of the back row',
+    (_, free, seed) => {
+      const g = start('L', { seed, serve: -1, free });
+      let serves = 0;
+      let tosses = 0;
+      let tossed = false;
+      const servedAt: Record<Side, Set<number>> = { 1: new Set(), [-1]: new Set() };
+      const broken: string[] = [];
+      const order = (when: string) => {
+        const side = -g.match.servingSide as Side;
+        const out = outOfOrder(g.standing(side));
+        if (out) broken.push(`${when}, side ${side}, turn ${g.match.rotation(side).turns}: ${out.join(' and ')}`);
+      };
+      // at the moment that counts (FIVB 7.4): looked at on the very step, before anyone has moved off
+      const atTheMoment = () => {
+        const up = g.inside.phase === 'serve' && g.sim.ball.active;
+        if (up && !tossed) {
+          tosses++;
+          if (free) order(`toss ${tosses}`);
+        }
+        tossed = up;
+        const n = g.touches.filter((t) => t.includes(' serve ')).length;
+        if (n === serves) return;
+        serves = n;
+        const serving = g.match.servingSide;
+        servedAt[serving].add(g.match.rotation(serving).turns);
+        if (!free) order(`serve ${n}`);
+      };
+      g.run(240, () => g.match.scoreHome + g.match.scoreAway >= 14, atTheMoment);
+      expect(tosses).toBeGreaterThanOrEqual(serves);
+      expect(g.match.scoreHome + g.match.scoreAway).toBeGreaterThanOrEqual(14);
+      expect(g.touches.some((t) => t.includes('H serve'))).toBe(true);
+      expect(g.touches.some((t) => t.includes('A serve'))).toBe(true);
+      expect(g.touches.some((t) => t.includes('spike'))).toBe(true);
+      const banners = g.said.filter((s) => s.startsWith('banner'));
+      for (const fault of ['BACK-ROW ATTACK', 'BACK-ROW BLOCK', 'LIBERO ATTACK'])
+        expect(banners.filter((b) => b.includes(fault))).toEqual([]);
+      expect(broken).toEqual([]);
+      expect(servedAt[1].size).toBeGreaterThan(1);
+      expect(servedAt[-1].size).toBeGreaterThan(1);
+    },
+    120_000,
+  );
 
   it('the same start gives the same match', () => {
     const play = () => {
@@ -888,11 +912,11 @@ describe('the match: played', () => {
   }, 60_000);
 });
 
-describe("the match: the receiving team's order at the serve (FIVB 7.4, 7.5)", () => {
+describe("the match: the receiving team's order at the serve, by the book: until it is hit (FIVB 7.4, 7.5)", () => {
   type Game = ReturnType<typeof start>;
   /** their serve is whistled: you are a receiver, on your place */
   const receiving = (pos: PositionId, seed = 7) => {
-    const g = start(pos, { seed, serve: -1 });
+    const g = start(pos, { seed, serve: -1, free: false });
     expect(g.run(8, () => g.inside.phase === 'serve')).toBe(true);
     return g;
   };
@@ -927,7 +951,7 @@ describe("the match: the receiving team's order at the serve (FIVB 7.4, 7.5)", (
   });
 
   it('before the whistle too, against where your team-mates will stand: they are still walking to their places, and you are told all the same', () => {
-    const g = start('S', { serve: -1 });
+    const g = start('S', { serve: -1, free: false });
     g.run(0.2);
     expect(g.inside.phase).toBe('prepare');
     expect(g.match.hint()).toMatch(/hold your place/i);
@@ -942,7 +966,7 @@ describe("the match: the receiving team's order at the serve (FIVB 7.4, 7.5)", (
   it("the passers' call of a jump serve is not lost to it: back in order, Jump serve · step back is up again", () => {
     // (a seed whose first server has a jump serve in mind)
     const seed = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].find(
-      (n) => (start('OH', { seed: n, serve: -1 }).inside as unknown as { jumpNext: boolean }).jumpNext,
+      (n) => (start('OH', { seed: n, serve: -1, free: false }).inside as unknown as { jumpNext: boolean }).jumpNext,
     );
     expect(seed).toBeDefined();
     const g = receiving('OH', seed);
@@ -999,12 +1023,125 @@ describe("the match: the receiving team's order at the serve (FIVB 7.4, 7.5)", (
 
   it('no AI receiver is ever out of order, and nobody who stays where they were stood: there is no such call in every rotation, whatever you play, floats and jump serves', () => {
     for (const pos of ['S', 'OH', 'MB', 'OPP', 'L'] as const) {
-      const g = start(pos, { seed: 5, serve: -1 });
+      const g = start(pos, { seed: 5, serve: -1, free: false });
       for (let i = 0; i < 12; i++) {
         const receiving = g.match.servingSide === -1;
         expect(g.run(14, () => g.inside.phase === 'live' || g.inside.phase === 'dead')).toBe(true);
         expect(calls(g, 'OUT OF ROTATION')).toEqual([]);
         // (a side-out every time: both teams go through their six rotations; your own serve is not waited for)
+        g.point(receiving ? 1 : -1);
+        if (g.match.servingSide === 1 && g.match.server(1) === g.host.me) g.point(-1);
+      }
+    }
+  }, 60_000);
+});
+
+describe('the match: the 2026 trial rule, the receivers may leave their order as the server tosses', () => {
+  type Game = ReturnType<typeof start>;
+  const receiving = (pos: PositionId, free: boolean, seed = 7) => {
+    const g = start(pos, { seed, serve: -1, free });
+    expect(g.run(8, () => g.inside.phase === 'serve')).toBe(true);
+    return g;
+  };
+  const tossed = (g: Game) => g.inside.phase === 'serve' && g.sim.ball.active;
+  const served = (g: Game) => g.touches.some((t) => t.includes(' serve '));
+  const banners = (g: Game, what: string) => g.said.filter((l) => l.startsWith('banner') && l.includes(what));
+  const off = (a: Athlete, at: { x: number; z: number }) => Math.hypot(a.pos.x - at.x, a.pos.z - at.z);
+
+  it('it is the rule the match is played by, as a named setting (a trial: it may be withdrawn)', () => {
+    expect(MATCH.freeAtToss).toBe(true);
+    expect(start('S').match.freeAtToss).toBe(true);
+  });
+
+  it('our setter at 1 leaves for the net on the toss, and is well on the way as the serve is hit; by the book it is still on its place then', () => {
+    const gone = (free: boolean) => {
+      const g = receiving('OH', free);
+      const setter = g.match.home.players.get('S')!;
+      const place = g.match.home.startSpot('receive', 'S');
+      // (until the toss it holds its place either way)
+      expect(g.run(6, () => tossed(g))).toBe(true);
+      expect(off(setter, place)).toBeLessThan(0.3);
+      expect(g.run(6, () => served(g))).toBe(true);
+      return place.z - setter.pos.z;
+    };
+    expect(gone(true)).toBeGreaterThan(1);
+    expect(gone(false)).toBeLessThan(0.3);
+  });
+
+  it('their setter does too, under our serve: it is not a rule for your team only', () => {
+    const g = start('OH', { serve: 1, free: true });
+    const setter = g.match.away.players.get('S')!;
+    const place = g.match.away.startSpot('receive', 'S');
+    expect(g.run(8, () => tossed(g))).toBe(true);
+    expect(off(setter, place)).toBeLessThan(0.3);
+    expect(g.run(6, () => served(g))).toBe(true);
+    // (their side of the net: towards it is towards z = 0 from -z)
+    expect(setter.pos.z - place.z).toBeGreaterThan(1);
+  });
+
+  it('the passers stay to pass: the two outsides and the libero are on their places as the serve is hit', () => {
+    const g = receiving('S', true);
+    expect(g.run(8, () => served(g))).toBe(true);
+    for (const slot of ['OH1', 'OH2', 'L'] as const) {
+      const a = g.match.home.players.get(slot)!;
+      // (a step back for a jump serve is theirs to take)
+      expect(off(a, g.match.home.startSpot('receive', slot)), slot).toBeLessThan(AI.sit.jumpBack + 0.3);
+    }
+  });
+
+  it('you may go on the toss: a setter at 1 who runs to the net once the ball is up is not out of rotation', () => {
+    const g = receiving('S', true);
+    expect(g.run(6, () => tossed(g))).toBe(true);
+    g.host.me.place(1.1, 0.8, 0);
+    expect(g.run(6, () => served(g))).toBe(true);
+    g.run(0.2);
+    expect(g.said.filter((l) => l.includes('OUT OF ROTATION'))).toEqual([]);
+    expect(g.match.scoreAway).toBe(0);
+  });
+
+  it('and not before it: out of order as the ball leaves the hand is the fault, called there and then', () => {
+    const g = receiving('S', true);
+    g.host.me.place(1.1, 0.8, 0);
+    g.frame();
+    expect(g.said.filter((l) => l.startsWith('topCall')).at(-1)).toBe('topCall OUT OF ROTATION · get behind the outside at 2');
+    expect(g.match.hint()).toMatch(/OUT OF ROTATION · get behind the outside at 2 before their server tosses/);
+    expect(g.run(6, () => g.inside.phase === 'dead')).toBe(true);
+    expect(banners(g, 'OUT OF ROTATION').length).toBe(1);
+    expect(
+      g.said.filter((l) =>
+        l.startsWith('message You were in front of the outside at 2 · at 1 you stay behind them until their server tosses'),
+      ).length,
+    ).toBe(1);
+    expect(g.match.scoreAway).toBe(1);
+    // (the serve is not hit: the whistle has gone)
+    expect(served(g)).toBe(false);
+  });
+
+  it('the hint says until when: hold your place until their server tosses, and nothing of it once the ball is up', () => {
+    const g = receiving('S', true);
+    expect(g.match.hint()).toMatch(/Hold your place until their server tosses: behind the outside at 2 · right of the libero at 6/);
+    expect(g.run(6, () => tossed(g))).toBe(true);
+    g.frame();
+    expect(g.match.hint()).not.toMatch(/hold your place/i);
+  });
+
+  it('once the ball is up no team-mate keeps its side of you: the outside you ran past stays where it passes from', () => {
+    const g = receiving('S', true);
+    const outside = g.match.home.players.get('OH1')!;
+    const place = g.match.home.startSpot('receive', 'OH1');
+    expect(g.run(6, () => tossed(g))).toBe(true);
+    g.host.me.place(place.x + 1, place.z - 0.5, 0);
+    expect(g.run(6, () => served(g))).toBe(true);
+    expect(outside.pos.z).toBeGreaterThan(place.z - 0.3);
+  });
+
+  it('nobody who stays where they were stood is called, in every rotation and whatever you play', () => {
+    for (const pos of ['S', 'OH', 'MB', 'OPP', 'L'] as const) {
+      const g = start(pos, { seed: 5, serve: -1, free: true });
+      for (let i = 0; i < 12; i++) {
+        const receiving = g.match.servingSide === -1;
+        expect(g.run(14, () => g.inside.phase === 'live' || g.inside.phase === 'dead')).toBe(true);
+        expect(g.said.filter((l) => l.includes('OUT OF ROTATION'))).toEqual([]);
         g.point(receiving ? 1 : -1);
         if (g.match.servingSide === 1 && g.match.server(1) === g.host.me) g.point(-1);
       }

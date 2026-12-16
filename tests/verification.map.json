@@ -780,7 +780,7 @@
     "MATCH": {
       "unit": ["matchScore", "rotation", "match"],
       "trace": ["match/OH/good"],
-      "note": "Not measured by moving the numbers, as the first fill was: the rules' numbers are stated outright by matchScore (25, 15, two clear, 8) and rotation (the order), and rotation holds every serve-receive formation to the order at the serve, and the player's own check of it with its slack; match holds the fault and its warning. The trace run named plays the formations; a formation that is in order but in a wrong place for the play is a person's to see."
+      "note": "Not measured by moving the numbers, as the first fill was: the rules' numbers are stated outright by matchScore (25, 15, two clear, 8) and rotation (the order), and rotation holds every serve-receive formation to the order at the serve, and the player's own check of it with its slack; match holds the fault and its warning, at the toss under the trial rule (freeAtToss) and at the hit without it, and that the setter leaves on the toss. The trace run named plays the formations; a formation that is in order but in a wrong place for the play is a person's to see."
     }
   }
 }

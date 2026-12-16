@@ -755,9 +755,10 @@ screen show them. Only your player uses them; AI players keep the defaults.
      turn one place clockwise every time they win the serve back. So everyone
      serves in turn, and you play the front row and the back row as your place
      comes round: the title line says where you are ("at 4, left front").
-     Until the serve is hit the receiving team stands in rotational order, in
-     the serve-receive shape of that rotation (the same three pass in every
-     one: the two outsides and the libero). The serving team does not have to
+     From the whistle until their server tosses the receiving team stands in
+     rotational order, in the serve-receive shape of that rotation (the same
+     three pass in every one: the two outsides and the libero). The serving
+     team does not have to
      (FIVB 7.4 as changed for 2025-2028: only the receivers must be in order,
      the servers may stand anywhere on their court): it stands where it defends
      from, the middle in the middle of the net with a blocker either side and
@@ -765,16 +766,22 @@ screen show them. Only your player uses them; AI players keep the defaults.
      serve starts from (a jump server a run-up further back). The server goes
      back there as the point before ends, and the whistle waits for them and
      for the receivers to be on their places.
-     Then everyone goes to their own job.
-     A receiver who is out of order as the serve is hit has lost the rally
-     (FIVB 7.5), and that is called on you: at 1 you stay behind the player at
+     On the toss the receivers may go: the setter leaves for the net and the
+     middle and the opposite for their runs, and the three passers stay. That
+     they may go on the toss, not only once the serve is hit, is not the rule
+     book's: it is a rule the FIVB is trying out in 2026 (the Nations League,
+     the U17 World Championships, the Continental Championships), and
+     `MATCH.freeAtToss` in [`drills.ts`](src/config/drills.ts) turns it off.
+     A receiver who is out of order as their server tosses (by the book: as
+     the serve is hit) has lost the rally (FIVB 7.5), and that is called on
+     you: at 1 you stay behind the player at
      2 and to the right of the one at 6, and a setter who is already at the net
      gives the point away (**OUT OF ROTATION**, with a line that says who you
      were on the wrong side of). You are walked to your place after every
      point, and if you leave it **OUT OF ROTATION** goes up at the top of the
      screen with the way back ("get behind the outside at 2"), before it costs
      anything. With Key hints on, the hint line names the players your place
-     keeps you in order with until their serve is hit ("behind the outside at
+     keeps you in order with until their server tosses ("behind the outside at
      2 · right of the libero at 6"). Level with a team-mate is
      still in order, with a foot's length to spare, and a team-mate gives you a
      step of room. Your team-mates and the other team never commit it.

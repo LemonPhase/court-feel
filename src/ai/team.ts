@@ -125,6 +125,8 @@ export interface LineUp {
   keep: number;
   /** how far (m) from its place in the line-up an AI player goes to keep that (`MATCH.orderFault.give`) */
   give: number;
+  /** the receivers may leave their order once the server has tossed, not only once the serve is hit (the 2026 trial rule: `MATCH.freeAtToss`) */
+  free: boolean;
 }
 
 export type Job = 'base' | 'receive' | 'set' | 'attack' | 'block' | 'cover' | 'serve' | 'free';
@@ -486,7 +488,8 @@ export class TeamPlayer implements Brain {
       case 'base':
       default:
         if (a.action?.kind === 'pass' && a.action.resolved && g.simTime - a.action.contactT > 0.35) a.endAction();
-        if ((a.state === 'ground' || a.state === 'land') && this.team.between && this.job === 'base') this.walkBack(g, dt);
+        // (sent somewhere at a run before the serve is live, a setter leaving on the toss, is not walking back)
+        if ((a.state === 'ground' || a.state === 'land') && this.team.between && this.job === 'base' && !this.run) this.walkBack(g, dt);
         else if (a.state === 'ground' || a.state === 'land') this.toSpot(g, dt);
         else stop(a, face);
         break;
@@ -2233,6 +2236,9 @@ export class TeamAI {
     shoulderToShoulder([...this.players.values()]);
     const live = ball.active && !ball.state.rest && g.ballLive;
     this.live = live;
+    // a match under the trial rule (`LineUp.free`): their toss is up and we have seen it, a reaction
+    // time ago. We may leave our order, and those who do are gone for the rest of the serve
+    if (!live) this.early = this.freed && now - ball.lastLaunchT >= AI.reactionTime;
     this.stepPlay(live);
     // (after the play: at their touch it is over, so your newer call fits round no play of the last ball)
     this.stepCall();
@@ -2265,6 +2271,7 @@ export class TeamAI {
       this.situation = 'dead';
       this.focus = null;
       form = (out ? out === this.side : this.serving) ? 'defense' : 'receive';
+      if (!live && this.early) this.leaveEarly(setJob);
     } else {
       const pred = ball.ensurePrediction(g.env);
       const onOurSide = ball.pos.z * this.side > 0;
@@ -2753,11 +2760,40 @@ export class TeamAI {
    */
   private serveTransition(t: Touch, setJob: SetJob): void {
     const r = this.receiver;
-    if (!r || this.g.simTime - t.t < AI.sit.serveRead) return;
+    if (!r || this.g.simTime - t.t < AI.sit.serveRead) {
+      // (those who left on the toss keep going: the hit does not send them back to their places)
+      if (this.early) this.leaveEarly(setJob);
+      return;
+    }
     this.serveSeen = true;
     const S = this.players.get('S');
     if (S && S !== r) setJob(S, 'base', this.formSpot('offense', 'S'), true);
     for (const slot of ['OH1', 'MB', 'OPP'] as const) {
+      const a = this.players.get(slot);
+      if (a && a !== r) setJob(a, 'attack', this.formSpot('offense', slot));
+    }
+  }
+
+  /** a match under the trial rule, their toss in the air: our order is over (`LineUp.free`) */
+  private get freed(): boolean {
+    return !!this.lineUp?.free && !this.serving && this.tossUp && this.g.ball.lastTouch?.side !== this.side;
+  }
+
+  /** we have seen their toss and may go (`freed`, a reaction time on); kept until the rally is over */
+  private early = false;
+
+  /**
+   * The trial rule's freedom, as teams use it: on their toss the setter leaves for the net, where
+   * it is a second sooner than a setter who waits for the hit, and the middle and the opposite
+   * leave for where their runs start (from a stack on the left the opposite has the width of the
+   * court to cross). The three who pass stay where they pass from. The same players as the read
+   * of the serve sends (`serveTransition`), but for the passing outside.
+   */
+  private leaveEarly(setJob: SetJob): void {
+    const r = this.receiver;
+    const S = this.players.get('S');
+    if (S && S !== r) setJob(S, 'base', this.formSpot('offense', 'S'), true);
+    for (const slot of ['MB', 'OPP'] as const) {
       const a = this.players.get(slot);
       if (a && a !== r) setJob(a, 'attack', this.formSpot('offense', slot));
     }
@@ -2770,7 +2806,8 @@ export class TeamAI {
    * a setter waiting behind a user who did step back steps back with them. Not further than `give`
    * from its own place: it followed the user anywhere while nothing was called, a setter who had
    * gone to the net early taking the passer in front of them along. `z` and the result are metres
-   * from the net. Only while we receive: the serving team has no order to keep (`anchor`).
+   * from the net. Only while we receive: the serving team has no order to keep (`anchor`). And
+   * under the trial rule only until their server tosses (`freed`).
    */
   private inOrderWithUser(form: 'receive' | 'defense' | 'offense', slot: Slot, z: number): number {
     const u = this.user;
@@ -2824,7 +2861,7 @@ export class TeamAI {
     // waiting behind a passer stays behind them)
     const stepsBack = this.lineUp ? Math.abs(base.z) > COURT.attackLine : PASSERS.has(slot);
     if (form === 'receive' && this.jumpServe && stepsBack) z += this.side * C.jumpBack;
-    if (inOrder) z = this.side * this.inOrderWithUser(form, slot, z * this.side);
+    if (inOrder && !this.freed) z = this.side * this.inOrderWithUser(form, slot, z * this.side);
     if (form === 'defense' && back) x += this.shadeX;
     else if (form === 'defense' && seat !== 'MB' && sit === 'theirFirstBall') {
       const h = this.opponents?.players.get(seat === 'OH1' ? 'OPP' : 'OH1');

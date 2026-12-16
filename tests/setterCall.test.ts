@@ -735,7 +735,13 @@ function setterAtFour(t: ReturnType<typeof homeTeam>): void {
   t.team.seatAll(seats, {
     setterFront: true,
     serverSlot: rot.serverSlot,
-    lineUp: { receive: MATCH.receive[rot.turns], server: MATCH.serverSpot, keep: MATCH.keepOrder, give: MATCH.orderFault.give },
+    lineUp: {
+      receive: MATCH.receive[rot.turns],
+      server: MATCH.serverSpot,
+      keep: MATCH.keepOrder,
+      give: MATCH.orderFault.give,
+      free: false,
+    },
   });
   t.s.place(t.team, 'receive');
   t.team.players.get('S')!.place(SETTER_SPOT.x, SETTER_SPOT.z, 0);
