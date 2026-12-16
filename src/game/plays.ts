@@ -1,8 +1,9 @@
-import { AI, CONTACT, COURT, PLAYER, type PositionId, type SetTier } from '../config';
-import { clamp } from '../core/mathx';
+import { AI, CONTACT, COURT, PLAYBOOK, PLAYER, type PositionId, type SetTier } from '../config';
+import { clamp, clamp01, lerp } from '../core/mathx';
 import type { V3 } from '../physics/ball';
 import { predictJump } from './approach';
 import type { Athlete } from './athlete';
+import type { Touch } from './ballEntity';
 import type { SetOption } from './contact';
 
 /**
@@ -16,6 +17,8 @@ export interface AttackLane {
   z: number;
   /** apex of the set, metres above the contact height */
   apexAbove: number;
+  /** a tempo set to a pin: `apexAbove` is its height from the setter's spot, and from anywhere else it goes at the same ball speed (laneApex) */
+  tempo?: boolean;
   /** approach start */
   sx: number;
   sz: number;
@@ -44,8 +47,11 @@ export const PIPE_HIGH_Z = 3.75;
 
 /** the setter's home spot (right of centre, close to the net) */
 export const SETTER_SPOT = { x: 1.1, z: 0.65 };
-/** target for passes / free balls: where the setter wants the ball */
-export const SETTER_TARGET = { x: 1.0, z: 0.9, height: 3.6 };
+/**
+ * Target for passes / free balls: where the setter wants the ball, met at `y` m (the setter's
+ * hands), over an apex of `apex` m (a coach's toss to the setter goes to `height`)
+ */
+export const SETTER_TARGET = { x: 1.0, z: 0.9, y: 2.35, apex: 4.1, height: 3.6 };
 /**
  * Target for a dig by the setter himself: high to the middle of the court, behind the 3 m line
  * with room to spare, so the backup (the libero) has time to get there and may hand-set it with
@@ -168,7 +174,7 @@ const BASE_CALLS: Record<'OH' | 'MB' | 'OPP', SetPlay[]> = {
     {
       name: 'Go (fast to the pin)',
       short: 'Go',
-      lane: { ...LANES.OH, x: -4.0, z: 0.85, apexAbove: 0.45, sx: -4.85, sz: 3.5, label: 'Outside go' },
+      lane: { ...LANES.OH, x: -4.0, z: 0.85, apexAbove: 0.45, tempo: true, sx: -4.85, sz: 3.5, label: 'Outside go' },
       tier: 'tempo',
     },
     // run in from outside and hit between the middle and the pin
@@ -204,7 +210,16 @@ const BASE_CALLS: Record<'OH' | 'MB' | 'OPP', SetPlay[]> = {
     {
       name: 'Fast back',
       short: 'Fast',
-      lane: { ...LANES.OPP, x: 3.95, z: 0.85, apexAbove: 0.45, sx: 4.7, sz: 3.3, label: 'Opposite fast back' },
+      lane: {
+        ...LANES.OPP,
+        x: 3.95,
+        z: 0.85,
+        apexAbove: 0.45,
+        tempo: true,
+        sx: 4.7,
+        sz: 3.3,
+        label: 'Opposite fast back',
+      },
       tier: 'tempo',
     },
     // close behind the setter
@@ -220,6 +235,23 @@ const BASE_CALLS: Record<'OH' | 'MB' | 'OPP', SetPlay[]> = {
 /** a first-tempo call: the hitter is in the air as the setter touches the ball, and the set meets them */
 export function isQuick(play: SetPlay): boolean {
   return play.inFront !== undefined;
+}
+
+/**
+ * The ball a pin hitter (you) gets right after being blocked and covered, in place of the call
+ * (`TeamAI.userCall`): a high ball to your own pin, as high as a HIGH! one set from near the net. A go
+ * off a good cover was there before you were off the net again (MatusGib, 2026-12-15: "no time for
+ * the player to react to the ball"). Yours only: the AI hitters are set as off any pass. The middle
+ * has none: their quick is only ever set when they are already up for it, and a high ball for them
+ * instead would take sets from the others.
+ */
+export const COVER_PLAY: Partial<Record<PositionId | 'PIPE', SetPlay>> = {
+  OH: highBall('High ball', LANES.OH),
+  OPP: highBall('High back set', LANES.OPP),
+};
+
+function highBall(name: string, lane: AttackLane): SetPlay {
+  return { name, short: 'High', lane: { ...lane, apexAbove: lane.apexAbove + CONTACT.highSet.up, label: name } };
 }
 
 /**
@@ -256,7 +288,12 @@ const own = (pos: 'OH' | 'MB' | 'OPP', short: string): SetPlay => BASE_CALLS[pos
 export const SETTER_PLAYS: Record<'OH' | 'MB' | 'OPP' | 'PIPE', SetPlay[]> = {
   OH: [
     own('OH', 'High'),
-    { name: 'Hut (lower outside)', short: 'Hut', lane: { ...LANES.OH, apexAbove: 1.15, label: 'Outside hut' }, tier: 'hut' },
+    {
+      name: 'Hut (lower outside)',
+      short: 'Hut',
+      lane: { ...LANES.OH, apexAbove: PLAYBOOK.hut, tempo: true, label: 'Outside hut' },
+      tier: 'hut',
+    },
     own('OH', 'Go'),
     own('OH', '3'),
     {
@@ -337,9 +374,38 @@ export function attackHeight(a: Athlete): number {
 /** a typical hitter's contact height when no specific hitter is known */
 export const GENERIC_ATTACK_HEIGHT = 3.15;
 
-export function defaultPassTarget(a: Athlete): { x: number; y: number; z: number; apex: number } {
-  const s = a.side;
-  return { x: SETTER_TARGET.x * s, y: 2.35, z: SETTER_TARGET.z * s, apex: 4.1 };
+/** the first touch's aim when the drill has none of its own (see `firstBallAim`) */
+export function defaultPassTarget(
+  a: Athlete,
+  ball: { lastTouch: Touch | null; speed(): number },
+): { x: number; y: number; z: number; apex: number } {
+  return firstBallAim(a.side, ball.lastTouch, ball.speed());
+}
+
+/** the ball coming to `side` is an attack: the other team's spike or tip, or one off our own block */
+export function isAttackOn(side: 1 | -1, lt: Pick<Touch, 'kind' | 'side'> | null | undefined): boolean {
+  return !!lt && ((lt.side !== side && (lt.kind === 'spike' || lt.kind === 'tip')) || (lt.kind === 'block' && lt.side === side));
+}
+
+/**
+ * Where a first ball by `side` is aimed (`CONTACT.firstTouch.dig`): the setter's target for a
+ * serve or a free ball; for an attack (the other team's spike or tip, or one off our own block)
+ * the dig target, high and off the net, from `dig.hard` m/s at the platform (`speed`), and the
+ * setter's target for a slow one (a tip, a roll shot, up to `dig.slow`), part way in between.
+ */
+export function firstBallAim(
+  side: 1 | -1,
+  lt: Pick<Touch, 'kind' | 'side'> | null | undefined,
+  speed: number,
+): { x: number; y: number; z: number; apex: number } {
+  const D = CONTACT.firstTouch.dig;
+  const k = isAttackOn(side, lt) ? clamp01((speed - D.slow) / (D.hard - D.slow)) : 0;
+  return {
+    x: lerp(SETTER_TARGET.x, D.x, k) * side,
+    y: lerp(SETTER_TARGET.y, D.y, k),
+    z: lerp(SETTER_TARGET.z, D.z, k) * side,
+    apex: lerp(SETTER_TARGET.apex, D.apex, k),
+  };
 }
 
 /** front-row options for a setter on `a`'s side: outside, middle quick, opposite */

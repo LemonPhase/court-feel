@@ -229,7 +229,7 @@ export function blockScene(spec: SceneSpec): SceneResult {
   // set by a blocker's brain, inside the step (a cast, so the compiler does not take it for always null)
   let first = null as Action | null;
   const blockers = spec.blockers.map((spot, k) => {
-    const a = s.athlete(spot.role ?? 'MB', 1, { x: spot.x, z: spot.z ?? 0.45, yaw: Math.PI });
+    const a = s.athlete(spot.role ?? 'MB', 1, { x: spot.x, z: spot.z ?? 0.45 });
     a.isUser = spot.user === true;
     a.reachX = spot.reachX ?? 0;
     const b: Blocker = {
@@ -311,7 +311,7 @@ export function spikeAt(fromX: number, angle: number, speed: number, opts: { y?:
  */
 export function handsAtPeak(b: BlockerSpec, dir: V3, from?: V3, assist: number = DEFAULT_SETTINGS.aimAssist): BlockHand[] {
   const s = scene();
-  const a = s.athlete(b.role ?? 'MB', 1, { x: b.x, z: b.z ?? 0.45, yaw: Math.PI });
+  const a = s.athlete(b.role ?? 'MB', 1, { x: b.x, z: b.z ?? 0.45 });
   a.isUser = b.user === true;
   a.reachX = b.reachX ?? 0;
   const act = a.startAction('block', -1);

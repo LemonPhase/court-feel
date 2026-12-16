@@ -6,7 +6,7 @@ import { SET_PLAYS, SETTER_SPOT, SETTER_TARGET } from '../src/game/plays';
 import { clashes, hitX } from '../src/game/setterCalls';
 import { Simulation } from '../src/game/simulation';
 import { solveApex } from '../src/physics/solve';
-import { SLOT_ROLE, SLOTS, TeamAI, USER_SLOT } from '../src/ai/team';
+import { SLOT_ROLE, SLOTS, TeamAI, USER_SLOT, type Slot } from '../src/ai/team';
 import { NO_HOOKS } from './simHooks';
 
 const DT = 1 / SIM.hz;
@@ -114,8 +114,23 @@ describe('AI setters run combination plays (Mini Rally)', () => {
     const { team: t, theirFree, pass } = team(1, null);
     theirFree();
     expect(t.play?.on).toBe('free');
-    pass(SETTER_SPOT.x, SETTER_SPOT.z + 1.2);
+    // (1.4 m off the net and to the setter's left: in system, but further off the spot than perfect)
+    pass(SETTER_SPOT.x - 0.6, SETTER_SPOT.z + 0.75);
     expect(t.play?.state).toBe('running');
+  });
+
+  it('a free-ball play runs off a semi-system pass: each hitter runs the set the pass allows (a go or a hut, a shoot, a bic)', () => {
+    AI.plays.free = 1;
+    const { team: t, theirFree, pass } = team(1, null);
+    theirFree();
+    expect(t.play?.on).toBe('free');
+    pass(SETTER_SPOT.x, 2.5);
+    expect(t.play?.state).toBe('running');
+    const hitter = (slot: Slot) => t.brains.get(t.players.get(slot)!)!.hitter!;
+    expect(['Outside go', 'Outside hut', 'Outside high ball (4)']).toContain(hitter('OH1').lane.label);
+    expect(hitter('MB').inFront).toBeCloseTo(SET_PLAYS.MB!.find((p) => p.short === 'Shoot')!.inFront!, 6);
+    // (the pipe: a bic in front of the setter, or the high pipe the play called: a high ball stays high)
+    expect(['Back-row bic', 'Back-row high pipe']).toContain(hitter('OH2').lane.label);
   });
 
   it('your call wins: the play is built around your route, and no two front-row hitters hit from one spot', () => {
@@ -180,6 +195,42 @@ describe('AI setters run combination plays (Mini Rally)', () => {
     expect(clashes(v.calls)).toBe(false);
     const x = SET_PLAYS.OPP!.find((p) => p.short === 'X')!;
     expect(t.brains.get(t.players.get('OPP')!)!.hitter!.lane.label).not.toBe(x.lane.label);
+  });
+
+  it('a route you call after the setter has called the pass waits for the next ball: the team-mate set on the play still runs in', () => {
+    AI.plays.receive = 1;
+    const { g, team: t, rally, pass } = team(1, 'OH');
+    t.playPool = () => COMBOS.filter((c) => c.name === 'X');
+    rally();
+    pass(SETTER_TARGET.x, SETTER_TARGET.z);
+    expect(t.play?.state).toBe('running');
+    // the setter calls the pass in system
+    for (let i = 0; i < SIM.hz * 0.5 && !t.read; i++) {
+      g.simTime += DT;
+      g.ball.step(DT, g.env, g.simTime);
+      t.step();
+    }
+    expect(t.read?.call).toBe('in');
+    const mine = t.userPlay;
+    // too late for this ball: your 2 (where the opposite's X is hit) is the next ball's
+    t.userPlay = SET_PLAYS.OH!.find((p) => p.short === '2')!;
+    expect(t.userPlay).toBe(mine);
+    const x = SET_PLAYS.OPP!.find((p) => p.short === 'X')!;
+    const opp = t.brains.get(t.players.get('OPP')!)!.hitter!;
+    // the setter sets the opposite their X, and the ball is in the air: they keep their approach
+    g.ball.lastTouch = { athlete: t.players.get('S')!, kind: 'set', t: g.simTime, side: 1 };
+    for (let i = 0; i < SIM.hz * 0.3; i++) {
+      g.simTime += DT;
+      t.step();
+    }
+    expect(t.playView()?.calls.OPP).toBe('X');
+    expect(opp.lane.label).toBe(x.lane.label);
+    expect(t.userPlay).toBe(mine);
+    // their touch: the attack is over, and your 2 is on for the next ball
+    g.ball.lastTouch = { athlete: null, kind: 'dig', t: g.simTime, side: -1 };
+    g.simTime += DT;
+    t.step();
+    expect(t.userPlay?.short).toBe('2');
   });
 
   it('our first touch on their free ball is an attack (an overpass hit straight back): the play is off, and over at their touch', () => {

@@ -51,7 +51,7 @@ export interface SituationInput {
   ours: boolean;
   /** the ball will come down on our side */
   comingToUs: boolean;
-  /** we have called their next ball a free ball (their second ball was no set) */
+  /** we have called their next ball a free ball (their second ball was no set, or a set nobody can attack) */
   freeCall: boolean;
   /** the setter has called HELP on our first ball (or nobody can set it) */
   help: boolean;
@@ -70,6 +70,6 @@ export function situationOf(i: SituationInput): Situation {
     return i.help ? 'scramble' : 'ourFirstBall';
   }
   if (i.kind === 'spike' || i.kind === 'tip') return 'theirHit';
-  if (i.kind === 'set') return i.comingToUs ? 'theirFree' : 'theirSet';
+  if (i.kind === 'set') return i.comingToUs || i.freeCall ? 'theirFree' : 'theirSet';
   return i.comingToUs || i.freeCall ? 'theirFree' : 'theirFirstBall';
 }

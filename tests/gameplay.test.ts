@@ -117,6 +117,37 @@ describe('movement feel', () => {
     expect(stopT).toBeLessThan(0.35);
   });
 
+  it('a move at an angle to the body is no faster than straight ahead: its top speed lies between the forward and the side step', () => {
+    const top = (deg: number) => {
+      const a = new Athlete('OH', 1);
+      a.place(0, 6, 0);
+      const r = (deg * Math.PI) / 180;
+      // facing the net (-z): the body's right is +x
+      a.cmd = { moveX: Math.sin(r), moveZ: -Math.cos(r), sprint: true, faceYaw: 0 };
+      let t = 0;
+      let v = 0;
+      for (let i = 0; i < SIM.hz; i++) {
+        a.step(DT, (t += DT));
+        v = Math.max(v, a.speed);
+      }
+      return v;
+    };
+    const run = POSITIONS.OH.approachSpeed;
+    for (const deg of [15, 30, 45, 60, 75]) {
+      expect(top(deg), `${deg}°`).toBeLessThanOrEqual(run + 1e-6);
+      expect(top(deg), `${deg}°`).toBeGreaterThanOrEqual(run * PLAYER.sideScale - 1e-6);
+    }
+    expect(top(90)).toBeCloseTo(run * PLAYER.sideScale, 5);
+    // and backwards: between the side step and the backpedal, never faster than either
+    const lo = run * Math.min(PLAYER.sideScale, PLAYER.backpedalScale);
+    const hi = run * Math.max(PLAYER.sideScale, PLAYER.backpedalScale);
+    for (const deg of [105, 120, 135, 150, 165]) {
+      expect(top(deg), `${deg}°`).toBeLessThanOrEqual(hi + 1e-6);
+      expect(top(deg), `${deg}°`).toBeGreaterThanOrEqual(lo - 1e-6);
+    }
+    expect(top(180)).toBeCloseTo(run * PLAYER.backpedalScale, 5);
+  });
+
   it('cannot cross the centre line', () => {
     const a = new Athlete('MB', 1);
     a.place(0, 1, 0);

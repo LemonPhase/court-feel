@@ -2,7 +2,8 @@ import { PLAYER, TOUCH, type PositionId, type Settings } from '../config';
 import type { Emitter } from '../core/events';
 import type { Input } from '../core/input';
 import { clamp01 } from '../core/mathx';
-import { TouchPad, type PadButton } from '../core/touchPad';
+import { TouchPad, type PadButton, type SlideWay } from '../core/touchPad';
+import { SHAPE_KEYS, type BlockShape } from '../game/blockShape';
 import { ContactSystem } from '../game/contact';
 import type { Athlete } from '../game/athlete';
 import type { GameEvents } from '../game/gameEvents';
@@ -45,6 +46,8 @@ export const TOUCH_KEY_LABELS: Record<string, string> = {
   A: 'stick ←',
   D: 'stick →',
   WASD: 'stick',
+  // (the shape of your block: the finger on BLOCK slides)
+  '1 2 3 4': 'slide BLOCK ← → ↑ ↓',
   Shift: 'stick out',
   'Shift+W': 'stick out',
 };
@@ -62,6 +65,17 @@ export const SETTER_KEY_LABELS: Record<string, string> = {
 
 /** while you call your own route as a hitter, C is the ROUTES chip (the route panel) */
 export const HITTER_KEY_LABELS: Record<string, string> = { ...TOUCH_KEY_LABELS, C: 'ROUTES' };
+
+/** holding BLOCK, a slide that way is the key of that shape: left, right, up for the Y, down to hide */
+export const BLOCK_SLIDE_KEYS: Readonly<Record<SlideWay, string>> = {
+  left: SHAPE_KEYS.left,
+  right: SHAPE_KEYS.right,
+  up: SHAPE_KEYS.wide,
+  down: SHAPE_KEYS.hide,
+};
+
+/** what BLOCK reads while your block has a shape */
+const SHAPE_LABEL: Readonly<Record<BlockShape, string>> = { left: 'LEFT', right: 'RIGHT', wide: 'WIDE', hide: 'HIDE' };
 
 const HOLD_BUTTONS: { id: PadButton; cls: string; label: string }[] = [
   { id: 'hit', cls: 't-hit', label: 'HIT' },
@@ -376,6 +390,12 @@ export class TouchControls {
     this.pad = new TouchPad(input, {
       airborne: () => this.g.me.state === 'air' || this.g.me.state === 'load',
       wantsSet: () => this.g.contact.wantsSet(this.g.me),
+      blockKey: () => {
+        const me = this.g.me;
+        if (me.action?.kind !== 'block') return undefined;
+        return me.blockShape && SHAPE_KEYS[me.blockShape];
+      },
+      slideKeys: BLOCK_SLIDE_KEYS,
       // independent of the mouse sensitivity setting (the rig multiplies by it)
       lookSens: () => this.g.settings.touchSensitivity / Math.max(0.2, this.g.settings.sensitivity),
       buttonAt: (x, y) => this.buttonAt(x, y),
@@ -576,10 +596,10 @@ export class TouchControls {
     // (a serve lesson teaches the toss: it stays lit)
     if (g.tutorial.quiet()) for (const id of g.tutorial.serving ? ['block', 'pass'] : ['block', 'pass', 'toss']) dim.add(id);
     for (const [id, e] of this.buttons) if (e.classList.contains('t-btn')) e.classList.toggle('dim', dim.has(id));
-    // BLOCK reads SET when a press would set
+    // BLOCK reads SET when a press would set, and the shape of your block while it has one
     const blockLabel = this.buttons.get('block')!.querySelector('.t-label')!;
     const wantsSet = g.contact.wantsSet(me);
-    const want = wantsSet ? 'SET' : 'BLOCK';
+    const want = me.blockShape ? SHAPE_LABEL[me.blockShape] : wantsSet ? 'SET' : 'BLOCK';
     if (blockLabel.textContent !== want) blockLabel.textContent = want;
     // the last attempt (a tap) or the whole point (held) can be replayed once the ball is dead; in a replay it is CAM
     const replaying = g.fx.replaying;

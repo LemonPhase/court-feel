@@ -1,6 +1,6 @@
-import { AI, LEVELS, MINI_RALLY, SET_PICK } from '../../config';
+import * as THREE from 'three';
+import { AI, ASSIST, LEVELS, MINI_RALLY, SET_PICK, SPIKE_DRILL } from '../../config';
 import { tuningFor } from '../../core/level';
-import { netYaw } from '../../ai/brain';
 import { serveAim } from '../../ai/server';
 import { PASSERS, SLOT_ROLE, SLOTS, TeamAI, USER_SLOT, type SetterRead } from '../../ai/team';
 import { Athlete } from '../athlete';
@@ -14,20 +14,28 @@ import {
   callSpot,
   canAskFast,
   holdForHigh,
+  passCall,
   passToUser,
   startCallRuns,
   syncRuns,
+  worseCall,
   type CallHitters,
+  type PassCall,
 } from '../callRuns';
 import type { ContactEvent } from '../contact';
 import type { AiHost } from '../brains';
 import type { Outcome } from '../judge';
-import { BACKUP_TARGET, isQuick, needsGoodPass, SET_PLAYS, SETTER_SPOT, type SetPlay } from '../plays';
+import { attackHeight, BACKUP_TARGET, isQuick, laneFor, needsGoodPass, quickSpot, SET_PLAYS, type SetPlay } from '../plays';
+import { rallyAttackPhase, type AttackTarget } from '../approachAssist';
+import { solveApex } from '../../physics/solve';
 import { wheelPlays } from '../playbook';
 import type { RouteView } from '../routes';
+import { semiPlay } from '../semiSystem';
+import { laneApex } from '../setFlight';
 import { DEFAULT_PICK, SETTER_KEYS, SetterCalls, type SetPick, type SetterKey } from '../setterCalls';
 import { kbd } from '../../core/kbd';
-import type { RingMark } from './markers';
+import type { GuideMark, RingMark } from './markers';
+import { guideSpot, RunCue, runRings } from '../runCue';
 import { Mode } from './mode';
 
 type Phase = 'prepare' | 'serve' | 'live' | 'dead';
@@ -63,16 +71,42 @@ export class MiniRally extends Mode {
   private userTouches = 0;
   /** the routes the user's position calls for themselves (keys 1-5), if it has any */
   private plays: readonly SetPlay[] | null = null;
+  /** the route you last called (keys 1-5): this ball's, or the next ball's when this one's is fixed (`TeamAI.callLocked`) */
   private callIdx = 0;
+  /** the calls the score line last showed (this ball's and the next's), to redraw it when the next comes on */
+  private scoreCall = '';
   /** the user setter's pick (keys 1-4: outside, middle, opposite, pipe) and calls (the picked key again) */
   private setterCalls = new SetterCalls();
   private callsFor: unknown = null;
   /** the hitters the user sets, by key (outside OH1, middle, opposite, pipe OH2) */
   private hitters: CallHitters = new Map();
-  /** the pass to the user setter is off the net: everything goes up high, no middle */
-  private outOfSystem = false;
+  /** the pass to the user setter: off a HIGH! one the fast calls are off (a high ball), no middle; off a semi-system one each runs the set it allows */
+  private pass: PassCall = 'in';
+  private get outOfSystem(): boolean {
+    return this.pass === 'out';
+  }
+  /** the first ball you called HELP on (said once) */
+  private helpFor: unknown = null;
   /** the floor ring at the spot the user is setting to */
   private pickRing!: RingMark;
+  /** the run-up guide: when to start your run and press jump for the attack coming to you */
+  readonly runCue = new RunCue();
+  /** ... and the take-off spot and the timing rings on the floor */
+  private guide!: GuideMark;
+
+  /**
+   * Leaving the drill (another drill, or the menu): the timing rings go with it, and the circle
+   * they close onto. Only the Spike Drill and the Mini Rally draw them (`runRings`), so rings left
+   * closing stayed on screen, frozen, in the next drill (MatusGib, 2026-12-12).
+   */
+  teardown(): void {
+    this.g.hud.runRings(null, null);
+    // (your eyes are your own again in the next drill)
+    this.g.me.gaze = null;
+    super.teardown();
+    // your athlete leaves the rally's team: every drill plays at Pro
+    this.g.me.ai = AI;
+  }
 
   setup(): void {
     const g = this.g;
@@ -131,7 +165,8 @@ export class MiniRally extends Mode {
     }
     this.pickRing = g.markers.ring(MINI_RALLY.ring.colour, MINI_RALLY.ring.size);
     this.pickRing.visible = false;
-    g.hud.setTitle(`Mini Rally · ${LEVELS[g.settings.level].label} · you are the ${g.me.stats.name}`);
+    this.guide = g.markers.approachGuide();
+    g.hud.setTitle(`Mini Rally Â· ${LEVELS[g.settings.level].label} Â· you are the ${g.me.stats.name}`);
     this.plays = g.autoUser ? null : (SET_PLAYS[this.position] ?? null);
     this.callIdx = 0;
     this.servingSide = -1;
@@ -151,12 +186,28 @@ export class MiniRally extends Mode {
     this.callIdx = i;
     const play = this.plays[i];
     this.home.userPlay = play;
-    this.g.hud.message(`Calling ${i + 1}: ${play.name}`, MINI_RALLY.say.call);
+    // (the setter has called this pass already: they set what they called, and yours is the next ball's;
+    // calling again the route they are setting takes the next ball's call back, so it is this ball's)
+    const next = this.home.queuedCall !== undefined ? ' · next ball' : '';
+    this.g.hud.message(`Calling ${i + 1}: ${play.name}${next}`, MINI_RALLY.say.call);
     this.updateScore();
   }
 
+  /** the route the setter sets you on this ball (an index into `plays`): your call, unless it is the next ball's */
+  private get callOn(): number {
+    const p = this.home.userPlay;
+    const i = this.plays && p ? this.plays.indexOf(p) : 0;
+    return i >= 0 ? i : this.callIdx;
+  }
+
+  /** the route you have called for the next ball while this one's is fixed, if any */
+  private get callNext(): number | undefined {
+    return this.home.queuedCall !== undefined ? this.callIdx : undefined;
+  }
+
+  /** your route on this ball (the hint and the score line say this one: it is what the setter sets) */
   private get play(): SetPlay | null {
-    return this.plays ? this.plays[this.callIdx] : null;
+    return this.plays ? this.plays[this.callOn] : null;
   }
 
   /** the user plays a position the setter sets (outside, middle, opposite) */
@@ -166,21 +217,44 @@ export class MiniRally extends Mode {
 
   /**
    * Our setter has read the pass. Out of system ("HIGH!": no quick, a called fast set goes
-   * up high) is always called; in system only when your call needs the good pass (a quick, a
-   * go, a fast back...), to say it is on. Shown in a bubble over the setter and shouted.
+   * up high) is always called; in system only when your call needs the good pass (a quick, a go,
+   * a fast back...), to say it is on. Off a semi-system pass the call is the set you run there
+   * (semiPlay: "GO!" or "HUT!", "SHOOT!" or "BACK 1!", "NO QUICK" past the 3 m line), when it is a
+   * fast one or not your call. After your own blocked attack it is HIGH! off any pass (`COVER_PLAY`). Shown in a bubble over the setter and shouted.
    */
   private setterCall(r: SetterRead): void {
     const g = this.g;
+    // HELP called for you at the read (Settings: Auto help call): as if you had pressed H, which a
+    // lesson does not silence either (your hitters must still wait for a high ball)
+    if (r.setter === g.me && r.call === 'help') return this.callHelp();
+    // a ball the setter can only get up (it never comes to the hands): no set, so no call
+    if (r.bumps) return;
     // tutorial reps are a quiet court: no setter bubble (the lesson is one coach line)
     if (g.tutorial.active) return;
     if (!this.hitter) return;
     const play = this.play;
     let word: string;
     let sub: string;
-    if (r.call === 'in') {
+    // (you were just blocked at a pin and your team covered it: your next ball is a high one, off any pass)
+    const cover = !!this.home.coverPlay && (r.call === 'in' || r.call === 'semi');
+    if (cover) {
+      word = 'HIGH!';
+      sub = 'off the cover';
+    } else if (r.call === 'in') {
       if (!play || !needsGoodPass(play)) return;
       word = `${play.short.toUpperCase()}!`;
       sub = 'in system';
+    } else if (r.call === 'semi') {
+      const run = this.semiRun(r);
+      if (this.position === 'MB') {
+        word = run ? `${run.short.toUpperCase()}!` : 'NO QUICK';
+        sub = run ? 'semi-system · only if you are up' : 'semi-system';
+      } else {
+        // (a high ball stays your high ball: nothing to call)
+        if (!play || !run || (run === play && !needsGoodPass(run))) return;
+        word = `${run.short.toUpperCase()}!`;
+        sub = 'semi-system';
+      }
     } else if (r.call === 'out') {
       word = 'HIGH!';
       sub = this.position === 'MB' ? 'out of system · no quick' : 'out of system';
@@ -191,15 +265,199 @@ export class MiniRally extends Mode {
     }
     const s = r.setter;
     // (the 0.42 m a call's bubble sits over a head stays written in these callbacks: see MINI_RALLY in config)
-    g.hud.call(this.setterName(s), word, sub, r.call === 'in' ? 'in' : 'out', (out) =>
+    const call = cover ? 'out' : r.call;
+    g.hud.call(this.setterName(s), word, sub, call === 'in' || call === 'semi' ? call : 'out', (out) =>
       out.set(s.rpos.x, s.rpos.y + s.height + 0.42, s.rpos.z),
     );
-    g.events.emit('setterCall', { athlete: s, call: r.call });
+    g.events.emit('setterCall', { athlete: s, call });
+  }
+
+  /**
+   * You can't get to the second ball (H, or called for you at the read): a team-mate takes it, your
+   * hitters wait for a high ball, and you say so. Once per ball.
+   */
+  private callHelp(): void {
+    const g = this.g;
+    if (this.helpFor === g.ball.lastTouch) return;
+    this.helpFor = g.ball.lastTouch;
+    for (const k of SETTER_KEYS) holdForHigh(this.hitters, k);
+    applyCalls(this.hitters, this.setterCalls, true);
+    g.hud.call('YOU', 'HELP!', "can't get there", 'out', (out) => out.set(g.me.rpos.x, g.me.rpos.y + g.me.height + 0.42, g.me.rpos.z));
+    g.events.emit('setterCall', { athlete: g.me, call: 'help' });
+  }
+
+  /** off this semi-system pass, the set you run (null: the middle, no quick from there) */
+  private semiRun(r: SetterRead): SetPlay | null {
+    const play = this.play;
+    return play ? semiPlay(this.position as SetterKey, play, r.at, 1) : null;
   }
 
   /** who is setting for us: the setter, or the libero backing up when the setter played the first ball */
   private setterName(a: Athlete): string {
     return a === this.home.players.get('S') ? 'SETTER' : 'LIBERO';
+  }
+
+  /**
+   * What the user's attack is heading for (the approach assist, `rallyAttackPhase`). On our pass:
+   * the run's start of the route they called (or their position's), or, for a called quick or fast
+   * set, the run to it from the pass, as the AI hitters plan theirs. Then any set to them.
+   * A read: the run's key and whether you have been at its start are kept by the simulation step
+   * (`trackRun`), so what the assist does never depends on whether the run-up guide is drawn.
+   */
+  userAttack(): AttackTarget | null {
+    const at = this.attackPhase();
+    if (!at) return null;
+    if (at.phase === 'set') return { kind: 'ball', key: at.lt };
+    const g = this.g;
+    const { play, lane } = this.yourCall();
+    // off the net first: until you are near your run's start, the run is planned from there, not from
+    // where you stand (from the net a fast set would be a jump on the spot)
+    const key = this.runKey(at.lt, play);
+    // (once you are at your start for this run, the run is on: running it takes you off the start,
+    // and that must never send you back to it. MatusGib, 2026-12-11: on an inside ball the assist
+    // "stops running too early", pulled back to the start 0.9 m into the run)
+    if (at.defending || (this.atStartFor !== key && this.offYourStart(lane))) return { kind: 'start', x: lane.sx, z: lane.sz, key };
+    if (play && isQuick(play)) {
+      const ps = this.home.passToSetter(g);
+      if (ps) return { kind: 'quick', spot: quickSpot(ps.x, 1, play.inFront), tTakeoff: ps.t, key };
+    }
+    // a fast set: where the setter's arc meets the hand, from where the pass meets the setter
+    const fast = play && lane.apexAbove < SPIKE_DRILL.guide.fastSetApex ? this.expectedSet(lane, key) : null;
+    return fast ?? { kind: 'start', x: lane.sx, z: lane.sz, key };
+  }
+
+  /**
+   * Where the user's attack stands (`rallyAttackPhase`): a run to start ('start', also for a ball
+   * we must defend: `defending`) or a set to them ('set'). Null: no attack of theirs. A read.
+   */
+  private attackPhase(): { phase: 'start' | 'set'; lt: object; defending: boolean } | null {
+    const g = this.g;
+    const me = g.me;
+    if (g.autoUser) return null;
+    const lt = g.ball.lastTouch;
+    if (!lt || lt.kind === 'serve' || lt.kind === 'feed') return null;
+    const home = this.home;
+    // a ball we must defend, read as it is played (`TeamAI.situation`), coming down on our side
+    const sit = home.situation;
+    const toUs = g.ball.pos.z > 0 || g.ball.ensurePrediction(g.env).land.z > 0;
+    const defending = toUs && (sit === 'theirHit' || sit === 'theirFree' || lt.kind === 'block');
+    const phase = rallyAttackPhase({
+      frontRowHitter: this.position === 'OH' || this.position === 'OPP' || this.position === 'MB',
+      playingIt: this.userSetsNext() || this.yourBackupSet || this.yourFreeBall,
+      ourSide: lt.side === 1,
+      touches: home.touches,
+      overpass: home.overpass(g),
+      byMe: lt.athlete === me,
+      setForMe: home.setFor === me,
+      setForThisTouch: home.setForTouch === lt,
+      live: this.phase === 'live' && g.ballLive,
+      defending,
+      receiving: home.receiver === me,
+    });
+    return phase ? { phase, lt, defending } : null;
+  }
+
+  /**
+   * Keep your run on its ball and call, once a simulation step (the end of `step`): a run is this
+   * ball's and this call's, so a new call before the setter has called the pass is a new run,
+   * planned and timed again; and once you are at your start for it, the run is on.
+   * Here and not in `userAttack`: that is read on the frame too, by the run-up guide, and a latch
+   * written there made the assist's run depend on whether the guide was drawn (review of #213).
+   */
+  private trackRun(): void {
+    const at = this.attackPhase();
+    if (at?.phase !== 'start') return;
+    const { play, lane } = this.yourCall();
+    const k = this.runKeyOf;
+    if (!k || k.touch !== at.lt || k.play !== play) {
+      // (the key a frame read for this run before this step is the one it keeps: `runKey`)
+      this.runKeyOf = { touch: at.lt, play, key: this.nextKey };
+      this.nextKey = {};
+    }
+    if (!at.defending && !this.offYourStart(lane)) this.atStartFor = this.runKeyOf!.key;
+  }
+
+  /**
+   * The key of the run to `touch` on `play`: the same object while both are. A read: a call made on
+   * the frame, before the next step has kept it (`trackRun`), gets the key that step will keep.
+   */
+  private runKey(touch: unknown, play: SetPlay | null): object {
+    const k = this.runKeyOf;
+    return k && k.touch === touch && k.play === play ? k.key : this.nextKey;
+  }
+  private runKeyOf: { touch: unknown; play: SetPlay | null; key: object } | null = null;
+  /** the key the next new run gets (handed out by `runKey` before `trackRun` keeps it) */
+  private nextKey: object = {};
+  /** the run you have been at the start of (its run is on, wherever it takes you) */
+  private atStartFor: object | null = null;
+
+  /** you are still more than `ASSIST.approach.transitionNear` m from your run's start: go there first */
+  private offYourStart(lane: { sx: number; sz: number }): boolean {
+    const me = this.g.me;
+    return Math.hypot(me.pos.x - lane.sx, me.pos.z - lane.sz) > ASSIST.approach.transitionNear;
+  }
+
+  /** your call (or your position's first) as you run it on this ball (off a semi-system pass, the set it allows: `TeamAI.userCall`) and its lane */
+  private yourCall(): { play: SetPlay | null; lane: ReturnType<typeof laneFor> } {
+    const play = this.home.userCall() ?? SET_PLAYS[this.position]?.[0] ?? null;
+    return { play, lane: play?.lane ?? laneFor(this.position, 1) };
+  }
+
+  /** the set to `lane` off our pass (`key`), as the setter's arc will send it: where and when it meets your hand (null: the pass is not to the setter) */
+  private expectedSet(lane: ReturnType<typeof laneFor>, key: unknown): AttackTarget | null {
+    const g = this.g;
+    const ps = this.home.passToSetter(g);
+    if (!ps) return null;
+    const from = { x: 0, y: 0, z: 0 };
+    g.ball.ensurePrediction(g.env).posAt(ps.t, from);
+    const y = attackHeight(g.me);
+    const contact = new THREE.Vector3(lane.x, y, lane.z);
+    const arc = solveApex(from, contact, laneApex(lane, from, y), { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
+    return { kind: 'point', contact, tc: ps.t + arc.T, key };
+  }
+
+  /** the run the run-up guide shows, worked out once per pass of ours */
+  private expected: { key: unknown; target: AttackTarget } | null = null;
+
+  /**
+   * The run the run-up guide shows (the take-off spot, the path from your run's start, the timing
+   * rings), and where that run starts. As our pass goes up it is the set your call would get off
+   * it, timed off the pass, so the rings are closing before the setter's touch; once a set is
+   * yours it is that ball. A set to someone else does not stop it: you run your approach anyway, as
+   * every hitter does (it holds their block), and the rings play out.
+   */
+  runGuide(): { target: AttackTarget; from: { x: number; z: number } } | null {
+    const g = this.g;
+    const lt = g.ball.lastTouch;
+    const home = this.home;
+    // (once the point is over there is no run, not even one still playing out)
+    if (g.autoUser || !lt || lt.kind === 'serve' || lt.kind === 'feed' || this.phase !== 'live' || !g.ballLive) {
+      this.expected = null;
+      return null;
+    }
+    const { lane } = this.yourCall();
+    const from = { x: lane.sx, z: lane.sz };
+    const attack = this.userAttack();
+    if (lt.side !== 1 || lt.kind === 'block') {
+      // a ball to defend: where your run starts, to go to now
+      this.expected = null;
+      return attack?.kind === 'start' ? { target: attack, from } : null;
+    }
+    if (attack?.kind === 'ball') return { target: attack, from };
+    // still on your way to your run's start: that spot, and no run timed from where you are yet
+    if (home.touches === 1 && attack?.kind === 'start' && this.atStartFor !== attack.key && this.offYourStart(lane))
+      return { target: attack, from };
+    if (home.touches === 1 && attack) {
+      let e = this.expected;
+      if (!e || e.key !== attack.key) {
+        const t = attack.kind === 'start' ? (this.expectedSet(lane, attack.key) ?? attack) : attack;
+        e = this.expected = { key: attack.key, target: t };
+      }
+      return { target: e.target, from };
+    }
+    // the set went to someone else: your run plays out
+    if (home.touches === 2 && lt.athlete !== g.me && this.expected) return { target: this.expected.target, from };
+    return null;
   }
 
   /** the setter played our first ball and the second is the user's to set (the user is the libero) */
@@ -228,8 +486,9 @@ export class MiniRally extends Mode {
     const awayForm = this.servingSide === -1 ? 'defense' : 'receive';
     this.home.serving = this.servingSide === 1;
     this.away.serving = this.servingSide === -1;
-    this.home.place(homeForm);
-    this.away.place(awayForm);
+    // (after a point everyone on its feet walks the rest: only a straggler is put on its spot, as the serve goes: `straggle`)
+    this.home.place(homeForm, first ? 0 : Infinity);
+    this.away.place(awayForm, first ? 0 : Infinity);
     const spot = this.home.formSpot(homeForm, USER_SLOT[this.position]);
     const me = g.me;
     if (first) g.placeUser(spot.x, spot.z, 0);
@@ -237,7 +496,7 @@ export class MiniRally extends Mode {
     this.phase = 'prepare';
     this.t = 0;
     this.userTouches = 0;
-    this.outOfSystem = false;
+    this.pass = 'in';
     // (after a point the calls were freed at its end, so what you picked since stays; a re-serve
     // in the middle of a rally frees them here)
     if (this.setterCalls.locked) this.setterCalls.nextBall(g.settings.keepSetPick);
@@ -265,7 +524,10 @@ export class MiniRally extends Mode {
   }
 
   private updateScore(): void {
-    const call = this.play ? ` · call ${this.callIdx + 1}: ${this.play.name}` : '';
+    const n = this.callNext;
+    const next = this.plays && n !== undefined ? ` · next: ${this.plays[n].name}` : '';
+    const call = this.play ? ` · call ${this.callOn + 1}: ${this.play.name}${next}` : '';
+    this.scoreCall = `${this.callOn}/${n}`;
     // the bare score marks the serving side with ● on its side of the score, as a scoreboard's serve light does
     const serve = this.servingSide === 1;
     this.g.hud.setScore(
@@ -282,12 +544,7 @@ export class MiniRally extends Mode {
       c.canCall = this.userSetter;
       c.readKeys(this.keys);
       // H: you can't get to it. A team-mate takes the second ball, and your hitters wait for a high ball
-      if (g.keyPressed('KeyH') && this.userSetsNext() && this.home.askHelp()) {
-        for (const k of SETTER_KEYS) holdForHigh(this.hitters, k);
-        applyCalls(this.hitters, c, true);
-        g.hud.call('YOU', 'HELP!', "can't get there", 'out', (out) => out.set(g.me.rpos.x, g.me.rpos.y + g.me.height + 0.42, g.me.rpos.z));
-        g.events.emit('setterCall', { athlete: g.me, call: 'help' });
-      }
+      if (g.keyPressed('KeyH') && this.userSetsNext() && this.home.askHelp()) this.callHelp();
       if (c.takeLate()) g.hud.message('Too late to change it · they are committed', SET_PICK.late);
       const yours = this.userSetsNext();
       const oos = this.outOfSystem || !this.userSetter;
@@ -309,8 +566,41 @@ export class MiniRally extends Mode {
         this.pickRing.fade(SET_PICK.ring.lit, dt);
       }
     }
+    this.drawRun(dt);
     if (!this.plays) return;
     for (let i = 0; i < this.plays.length; i++) if (this.g.keyPressed('Digit' + (i + 1))) this.selectCall(i);
+    // the ball the setter called is played out: your next-ball call is this ball's now
+    if (this.scoreCall !== `${this.callOn}/${this.callNext}`) this.updateScore();
+  }
+
+  /**
+   * The run-up guide (Settings), for your run (`runGuide`): the take-off spot, the path to it from
+   * your run's start with the line to jump from, and the timing rings for a straight sprint from
+   * where you are (on the floor round your feet, or round the crosshair in first person). With no
+   * run to time yet (the pass is not to the setter), the spot is where your run starts.
+   */
+  private drawRun(dt: number): void {
+    const g = this.g;
+    const me = g.me;
+    const run = g.settings.runUpGuide ? this.runGuide() : null;
+    const target = run?.target ?? null;
+    const plan = this.runCue.update(me, target, g.simTime, () => g.ball.ensurePrediction(g.env));
+    const rings = runRings(plan ? plan.tStart : -1, plan ? plan.tPress : -1, g.simTime, me.state === 'ground');
+    const fp = g.rig.mode === 'fp';
+    g.hud.runRings(rings.run, rings.jump, fp);
+    this.guide.update(
+      {
+        spot: guideSpot(target, plan),
+        from: run && plan ? run.from : null,
+        plant: plan ? this.runCue.plant : null,
+        feet: me.rpos,
+        pulse: 0,
+        urge: false,
+        untilRun: fp ? null : rings.run,
+        untilJump: fp ? null : rings.jump,
+      },
+      dt,
+    );
   }
 
   /** your routes as a hitter, and the play our setter has called (the route strip and panel) */
@@ -320,7 +610,8 @@ export class MiniRally extends Mode {
     return {
       position: this.position as RouteView['position'],
       plays: this.plays,
-      on: this.callIdx,
+      on: this.callOn,
+      next: this.callNext,
       play: this.home.playView(),
       high: read?.call === 'out',
     };
@@ -355,13 +646,17 @@ export class MiniRally extends Mode {
     // the user as setter: their hitters at their calls. As the libero backing up the setter (who
     // played the first ball) the set is out of system: high balls to the pins, no quick, no pipe
     const backup = a !== this.home.players.get('S');
-    const far = Math.hypot(a.pos.x - SETTER_SPOT.x, a.pos.z - SETTER_SPOT.z) > this.home.ai.outOfSystem;
-    const opts = callOptions(this.g, this.hitters, this.setterCalls, backup || this.outOfSystem || far);
+    const call = backup ? 'out' : worseCall(this.pass, passCall(a.pos, a.side));
+    const opts = callOptions(this.g, a, this.hitters, this.setterCalls, call === 'out');
     return backup ? opts.filter((o) => o.key !== 'PIPE') : opts;
   }
 
   setPick(a: Athlete): SetPick | null {
     return a === this.g.me ? this.setterCalls.pick : null;
+  }
+
+  setPresses(a: Athlete): number {
+    return a === this.g.me ? this.setterCalls.presses : 0;
   }
 
   /** the setter picks any hitter; the libero, backing up, only the pins (a high ball) */
@@ -398,7 +693,7 @@ export class MiniRally extends Mode {
   hint(): string {
     const g = this.g;
     const me = g.me;
-    if (this.home.receiver === me) return `YOUR BALL · ${kbd('E')} pass / dig`;
+    if (this.home.receiver === me) return `YOUR BALL · ${kbd('E')} pass / dig (twice: dive)`;
     if (this.yourFreeBall)
       return this.home.touches === 1
         ? `YOUR BALL · the setter can't get there · ${kbd('E')} bump it high / ${kbd('RMB')} set a pin`
@@ -414,6 +709,12 @@ export class MiniRally extends Mode {
     const read = this.hitter && this.home.touches === 1 ? this.read : null;
     const who = read ? this.setterName(read.setter) : 'SETTER';
     if (read?.call === 'out') return `${who}: HIGH · out of system · ${me.role === 'MB' ? 'no quick this time' : 'wait for the high ball'}`;
+    if (read?.call === 'semi') {
+      const run = this.semiRun(read);
+      if (me.role === 'MB')
+        return `${who}: semi-system · ${run ? `run the ${run.short.toLowerCase()}, it may still come` : 'no quick this time'}`;
+      return `${who}: semi-system · ${run ? `your ${run.short.toLowerCase()}` : 'your set'}`;
+    }
     if (read?.call === 'help') return `${who}: HELP · they can't get to it · no set this time`;
     if ((me.role === 'MB' || (this.play && isQuick(this.play))) && this.home.passToSetter(g))
       return `QUICK · ${read ? 'in system · ' : ''}run in now · ${kbd('Space')} as the setter touches it · hold/release ${kbd('LMB')}`;
@@ -430,12 +731,6 @@ export class MiniRally extends Mode {
     return `${kbd('WASD')} move · ${kbd('E')} pass · ${kbd('LMB')} attack · ${kbd('RMB')} block/set · ${kbd('V')} camera${calls}`;
   }
 
-  teardown(): void {
-    super.teardown();
-    // your athlete leaves the rally's team: every drill plays at Pro
-    this.g.me.ai = AI;
-  }
-
   restartRep(): void {
     this.prepare();
   }
@@ -447,6 +742,11 @@ export class MiniRally extends Mode {
 
   ballDead(): boolean {
     return !this.g.ballLive || super.ballDead();
+  }
+
+  /** a point is on: from its serve's toss until the ball is dead */
+  countsIn(): boolean {
+    return this.phase === 'live' || (this.phase === 'serve' && this.tossAfter === null);
   }
 
   /** their server has left the floor (or swung at a float's toss): the serve is about to be struck */
@@ -467,12 +767,20 @@ export class MiniRally extends Mode {
   }
 
   step(dt: number): void {
+    this.stepPoint(dt);
+    // (after everything the step changed: the frame reads your run as the step leaves it)
+    this.trackRun();
+  }
+
+  /** the point: the serve, the rally, the calls and the words, and the dead ball */
+  private stepPoint(dt: number): void {
     const g = this.g;
     this.t += dt;
     if (this.tossAfter !== null && g.ball.lastLaunchT > this.tossAfter) {
       this.tossT = g.ball.lastLaunchT;
       this.tossAfter = null;
     }
+    this.home.autoHelp = g.settings.autoHelp;
     this.home.step();
     this.away.step();
     // "your ball" cue (once per ball), also for the second ball when the user backs up the setter
@@ -485,8 +793,8 @@ export class MiniRally extends Mode {
       const mine = lt?.athlete === g.me;
       if (lt && this.setterCalls.touched({ mine, kind: lt.kind, ours: lt.side === 1 }, this.home.touches, g.settings.keepSetPick)) {
         // a pass for you to set: your hitters run your calls (the fast ones before your touch)
-        this.outOfSystem = false;
-        if (this.userSetter && !mine) this.outOfSystem = startCallRuns(g, g.me, this.hitters, this.setterCalls);
+        this.pass = 'in';
+        if (this.userSetter && !mine) this.pass = startCallRuns(g, g.me, this.hitters, this.setterCalls);
       }
     }
     // until the pass, your hitters line up for your calls
@@ -531,6 +839,14 @@ export class MiniRally extends Mode {
     switch (this.phase) {
       case 'prepare':
         if (this.t > T.prepare && !g.wheelOpen) {
+          this.home.straggle(this.servingSide === 1 ? 'defense' : 'receive', AI.between.keep);
+          this.away.straggle(this.servingSide === -1 ? 'defense' : 'receive', AI.between.keep);
+          // still over the net as the serve comes (their side is closed until it is struck): on your
+          // spot, the camera with you (`placeUser`)
+          if (g.me.pos.z * g.me.side < 0) {
+            const spot = this.home.formSpot(this.servingSide === 1 ? 'defense' : 'receive', USER_SLOT[this.position]);
+            g.placeUser(spot.x, spot.z, 0);
+          }
           this.phase = 'serve';
           this.t = 0;
           this.tossAfter = g.ball.lastLaunchT;
@@ -610,7 +926,17 @@ export class MiniRally extends Mode {
       else this.reason = 'BALL DOWN';
     } else
       this.reason =
-        o.kind === 'out' ? 'OUT' : o.kind === 'antenna' ? 'ANTENNA' : o.kind === 'under-net' ? 'UNDER THE NET' : 'OUTSIDE ANTENNA';
+        o.kind === 'out'
+          ? 'OUT'
+          : o.kind === 'antenna'
+            ? 'ANTENNA'
+            : o.kind === 'under-net'
+              ? 'UNDER THE NET'
+              : o.kind === 'their-space'
+                ? 'IN THEIR SPACE'
+                : o.kind === 'interference'
+                  ? 'INTERFERENCE'
+                  : 'OUTSIDE ANTENNA';
     this.endPoint(o.winner);
   }
 
@@ -621,6 +947,8 @@ export class MiniRally extends Mode {
     this.t = 0;
     g.ballLive = false;
     g.judge.disarm();
+    // a fault the drill calls itself (four touches, a lift) leaves the ball in the air: the whistle has gone
+    g.ball.callDead(g.simTime);
     // the next ball is a new one to call: the keys and the wheel open while the banner shows
     this.setterCalls.nextBall(g.settings.keepSetPick);
     if (winner === 1) this.scoreHome++;
@@ -634,17 +962,9 @@ export class MiniRally extends Mode {
     const C = MINI_RALLY.crowd;
     g.crowd(mine ? (this.reason === 'YOUR KILL' ? C.yourKill : C.yours) : C.theirs, mine);
     this.updateScore();
-    // everyone relaxes towards their spots while the banner shows
-    for (const team of [this.home, this.away]) {
-      for (const [slot, a] of team.players) {
-        if (a.isUser) continue;
-        const b = team.brains.get(a);
-        if (b) {
-          b.job = 'base';
-          b.spot = team.formSpot('defense', slot);
-        }
-        a.cmd.faceYaw = netYaw(a.side);
-      }
-    }
+    // while the banner shows everyone jogs to where the next serve puts them (no jump into place
+    // when it is set up, and no snap of the body to the net: each brain turns it)
+    this.home.nextServe(winner === 1);
+    this.away.nextServe(winner === -1);
   }
 }

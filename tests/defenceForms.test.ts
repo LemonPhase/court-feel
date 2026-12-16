@@ -4,6 +4,7 @@ import { BlockerBrain } from '../src/ai/blocker';
 import { Athlete, type PassForm } from '../src/game/athlete';
 import type { Brain } from '../src/game/brains';
 import type { ContactEvent } from '../src/game/contact';
+import { diveReach } from '../src/game/dive';
 import contactSource from '../src/game/contact.ts?raw';
 import { Rng, yawFromDir } from '../src/core/mathx';
 import { makeBall, stepBall, type V3 } from '../src/physics/ball';
@@ -111,7 +112,7 @@ function play(opts: {
     }
     if (state.p.y <= BALL.radius + 0.01) break;
   }
-  return { e, off: e ? Math.hypot(e.target.x - TARGET.x, e.target.z - TARGET.z) : NaN, vy: v.y, v, up: top - at.y, over };
+  return { e, off: e ? Math.hypot(e.target.x - TARGET.x, e.target.z - TARGET.z) : NaN, vy: v.y, v, up: top - at.y, top, over };
 }
 
 /** a spike from their outside at 20 m/s, met by our defender's platform `side` m to their right */
@@ -162,11 +163,9 @@ describe('how a defender plays the first ball', () => {
 
 /** where a diver's hands are `T` s into a dive along unit (dx, dz) from (0, 6), launched from a run at `run` m/s (PLAYER.dive*) */
 function handsAt(T: number, dx: number, dz: number, run = 0): V3 {
-  const v0 = Math.max(PLAYER.diveSpeed, run);
-  const ts = Math.min(T, v0 / PLAYER.diveDecel);
   const p = Math.min(1, T / PLAYER.diveDown);
   const k = p * p * (3 - 2 * p);
-  const along = v0 * ts - 0.5 * PLAYER.diveDecel * ts * ts + 0.45 + (PLAYER.diveArm - 0.45) * k;
+  const along = diveReach(run, T);
   return { x: dx * along, y: H * 0.34 + (CONTACT.diveLow - H * 0.34) * k, z: 6 + dz * along };
 }
 
@@ -183,7 +182,7 @@ describe('a dive (PLAYER.dive*, CONTACT.diveOut)', () => {
     );
   });
 
-  it('slides along the floor: from a sprint about 3 m on the chest, and the diver is up only once the slide has stopped', () => {
+  it('goes as far as the run into it: from a sprint three times as far as from standing, and the diver is up only once the slide has stopped', () => {
     const slide = (run: number) => {
       const a = new Athlete('L', 1);
       a.place(0, 6, 0);
@@ -191,22 +190,31 @@ describe('a dive (PLAYER.dive*, CONTACT.diveOut)', () => {
       a.dive(yawFromDir(0, -1));
       let t = 0;
       let stopped = -1;
+      const speeds: number[] = [];
       while (a.state === 'dive' && t < 5) {
         t += DT;
         a.step(DT, t);
+        speeds.push(a.speed);
         if (stopped < 0 && a.speed < 1e-3) stopped = t;
       }
-      return { d: 6 - a.pos.z, down: t, stopped };
+      return { d: 6 - a.pos.z, down: t, stopped, speeds };
     };
     const sprint = slide(5);
-    // a body sliding on a hardwood floor brakes at about 0.4 g
-    expect(sprint.d).toBeGreaterThan(2.8);
-    expect(sprint.d).toBeLessThan(3.6);
+    expect(sprint.d).toBeGreaterThan(3.2);
+    expect(sprint.d).toBeLessThan(4);
+    // nothing brakes a body in the air; the floor does
+    const landed = Math.floor(PLAYER.diveAir / DT);
+    expect(sprint.speeds[landed - 2]).toBeCloseTo(5, 5);
+    expect(sprint.speeds[landed + 2]).toBeLessThan(5 - PLAYER.diveLand);
     expect(sprint.down).toBeGreaterThanOrEqual(sprint.stopped + PLAYER.diveGetUp - DT);
     // a longer slide keeps them down longer than a dive from a standstill
     const still = slide(0);
-    expect(still.d).toBeGreaterThan(1.2);
     expect(sprint.down).toBeGreaterThan(still.down);
+    // which is a short one: there is no speed yet, the leg has to push the body up to it
+    expect(still.d).toBeLessThan(sprint.d / 3 + 0.05);
+    expect(still.speeds[0]).toBeLessThan(0.5);
+    expect(Math.max(...still.speeds)).toBeGreaterThan(2);
+    expect(Math.max(...still.speeds)).toBeLessThan(PLAYER.diveSpeed);
   });
 
   it('a ball on the middle of the arms goes up for a team-mate; one at full stretch barely gets up, and goes on the way the diver and the ball were going', () => {
@@ -262,8 +270,11 @@ describe('a dive (PLAYER.dive*, CONTACT.diveOut)', () => {
   it('an AI dive is aimed no higher than a dive can send it: a clean one goes up as high as it was aimed (AI.diveUp, CONTACT.passPower.dive)', () => {
     const hands = handsAt(PLAYER.diveDown * 1.5, -1, 0);
     const high = AI.diveUp.apex[1];
-    const x = diveAt(0, { x: hands.x + 1.5, y: 0.9, z: hands.z - 1.5, apex: hands.y + high });
-    expect(x.up).toBeGreaterThan(high - 0.1);
+    const aim = { x: hands.x + 1.5, y: 0.9, z: hands.z - 1.5, apex: hands.y + high };
+    const x = diveAt(0, aim);
+    // (its peak against the apex it was aimed at: the touch is met a little above the hands, as the
+    // ball comes within `CONTACT.centred` of them, and the rise from there is that much less)
+    expect(x.top).toBeGreaterThan(aim.apex - 0.1);
   });
 });
 
@@ -418,6 +429,8 @@ describe('the ball off the block', () => {
     expect(yours).toEqual(theirs);
   });
 
+  /** a ball the setter takes this far (m) from their spot is no pass to run an offence off (the old in-system circle) */
+  const OFF_SPOT = 1.6;
   /** a ball off their block coming down onto our coverer's platform at (0, 5.55): `T` s from `from` */
   const cover = (from: V3, T: number, lead: number, rand?: () => number, offTheirBlock = true, recycle = false) =>
     play({ from, to: { x: 0, y: H * 0.34, z: 6 - 0.45 }, T, lead, offTheirBlock, recycle, rand });
@@ -436,11 +449,11 @@ describe('the ball off the block', () => {
     expect(passed.e?.note).not.toBe('Covered');
     expect(slow.off).toBeLessThan(hard.off);
     expect(slow.off).toBeGreaterThan(passed.off);
-    expect(passed.off).toBeLessThan(AI.outOfSystem);
+    expect(passed.off).toBeLessThan(OFF_SPOT);
     // the stuff is out of the coverer's control: up, within a few metres of where it was dug
     const near = Math.hypot(hard.e.target.x - hard.e.point.x, hard.e.target.z - hard.e.point.z);
     expect(near).toBeLessThanOrEqual(CONTACT.covered.stuff.pop[1] + 0.01);
-    expect(hard.off).toBeGreaterThan(AI.outOfSystem + 1);
+    expect(hard.off).toBeGreaterThan(OFF_SPOT + 1);
   });
 
   it('a stuff kept up is mostly luck: low and flat or high, short or long, any direction; the recycled ball still goes up to the setter', () => {
@@ -468,7 +481,7 @@ describe('the ball off the block', () => {
     expect(mean(stuffs, rise)).toBeLessThan(mean(recycled, rise) - 0.5);
     expect(mean(stuffs, (c) => c.off)).toBeGreaterThan(mean(recycled, (c) => c.off) + 1);
     // few of them are a pass the setter can run an offence off
-    expect(stuffs.filter((c) => c.off < AI.outOfSystem).length).toBeLessThan(8);
+    expect(stuffs.filter((c) => c.off < OFF_SPOT).length).toBeLessThan(8);
   });
 
   it('no two covers of a stuff come off the same: the ball goes up somewhere near the coverer', () => {

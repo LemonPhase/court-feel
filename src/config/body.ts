@@ -10,7 +10,7 @@
 // the set jump (`setJump`: how high the hop is, when the body goes up for it), landing recovery, a
 // dive and how long getting up from it takes (`diveTime`, `diveGetUp`, or a long slide to a stop
 // and the get-up), air turning, where team-mates at the net meet shoulder to shoulder (`shoulder`),
-// the dive (`diveSpeed`, `diveDecel`, `diveArm`, `diveDown`, `diveTime`), the walk back between
+// the dive (`diveSpeed`, `divePush`, `diveAir`, `diveLand`, `diveDecel`, `diveHands`, `diveArm`, `diveDown`, `diveTime`), the walk back between
 // reps (`walkBack`: how long the jog may take before the player is put on the spot, how near counts
 // as back, when the game lets go of a player who walks themselves)
 
@@ -144,6 +144,21 @@ export const PLAYER = {
   /** a player's centre stops this far (m) short of the middle of the boards round the free zone: half the 0.25 m board and a bit more than half a body's width, so a player who runs at them meets them and does not go through */
   boardRoom: 0.4,
   /**
+   * From a player's centre to the outer edge of their foot (m): over on the other team's side, out
+   * wide, the whole foot stays off their court, lines included (FIVB 11.2.2.2, casebook 3.18), so the
+   * centre stays this far outside them. Our own estimate (half a stance and a shoe).
+   */
+  courtFoot: 0.2,
+  /** how near (m) a player's centre comes to the centre line in the court: the foot may touch it, never pass it (11.2.2.1) */
+  feetOffNet: 0.22,
+  /**
+   * Under the net out wide (FIVB 10.1.2): a player going under the net or its cable bends low from
+   * `from` m off the net's line, all the way down by `full` m (half a stride, the shoulders reaching
+   * it), and runs at `speed` of their pace bent like that. Our own estimates (a crouched run is about
+   * two thirds of a run; nobody has timed it).
+   */
+  duck: { from: 0.9, full: 0.35, speed: 0.65 },
+  /**
    * Over the boards (`Athlete` state `hurdle`): a player running at the boards while the live ball is
    * past them, or will come down past them, on their half (`Athlete.openBoard`) hurdles them by
    * themselves, as a player chasing a shanked ball into the stands does. They take off within
@@ -183,29 +198,64 @@ export const PLAYER = {
   setJump: { height: 0.7, near: 0.35, maxDrift: 1.5, late: 0.05 },
   landRecover: 0.2,
   /**
-   * A dive (AI defenders, at a ball the platform can't reach on foot): the body goes hands-first
-   * along the floor at `diveSpeed` m/s or the run's speed, sliding to a stop at `diveDecel` m/s²; the
-   * hands are at full stretch, `diveArm` m past the feet and `CONTACT.diveLow` m off the floor,
+   * A dive (at a ball the platform can't reach on foot; the player's is a double press,
+   * `TIMING.doublePress`): the body goes hands-first along the floor at the speed the player runs
+   * into it. From standing or slower than `diveSpeed` m/s the leg pushes it on at `divePush` m/s²
+   * for the first `diveDown` s, so a standing dive is short and a sprint's is long. Nothing slows
+   * the body in the air; `diveAir` s in it lands, loses `diveLand` m/s to the floor and slides to a
+   * stop at `diveDecel` m/s²; the hands go from `diveHands` m past the feet, as
+   * on a platform, to full stretch, `diveArm` m past them and `CONTACT.diveLow` m off the floor,
    * `diveDown` s after it starts, and the player is up again after `diveTime` s, or `diveGetUp` s
    * after a longer slide stops (`Athlete.diveUpT`), the last `diveGetUp` s of it pushing up off the
    * floor (then `landRecover` s more to be moving). With a run-up that is a ball about 2.5-3 m away
-   * dug off the floor (a sprawl or a pancake). The slide is a body on its chest and thighs on a
-   * hardwood court: a friction coefficient of about 0.4, so about 4 m/s² of braking, and a dive from
-   * a 5 m/s sprint slides about 3 m (an estimate from that, not a measurement; MatusGib,
-   * 2026-11-20: a diver "should slide on the floor more and travel a larger distance on the ground
-   * not just fall over"; it was 6 m/s², 2 m from a sprint).
+   * dug off the floor (a sprawl or a pancake).
+   * Where the speeds come from: young goalkeepers leave the floor in a dive at 3.5-3.9 m/s
+   * (doi.org/10.3390/s22197519), and elite ones, diving from standing, take about a second to a low
+   * ball and are still under 1 m/s at the first leg's push (doi.org/10.3389/fspor.2019.00015). At
+   * 10 m/s² the game's push gets them to 3 m/s, a little under that, but much sooner: at the
+   * goalkeepers' pace no ball a standing defender sees late could be dived for. The slide is a body
+   * on its chest and thighs on a hardwood court: sports floors have a friction coefficient of
+   * 0.4-0.6, so about 5 m/s² of braking. `diveAir` and `diveLand` are judgement. A dive from a 5 m/s
+   * sprint goes about 3.6 m, half of it on the floor, and one from standing about 1.2 m, the hands a
+   * metre further (estimates from those numbers: no measured distance of a
+   * volleyball dive was found; MatusGib, 2026-11-20: a diver "should slide on the floor more and
+   * travel a larger distance on the ground not just fall over"; 2026-12-05: a dive from standing is
+   * not the same as one from a full run).
    * From hitting the floor to standing takes a player about a second: the push up from the chest
    * alone is 0.5-0.7 s. 1.5 s for the whole dive (it was 1.1 s, with 0.4 s to get up: back on the
    * feet almost as they landed) is an estimate from that, not a measured figure: no study of
    * get-up times after a volleyball dive was found (MatusGib, 2026-11-15: a bit longer).
    */
   diveSpeed: 3.5,
-  diveDecel: 4,
+  divePush: 10,
+  diveAir: 0.38,
+  diveLand: 0.8,
+  diveDecel: 5,
+  diveHands: 0.45,
   diveArm: 1.0,
   diveDown: 0.3,
   diveTime: 1.5,
   diveGetUp: 0.6,
+  /**
+   * How much floor a diver's body takes up, as it is drawn (in body heights; measured on the drawn
+   * dive for 1.82-2.04 m players at 0-6.5 m/s, ball played or not): the fingertips are up to `reach`
+   * ahead of the feet's point for the first `until` s (the arms' full stretch), then up to `slide`
+   * while the body slides on its chest, and the arms and legs up to `side` out to each side. The
+   * boards, the stands' wall, the posts and the referee's stand stop that whole body, not only the
+   * feet's point: a slide stops where it meets one, and a dive that would go into one is not begun
+   * (`diveRoom.ts`; MatusGib, 2026-12-11: a dive went through the advertising boards). `board` (m) is
+   * half the boards' 0.25 m depth (the arena's).
+   */
+  diveBody: { reach: 0.72, slide: 0.65, until: 0.5, side: 0.28, board: 0.125 },
   bodyTurnRate: 14,
+  /**
+   * An AI player's body turns no faster than this (rad/s) on the floor: the body eases to its
+   * facing at `bodyTurnRate`, which on its own turns a big change of facing at whatever speed the
+   * gap asks for (a half turn at over 40 rad/s: on screen a spin, the player seeming to jump in
+   * place; MatusGib, 2026-12-03). A quick pivot turns a player round in about a third of a second:
+   * 9 rad/s, a half turn in 0.35 s. Our number. Your own body follows your camera, as before.
+   */
+  bodyTurnMax: 9,
   /**
    * airborne: max body rotation from the takeoff yaw, and its rate. In the air the arm aims,
    * not the hips: with a free turn, aiming cross-court swung the contact point away from the

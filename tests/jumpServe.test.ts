@@ -1,13 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { AI, COURT } from '../src/config';
+import { AI, COURT, POSITIONS } from '../src/config';
+import { servePace } from '../src/ai/server';
+import { Rng } from '../src/core/mathx';
 import { serveRun } from './serveRun';
 
 /**
  * An AI serve from the home end line (aimed deep at zone 1 of the far court), with the server's
  * timing error drawn as `sd` standard deviations.
  */
-const jumpServe = (sd: number, aim?: THREE.Vector3, jump = true) => serveRun({ kind: jump ? 'jump' : 'float', sd, aim });
+const jumpServe = (sd: number, aim?: THREE.Vector3, jump = true, pace?: number) =>
+  serveRun({ kind: jump ? 'jump' : 'float', sd, aim, pace });
+
+/** m/s in a km/h */
+const KMH = 1 / 3.6;
 
 describe('the jump serve (Mini Rally AI)', () => {
   it('walks into the toss, runs in, takes off behind the end line and lands in the court', () => {
@@ -27,7 +33,7 @@ describe('the jump serve (Mini Rally AI)', () => {
   });
 
   it('a clean jump serve is driven: hard and low over the tape', () => {
-    const r = jumpServe(0);
+    const r = jumpServe(0, undefined, true, 95 * KMH);
     expect(r.e!.grade).toBe('Perfect');
     expect(r.e!.speed * 3.6).toBeGreaterThan(85);
     expect(r.overTape).toBeGreaterThan(0);
@@ -65,5 +71,79 @@ describe('the jump serve (Mini Rally AI)', () => {
           expect(r.ball.z, what).toBeLessThan(0);
           expect(r.ball.z, what).toBeGreaterThan(-COURT.halfLength);
         }
+    // the hardest there is, wherever it is aimed: eased until it clears the tape, still no lob
+    for (const aim of aims) {
+      const r = jumpServe(0, aim, true, AI.serve.pace.big.top);
+      const what = `the hardest at ${aim.x},${aim.z}`;
+      expect(r.overTape, what).toBeGreaterThan(0.1);
+      expect(Math.abs(r.ball.x), what).toBeLessThan(COURT.halfWidth);
+      expect(r.ball.z, what).toBeLessThan(0);
+      expect(r.ball.z, what).toBeGreaterThan(-COURT.halfLength);
+      expect(r.e!.speed, what).toBeGreaterThan(110 * KMH);
+    }
+  });
+
+  it('it leaves the hand as hard as the server meant it, up to 125 km/h to the far corner', () => {
+    for (const kmh of [68, 76, 84, 92, 100, 108])
+      expect(jumpServe(0, undefined, true, kmh * KMH).e!.speed / KMH, `${kmh} km/h`).toBeCloseTo(kmh, 0);
+    expect(jumpServe(0, new THREE.Vector3(3.5, 0, -8), true, 125 * KMH).e!.speed / KMH).toBeGreaterThan(122);
+  });
+});
+
+describe('how hard the AI serves', () => {
+  const N = 40_000;
+  /** `N` serves of one kind, timed dead on (km/h, slowest first) */
+  const paces = (kind: 'float' | 'jumpFloat' | 'jump', power = 1) => {
+    const rng = new Rng(11);
+    return Array.from({ length: N }, () => servePace(AI, kind, 0, power, rng) / KMH).sort((a, b) => a - b);
+  };
+  const share = (v: number[], over: number) => v.filter((x) => x > over).length / N;
+
+  it('a jump serve comes at any speed from 70 to 100 km/h, the middle most often, with no gap', () => {
+    const v = paces('jump');
+    const bands = Array.from({ length: 15 }, (_, k) => v.filter((x) => x >= 70 + 2 * k && x < 72 + 2 * k).length / N);
+    for (const [k, b] of bands.entries()) expect(b, `${70 + 2 * k}-${72 + 2 * k} km/h`).toBeGreaterThan(0.005);
+    expect(bands[7]).toBeGreaterThan(3 * bands[0]);
+    expect(bands[7]).toBeGreaterThan(3 * bands[14]);
+  });
+
+  it('over 100 km/h is rare, over 115 very rare, and 125 is the most there is', () => {
+    const v = paces('jump');
+    expect(share(v, 100.1)).toBeGreaterThan(0.02);
+    expect(share(v, 100.1)).toBeLessThan(0.05);
+    expect(share(v, 115)).toBeGreaterThan(0);
+    expect(share(v, 115)).toBeLessThan(0.012);
+    expect(v[N - 1]).toBeGreaterThan(120);
+    expect(v[N - 1]).toBeLessThan(125.1);
+  });
+
+  it('a float is never as hard as a jump serve can be: 63 km/h at most off the floor, 74 off a jump', () => {
+    expect(paces('float')[N - 1]).toBeLessThan(63.1);
+    expect(paces('jumpFloat')[N - 1]).toBeLessThan(74);
+  });
+
+  it('the worse the timing the softer the serve, a little at a time, and a weaker server hits softer', () => {
+    const at = (err: number, power = 1) => servePace(AI, 'jump', err, power, new Rng(3));
+    const m = AI.serve.errMax;
+    expect(at(0.5 * m)).toBeLessThan(at(0));
+    expect(at(m)).toBeLessThan(at(0.5 * m));
+    expect(at(-m)).toBeCloseTo(at(m), 9);
+    expect(at(m)).toBeGreaterThan(0.85 * at(0));
+    expect(at(0, 0.8)).toBeLessThan(at(0));
+  });
+
+  it('a stronger arm serves a jump serve harder, inside the same limits', () => {
+    const opp = POSITIONS.OPP.power;
+    const mean = (v: number[]) => v.reduce((a, b) => a + b, 0) / v.length;
+    const oh = paces('jump');
+    const strong = paces('jump', opp);
+    expect(mean(strong) / mean(oh)).toBeGreaterThan(1.06);
+    expect(mean(strong) / mean(oh)).toBeLessThan(opp);
+    // as rare over 100 km/h and over 115 as anyone's, and never over 125
+    expect(share(strong, 100.1)).toBeCloseTo(share(oh, 100.1), 9);
+    expect(share(strong, 115)).toBeCloseTo(share(oh, 115), 9);
+    expect(strong[N - 1]).toBeCloseTo(oh[N - 1], 9);
+    // (a float is a clean touch, not a hard one: the arm behind it adds nothing)
+    expect(paces('float', opp)).toEqual(paces('float'));
   });
 });

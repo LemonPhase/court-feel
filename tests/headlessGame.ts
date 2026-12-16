@@ -5,10 +5,17 @@ import { copyIntent, takeKey, type Intent } from '../src/game/intent';
 import { NO_MARKERS } from '../src/game/modes/markers';
 import type { DrillHost, DrillHud, ModeId } from '../src/game/modes/mode';
 import { createMode } from '../src/game/modes/registry';
+import type { SimulationHooks } from '../src/game/simulation';
 import { scene } from './scene';
 
-/** a HUD nobody reads: every line a drill writes is kept, so a test can ask what was said */
-function silentHud(said: string[]): DrillHud {
+/** the timing rings as the drill last drew them (null: hidden) */
+export interface HudRings {
+  run: number | null;
+  jump: number | null;
+}
+
+/** a HUD nobody reads: every line a drill writes is kept, so a test can ask what was said, and the rings as last drawn */
+function silentHud(said: string[], rings: HudRings): DrillHud {
   const say =
     (what: string) =>
     (...args: unknown[]): void => {
@@ -23,6 +30,10 @@ function silentHud(said: string[]): DrillHud {
     showBanner: say('banner'),
     message: say('message'),
     go: say('go'),
+    runRings: (run: number | null, jump: number | null) => {
+      rings.run = run;
+      rings.jump = jump;
+    },
     call: say('call'),
     clearCall: () => {},
     topCall: (text: string | null) => said.push(text ? `topCall ${text}` : 'topCall off'),
@@ -32,6 +43,7 @@ function silentHud(said: string[]): DrillHud {
 /** no lesson is being taken */
 const NO_LESSON: DrillHost['tutorial'] = {
   active: false,
+  step: 0,
   serving: false,
   lesson: 'spike',
   holdingFeed: () => false,
@@ -43,6 +55,15 @@ const NO_LESSON: DrillHost['tutorial'] = {
   noteRepEnd: () => {},
 };
 
+export interface HeadlessOptions {
+  /** the Mini Rally's level of play (Pro unless a test picks one) */
+  level?: LevelId;
+  /** the player's athlete is played by a brain, as the app's `autoUser` (an all-AI game) */
+  autoUser?: boolean;
+  /** told of every touch and call, after the game's own log */
+  watch?: Partial<Pick<SimulationHooks, 'contact' | 'aiContact' | 'outcome'>>;
+}
+
 /**
  * A whole game with nobody watching: a real simulation, a real drill and one player in seat 0,
  * with no renderer, no DOM, no HUD and no camera. It is what `Game` is to a drill (`DrillHost`),
@@ -53,27 +74,41 @@ const NO_LESSON: DrillHost['tutorial'] = {
  * once: after a frame the seat holds on to the stick, the buttons still down and the look, not to
  * the presses and releases.
  */
-export function headlessGame(id: ModeId, pos: PositionId, seed = 2024, opts: { level?: LevelId; autoUser?: boolean } = {}) {
+export function headlessGame(id: ModeId, pos: PositionId, seed = 2024, o: HeadlessOptions = {}) {
   const said: string[] = [];
+  const rings: HudRings = { run: null, jump: null };
   const touches: string[] = [];
   const outcomes: string[] = [];
 
   // (the Mini Rally plays at Pro unless a test picks its level)
-  const settings: Settings = { ...DEFAULT_SETTINGS, level: opts.level ?? 'pro' };
+  const settings: Settings = { ...DEFAULT_SETTINGS, level: o.level ?? 'pro' };
   const s = scene({
     seed,
     hooks: {
       aimAssist: () => settings.aimAssist,
       setAssist: () => settings.setAimAssist,
       aimTargetFor: (a, out) => (a.isUser ? out.set(a.pos.x, 0, -a.side * 6) : out.copy(a.aiAim)),
-      contact: (ev: ContactEvent) =>
-        touches.push(`${sim.simTime.toFixed(4)} ${ev.athlete.role}${ev.athlete.side === 1 ? 'H' : 'A'} ${ev.kind} ${ev.grade}`),
-      aiContact: (a, kind) => touches.push(`${sim.simTime.toFixed(4)} ${a.role}${a.side === 1 ? 'H' : 'A'} ${kind} ai`),
-      outcome: (o) => outcomes.push(`${sim.simTime.toFixed(4)} ${o.kind} ${o.side}`),
+      contact: (ev: ContactEvent) => {
+        touches.push(`${sim.simTime.toFixed(4)} ${ev.athlete.role}${ev.athlete.side === 1 ? 'H' : 'A'} ${ev.kind} ${ev.grade}`);
+        o.watch?.contact?.(ev);
+      },
+      aiContact: (a, kind, speed) => {
+        touches.push(`${sim.simTime.toFixed(4)} ${a.role}${a.side === 1 ? 'H' : 'A'} ${kind} ai`);
+        o.watch?.aiContact?.(a, kind, speed);
+      },
+      outcome: (out) => {
+        outcomes.push(`${sim.simTime.toFixed(4)} ${out.kind} ${out.side}`);
+        o.watch?.outcome?.(out);
+      },
     },
   });
   const { sim } = s;
-  const me = s.athlete(pos, 1, { x: -3.2, z: 4.5, yaw: 0 }, { user: { autoJumpSet: () => settings.autoJumpSet } });
+  const me = s.athlete(
+    pos,
+    1,
+    { x: -3.2, z: 4.5, yaw: 0 },
+    { user: { autoJumpSet: () => settings.autoJumpSet, approachAssist: () => settings.approachAssist } },
+  );
   const seat = sim.seatOf(me)!;
 
   const host: DrillHost = {
@@ -92,6 +127,9 @@ export function headlessGame(id: ModeId, pos: PositionId, seed = 2024, opts: { l
     },
     set ballLive(live: boolean) {
       sim.ballLive = live;
+    },
+    get chase() {
+      return sim.chase;
     },
     setBrain: (a, b) => sim.setBrain(a, b),
     onAiContact: (a, kind, speed) => sim.onAiContact(a, kind, speed),
@@ -116,7 +154,7 @@ export function headlessGame(id: ModeId, pos: PositionId, seed = 2024, opts: { l
     set serveKind(kind: ServeKind) {
       seat.serveKind = kind;
     },
-    autoUser: opts.autoUser ?? false,
+    autoUser: o.autoUser ?? false,
     placeUser: (x, z, yaw) => seat.place(x, z, yaw),
     returnUser: (x, z, yaw, maxT) => seat.walkTo(x, z, yaw, maxT),
     get userReturning() {
@@ -125,7 +163,7 @@ export function headlessGame(id: ModeId, pos: PositionId, seed = 2024, opts: { l
     wheelOpen: false,
     tutorial: NO_LESSON,
     events: { emit: () => {} },
-    hud: silentHud(said),
+    hud: silentHud(said, rings),
     crowd: () => {},
     markers: NO_MARKERS,
     rig: { mode: 'tp', pitch: 0 },
@@ -144,6 +182,8 @@ export function headlessGame(id: ModeId, pos: PositionId, seed = 2024, opts: { l
     mode,
     host,
     said,
+    /** the timing rings as the drill last drew them on the HUD */
+    rings,
     touches,
     outcomes,
     /**

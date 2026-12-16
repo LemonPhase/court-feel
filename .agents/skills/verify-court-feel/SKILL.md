@@ -67,17 +67,18 @@ Read-only. Run it first, and again whenever a result looks off. It exits 0 when 
 | `click <selector>`, `dblclick <selector>` | Real mouse click. Playwright selectors: CSS, `text=`, `role=button[name="Train"]`. |
 | `key <Key>`, `keydown <Key>`, `keyup <Key>` | Real key events. `Enter`, `Escape`, `Space`, `Tab`, `F3`, `Shift`, `ArrowRight`, letters `v`, digits `1`. |
 | `mouse <down\|up> [left\|right]` | Attack (left) and block or set (right) buttons. |
-| `look <dx> <dy>` | Mouse movement in pixels while in play. Right and down are positive. |
+| `look <dx> <dy>` | Mouse movement in pixels while in play or during the count back in. Right and down are positive. |
 | `esc` | The Esc key as Chrome treats it in play: it releases the pointer, which pauses. |
 | `set <selector> <value>` | Set a slider (Settings, Athlete, the pause menu's quick settings). |
 | `tap <selector>`, `touch <start\|move\|end> <id> ...` | Touch session only. |
 | `clock <manual\|real>`, `step <sec> [--until <js>]`, `wait <js>` | Time. See below. |
+| `idle <seconds>` | Real time passes with no input, on either clock. A click stops counting as the browser's user gesture after 5 seconds. |
 | `state`, `events`, `errors`, `shot <name>`, `eval <js>` | Observation. |
 | `bot <perfect\|good\|sloppy\|tip\|off>` | Autopilot. A test hook. See below. |
 
 A command that gets no answer from the page fails after 60 seconds (`open` 330, `shot` 120, `step` 900, `wait` its `--timeout` plus 10), so one stuck command cannot block the session. `doctor` and `stop` never wait behind a running command.
 
-Every action command prints its result and one `state` line: the screen (`welcome`, `start`, `play`, `paused`, `settings`, `replay`, `crash`), the HUD title and score, and any grade, banner, message, call or route strip on screen. On the start screen the line has `start`: the section (`home`, `train`, `play`, `learn`), the position, the drill and the view that section's gold button would start, and that button's label. `settings` is either full-screen sheet, Settings or Athlete, over the start screen or the pause menu: the line then has `"sheet":"settings"` with the `tab` in view, or `"sheet":"athlete"`. `state unchanged` means the same as after the previous command. A failed command prints `FAILED` and exits 1.
+Every action command prints its result and one `state` line: the screen (`welcome`, `start`, `play`, `paused`, `counting`, `settings`, `replay`, `crash`), the HUD title and score, and any grade, banner, message, call or route strip on screen. On the start screen the line has `start`: the section (`home`, `train`, `play`, `learn`), the position, the drill and the view that section's gold button would start, and that button's label. `settings` is either full-screen sheet, Settings or Athlete, over the start screen or the pause menu: the line then has `"sheet":"settings"` with the `tab` in view, or `"sheet":"athlete"`. `state unchanged` means the same as after the previous command. A failed command prints `FAILED` and exits 1.
 
 A minimal run:
 
@@ -110,7 +111,7 @@ Real input, the path a player's hardware takes: `click`, `dblclick`, `key`, `key
 Stand-ins for what headless Chromium lacks. They are faithful, but name them in the proof:
 
 - `look` sends the relative mouse movement as a DOM `mousemove`. Headless Chromium reports garbage movement while the game holds the pointer, so the helper drops the browser's own `mousemove` events in that state.
-- `esc` releases the pointer the way Chrome does when you press Esc in play, then waits 1.5 seconds, because Chromium will not hand the pointer back sooner than that. A plain `key Escape` does nothing while the game holds the pointer. When the pointer is free (menus, pause, a drill opened by link), `esc` sends the real key.
+- `esc` releases the pointer the way Chrome does when you press Esc in play, then waits 1.5 seconds, because Chromium will not hand the pointer back sooner than that. A plain `key Escape` does nothing while the game holds the pointer. When the pointer is free (menus, pause, a drill opened by link), `esc` sends the real key. After `esc` has released the pointer, the helper also refuses it to any request that follows no click, tap or key other than Esc in the last 5 seconds, as Chrome does after the user's Esc and headless Chromium does not. The count back into play then ends with the free mouse steering, as it does for a player, and the next key or click takes it.
 - `resize` sets the page's viewport through Playwright, since a headless browser has no window edge to drag. The CSS media queries see the same widths and heights a resized window gives them.
 - `set` writes a slider's value and fires its `input` event. The keyboard path is `click` on the slider, then `key ArrowRight`.
 
@@ -194,7 +195,7 @@ Do not kill `vite`, `node` or `chrome` by name: a developer's own dev server and
 - The start screen plays a spike drill in the background. While `screen` is `start`, `game.mode` in `state` is that background drill, not a selection. Read `start.section`, `start.position` and `start.drill`.
 - Screenshots can show a grade or a banner fading out that `state` no longer reports. CSS fades run in real time even on the manual clock. `state` is the truth.
 - The first `shot` after `open --manual` takes a few seconds, because it draws the first frame and compiles the shaders.
-- The autopilot is reliable in the drills. In Mini Rally it sometimes misses. Assert on what `events` shows, not on a kill.
+- The autopilot is reliable in the drills and hits its sets in Mini Rally, but there it does not pass a serve that comes to a hitter, and its spikes are often blocked. Assert on what `events` shows, not on a kill.
 - Saved settings persist across `open` inside a session. Start a recipe with `open --fresh` unless it is about persistence.
 - After `open --fresh` with no link Home shows the welcome, not Continue. Click `Skip to the drills` to land on Train. `state` then shows `saved.tutorial` as `skipped`, and later loads without `--fresh` open on Home with its Continue card. A quick-start link starts its drill directly, welcome or not.
 - The gold buttons carry a key cap, so on a desktop session their accessible names are `PLAY ENTER`, `CONTINUE ENTER` and `RESUME ESC`: `role=button[name="PLAY"]` finds nothing. Use the class selectors in the table. `state` reports the label without the cap (`start.button`, `pauseMenu.buttons`).

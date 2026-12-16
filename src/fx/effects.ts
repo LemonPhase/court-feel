@@ -11,6 +11,7 @@ import type { ContactEvent, ContactSystem } from '../game/contact';
 import type { GameEvents } from '../game/gameEvents';
 import type { Mode, ModeId } from '../game/modes/mode';
 import { AttemptTracker, type Attempt } from '../game/attempt';
+import { pastTheNet } from '../game/netLimits';
 import { AudioEngine } from '../audio/audio';
 import type { Hud } from '../ui/hud';
 import type { BallView } from '../world/ballView';
@@ -109,8 +110,8 @@ export class Effects {
   private eyesPitch = 0;
   private eyesVel = { yaw: 0, pitch: 0 };
   private eyesSnap = true;
-  /** where the user's eye was and where they looked at the moment replayed (a replay channel fills it in) */
-  readonly replayCam = { eye: new THREE.Vector3(), yaw: 0, pitch: 0 };
+  /** where the user's eye was, where they looked and how low they were ducking (`Athlete.duck`) at the moment replayed (a replay channel fills it in) */
+  readonly replayCam = { eye: new THREE.Vector3(), yaw: 0, pitch: 0, duck: 0 };
   /** the live aim, kept while a replay borrows the camera's yaw and pitch */
   private liveAim = { yaw: 0, pitch: 0 };
   private follow: FollowTarget = { root: new THREE.Vector3(), eye: new THREE.Vector3(), sprint: 0, height: 1.95, side: 1 };
@@ -295,8 +296,11 @@ export class Effects {
     });
     ev.on('crowd', ({ amount, cheer }) => this.audio.crowd(amount, cheer));
     ev.on('setterCall', ({ athlete, call }) => {
+      // (a set is on, in system or semi-system: the short "go!", whatever the bubble names, as an
+      // in-system 1! or FAST! has always shouted. Turned down: a voice for each set's name; the
+      // bubble's colour, gold, says the pass was semi-system)
       const d = athlete.pos.distanceTo(g.rig.camera.position);
-      this.audio.shout(call === 'in' ? 'go' : call === 'out' ? 'high' : 'help', clamp01(1.2 - d / 12));
+      this.audio.shout(call === 'in' || call === 'semi' ? 'go' : call === 'out' ? 'high' : 'help', clamp01(1.2 - d / 12));
     });
   }
 
@@ -755,10 +759,13 @@ export class Effects {
     return this.attempts.last;
   }
 
-  /** the ball is in the air and has not been down since its last touch */
+  /**
+   * The ball is in the air and in play: not down since its last touch, and not called dead in the air
+   * (an antenna, the roof, out wide: `BallEntity.dead`). A platform held at a dead ball is no rep.
+   */
   private ballUp(): boolean {
     const b = this.g.ball;
-    return b.active && !b.state.rest && this.downT < b.lastLaunchT;
+    return b.inPlay && !b.state.rest && this.downT < b.lastLaunchT;
   }
 
   /** called every fixed step: follow the user's action, so one that never meets the ball is on record too */
@@ -1082,6 +1089,7 @@ export class Effects {
     f.eye.copy(this.replayCam.eye);
     f.height = g.me.height;
     f.side = g.me.side;
+    f.freeOfNet = !!root && pastTheNet(root.x, root.z, g.me.side, this.replayCam.duck);
     return f;
   }
 

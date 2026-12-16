@@ -120,7 +120,7 @@ export class RouteHud {
 
   private drawStrip(v: RouteView | null): void {
     const p = v ? v.plays[v.on] : null;
-    const key = v && p ? [v.position, v.on, v.play, v.high, this.open] : [];
+    const key = v && p ? [v.position, v.on, v.next, v.play, v.high, this.open] : [];
     if (same(key, this.stripKey)) return;
     this.stripKey = key;
     this.strip.style.display = v && p ? '' : 'none';
@@ -130,7 +130,10 @@ export class RouteHud {
       return;
     }
     this.strip.style.setProperty('--c', callCss(v.position));
-    const pips = v.plays.map((_, i) => `<em${i === v.on ? ' class="on"' : ''}></em>`).join('');
+    const pips = v.plays.map((_, i) => `<em${i === v.on ? ' class="on"' : i === v.next ? ' class="next"' : ''}></em>`).join('');
+    // a route called once the setter had called this ball: it is the next ball's, shown beside this one
+    const nextP = v.next !== undefined ? v.plays[v.next] : undefined;
+    const next = nextP ? `<span class="rs-next"><small>Next</small>${esc(nextP.short)}</span>` : '';
     let play = '';
     if (v.high)
       play = `<span class="rs-play"><small>Setter</small><b class="rs-badge high">High</b><span class="rs-why">out of system</span></span>`;
@@ -139,7 +142,7 @@ export class RouteHud {
       play = `<span class="rs-play rs-${s.cls}"><small>Setter</small><strong>${esc(v.play.name)}</strong><b class="rs-badge ${s.cls}">${s.word}</b></span>`;
     }
     this.strip.innerHTML =
-      `<b class="rs-key">${v.on + 1}</b><span class="rs-name">${esc(p.short)}</span>${tempoMeter(routeTempo(p))}` +
+      `<b class="rs-key">${v.on + 1}</b><span class="rs-name">${esc(p.short)}</span>${tempoMeter(routeTempo(p))}${next}` +
       `<span class="rs-pips">${pips}</span>${play}<kbd class="rs-c">C</kbd>`;
     // a new call: the key pops (same position, so not on the first draw)
     if (this.lastOn >= 0 && this.lastOn !== v.on && this.lastPos === v.position) {
@@ -155,15 +158,15 @@ export class RouteHud {
     this.panel.classList.toggle('open', show);
     this.panel.setAttribute('aria-hidden', show ? 'false' : 'true');
     if (!v || !show) return;
-    const key = [v.position, v.on, v.play, v.high];
+    const key = [v.position, v.on, v.next, v.play, v.high];
     if (same(key, this.panelKey)) return;
     this.panelKey = key;
     this.panel.style.setProperty('--c', callCss(v.position));
     const list = v.plays
       .map(
         (p, i) =>
-          `<li${i === v.on ? ' class="on"' : ''}><b>${i + 1}</b><span class="rp-name">${esc(p.short)}<small>${esc(note(p))}</small></span>` +
-          `<span class="rp-t">${tempoMeter(routeTempo(p))}${needsGoodPass(p) ? '<u>good pass</u>' : ''}</span></li>`,
+          `<li${i === v.on ? ' class="on"' : i === v.next ? ' class="next"' : ''}><b>${i + 1}</b><span class="rp-name">${esc(p.short)}<small>${esc(note(p))}</small></span>` +
+          `<span class="rp-t">${tempoMeter(routeTempo(p))}${needsGoodPass(p) ? '<u>good pass</u>' : ''}${i === v.next ? '<u class="rp-next">next ball</u>' : ''}</span></li>`,
       )
       .join('');
     let play = '';

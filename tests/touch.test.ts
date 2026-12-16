@@ -7,7 +7,7 @@ import { Athlete } from '../src/game/athlete';
 import { readIntent } from '../src/game/intent';
 import { UserController } from '../src/game/userController';
 import { Hud } from '../src/ui/hud';
-import { SheetFingers, SkipFingers, WheelFingers, type WheelHost } from '../src/ui/touchControls';
+import { BLOCK_SLIDE_KEYS, SheetFingers, SkipFingers, WheelFingers, type WheelHost } from '../src/ui/touchControls';
 
 const DT = 1 / SIM.hz;
 
@@ -60,11 +60,13 @@ const BUTTONS: Record<string, { x: number; y: number; r: number }> = {
   pass: { x: W - 160, y: H - 166, r: 32 },
 };
 
-function rig(opts: { airborne?: () => boolean; wantsSet?: () => boolean } = {}) {
+function rig(opts: { airborne?: () => boolean; wantsSet?: () => boolean; blockKey?: () => string | null | undefined } = {}) {
   const input = new FakeInput();
   const pad = new TouchPad(input, {
     airborne: opts.airborne ?? (() => false),
     wantsSet: opts.wantsSet ?? (() => false),
+    blockKey: opts.blockKey ?? (() => undefined),
+    slideKeys: BLOCK_SLIDE_KEYS,
     lookSens: () => 1,
     width: () => W,
     buttonAt: (x, y) => {
@@ -281,6 +283,121 @@ describe('touch pad: hold buttons', () => {
     pad.end(1);
     expect(input.isDown('Mouse2')).toBe(false);
     expect(pad.isHeld('block')).toBe(false);
+  });
+
+  it('holding BLOCK, a slide shapes the block: left, right, up for the Y, down to hide the hands, back for the plain one', () => {
+    let on: string | null | undefined = undefined;
+    const { input, pad } = rig({ blockKey: () => on });
+    const b = BUTTONS.block;
+    const far = TOUCH.blockSlide[0] + 4;
+    /** the shape keys of this frame, and what the block then is (the same key again is the plain block) */
+    const frame = () => {
+      pad.frame();
+      const keys = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].filter((k) => input.consumePress(k));
+      for (const k of keys) on = on === k ? null : k;
+      return keys;
+    };
+    pad.begin(1, b.x, b.y, 0);
+    pad.move(1, b.x - far, b.y);
+    // not in a block yet (the press is waiting): nothing is shaped, and no set call is picked
+    expect(frame()).toEqual([]);
+    pad.move(1, b.x, b.y);
+    frame();
+    on = null;
+    frame();
+    pad.move(1, b.x - far, b.y);
+    frame();
+    expect(on).toBe('Digit1');
+    pad.move(1, b.x + far, b.y + 5);
+    frame();
+    expect(on).toBe('Digit2');
+    pad.move(1, b.x, b.y - far);
+    frame();
+    expect(on).toBe('Digit3');
+    pad.move(1, b.x, b.y + far);
+    frame();
+    expect(on).toBe('Digit4');
+    expect(frame()).toEqual([]);
+    pad.move(1, b.x, b.y);
+    frame();
+    expect(on).toBe(null);
+    // the finger shapes the block: it does not turn the camera
+    expect(input.mouseDX).toBe(0);
+    expect(input.mouseDY).toBe(0);
+    // the hands stay as they are when it lets go
+    pad.move(1, b.x - far, b.y);
+    frame();
+    pad.end(1);
+    frame();
+    expect(on).toBe('Digit1');
+  });
+
+  it('a slide made before the block does not shape it: the block starts plain, and slides from where the finger is', () => {
+    let on: string | null | undefined = undefined;
+    const { input, pad } = rig({ blockKey: () => on });
+    const b = BUTTONS.block;
+    const far = TOUCH.blockSlide[0] + 4;
+    const frame = () => {
+      pad.frame();
+      const keys = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].filter((k) => input.consumePress(k));
+      for (const k of keys) on = on === k ? null : k;
+      return keys;
+    };
+    // the thumb drifts as it presses BLOCK for the jump (as a key pressed before the block is not a shape for it)
+    pad.begin(1, b.x, b.y, 0);
+    pad.move(1, b.x - far, b.y - 3);
+    frame();
+    on = null;
+    for (let i = 0; i < 5; i++) expect(frame()).toEqual([]);
+    expect(on).toBe(null);
+    // from where it is, a slide shapes the block
+    pad.move(1, b.x - 2 * far, b.y - 3);
+    frame();
+    expect(on).toBe('Digit1');
+    // a block that ends and starts again under the same finger starts plain too
+    on = undefined;
+    frame();
+    on = null;
+    expect(frame()).toEqual([]);
+    expect(on).toBe(null);
+  });
+
+  it('a thumb resting on the diagonal keeps the shape it has: it changes only once the slide is clearly the other way', () => {
+    let on: string | null | undefined = null;
+    const { input, pad } = rig({ blockKey: () => on });
+    const b = BUTTONS.block;
+    const frame = () => {
+      pad.frame();
+      const keys = ['Digit1', 'Digit2', 'Digit3', 'Digit4'].filter((k) => input.consumePress(k));
+      for (const k of keys) on = on === k ? null : k;
+      return keys;
+    };
+    pad.begin(1, b.x, b.y, 0);
+    frame();
+    // up and to the left, wobbling a pixel either side of the diagonal each frame
+    const d = TOUCH.blockSlide[0];
+    const keys: string[] = [];
+    for (let i = 0; i < 20; i++) {
+      pad.move(1, b.x - d - (i % 2), b.y - d - ((i + 1) % 2));
+      keys.push(...frame());
+    }
+    expect(keys).toHaveLength(1);
+    const first = on;
+    // clearly the other way: it changes
+    if (first === 'Digit3') pad.move(1, b.x - 2 * d, b.y - d / 2);
+    else pad.move(1, b.x - d / 2, b.y - 2 * d);
+    frame();
+    expect(on).toBe(first === 'Digit3' ? 'Digit1' : 'Digit3');
+  });
+
+  it('SET still aims with the drag, and never shapes a block', () => {
+    const { input, pad } = rig({ wantsSet: () => true, blockKey: () => null });
+    const b = BUTTONS.block;
+    pad.begin(1, b.x, b.y, 0);
+    pad.move(1, b.x - 60, b.y);
+    pad.frame();
+    expect(input.mouseDX).not.toBe(0);
+    expect(input.pressed.has('Digit1')).toBe(false);
   });
 
   it('PASS is E, held; releaseAll lets go of everything', () => {

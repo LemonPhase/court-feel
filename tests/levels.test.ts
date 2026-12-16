@@ -82,6 +82,7 @@ const LEVEL_ORDER: Record<string, 1 | -1 | 0> = {
   'quickWeight.good': 1,
   'quickWeight.perfect': 1,
   'tempo.share': 1,
+  'tempo.semi': 1,
   'pipe.inSystem': 1,
   'pipe.outOfSystem': 1,
   'plays.free': 1,
@@ -134,7 +135,7 @@ const LEVEL_ORDER: Record<string, 1 | -1 | 0> = {
   'dive.minDist': -1,
   'dive.anyway': 1,
   digSkill: 1,
-  passPressure: -1,
+  digPressure: -1,
   'cover.share': 1,
   footSpeed: 1,
   userSpikeShank: -1,
@@ -434,7 +435,9 @@ describe('a league against your team (all-AI Mini Rally, 900 s a level, your slo
     // (your slot is a Pro stand-in: it hits as well as it can)
     expect(share(rec.you.kills, rec.you.attacks)).toBeGreaterThan(0.6);
     expect(share(rec.you.kills, rec.you.attacks)).toBeGreaterThan(share(pro.you.kills, pro.you.attacks));
-    expect(rec.you.stuffed).toBe(0);
+    // (hardly ever stuffed: about 20 attacks of yours a run, so one stuff is 5%. The level card has
+    // Rec at about 2%: a block that is late and soft still meets a ball now and then)
+    expect(rec.you.stuffed / rec.you.attacks).toBeLessThan(0.1);
   });
 
   it('at Rec both teams pass well: most sets are in system', () => {

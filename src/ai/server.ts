@@ -17,6 +17,8 @@ export class ServerBrain implements Brain {
   phase: 'idle' | 'walk' | 'wait' | 'toss' | 'approach' | 'load' | 'air' | 'done' = 'idle';
   private t = 0;
   private err = 0;
+  /** how hard this serve is hit (m/s off the hand), mistimed or not: drawn with the toss (`servePace`) */
+  pace = 0;
   target = new THREE.Vector3();
   spotX = 0;
   /** which serve this is */
@@ -88,6 +90,7 @@ export class ServerBrain implements Brain {
             this.phase = 'toss';
             const e = g.rng.gauss() * (this.jump ? this.ai.serve.jumpErr : this.ai.serve.floatErr);
             this.err = Math.max(-this.ai.serve.errMax, Math.min(this.ai.serve.errMax, e));
+            this.pace = servePace(this.ai, this.kind, this.err, a.stats.power, g.rng);
           }
         }
         break;
@@ -151,11 +154,28 @@ export class ServerBrain implements Brain {
     const info = g.contact.ideal(a, g.simTime, look);
     if (info && g.simTime >= info.t - ContactSystem.swingLead(1) + Math.min(this.err, 0)) {
       a.aiAim.copy(this.target);
-      g.contact.startSwing(a, { aiErr: this.err });
+      g.contact.startSwing(a, { aiErr: this.err, pace: a.isUser ? undefined : this.pace });
       this.swung = true;
       if (this.phase === 'toss') this.phase = 'done';
     }
   }
+}
+
+/**
+ * How hard an AI server hits a serve (m/s off the hand, `AI.serve.pace`): a pace of its own inside
+ * the kind's range, now and then a jump serve over it, less what mistiming it by `err` s costs, and
+ * harder or softer with the server's `power` (1: an outside hitter's). A stronger arm gives an
+ * ordinary jump serve more pace, up to the top of the range; the rare one over it is everything
+ * anybody has, and a float is a clean touch, not a hard one.
+ */
+export function servePace(ai: AiTuning, kind: ServeKind, err: number, power: number, rng: Pick<Rng, 'next'>): number {
+  const { range, big, mistimed } = ai.serve.pace;
+  const [lo, hi] = range[kind];
+  const u = (rng.next() + rng.next()) / 2;
+  const goes = rng.next() < big.share && kind === 'jump';
+  const pace = goes ? hi + (big.top - hi) * Math.pow(rng.next(), big.rarer) : lo + (hi - lo) * u;
+  const most = kind === 'jump' && !goes ? hi : pace;
+  return Math.min(most, pace * power) * (1 - mistimed * (err / ai.serve.errMax) ** 2);
 }
 
 /**

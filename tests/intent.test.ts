@@ -33,6 +33,22 @@ const hands = (): Keys => new Keys();
 const look = (yaw: number, pitch = 0, mode = 'tp'): Look => ({ yaw, pitch, mode });
 
 describe("a player's intent", () => {
+  it('with auto sprint a player moving sprints without Shift, and Shift walks; off, only Shift sprints', () => {
+    const input = hands();
+    input.down('KeyW');
+    expect(readIntent(input, look(0)).sprint).toBe(false);
+    expect(readIntent(input, look(0), undefined, true).sprint).toBe(true);
+    input.down('ShiftLeft');
+    expect(readIntent(input, look(0)).sprint).toBe(true);
+    expect(readIntent(input, look(0), undefined, true).sprint).toBe(false);
+    // the touch stick sprints however far it is pushed
+    input.up('ShiftLeft');
+    input.up('KeyW');
+    Object.assign(input.stick, { active: true, x: 0, y: 0.3, sprint: false });
+    expect(readIntent(input, look(0), undefined, true).sprint).toBe(true);
+    expect(readIntent(input, look(0)).sprint).toBe(false);
+  });
+
   it('moves forward to where the player looks: W towards the net at yaw 0, along -x after a quarter turn left', () => {
     const input = hands();
     input.down('KeyW');

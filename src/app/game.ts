@@ -34,6 +34,7 @@ import type { Seat } from '../game/seat';
 import type { UserController } from '../game/userController';
 import { DebugOverlay, type DebugInfo } from '../ui/debug';
 import { BallEntity, type TouchKind } from '../game/ballEntity';
+import { pastTheNet } from '../game/netLimits';
 import { BallView } from '../world/ballView';
 import { Simulation } from '../game/simulation';
 import { DebugGizmos } from '../fx/debugGizmos';
@@ -65,6 +66,7 @@ import { pixelRatioFor, QualityGovernor } from './quality';
 import { BlockBot, isBotQuality, ServeBot, SpikeBot, TouchBot, type BotQuality } from './bot';
 import { Effects } from '../fx/effects';
 import { reached, Tutorial, type Lesson, type TutorialBegin } from '../game/tutorial';
+import type { Chase } from '../game/wideChase';
 
 /** consecutive frames that throw before the game stops and shows the crash screen */
 const MAX_FAILED_FRAMES = 10;
@@ -183,6 +185,8 @@ export class Game implements AiHost {
     this.pace.hitStop = v;
   }
   paused = false;
+  /** counting back into play from the pause menu (PauseFlow): the camera turns, the drill does not */
+  lookWhilePaused = false;
   private last = 0;
   private fpsAcc = 0;
   private fpsFrames = 0;
@@ -320,29 +324,33 @@ export class Game implements AiHost {
         quiet: () => this.tutorial.quiet(),
         drive: (me) => this.tutorial.drive(me),
       },
+      keyPressed: (code) => this.keyPressed(code),
       notePress: (err, contactT) => this.notePress(err, contactT),
       autoJumpSet: () => this.settings.autoJumpSet,
+      approachAssist: () => this.settings.approachAssist,
       placed: (yaw, snapped) => this.userPlaced(yaw, snapped),
     });
     this.me.place(-3.2, 4.5, 0);
     this.addAthlete(this.me);
     this.fx = new Effects(this, container);
-    // a replay can be watched behind you or through your eyes: where your eye was and where you looked go on the record
+    // a replay can be watched behind you or through your eyes: where your eye was, where you looked and your duck under the net go on the record
     const cam = this.fx.replayCam;
     this.fx.replay.addChannel({
-      size: 5,
+      size: 6,
       write: (o, i) => {
         o[i] = this.eye.x;
         o[i + 1] = this.eye.y;
         o[i + 2] = this.eye.z;
         o[i + 3] = this.rig.yaw;
         o[i + 4] = this.rig.pitch;
+        o[i + 5] = this.me.duck;
       },
       read: (d, a, b, u) => {
         cam.eye.set(lerp(d[a], d[b], u), lerp(d[a + 1], d[b + 1], u), lerp(d[a + 2], d[b + 2], u));
         // (the autopilots write a wrapped yaw: across ±π a plain lerp would turn the long way round)
         cam.yaw = angleLerp(d[a + 3], d[b + 3], u);
         cam.pitch = lerp(d[a + 4], d[b + 4], u);
+        cam.duck = lerp(d[a + 5], d[b + 5], u);
       },
     });
     // ...and the antennae and the net's top, which the ball moves (through `this.arena`: a new venue builds a new one)
@@ -406,6 +414,10 @@ export class Game implements AiHost {
   set ballLive(live: boolean) {
     this.sim.ballLive = live;
   }
+  /** a ball one team may chase into the other free zone (`Simulation.chase`) */
+  get chase(): Chase | null {
+    return this.sim.chase;
+  }
   /** the drill being played: the simulation steps it */
   get mode(): Mode | null {
     return this.currentMode;
@@ -466,6 +478,11 @@ export class Game implements AiHost {
   /** a drill should hold its next feed while this is true */
   get userReturning(): boolean {
     return this.seat.walking;
+  }
+
+  /** the player's approach assist, for the lesson's lines */
+  get approachAssist(): number {
+    return this.settings.approachAssist;
   }
 
   /**
@@ -969,7 +986,9 @@ export class Game implements AiHost {
       this.rHeld = -1;
     }
     if (this.paused) {
-      this.input.takeMouse();
+      const [dx, dy] = this.input.takeMouse();
+      // the count back in is time to find the ball: the view turns, nothing else moves
+      if (this.lookWhilePaused) this.rig.look(dx, dy, this.settings.sensitivity, this.settings.invertY);
       return;
     }
     if (this.inMenu) {
@@ -1017,7 +1036,7 @@ export class Game implements AiHost {
   /** this frame's intent for the user's athlete */
   private hands(): Intent {
     if (this.handsFrom) return this.handsFrom();
-    const intent = readIntent(this.input, this.rig, this.handsNow);
+    const intent = readIntent(this.input, this.rig, this.handsNow, this.settings.autoSprint);
     // an autopilot presses the buttons and turns the camera like a person, and says where its feet go outright
     this.bot?.steer(intent);
     this.handsLog?.push(copyIntent(intent));
@@ -1143,7 +1162,7 @@ export class Game implements AiHost {
     const v = this.views.get(this.me);
     if (!v) return;
     const me = this.me;
-    this.steadyEye.update(v.eyePos, me.rpos, me.ryaw, me.height, me.state === 'air', dt);
+    this.steadyEye.update(v.eyePos, me.rpos, me.ryaw, me.height, me.state === 'air', dt, me.duck > 0);
   }
 
   private follow: FollowTarget = { root: new THREE.Vector3(), eye: new THREE.Vector3(), sprint: 0, height: 1.95, side: 1 };
@@ -1167,7 +1186,9 @@ export class Game implements AiHost {
       a.ballVel = this.ball.active ? this.ball.state.v : null;
       v.passZone = this.contact.platformPoint(a, v.passZone ?? new THREE.Vector3());
       v.setZone = this.contact.handsPoint(a, v.setZone ?? new THREE.Vector3());
-      if (this.ball.active) a.lookAt.copy(this.ball.rpos);
+      // (the eyes between points, yours too: `TeamAI.gazeAt`)
+      if (a.gaze) a.lookAt.set(a.gaze.x, a.gaze.y, a.gaze.z);
+      else if (this.ball.active) a.lookAt.copy(this.ball.rpos);
       a.alert = this.ball.active && !this.ball.state.rest ? 1 : 0;
       v.setFirstPerson(a.isUser && this.rig.mode === 'fp' && !this.inMenu);
       v.netTop = this.env.netTop;
@@ -1185,6 +1206,7 @@ export class Game implements AiHost {
     f.sprint = me.sprint;
     f.height = me.height;
     f.side = me.side;
+    f.freeOfNet = pastTheNet(me.rpos.x, me.rpos.z, me.side, me.duck);
     this.rig.frozen = this.hitStop > 0;
     // a phone has its own field of view (the touch controls can come on mid-game, at the first touch)
     this.rig.baseFov = this.input.touch ? this.settings.touchFov : this.settings.fov;
