@@ -71,6 +71,27 @@ export const AI = {
    */
   giveWay: { room: 0.9, ahead: 0.5, push: 1.5, touch: 0.6, net: 1.5 },
   /**
+   * A match, their serve: a hitter whose run starts across the court from its place in the line-up
+   * goes round the back of the passers (`TeamAI.wayRound`; with the setter at 1, the opposite
+   * stacked on the left: "the opposite runs behind all the other players to get to their hitting
+   * position", MatusGib, issue #186). `wide` (m): "across the court" is from more than this far
+   * to one side of the middle to more than this far to the other, so a middle's few steps over
+   * the middle of the net are not it. `behind` (m): it passes this far behind each passer, and
+   * `beside` this far to the side of the first and the last when it comes from, or goes to, in
+   * front of them: more than `giveWay.room`, so no passer has to step out of its way. `reach`
+   * (m): a corner of the way is turned this far short of it. Their own numbers: a player passes
+   * behind a team-mate at a little over arm's length, and every 0.1 m of `behind` is way to run
+   * (rotation 1, eight runs of 24 serves under the trial rule `MATCH.freeAtToss`: the opposite
+   * was set 52 of 190 first balls along the net, 43 of 189 round the back at 1 m and 37 of 190
+   * at 1.2 m, and hit every one; at 0.9 m with a `reach` of 1.2 m it was set 58 and 3 were not
+   * hit). `set` (m): the setter sets a hitter who is still on its way round, not yet running in,
+   * only with this far or less to go to where its run starts: a couple of strides. Measured in
+   * the pull request, rotation 1, ten runs of 24 serves with no such limit: of 32 sets to an
+   * opposite still 2.4 m or more from where its run starts, none was hit (it never got to the
+   * ball), and all 29 to one already running in were; at 3 m, 1 set of 53 was not hit.
+   */
+  round: { wide: 1.5, behind: 1, beside: 1.1, reach: 0.9, set: 2 },
+  /**
    * Mini Rally defenders reading their set (the back row, the off-blocker peeling off the net and
    * the middle back stepping into a seam: `TeamPlayer.digging`) go to their read as fast as they
    * can, facing the ball (a side shuffle, a backpedal, from further off a cross step with the hips

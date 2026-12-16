@@ -764,10 +764,14 @@ screen show them. Only your player uses them; AI players keep the defaults.
      from, the middle in the middle of the net with a blocker either side and
      the back row behind them, and its server behind the end line, where the
      serve starts from (a jump server a run-up further back). The server goes
-     back there as the point before ends, and the whistle waits for them and
-     for the receivers to be on their places.
+     back there as the point before ends, and the whistle waits for them, for
+     their team-mates and for the receivers to be on their places.
      On the toss the receivers may go: the setter leaves for the net and the
-     middle and the opposite for their runs, and the three passers stay. That
+     middle and the opposite for their runs, and the three passers stay. (With
+     the setter at 1 the front row is stacked on the left and the opposite's
+     run is on the right: it stands off the net by the left side line and goes
+     there round the back of the three passers, not along the net across its
+     setter.) That
      they may go on the toss, not only once the serve is hit, is not the rule
      book's: it is a rule the FIVB is trying out in 2026 (the Nations League,
      the U17 World Championships, the Continental Championships), and

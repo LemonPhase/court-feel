@@ -472,9 +472,15 @@ export type BestOf = (typeof BEST_OF)[number];
  *   the coordinator stops them. The same three pass in each: the two outsides and the libero.
  *   They are the usual 5-1 serve-receive shapes from coaching diagrams, with these choices where teams differ: with the
  *   setter at 1 (turn 0) the front row stacks left, so the outside hits from the left pin and the
- *   opposite runs behind the setter to the right, where some teams let them hit from the wrong
+ *   opposite goes to the right, where some teams let them hit from the wrong
  *   pins for that one ball; and a back-row opposite stands deep, out of the passing (some teams
- *   pass with four). Placed by reading diagrams, not measured from video: the first numbers to
+ *   pass with four). In that stack the opposite stands off the net by the left side line, in front
+ *   of the back-row outside and left of the middle (4.4 m off: it was 0.9 m, in the corner at the
+ *   net), because it goes to the right round the back of the passers, not along the net across its
+ *   setter (`AI.round`; "the opposite runs behind all the other players to get to their hitting
+ *   position", MatusGib, issue #186): from the net that way is 3.5 m longer and it was round too
+ *   late to be set. How far off the net is their own number, from the time the way round takes.
+ *   Placed by reading diagrams, not measured from video: the first numbers to
  *   look at if serve receive looks wrong in a rotation.
  * - `keepOrder`: until the serve is hit an AI team-mate who is in front of you in the line-up
  *   stays at least this far (m) nearer the net than you, and one behind you this far further from
@@ -547,7 +553,7 @@ export const MATCH = {
       S: { x: 3.9, z: 7.2 },
       OH1: { x: -2.5, z: 5.8 },
       MB: { x: -3.2, z: 1.3 },
-      OPP: { x: -4.2, z: 0.9 },
+      OPP: { x: -4.2, z: 4.4 },
       OH2: { x: 0, z: 6.4 },
       L: { x: 2.7, z: 6 },
     },

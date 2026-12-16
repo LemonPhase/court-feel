@@ -468,7 +468,9 @@ export class TeamPlayer implements Brain {
           // out of system the ball will be a high one: wait a little deeper, for a full approach
           const lane = this.hitter.lane;
           const h = this.hitter;
-          h.holdSpot = this.team.outOfSystem(g) ? { x: lane.sx, z: lane.sz + a.side * AI.sit.outDeep } : null;
+          // (in a match, from a place across the court: round the back of the passers first, `TeamAI.wayRound`)
+          const round = this.team.wayRound(this.slot, a, { x: lane.sx, z: lane.sz });
+          h.holdSpot = round ?? (this.team.outOfSystem(g) ? { x: lane.sx, z: lane.sz + a.side * AI.sit.outDeep } : null);
           // waiting, open to the play (the pass, the setter); with a moment to be there by, walked to on it
           const to = h.holdSpot ?? { x: lane.sx, z: lane.sz };
           h.readyFace = this.watch(g, dt, AI.watch.hitter);
@@ -794,6 +796,17 @@ export class TeamPlayer implements Brain {
   private hands = false;
   private low: V3 = { x: 0, y: 0, z: 0 };
   private vin: V3 = { x: 0, y: 0, z: 0 };
+}
+
+/** a hitter's way round the back of the passers on their serve (`TeamAI.wayRound`) */
+interface Round {
+  passers: { a: Athlete; at: Spot }[];
+  /** the x of its own place in the line-up (the team's own frame) */
+  from: number;
+  dir: 1 | -1;
+  i: number;
+  to: Spot;
+  over: boolean;
 }
 
 /**
@@ -1144,6 +1157,7 @@ export class TeamAI {
     this.freeCall = false;
     this.theirTouches = 0;
     this.earlyFor = null;
+    this.rounding.clear();
     this.touches = 0;
     this.setFor = null;
     this.setForTouch = null;
@@ -1466,6 +1480,8 @@ export class TeamAI {
       const k = o.key as SetterKey;
       const h = hitters.get(k);
       if (!h || h.a === setter || h.a.state === 'dive' || p.yields.has(k)) continue;
+      // (still too far round the passers to be there for it: `wayRound`)
+      if (this.roundLeft(h.a) > AI.round.set) continue;
       const quick = 'onTime' in o;
       if (quick && !o.onTime) continue;
       const running = h.brain.phase === 'approach' || h.brain.phase === 'load' || h.brain.phase === 'air';
@@ -1835,9 +1851,11 @@ export class TeamAI {
     };
     // (a hitter still on the floor after a dive is not up in time for any set: nobody sets them)
     const down = (a: Athlete) => a.state === 'dive';
+    // (nor one still on its way round the passers with too far to go: `wayRound`)
+    const round = (a: Athlete) => this.roundLeft(a) > AI.round.set;
     const add = (slot: Slot, lane: PositionId, w: number) => {
       const a = this.players.get(slot);
-      if (a && a !== setter && !down(a) && (!fast(a) || (fastOk(a) && !outOfSystem))) options.push({ slot, a, lane, w });
+      if (a && a !== setter && !down(a) && !round(a) && (!fast(a) || (fastOk(a) && !outOfSystem))) options.push({ slot, a, lane, w });
     };
     // a backup (the setter played the first ball) puts up a high ball to a pin: always out of system
     const backup = setter !== this.players.get('S');
@@ -1962,6 +1980,8 @@ export class TeamAI {
       if (this.ourServe && lt.side === this.side) this.serveFault = true;
       this.ourServe = false;
     }
+    // a way round the passers is for our first ball off their serve: once they have played the ball it is over (`wayRound`)
+    if (lt.side !== this.side && lt.kind !== 'serve' && lt.kind !== 'feed') for (const w of this.rounding.values()) w.over = true;
     // their touches since the ball was last ours (a block is not one, and starts a fresh three)
     if (lt.side === this.side || lt.kind === 'block' || lt.kind === 'serve' || lt.kind === 'feed') this.theirTouches = 0;
     else this.theirTouches++;
@@ -2777,6 +2797,118 @@ export class TeamAI {
       const a = this.players.get(slot);
       if (a && a !== r) setJob(a, 'attack', this.formSpot('offense', slot));
     }
+  }
+
+  /**
+   * Hitters on their way round the back of the passers this rally (`wayRound`): the passers it goes
+   * behind with their places for this serve and its own (the team's own frame), which way, the
+   * corner it is on (past the last: it is round), where to, and whether the first ball is over.
+   */
+  private rounding = new Map<Athlete, Round>();
+
+  /**
+   * A match, their serve: a hitter whose run starts across the court from its place in the line-up
+   * goes there round the back of the passers, not straight across. With the setter at 1 that is
+   * the opposite, stacked on the left with its run on the right: the straight line is along the
+   * net, across its setter's way to the target and its middle's run ("That is the shortest path,
+   * but on a real court it puts the opposite in the setter's way. The way this rotation is run in
+   * real games, the opposite runs behind all the other players to get to their hitting position":
+   * play-test of #183, issue #186). A back-row opposite at left back with the D on the right goes
+   * the same way, behind the passers it ran between. Returns the next corner of the way
+   * (`AI.round`): beside the first passer, behind each one, beside the last; null with no way
+   * round to go, or once it is round. It sets off on their serve only (the toss under the trial
+   * rule, else the read of the serve): later in the rally everyone is where the play left them.
+   */
+  wayRound(slot: Slot, a: Athlete, to: Spot): Spot | null {
+    const R = AI.round;
+    const s = this.side;
+    let w = this.rounding.get(a);
+    if (!w) {
+      const lt = this.g.ball.lastTouch;
+      const theirServe = this.early || (lt?.kind === 'serve' && lt.side !== s);
+      const l = this.lineUp;
+      if (!l || this.serving || !theirServe) return null;
+      // across the court: its place on one side of the middle, its run on the other, both out wide
+      const from = l.receive[slot].x;
+      const tx = to.x * s;
+      if (from * tx >= 0 || Math.abs(from) < R.wide || Math.abs(tx) < R.wide) return null;
+      const dir = tx > from ? 1 : -1;
+      const passers: { a: Athlete; at: Spot }[] = [];
+      for (const p of PASSERS) {
+        const m = this.players.get(p);
+        const at = l.receive[p];
+        if (m && m !== a && (at.x - from) * dir > 0 && (tx - at.x) * dir > 0) passers.push({ a: m, at });
+      }
+      passers.sort((p, q) => (p.at.x - q.at.x) * dir);
+      this.rounding.set(a, (w = { passers, from, dir, i: 0, to, over: false }));
+    }
+    if (w.over) return null;
+    w.to = to;
+    return this.corners(a, w)[0] ?? null;
+  }
+
+  /**
+   * The corners of `a`'s way round still to turn (`wayRound`), the next one first; the ones it has
+   * turned are behind it for good. A passer's corner is behind its place for this serve (one who
+   * has left it, forward to a short serve or across to pass, draws nobody after it), behind where
+   * it is now if that is further back (the step back for a jump serve), and behind the pass: their
+   * serve coming down deeper than the passers stand takes one of them back there.
+   */
+  private corners(a: Athlete, w: Round): Spot[] {
+    const R = AI.round;
+    const s = this.side;
+    const n = w.passers.length;
+    const out: Spot[] = [];
+    const lt = this.g.ball.lastTouch;
+    const deep = lt?.kind === 'serve' && lt.side !== s && this.focus ? this.focus.z * s : 0;
+    // (everything in the team's own frame: `x` to its right, `z` from the net)
+    const ax = a.pos.x * s;
+    const az = a.pos.z * s;
+    const dir = w.dir;
+    for (let i = w.i; i < n + 2; i++) {
+      const first = i === 0;
+      const last = i === n + 1;
+      const p = w.passers[first ? 0 : last ? n - 1 : i - 1];
+      const z = p ? Math.max(p.at.z, p.a.pos.z * s) : 0;
+      // beside the first on the way in and the last on the way out, only when it comes from, or goes to, in front of them
+      const skip = !p || (first && az >= z) || (last && w.to.z * s >= z);
+      const c = skip
+        ? null
+        : first
+          ? // (straight back from a place further out than that: it does not cut in across the passer's own way out to hit)
+            { x: p.at.x - dir * Math.max(R.beside, (p.at.x - w.from) * dir), z }
+          : last
+            ? // (no further across than where it is going)
+              { x: p.at.x + dir * Math.min(R.beside, (w.to.x * s - p.at.x) * dir), z }
+            : { x: p.at.x, z: Math.max(z, deep) + R.behind };
+      // (a corner is turned a stride short of it: the way round is a curve, not a square)
+      // (and the last one is behind a hitter who is already nearer the net than it: off on a fast set's run)
+      const turned = !c || (ax - c.x) * dir >= 0 || Math.hypot(ax - c.x, az - c.z) < R.reach || (last && az <= c.z);
+      if (turned && out.length === 0) w.i = i + 1;
+      else if (c) out.push({ x: c.x * s, z: c.z * s });
+    }
+    return out;
+  }
+
+  /**
+   * How far (m) `a`, sent round the passers on this serve, still has to go to where its run starts
+   * (0: nobody sent it round, or the ball has been over the net since). The setter sets it only
+   * with `AI.round.set` or less to go: `pickSet`.
+   */
+  private roundLeft(a: Athlete): number {
+    const w = this.rounding.get(a);
+    if (!w || w.over) return 0;
+    // (already running in for a ball: it is where it means to be)
+    const h = this.brains.get(a)?.hitter;
+    if (h && h.phase !== 'ready') return 0;
+    const cs = this.corners(a, w);
+    let d = 0;
+    let at: Spot = { x: a.pos.x, z: a.pos.z };
+    for (const c of [...cs, w.to]) {
+      d += Math.hypot(c.x - at.x, c.z - at.z);
+      at = c;
+    }
+    return d;
   }
 
   /** a match under the trial rule, their toss in the air: our order is over (`LineUp.free`) */

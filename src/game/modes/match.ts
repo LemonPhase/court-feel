@@ -585,18 +585,21 @@ export class Match extends MiniRally {
   /**
    * The whistle waits for both teams to be ready, as a referee does: the AI receivers on their
    * places, where they are in rotational order (FIVB 7.4; a team that has just served walks back
-   * from where it defended, up to 7 m for an opposite who receives on the other side), and an AI
-   * server behind the end line, each within a step of the spot (`AI.between.arrive`). For at most
-   * `MATCH.timing.serverWait` s. (You: until you have been walked there, `step`.)
+   * from where it defended, up to 7 m for an opposite who receives on the other side), an AI
+   * server behind the end line, and the server's team-mates where they defend from, each within a
+   * step of the spot (`AI.between.arrive`). (It did not wait for the server's team-mates: one
+   * still far off when the ball was set up was put on its spot, a jump on screen, as a blocker
+   * who had ended the rally in the far back corner was.) For at most `MATCH.timing.serverWait` s.
+   * (You: until you have been walked there, `step`.)
    */
   protected override teamsSet(): boolean {
     if (this.t > MINI_RALLY.timing.prepare + MATCH.timing.serverWait) return true;
     const there = (a: Athlete, at: Spot) => Math.hypot(at.x - a.pos.x, at.z - a.pos.z) <= AI.between.arrive;
     const receivers = this.squad(-this.servingSide as Side).team;
     for (const [slot, a] of receivers.players) if (!a.isUser && !there(a, receivers.startSpot('receive', slot))) return false;
-    if (this.userServes) return true;
-    const q = this.squad(this.servingSide);
-    return there(this.server(this.servingSide), q.team.startSpot('defense', q.rot.serverSlot));
+    const serving = this.squad(this.servingSide).team;
+    for (const [slot, a] of serving.players) if (!a.isUser && !there(a, serving.startSpot('defense', slot))) return false;
+    return true;
   }
 
   /** your serve is yours to hit: nobody serves it for you */

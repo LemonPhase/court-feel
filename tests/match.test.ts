@@ -688,6 +688,19 @@ describe('the match: between points', () => {
     for (const a of g.match.home.frontRow()) expect(a.pos.z).toBeLessThan(COURT.attackLine);
   });
 
+  it('the whistle waits for a team-mate of the server who is still on the way to the net from the far corner: they walk the whole way, nobody is put there', () => {
+    const g = start('S', { serve: -1 });
+    expect(g.run(12, () => g.inside.phase === 'live')).toBe(true);
+    // our opposite ends the rally deep in the left corner (a ball chased down there), and we win it:
+    // its place for our serve is at the net on the right, nine metres away
+    const opp = g.match.home.players.get('OPP')!;
+    opp.place(-4, 8, opp.yaw);
+    g.inside.endPoint(1);
+    expect(g.match.home.frontRow()).toContain(opp);
+    expect(biggestStep(g, [opp])).toBeLessThan(0.3);
+    expect(opp.pos.z).toBeLessThan(COURT.attackLine);
+  });
+
   it('when a middle’s serve is lost the libero walks on for them and the middle walks off to the side: neither is put there', () => {
     const g = start('S', { serve: -1 });
     // two side-outs of ours: our middle is at 1 and serves, the libero is off
@@ -943,6 +956,157 @@ describe('the match: played', () => {
     };
     expect(play()).toBe(play());
   }, 60_000);
+});
+
+describe('the match: with the setter at 1 the opposite goes round behind the passers to the right (issue #186)', () => {
+  /**
+   * Their serves at us in rotation 1 (the setter at 1: the front row stacked on the left, the
+   * opposite at 4), all twelve played by the game. Each rally is stopped at our first attack and
+   * given to them, so we stay in rotation 1 (24 at most: the set is theirs at 25; a serve of theirs
+   * into the net is our point and our turn, so the match starts again there). What is kept of
+   * each: as the opposite crossed the middle of the court, how far from the net it was, the three
+   * passers if the serve was still to be passed, and where they stood for it; the nearest it came
+   * on the way there to a passer with the serve still to pass, and to one already off to hit (the
+   * outside whose serve it is not leaves for the left as the opposite leaves it); who our setter
+   * set, and whether the opposite hit a set that was its own.
+   */
+  const rotationOne = (seed: number, free: boolean, rallies: number) => {
+    const h = headlessGame('match', 'L', seed, { autoUser: true });
+    const match = h.mode as Match;
+    match.freeAtToss = free;
+    match.newMatch(-1);
+    const inside = match as unknown as Inside;
+    const crossed: { opp: number; passers: number[]; stood: number[]; nearest: number; brush: number }[] = [];
+    let toOpp = 0;
+    let hit = 0;
+    let sets = 0;
+    for (let rally = 0; rally < rallies; rally++) {
+      const team = match.home;
+      const opp = team.players.get('OPP')!;
+      const passers = (['OH1', 'OH2', 'L'] as const).map((p) => team.players.get(p)!);
+      expect(match.rotation(1).turns).toBe(0);
+      // (from the whistle: everyone has walked to their place, the opposite on the left of all three)
+      for (let f = 0; f < 12 * 60 && inside.phase !== 'serve'; f++) h.frame();
+      expect(passers.filter((p) => p.pos.x > opp.pos.x).length).toBe(3);
+      const stood = passers.map((p) => p.pos.z);
+      let passed = false;
+      let nearest = Infinity;
+      let brush = Infinity;
+      let across = false;
+      let mine = false;
+      let seen = h.touches.length;
+      let set = 0;
+      let over = false;
+      for (let f = 0; f < 20 * 60 && !over; f++) {
+        h.frame();
+        if (!across) {
+          for (const p of passers) {
+            const d = Math.hypot(p.pos.x - opp.pos.x, p.pos.z - opp.pos.z);
+            if (team.brains.get(p)?.job === 'attack') brush = Math.min(brush, d);
+            else nearest = Math.min(nearest, d);
+          }
+          if (opp.pos.x >= 0) {
+            across = true;
+            // (the passers where they are, while the serve is still to be passed: after it they are off to cover and to hit)
+            crossed.push({ opp: opp.pos.z, passers: passed ? [] : passers.map((p) => p.pos.z), stood, nearest, brush });
+          }
+        }
+        for (; seen < h.touches.length; seen++) {
+          const t = h.touches[seen];
+          if (/H (pass|dig)/.test(t)) passed = true;
+          if (t.includes('SH set') && !set) {
+            set = h.sim.simTime;
+            sets++;
+            mine = team.setFor === opp;
+            if (mine) toOpp++;
+          } else if (/H (spike|tip)/.test(t)) {
+            if (mine && t.includes('OPPH')) hit++;
+            over = true;
+          } else if (/A (?!serve)/.test(t)) {
+            // (our first ball went over the net some other way: the rally is theirs to play, and ours to stop)
+            over = true;
+          }
+        }
+        // (a set nobody hit comes down within two seconds)
+        if (inside.phase === 'dead' || (set && h.sim.simTime - set > 2.2)) over = true;
+      }
+      if (inside.phase !== 'dead') inside.endPoint(-1);
+      if (match.rotation(1).turns === 0) inside.prepare();
+      else match.newMatch(-1);
+    }
+    return { crossed, sets, toOpp, hit };
+  };
+  /**
+   * As it crosses the middle of the court it is behind the passers, nowhere near the net, where its
+   * setter and its middle are going. With the serve still to be passed that is behind all three,
+   * where they stood and where they are now (a step back for a jump serve, a run back for a deep
+   * one). With the pass made they have left their places to hit and to cover, and an opposite who
+   * is set as it comes round runs in from where it is: still no nearer the net than the passers'
+   * line was (along the net it crossed 2.0 m from it).
+   */
+  const behind = (r: ReturnType<typeof rotationOne>, what: string) => {
+    for (const c of r.crossed) {
+      const told = `${what}: the opposite ${c.opp.toFixed(1)} m off the net, the passers ${c.passers.map((z) => z.toFixed(1)).join(', ')}, who stood at ${c.stood.map((z) => z.toFixed(1)).join(', ')}`;
+      if (c.passers.length) expect(c.opp, told).toBeGreaterThan(Math.max(...c.passers, ...c.stood));
+      else expect(c.opp, told).toBeGreaterThan(Math.min(...c.stood));
+      // and it went by them clear of their bodies: no passer has to move out of its way
+      expect(c.nearest, `${what}: ${c.nearest.toFixed(2)} m from a passer`).toBeGreaterThan(AI.giveWay.touch);
+      // (one already off to its own run and the opposite pass each other, at the nearest shoulder to shoulder)
+      expect(c.brush, `${what}: ${c.brush.toFixed(2)} m from a hitter`).toBeGreaterThan(PLAYER.shoulder - 0.1);
+    }
+  };
+
+  it(
+    'it crosses the court behind all three passers, not along the net across its setter: under floats and jump serves',
+    { timeout: 60000 },
+    () => {
+      for (const seed of [3, 11]) {
+        const r = rotationOne(seed, true, 12);
+        // (in nearly every rally: an ace ends one before it is across)
+        expect(r.crossed.length).toBeGreaterThan(8);
+        behind(r, `seed ${seed}`);
+      }
+    },
+  );
+
+  it(
+    'it is on the right in time: our setter still sets it about as often, and every set that is its own is hit',
+    { timeout: 60000 },
+    () => {
+      let toOpp = 0;
+      let hit = 0;
+      let sets = 0;
+      for (const seed of [3, 11, 5, 13]) {
+        const r = rotationOne(seed, true, 24);
+        toOpp += r.toOpp;
+        hit += r.hit;
+        sets += r.sets;
+      }
+      // (a quarter of the sets are the opposite's, `AI.setWeight`: a way round that kept it out of the
+      // attack would not be the rotation. In eight runs it was set 52 of 190 along the net, 43 of 189 round the back)
+      expect(sets).toBeGreaterThan(60);
+      expect(toOpp / sets).toBeGreaterThan(0.15);
+      expect(hit).toBe(toOpp);
+    },
+  );
+
+  it(
+    'by the book it leaves a second later (as the serve is hit): it still goes round behind, and is set only when it is there to hit',
+    { timeout: 60000 },
+    () => {
+      let toOpp = 0;
+      let hit = 0;
+      for (const seed of [3, 11]) {
+        const r = rotationOne(seed, false, 24);
+        behind(r, `by the book, seed ${seed}`);
+        toOpp += r.toOpp;
+        hit += r.hit;
+      }
+      // (it is round too late for most first balls, and its setter knows: 12 of 175 sets in eight
+      // runs, to a quarter under the trial rule. Set whenever its turn came, 6 of 38 were hit)
+      expect(hit).toBe(toOpp);
+    },
+  );
 });
 
 describe('the match: blockers do not change sides when they need not (issue #186)', () => {
@@ -1227,13 +1391,15 @@ describe('the match: the 2026 trial rule, the receivers may leave their order as
 });
 
 describe('the match: an AI server hits the serve it tosses', () => {
-  it("nobody runs past their own toss, whoever serves: no AI serve is taken again in five minutes of two matches, the middles' jump serves among them", () => {
+  it("nobody runs past their own toss, whoever serves: no AI serve is taken again in five minutes of three matches, the middles' jump serves among them", () => {
     // (a middle who had run inside as a hitter, a shoot or a back 1, kept that run's speed through
     // the plant of the next jump serve and flew past the toss: seed 3 at 157 s, seed 11 at 282 s,
     // and each serve after it. The ball came down untouched and the serve was taken again)
     const again: string[] = [];
     const jumps = { MB: 0, others: 0 };
-    for (const seed of [3, 11]) {
+    // (a third match since the opposite goes round the back with its setter at 1, #186: the two
+    // then went another way and held three jump serves of a middle between them)
+    for (const seed of [3, 11, 5]) {
       const g = start('L', { seed });
       const inside = g.inside as unknown as Inside & { jumpNext: boolean };
       let was = inside.phase;
