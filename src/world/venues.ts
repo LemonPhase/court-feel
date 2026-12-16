@@ -815,8 +815,11 @@ function rooftop(group: THREE.Group, env: VenueSpec): THREE.ShaderMaterial {
   add(group, poles, lit(0x2a2e38, 0.5));
   add(group, heads, new THREE.MeshBasicMaterial({ color: new THREE.Color(0.96, 0.93, 0.85), side: THREE.DoubleSide }));
 
-  // the city: towers all round, windows lit, fading into the dusk
-  const winTex = paint(1024, 2048, (ctx) => {
+  // the city: towers all round, windows lit, fading into the dusk. Drawn in units of a 1024 x 2048 canvas onto
+  // one half that size: a window bay (3 m) on the nearest tower, 42 m off, is about 53 px on a 1080p screen and
+  // has 64 texels; a quarter of the painting and of the upload when the venue is built
+  const winTex = paint(512, 1024, (ctx) => {
+    ctx.scale(1 / 2, 1 / 2);
     const cell = 128;
     const cols = 8;
     const rows = 16;
