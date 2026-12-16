@@ -31,6 +31,7 @@ import { applyHelpLevel, helpLevelOf } from '../core/helpLevel';
 import { athleteStats } from './athleteStats';
 import { ALL_CONTROLS, COMING_FORMATS, DRILL_INFO, HITTERS, PLAY_MODES, SETTER_CALLS, TRAIN_MODES, type KeyHint } from './drillInfo';
 import { ICONS, type IconName } from './icons';
+import { INSTALL_STEPS, InstallOffer } from './install';
 import { buildPlayDesigner } from './playDesigner';
 
 /** the start screen's sections */
@@ -665,9 +666,67 @@ export class Menu {
     back.append(cont, doors);
     this.homeBack = back;
 
-    col.append(w, back, buildTag());
+    const foot = h('div', 'home-foot');
+    foot.append(buildTag(), this.installButton());
+    col.append(w, back, foot);
     view.append(col);
     return view;
+  }
+
+  /**
+   * Install the app (src/ui/install.ts), beside the build label on Home: shown only where this browser can
+   * install it. Chrome and Edge open their own dialog; on an iPhone, an iPad, a Mac in Safari and Firefox on
+   * Android it opens a note with the steps in the browser's own menus, which no page can press for you.
+   * A small pill and not a card: Home is for playing, and the offer is there for whoever looks for it.
+   */
+  private installButton(): HTMLElement {
+    const offer = new InstallOffer();
+    const wrap = h('div', 'install-pick');
+    const b = btn('install-btn');
+    b.innerHTML = `${ICONS.install}<span>Install the app</span>`;
+    const tip = h('div', 'install-tip');
+    tip.id = 'install-tip';
+    tip.setAttribute('role', 'note');
+    const open = (on: boolean) => {
+      wrap.classList.toggle('open', on);
+      b.setAttribute('aria-expanded', String(on));
+    };
+    const sync = () => {
+      const way = offer.way;
+      wrap.hidden = way === 'none' || way === 'installed';
+      if (way === 'none' || way === 'installed' || way === 'prompt') {
+        open(false);
+        b.removeAttribute('aria-expanded');
+        b.removeAttribute('aria-controls');
+        tip.replaceChildren();
+        return;
+      }
+      const s = INSTALL_STEPS[way];
+      const steps = h('ol', 'install-steps');
+      for (const step of s.steps) steps.append(txt('li', '', step));
+      tip.replaceChildren(txt('b', '', s.title), steps, ...(s.note ? [txt('span', '', s.note)] : []));
+      b.setAttribute('aria-controls', tip.id);
+      if (!b.hasAttribute('aria-expanded')) open(false);
+    };
+    b.onclick = () => {
+      if (offer.way === 'prompt') void offer.prompt();
+      else open(!wrap.classList.contains('open'));
+    };
+    // a press anywhere else, the focus leaving or Esc puts the note away
+    window.addEventListener('pointerdown', (e) => {
+      if (wrap.classList.contains('open') && !wrap.contains(e.target as Node)) open(false);
+    });
+    wrap.addEventListener('focusout', () => open(false));
+    wrap.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && wrap.classList.contains('open')) {
+        e.stopPropagation();
+        open(false);
+      }
+    });
+    offer.onChange(sync);
+    sync();
+    wrap.append(b, tip);
+    return wrap;
   }
 
   // ---------------------------------------------------------------- train

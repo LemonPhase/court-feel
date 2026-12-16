@@ -10,6 +10,7 @@ see `package.json`); you may treat the generated assets as CC0.
 | The hall (stands, seats, roof, referee stand) | Built from boxes and tubes in `src/world/` | Project code (MIT) / output CC0 |
 | Athlete character (mesh, skeleton, skin weights, face and jersey number) | Procedurally sculpted and painted in `src/character/` | Project code (MIT) / output CC0 |
 | Animations (approach, jump, swing, block, pass, set, land, idle, run) | Procedural pose keys + IK in `src/character/` | Project code (MIT) |
+| App icons (`public/icons/`) | The favicon's ball, drawn to PNG by `scripts/icons.mjs` | Project code (MIT) / output CC0 |
 | Sounds (ball contacts, floor, net, squeaks, whistle, crowd) | Synthesised with the Web Audio API in `src/audio/` | Project code (MIT) |
 
 ## Libraries

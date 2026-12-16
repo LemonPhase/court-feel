@@ -133,6 +133,34 @@ Real frames from the game: no paint-overs, no staged cameras.
   </tr>
 </table>
 
+## Install it
+
+Court Feel installs as an app, with its own icon and window, and plays offline
+once it has loaded. On Home, **Install the app** (beside the version) shows
+where the browser can do it:
+
+| Device | How |
+|---|---|
+| Windows, macOS, Linux, ChromeOS, Android in Chrome or Edge | **Install the app** opens the browser's install dialog. |
+| iPhone, iPad (Safari, or Chrome on iOS 16.4+) | The button shows the steps: **Share**, then **Add to Home Screen**. |
+| Mac in Safari 17+ | The button shows the steps: **File**, then **Add to Dock**. |
+| Android in Firefox | The button shows the steps: the browser's menu, then **Install**. |
+| Firefox on a computer | No button: it cannot install web apps. The page still plays offline once loaded. |
+
+The button is hidden in the installed app itself, and in Chrome or Edge until
+the browser says the app can be installed. The app's settings and progress on
+an iPhone or iPad are its own, apart from Safari's.
+
+A production build is a web app: `public/manifest.webmanifest` names it and its
+icons (`public/icons/`, drawn by `node scripts/icons.mjs` from the favicon's
+ball), and `npm run build` writes `dist/sw.js` from `pwa/sw.js`, a service
+worker that keeps this build's files on the device. The page comes from the
+network when there is one, so a new build shows on the next load; the scripts,
+styles and icons come from the cache. The dev server has no service worker.
+Any static server serves the build offline-capable (`npm run preview`, or
+`python3 -m http.server` in `dist/`); a page opened straight from disk
+(`file://`) does not run.
+
 ## Run it locally
 
 Needs Node 22 (see `.nvmrc`; `nvm use` picks it up).
@@ -1398,7 +1426,9 @@ a new trace run, or a line `Unchecked: <reason>` that says why no check can hold
   it, an AI player reaches as far as in the game, the last steps onto a set, the walk
   back between reps: jogged, the player's once they take the stick, put there when time
   runs out, one seat's never moving another's athlete; the auto jump set), stored-settings
-  and quick-start-link validation, and the error reporter.
+  and quick-start-link validation, the error reporter, and how each browser installs the
+  app (Chrome and Edge open their dialog, Safari shows its steps, Firefox on a computer
+  shows no button).
 * `npm run e2e` — starts Vite, loads the game in headless Chromium and plays
   every drill with an autopilot through the real input path (it plans its
   approach by forward-simulating the athlete). The simulation is stepped at a
@@ -1563,6 +1593,8 @@ src/app/               the one place that builds every part: the game shell and 
 src/main.ts            the page: menus, pause, errors
 tests/                 unit tests, the architecture rules (tests/architecture.*) and their lists
 scripts/               e2e, the trace comparison, the checks that judge a pull request by its base branch
+pwa/sw.js              the service worker the build fills in: the installed app plays offline
+public/                the app's manifest and icons
 docs/                  decision records (docs/adr), how the checks are arranged (docs/verification.md),
                        the README screenshots (real frames from the game)
 .github/               CI, issue forms (feel report, bug, idea) and the pull request template

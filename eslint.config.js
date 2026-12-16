@@ -63,6 +63,11 @@ export default defineConfig([
     rules: { '@typescript-eslint/no-explicit-any': 'off' },
   },
   {
+    // the service worker (vite.config.ts fills in its cache name and file list)
+    files: ['pwa/sw.js'],
+    languageOptions: { globals: globals.serviceworker },
+  },
+  {
     // node tooling; the e2e and the agent skills' helpers also run functions inside the page (page.evaluate), hence browser globals too
     files: ['scripts/**/*.mjs', '.agents/**/*.mjs', 'vite.config.ts', 'eslint.config.js'],
     languageOptions: { globals: { ...globals.node, ...globals.browser } },

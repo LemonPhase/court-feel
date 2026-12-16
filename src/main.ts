@@ -44,6 +44,15 @@ window.addEventListener('unhandledrejection', (e) => {
   reporter.report('rejection', e.reason, 'promise');
 });
 
+// ------------------------------------------------------------ offline
+// a production build keeps its files on the device (pwa/sw.js), so the installed app plays offline
+// (src/ui/install.ts). The dev server has no worker, and a failed registration leaves the page as it was.
+if (import.meta.env.PROD && 'serviceWorker' in navigator) {
+  window.addEventListener('load', () => {
+    navigator.serviceWorker.register('./sw.js').catch(() => {});
+  });
+}
+
 // your plays (start screen, Plays) are kept in this browser
 usePlaybookStore(playbookStorage);
 const settings = loadSettings();

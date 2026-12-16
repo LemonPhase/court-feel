@@ -367,6 +367,20 @@ body.touchmode .set-row.only-tc { display: grid !important; }
 .door-b { font-size: 13px; line-height: 1.45; color: #b4bac8; }
 .door-f { margin-top: auto; font-size: 12px; font-weight: 700; color: var(--cyan); }
 .build { font-size: 11px; letter-spacing: 0.04em; color: #9198a8; user-select: text; }
+/* Home's foot: the build label, and Install the app where this browser can install it. The note opens upwards,
+   over the doors, since the foot is the last thing on Home. */
+.home-foot { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.install-pick { position: relative; }
+.install-btn { display: flex; align-items: center; gap: 7px; min-height: 36px; padding: 0 12px; border-radius: 999px; background: rgba(255,255,255,0.04);
+  border: 1px solid rgba(255,255,255,0.22); font-size: 12px; font-weight: 600; color: var(--text2); }
+.install-btn:hover, .install-pick.open .install-btn { border-color: rgba(255,255,255,0.45); color: #f2f2f2; }
+.install-btn .ico { width: 16px; height: 16px; color: var(--cyan); }
+.install-tip { position: absolute; bottom: calc(100% + 8px); left: 0; z-index: 5; width: min(300px, 80vw); padding: 14px 16px; display: none; flex-direction: column; gap: 8px;
+  border-radius: 14px; background: rgba(10,12,20,0.96); border: 1px solid rgba(255,255,255,0.22); box-shadow: 0 14px 40px rgba(0,0,0,0.5);
+  font-size: 13px; line-height: 1.45; color: var(--text2); }
+.install-tip b { color: var(--gold); font-weight: 800; }
+.install-steps { margin: 0; padding-left: 20px; display: flex; flex-direction: column; gap: 2px; color: #f2f2f2; }
+.install-pick.open .install-tip { display: flex; }
 
 /* a list on the left, the chosen one's panel on the right (Train, Play, Learn) */
 /* The list stays put while its panel scrolls (and the other way round). The 4px is room for the focus ring. */
