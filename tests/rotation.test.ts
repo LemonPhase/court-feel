@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
-import { COURT, MATCH } from '../src/config';
+import { COURT, MATCH, MINI_RALLY } from '../src/config';
 import type { Slot } from '../src/ai/team';
-import { COURT_POSITIONS, outOfOrder, Rotation, SERVICE_ORDER, type CourtPos } from '../src/game/rotation';
+import { COURT_POSITIONS, neighbours, outOfOrder, Rotation, SERVICE_ORDER, wrongSide, type CourtPos } from '../src/game/rotation';
 
 const SLOTS: Slot[] = ['S', 'OH1', 'MB', 'OPP', 'OH2', 'L'];
 
@@ -159,6 +159,51 @@ describe('the order at the serve (FIVB 7.4)', () => {
       const form = MATCH.receive[t];
       const at = Object.fromEntries(SLOTS.map((s) => [r.posOfSlot(s), form[s]])) as Record<CourtPos, { x: number; z: number }>;
       expect(outOfOrder(at), `rotation ${t}`).toBeNull();
+    }
+  });
+
+  it('one player has two or three to stay in order with: the one in front or behind, and those beside them in their row', () => {
+    expect(neighbours(1)).toEqual([
+      { other: 2, keep: 'behind' },
+      { other: 6, keep: 'right of' },
+    ]);
+    expect(neighbours(3)).toEqual([
+      { other: 6, keep: 'in front of' },
+      { other: 4, keep: 'right of' },
+      { other: 2, keep: 'left of' },
+    ]);
+    expect(neighbours(5)).toEqual([
+      { other: 4, keep: 'behind' },
+      { other: 6, keep: 'left of' },
+    ]);
+  });
+
+  it("a player's own fault says which side of whom they are on and which they must be on; the slack is theirs to use up", () => {
+    const slack = MATCH.orderFault.slack;
+    expect(wrongSide(1, spots(legalX, legalZ), slack)).toBeNull();
+    // the player at 1 has gone to the net: in front of the one at 2
+    expect(wrongSide(1, spots(legalX, [0.5, 1, 1, 1, 6, 6]), slack)).toEqual({ other: 2, was: 'in front of', keep: 'behind' });
+    // level, and a little past: still in order; past the slack: not
+    expect(wrongSide(1, spots(legalX, [1, 1, 1, 1, 6, 6]), slack)).toBeNull();
+    expect(wrongSide(1, spots(legalX, [1 - slack + 0.01, 1, 1, 1, 6, 6]), slack)).toBeNull();
+    expect(wrongSide(1, spots(legalX, [1 - slack - 0.01, 1, 1, 1, 6, 6]), slack)?.other).toBe(2);
+    // the player at 6 has crossed behind the one at 1
+    expect(wrongSide(6, spots([3, 3, 0, -3, -3, 4], legalZ), slack)).toEqual({ other: 1, was: 'right of', keep: 'left of' });
+  });
+
+  it('a player who stops anywhere the walk back leaves them is in order: no two neighbours of a serve-receive formation stand nearer than that', () => {
+    // (you are walked to your place when you are more than `MINI_RALLY.slack` off it)
+    for (let t = 0; t < 6; t++) {
+      const r = after(t);
+      const form = MATCH.receive[t];
+      const at = Object.fromEntries(SLOTS.map((s) => [r.posOfSlot(s), form[s]])) as Record<CourtPos, { x: number; z: number }>;
+      for (const p of COURT_POSITIONS)
+        for (const n of neighbours(p)) {
+          const [me, o] = [at[p], at[n.other]];
+          const gap =
+            n.keep === 'in front of' ? o.z - me.z : n.keep === 'behind' ? me.z - o.z : n.keep === 'right of' ? me.x - o.x : o.x - me.x;
+          expect(gap + MATCH.orderFault.slack, `rotation ${t}, ${p} ${n.keep} ${n.other}`).toBeGreaterThan(MINI_RALLY.slack);
+        }
     }
   });
 

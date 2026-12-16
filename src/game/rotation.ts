@@ -136,3 +136,41 @@ export function outOfOrder(spots: Record<CourtPos, Spot>): [CourtPos, CourtPos] 
     }
   return null;
 }
+
+/** which side of another player one is on, as the team faces the net */
+export type Beside = 'in front of' | 'behind' | 'left of' | 'right of';
+const ACROSS: Record<Beside, Beside> = { 'in front of': 'behind', behind: 'in front of', 'left of': 'right of', 'right of': 'left of' };
+
+/**
+ * The players the one at `pos` must stay in order with until the serve (7.4.2): the one in front
+ * of or behind them, and the one or two beside them in their row; `keep` is the side of each they
+ * must be on.
+ */
+export function neighbours(pos: CourtPos): { other: CourtPos; keep: Beside }[] {
+  const front = FRONT.includes(pos);
+  const row = front ? FRONT : BACK;
+  const i = row.indexOf(pos);
+  const out: { other: CourtPos; keep: Beside }[] = [{ other: (front ? BACK : FRONT)[i], keep: front ? 'in front of' : 'behind' }];
+  if (i > 0) out.push({ other: row[i - 1], keep: 'right of' });
+  if (i + 1 < row.length) out.push({ other: row[i + 1], keep: 'left of' });
+  return out;
+}
+
+/**
+ * The first of those the player at `pos` is on the wrong side of, by more than `slack` m: the side
+ * they are on (`was`) and the one they must be on (`keep`). Null: in order. `spots` as for
+ * `outOfOrder`, which gives no slack: it is the line-up's own check, this one a player's.
+ */
+export function wrongSide(
+  pos: CourtPos,
+  spots: Record<CourtPos, Spot>,
+  slack: number,
+): { other: CourtPos; was: Beside; keep: Beside } | null {
+  const me = spots[pos];
+  for (const n of neighbours(pos)) {
+    const o = spots[n.other];
+    const past = n.keep === 'in front of' ? me.z - o.z : n.keep === 'behind' ? o.z - me.z : n.keep === 'right of' ? o.x - me.x : me.x - o.x;
+    if (past > slack) return { other: n.other, was: ACROSS[n.keep], keep: n.keep };
+  }
+  return null;
+}

@@ -96,7 +96,7 @@
       "e2e": ["match_OH", "match_S", "drills"],
       "skill": ["match"],
       "manual": "No check plays a set through to 25 by rallies: the unit tests award the points to reach a set's end, and the end-to-end run starts from set point. No check plays the deciding set's change of ends at 8 in the app, or a serve by a person's own hands in a match (the autopilot tosses and hits through the same keys). A person plays one set as an outside: serves when the title says \"at 1\", plays the back row after it, sees the libero come on for the middle, and after the set stands at the other end of the hall.",
-      "note": "matchScore holds the score by the rules (25 with two clear, 15 in the deciding set, the toss, the change of ends) and rotation the order (who serves, who is in the front row, the libero's replacements, the order at the serve in every formation). match plays the drill: the seating in every rotation, your serve and its eight seconds, the back row's faults, a set's end. The \"drills\" phase of the end-to-end run has the autopilot serve, ends a set and checks that the hall is turned and turned back."
+      "note": "matchScore holds the score by the rules (25 with two clear, 15 in the deciding set, the toss, the change of ends) and rotation the order (who serves, who is in the front row, the libero's replacements, the order at the serve in every formation). match plays the drill: the seating in every rotation, your serve and its eight seconds, the receivers' order at the serve as a fault of the player's, the back row's faults, a set's end. The \"drills\" phase of the end-to-end run has the autopilot serve, ends a set and checks that the hall is turned and turned back."
     }
   },
   "drillAs": {
@@ -780,7 +780,7 @@
     "MATCH": {
       "unit": ["matchScore", "rotation", "match"],
       "trace": ["match/OH/good"],
-      "note": "Not measured by moving the numbers, as the first fill was: the rules' numbers are stated outright by matchScore (25, 15, two clear, 8) and rotation (the order), and rotation holds every serve-receive formation and the serving line-up to the order at the serve. The trace run named plays the formations; a formation that is in order but in a wrong place for the play is a person's to see."
+      "note": "Not measured by moving the numbers, as the first fill was: the rules' numbers are stated outright by matchScore (25, 15, two clear, 8) and rotation (the order), and rotation holds every serve-receive formation to the order at the serve, and the player's own check of it with its slack; match holds the fault and its warning. The trace run named plays the formations; a formation that is in order but in a wrong place for the play is a person's to see."
     }
   }
 }

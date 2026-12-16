@@ -123,6 +123,8 @@ export interface LineUp {
   server: Spot;
   /** how far (m) nearer the net, or further from it, an AI player keeps than the user when the line-up has them so (`MATCH.keepOrder`) */
   keep: number;
+  /** how far (m) from its place in the line-up an AI player goes to keep that (`MATCH.orderFault.give`) */
+  give: number;
 }
 
 export type Job = 'base' | 'receive' | 'set' | 'attack' | 'block' | 'cover' | 'serve' | 'free';
@@ -2763,10 +2765,12 @@ export class TeamAI {
 
   /**
    * A match, until the serve is hit: an AI player stays on its own side of the user, nearer the net
-   * or further from it as the line-up has the two, wherever the user has stopped. So a passer who
-   * steps back for a jump serve never ends up behind a user who did not, and a setter waiting
-   * behind a user who did step back steps back with them. `z` and the result are metres from the
-   * net. Only while we receive: the serving team has no order to keep (`anchor`).
+   * or further from it as the line-up has the two, when the user has stopped a step off their
+   * place. So a passer who steps back for a jump serve never ends up behind a user who did not, and
+   * a setter waiting behind a user who did step back steps back with them. Not further than `give`
+   * from its own place: it followed the user anywhere while nothing was called, a setter who had
+   * gone to the net early taking the passer in front of them along. `z` and the result are metres
+   * from the net. Only while we receive: the serving team has no order to keep (`anchor`).
    */
   private inOrderWithUser(form: 'receive' | 'defense' | 'offense', slot: Slot, z: number): number {
     const u = this.user;
@@ -2776,8 +2780,9 @@ export class TeamAI {
     const mine = this.startSpot(form, slot).z * this.side;
     const theirs = this.startSpot(form, us).z * this.side;
     const at = u.pos.z * this.side;
-    if (mine < theirs) return Math.min(z, at - l.keep);
-    return mine > theirs ? Math.max(z, at + l.keep) : z;
+    // (no further than `give` from its own place: past that the user has left theirs, and the fault is theirs, `Match.userOrder`)
+    if (mine < theirs) return Math.min(z, Math.max(at - l.keep, mine - l.give));
+    return mine > theirs ? Math.max(z, Math.min(at + l.keep, mine + l.give)) : z;
   }
 
   /** the setter has called our first ball out of system (HIGH!, or HELP): the set will be a high ball */

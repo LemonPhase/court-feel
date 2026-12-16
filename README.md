@@ -766,6 +766,18 @@ screen show them. Only your player uses them; AI players keep the defaults.
      back there as the point before ends, and the whistle waits for them and
      for the receivers to be on their places.
      Then everyone goes to their own job.
+     A receiver who is out of order as the serve is hit has lost the rally
+     (FIVB 7.5), and that is called on you: at 1 you stay behind the player at
+     2 and to the right of the one at 6, and a setter who is already at the net
+     gives the point away (**OUT OF ROTATION**, with a line that says who you
+     were on the wrong side of). You are walked to your place after every
+     point, and if you leave it **OUT OF ROTATION** goes up at the top of the
+     screen with the way back ("get behind the outside at 2"), before it costs
+     anything. With Key hints on, the hint line names the players your place
+     keeps you in order with until their serve is hit ("behind the outside at
+     2 · right of the libero at 6"). Level with a team-mate is
+     still in order, with a foot's length to spare, and a team-mate gives you a
+     step of room. Your team-mates and the other team never commit it.
      Between points the players walk to their places for the next serve: the
      places of the new rotation when their team has just turned.
    * **Your serve.** When you rotate to 1 the serve is yours, and you are told
@@ -806,8 +818,7 @@ screen show them. Only your player uses them; AI players keep the defaults.
    * After the match **N** starts another.
 
    What is not in it yet: time-outs and substitutions, a net touch or a
-   centre-line fault by a player (no mode calls those), the order at the serve
-   as a fault (the game stands everyone in it, you too), the AI setter's dump
+   centre-line fault by a player (no mode calls those), the AI setter's dump
    and its combination plays while it is in the front row, and the walk to the
    bench (the replacement is made between points, in one step).
 

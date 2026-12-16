@@ -41,6 +41,9 @@ import { Mode } from './mode';
 
 export type Phase = 'prepare' | 'serve' | 'live' | 'dead';
 
+/** the passers' call when their server tosses for a jump serve, at the top of the screen */
+export const JUMP_CALL = 'Jump serve · step back';
+
 /** a backup's set (the libero's) is a high ball to a pin */
 const PIN_PICKS: readonly SetterKey[] = ['OH', 'OPP'];
 
@@ -899,12 +902,12 @@ export class MiniRally extends Mode {
       this.jumpCalled = true;
       if (this.userPasses) {
         this.jumpCallUp = true;
-        g.hud.topCall('Jump serve · step back');
+        this.sayJump(true);
       }
     }
     if (this.jumpCallUp && (this.phase !== 'serve' || this.serverStriking())) {
       this.jumpCallUp = false;
-      g.hud.topCall(null);
+      this.sayJump(false);
     }
     const marker = yours ? MINI_RALLY.marker.yours : MINI_RALLY.marker.other;
     g.ball.markerColor.setRGB(marker[0], marker[1], marker[2]);
@@ -955,6 +958,11 @@ export class MiniRally extends Mode {
         if (this.t > this.deadTime()) this.prepare();
         break;
     }
+  }
+
+  /** the passers' call of a jump serve goes up at the top of the screen, or comes down (a match has other lines for that place: it says which is up) */
+  protected sayJump(up: boolean): void {
+    this.g.hud.topCall(up ? JUMP_CALL : null);
   }
 
   /** the whistle: the serving team's server serves, at a spot their passers will find hard */

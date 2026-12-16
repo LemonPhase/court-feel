@@ -8,9 +8,9 @@ import type { Brain } from '../brains';
 import type { ContactEvent } from '../contact';
 import { MatchScore, type PointCall } from '../matchScore';
 import { D_PLAY, SETTER_PLAYS, type SetPlay } from '../plays';
-import { Rotation, SERVICE_ORDER, type Member, type Slot } from '../rotation';
+import { neighbours, Rotation, SERVICE_ORDER, wrongSide, type Beside, type CourtPos, type Member, type Slot } from '../rotation';
 import type { RouteView } from '../routes';
-import { MiniRally } from './miniRally';
+import { JUMP_CALL, MiniRally } from './miniRally';
 import type { ModeId } from './mode';
 
 type Side = 1 | -1;
@@ -24,6 +24,8 @@ const MEMBER_ROLE: Record<Member, PositionId> = { S: 'S', OHa: 'OH', MBa: 'MB', 
 const USER_MEMBER: Record<PositionId, Member> = { S: 'S', OH: 'OHa', MB: 'MBa', OPP: 'OPP', L: 'L' };
 /** the six places of the order, as players say them (position 1 first) */
 const PLACES = ['right back', 'right front', 'middle front', 'left front', 'left back', 'middle back'];
+/** a team-mate, as the lines about the order name them (with their place: "the outside at 2") */
+const ROLE_NAME: Record<PositionId, string> = { S: 'setter', OH: 'outside', MB: 'middle', OPP: 'opposite', L: 'libero' };
 /** what a back-row opposite calls: the D, and nothing else */
 const D_ONLY: readonly SetPlay[] = [D_PLAY];
 
@@ -62,13 +64,13 @@ class Off implements Brain {
  * libero in the back row. The teams change ends after a set (and at 8 in the deciding set).
  *
  * How a rally is played is the Mini Rally's and the team coordinator's; this adds who is where,
- * who serves, the faults a rotation brings (a back-row player attacking from the front zone or
- * blocking, the libero attacking, a foot fault, the server's eight seconds) and the score.
+ * who serves, the faults a rotation brings (a receiver out of rotational order as the serve is hit,
+ * a back-row player attacking from the front zone or blocking, the libero attacking, a foot fault,
+ * the server's eight seconds) and the score.
  *
  * Changing ends: in the simulation the home team stays on +z (the rule of the frame: AGENTS.md),
- * and the hall is turned round the court (`changeEnds`, docs/adr/0018). What is not called: the
- * order at the serve (the game stands everyone in it, you too), and a net touch by a player (no
- * mode calls it yet).
+ * and the hall is turned round the court (`changeEnds`, docs/adr/0018). What is not called: a net
+ * touch by a player (no mode calls it yet).
  */
 export class Match extends MiniRally {
   override readonly id: ModeId = 'match';
@@ -92,8 +94,12 @@ export class Match extends MiniRally {
   private frontSet = 0;
   /** where you were last told you stand */
   private placeSaid = '';
-  /** YOUR SERVE is up at the top of the screen (`sayServe`) */
+  /** the line that is up at the top of the screen (`sayTop`) */
+  private topSaid: string | null = null;
+  /** the next serve was last said to be yours (`sayTop`) */
   private serveSaid = false;
+  /** the passers' call of their jump serve is up (`sayJump`) */
+  private jumpUp = false;
   /** the serve an AI server has in mind for the next ball is a jump serve (`planServe`) */
   private jumpNext = false;
 
@@ -135,7 +141,6 @@ export class Match extends MiniRally {
     }
     this.last = null;
     this.frontSet = 0;
-    this.serveSaid = false;
     this.scoreHome = this.scoreAway = this.score = 0;
     this.servingSide = this.match.serving;
     this.placeSaid = '';
@@ -227,7 +232,7 @@ export class Match extends MiniRally {
       q.team.seatAll(seats, {
         setterFront: q.rot.setterFront,
         serverSlot: q.rot.serverSlot,
-        lineUp: { receive: MATCH.receive[q.rot.turns], server: MATCH.serverSpot, keep: MATCH.keepOrder },
+        lineUp: { receive: MATCH.receive[q.rot.turns], server: MATCH.serverSpot, keep: MATCH.keepOrder, give: MATCH.orderFault.give },
       });
       this.sitOut(side, put);
     }
@@ -324,19 +329,97 @@ export class Match extends MiniRally {
   }
 
   /**
-   * You are told the next serve is yours, from the end of the point before it until your toss
-   * (`userServing`): YOUR SERVE at the top of the screen, clear of the banner and the ball, and YOU
-   * SERVE on the score line in place of your team's "your serve" and of your route, which is not
-   * what the number keys pick then. ("It should be clearer that you are serving", play-test of
-   * #183, issue #186: the score line said "your serve" for a team-mate's serve and for yours alike,
-   * and only the line of keys under it said more.) Words only: no ball in your hand yet.
+   * The one line at the top of the screen, clear of the banner and the ball. In turn:
+   * - YOUR SERVE, from the end of the point before your serve until your toss (`userServing`), with
+   *   YOU SERVE on the score line in place of your team's "your serve" and of your route, which is
+   *   not what the number keys pick then. ("It should be clearer that you are serving", play-test
+   *   of #183, issue #186: the score line said "your serve" for a team-mate's serve and for yours
+   *   alike, and only the line of keys under it said more.) Words only: no ball in your hand yet.
+   * - OUT OF ROTATION and the way back ("get behind the outside at 2"), while you are a receiver
+   *   standing out of order and it can still cost the point (`orderWarning`). Here, and not only
+   *   on the hint line: that line is off unless the player turns it on (Settings, Key hints).
+   * - the passers' call of their jump serve (the Mini Rally's: `sayJump`).
    */
-  private sayServe(): void {
+  private sayTop(): void {
     const mine = this.userServing();
+    const wrong = mine ? null : this.orderWarning();
+    const want = mine ? 'YOUR SERVE' : wrong ? `OUT OF ROTATION · get ${wrong.keep} ${wrong.who}` : this.jumpUp ? JUMP_CALL : null;
+    if (want !== this.topSaid) {
+      this.topSaid = want;
+      this.g.hud.topCall(want);
+    }
     if (mine === this.serveSaid) return;
     this.serveSaid = mine;
-    this.g.hud.topCall(mine ? 'YOUR SERVE' : null);
     this.updateScore();
+  }
+
+  protected override sayJump(up: boolean): void {
+    this.jumpUp = up;
+    this.sayTop();
+  }
+
+  /**
+   * Your place in the receiving team's order (FIVB 7.4): who you must stay behind, in front of and
+   * beside until the serve is hit, and the first of them you are on the wrong side of now, if any.
+   * Null: no order of yours to keep (we serve, you are off the court, or it is not you playing).
+   *
+   * The match calls the order on you only. Your team-mates and the other team stand on their
+   * line-ups' places, which are in order in every rotation (tests/rotation.test.ts), and a
+   * team-mate gives you a step (`TeamAI.inOrderWithUser`); a referee would call any pair.
+   *
+   * Before the whistle your team-mates are still walking to their places, across yours as often as
+   * not: until then you are measured against where each will stand, from the whistle on against
+   * where they are.
+   */
+  private userOrder(): {
+    pos: CourtPos;
+    held: { who: string; keep: Beside }[];
+    wrong: { who: string; was: Beside; keep: Beside } | null;
+  } | null {
+    const g = this.g;
+    if (g.autoUser || this.match.over || this.servingSide === 1 || this.userOff) return null;
+    const rot = this.rotation(1);
+    const spots: Record<CourtPos, Spot> = {};
+    const names: Record<CourtPos, string> = {};
+    const walking = this.phase === 'prepare';
+    for (const [slot, a] of this.home.players) {
+      const p = rot.posOfSlot(slot);
+      spots[p] = walking && a !== g.me ? this.home.startSpot('receive', slot) : a.pos;
+      names[p] = `the ${ROLE_NAME[a.role]} at ${p}`;
+    }
+    const pos = rot.posOfSlot(this.home.slotOf(g.me));
+    const wrong = wrongSide(pos, spots, MATCH.orderFault.slack);
+    return {
+      pos,
+      held: neighbours(pos).map((n) => ({ who: names[n.other], keep: n.keep })),
+      wrong: wrong && { who: names[wrong.other], was: wrong.was, keep: wrong.keep },
+    };
+  }
+
+  /** the receivers' order still counts: from the walk back to your place until the serve is hit */
+  private get orderCounts(): boolean {
+    return (this.phase === 'prepare' && !this.g.userReturning) || this.phase === 'serve';
+  }
+
+  /** you are out of order and it can still cost the point: what is wrong (`userOrder`) */
+  private orderWarning(): { who: string; was: Beside; keep: Beside } | null {
+    return this.orderCounts ? (this.userOrder()?.wrong ?? null) : null;
+  }
+
+  /**
+   * The serve is hit: a receiver out of rotational order then has lost the rally (FIVB 7.5.1), you
+   * included. The banner says OUT OF ROTATION and a line says what it was, by the place and the
+   * player, and what the place asks: nobody is to lose a point without being told why. (Until now
+   * nothing called it: "you can be out of rotation in serve receive and nothing calls it", a
+   * setter at 1 already at the net when the serve was hit. Play-test of #183, issue #186.)
+   */
+  private callOrder(): void {
+    const o = this.userOrder();
+    if (!o?.wrong) return;
+    const w = o.wrong;
+    this.reason = 'OUT OF ROTATION';
+    this.endPoint(-1);
+    this.g.hud.message(`You were ${w.was} ${w.who} · at ${o.pos} you stay ${w.keep} them until the serve is hit`, MATCH.say.fault);
   }
 
   /** your route is not on the score line while the next serve is yours: the keys pick the serve then */
@@ -406,6 +489,9 @@ export class Match extends MiniRally {
    */
   protected override restHint(calls: string): string {
     const me = this.g.me;
+    // until their serve is hit: the players your place keeps you in order with
+    const order = this.orderCounts ? this.userOrder() : null;
+    if (order) return `Hold your place until the serve is hit: ${order.held.map((h) => `${h.keep} ${h.who}`).join(' · ')}${calls}`;
     if (!this.backRow(me)) return super.restHint(calls);
     const play =
       me.role === 'L'
@@ -542,6 +628,8 @@ export class Match extends MiniRally {
     if (ev.grade === 'Miss') return;
     const a = ev.athlete;
     const fault = this.phase === 'live' ? this.faultOf(ev) : null;
+    // their serve is hit, and well: the receivers' order is judged now (the server's own fault at the hit comes first, FIVB 7.5.2)
+    if (ev.kind === 'serve' && !fault && a.side === -1 && this.phase === 'live') this.callOrder();
     // a libero's overhand set from the front zone: the attack off it may not be above the net (FIVB 19.3.1.4)
     this.frontSet = ev.kind === 'set' && a.role === 'L' && Math.abs(a.pos.z) <= COURT.attackLine ? a.side : 0;
     if (!fault) return;
@@ -584,7 +672,7 @@ export class Match extends MiniRally {
       this.reason = 'TOSS NOT HIT';
       this.endPoint(-1);
     }
-    this.sayServe();
+    this.sayTop();
   }
 
   override frame(dt: number): void {
@@ -640,6 +728,8 @@ export class Match extends MiniRally {
     if (this.userOff) return this.offLine();
     if (this.userServing() || this.serveIsMine())
       return `YOUR SERVE · ${kbd('1')} ${kbd('2')} ${kbd('3')} ${SERVE[this.serveKind].name} · ${kbd('Q')} toss, hold: higher · ${kbd('LMB')} hit`;
+    const wrong = this.orderWarning();
+    if (wrong) return `OUT OF ROTATION · get ${wrong.keep} ${wrong.who} before the serve is hit`;
     return super.hint();
   }
 
@@ -657,7 +747,7 @@ export class Match extends MiniRally {
   override teardown(): void {
     const g = this.g;
     g.benchUser(false);
-    if (this.serveSaid) g.hud.topCall(null);
+    if (this.topSaid) g.hud.topCall(null);
     // the hall goes back the way it stands for every drill
     if (this.ends !== 1) this.turnHall(1);
     super.teardown();

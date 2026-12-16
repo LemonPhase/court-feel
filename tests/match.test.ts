@@ -888,6 +888,130 @@ describe('the match: played', () => {
   }, 60_000);
 });
 
+describe("the match: the receiving team's order at the serve (FIVB 7.4, 7.5)", () => {
+  type Game = ReturnType<typeof start>;
+  /** their serve is whistled: you are a receiver, on your place */
+  const receiving = (pos: PositionId, seed = 7) => {
+    const g = start(pos, { seed, serve: -1 });
+    expect(g.run(8, () => g.inside.phase === 'serve')).toBe(true);
+    return g;
+  };
+  const served = (g: Game) => g.touches.some((t) => t.includes('A serve'));
+  const calls = (g: Game, what: string) => g.said.filter((l) => l.includes(what));
+
+  it('a receiver out of order as the serve is hit loses the point, you included: a setter at 1 who has gone to the net early', () => {
+    const g = receiving('S');
+    // (rotation 1: you are at 1, behind the outside at 2, who passes from 5.8 m)
+    g.host.me.place(1.1, 0.8, 0);
+    expect(g.run(6, () => served(g))).toBe(true);
+    expect(g.match.scoreAway).toBe(1);
+    expect(calls(g, 'OUT OF ROTATION').some((l) => l.startsWith('banner'))).toBe(true);
+    // and you are told what it was, by the place and the player
+    expect(calls(g, 'message You were in front of the outside at 2').length).toBe(1);
+  });
+
+  it('before it costs you, you are told: OUT OF ROTATION at the top of the screen and the way back on the hint line, both gone once you are back', () => {
+    const g = receiving('S');
+    const home = g.match.home.startSpot('receive', 'S');
+    expect(g.match.hint()).toMatch(/hold your place/i);
+    g.host.me.place(1.1, 0.8, 0);
+    g.frame();
+    expect(g.said.filter((l) => l.startsWith('topCall')).at(-1)).toBe('topCall OUT OF ROTATION · get behind the outside at 2');
+    expect(g.match.hint()).toMatch(/OUT OF ROTATION · get behind the outside at 2/);
+    g.host.me.place(home.x, home.z, 0);
+    g.frame();
+    expect(g.said.filter((l) => l.startsWith('topCall')).at(-1)).toBe('topCall off');
+    expect(g.match.hint()).not.toMatch(/OUT OF ROTATION/);
+    expect(g.run(6, () => served(g))).toBe(true);
+    expect(calls(g, 'OUT OF ROTATION').filter((l) => l.startsWith('banner'))).toEqual([]);
+  });
+
+  it('before the whistle too, against where your team-mates will stand: they are still walking to their places, and you are told all the same', () => {
+    const g = start('S', { serve: -1 });
+    g.run(0.2);
+    expect(g.inside.phase).toBe('prepare');
+    expect(g.match.hint()).toMatch(/hold your place/i);
+    expect(g.said.filter((l) => l.startsWith('topCall OUT OF ROTATION'))).toEqual([]);
+    g.host.me.place(1.1, 0.8, 0);
+    g.frame();
+    expect(g.inside.phase).toBe('prepare');
+    expect(g.said.filter((l) => l.startsWith('topCall')).at(-1)).toBe('topCall OUT OF ROTATION · get behind the outside at 2');
+    expect(g.match.hint()).toMatch(/OUT OF ROTATION · get behind the outside at 2/);
+  });
+
+  it("the passers' call of a jump serve is not lost to it: back in order, Jump serve · step back is up again", () => {
+    // (a seed whose first server has a jump serve in mind)
+    const seed = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].find(
+      (n) => (start('OH', { seed: n, serve: -1 }).inside as unknown as { jumpNext: boolean }).jumpNext,
+    );
+    expect(seed).toBeDefined();
+    const g = receiving('OH', seed);
+    const top = () => g.said.filter((l) => l.startsWith('topCall')).at(-1);
+    expect(g.run(4, () => top() === 'topCall Jump serve · step back')).toBe(true);
+    const at = { x: g.host.me.pos.x, z: g.host.me.pos.z };
+    // (at 2 you are in front of the setter at 1: by the end line you are behind them)
+    g.host.me.place(at.x, COURT.halfLength - 0.1, 0);
+    g.frame();
+    expect(top()).toBe('topCall OUT OF ROTATION · get in front of the setter at 1');
+    g.host.me.place(at.x, at.z, 0);
+    g.frame();
+    expect(top()).toBe('topCall Jump serve · step back');
+  });
+
+  it('level with the player beside you is in order: the rule goes by the feet, and the game gives a foot', () => {
+    const g = receiving('S');
+    const front = g.match.home.players.get('OH1')!;
+    g.host.me.place(g.host.me.pos.x, front.pos.z - MATCH.orderFault.slack + 0.05, 0);
+    expect(g.run(6, () => served(g))).toBe(true);
+    expect(calls(g, 'OUT OF ROTATION')).toEqual([]);
+  });
+
+  it('a step back is no fault: the team-mate behind you gives you the room', () => {
+    const g = receiving('OH');
+    // (rotation 1: you pass at 2, and the setter at 1 waits behind you)
+    const setter = g.match.home.players.get('S')!;
+    g.host.me.place(g.host.me.pos.x, setter.pos.z + 0.4, 0);
+    g.run(1.2);
+    expect(setter.pos.z).toBeGreaterThan(g.host.me.pos.z);
+    expect(g.run(6, () => served(g))).toBe(true);
+    // (the test puts you there in one frame, so the warning is up until the setter has stepped back; no fault is called)
+    expect(calls(g, 'OUT OF ROTATION').filter((l) => !l.startsWith('topCall'))).toEqual([]);
+  });
+
+  it('but nobody follows you across the court: go to the end line as the outside at 2 and the setter stays within a step of their place, and the fault is yours', () => {
+    const g = receiving('OH');
+    const setter = g.match.home.players.get('S')!;
+    const book = g.match.home.startSpot('receive', 'S');
+    g.host.me.place(g.host.me.pos.x, COURT.halfLength - 0.1, 0);
+    expect(g.run(6, () => served(g))).toBe(true);
+    expect(setter.pos.z - book.z).toBeLessThanOrEqual(MATCH.orderFault.give + 0.05);
+    expect(calls(g, 'message You were behind the setter at 1').length).toBe(1);
+    expect(g.match.scoreAway).toBe(1);
+  });
+
+  it('the hint names the players you stay in order with, by what they are and where: for the setter at 1, behind the outside at 2 and right of the libero at 6', () => {
+    const g = receiving('S');
+    expect(g.match.hint()).toMatch(/behind the outside at 2 · right of the libero at 6/);
+    // (and not once the serve is hit: the order is over)
+    expect(g.run(6, () => served(g))).toBe(true);
+    expect(g.match.hint()).not.toMatch(/hold your place/i);
+  });
+
+  it('no AI receiver is ever out of order, and nobody who stays where they were stood: there is no such call in every rotation, whatever you play, floats and jump serves', () => {
+    for (const pos of ['S', 'OH', 'MB', 'OPP', 'L'] as const) {
+      const g = start(pos, { seed: 5, serve: -1 });
+      for (let i = 0; i < 12; i++) {
+        const receiving = g.match.servingSide === -1;
+        expect(g.run(14, () => g.inside.phase === 'live' || g.inside.phase === 'dead')).toBe(true);
+        expect(calls(g, 'OUT OF ROTATION')).toEqual([]);
+        // (a side-out every time: both teams go through their six rotations; your own serve is not waited for)
+        g.point(receiving ? 1 : -1);
+        if (g.match.servingSide === 1 && g.match.server(1) === g.host.me) g.point(-1);
+      }
+    }
+  }, 60_000);
+});
+
 describe('the match: an AI server hits the serve it tosses', () => {
   it("nobody runs past their own toss, whoever serves: no AI serve is taken again in five minutes of two matches, the middles' jump serves among them", () => {
     // (a middle who had run inside as a hitter, a shoot or a back 1, kept that run's speed through

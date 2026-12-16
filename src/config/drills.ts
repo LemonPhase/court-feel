@@ -480,6 +480,18 @@ export type BestOf = (typeof BEST_OF)[number];
  *   stays at least this far (m) nearer the net than you, and one behind you this far further from
  *   it, wherever you have stopped: when a passer steps back for a jump serve and you do not, they
  *   stop short of you. A step of a foot's length; their own number, not measured.
+ * - `orderFault`: the receiving team's positional fault (7.5: a team out of rotational order as
+ *   the serve is hit loses the rally), which the game calls on you only: its own players stand on
+ *   the line-up's places. `slack` (m): you are out of order once the middle of your body is this
+ *   far past the player you must stay behind, in front of or beside. The rule goes by the feet,
+ *   and with a foot level with theirs you are still in order (7.4.3, from memory of the book, not
+ *   read again); the game knows the middle of a body, so it gives a foot's length. Bent for
+ *   playability: a referee has no such margin, and calls less often. `give` (m): how far from
+ *   its place in the line-up a team-mate goes to stay on its side of you, nearer the net or
+ *   further from it, when you step off yours: the step back a passer takes for a jump serve
+ *   (`AI.sit.jumpBack`), no more. So a step back with the passers is no fault, and a setter who
+ *   leaves for the net early is: a team-mate who followed you all the way there (as they did
+ *   while nothing was called) would be pulled out of the pass. Their own numbers, not measured.
  * - `serverSpot`: where the server waits for the whistle, behind the end line, where the serve is
  *   tossed from: `x` is where along the line (2.5 m to the left of the middle, where the Mini
  *   Rally's server has always served from: their own number, and a server may serve from anywhere
@@ -503,8 +515,9 @@ export type BestOf = (typeof BEST_OF)[number];
  *   serve starts, about 4 s at a run, most of it gone by the time the ball is set up. Their own
  *   number, not measured: a referee waits for the server, the game for no longer than this.
  * - `crowd`: for a set of yours, a set of theirs, and the match (either way).
- * - `say` (s): how long the lines stay up: the serve you picked, your place after a rotation, the
- *   end of a set and of the match.
+ * - `say` (s): how long the lines stay up: the serve you picked, your place after a rotation, what
+ *   a fault of the order was (a sentence to read: as long as a set's line), the end of a set and
+ *   of the match.
  */
 export const MATCH = {
   set: { points: 25, decider: 15, lead: 2, changeAt: 8 },
@@ -563,10 +576,11 @@ export const MATCH = {
       L: { x: 2.8, z: 6 },
     },
   ],
+  orderFault: { slack: 0.3, give: 1 },
   serverSpot: { x: -2.5, z: 10.1 },
   timing: { setBreak: 6, serverWait: 4 },
   crowd: { yourSet: 1.4, theirSet: 0.5, match: 1.6 },
-  say: { serve: 1.6, place: 3, set: 5, match: 8 },
+  say: { serve: 1.6, place: 3, fault: 5, set: 5, match: 8 },
 } as const;
 
 /**
