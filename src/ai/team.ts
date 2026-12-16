@@ -592,7 +592,11 @@ export class TeamPlayer implements Brain {
     // (over there, the platform faces home: the ball goes back the way it came, outside the antenna)
     const home =
       wide && this.b.z * a.side < 0 ? yawFromDir(chase.sx * COURT.antennaX - this.b.x, a.side * COURT.halfLength * 0.5 - this.b.z) : null;
-    const face = home ?? turnedTo(netYaw(a.side), yawFromDir(-vIn.x, -vIn.z), AI.watch.turn);
+    // (a third ball sent over faces where it goes, not the team-mate it came from: #218)
+    const over = !home && this.team.touches >= 2 && lt?.side === a.side ? this.team.freeOverTarget() : null;
+    const face =
+      home ??
+      (over ? yawFromDir(over.x - this.b.x, over.z - this.b.z) : turnedTo(netYaw(a.side), yawFromDir(-vIn.x, -vIn.z), AI.watch.turn));
     const fx = -Math.sin(face);
     const fz = -Math.cos(face);
     const ahead = hands ? 0.14 : 0.45;
@@ -750,6 +754,9 @@ export class TeamAI {
   setFor: Athlete | null = null;
   /** the touch `setFor` was written for: a `setFor` from an earlier ball is not this one's */
   setForTouch: unknown = null;
+  /** where our free ball over goes, picked once per ball (the touch before it): the body squares to it before the touch */
+  private freeOverFor: Touch | null = null;
+  private freeOverSpot = { x: 0, y: 0, z: 0, apex: 0 };
   opponents: TeamAI | null = null;
   /** how often each of their pin hitters has gone inside, as our wings read it (`AI.wing.learn`) */
   readonly pinReads = new Map<Athlete, number>();
@@ -2035,10 +2042,14 @@ export class TeamAI {
 
   /**
    * An AI free ball over (a third ball nobody can attack) is aimed to be hard to play: deep to a
-   * back corner or short, just over the net, wherever their nearest player is furthest away.
+   * back corner or short, just over the net, wherever their nearest player is furthest away. It is
+   * picked once per ball, as the player reads it, so they face where they send it (#218): with the
+   * fingers the shoulders are square to the target, and a bump over is played from behind the ball.
    */
   freeOverTarget(): { x: number; y: number; z: number; apex: number } {
     const g = this.g;
+    const lt = g.ball.lastTouch;
+    if (lt && lt === this.freeOverFor) return { ...this.freeOverSpot };
     const s = this.side;
     const F = AI.freeOver;
     const spots = [
@@ -2060,7 +2071,9 @@ export class TeamAI {
         best = sp;
       }
     }
-    return { x: best.x, y: 0.5, z: -s * best.z, apex: best.apex };
+    this.freeOverFor = lt;
+    this.freeOverSpot = { x: best.x, y: 0.5, z: -s * best.z, apex: best.apex };
+    return { ...this.freeOverSpot };
   }
 
   /**
