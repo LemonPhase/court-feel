@@ -295,6 +295,17 @@ export class Effects {
       if (g.modeId === 'rally') setTimeout(() => this.audio.whistle(), 250);
     });
     ev.on('crowd', ({ amount, cheer }) => this.audio.crowd(amount, cheer));
+    // take that ball again: the replays forget what came after, and the ball's trail goes
+    ev.on('flashback', ({ t }) => {
+      if (this.replaying) this.endReplay();
+      this.replay.rewind(t);
+      this.replayAt = -1;
+      this.pendingImpact = null;
+      this.attempts.reset();
+      this.downT = -1;
+      this.trail.intensity = 0;
+      this.trail.fade();
+    });
     ev.on('setterCall', ({ athlete, call }) => {
       // (a set is on, in system or semi-system: the short "go!", whatever the bubble names, as an
       // in-system 1! or FAST! has always shouted. Turned down: a voice for each set's name; the

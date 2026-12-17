@@ -427,6 +427,11 @@ export const MINI_RALLY = {
   marker: { yours: [0.35, 1, 0.45], other: [0.3, 0.85, 1] },
   netHint: 1.4,
   timing: { prepare: 1.6, serveMax: 6, rest: 1, dead: 2.6 },
+  /**
+   * Take that ball again (#62): while the point banner offers it (after your own mistake) the dead
+   * ball lasts at least `hold` s, time to read the banner and decide. A game setting, not the sport's.
+   */
+  flashback: { hold: 4.5 },
   crowd: { yourKill: 1.2, yours: 0.7, theirs: 0.25 },
   say: { intro: 2.5, call: 1.6, yours: 0.9, mine: 1 },
   slack: 0.6,

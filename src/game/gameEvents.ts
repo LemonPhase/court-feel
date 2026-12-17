@@ -22,4 +22,6 @@ export type GameEvents = {
   takeoff: { athlete: Athlete };
   /** a team-mate's call to the user (the setter's read of the pass: in system, high, help) */
   setterCall: { athlete: Athlete; call: 'in' | 'semi' | 'out' | 'help' };
+  /** the game went back to an earlier moment (take that ball again, #62): the clock is at `t` again */
+  flashback: { t: number };
 };

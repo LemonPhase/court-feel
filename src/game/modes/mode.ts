@@ -7,6 +7,7 @@ import type { CallSheetView } from '../callRuns';
 import type { ContactEvent } from '../contact';
 import type { GameEvents } from '../gameEvents';
 import type { Judge, Outcome } from '../judge';
+import type { Snapshot } from '../snapshot';
 import type { Tutorial } from '../tutorial';
 import { drillBall } from '../attempt';
 import type { DrillMarkers } from './markers';
@@ -43,6 +44,12 @@ export interface DrillHud {
   setStreak(n: number): void;
   setCallSheet(v: CallSheetView | null): void;
   showBanner(text: string, kind?: 'good' | 'bad' | 'neutral', dur?: number): void;
+  /**
+   * Take that ball again (#62): `offer` is up on the point banner after your own mistake; `used` is
+   * how many balls you have taken again (the counter). `taken`: one was taken just now (the banner
+   * goes, the counter counts up).
+   */
+  flashback(offer: boolean, used: number, taken?: boolean): void;
   /** an `intro` line says what the drill is about: a phone leaves it out (the screen is for the court) */
   message(text: string, dur?: number, intro?: boolean): void;
   /** a call at the very top of the screen, clear of the ball, until `topCall(null)` (their jump serve, until the server leaves the floor) */
@@ -78,6 +85,12 @@ export interface DrillHost extends AiHost {
   readonly judge: Judge;
   addAthlete(a: Athlete, seed?: number, kitKind?: 'team' | 'coach'): unknown;
   removeAthlete(a: Athlete): void;
+  /**
+   * The whole game as it is now (the simulation: athletes, brains, ball, clock, random stream), and
+   * the drill's own `state`, to be put back later (`Snapshot.restore`). Nothing drawn is in it, and
+   * what `keep` names is held as it is, never put back.
+   */
+  snapshot(state: readonly object[], keep: readonly object[]): Snapshot;
 
   // ---- the user's seat
   readonly me: Athlete;
@@ -193,6 +206,8 @@ export abstract class Mode {
   setPresses?(a: Athlete): number;
   /** the user sets in this drill: who they can pick now (the touch chips; the dump only from the front row). Null: they don't set */
   setterPicks?(): readonly import('../setterCalls').SetPick[] | null;
+  /** the point banner offers to take that ball again (Mini Rally, #62): the phone shows AGAIN */
+  takeAgainOffered?(): boolean;
   /** the user is a hitter calling their own route (keys 1-5): the route strip and panel (C) show them. Null: no routes */
   routes?(): import('../routes').RouteView | null;
   /** the game slows while the play wheel is open (`ASSIST.playWheelSlow`); a mode that waits for it otherwise says no */

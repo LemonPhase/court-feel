@@ -94,7 +94,7 @@ describe("a player's intent", () => {
 
   it('does not carry a key that is not a command to the game', () => {
     const input = hands();
-    input.down('KeyZ');
+    input.down('KeyJ');
     input.down('KeyB');
     expect(readIntent(input, look(0)).keys).toEqual(['KeyB']);
   });

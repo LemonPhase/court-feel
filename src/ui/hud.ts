@@ -68,6 +68,10 @@ export class Hud {
   private sheetHtml = '';
   private msg: HTMLDivElement;
   private topCallEl: HTMLDivElement;
+  /** take that ball again (#62): the offer under the point banner, and the count of balls taken again */
+  private flashCard: HTMLDivElement;
+  private flashCount: HTMLDivElement;
+  private flashVal: HTMLSpanElement;
   private cross: HTMLDivElement;
   private fadeEl: HTMLDivElement;
   private camTag: HTMLDivElement;
@@ -148,6 +152,13 @@ export class Hud {
     this.sheet = el('div', 'call-sheet', this.root);
     this.msg = el('div', 'hud-msg', this.root);
     this.topCallEl = el('div', 'hud-topcall', this.root);
+    this.flashCard = el('div', 'hud-flash', this.root);
+    this.flashCard.append(rewindIcon());
+    el('span', 'hud-flash-text', this.flashCard);
+    this.flashCount = el('div', 'hud-flash-count', this.root);
+    this.flashCount.append(rewindIcon());
+    this.flashVal = el('span', 'hud-flash-val', this.flashCount, '0');
+    el('span', 'hud-flash-label', this.flashCount, 'AGAIN');
     this.skipBtn = el('button', 't-tap t-skip-kb', this.root, 'SKIP TUTORIAL');
     this.skipBtn.type = 'button';
     this.skipBtn.addEventListener('pointerdown', (e) => {
@@ -426,6 +437,23 @@ export class Hud {
     this.bannerTimer = dur;
   }
 
+  flashback(offer: boolean, used: number, taken = false): void {
+    if (offer) {
+      const text = 'Take that ball again <kbd>Z</kbd>';
+      this.flashCard.querySelector('.hud-flash-text')!.innerHTML = this.keyLabels ? translateKeyMarkup(text, this.keyLabels) : text;
+    }
+    this.flashCard.classList.toggle('show', offer);
+    this.flashVal.textContent = String(used);
+    this.flashCount.classList.toggle('show', used > 0);
+    if (!taken) return;
+    // the point is taken back: its banner goes, and the count counts up
+    this.banner.classList.remove('show');
+    this.bannerTimer = 0;
+    this.flashCount.classList.remove('bump');
+    void this.flashCount.offsetWidth;
+    this.flashCount.classList.add('bump');
+  }
+
   /** a title that stays until cleared (the lesson's `1 / 3 · TOGETHER` line) */
   pinMessage(text: string | null): void {
     if (!text) {
@@ -650,6 +678,20 @@ export class Hud {
       else this.placeCall();
     }
   }
+}
+
+/** a circular arrow turning back on itself: take that ball again */
+function rewindIcon(): SVGSVGElement {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', 'hud-flash-icon');
+  const arc = document.createElementNS(NS, 'path');
+  arc.setAttribute('d', 'M4.5 12a7.5 7.5 0 1 0 2.2-5.3');
+  const head = document.createElementNS(NS, 'path');
+  head.setAttribute('d', 'M6.2 2.8v4.4h4.4');
+  svg.append(arc, head);
+  return svg;
 }
 
 /** text for innerHTML: a play's name is typed by the player (the designer), so it must not be markup */
