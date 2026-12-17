@@ -166,7 +166,7 @@ export class MiniRally extends Mode {
     this.pickRing = g.markers.ring(MINI_RALLY.ring.colour, MINI_RALLY.ring.size);
     this.pickRing.visible = false;
     this.guide = g.markers.approachGuide();
-    g.hud.setTitle(`Mini Rally Â· ${LEVELS[g.settings.level].label} Â· you are the ${g.me.stats.name}`);
+    g.hud.setTitle(`Mini Rally · ${LEVELS[g.settings.level].label} · you are the ${g.me.stats.name}`);
     this.plays = g.autoUser ? null : (SET_PLAYS[this.position] ?? null);
     this.callIdx = 0;
     this.servingSide = -1;
