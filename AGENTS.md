@@ -73,6 +73,7 @@ Why the checks are arranged as they are, and where a new rule should live, is in
   - `ci`: the GitHub workflows.
   - `chore`: tooling, dependencies, agent files and other housework.
 - Update a branch by rebasing it on `origin/main` and pushing with `--force-with-lease`. If the rebase or the force-push is not possible, merge `main` in and say so in the pull request.
+- **Watch the pull requests you open.** As soon as you open one, follow it without being asked, if your tool can (its CI results, reviews and comments), until it is merged or closed: fix what fails at its cause, and answer each review comment. If your tool cannot follow a pull request, say so when you hand it over, so the person knows nobody is watching it.
 - A pull request is merged once CI is green and it has been reviewed. GitHub then deletes its branch: start the next change on a new branch from `main`.
 - **Remind the person to play it.** `main` is not production, so the play-test that gates is before a release, not before a merge. On the Vercel preview it is suggested, not enforced, and the developer's to do. When you hand the person a change that touches the game (anything the browser runs, in a `perf` or a `refactor` too), end your message with what to play on the preview (which drill, position, camera or device) and what to look, listen or feel for, and put the same lines under "What no check holds". A change to docs, CI, tooling or tests needs none.
 
