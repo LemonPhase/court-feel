@@ -817,7 +817,9 @@ describe('the approach assist past the moment to jump', () => {
 
 describe('the approach assist after your own first touch', () => {
   it('an outside who passes the serve is run from the pass to the set and meets it at the top of the jump', () => {
-    const r = passThenHit('OH', 3000);
+    // (a rally whose first serve comes to you and whose set comes back to you: 3000 was one until a Pro
+    // server's float became a jump float, MatusGib 2026-12-17)
+    const r = passThenHit('OH', 3003);
     expect(r.set).toBe(true);
     expect(r.atTop).toBeLessThan(CONTACT.spikeReach);
   });
@@ -994,7 +996,8 @@ describe('the timing rings: when to start your run and when to press jump', () =
   });
 
   it('after your own pass, the rings are up for the set to you in the Mini Rally', () => {
-    expect(passThenHit('OH', 3000).cued).toBe(true);
+    // (seed: as above)
+    expect(passThenHit('OH', 3003).cued).toBe(true);
   });
 });
 

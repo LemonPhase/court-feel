@@ -921,7 +921,7 @@ export const AI = {
    * `jumpBack` m behind the end line, walks `jumpStep` m into the toss, tosses the ball `jumpTossHigh` m over their standing reach
    * (about 1.3 m over the contact: the toss drops into a three-step run-up, not out of the sky) and
    * `jumpToss` m forward (where it would come back down to toss height), runs in, takes off behind
-   * the line and lands in the court (FIVB rule 12.4.3); the rest are standing floats (`SERVE.float`'s toss). The player's own
+   * the line and lands in the court (FIVB rule 12.4.3); the rest are floats (`float`: at Pro a jump float off `SERVE.jumpFloat`'s toss, below it a standing one). The player's own
    * jump serve toss is higher (`SERVE.jump`). The target is the seam between two passers,
    * deep in zone 1 or 5 (`deepIn` m inside the corner), short (`shortZ` m off the net, floats only)
    * or at a passer, weighted `seam` / `deep` / `short` / `body`; or at the middle of the court
@@ -946,8 +946,7 @@ export const AI = {
    * with the square of the error. The server's power (`POSITIONS`, an outside hitter's is 1) scales it:
    * an opposite's ordinary jump serves are 8% harder, still 100 km/h at most, and their rare ones as
    * hard and as rare as anyone's. The AI's servers are outside hitters in the Mini Rally and an
-   * opposite, floating it, in the Serve Receive drill; nobody serves a jump float yet (its range is
-   * for whoever does). It used to come from the contact's grade alone: 65-70, 85-90 or 90-95 km/h and
+   * opposite, floating it, in the Serve Receive drill; a Pro side's floats are jump floats. It used to come from the contact's grade alone: 65-70, 85-90 or 90-95 km/h and
    * nothing in between.
    */
   serve: {
@@ -957,6 +956,13 @@ export const AI = {
       mistimed: 0.1,
     },
     jump: 0.6,
+    /**
+     * The serve a server hits when it is not a jump serve: at Pro a jump float (a pro hitter does not
+     * stand to serve: it is a jump serve or a hard float off a run-up; MatusGib, 2026-12-17), below Pro
+     * a standing float. The Mini Rally's servers are hitters (an outside, or the opposite); a middle or a
+     * setter would float it too, once a rotation brings them to the line (#3).
+     */
+    float: 'jumpFloat' as ServeKind,
     jumpBack: 4.5,
     jumpStep: 0.8,
     jumpToss: 4.6,
@@ -1487,7 +1493,7 @@ export interface Level {
  *   serves at 90 km/h at most; a block halfway between Club's and Pro's, a floor defence a step below
  *   Pro's, sets to you that miss half as much, and the two old bends toward you (a shank of your hard
  *   spike, a misread of your block).
- * - Pro: all of it, with nothing for you: the server goes at your weakest passer, the setter
+ * - Pro: all of it, with nothing for you: a jump serve or a jump float, never a standing one; the server goes at your weakest passer, the setter
  *   isolates a hitter on a lower block, the block scouts you within a few balls, and a set to you
  *   misses as anyone's.
  * The AI setter never dumps: the Mini Rally's setter is always in the back row (no rotations yet, #3).
@@ -1504,6 +1510,7 @@ export const LEVELS: Record<LevelId, Level> = {
           // (a float that just gets over: 45-54 km/h)
           pace: { range: { float: [12.5, 15], jump: [16, 20] }, big: { share: 0 } },
           jump: 0,
+          float: 'float',
           floatErr: 0.1,
           seam: 0,
           deep: 0,
@@ -1572,6 +1579,7 @@ export const LEVELS: Record<LevelId, Level> = {
           // (a float 47-59 km/h, now and then a jump serve 61-80)
           pace: { range: { float: [13, 16.5], jump: [17, 22.2] }, big: { share: 0 } },
           jump: 0.1,
+          float: 'float',
           floatErr: 0.09,
           seam: 0.1,
           deep: 0.5,
@@ -1634,8 +1642,8 @@ export const LEVELS: Record<LevelId, Level> = {
       // (a college player jumps and hits a little less than a pro: their attack no longer kills more
       // than Pro's into College's softer block. Long runs, held-out seeds: their kills 3.6 points lower)
       body: { body: { jump: 0.96, power: 0.94 } },
-      // (nothing over 90 km/h: a jump serve up to 25 m/s, and no rare big one)
-      serve: { serve: { pace: { range: { jump: [18.1, 25] }, big: { share: 0 } } } },
+      // (nothing over 90 km/h: a jump serve up to 25 m/s, and no rare big one; a standing float, as before the levels)
+      serve: { serve: { pace: { range: { jump: [18.1, 25] }, big: { share: 0 } }, float: 'float' } },
       set: { setToYou: 0.5 },
       attack: { hitterSkill: 0.72, userBlockMisread: 0.3 },
       // (the block, both teams', halfway between Club's and Pro's: later, misreads more, softer hands)

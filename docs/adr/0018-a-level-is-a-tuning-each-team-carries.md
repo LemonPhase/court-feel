@@ -79,7 +79,8 @@ test, and two seats or two matches (#18) cannot hold two levels at once.
   other team and to what you are given, never to your own touch: a level
   makes their block worse rather than your sets quicker (MatusGib,
   2026-12-16), so your own set misses as it does at Pro. Serves slow down with the league
-  (`AI.serve.pace`). A semi-system pass is a high ball at Club and in system
+  (`AI.serve.pace`), and a Pro server never stands to serve: a jump serve or a jump float
+  (`AI.serve.float`; MatusGib, 2026-12-17), a standing float only below Pro. A semi-system pass is a high ball at Club and in system
   at Rec (`AI.semiAs`); at Rec the high ball cost your team 14 points in 100
   on the card, more than a social league's setter would.
 

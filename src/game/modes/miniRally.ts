@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { AI, ASSIST, LEVELS, MINI_RALLY, SET_PICK, SPIKE_DRILL } from '../../config';
 import { tuningFor } from '../../core/level';
-import { serveAim } from '../../ai/server';
+import { serveAim, serveKind } from '../../ai/server';
 import { PASSERS, SLOT_ROLE, SLOTS, TeamAI, USER_SLOT, type SetterRead } from '../../ai/team';
 import { Athlete } from '../athlete';
 import { aiStats } from '../body';
@@ -852,19 +852,19 @@ export class MiniRally extends Mode {
           this.tossAfter = g.ball.lastLaunchT;
           const recv = this.servingSide === 1 ? this.away : this.home;
           const serving = this.servingSide === 1 ? this.home : this.away;
-          // a jump serve or a float, at the seams, the deep corners, short, the middle, at a passer (the
+          // a jump serve or a float (at Pro a jump float), at the seams, the deep corners, short, the middle, at a passer (the
           // user too) or at the one their scouting says passes worst
           const passers = (['OH1', 'OH2', 'L'] as const).map((s) => recv.players.get(s)).filter((a) => a !== undefined);
-          const jump = g.rng.next() < serving.ai.serve.jump;
+          const kind = serveKind(serving.ai, g.rng);
           const aim = serveAim(
             serving.ai,
             passers.map((a) => a.pos),
             recv.side,
             g.rng,
-            jump,
+            kind === 'jump',
             serving.scout.weakest(passers)?.pos ?? null,
           );
-          (this.servingSide === 1 ? this.home : this.away).serve(aim, jump);
+          (this.servingSide === 1 ? this.home : this.away).serve(aim, kind);
         }
         break;
       case 'serve':

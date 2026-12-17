@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BALL, CONTACT, COURT, PLAYBOOK, PLAYER, TIMING, type AiTuning, type PositionId } from '../config';
+import { BALL, CONTACT, COURT, PLAYBOOK, PLAYER, TIMING, type AiTuning, type PositionId, type ServeKind } from '../config';
 import { clamp, dirFromYaw, lerp, Rng, wrapAngle, yawFromDir } from '../core/mathx';
 import type { V3 } from '../physics/ball';
 import { solveApex } from '../physics/solve';
@@ -2214,11 +2214,11 @@ export class TeamAI {
     };
     let form: 'receive' | 'defense' | 'offense' = 'defense';
     this.serveSeen = false;
-    // their server's toss tells the serve (a jump server may still settle for a float under a bad toss)
+    // their server's toss tells the serve (a jump server may still settle for a float under a bad toss; a jump float is a float)
     for (const b of this.opponents?.brains.values() ?? []) {
       const sv = b.server;
       if (b.job === 'serve' && (sv.phase === 'toss' || sv.phase === 'approach' || sv.phase === 'load' || sv.phase === 'air'))
-        this.jumpServe = sv.jump;
+        this.jumpServe = sv.jump && sv.kind === 'jump';
     }
     if (this.receiverFor !== lt) this.receiver = null;
     // the rally is over for us: the whistle, or a ball read going clearly out (`AI.between`)
@@ -3153,11 +3153,11 @@ export class TeamAI {
   }
 
   /** begin a serve by this team's server */
-  serve(target: THREE.Vector3, jump = false): Athlete {
+  serve(target: THREE.Vector3, kind: ServeKind = 'float'): Athlete {
     const server = this.players.get(this.userSlot === 'OH2' ? 'OPP' : 'OH2')!;
     const b = this.brains.get(server)!;
     b.job = 'serve';
-    b.server.serve(target, this.side * -2.5, jump ? 'jump' : 'float');
+    b.server.serve(target, this.side * -2.5, kind);
     return server;
   }
 }

@@ -1,3 +1,4 @@
+import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import {
   AI,
@@ -26,7 +27,8 @@ import { tuningFor } from '../src/core/level';
 import { scene } from './scene';
 import { readSpots } from '../src/ai/defence';
 import { Scout } from '../src/ai/scout';
-import { serveAim, servePace } from '../src/ai/server';
+import { serveAim, serveKind, servePace } from '../src/ai/server';
+import { serveRun } from './serveRun';
 import { Rng } from '../src/core/mathx';
 import { Athlete } from '../src/game/athlete';
 import type { Touch } from '../src/game/ballEntity';
@@ -72,6 +74,8 @@ const LEVEL_ORDER: Record<string, 1 | -1 | 0> = {
   'body.power': 1,
   // serve
   'serve.jump': 1,
+  // (no order: a standing float below Pro, a jump float at Pro)
+  'serve.float': 0,
   'serve.floatErr': -1,
   'serve.seam': 1,
   // (a Club server floats it deep; from College the serve goes at the seams and short instead)
@@ -296,6 +300,30 @@ describe('a level is a league: what its players do', () => {
     for (const kind of ['float', 'jump'] as const) expect(top('club', kind), kind).toBeLessThanOrEqual(80 + 1e-9);
     expect(top('college', 'jump')).toBeLessThanOrEqual(90 + 1e-9);
     expect(top('pro', 'jump')).toBeGreaterThan(100);
+  });
+
+  it('a Pro server never stands to float: a jump serve or a jump float; below Pro the float is a standing one', () => {
+    /** how many of 2000 serves at `level` are each kind */
+    const kinds = (level: LevelId) => {
+      const rng = new Rng(5);
+      const n: Record<string, number> = { float: 0, jumpFloat: 0, jump: 0 };
+      for (let i = 0; i < 2000; i++) n[serveKind(tuningFor(level, 'theirs'), rng)]++;
+      return n;
+    };
+    const pro = kinds('pro');
+    expect(pro.float).toBe(0);
+    expect(pro.jumpFloat).toBeGreaterThan(600);
+    expect(pro.jump).toBeGreaterThan(1000);
+    for (const level of ['rec', 'club', 'college'] as const) expect(kinds(level).jumpFloat, level).toBe(0);
+  });
+
+  it("a Pro side's jump float is met in the air off a run-up, does not spin, and lands in", () => {
+    for (const aim of [new THREE.Vector3(-3.5, 0, -7.5), new THREE.Vector3(0, 0, -6), new THREE.Vector3(3, 0, -4)]) {
+      const r = serveRun({ kind: 'jumpFloat', aim });
+      expect(r.jumpH, `${aim.x},${aim.z}`).toBeGreaterThan(0);
+      expect(r.spin, `${aim.x},${aim.z}`).toBeCloseTo(0, 6);
+      expect(r.in, `${aim.x},${aim.z}`).toBe(true);
+    }
   });
 
   it('a ball landing 0.7 m past the end line: a Pro defence lets it go every time, a Rec one plays it', () => {

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { AI, BALL, COURT, PLAYER, SIM, type AiTuning, type PositionId } from '../src/config';
+import { AI, BALL, COURT, PLAYER, SIM, type AiTuning, type PositionId, type ServeKind } from '../src/config';
 import { tuningFor } from '../src/core/level';
 import { wrapAngle, yawFromDir } from '../src/core/mathx';
 import type { Athlete } from '../src/game/athlete';
@@ -2370,20 +2370,20 @@ describe("your ball or the libero's (Mini Rally)", () => {
 });
 
 describe('a jump serve is read off the toss (Mini Rally)', () => {
-  /** our receive formation with their server tossing: for a jump serve, or a float */
-  const tossed = (jump: boolean) => {
+  /** our receive formation with their server tossing: for a jump serve, a float or a jump float */
+  const tossed = (kind: ServeKind) => {
     const t = homeTeam({ away: {} });
     const away = t.away!;
     t.team.place('receive');
     away.serving = true;
     t.s.sim.ballLive = false;
     // their server walks back behind the line, waits and tosses
-    const server = away.brains.get(away.serve(new THREE.Vector3(0, 0, 6), jump))!.server;
+    const server = away.brains.get(away.serve(new THREE.Vector3(0, 0, 6), kind))!.server;
     const up = t.s.run(8, () => server.phase !== 'walk' && server.phase !== 'wait');
     expect(up).toBe(true);
     // the toss tells it, on the step the ball leaves the hand: nobody waits for the run-up to know
     expect(server.phase).toBe('toss');
-    expect(t.team.jumpServe).toBe(jump);
+    expect(t.team.jumpServe).toBe(kind === 'jump');
     t.run(0.3);
     // (the toss still in the air, the serve not yet hit)
     expect(t.ball.lastTouch?.kind).toBe('feed');
@@ -2391,7 +2391,7 @@ describe('a jump serve is read off the toss (Mini Rally)', () => {
   };
 
   it('the three passers step back for a jump serve; the setter and the front row stay', () => {
-    const t = tossed(true);
+    const t = tossed('jump');
     expect(t.team.jumpServe).toBe(true);
     for (const slot of ['OH1', 'OH2', 'L'] as const) {
       const book = t.team.formSpot('receive', slot);
@@ -2401,10 +2401,12 @@ describe('a jump serve is read off the toss (Mini Rally)', () => {
     for (const slot of ['S', 'MB', 'OPP'] as const) expect(t.brain(slot).spot, slot).toEqual(t.team.formSpot('receive', slot));
   });
 
-  it('for a float they stay where they are', () => {
-    const t = tossed(false);
-    expect(t.team.jumpServe).toBe(false);
-    for (const slot of SLOTS) expect(t.brain(slot).spot, slot).toEqual(t.team.formSpot('receive', slot));
+  it('for a float they stay where they are, and for a jump float too: it is a float off a run-up', () => {
+    for (const kind of ['float', 'jumpFloat'] as const) {
+      const t = tossed(kind);
+      expect(t.team.jumpServe, kind).toBe(false);
+      for (const slot of SLOTS) expect(t.brain(slot).spot, `${kind} ${slot}`).toEqual(t.team.formSpot('receive', slot));
+    }
   });
 });
 

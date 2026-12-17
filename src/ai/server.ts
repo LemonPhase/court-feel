@@ -178,6 +178,11 @@ export function servePace(ai: AiTuning, kind: ServeKind, err: number, power: num
   return Math.min(most, pace * power) * (1 - mistimed * (err / ai.serve.errMax) ** 2);
 }
 
+/** which serve an AI server hits: a jump serve `AI.serve.jump` of the time, else its level's float (`AI.serve.float`) */
+export function serveKind(ai: AiTuning, rng: Pick<Rng, 'next'>): ServeKind {
+  return rng.next() < ai.serve.jump ? 'jump' : ai.serve.float;
+}
+
 /**
  * Where a server aims (the floor of the other court, `recv` the receiving side): the seam
  * between two passers, deep in zone 1 or 5, short in front of the passers, or at one passer

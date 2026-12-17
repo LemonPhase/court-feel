@@ -593,7 +593,8 @@ screen show them. Only your player uses them; AI players keep the defaults.
    to a ball off a bad pass sets it back over with the hands. Its serves get
    faster and tougher (a Rec float is 45-54 km/h at the middle of the court,
    a Club serve 80 at most, a College one 90, a Pro jump serve up to 125 now
-   and then; jump serves, seams, deep). Both teams pass well at every level,
+   and then; jump serves, seams, deep). A Pro server never stands to serve:
+   it is a jump serve or a jump float. Both teams pass well at every level,
    so most attacks come in system. A semi-system pass is played as in system
    at Rec and as a high ball at Club. Below College every set to you comes
    down on its spot, in system and out; at College it misses half as much as
