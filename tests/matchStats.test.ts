@@ -5,7 +5,7 @@ import type { Athlete } from '../src/game/athlete';
 import type { Touch } from '../src/game/ballEntity';
 import type { ContactEvent } from '../src/game/contact';
 import type { OutcomeKind } from '../src/game/judge';
-import { GRADES, SKILLS, type GradeCount, type MatchReport, type MatchStats } from '../src/game/matchStats';
+import { GRADES, reviewOf, SKILLS, type GradeCount, type MatchReport, type MatchStats, type Skill } from '../src/game/matchStats';
 import { Match } from '../src/game/modes/match';
 import { ratePass } from '../src/game/modes/receiveDrill';
 import { SETTER_TARGET } from '../src/game/plays';
@@ -595,5 +595,51 @@ describe('the match: its end', () => {
     g.inside.endPoint(-1);
     g.run(MATCH.timing.endScreen + 0.5);
     expect(g.ended.map((r) => r.winner)).toEqual([-1]);
+  });
+});
+
+describe('the end screen’s line about what to practise', () => {
+  const grades = (Perfect = 0, Good = 0, Early = 0, Late = 0, Miss = 0): GradeCount => ({ Perfect, Good, Early, Late, Miss });
+  const timing = (by: Partial<Record<Skill, GradeCount>>): Record<Skill, GradeCount> => ({
+    attack: grades(),
+    pass: grades(),
+    serve: grades(),
+    set: grades(),
+    block: grades(),
+    ...by,
+  });
+  const R = MATCH.review;
+
+  it('names the skill with the largest share of touches off time, and the grade most of them had', () => {
+    const r = reviewOf(timing({ attack: grades(4, 6, 1, 1, 0), pass: grades(2, 7, 1, 7, 1), serve: grades(5, 5, 0, 1, 0) }));
+    expect(r).toEqual({ say: 'work', skill: 'pass', n: 18, off: 9, most: 'Late' });
+  });
+
+  it('a skill with fewer touches than the minimum is not judged: two swings that missed do not make the attack the thing to work on', () => {
+    const few = R.minTouches - 1;
+    const r = reviewOf(timing({ attack: grades(0, 0, 0, 0, few), pass: grades(3, 8, 1, 1, 0) }));
+    expect(r).toEqual({ say: 'best', skill: 'pass', n: 13, clean: 11 });
+  });
+
+  it('when nothing stands out it says what went best: the largest share on time', () => {
+    const r = reviewOf(timing({ attack: grades(4, 5, 1, 1, 0), serve: grades(6, 5, 0, 1, 0), pass: grades(2, 6, 1, 1, 0) }));
+    expect(r).toEqual({ say: 'best', skill: 'serve', n: 12, clean: 11 });
+  });
+
+  it('the share that stands out is the one in config, to the touch', () => {
+    const n = 20;
+    const off = Math.ceil(R.offShare * n);
+    expect(reviewOf(timing({ set: grades(n - off, 0, off, 0, 0) }))).toMatchObject({ say: 'work', skill: 'set', off, most: 'Early' });
+    expect(reviewOf(timing({ set: grades(n - off + 1, 0, off - 1, 0, 0) }))).toMatchObject({ say: 'best', skill: 'set' });
+  });
+
+  it('with too few touches of every kind it picks nothing', () => {
+    expect(reviewOf(timing({}))).toEqual({ say: 'none' });
+    expect(reviewOf(timing({ block: grades(1, 1, 1, 0, 0) }))).toEqual({ say: 'none' });
+  });
+
+  it('a tie goes to the skill with more touches behind it', () => {
+    const r = reviewOf(timing({ attack: grades(3, 0, 0, 3, 0), block: grades(6, 0, 3, 3, 0) }));
+    expect(r).toMatchObject({ say: 'work', skill: 'block', n: 12, off: 6 });
   });
 });

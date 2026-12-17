@@ -542,6 +542,14 @@ export type BestOf = (typeof BEST_OF)[number];
  *   `say.match`, which nobody should have to sit through to learn that the match is over (it
  *   looked stuck: the banner went, the players stood there and only the hint line, off unless
  *   turned on, said N plays again). Their own number, not measured.
+ * - `review`: the end screen's one line about what to practise ("Work on next"), from the timing
+ *   of your touches by skill (`reviewOf`, src/game/matchStats.ts). A skill is looked at only with
+ *   `minTouches` graded touches or more: under that one touch moves its share by a fifth or more,
+ *   and the line would name whatever you happened to do twice. The skill with the largest share
+ *   of touches off time (Early, Late or Miss) is named when that share is `offShare` or more;
+ *   under it nothing stands out, and the line says what went best instead. Both their own
+ *   numbers, not measured: the first to tune if the line picks on a good match or praises a
+ *   poor one.
  * - `crowd`: for a set of yours, a set of theirs, and the match (either way).
  * - `say` (s): how long the lines stay up: the serve you picked, your place after a rotation, what
  *   a fault of the order was (a sentence to read: as long as a set's line), the end of a set and
@@ -608,6 +616,7 @@ export const MATCH = {
   freeAtToss: true as boolean,
   serverSpot: { x: -2.5, z: 10.1 },
   timing: { setBreak: 6, serverWait: 4, endScreen: 3 },
+  review: { minTouches: 6, offShare: 0.35 },
   crowd: { yourSet: 1.4, theirSet: 0.5, match: 1.6 },
   say: { serve: 1.6, place: 3, fault: 5, set: 5, match: 8 },
 } as const;

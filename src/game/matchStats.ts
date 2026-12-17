@@ -1,4 +1,4 @@
-import type { BestOf, PositionId } from '../config';
+import { MATCH, type BestOf, type PositionId } from '../config';
 import type { Athlete, Grade } from './athlete';
 import type { Touch } from './ballEntity';
 import type { ContactEvent } from './contact';
@@ -261,4 +261,46 @@ export interface MatchReport {
   /** the sets played, in order: the points of each */
   sets: readonly { home: number; away: number }[];
   stats: MatchStats;
+}
+
+/**
+ * The end screen's one line about what to practise: the skill whose timing was worst, if any
+ * stands out, or else the one that went best (`MATCH.review` has the two numbers and why).
+ * - `work`: `skill` had the largest share of graded touches off time, `off` of `n`, and that share
+ *   is `MATCH.review.offShare` or more. `most`: the grade most of them had.
+ * - `best`: nothing stood out; `skill` had the largest share on time (Perfect or Good), `clean` of `n`.
+ * - `none`: no skill had `MATCH.review.minTouches` graded touches.
+ * Ties go to the skill with more touches, then to the first in `SKILLS`.
+ *
+ * By timing, and not by results: a kill needs their defence to miss and a pass's rating needs a
+ * serve you can reach, but when you pressed is yours alone, and it is what each drill trains.
+ */
+export type Review =
+  | { say: 'work'; skill: Skill; n: number; off: number; most: 'Early' | 'Late' | 'Miss' }
+  | { say: 'best'; skill: Skill; n: number; clean: number }
+  | { say: 'none' };
+
+export function reviewOf(timing: Record<Skill, GradeCount>): Review {
+  const R = MATCH.review;
+  const rows = SKILLS.map((skill) => {
+    const c = timing[skill];
+    const clean = c.Perfect + c.Good;
+    const off = c.Early + c.Late + c.Miss;
+    return { skill, c, clean, off, n: clean + off };
+  }).filter((r) => r.n >= R.minTouches);
+  if (!rows.length) return { say: 'none' };
+  /** the row with the largest share of `key` (compared as cross products: no rounding), then the most touches, then the first */
+  const top = (key: 'off' | 'clean') =>
+    rows.reduce((best, r) => {
+      const d = r[key] * best.n - best[key] * r.n;
+      return d > 0 || (d === 0 && r.n > best.n) ? r : best;
+    });
+  const worst = top('off');
+  if (worst.off >= R.offShare * worst.n) {
+    const c = worst.c;
+    const most = c.Late >= c.Early && c.Late >= c.Miss ? 'Late' : c.Early >= c.Miss ? 'Early' : 'Miss';
+    return { say: 'work', skill: worst.skill, n: worst.n, off: worst.off, most };
+  }
+  const best = top('clean');
+  return { say: 'best', skill: best.skill, n: best.n, clean: best.clean };
 }
