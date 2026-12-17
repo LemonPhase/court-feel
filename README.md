@@ -271,7 +271,7 @@ Settings → **Spike timing collar** turns it off (on by default).
 | Q | Serve toss (Serve Drill and your serve in a Match; Free Play too). **Hold** it: the longer the hold, the higher the toss (and for a jump float or a jump serve, the further ahead, for a longer run-up), tossed when you let go (a tap is the lowest; the ring around the crosshair fills to the highest at 0.8 s). It is the toss of the serve you picked with 1 / 2 / 3. Then serve it with the spike's controls: run in (Shift + W) and jump (Space) for a jump float or a jump serve, hold and release Left mouse to hit |
 | V | Toggle first / third person instantly, any time (even mid-rally) |
 | R | Replay your last attempt in slow motion once the ball is dead: a clean contact, a poor one, a swing or a block that found no ball, or a ball that was yours and dropped untouched. **Hold** R (Mini Rally and Match) for the whole point, serve to ball down. In a replay R changes the view (TV, behind you, your eyes), V goes to your eyes and back and S turns slow-mo off (and on again: it stays as you left it); any other key skips it, and the game carries on where it was. |
-| N | Reset / skip the current rep (Mini Rally and Match: re-serve; after a match: play another) |
+| N | Reset / skip the current rep (Mini Rally and Match: re-serve; after a match: play another, on its end screen too) |
 | 1 to 5 | Spike Drill and Mini Rally, as a hitter: your route for the next ball (the outside's High, Hut, Go, 3, 2; the middle's 1, Push, Shoot, Back 1; the opposite's Back, Fast, Back 2, Back 1, X — see "Calls, plays and the dump"). Serve Drill, and a Match while the next serve is yours (from the end of the point before it until your toss): 1 / 2 / 3 is your serve (standing float, jump float, jump serve). In a Match your routes follow your place in the rotation: the pipe's as the back-row outside, the D as the back-row opposite |
 | C (hitter) | Spike Drill, Mini Rally and Match, as a hitter: the route panel. Your half of the court from above with every route's run and where it is hit, its tempo, and the play your setter has called with your team-mates' routes in it. C again closes it; the game does not stop for it. |
 | 1 / 2 / 3 / 4 | When you set (Setter Drill, Mini Rally and Match as the setter or libero): pick the hitter (outside, middle, opposite, pipe). No key: the outside. Press the picked one again for their next set: before the pass it steps through their calls (the pass locks them); once the pass is played it asks for a high ball (again: back to their call), unless they are already on a fast run. Off a semi-system pass each hitter runs the set the pass allows (see "Out of system" below). Off a HIGH! pass everyone gets a high ball, and the key again asks that hitter for their fast set instead (picking the middle is the ask); they must hear it in time. |
@@ -829,7 +829,23 @@ screen show them. Only your player uses them; AI players keep the defaults.
    * **Changing ends.** After every set, and at 8 in the deciding set, the
      teams change ends: you play the next set looking at the other end of the
      hall, with the referee's stand and the benches' side on the other hand.
-   * After the match **N** starts another.
+   * **The end.** Three seconds after the last point the game stops and the
+     end screen comes up: **YOU WIN** or **THEY WIN**, the sets and each set's
+     points, and your own numbers of the match, by what you played. An outside
+     sees the attack (kills from swings, errors, blocked, the fastest ball),
+     the pass (the average of 3 as the Serve Receive drill rates a pass, and
+     how many of each), the serve (aces, errors) and the block (stuffs, and the
+     touches that kept the ball in play). An opposite and a middle, who pass no
+     serve, see their digs in place of the pass; a setter sees the set first
+     (those released in the GREEN, the kills off them, the lifts); a libero the
+     pass and the dig only. A skill you never tried says "none this match".
+     Under the tiles a bar shows the timing of every touch, **Perfect, Good,
+     Early, Late, Miss**, each with its count, and one line says what to work
+     on next: the skill whose timing was most often off, with a button into its
+     drill, or else what went best. **PLAY AGAIN** (or **N**) starts another
+     match, **Change position** goes to Play with the Match picked, and Esc
+     closes the screen to the court (any pause of a finished match shows it
+     again).
 
    What is not in it yet: time-outs and substitutions, a net touch or a
    centre-line fault by a player (no mode calls those), the AI setter's dump

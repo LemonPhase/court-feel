@@ -91,12 +91,12 @@
       "note": "The \"keys\" phase of the end-to-end run plays a libero who is not back on their spot in time."
     },
     "match": {
-      "unit": ["drills", "match", "matchScore", "rotation"],
+      "unit": ["drills", "match", "matchScore", "rotation", "matchStats", "matchEnd"],
       "trace": ["match/OH/good", "match/OPP/good", "match/MB/good", "match/S/good", "match/L/good"],
       "e2e": ["match_OH", "match_S", "drills"],
       "skill": ["match"],
-      "manual": "No check plays a set through to 25 by rallies: the unit tests award the points to reach a set's end, and the end-to-end run starts from set point. No check plays the deciding set's change of ends at 8 in the app, or a serve by a person's own hands in a match (the autopilot tosses and hits through the same keys). A person plays one set as an outside: serves when the title says \"at 1\", plays the back row after it, sees the libero come on for the middle, and after the set stands at the other end of the hall.",
-      "note": "matchScore holds the score by the rules (25 with two clear, 15 in the deciding set, the toss, the change of ends) and rotation the order (who serves, who is in the front row, the libero's replacements, the order at the serve in every formation). match plays the drill: the seating in every rotation, your serve and its eight seconds, the receivers' order at the serve as a fault of the player's, the back row's faults, a set's end. The \"drills\" phase of the end-to-end run has the autopilot serve, ends a set and checks that the hall is turned and turned back."
+      "manual": "No check plays a set through to 25 by rallies: the unit tests award the points to reach a set's end, and the end-to-end run starts from set point. No check plays the deciding set's change of ends at 8 in the app, or a serve by a person's own hands in a match (the autopilot tosses and hits through the same keys). A person plays one set as an outside: serves when the title says \"at 1\", plays the back row after it, sees the libero come on for the middle, and after the set stands at the other end of the hall. No check plays a whole match to its end screen by rallies or looks at the screen: a person plays a one-set match to the end, reads the tiles against what they did (a kill they remember is a kill, a shanked pass is in the pass's count), and reads the screen on a phone held upright and sideways.",
+      "note": "matchScore holds the score by the rules (25 with two clear, 15 in the deciding set, the toss, the change of ends) and rotation the order (who serves, who is in the front row, the libero's replacements, the order at the serve in every formation). match plays the drill: the seating in every rotation, your serve and its eight seconds, the receivers' order at the serve as a fault of the player's, the back row's faults, a set's end. The \"drills\" phase of the end-to-end run has the autopilot serve, ends a set and checks that the hall is turned and turned back. matchStats holds the player's own numbers of a match (what is a kill, an ace, a pass's rating, a dig, a stuff, a GREEN set, and the timing of every touch) by playing the points, that the end is announced once and three seconds after the last point, and the rule for what to work on next; matchEnd holds what the end screen says of a report: who won at every length, the tiles of each position and the words of each. The \"drills\" phase also plays a one-set match to its last point: the end screen comes up with the result, and PLAY AGAIN (a click) and N (a key) each start another."
     }
   },
   "drillAs": {
@@ -778,9 +778,9 @@
       "manual": "The ends of each slider. The unit test holds only that every default lies inside its range (settings), which a 20% change to every range did not break, and the trace played the same: a person drags each slider to both ends."
     },
     "MATCH": {
-      "unit": ["matchScore", "rotation", "match"],
+      "unit": ["matchScore", "rotation", "match", "matchStats"],
       "trace": ["match/OH/good"],
-      "note": "Not measured by moving the numbers, as the first fill was: the rules' numbers are stated outright by matchScore (25, 15, two clear, 8) and rotation (the order), and rotation holds every serve-receive formation to the order at the serve, and the player's own check of it with its slack; match holds the fault and its warning, at the toss under the trial rule (freeAtToss) and at the hit without it, and that the setter leaves on the toss. The trace run named plays the formations; a formation that is in order but in a wrong place for the play is a person's to see."
+      "note": "Not measured by moving the numbers, as the first fill was: the rules' numbers are stated outright by matchScore (25, 15, two clear, 8) and rotation (the order), and rotation holds every serve-receive formation to the order at the serve, and the player's own check of it with its slack; match holds the fault and its warning, at the toss under the trial rule (freeAtToss) and at the hit without it, and that the setter leaves on the toss. The trace run named plays the formations; a formation that is in order but in a wrong place for the play is a person's to see. matchStats holds when the end is announced (timing.endScreen) and the two numbers of the line about what to work on next (review); the trace never reaches them: no run of it plays a match to its end."
     }
   }
 }
