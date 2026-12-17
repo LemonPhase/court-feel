@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { VENUE_IDS, VENUES, type VenueId, type VenueSpec } from '../config';
 import { Rng } from '../core/mathx';
 
 function canvas(w: number, h: number): [HTMLCanvasElement, CanvasRenderingContext2D] {
@@ -224,6 +225,38 @@ function paintCourt(strength: number): { map: THREE.CanvasTexture; rough: THREE.
     return t;
   };
   return { map: wrap(c, true), rough: wrap(rc, false), bump: wrap(bc, false) };
+}
+
+/** what is painted for a venue's floor: maple boards, the grit of a painted court at its strength, or nothing (a laid court) */
+export type FloorPaint = { kind: 'wood' } | { kind: 'grit'; strength: number };
+
+export function floorPaint(floor: VenueSpec['floor']): FloorPaint | null {
+  if (floor.wood) return { kind: 'wood' };
+  return floor.grain > 0 ? { kind: 'grit', strength: floor.grain } : null;
+}
+
+/** the floor's textures, painted now or, if they were painted before, as they were */
+export function paintFloor(p: FloorPaint): void {
+  if (p.kind === 'wood') makeWoodTextures(4);
+  else makePaintTextures(p.strength);
+}
+
+const samePaint = (a: FloorPaint, b: FloorPaint | null) =>
+  !!b && a.kind === b.kind && (a.kind === 'wood' || a.strength === (b as typeof a).strength);
+
+/**
+ * The floors the other venues need, each once, and not the one the court stands on: the start screen's venue
+ * list paints these while it is open (`Game.paintFloorsAhead`), so picking a venue for the first time costs
+ * no more than going back to one. A floor painted before is not painted again (`paintedOnce`).
+ */
+export function floorsToPaintAhead(current: VenueId): FloorPaint[] {
+  const own = floorPaint(VENUES[current].floor);
+  const out: FloorPaint[] = [];
+  for (const id of VENUE_IDS) {
+    const p = floorPaint(VENUES[id].floor);
+    if (p && !samePaint(p, own) && !out.some((q) => samePaint(p, q))) out.push(p);
+  }
+  return out;
 }
 
 /**

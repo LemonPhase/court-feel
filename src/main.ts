@@ -170,6 +170,7 @@ const menu = new Menu(app, settings, {
   },
   venue: () => game.venue,
   pickVenue: (id) => game.pickVenue(id),
+  venueListOpened: () => game.paintFloorsAhead(),
 });
 window.__menu = menu;
 // pausing, and counting back in. Every pause, however it came: the click that takes the mouse back is not a lesson's swing.

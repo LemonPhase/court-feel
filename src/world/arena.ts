@@ -9,7 +9,15 @@ import { NetShake, type ShakeHit } from './netShake';
 import { VENUE } from './venue';
 import { makeSkyDome, makeSkyTexture, makeStars } from './sky';
 import { buildVenue } from './venues';
-import { makeAntennaTexture, makeBoardTexture, makeNetTexture, makePaintTextures, makeWoodTextures, PAINT_TILE } from './textures';
+import {
+  floorPaint,
+  makeAntennaTexture,
+  makeBoardTexture,
+  makeNetTexture,
+  makePaintTextures,
+  makeWoodTextures,
+  PAINT_TILE,
+} from './textures';
 
 /**
  * Static arena: floor, court, net system, stands, crowd and lighting.
@@ -102,9 +110,10 @@ export class Arena {
     const fullZ = COURT.arenaHalfZ * 2;
     const F = VENUE.floor;
     // boards indoors; outdoors the grit and the coats of a painted court (the patches' UVs run in 4 m tiles)
-    const gritty = !F.wood && F.grain > 0;
-    const wood = F.wood ? makeWoodTextures(4) : null;
-    const grit = gritty ? makePaintTextures(F.grain) : null;
+    const need = floorPaint(F);
+    const gritty = need?.kind === 'grit';
+    const wood = need?.kind === 'wood' ? makeWoodTextures(4) : null;
+    const grit = need?.kind === 'grit' ? makePaintTextures(need.strength) : null;
     const perTile = gritty ? 4 / PAINT_TILE : 1;
     const mkMat = (color: number, roughness: number, painted = false) => {
       // each patch has its own copies, so each can be tiled to its own size
