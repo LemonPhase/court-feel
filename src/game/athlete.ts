@@ -81,8 +81,12 @@ export interface Action {
   pressure: number;
   /** a pass: the form it is played with (the AI picks overhand; the contact finds a side or diving touch) */
   form: PassForm;
-  /** a set with the net hand (a ball over the net: src/game/oneHand.ts): a push in front or a flick back */
-  oneHand?: 'front' | 'back';
+  /**
+   * a set with one hand. The net hand, for a ball over the net (src/game/oneHand.ts): a push in
+   * front or a flick back. Or the dump at the top of a jump (`CONTACT.dump`): the hand away from
+   * the net, behind the ball and over it
+   */
+  oneHand?: 'front' | 'back' | 'dump';
 }
 
 export interface AthleteCmd {
