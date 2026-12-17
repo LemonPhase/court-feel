@@ -456,6 +456,119 @@ for (const [mode, pos, call = 0] of runs) {
   check(m.before === 0 && Math.abs(m.turned - Math.PI) < 1e-6, 'match: the hall is turned half a turn round the court', m);
   check(m.after === 0, 'match: the next drill finds the hall as it was built', m);
 }
+// a match's end: the banner has its moment, then the game stops under the end screen, which says who won and
+// shows the player's own numbers. PLAY AGAIN (a real click) and N (a real key) each start another from 0 : 0
+{
+  /** plays a one-set match to its last point (theirs, from set point) and on until the end screen is up */
+  const playOut = () =>
+    page.evaluate(() => {
+      const g = window.__court;
+      const m = g.mode.match;
+      // their set point with two clear: the next point of theirs ends the match
+      m.home = Math.min(m.home, 20);
+      m.away = 24;
+      for (let i = 0; i < 60 * 600 && m.over === null; i++) g.play(1 / 60);
+      const upAtOnce = g.paused;
+      const overAt = g.simTime;
+      for (let i = 0; i < 60 * 20 && !g.paused; i++) g.play(1 / 60);
+      const shown = (e) => getComputedStyle(e).display !== 'none';
+      const text = (sel) => [...document.querySelectorAll(sel)].filter(shown).map((e) => e.textContent);
+      const stats = g.mode.stats;
+      const graded = Object.values(stats.timing).reduce((n, c) => n + Object.values(c).reduce((a, b) => a + b, 0), 0);
+      return {
+        over: m.over,
+        last: m.sets[m.sets.length - 1],
+        upAtOnce,
+        waitedS: g.simTime - overAt,
+        paused: g.paused,
+        up: window.__menu.pauseVisible,
+        name: document.querySelector('.pause').getAttribute('aria-label'),
+        title: text('.pause .pause-t')[0],
+        score: text('.pause .end-score')[0],
+        // (a button's own words: the gold one carries its key cap too)
+        buttons: [...document.querySelectorAll('.pause-main button')]
+          .filter(shown)
+          .map((b) => [...b.childNodes].map((n) => (n.nodeType === Node.TEXT_NODE ? n.textContent : '')).join('')),
+        who: text('.pause-side .end-who')[0],
+        tiles: text('.pause-side .end-tile > .eyebrow'),
+        timing: text('.pause-side .end-timing > .eyebrow')[0],
+        legend: text('.pause-side .end-legend li'),
+        graded,
+        banner: document.querySelector('.hud-banner').classList.contains('show'),
+      };
+    });
+  /** the match being played after a press on the end screen */
+  const after = () =>
+    page.evaluate(() => {
+      const g = window.__court;
+      g.play(1 / 60);
+      const m = g.mode.match;
+      const graded = Object.values(g.mode.stats.timing).reduce((n, c) => n + Object.values(c).reduce((a, b) => a + b, 0), 0);
+      return { paused: g.paused, up: window.__menu.pauseVisible, over: m.over, points: m.home + m.away, sets: m.sets.length, graded };
+    });
+  const bestOf = await page.evaluate(() => {
+    const g = window.__court;
+    const was = g.settings.bestOf;
+    g.settings.bestOf = 1;
+    window.start('match', 'OH', false, 'perfect', 0);
+    g.mode.newMatch(1);
+    // a few rallies first: there are numbers of theirs to show
+    for (let i = 0; i < 60 * 45; i++) g.play(1 / 60);
+    return was;
+  });
+  const end = await playOut();
+  report.modes.match_end = end;
+  console.log('match end', JSON.stringify(end));
+  check(end.over === -1 && !end.upAtOnce, 'match end: the last point is played out before anything stops', end);
+  check(end.paused && end.up && end.name === 'Match over', 'match end: the game stops and the end screen comes up', end);
+  check(Math.abs(end.waitedS - 3) < 0.1, 'match end: the end screen comes up three seconds after the last point', end);
+  check(
+    end.title === 'THEY WIN' && end.score === `${end.last.home} : ${end.last.away}`,
+    'match end: it says who won, and the points of the one set',
+    end,
+  );
+  check(
+    end.buttons.join() === 'PLAY AGAIN,Change position,Quit to menu',
+    'match end: PLAY AGAIN, Change position and Quit to menu are its buttons',
+    end,
+  );
+  check(
+    end.who === 'Your match · Outside Hitter' && end.tiles.join() === 'Attack,Pass,Serve,Block',
+    "match end: an outside hitter's numbers are the attack, the pass, the serve and the block",
+    end,
+  );
+  check(
+    end.graded >= 1 && end.timing === `Your timing · ${end.graded} ${end.graded === 1 ? 'touch' : 'touches'}`,
+    "match end: the timing bar counts the player's graded touches",
+    end,
+  );
+  check(
+    end.legend.length === 5 && ['Perfect', 'Good', 'Early', 'Late', 'Miss'].every((w, i) => end.legend[i].startsWith(w)),
+    'match end: every grade of the timing bar is named in words, with its count',
+    end,
+  );
+  check(!end.banner, 'match end: the banner is not left up under the end screen', end);
+  await page.click('.pause .play-btn');
+  const again = await after();
+  check(
+    !again.paused && !again.up && again.over === null && again.points === 0 && again.sets === 0 && again.graded === 0,
+    'match end: PLAY AGAIN starts a new match from 0 : 0, with nothing counted',
+    again,
+  );
+  const second = await playOut();
+  check(second.paused && second.name === 'Match over', 'match end: the next match ends on the end screen too', second);
+  await page.keyboard.press('n');
+  const byKey = await after();
+  check(
+    !byKey.paused && !byKey.up && byKey.over === null && byKey.points === 0,
+    'match end: N on the end screen starts a new match',
+    byKey,
+  );
+  await page.evaluate((bestOf) => {
+    window.__court.settings.bestOf = bestOf;
+    window.start('spike', 'OH', false, 'perfect', 0);
+  }, bestOf);
+}
 // the three set calls of a position set three different plays
 for (const pos of ['OH', 'MB', 'OPP']) {
   const plays = [report.modes[`spike_${pos}`], report.modes[`spike_${pos}_call2`], report.modes[`spike_${pos}_call3`]].map((m) => m?.play);
