@@ -1600,4 +1600,26 @@ describe('the match: your dump as the setter (issue #186)', () => {
     expect([s.DUMP.off, s.DUMP.lit, s.OH.lit]).toEqual([false, true, false]);
     expect(g.match.setOptions(g.host.me).some((o) => o.dump)).toBe(true);
   });
+
+  it('once the match is over the call strip is put away, your dump chip with it: there is no ball left to call; the next match brings it back', () => {
+    const g = start('S', { serve: -1 });
+    const sheets: (CallSheetView | null)[] = [];
+    g.host.hud.setCallSheet = (v) => sheets.push(v);
+    // (three side-outs of ours bring the setter to the front row: the strip has five chips, the dump the fifth)
+    for (let i = 0; i < 3; i++) {
+      g.point(1);
+      g.point(-1);
+    }
+    g.match.frame(1 / 60);
+    expect(sheets.at(-1)?.items.map((i) => i.id)).toContain('DUMP');
+    for (let i = 0; i < 60 && !g.match.finished(); i++) g.point(-1);
+    expect(g.match.finished()).toBe(true);
+    expect(g.match.hint()).toMatch(/MATCH OVER/);
+    g.match.frame(1 / 60);
+    expect(sheets.at(-1)).toBeNull();
+    // N: another match, and the strip is yours again
+    g.match.newMatch(-1);
+    g.match.frame(1 / 60);
+    expect(sheets.at(-1)?.items.length).toBeGreaterThan(0);
+  });
 });

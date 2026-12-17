@@ -774,6 +774,9 @@ export class Match extends MiniRally {
       // no calls and no picks here, but the run-up guide is still drawn: with no run of yours it
       // takes its rings and its spot down (the last ball of a match left them closing on the screen)
       this.drawRun(dt);
+      // the match is over: there is no ball left to call, and the strip is put away (it stayed up
+      // under MATCH OVER with its last pick lit, your dump chip too). The next match draws it again
+      if (this.match.over) g.hud.setCallSheet(null);
       return;
     }
     super.frame(dt);
