@@ -101,6 +101,9 @@ test, and two seats or two matches (#18) cannot hold two levels at once.
   when the far wing can get there in time, and you can be that wing: while
   their set is in the air you stop at a team-mate's shoulder on the floor, so
   the middle stops you and the block closes, instead of the middle giving way.
+  The block closes on the pin: the far wing's place is counted from the pin
+  blocker, not from the middle on its way there, and no team-mates at the net
+  pass through each other while the set flies.
 
 ## When the AI changes
 

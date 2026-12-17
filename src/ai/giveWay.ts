@@ -104,8 +104,9 @@ export function giveWay(a: Athlete, mates: readonly Mate[]): void {
  * Team-mates at the net (one of them in the air: a block, a quick) don't pass through each other:
  * a player moving into another stops at their shoulder (`PLAYER.shoulder`), the other holds. A
  * closing middle drifts into the seam and stops against its pin blocker. Applies to the user too.
- * While their set is in the air (`blocking`) you stop at a team-mate's shoulder on the floor too: you
- * close a block on the blocker beside you, never through them (a triple block: on our middle).
+ * While their set is in the air (`blocking`) everybody stops at a team-mate's shoulder on the floor
+ * too: a block closes on the blocker beside it, never through them (a wing beside our middle on an
+ * inside ball; a triple block, you or our far wing on our middle, the two going to the pin together).
  */
 export function shoulderToShoulder(players: readonly Athlete[], blocking = false): void {
   const S = PLAYER.shoulder;
@@ -114,7 +115,7 @@ export function shoulderToShoulder(players: readonly Athlete[], blocking = false
       const a = players[i];
       const b = players[j];
       if (Math.abs(a.pos.z) > 1.5 || Math.abs(b.pos.z) > 1.5) continue;
-      if (a.state !== 'air' && b.state !== 'air' && !(blocking && (a.isUser || b.isUser))) continue;
+      if (a.state !== 'air' && b.state !== 'air' && !blocking) continue;
       const dx = b.pos.x - a.pos.x;
       if (Math.abs(dx) >= S || Math.abs(a.pos.z - b.pos.z) >= S) continue;
       const dir = dx >= 0 ? 1 : -1;

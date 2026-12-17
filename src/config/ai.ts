@@ -625,10 +625,13 @@ export const AI = {
      * they can make it"). Their setter calls HIGH (a pass or dig out of system): our wings bunch in to
      * `bunch` m from the middle of the net, so the far one is nearer. Their set then goes high to a
      * pin (the hitter meets it `high` s or more after the set): `triple` of the time the far wing
-     * leaves the off-blocker's job and closes in beside our middle, as a wing closes beside it on an
-     * inside ball, if it gets there in time at its own pace (`BlockerBrain.canClose`); else it drops
-     * off to dig as usual. Behind three at the net the tip is open: what a triple block gives away.
-     * Pro only (0 below).
+     * leaves the off-blocker's job and runs to the third place in the block, counted from our pin
+     * blocker (two `middle.closeGap` inside it, our middle in between), if it gets there in time at
+     * its own pace (`BlockerBrain.canClose`); else it drops off to dig as usual. It closes on the pin,
+     * not on our middle on its way there, stops at our middle's shoulder rather than going through
+     * it, and goes up with the block (MatusGib, 2026-12-17: "there are gaps and overlapping players,
+     * the block should close to the pin not the middle blocker"). Behind three at the net the tip is
+     * open: what a triple block gives away. Pro only (0 below).
      */
     triple: 1,
     bunch: 1.8,

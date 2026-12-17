@@ -70,8 +70,8 @@ export class BlockerBrain implements Brain {
   wing = false;
   /** a wing's middle blocker, whom it closes on beside an inside ball or the pipe */
   mate: () => Athlete | null = () => null;
-  /** a wing: our team triple-blocks this set and this wing is the far one, closing in beside our middle (`AI.wing.triple`) */
-  joins: () => boolean = () => false;
+  /** joining our triple block, the spot along the net it closes to (`TeamAI.tripleSpot`); null: not this time */
+  tripleSpot: () => number | null = () => null;
   /** where a wing's hands go in the air: the spot it was going for (null: straight up) */
   private handsTo: number | null = null;
   /** the set a wing decided on, and whether it helps on that inside ball (it can get there in time) */
@@ -354,8 +354,10 @@ export class BlockerBrain implements Brain {
     const now = g.simTime;
     const off = Math.abs(this.b.z);
     const r = Math.sign(this.homeX);
-    // the far wing joining a triple block closes in beside our middle, as on an inside ball
-    const joins = Math.sign(this.b.x) !== r && this.joins();
+    // the far wing joining a triple block goes to its place in the block, counted from our pin
+    // blocker, not from our middle on its way there
+    const triple = Math.sign(this.b.x) !== r ? this.tripleSpot() : null;
+    const joins = triple !== null;
     const kind = joins ? 'middle' : attackKind(this.ai, this.b.x, off);
     // beside the middle it closes on the middle it can see, not on its read of the ball
     const mid = this.mate();
@@ -364,9 +366,11 @@ export class BlockerBrain implements Brain {
     const spot =
       off >= this.ai.blocking.backCourt
         ? null
-        : (this.ownInside || joins) && kind !== 'pin'
-          ? (mateX ?? this.b.x) + r * this.ai.middle.closeGap
-          : wingSpot(this.ai, this.b.x, off, r, mateX, this.cross);
+        : joins
+          ? triple
+          : this.ownInside && kind !== 'pin'
+            ? (mateX ?? this.b.x) + r * this.ai.middle.closeGap
+            : wingSpot(this.ai, this.b.x, off, r, mateX, this.cross);
     // on a pin set it watches its hitter and the ball: its read sharpens as the ball comes, down to
     // what its skill leaves it (AI.wing.readFloor)
     const misread = kind === 'pin' ? this.misread(tc, now) : mateX === null ? this.readErr : 0;
@@ -401,8 +405,10 @@ export class BlockerBrain implements Brain {
     // its hands: on a pin set, its line-up on the ball as it reads it now (the last adjust to the
     // set, what is left of its misread with it); beside our middle, on the spot it went for; closing
     // in with no middle on the ball, for the ball itself
-    const inward = kind !== 'pin' || this.ownInside;
-    this.handsTo = kind !== 'pin' && mateX === null ? this.b.x : want;
+    // (joining a triple block it runs to its place and goes up with the block: a high ball leaves it
+    // the time, and holding back to drift in left it short of the block or never up)
+    const inward = !joins && (kind !== 'pin' || this.ownInside);
+    this.handsTo = !joins && kind !== 'pin' && mateX === null ? this.b.x : want;
     const d = Math.abs(want - a.pos.x);
     // along the net it faces the net: side steps, or a crossover for a long way (running steps, the
     // body turned `hips` rad into the run: as fast as a run that way).

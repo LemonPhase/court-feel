@@ -295,7 +295,10 @@ export class MiddleBlocker implements Brain {
     // side (wherever it read the set to), else where our pin blocker would line up on that hitter,
     // as our team has scouted them (the whole block plays the same report)
     const r = Math.sign(bx);
-    const wing = this.ourWings().find((w) => Math.sign(w.pos.x) === r && Math.abs(w.pos.z) < this.ai.blocking.wingNear);
+    // (the outermost: our far wing come over for a triple block is on that side too, inside it)
+    const wing = this.ourWings()
+      .filter((w) => Math.sign(w.pos.x) === r && Math.abs(w.pos.z) < this.ai.blocking.wingNear)
+      .reduce<Athlete | undefined>((o, w) => (!o || r * w.pos.x > r * o.pos.x ? w : o), undefined);
     return (wing ? wing.pos.x : bx + r * pinShade(this.ai, this.scout.crossOf(this.setTo()))) - r * M.closeGap;
   }
 
