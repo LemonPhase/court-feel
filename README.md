@@ -581,26 +581,35 @@ screen show them. Only your player uses them; AI players keep the defaults.
    win, not handed to the other side); everything else, its hitters and block
    included, plays at the level, the same as theirs. Higher up the AI reacts
    and reads sooner, jumps higher, blocks, stuffs and digs more, and dives for
-   more; its setter goes to the quick, fast sets, the pipe and plays more (a
-   Rec setter sets the outside high); its hitters hit harder, to the open
-   court, around the block and at the seams. Lower down the block is smaller,
+   more; its setter sets faster and runs more plays (a Rec setter sets the
+   pins and the pipe high and the middle its 1; a Pro setter sets every pin
+   fast in system, and its middle moves the quick around: the 1, the push, the
+   shoot, the back 1); its hitters hit harder, to the open court, around the
+   block and at the seams. At Pro the block goes up three on a high ball to a
+   pin: when their setter calls HIGH the wings bunch in, and the far one closes
+   beside the middle if it can get there in time. As a pin blocker you can make
+   the third: you stop at the middle's shoulder instead of running through it. Lower down the block is smaller,
    softer and later (its hands are narrower and stay on its side of the tape,
    its blockers react to the set later, misread it and mistime the jump, it
    hardly ever stuffs), the same block against anyone's attack, and its diggers shank your hard
    spike, so at Rec a decent hit scores; a Rec defender even plays a ball
    landing up to a metre out. Lower down a hitter plays it safe:
-   it tips far more and hardly ever hits out, and a Rec hitter who cannot get
+   it hardly ever hits out, and in place of many tips it plays a light hit, a
+   soft roll shot at one of your back-row defenders, so you still have to move
+   to it; a Rec hitter who cannot get
    to a ball off a bad pass sets it back over with the hands. Its serves get
    faster and tougher (a Rec float is 45-54 km/h at the middle of the court,
-   a Club serve 80 at most, a College one 90, a Pro jump serve up to 125 now
-   and then; jump serves, seams, deep). A Pro server never stands to serve:
-   it is a jump serve or a jump float. Both teams pass well at every level,
+   a Club serve 80 at most, a College jump serve 68-100, a Pro jump serve
+   76-112, about 94 on average, as in the men's international game, and one in
+   20 up to 125; jump serves, seams, deep). From College up a server never
+   stands to serve: it is a jump serve or a jump float. Both teams pass well at every level,
    so most attacks come in system. A semi-system pass is played as in system
    at Rec and as a high ball at Club. Below College every set to you comes
    down on its spot, in system and out; at College it misses half as much as
    to anyone, at Pro as much. College is the game as it was before the
    levels, a little softer: players who jump and hit a little less, a block
-   halfway to Club's, a floor defence a step below Pro's, slower serves. From College a team sees across the net: the
+   halfway to Club's, a floor defence a step below Pro's, the serves it had
+   (jump floats where it had standing ones). From College a team sees across the net: the
    off blocker drops off the net to dig, their pin blocker learns where you
    hit, the setter sets away from a middle who has guessed and sets the
    hitter in front of the lowest block, the server goes at the passer who has

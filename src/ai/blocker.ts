@@ -70,6 +70,8 @@ export class BlockerBrain implements Brain {
   wing = false;
   /** a wing's middle blocker, whom it closes on beside an inside ball or the pipe */
   mate: () => Athlete | null = () => null;
+  /** a wing: our team triple-blocks this set and this wing is the far one, closing in beside our middle (`AI.wing.triple`) */
+  joins: () => boolean = () => false;
   /** where a wing's hands go in the air: the spot it was going for (null: straight up) */
   private handsTo: number | null = null;
   /** the set a wing decided on, and whether it helps on that inside ball (it can get there in time) */
@@ -352,7 +354,9 @@ export class BlockerBrain implements Brain {
     const now = g.simTime;
     const off = Math.abs(this.b.z);
     const r = Math.sign(this.homeX);
-    const kind = attackKind(this.ai, this.b.x, off);
+    // the far wing joining a triple block closes in beside our middle, as on an inside ball
+    const joins = Math.sign(this.b.x) !== r && this.joins();
+    const kind = joins ? 'middle' : attackKind(this.ai, this.b.x, off);
     // beside the middle it closes on the middle it can see, not on its read of the ball
     const mid = this.mate();
     let mateX = mid && atNet(mid) ? mid.pos.x : null;
@@ -360,7 +364,7 @@ export class BlockerBrain implements Brain {
     const spot =
       off >= this.ai.blocking.backCourt
         ? null
-        : this.ownInside && kind !== 'pin'
+        : (this.ownInside || joins) && kind !== 'pin'
           ? (mateX ?? this.b.x) + r * this.ai.middle.closeGap
           : wingSpot(this.ai, this.b.x, off, r, mateX, this.cross);
     // on a pin set it watches its hitter and the ball: its read sharpens as the ball comes, down to
@@ -382,8 +386,10 @@ export class BlockerBrain implements Brain {
       const far = Math.abs(spot - a.pos.x);
       const left = tc - PLAYER.loadMin - this.ai.middle.reachTime - now;
       const steps = this.stepTime(Math.max(0, far - this.ai.wing.lateReach), this.pace(this.crossesOver(far, true)));
-      this.helps = this.ownInside || kind !== 'middle' || steps <= left;
+      this.helps = this.ownInside || joins || kind !== 'middle' || steps <= left;
     }
+    // (our triple block, called once the set was read: the far wing goes, whatever it made of the ball before)
+    if (joins) this.helps = true;
     if (want === null || !this.helps) {
       this.handsTo = null;
       this.onPin = false;
@@ -440,6 +446,16 @@ export class BlockerBrain implements Brain {
     const reach = this.ownInside ? this.ai.wing.chase : this.ai.wing.lateReach;
     if (a.canJump() && atNet(a) && go && this.hitterUp(quick) && d <= reach && (d < this.ai.blocking.upNear || now <= tc)) this.goUp(now);
     return true;
+  }
+
+  /**
+   * Can this wing, standing where it is, get within `AI.wing.lateReach` of `x` along the net in time
+   * to block an attack hit at `tc` (as it judges an inside ball it may help on, `wingBlock`)?
+   */
+  canClose(now: number, x: number, tc: number): boolean {
+    const far = Math.abs(x - this.athlete.pos.x);
+    const left = tc - PLAYER.loadMin - this.ai.middle.reachTime - now;
+    return this.stepTime(Math.max(0, far - this.ai.wing.lateReach), this.pace(this.crossesOver(far, true))) <= left;
   }
 
   /**

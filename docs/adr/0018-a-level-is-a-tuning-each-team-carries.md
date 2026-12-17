@@ -83,6 +83,24 @@ test, and two seats or two matches (#18) cannot hold two levels at once.
   (`AI.serve.float`; MatusGib, 2026-12-17), a standing float only below Pro. A semi-system pass is a high ball at Club and in system
   at Rec (`AI.semiAs`); at Rec the high ball cost your team 14 points in 100
   on the card, more than a social league's setter would.
+- Round 5 (MatusGib, 2026-12-17): Pro is meant to match the real game as
+  closely as it can, so a Pro jump serve takes the men's international
+  numbers (a 2024 men's first-division study, 1,270 jump serves, mean 88 km/h,
+  a quarter over 98; the World League 2006 serves, a tenth over 105): 76-112
+  km/h, about 94 on average, one in 20 up to 125. College takes the serves the
+  game had before the levels, with jump floats where it had standing ones. The
+  AI's passing was retuned (`defenderSkill`, `passPressure`) so a Pro side
+  passes the faster serves about as well as it passed the old ones (in or
+  semi-system 84% against 85%). The higher the league, the faster the sets
+  (`tempo`: every in-system pin set fast at Pro), the more plays (`plays`) and
+  the more the middle moves its quick (`middleRoute`); a Rec setter sets the
+  pins and the pipe high and the middle its 1. Lower down a light roll shot at
+  one of your back-row defenders takes the place of many tips (`lightHit`): a
+  tip makes you run to the net, a light hit at a defender is still a ball to
+  move to. A Pro block goes up three on a high ball to a pin (`wing.triple`)
+  when the far wing can get there in time, and you can be that wing: while
+  their set is in the air you stop at a team-mate's shoulder on the floor, so
+  the middle stops you and the block closes, instead of the middle giving way.
 
 ## When the AI changes
 

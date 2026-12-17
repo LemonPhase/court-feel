@@ -275,6 +275,7 @@ export class TeamPlayer implements Brain {
         : Object.assign(new BlockerBrain(athlete, FORM.defense[slot].x * s), {
             wing: true,
             mate: () => team.players.get('MB') ?? null,
+            joins: () => team.joinsTriple(athlete),
             setTo: () => team.theirSetFor(),
             reads: team.pinReads,
             scout: team.scout,
@@ -959,6 +960,9 @@ export class TeamAI {
   play: TeamPlay | null = null;
   /** the setter's own dice for plays: picking one never shifts the game's other random draws */
   private playRng: Rng;
+  /** the middle's quick off no play (`AI.middleRoute`): its own dice, and the touch it was drawn on */
+  private routeRng: Rng;
+  private routeFor: unknown = null;
   /** a play was considered for their free ball / before this serve (once each) */
   private freeRolled = false;
   private receiveRolled = false;
@@ -1000,6 +1004,7 @@ export class TeamAI {
     readonly ai: AiTuning,
   ) {
     this.playRng = new Rng(side === 1 ? ai.plays.seed.home : ai.plays.seed.away);
+    this.routeRng = new Rng((side === 1 ? ai.plays.seed.home : ai.plays.seed.away) + 1);
     this.scout = new Scout(ai);
   }
 
@@ -1318,6 +1323,9 @@ export class TeamAI {
   private stepPlay(live: boolean): void {
     const g = this.g;
     const lt = g.ball.lastTouch;
+    // between points, and on each touch of theirs, our middle picks its quick for our next attack
+    if (!live) this.middleRoute('between');
+    else if (lt && lt.side !== this.side) this.middleRoute(lt);
     if (!live) {
       // before their serve: the setter signals the play (once a rally)
       if (!this.serving && !this.receiveRolled) {
@@ -1356,6 +1364,37 @@ export class TeamAI {
     applyCalls(hitters, p.calls, false);
     runCalls(hitters, p.calls, touch.at, touch.t);
     p.state = 'running';
+  }
+
+  /**
+   * Our AI middle's quick when no play is on (`AI.middleRoute`): the 1, the push, the shoot or the back
+   * 1, drawn once for `key` (their touch, or the gap between points). Never onto your route
+   * (`AI.middleRoute.apart`).
+   */
+  private middleRoute(key: unknown): void {
+    if (key === this.routeFor || !this.playsOn || this.play) return;
+    this.routeFor = key;
+    const mb = this.players.get('MB');
+    const h = mb && !mb.isUser ? this.brains.get(mb)?.hitter : null;
+    if (!h) return;
+    const W = this.ai.middleRoute;
+    const total = W.one + W.push + W.shoot + W.back;
+    const r = this.routeRng.next() * total;
+    const short = r < W.one ? '1' : r < W.one + W.push ? 'Push' : r < W.one + W.push + W.shoot ? 'Shoot' : 'Back 1';
+    let p = SETTER_PLAYS.MB.find((q) => q.short === short)!;
+    const you = this.userRoute();
+    if (you && Math.abs(you.play.lane.x - p.lane.x) < W.apart) p = SETTER_PLAYS.MB[0];
+    this.midRoute = p;
+    this.runMidRoute(h);
+  }
+  /** our AI middle's own quick for this attack (`middleRoute`): the 1 until one is drawn */
+  private midRoute: SetPlay = SETTER_PLAYS.MB[0];
+  /** our AI middle on its own quick (the 1 as it always ran: no `inFront` of its own) */
+  private runMidRoute(h: HitterBrain): void {
+    const p = this.midRoute;
+    h.lane = sideLane(p.lane, this.side);
+    h.inFront = p === SETTER_PLAYS.MB[0] ? undefined : p.inFront;
+    h.around = null;
   }
 
   /** "FREE!": their ball can only come over as a free ball, and our setter may call a play on it (once) */
@@ -1596,12 +1635,15 @@ export class TeamAI {
   /**
    * Off a semi-system pass our AI middle (on its own run, no play on) runs the quick the pass allows:
    * a shoot, or a back 1 with the setter pulled past the middle (semiPlay), round the setter
-   * (`AI.semiMiddle`); back to the 1 otherwise.
+   * (`AI.semiMiddle`); in system its own quick (`middleRoute`), out of system the 1's lane.
    */
   private semiMiddle(r: SetterRead): void {
     const mb = this.players.get('MB');
     const h = mb && !mb.isUser ? this.brains.get(mb)?.hitter : null;
     if (!h || this.play?.state === 'running') return;
+    // in system it runs its own quick (`middleRoute`); out of system the 1's lane, for the high ball
+    if (r.call === 'in') return this.runMidRoute(h);
+    h.lane = sideLane(SETTER_PLAYS.MB[0].lane, this.side);
     h.inFront = r.call === 'semi' ? semiPlay('MB', SETTER_PLAYS.MB[0], r.at, this.side)?.inFront : undefined;
     // (going with the setter: round where they take it, AI.semiMiddle)
     h.around = h.inFront !== undefined ? { x: r.at.x, z: r.at.z } : null;
@@ -2201,7 +2243,8 @@ export class TeamAI {
     const now = g.simTime;
     this.trackTouches();
     // team-mates at the net meet shoulder to shoulder, never through each other
-    shoulderToShoulder([...this.players.values()]);
+    const lt0 = ball.lastTouch;
+    shoulderToShoulder([...this.players.values()], ball.active && lt0?.kind === 'set' && lt0.side !== this.side);
     const live = ball.active && !ball.state.rest && g.ballLive;
     this.stepPlay(live);
     // (after the play: at their touch it is over, so your newer call fits round no play of the last ball)
@@ -2418,6 +2461,18 @@ export class TeamAI {
           // their first ball: our middle is already at work (lines up on their middle, guesses)
           const mb = this.players.get('MB');
           if (mb && !jobs.has(mb)) setJob(mb, 'block', this.formSpot('defense', 'MB'));
+          // their setter calls HIGH: our wings bunch in for the high ball (`AI.wing.bunch`, the triple block)
+          if (
+            this.ai.wing.triple > 0 &&
+            this.opponents?.read?.touch === lt &&
+            (this.opponents.read.call === 'out' || this.opponents.read.call === 'help')
+          )
+            for (const slot of ['OH1', 'OPP'] as const) {
+              const w = this.players.get(slot);
+              const home = this.formSpot('defense', slot);
+              if (w && !jobs.has(w))
+                setJob(w, 'block', { x: Math.sign(home.x) * Math.min(Math.abs(home.x), this.ai.wing.bunch), z: home.z });
+            }
         }
       } else if (lt?.kind === 'serve') {
         // our own serve on its way over: not one of our touches, and nobody plays it. The team
@@ -2625,10 +2680,13 @@ export class TeamAI {
     // our pin blocker lines up shaded to the side their hitter hits: the defence plays around that block
     const h = this.theirSetFor();
     const shade = pinShade(this.ai, this.scout.crossOf(h));
+    const far = this.tripleFor(set);
     for (const slot of ['S', 'L', 'OH2', 'OH1', 'OPP'] as const) {
       const a = this.players.get(slot);
       const b = a ? this.brains.get(a) : null;
       if (!a || !b || a.isUser) continue;
+      // the far wing joining our triple block stays at the net: it is not the off-blocker this time
+      if (a === far) continue;
       b.setRead.look(set, set.t, g.rng);
       if (!b.setRead.seen(now)) continue;
       const x = b.setRead.x(atk.x, now, atk.t) * s;
@@ -2644,6 +2702,42 @@ export class TeamAI {
   }
   private attackFor: unknown = null;
   private attack = { x: 0, z: 0, t: 0 };
+
+  /**
+   * Our triple block on their set (`AI.wing.triple`), decided once as it is read: their high ball to a
+   * pin, and our far wing (the one on the other half of the net) closes in beside our middle if it
+   * can get there in time. The far wing when we do (you, if you are that wing: whether you come is
+   * yours), else null.
+   */
+  private tripleFor(set: Touch): Athlete | null {
+    if (this.tripleRef === set) return this.tripleWing;
+    this.tripleRef = set;
+    this.tripleWing = null;
+    const W = this.ai.wing;
+    const atk = this.attack;
+    const now = this.g.simTime;
+    if (W.triple <= 0 || Math.abs(atk.x) <= this.ai.defence.pinX || atk.t - set.t < W.high) return null;
+    if (Math.abs(atk.z) > this.ai.defence.backOff) return null;
+    if (W.triple < 1 && this.routeRng.next() >= W.triple) return null;
+    const r = Math.sign(atk.x);
+    const slot = (['OH1', 'OPP'] as const).find((s) => Math.sign(this.formSpot('defense', s).x) !== r);
+    const wing = slot ? this.players.get(slot) : undefined;
+    if (!wing) return null;
+    // beside our middle, which closes on our pin blocker lined up at the pin
+    const pin = r * Math.min(Math.abs(atk.x), W.outMax);
+    const x = pin - r * 2 * this.ai.middle.closeGap;
+    const b = wing.isUser ? null : this.brains.get(wing)?.blocker;
+    if (!wing.isUser && !(b instanceof BlockerBrain && b.canClose(now, x, atk.t))) return null;
+    this.tripleWing = wing;
+    return wing;
+  }
+  private tripleRef: unknown = null;
+  private tripleWing: Athlete | null = null;
+
+  /** this wing is our far wing on our triple block of their set now in the air */
+  joinsTriple(a: Athlete): boolean {
+    return this.tripleRef === this.g.ball.lastTouch && this.tripleWing === a;
+  }
 
   /**
    * The off-blocker's spot: on the 3 m line (`AI.defence.offOff`), `offIn` in from its sideline when

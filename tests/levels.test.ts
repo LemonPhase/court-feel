@@ -20,11 +20,12 @@ import {
 import type { Guess, MiddleBlocker } from '../src/ai/middle';
 import { SLOT_ROLE, SLOTS } from '../src/ai/team';
 import type { MiniRally } from '../src/game/modes/miniRally';
-import { laneFor, SETTER_SPOT, SETTER_TARGET } from '../src/game/plays';
+import { laneFor, QUICK, SETTER_SPOT, SETTER_TARGET } from '../src/game/plays';
 import type { V3 } from '../src/physics/ball';
 import { solveApex } from '../src/physics/solve';
 import { tuningFor } from '../src/core/level';
 import { scene } from './scene';
+import { HitterBrain } from '../src/ai/hitter';
 import { readSpots } from '../src/ai/defence';
 import { Scout } from '../src/ai/scout';
 import { serveAim, serveKind, servePace } from '../src/ai/server';
@@ -97,8 +98,11 @@ const LEVEL_ORDER: Record<string, 1 | -1 | 0> = {
   // (no order: Rec plays a semi-system pass as in system, Club as HIGH, College and Pro as one)
   semiAs: 0,
   'setWeight.outside': -1,
-  'quickWeight.good': 1,
-  'quickWeight.perfect': 1,
+  // (the middle moves its quick around more the better the league: fewer 1s, more pushes, shoots and back 1s)
+  'middleRoute.one': -1,
+  'middleRoute.push': 1,
+  'middleRoute.shoot': 1,
+  'middleRoute.back': 1,
   'tempo.share': 1,
   'tempo.semi': 1,
   'pipe.inSystem': 1,
@@ -112,6 +116,8 @@ const LEVEL_ORDER: Record<string, 1 | -1 | 0> = {
   hitterSkill: 1,
   attackErr: 1,
   tipChance: -1,
+  // (a lower league plays more light hits at a defender: none at Pro)
+  'lightHit.share': -1,
   openShotIn: 1,
   openShotOut: 1,
   blockAvoid: -1,
@@ -135,6 +141,8 @@ const LEVEL_ORDER: Record<string, 1 | -1 | 0> = {
   'blockHands.press': 1,
   'middle.lateReach': 1,
   'wing.scout': 1,
+  // (only a Pro block goes up three on a high ball)
+  'wing.triple': 1,
   // a lower league's blockers react to the set later, misread it further and time the jump worse
   'blocking.react.pin.0': -1,
   'blocking.react.pin.1': -1,
@@ -288,7 +296,7 @@ describe('a level is a league: what its players do', () => {
     { x: 3, z: 6 },
   ];
 
-  it('serves slow down with the league: a Rec float is never over 54 km/h, a Club serve never over 80, a College one never over 90; a Pro jump serve can go over 100', () => {
+  it('serves slow down with the league: a Rec float is never over 54 km/h, a Club serve never over 80, a College jump serve over 100 only now and then', () => {
     /** the fastest of 2000 serves of `kind` at `level`, timed clean, by an opposite's arm (km/h) */
     const top = (level: LevelId, kind: 'float' | 'jump') => {
       const rng = new Rng(4);
@@ -298,11 +306,29 @@ describe('a level is a league: what its players do', () => {
     };
     expect(top('rec', 'float')).toBeLessThanOrEqual(54 + 1e-9);
     for (const kind of ['float', 'jump'] as const) expect(top('club', kind), kind).toBeLessThanOrEqual(80 + 1e-9);
-    expect(top('college', 'jump')).toBeLessThanOrEqual(90 + 1e-9);
-    expect(top('pro', 'jump')).toBeGreaterThan(100);
+    const rng = new Rng(4);
+    const college = Array.from({ length: 4000 }, () => servePace(tuningFor('college', 'theirs'), 'jump', 0, 1, rng) * 3.6);
+    const over100 = college.filter((v) => v > 100).length / college.length;
+    expect(over100).toBeGreaterThan(0.02);
+    expect(over100).toBeLessThan(0.06);
   });
 
-  it('a Pro server never stands to float: a jump serve or a jump float; below Pro the float is a standing one', () => {
+  it("a Pro jump serve is the men's international game's: about 94 km/h on average, 3 in 10 over 98, about 1 in 8 over 105, never over 125", () => {
+    // (the Czech men's top division averaged 88 km/h, 26% over 98; World League 2006: 73-104, a tenth of the servers over 105)
+    const rng = new Rng(4);
+    const v = Array.from({ length: 4000 }, () => servePace(tuningFor('pro', 'theirs'), 'jump', 0, 1, rng) * 3.6);
+    const mean = v.reduce((a, b) => a + b, 0) / v.length;
+    const share = (x: number) => v.filter((s) => s > x).length / v.length;
+    expect(mean).toBeGreaterThan(92);
+    expect(mean).toBeLessThan(97);
+    expect(share(98)).toBeGreaterThan(0.25);
+    expect(share(98)).toBeLessThan(0.38);
+    expect(share(105)).toBeGreaterThan(0.08);
+    expect(share(105)).toBeLessThan(0.16);
+    expect(Math.max(...v)).toBeLessThanOrEqual(125 + 1e-9);
+  });
+
+  it('a Pro or College server never stands to float: a jump serve or a jump float; below College the float is a standing one', () => {
     /** how many of 2000 serves at `level` are each kind */
     const kinds = (level: LevelId) => {
       const rng = new Rng(5);
@@ -310,11 +336,13 @@ describe('a level is a league: what its players do', () => {
       for (let i = 0; i < 2000; i++) n[serveKind(tuningFor(level, 'theirs'), rng)]++;
       return n;
     };
-    const pro = kinds('pro');
-    expect(pro.float).toBe(0);
-    expect(pro.jumpFloat).toBeGreaterThan(600);
-    expect(pro.jump).toBeGreaterThan(1000);
-    for (const level of ['rec', 'club', 'college'] as const) expect(kinds(level).jumpFloat, level).toBe(0);
+    for (const level of ['college', 'pro'] as const) {
+      const n = kinds(level);
+      expect(n.float, level).toBe(0);
+      expect(n.jumpFloat, level).toBeGreaterThan(600);
+      expect(n.jump, level).toBeGreaterThan(1000);
+    }
+    for (const level of ['rec', 'club'] as const) expect(kinds(level).jumpFloat, level).toBe(0);
   });
 
   it("a Pro side's jump float is met in the air off a run-up, does not spin, and lands in", () => {
@@ -401,6 +429,52 @@ describe('a level is a league: what its players do', () => {
     expect(off('college')).toBeGreaterThan(2.5);
     expect(off('pro')).toBeGreaterThan(2.5);
   });
+});
+
+describe('the higher the league the faster the sets', () => {
+  it('at Pro a pin hitter runs a fast set off every good pass; at Rec never, only the high ball', () => {
+    expect(tuningFor('pro', 'theirs').tempo.share).toBe(1);
+    expect(tuningFor('rec', 'theirs').tempo.share).toBe(0);
+    expect(tuningFor('rec', 'theirs').tempo.semi).toBe(0);
+    // (the pipe is a high ball: at Rec it is set now and then, in system only)
+    expect(tuningFor('rec', 'theirs').pipe.outOfSystem).toBe(0);
+    expect(tuningFor('rec', 'theirs').pipe.inSystem).toBeGreaterThan(0);
+  });
+});
+
+describe('the middle moves its quick around the better the league (`AI.middleRoute`)', () => {
+  /** an all-AI Mini Rally at `level` for `seconds`: where each AI middle's attack was run (its quick's `inFront`, m from the setter) */
+  const quicks = (level: LevelId, seconds: number) => {
+    const game = headlessGame('rally', 'L', 11, { level, autoUser: true });
+    const mode = game.mode as MiniRally;
+    // (no plays: a play gives the middle its route, and this is the middle's own quick)
+    for (const team of [mode.home, mode.away]) Object.assign(team.ai.plays, { free: 0, receive: 0 });
+    const seen: number[] = [];
+    let last: Touch | null = null;
+    for (let f = 0; f < seconds * 60; f++) {
+      game.frame();
+      const lt = game.sim.ball.lastTouch;
+      if (!lt || lt === last || (lt.kind !== 'spike' && lt.kind !== 'tip')) continue;
+      last = lt;
+      for (const team of [mode.home, mode.away]) {
+        const mb = team.players.get('MB');
+        if (mb && lt.athlete === mb) seen.push(team.brains.get(mb)!.hitter!.inFront ?? Infinity);
+      }
+    }
+    return seen;
+  };
+
+  it('a Pro middle mixes its quicks (the 1, the push, the shoot, the back 1); a Rec middle only hits the 1', () => {
+    // (Infinity: no route drawn yet, the 1 by default)
+    const one = (x: number) => x === Infinity || x === QUICK.inFront;
+    const pro = quicks('pro', 2400);
+    expect(pro.length).toBeGreaterThan(8);
+    // (the push and the shoot further out than the 1, the back 1 behind the setter: which ones come up depends on the passes)
+    expect(pro.filter((x) => !one(x)).length).toBeGreaterThanOrEqual(3);
+    const rec = quicks('rec', 2400);
+    expect(rec.length).toBeGreaterThan(0);
+    expect(rec.every(one)).toBe(true);
+  }, 240_000);
 });
 
 /**
@@ -547,9 +621,9 @@ describe('a league against your team (all-AI Mini Rally, 900 s a level, your slo
     expect(share(rec.theirs.inSystem, rec.theirs.sets)).toBeGreaterThan(0.6);
   });
 
-  it('a Rec setter never sets a quick and a Rec side never dives; at Pro both happen', () => {
+  it('a Rec middle hits its quick (as before the levels) and a Rec side never dives; at Pro both happen', () => {
     // (both setters set at the level; your team digs at Pro, so only theirs never dives)
-    expect(rec.theirs.quicks + rec.yours.quicks).toBe(0);
+    expect(rec.theirs.quicks + rec.yours.quicks).toBeGreaterThan(0);
     expect(rec.theirs.dives).toBe(0);
     expect(pro.theirs.quicks + pro.yours.quicks).toBeGreaterThan(0);
     expect(pro.theirs.dives).toBeGreaterThan(0);
@@ -559,4 +633,66 @@ describe('a league against your team (all-AI Mini Rally, 900 s a level, your slo
     expect(rec.theirs.setOvers + rec.yours.setOvers).toBeGreaterThan(0);
     expect(rec.theirs.setOverDrops + rec.yours.setOverDrops).toBe(0);
   });
+});
+
+describe('a lower league hits light instead of tipping (`AI.lightHit`)', () => {
+  it('a Rec light hit is a roll shot at one of your back-row defenders: about where they stand, never short', () => {
+    const s = scene({ seed: 5 });
+    const a = s.athlete('OH', 1, { x: -4.0, z: 1.0 });
+    const brain = new HitterBrain(a, laneFor('OH', 1));
+    const backs = [
+      { x: -2.5, z: -6.5 },
+      { x: 0, z: -7.2 },
+      { x: 2.5, z: -6.5 },
+    ].map((p) => s.athlete('L', -1, p));
+    const front = s.athlete('OH', -1, { x: 2.0, z: -1.0 });
+    brain.defenders = () => [...backs, front];
+    const near: number[] = [];
+    for (let i = 0; i < 300; i++) {
+      const aim = brain.lightHitAim(s.sim);
+      expect(Math.abs(aim.z)).toBeGreaterThanOrEqual(4.8);
+      near.push(Math.min(...backs.map((b) => Math.hypot(b.pos.x - aim.x, b.pos.z - aim.z))));
+    }
+    const mean = near.reduce((x, y) => x + y, 0) / near.length;
+    expect(mean).toBeLessThan(1.2);
+    expect(near.filter((d) => d > 2.5).length / near.length).toBeLessThan(0.03);
+  });
+
+  it('Rec and Club tip less than they did, and play light hits instead; Pro never does', () => {
+    expect(tuningFor('rec', 'theirs').tipChance).toBeLessThan(0.45);
+    expect(tuningFor('rec', 'theirs').lightHit.share).toBeGreaterThan(tuningFor('rec', 'theirs').tipChance);
+    expect(tuningFor('club', 'theirs').lightHit.share).toBeGreaterThan(0);
+    expect(tuningFor('pro', 'theirs').lightHit.share).toBe(0);
+  });
+});
+
+describe('a Pro block goes up three on a high ball to a pin (`AI.wing.triple`)', () => {
+  /** an all-AI Mini Rally at `level`: on each high set to a pin (the hitter meets it 1.2 s or more after the set), how many blockers were up at the hit */
+  const blocks = (level: LevelId, seconds: number) => {
+    const game = headlessGame('rally', 'L', 13, { level, autoUser: true });
+    const mode = game.mode as MiniRally;
+    const ups: number[] = [];
+    let set: Touch | null = null;
+    let last: Touch | null = null;
+    for (let f = 0; f < seconds * 60; f++) {
+      game.frame();
+      const lt = game.sim.ball.lastTouch;
+      if (!lt || lt === last) continue;
+      last = lt;
+      if (lt.kind === 'set') set = lt;
+      if (lt.kind !== 'spike' || !set || lt.side !== set.side || lt.t - set.t < 1.2 || Math.abs(game.sim.ball.pos.x) < 2.5) continue;
+      const them = lt.side === 1 ? mode.away : mode.home;
+      ups.push(them.frontRow().filter((a) => a.state === 'air' && a.action?.kind === 'block').length);
+    }
+    return ups;
+  };
+
+  it('at Pro some high pin sets meet three blockers; at College never more than two', () => {
+    const pro = blocks('pro', 1200);
+    expect(pro.length).toBeGreaterThan(10);
+    expect(pro.filter((n) => n === 3).length).toBeGreaterThan(0);
+    const college = blocks('college', 1200);
+    expect(college.length).toBeGreaterThan(10);
+    expect(college.every((n) => n <= 2)).toBe(true);
+  }, 300_000);
 });

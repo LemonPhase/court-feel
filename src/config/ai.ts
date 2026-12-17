@@ -359,6 +359,18 @@ export const AI = {
   /** how often an AI hitter tips a set it could swing at (it was 0.08 in the hitter's own code) */
   tipChance: 0.08,
   /**
+   * How often an AI hitter plays a light hit instead (`share`, of the sets it could swing at): a soft
+   * roll shot at one of your defenders, landing within `spread` m (1 sd) of where they stand. A tip
+   * sends a defender running to the net; a lower league hits more and tips less, softly, at
+   * whoever is there (MatusGib, 2026-12-17: "at the lower levels the ai should hit more instead of
+   * tipping but they should be light hits ... a roll shot roughly at the positions where the
+   * defenders are"). None at Pro. It goes at a defender more than `behind` m behind the 3 m line,
+   * and lands at least `side` m in from a sideline, `short` m or more from the net (deep enough to
+   * be rolled, not tipped: past `AI.offSpeed.deep`) and `end` m in from the end line; with nobody
+   * back there, `empty` m deep in the middle. (Court geometry, not tuning.)
+   */
+  lightHit: { share: 0, spread: 0.7, behind: 1.5, side: 0.6, short: 4.8, end: 0.8, empty: 6 },
+  /**
    * A blocker reads the hitter, not only the set (`hitterContact`, src/ai/read.ts): from their plant
    * or their jump it sees where the top of the jump is and when, and takes the ball to be met where
    * it comes nearest the hand there, from `early` s before the top to `late` s after it. A ball
@@ -608,8 +620,29 @@ export const AI = {
     scout: 0.35,
     scoutStart: 0.5,
     readFloor: 0.6,
+    /**
+     * The triple block (MatusGib, 2026-12-17: "add triple blocking for Pro on high balls, only if
+     * they can make it"). Their setter calls HIGH (a pass or dig out of system): our wings bunch in to
+     * `bunch` m from the middle of the net, so the far one is nearer. Their set then goes high to a
+     * pin (the hitter meets it `high` s or more after the set): `triple` of the time the far wing
+     * leaves the off-blocker's job and closes in beside our middle, as a wing closes beside it on an
+     * inside ball, if it gets there in time at its own pace (`BlockerBrain.canClose`); else it drops
+     * off to dig as usual. Behind three at the net the tip is open: what a triple block gives away.
+     * Pro only (0 below).
+     */
+    triple: 1,
+    bunch: 1.8,
+    high: 1.15,
   },
-  defenderSkill: 0.7,
+  /**
+   * How well an AI player passes a serve or a free ball (0..1: its platform's timing error). 0.75
+   * since Pro's serves went up to men's international speeds (MatusGib, 2026-12-17: "adjust the
+   * reception to get similar averages"): with `passPressure` 1.2 the passing came back to what it was
+   * (all-AI Mini Rally at Pro, 12 seeds × 900 s, about 710 serves: jump serves 58% in system, 12%
+   * HIGH, 11% shanked or over the net, against 52%, 12% and 8% before the faster serves; jump floats
+   * 76% in system, against 71%).
+   */
+  defenderSkill: 0.75,
   setterAccuracy: 0.15,
   /**
    * Mini Rally: the setter reads the pass this long (s) after it is played and calls it
@@ -936,12 +969,17 @@ export const AI = {
    *
    * How hard (`pace`, m/s off the hand): each serve is hit at a pace of its own, anywhere in the
    * kind's `range` and most often the middle of it (the mean of two even draws): a standing float
-   * 49-63 km/h, a jump float 59-74, a jump serve 68-100. `big` is the rare one that goes for the
+   * 49-63 km/h, a jump float 59-74, a jump serve 76-112 (about 94 on average, 3 in 10 over 98).
+   * A Pro side serves as the men's game does (MatusGib, 2026-12-17: "Pro is supposed to match real
+   * life as closely as possible"): 1,270 jump serves in the Czech men's top division averaged 88 km/h,
+   * 26% over 98 (radar, peak speed: Physical Activity Review 12(2), 2024); in the 2006 men's World
+   * League jump serves went 73-104 and a tenth of the servers over 105, jump floats 40-75 (Palao and
+   * Valades, The Sport Journal); international serving is a step above a national league. Before
+   * this a jump serve was 68-100 (now College's). `big` is the rare one that goes for the
    * ace: `share` of the jump serves, over the range and up to `top` (125 km/h, the hardest measured
    * in men's international play, Häyrinen et al. 2007), the harder the rarer (an even draw to the
-   * power `rarer`): about one jump serve in 40 is meant over 100 km/h and one in 200 over 115
-   * (MatusGib, 2026-12-15: "the normal range should top out at 100", "very rare a serve is above
-   * 115"; only the long way, to the deep corners, has room for 125, and the others are eased to about
+   * power `rarer`): about one jump serve in 20 is meant over 112 km/h (at College, as before,
+   * one in 25 over 100: MatusGib, 2026-12-15: "very rare a serve is above 115"; only the long way, to the deep corners, has room for 125, and the others are eased to about
    * 116 at most: `CONTACT.serveEase`). A mistimed swing takes up to `mistimed` of it, the share growing
    * with the square of the error. The server's power (`POSITIONS`, an outside hitter's is 1) scales it:
    * an opposite's ordinary jump serves are 8% harder, still 100 km/h at most, and their rare ones as
@@ -951,8 +989,8 @@ export const AI = {
    */
   serve: {
     pace: {
-      range: { float: [13.6, 17.5], jumpFloat: [16.4, 20.5], jump: [18.9, 27.8] } as Record<ServeKind, [number, number]>,
-      big: { share: 0.04, top: 34.7, rarer: 2 },
+      range: { float: [13.6, 17.5], jumpFloat: [16.4, 20.5], jump: [21.1, 31.1] } as Record<ServeKind, [number, number]>,
+      big: { share: 0.05, top: 34.7, rarer: 2 },
       mistimed: 0.1,
     },
     jump: 0.6,
@@ -1030,6 +1068,15 @@ export const AI = {
   /** how much the setter likes the quick: off a pass within `perfectOff` m of the setter's spot `perfect`, else `good` (against `setWeight`) */
   quickWeight: { good: 0.5, perfect: 0.8, perfectOff: 0.8 },
   /**
+   * Which quick an AI middle runs when no play is called (a play gives it its route): the 1 in
+   * front of the setter, the push a little further out, the shoot to the left pin's side or the back 1
+   * behind the setter, drawn on their side's touch for our next attack (from the team's play dice,
+   * `plays.seed`). A middle who always runs the same quick is read by any block (MatusGib, 2026-12-17:
+   * the middle "always the same route"); the higher the league the more it moves the quick around.
+   * Never onto your route: a quick drawn within `apart` m of where you hit (along the net) is the 1.
+   */
+  middleRoute: { one: 0.4, push: 0.15, shoot: 0.25, back: 0.2, apart: 1.2 },
+  /**
    * Fast sets to the pins in system (a go, a fast back): on a good pass a pin hitter is
    * already running when the setter touches it (`share` of the passes in system, `semi` of the
    * semi-system ones: the rest wait for a high ball), and the set meets the hand `flight` s later from the setter's spot, and at
@@ -1042,8 +1089,10 @@ export const AI = {
    * and 7.2% third off an excellent reception (every attacker available), 32.4% and 22.4% off a
    * moderate one (not all of them): 86% and 59% of those not first tempo (Costa et al., Men's high
    * level volleyball: association between game actions on the side-out, J. Phys. Educ. 27, 2016).
+   * A Pro side runs every in-system pin set fast (MatusGib, 2026-12-17: "at pro it should be
+   * exclusively fast balls"); College keeps the share of the study.
    */
-  tempo: { share: 0.86, semi: 0.59, flight: 0.95, fit: [0.65, 1.25] as [number, number] },
+  tempo: { share: 1, semi: 0.59, flight: 0.95, fit: [0.65, 1.25] as [number, number] },
   /**
    * Combination plays (COMBOS, the play wheel) run by an AI setter. On their free ball ("FREE!")
    * the setter calls one `free` of the time, and it runs off any pass in system. Before their serve
@@ -1052,8 +1101,10 @@ export const AI = {
    * setter runs the base sets (the user's call, 2026-11-18: a team drilled on a free ball, careful
    * in serve receive). Out of system every set goes up high, play or not. Each team draws its plays
    * from its own dice (`seed`, home and away), so calling plays never shifts the rally's own draws.
+   * The better the league, the more plays (MatusGib, 2026-12-17): a Pro setter calls one on most free
+   * balls and on nearly half its serve receive; College as the game was before the levels (0.6, 0.25).
    */
-  plays: { free: 0.6, receive: 0.25, seed: { home: 4101, away: 4102 } },
+  plays: { free: 0.8, receive: 0.45, seed: { home: 4101, away: 4102 } },
   /**
    * Against a closed block (every usual shot into the hands), and off a bad pass whenever a block
    * is up, an AI pin hitter wipes it off the outside hand (weight `toolShot`) or rolls it over
@@ -1119,9 +1170,10 @@ export const AI = {
    * the kill rate before. (One factor for both was 1.0 while the error was drawn again every step,
    * which made the AI early on every fast ball; drawn once a ball, a serve at 1.0 was passed in
    * system 57% of the time at 84-97 km/h, target 24-34%, and at 3 the kill rate rose 3 points
-   * from defenders out early or late on a spike.)
+   * from defenders out early or late on a spike.) 3.5 until Pro's serves got faster: 1.2 now, with
+   * `defenderSkill` (see there).
    */
-  passPressure: 3.5,
+  passPressure: 1.2,
   digPressure: 1.0,
   /**
    * However late its timing error, an AI passer starts the platform no later than this (s) before the
@@ -1417,12 +1469,25 @@ export const FACETS = {
   /** serve receive and free balls: the first ball that is not an attack */
   pass: ['defenderSkill', 'overhand', 'pick', 'passPressure'],
   /** the setter: who gets the ball, the tempo, plays, the jump set, the look across the net */
-  set: ['setterAccuracy', 'setWeight', 'quickWeight', 'tempo', 'pipe', 'plays', 'jumpSet', 'setterSees', 'setToYou', 'semiAs'],
+  set: [
+    'setterAccuracy',
+    'setWeight',
+    'quickWeight',
+    'middleRoute',
+    'tempo',
+    'pipe',
+    'plays',
+    'jumpSet',
+    'setterSees',
+    'setToYou',
+    'semiAs',
+  ],
   /** the hitter: the shot, the error, the tip, the open spot, the free ball off a bad pass */
   attack: [
     'hitterSkill',
     'attackErr',
     'tipChance',
+    'lightHit',
     'openShotIn',
     'openShotOut',
     'blockAvoid',
@@ -1482,18 +1547,26 @@ export interface Level {
  * Round 4 (MatusGib, 2026-12-16): Pro is the real thing, with no help for you; College is the game as it
  * was before the levels, a little softer; Rec and Club are the steps down. Serves slow down with the
  * league (`serve.pace`), and below College a set to you is perfect (`setToYou`).
- * - Rec: floats of 45-54 km/h at the middle of the court; high balls to the outside, a semi-system
- *   pass set as in system (`semiAs`), tips and soft shots that don't look at the block; a small,
+ * Round 5 (MatusGib, 2026-12-17): the higher the league the faster the sets and the more plays
+ * (`tempo`, `plays`) and the more the middle moves its quick (`middleRoute`); lower down a light
+ * roll shot at a defender takes the place of many tips (`lightHit`); Pro serves as the men's
+ * international game (`serve.pace`), and a Pro block goes up three on a high ball (`wing.triple`).
+ * - Rec: floats of 45-54 km/h at the middle of the court; high balls to the pins and the pipe and
+ *   the middle's 1, a semi-system pass set as in system (`semiAs`), light hits at your defenders and
+ *   some tips, soft shots that don't look at the block; a small,
  *   soft, late block that never commits and hardly ever stuffs (a decent hit of yours scores); slow
  *   diggers who don't dive and shank your hard spike; no cover.
- * - Club: floats and the odd jump serve, 80 km/h at most, to zones 1 and 5; the odd quick, line or
- *   cross; a semi-system pass is a high ball; a middle who commits sometimes; hitter cover; the
+ * - Club: floats and the odd jump serve, 80 km/h at most, to zones 1 and 5; the middle's 1 and now and
+ *   then another quick, the odd fast set to a pin, some light hits, line or cross; a semi-system pass is a high ball; a middle who commits sometimes; hitter cover; the
  *   off-blocker stays at the net, so the tip behind the block is open.
- * - College (it was National: a national side plays above a pro club): Pro's attack, sets and
- *   serves at 90 km/h at most; a block halfway between Club's and Pro's, a floor defence a step below
+ * - College (it was National: a national side plays above a pro club): Pro's attack and sets, the
+ *   serves of the game before the levels (jump serves 68-100 km/h, 1 in 25 up to 125, and jump floats
+ *   where it had standing ones); most pin sets fast, the middle's quick moving; a block halfway between Club's and Pro's, a floor defence a step below
  *   Pro's, sets to you that miss half as much, and the two old bends toward you (a shank of your hard
  *   spike, a misread of your block).
- * - Pro: all of it, with nothing for you: a jump serve or a jump float, never a standing one; the server goes at your weakest passer, the setter
+ * - Pro: all of it, with nothing for you: jump serves of 76-112 km/h (about 94 on average, 1 in 20
+ *   up to 125) or a jump float, never a standing one; every pin set in system fast, the middle's
+ *   quick anywhere, a triple block on a high ball; the server goes at your weakest passer, the setter
  *   isolates a hitter on a lower block, the block scouts you within a few balls, and a set to you
  *   misses as anyone's.
  * The AI setter never dumps: the Mini Rally's setter is always in the back row (no rotations yet, #3).
@@ -1502,7 +1575,7 @@ export interface Level {
 export const LEVELS: Record<LevelId, Level> = {
   rec: {
     label: 'Rec',
-    note: 'A social league: high balls and tips, slow defence, few errors. Every point is yours to win.',
+    note: 'A social league: high balls and soft hits, slow defence, few errors. Every point is yours to win.',
     facets: {
       body: { body: { jump: 0.72, power: 0.75 } },
       serve: {
@@ -1524,9 +1597,11 @@ export const LEVELS: Record<LevelId, Level> = {
       set: {
         setterAccuracy: 0.3,
         setWeight: { outside: 3 },
-        quickWeight: { good: 0, perfect: 0 },
+        // (the middle hits its 1, as in the game before the levels: MatusGib, 2026-12-17; the pins and
+        // the pipe only high balls)
+        middleRoute: { one: 1, push: 0, shoot: 0, back: 0 },
         tempo: { share: 0, semi: 0 },
-        pipe: { inSystem: 0, outOfSystem: 0 },
+        pipe: { inSystem: 0.2, outOfSystem: 0 },
         plays: { free: 0, receive: 0 },
         jumpSet: false,
         setterSees: { share: 0, isolate: 0 },
@@ -1536,7 +1611,9 @@ export const LEVELS: Record<LevelId, Level> = {
       attack: {
         hitterSkill: 0.5,
         attackErr: 0.02,
-        tipChance: 0.45,
+        // (a social hitter hits softly more than it tips: a roll shot at a defender, `lightHit`)
+        tipChance: 0.15,
+        lightHit: { share: 0.3 },
         openShotIn: 0,
         openShotOut: 0,
         blockAvoid: 1,
@@ -1552,7 +1629,7 @@ export const LEVELS: Record<LevelId, Level> = {
         middle: { react: 0.4, reactSd: 0.08, readErr: 2.0, commit: 0, cheat: 0, lateReach: 1.2 },
         blockerSkill: 0.05,
         blockHands: { firm: 0.45, turnIn: 0.3, width: 0.7, press: 0.4 },
-        wing: { scout: 0 },
+        wing: { scout: 0, triple: 0 },
         blocking: { react: { pin: [0.2, 0.3] }, readErr: [0.3, 0.8], jumpErr: [0.06, 0.1] },
       },
       dig: {
@@ -1593,10 +1670,10 @@ export const LEVELS: Record<LevelId, Level> = {
       set: {
         setterAccuracy: 0.22,
         setWeight: { outside: 2.5 },
-        quickWeight: { good: 0.25, perfect: 0.5 },
-        tempo: { share: 0.1, semi: 0.07 },
-        pipe: { inSystem: 0.1, outOfSystem: 0 },
-        plays: { free: 0.2, receive: 0 },
+        middleRoute: { one: 0.8, push: 0.1, shoot: 0.1, back: 0 },
+        tempo: { share: 0.35, semi: 0.2 },
+        pipe: { inSystem: 0.25, outOfSystem: 0 },
+        plays: { free: 0.3, receive: 0 },
         jumpSet: false,
         setterSees: { share: 0, isolate: 0 },
         setToYou: 0,
@@ -1605,7 +1682,8 @@ export const LEVELS: Record<LevelId, Level> = {
       attack: {
         hitterSkill: 0.65,
         attackErr: 0.035,
-        tipChance: 0.3,
+        tipChance: 0.15,
+        lightHit: { share: 0.15 },
         openShotIn: 0,
         openShotOut: 0,
         blockAvoid: 0.5,
@@ -1621,7 +1699,7 @@ export const LEVELS: Record<LevelId, Level> = {
         middle: { react: 0.22, reactSd: 0.06, readErr: 1.3, commit: 0.05, cheat: 0.05 },
         blockerSkill: 0.3,
         blockHands: { firm: 0.65, turnIn: 0.5, width: 0.85, press: 0.7 },
-        wing: { scout: 0 },
+        wing: { scout: 0, triple: 0 },
         blocking: { react: { pin: [0.15, 0.25] }, readErr: [0.2, 0.7], jumpErr: [0.04, 0.09] },
       },
       dig: {
@@ -1637,21 +1715,29 @@ export const LEVELS: Record<LevelId, Level> = {
   },
   college: {
     label: 'College',
-    note: 'A college side: the game as it is, with softer serves and a block that is easier to beat.',
+    note: 'A college side: the game as it was, with a block that is easier to beat.',
     facets: {
       // (a college player jumps and hits a little less than a pro: their attack no longer kills more
       // than Pro's into College's softer block. Long runs, held-out seeds: their kills 3.6 points lower)
       body: { body: { jump: 0.96, power: 0.94 } },
-      // (nothing over 90 km/h: a jump serve up to 25 m/s, and no rare big one; a standing float, as before the levels)
-      serve: { serve: { pace: { range: { jump: [18.1, 25] }, big: { share: 0 } }, float: 'float' } },
-      set: { setToYou: 0.5 },
+      // (the serves of the game before the levels: a jump serve 68-100 km/h and one in 25 the big one,
+      // the floats jump floats, never a standing one: MatusGib, 2026-12-17)
+      serve: { serve: { pace: { range: { jump: [18.9, 27.8] }, big: { share: 0.04 } }, float: 'jumpFloat' } },
+      // (the game before the levels: 86% of its in-system pin sets fast, plays as often as they were,
+      // the middle a little less mixed than a pro's)
+      set: {
+        setToYou: 0.5,
+        tempo: { share: 0.86 },
+        plays: { free: 0.6, receive: 0.25 },
+        middleRoute: { one: 0.55, push: 0.15, shoot: 0.2, back: 0.1 },
+      },
       attack: { hitterSkill: 0.72, userBlockMisread: 0.3 },
       // (the block, both teams', halfway between Club's and Pro's: later, misreads more, softer hands)
       block: {
         middle: { react: 0.17, reactSd: 0.05, readErr: 1.1, commit: 0.075, cheat: 0.075 },
         blockerSkill: 0.4,
         blockHands: { firm: 0.75, turnIn: 0.6, width: 0.92, press: 0.85 },
-        wing: { scout: 0.12 },
+        wing: { scout: 0.12, triple: 0 },
         blocking: { react: { pin: [0.135, 0.25] }, readErr: [0.175, 0.7], jumpErr: [0.03, 0.09] },
       },
       // (their floor defence a step below Pro's; yours digs at Pro at every level)
@@ -1668,7 +1754,7 @@ export const LEVELS: Record<LevelId, Level> = {
   },
   pro: {
     label: 'Pro',
-    note: 'The real thing: they read you, scout you and serve at your weakest passer.',
+    note: 'The real thing: fast sets, a triple block, and they read you, scout you and serve at your weakest passer.',
     facets: {},
   },
 };

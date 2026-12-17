@@ -460,9 +460,17 @@ export class HitterBrain implements Brain {
             if (adjust) err *= this.ai.offSpeed.timing;
             a.aiAim.copy(aim);
             // a roll shot over a closed block is a soft swing (the contact rolls it when it goes deep)
-            const roll = this.lastShot === 'roll';
+            let roll = this.lastShot === 'roll';
             const push = this.lastShot === 'recycle' || this.lastShot === 'wipe';
-            const tip = roll || push || this.lastShot === 'tip' || g.rng.next() < tipChance;
+            const chosen = roll || push || this.lastShot === 'tip';
+            // (one draw: a tip, or in a lower league a light hit at a defender, `AI.lightHit`)
+            const r = chosen ? 0 : g.rng.next();
+            if (!chosen && !under && !us?.green && r >= tipChance && r < tipChance + this.ai.lightHit.share) {
+              a.aiAim.copy(this.lightHitAim(g));
+              this.lastShot = 'roll';
+              roll = true;
+            }
+            const tip = chosen || roll || r < tipChance;
             if (tip && !roll && !push) {
               // tips go short, just over the block
               a.aiAim.set(clamp(aim.x * 0.5, -3.5, 3.5), aim.y, -a.side * (1.5 + g.rng.next() * 1.5));
@@ -616,6 +624,23 @@ export class HitterBrain implements Brain {
     return openShot(this.ai, from, CONTACT.spikePerfect * a.stats.power, CONTACT.spikeSpinPerfect, opp, g.env, diggers, blocks, () =>
       g.rng.next(),
     );
+  }
+
+  /**
+   * A light hit (`AI.lightHit`): a soft roll shot at one of the defenders behind the 3 m line,
+   * landing about where they stand (`spread` m, 1 sd), never short of the roll's depth
+   * (`AI.offSpeed.deep` side of the court: deep enough to be rolled, not tipped). With nobody back
+   * there, at the middle of the court.
+   */
+  lightHitAim(g: AiHost): THREE.Vector3 {
+    const opp = -this.athlete.side;
+    const L = this.ai.lightHit;
+    const hw = COURT.halfWidth;
+    const back = this.defenders().filter((d) => Math.abs(d.pos.z) > COURT.attackLine + L.behind && Math.sign(d.pos.z) === opp);
+    const at = back.length ? back[Math.min(back.length - 1, Math.floor(g.rng.next() * back.length))].pos : { x: 0, z: opp * L.empty };
+    const x = clamp(at.x + g.rng.gauss() * L.spread, -hw + L.side, hw - L.side);
+    const z = clamp(Math.abs(at.z) + g.rng.gauss() * L.spread, L.short, COURT.halfLength - L.end);
+    return new THREE.Vector3(x, 0, opp * z);
   }
 
   /**
