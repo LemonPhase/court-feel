@@ -122,15 +122,15 @@ The same phases as issue 18, with what the experiments add.
 | Phase | What it is | What the experiments add |
 |---|---|---|
 | 0. A headless match | The match split from the view; per-player controllers; local-only presentation; per-contact seeds | Fix the prediction dating first. Input applied per tick, not per frame. A cast that can change: seats removed and reseated, and a drill with nobody special in the first seat, which is the largest piece. Copy and restore for the state a replay touches. A test game whose cast changes, held by a trace run, before any of the rules below |
-| 1. A simulated network | Server and client in one process with delay, jitter and loss | Feed it the measured stalls, not only independent loss. Try the three ways in order of cost: judge on arrival with no smoothing of the ball, which is free; then "runs ahead" with a 50 ms rescue; then the replay with a 50 ms bound. Build the hit-stop as a held picture. Decide the takeover and join rules here |
+| 1. A simulated network | Server and client in one process with delay, jitter and loss | Feed it the measured stalls, not only independent loss. Play judging on arrival with no smoothing of the ball first, which is free; then build the replay with a 50 ms bound, the design chosen as the target. Build the hit-stop as a held picture. Decide the takeover and join rules here |
 | 2. A room on the VM | Room codes, tokens, AI fill, takeover, dead-ball joins, limits, draining | One event loop per core. Admit 15 to 25 rooms at first and count late ticks. The settings in "The transport". A watchdog in the client. Confirm what the VM is, then run the load ladder on it |
 | 3. Real networks | A club play-test; counters for round trip, jitter, late commands and stalls | Add the unreliable path only if the counters show the busy Wi-Fi or mobile rows. Test a Durable Object only for players on another continent |
 
-Phase 0 can run alongside the match work now. The replay's hooks, the changing cast and a late joiner's first snapshot all need the same thing: simulation state that can be copied and restored. It is worth building once.
+Phase 0 can run alongside the match work now. With the replay chosen, copy and restore of simulation state is no longer optional: the replay's hooks, the changing cast and a late joiner's first snapshot all need it. It is worth building once, early, and holding with a test that a restored game plays the same touches as the one it was copied from.
 
 ## Decisions that are yours
 
-1. **How a stamped command is honoured**: judge on arrival, the client runs ahead, or the server replays. The suggestion is to aim for the replay and to play the free one first.
+1. **How a stamped command is honoured**: decided on 17 December 2026. The target is the server replay. Judging on arrival is still the first thing to play in phase 1, because it is free; "the client runs ahead" is dropped as a target and kept only as the picture `?late=` shows.
 2. **The lag-compensation bound**: 50 ms to start, in place of 150.
 3. **Slow motion**: an effect after the fact, nothing, or a room rule; and which set level a room plays at full speed.
 4. **A takeover**: does a brain finish what a player left in mid-air, or let it go? Does a point in which a player dropped count?
