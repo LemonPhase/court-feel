@@ -6,10 +6,10 @@ import { clamp, Rng, yawFromDir } from '../core/mathx';
 import type { V3 } from '../physics/ball';
 import type { Game } from './game';
 import { planApproach, planQuick, type ApproachPlan } from '../game/approach';
-import { quickSpot, setterTouchY } from '../game/plays';
+import { quickSpot, SETTER_SPOT, setterTouchY } from '../game/plays';
 import type { AiHost } from '../game/brains';
 import type { Intent } from '../game/intent';
-import { SETTER_KEYS, type SetterKey } from '../game/setterCalls';
+import { SET_PICKS, type SetPick } from '../game/setterCalls';
 import type { RouteView } from '../game/routes';
 
 /**
@@ -31,7 +31,7 @@ interface DrillView {
   zone?: { x0: number; x1: number; z0: number; z1: number };
   earlyPlan?: ApproachPlan | null;
   earlyFor?: unknown;
-  setOptions?(a: Athlete): { target: V3; key?: SetterKey }[];
+  setOptions?(a: Athlete): { target: V3; key?: SetPick }[];
   canServe?(a: Athlete): boolean;
   /** the hitter's routes and the one it is calling (the Mini Rally): where its run starts */
   routes?(): RouteView | null;
@@ -549,6 +549,18 @@ export class TouchBot {
       this.offset = 0;
       this.rolled = false;
       this.tCatch = -1;
+      // their serve is hit: a setter leaves for the net at once, to be there before the pass is up
+      // (waiting for the pass, it got there too late to go up for a jump set or a dump)
+      if (this.kind === 'set' && team && ball.active && lt && lt.kind === 'serve' && lt.side !== me.side && team.receiver !== me) {
+        const dx = SETTER_SPOT.x * me.side - me.pos.x;
+        const dz = SETTER_SPOT.z * me.side - me.pos.z;
+        const d = Math.hypot(dx, dz);
+        if (d > 0.05) {
+          const m = Math.min(1, d / 0.5);
+          this.mx = (dx / d) * m;
+          this.mz = (dz / d) * m;
+        }
+      }
       return;
     }
     const pred = ball.ensurePrediction(g.env);
@@ -558,10 +570,12 @@ export class TouchBot {
       if (opts && opts.length) {
         const o = opts[this.pick % opts.length];
         yaw = yawFromDir(o.target.x - me.pos.x, o.target.z - me.pos.z);
-        // pick that hitter with their key once per ball (the look picks it in drills without keys)
+        // pick that hitter with their key once per ball (the look picks it in drills without keys).
+        // The dump is a pick like the others, with its own key (5): front row and near the net it
+        // is one of the options, so the autopilot's turn comes round to it
         if (o.key && this.pickedFor !== lt) {
           this.pickedFor = lt;
-          const code = 'Digit' + (SETTER_KEYS.indexOf(o.key) + 1);
+          const code = 'Digit' + (SET_PICKS.indexOf(o.key) + 1);
           g.input.down(code);
           g.input.up(code);
         }
