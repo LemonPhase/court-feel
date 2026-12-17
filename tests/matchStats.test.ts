@@ -5,7 +5,7 @@ import type { Athlete } from '../src/game/athlete';
 import type { Touch } from '../src/game/ballEntity';
 import type { ContactEvent } from '../src/game/contact';
 import type { OutcomeKind } from '../src/game/judge';
-import { GRADES, SKILLS, type GradeCount, type MatchStats } from '../src/game/matchStats';
+import { GRADES, SKILLS, type GradeCount, type MatchReport, type MatchStats } from '../src/game/matchStats';
 import { Match } from '../src/game/modes/match';
 import { ratePass } from '../src/game/modes/receiveDrill';
 import { SETTER_TARGET } from '../src/game/plays';
@@ -545,5 +545,55 @@ describe("the match's numbers: from match to match", () => {
       { home: 0, away: 15 },
     ]);
     expect(r.stats).toBe(g.stats());
+  });
+});
+
+describe('the match: its end', () => {
+  /** a one-set match, one point from its end, with what the match announces kept */
+  const atMatchPoint = (winner: Side) => {
+    const g = start('OH', { serve: 1 });
+    const ended: MatchReport[] = [];
+    (g.host as { events: unknown }).events = {
+      emit: (type: string, payload: MatchReport) => {
+        if (type === 'matchEnd') ended.push(payload);
+      },
+    };
+    for (let i = 0; i < 24; i++) g.point(winner);
+    return { ...g, ended };
+  };
+
+  it('the end screen is asked for once, a moment after the last point: not at once, and long before the banner has run out', () => {
+    const g = atMatchPoint(1);
+    g.inside.endPoint(1);
+    expect(g.match.match.over).toBe(1);
+    g.run(MATCH.timing.endScreen - 0.5);
+    expect(g.ended).toEqual([]);
+    g.run(1);
+    expect(g.ended.length).toBe(1);
+    expect(g.ended[0]).toMatchObject({ winner: 1, bestOf: 1, sets: [{ home: 25, away: 0 }] });
+    expect(MATCH.timing.endScreen).toBeLessThan(MATCH.say.match);
+    // the court is left as it is, and nothing asks again
+    g.run(20);
+    expect(g.ended.length).toBe(1);
+  });
+
+  it('a lost match ends the same way', () => {
+    const g = atMatchPoint(-1);
+    g.inside.endPoint(-1);
+    g.run(MATCH.timing.endScreen + 0.5);
+    expect(g.ended.map((r) => r.winner)).toEqual([-1]);
+  });
+
+  it('N before it comes up starts the new match with no end screen; the next match ends with its own', () => {
+    const g = atMatchPoint(1);
+    g.inside.endPoint(1);
+    g.run(1);
+    g.match.restartRep();
+    g.run(MATCH.timing.endScreen + 2);
+    expect(g.ended).toEqual([]);
+    for (let i = 0; i < 24; i++) g.point(-1);
+    g.inside.endPoint(-1);
+    g.run(MATCH.timing.endScreen + 0.5);
+    expect(g.ended.map((r) => r.winner)).toEqual([-1]);
   });
 });

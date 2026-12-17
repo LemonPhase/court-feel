@@ -536,6 +536,12 @@ export type BestOf = (typeof BEST_OF)[number];
  *   server is put there. The player who rotates to 1 comes from the net: up to 13 m to where a jump
  *   serve starts, about 4 s at a run, most of it gone by the time the ball is set up. Their own
  *   number, not measured: a referee waits for the server, the game for no longer than this.
+ *   `endScreen` (s): how long after the last point of a match the game stops and the end screen
+ *   comes up. As long as the banner of a point shows (`MINI_RALLY.timing.dead`) and a little more:
+ *   time to see the ball come down and to read who won, and well short of the banner's own
+ *   `say.match`, which nobody should have to sit through to learn that the match is over (it
+ *   looked stuck: the banner went, the players stood there and only the hint line, off unless
+ *   turned on, said N plays again). Their own number, not measured.
  * - `crowd`: for a set of yours, a set of theirs, and the match (either way).
  * - `say` (s): how long the lines stay up: the serve you picked, your place after a rotation, what
  *   a fault of the order was (a sentence to read: as long as a set's line), the end of a set and
@@ -601,7 +607,7 @@ export const MATCH = {
   orderFault: { slack: 0.3, give: 1 },
   freeAtToss: true as boolean,
   serverSpot: { x: -2.5, z: 10.1 },
-  timing: { setBreak: 6, serverWait: 4 },
+  timing: { setBreak: 6, serverWait: 4, endScreen: 3 },
   crowd: { yourSet: 1.4, theirSet: 0.5, match: 1.6 },
   say: { serve: 1.6, place: 3, fault: 5, set: 5, match: 8 },
 } as const;

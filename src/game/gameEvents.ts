@@ -2,6 +2,7 @@ import type { Athlete } from './athlete';
 import type { TouchKind } from './ballEntity';
 import type { ContactEvent } from './contact';
 import type { Outcome } from './judge';
+import type { MatchReport } from './matchStats';
 
 /**
  * What a game announces while it plays, by name. The simulation is where almost all of it happens;
@@ -28,4 +29,10 @@ export type GameEvents = {
    * as the match began and -1 turned half a turn (docs/adr/0018).
    */
   changeEnds: { ends: 1 | -1 };
+  /**
+   * A match is over, and its banner has had its moment (`MATCH.timing.endScreen`): the result and
+   * the player's own numbers. Said once for each match; the app stops the game and shows its end
+   * screen.
+   */
+  matchEnd: MatchReport;
 };

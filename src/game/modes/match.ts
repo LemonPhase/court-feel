@@ -122,6 +122,8 @@ export class Match extends MiniRally {
   freeAtToss: boolean = MATCH.freeAtToss;
   /** the serve an AI server has in mind for the next ball is a jump serve (`planServe`) */
   private jumpNext = false;
+  /** the end of this match has been announced (`matchEnd`) */
+  private ended = false;
 
   protected override cast(): void {
     const g = this.g;
@@ -156,6 +158,7 @@ export class Match extends MiniRally {
     const g = this.g;
     this.match = new MatchScore(g.settings.bestOf, () => first ?? (g.rng.next() < 0.5 ? 1 : -1));
     this.tally = new MatchTally(g.me);
+    this.ended = false;
     for (const q of this.squads.values()) {
       q.rot.reset();
       q.seated = '';
@@ -739,6 +742,26 @@ export class Match extends MiniRally {
       this.endPoint(-1);
     }
     this.sayTop();
+    this.announceEnd();
+  }
+
+  /**
+   * The match is over and its banner has had its moment (`MATCH.timing.endScreen`): say so, once,
+   * with the result and the player's numbers. Whoever runs the game stops it there and shows them
+   * (the end screen, src/ui/matchEnd.ts); the match itself only stops serving.
+   *
+   * Turned down: ending on the banner alone, as it did. The banner went after eight seconds and
+   * the court stood still, with N to play again named only on the hint line, which is off unless
+   * the player turns it on: it looked stuck (the owner's play-test, 2026-12-17). And a box score
+   * of both teams in place of the player's own numbers: the owner picked "your game" of the three
+   * end screens drawn.
+   */
+  private announceEnd(): void {
+    if (this.ended || this.phase !== 'dead' || this.t < MATCH.timing.endScreen) return;
+    const report = this.matchReport();
+    if (!report) return;
+    this.ended = true;
+    this.g.events.emit('matchEnd', report);
   }
 
   override frame(dt: number): void {
