@@ -203,6 +203,8 @@ export class Game implements AiHost {
   /** where the lessons remember how far a visitor has got */
   readonly lessonStore = lessonStore();
   onTutorialDone: ((clean: boolean, lesson: Lesson) => void) | null = null;
+  /** N at the end of a match, with the game stopped under its end screen: play another */
+  onPlayAgain: (() => void) | null = null;
   /** Skip tutorial: 'menu' from the welcome, 'drill' once a rep is underway */
   onTutorialSkipped: ((where: 'menu' | 'drill') => void) | null = null;
   tutorial!: Tutorial;
@@ -1050,6 +1052,8 @@ export class Game implements AiHost {
       const [dx, dy] = this.input.takeMouse();
       // the count back in is time to find the ball: the view turns, nothing else moves
       if (this.lookWhilePaused) this.rig.look(dx, dy, this.settings.sensitivity, this.settings.invertY);
+      // a match that is over: N plays another from its end screen, as it does on the court
+      if (this.mode?.finished?.() && this.input.consumePress('KeyN')) this.onPlayAgain?.();
       return;
     }
     if (this.inMenu) {
