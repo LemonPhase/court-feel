@@ -222,6 +222,8 @@ export abstract class Mode {
   serveIsMine?(): boolean;
   /** a game with an end has come to it (a match that is over: N starts another) */
   finished?(): boolean;
+  /** a match that is over: its result and the player's own numbers, for the end screen (null while it is on) */
+  matchReport?(): import('../matchStats').MatchReport | null;
   /** redraw the title and the score line (the first-run lesson shortens them, and has just ended) */
   refreshHud?(): void;
   /** the approach for the set in the air: where the feet go and when (the first-run lesson reads it) */

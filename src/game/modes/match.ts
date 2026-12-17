@@ -8,11 +8,13 @@ import { Athlete } from '../athlete';
 import type { Brain } from '../brains';
 import type { ContactEvent } from '../contact';
 import { MatchScore, type PointCall } from '../matchScore';
+import { MatchTally, type MatchReport, type MatchStats } from '../matchStats';
 import { D_PLAY, SETTER_PLAYS, type SetPlay } from '../plays';
 import { neighbours, Rotation, SERVICE_ORDER, wrongSide, type Beside, type CourtPos, type Member, type Slot } from '../rotation';
 import type { RouteView } from '../routes';
 import { JUMP_CALL, MiniRally } from './miniRally';
 import type { ModeId } from './mode';
+import { ratePass } from './receiveDrill';
 
 type Side = 1 | -1;
 type Spot = { x: number; z: number };
@@ -85,6 +87,8 @@ class Off implements Brain {
 export class Match extends MiniRally {
   override readonly id: ModeId = 'match';
   match!: MatchScore;
+  /** counts the player's own numbers of the match now on (or the one just over) */
+  private tally!: MatchTally;
   /**
    * Which way round the hall is: 1 as it is built, -1 turned half a turn (the teams have changed
    * ends an odd number of times). A new match starts at the ends the last one finished at, as two
@@ -151,6 +155,7 @@ export class Match extends MiniRally {
   private kickOff(first?: Side): void {
     const g = this.g;
     this.match = new MatchScore(g.settings.bestOf, () => first ?? (g.rng.next() < 0.5 ? 1 : -1));
+    this.tally = new MatchTally(g.me);
     for (const q of this.squads.values()) {
       q.rot.reset();
       q.seated = '';
@@ -627,6 +632,7 @@ export class Match extends MiniRally {
   }
 
   protected override count(winner: Side): void {
+    this.tally.point(winner, this.g.ball.lastTouch, this.userServes);
     const call = this.match.point(winner);
     this.last = call;
     // a new set starts from the line-up; a team that wins the serve back rotates
@@ -662,6 +668,8 @@ export class Match extends MiniRally {
   }
 
   override onContact(ev: ContactEvent): void {
+    // (first: the touch may end the point, a fault called on it, and it is counted before the point is)
+    this.noteTouch(ev);
     super.onContact(ev);
     // a swing that found no ball is no touch (it is reported as a spike graded Miss, at where the
     // hand was): nothing is called on it, and a libero's set it missed is still the ball in the air
@@ -676,6 +684,23 @@ export class Match extends MiniRally {
     if (!fault) return;
     this.reason = fault;
     this.endPoint(-a.side as Side);
+  }
+
+  /**
+   * A touch, for the player's numbers of the match (`MatchStats` says what each one is).
+   * It only counts: nothing here is read back into the play.
+   */
+  private noteTouch(ev: ContactEvent): void {
+    const g = this.g;
+    if (ev.athlete !== g.me) return this.tally.see(g.ball.lastTouch);
+    const ctx = {
+      first: g.judge.hitsBy === g.me.side && g.judge.hits === 1,
+      rating: ev.kind === 'pass' || ev.kind === 'dig' ? ratePass(g, g.me.side).rating : 0,
+      serving: this.serveIsMine(),
+    };
+    this.tally.graded(ev, ctx);
+    // (a swing that found no ball leaves the ball's last touch as it was: nothing new to see)
+    this.tally.see(g.ball.lastTouch, ev, ctx);
   }
 
   /**
@@ -750,6 +775,26 @@ export class Match extends MiniRally {
 
   finished(): boolean {
     return this.match.over !== null;
+  }
+
+  /** the player's own numbers of the match now on (or the one just over), for its end screen */
+  get stats(): MatchStats {
+    return this.tally.stats;
+  }
+
+  /** the result and the player's numbers, once the match is over (null while it is on) */
+  matchReport(): MatchReport | null {
+    const m = this.match;
+    if (m.over === null) return null;
+    return {
+      position: this.position,
+      bestOf: m.bestOf,
+      winner: m.over,
+      setsHome: m.setsHome,
+      setsAway: m.setsAway,
+      sets: m.sets,
+      stats: this.stats,
+    };
   }
 
   private pickServe(i: number): void {
