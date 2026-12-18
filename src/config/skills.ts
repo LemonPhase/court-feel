@@ -40,7 +40,8 @@
 // how wide one blocker's hands are as the AI reads them (`blockHalfWidth`, from `BLOCK`), a jump
 // serve met early loses its topspin (`serveEarlySpin`; the player's three serves are under
 // `SERVE`), the side dig, the dive and the overhand first ball (`sideReach`, `diveLow`,
-// `handsMaxSpeed`; the player's overhand first ball off the right button, `handsReceive`), the AI hitter's push into the hands (`pushSpeed`,
+// `handsMaxSpeed`, `handsChin`; the player's overhand first ball off the right button, `handsReceive`), how far the platform
+// reaches down to a low ball (`lowReach`), the AI hitter's push into the hands (`pushSpeed`,
 // `pushDrop`), how a ball off their block comes off the cover's arms (`covered`: how much of it the
 // coverer controls, by the ball's speed, the platform's timing, its edge, moving feet and reaching;
 // the rest pops up near them), the AI's serves always in (`serveSafe`, and `serveSafeApex` for one
@@ -442,6 +443,21 @@ export const CONTACT = {
   aiSwingShift: 0.04,
   passRadius: 0.55,
   setRadius: 0.48,
+  /**
+   * A ball under the platform counts this share of its height under it (`tryPass`): the platform
+   * reaches down to a low ball (a dig), the arms dropping and the knees bending. The hands get none
+   * of it: an overhand touch is on the fingers over the forehead, and a ball lower than that is
+   * off the hands as far as it is from them.
+   */
+  lowReach: 0.6,
+  /**
+   * Nothing under the chin (this share of standing height: the chin is about 0.87 of it, Drillis &
+   * Contini 1966, between the neck's base and the skull's in `dimsFor`) is played overhand: the
+   * fingers can't get under a ball that low, so it goes under the hands, and a passer bumps it or
+   * steps back to take it high. Before, a ball at the shoulders was a Perfect overhand pass and one
+   * at the chest was Good, the low dig's reach (`lowReach`) and the aim assist taking the hands down to it.
+   */
+  handsChin: 0.87,
   /**
    * A tight pass: one that would be within `setTight` m of the net (or over it) by the time it is
    * down at a setter's hands. The setter does not wait for it at the forehead: the arms go up and

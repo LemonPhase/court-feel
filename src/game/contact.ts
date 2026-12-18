@@ -969,10 +969,11 @@ export class ContactSystem {
     const diving = a.state === 'dive';
     const r =
       (hands ? CONTACT.setRadius : CONTACT.passRadius) + assist * 0.25 + hard * CONTACT.digLunge + (diving ? CONTACT.diveOut.reach : 0);
-    // forgiving vertically for low digs
+    // forgiving vertically for low digs: the platform reaches down, the hands don't (`CONTACT.lowReach`)
+    const low = hands ? 1 : CONTACT.lowReach;
     const dist = (Q: THREE.Vector3) => {
       const dy = bp.y - Q.y;
-      return Math.hypot(bp.x - Q.x, dy * (dy < 0 ? 0.6 : 1), bp.z - Q.z);
+      return Math.hypot(bp.x - Q.x, dy * (dy < 0 ? low : 1), bp.z - Q.z);
     };
     let d = dist(P);
     let form: PassForm = diving ? 'dive' : hands ? 'hands' : 'platform';
@@ -986,7 +987,10 @@ export class ContactSystem {
         form = 'side';
       }
     }
-    if (d > r || (!hands && bp.y > a.pos.y + a.height * 0.75)) {
+    // (the platform plays nothing over the chest, the hands nothing under the chin: `CONTACT.handsChin`)
+    const tooHigh = !hands && bp.y > a.pos.y + a.height * 0.75;
+    const tooLow = hands && bp.y < a.pos.y + a.height * CONTACT.handsChin;
+    if (d > r || tooHigh || tooLow) {
       act.minD = 1e9;
       return false;
     }
