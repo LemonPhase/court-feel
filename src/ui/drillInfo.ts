@@ -200,7 +200,7 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
       },
       {
         k: '1 to 5  C  H',
-        a: 'You set: pick the hitter, the play wheel, help. In the front row 5 is your dump and the opposite hits the D',
+        a: 'You set: pick the hitter, the play wheel, help. In the front row 5 is your dump and the opposite hits the D; at 1 on their serve the opposite is on 1',
         who: ['S'],
       },
     ],

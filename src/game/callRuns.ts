@@ -294,9 +294,17 @@ export function dumpOption(calls: SetterCalls, setter: Athlete, netTop: number):
  * The call strip for the HUD: each hitter's key, call and colour, and which of their calls is on
  * (`step` of `steps`); front row, the dump too. `lit` is where the set goes (`shown`); `picked`
  * says you pressed that key (no key: the outside is lit, not picked). `off` ones can't be set
- * this ball.
+ * this ball. `who`: who hits at a key's place, where that is not the job of its name (a match,
+ * the setter at 1 on their serve: the opposite at the left pin, `TeamAI.pinsSwapped`). The key
+ * and its colour stay the place's.
  */
-export function callSheet(calls: SetterCalls, keys: readonly SetPick[], shown: SetPick | null, off: readonly SetPick[] = []) {
+export function callSheet(
+  calls: SetterCalls,
+  keys: readonly SetPick[],
+  shown: SetPick | null,
+  off: readonly SetPick[] = [],
+  who: Partial<Record<SetterKey, string>> = {},
+) {
   return {
     items: keys.map((k) => {
       const base = {
@@ -312,7 +320,7 @@ export function callSheet(calls: SetterCalls, keys: readonly SetPick[], shown: S
       const label = calls.label(k);
       return {
         ...base,
-        who: k === 'PIPE' ? 'Pipe' : k,
+        who: who[k] ?? (k === 'PIPE' ? 'Pipe' : k),
         call: label,
         step: s.i,
         // once the pass is played (or for a backup) the calls can't be stepped: no dots

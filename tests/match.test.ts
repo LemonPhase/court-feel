@@ -1709,6 +1709,13 @@ describe('the match: your dump as the setter (issue #186)', () => {
     return { ...g, strip };
   };
 
+  it('with you at 1 on their serve the call strip says who is at each pin: the opposite on the left pin’s key, the outside at 2 on the right’s; with you at 4 each at their own', () => {
+    let s = yourSet(false).strip();
+    expect([s.OH.who, s.OPP.who]).toEqual(['OPP', 'OH']);
+    s = yourSet(true).strip();
+    expect([s.OH.who, s.OPP.who]).toEqual(['OH', 'OPP']);
+  });
+
   it('in the front row the line under the score names the dump with your other keys while the ball is yours to set, as the Setter Drill does; in the back row there is none to name', () => {
     expect(yourSet(true).match.hint()).toMatch(/<kbd>5<\/kbd> dump/);
     const back = yourSet(false).match.hint();

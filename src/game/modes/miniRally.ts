@@ -632,7 +632,7 @@ export class MiniRally extends Mode {
       const off: SetPick[] = [];
       if (late) off.push('MB');
       if (noDump) off.push('DUMP');
-      g.hud.setCallSheet(callSheet(c, keys, shown, off));
+      g.hud.setCallSheet(callSheet(c, keys, shown, off, this.pinWho()));
       // the spot you are setting to, in the hitter's colour, while the ball is yours to set
       const show = yours && g.settings.hitterSpots && shown === lit;
       this.pickRing.visible = show;
@@ -678,6 +678,11 @@ export class MiniRally extends Mode {
       },
       dt,
     );
+  }
+
+  /** who hits at a pin, where it is not the job the pin is named for: the opposite at the left pin with the setter at 1 on their serve (`TeamAI.pinsSwapped`) */
+  protected pinWho(): Partial<Record<SetterKey, string>> {
+    return this.home.pinsSwapped ? { OH: 'OPP', OPP: 'OH' } : {};
   }
 
   /** your routes as a hitter, and the play our setter has called (the route strip and panel) */
@@ -764,7 +769,9 @@ export class MiniRally extends Mode {
     const again = this.outOfSystem ? 'again: their fast set' : 'again: high';
     // (in the front row, a match: the dump is yours, and the line says its key as the Setter Drill's does)
     const dump = this.setterCalls.frontRow ? ` · ${kbd('5')} dump` : '';
-    const pick = this.userSetter ? `${kbd('1')}-${kbd('4')} who · ${again}${dump}` : `${kbd('1')} OH ${kbd('3')} OPP`;
+    const pick = this.userSetter
+      ? `${kbd('1')}-${kbd('4')} who · ${again}${dump}`
+      : `${kbd('1')} ${this.pinWho().OH ?? 'OH'} ${kbd('3')} ${this.pinWho().OPP ?? 'OPP'}`;
     return `${kbd('RMB')} as it reaches your hands, release in the green · ${pick} · ${kbd('H')} help`;
   }
 
