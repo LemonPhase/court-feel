@@ -506,6 +506,10 @@ for (const [mode, pos, call = 0] of runs) {
       const graded = Object.values(g.mode.stats.timing).reduce((n, c) => n + Object.values(c).reduce((a, b) => a + b, 0), 0);
       return { paused: g.paused, up: window.__menu.pauseVisible, over: m.over, points: m.home + m.away, sets: m.sets.length, graded };
     });
+  // The end screen gives the mouse back (`exitLock`), and the browser lets it go a moment later. A press in
+  // between finds it still held, so it asks for nothing, and the release then lands on the new match and
+  // pauses it, and every drill after this one with it. A person cannot press that soon; the test waits too.
+  const released = () => page.waitForFunction(() => !document.pointerLockElement);
   const bestOf = await page.evaluate(() => {
     const g = window.__court;
     const was = g.settings.bestOf;
@@ -548,6 +552,7 @@ for (const [mode, pos, call = 0] of runs) {
     end,
   );
   check(!end.banner, 'match end: the banner is not left up under the end screen', end);
+  await released();
   await page.click('.pause .play-btn');
   const again = await after();
   check(
@@ -557,6 +562,7 @@ for (const [mode, pos, call = 0] of runs) {
   );
   const second = await playOut();
   check(second.paused && second.name === 'Match over', 'match end: the next match ends on the end screen too', second);
+  await released();
   await page.keyboard.press('n');
   const byKey = await after();
   check(
@@ -564,6 +570,10 @@ for (const [mode, pos, call = 0] of runs) {
     'match end: N on the end screen starts a new match',
     byKey,
   );
+  // every drill after this one plays on from here: a release of the mouse landing late must not leave it paused
+  await page.waitForTimeout(300);
+  const settled = await page.evaluate(() => ({ paused: window.__court.paused, locked: !!document.pointerLockElement }));
+  check(!settled.paused, 'match end: once the mouse has settled after N, the new match is still in play', settled);
   await page.evaluate((bestOf) => {
     window.__court.settings.bestOf = bestOf;
     window.start('spike', 'OH', false, 'perfect', 0);
