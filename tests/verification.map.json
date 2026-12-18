@@ -262,7 +262,7 @@
     },
     "match/OPP": {
       "unit": ["match"],
-      "manual": "No check plays the Match as an opposite with the ball in its hand. The trace has a run of it, match/OPP/good, and in its 60 s the player's own athlete swings four times and never touches the ball (read from a recording of the trace (this branch, after the review's fixes)), so the run shows only that the match is played with the player in the order. A person plays as opposite until the setter is in the front row: sees their routes become the D, and that a take-off inside the 3 m line there is called."
+      "manual": "No check plays the Match as an opposite with the ball in its hand. The trace has a run of it, match/OPP/good, and in its 60 s the player's own athlete swings four times and never touches the ball (read from a recording of the trace (this branch, after the review's fixes)), so the run shows only that the match is played with the player in the order. A person plays as opposite until the setter is in the front row: sees their routes become the D, and that a take-off inside the 3 m line there is called; and with the setter at 1 on their serve hits the first ball from the left pin, then crosses back to the right."
     },
     "match/MB": {
       "unit": ["match"],

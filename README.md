@@ -272,7 +272,7 @@ Settings → **Spike timing collar** turns it off (on by default).
 | V | Toggle first / third person instantly, any time (even mid-rally) |
 | R | Replay your last attempt in slow motion once the ball is dead: a clean contact, a poor one, a swing or a block that found no ball, or a ball that was yours and dropped untouched. **Hold** R (Mini Rally and Match) for the whole point, serve to ball down. In a replay R changes the view (TV, behind you, your eyes), V goes to your eyes and back and S turns slow-mo off (and on again: it stays as you left it); any other key skips it, and the game carries on where it was. |
 | N | Reset / skip the current rep (Mini Rally and Match: re-serve; after a match: play another, on its end screen too) |
-| 1 to 5 | Spike Drill and Mini Rally, as a hitter: your route for the next ball (the outside's High, Hut, Go, 3, 2; the middle's 1, Push, Shoot, Back 1; the opposite's Back, Fast, Back 2, Back 1, X — see "Calls, plays and the dump"). Serve Drill, and a Match while the next serve is yours (from the end of the point before it until your toss): 1 / 2 / 3 is your serve (standing float, jump float, jump serve). In a Match your routes follow your place in the rotation: the pipe's as the back-row outside, the D as the back-row opposite |
+| 1 to 5 | Spike Drill and Mini Rally, as a hitter: your route for the next ball (the outside's High, Hut, Go, 3, 2; the middle's 1, Push, Shoot, Back 1; the opposite's Back, Fast, Back 2, Back 1, X — see "Calls, plays and the dump"). Serve Drill, and a Match while the next serve is yours (from the end of the point before it until your toss): 1 / 2 / 3 is your serve (standing float, jump float, jump serve). In a Match your routes follow your place in the rotation: the pipe's as the back-row outside, the D as the back-row opposite, the left pin's as the opposite with the setter at 1 on their serve (the outside at 2 has the right pin's) until the first ball is over |
 | C (hitter) | Spike Drill, Mini Rally and Match, as a hitter: the route panel. Your half of the court from above with every route's run and where it is hit, its tempo, and the play your setter has called with your team-mates' routes in it. C again closes it; the game does not stop for it. |
 | 1 / 2 / 3 / 4 | When you set (Setter Drill, Mini Rally and Match as the setter or libero): pick the hitter (outside, middle, opposite, pipe). No key: the outside. Press the picked one again for their next set: before the pass it steps through their calls (the pass locks them); once the pass is played it asks for a high ball (again: back to their call), unless they are already on a fast run. Off a semi-system pass each hitter runs the set the pass allows (see "Out of system" below). Off a HIGH! pass everyone gets a high ball, and the key again asks that hitter for their fast set instead (picking the middle is the ask); they must hear it in time. |
 | 5 | Setter Drill, front row (and a Match, while you are the setter in the front row): your dump (again: short into the open floor behind the block, or the deep corner). Pressed as the ball reaches your hand at the top of the jump, one hand sends it flat over the tape. |
@@ -770,11 +770,7 @@ screen show them. Only your player uses them; AI players keep the defaults.
      back there as the point before ends, and the whistle waits for them, for
      their team-mates and for the receivers to be on their places.
      On the toss the receivers may go: the setter leaves for the net and the
-     middle and the opposite for their runs, and the three passers stay. (With
-     the setter at 1 the front row is stacked on the left and the opposite's
-     run is on the right: it stands off the net by the left side line and goes
-     there round the back of the three passers, not along the net across its
-     setter.) That
+     middle and the opposite for their runs, and the three passers stay. That
      they may go on the toss, not only once the serve is hit, is not the rule
      book's: it is a rule the FIVB is trying out in 2026 (the Nations League,
      the U17 World Championships, the Continental Championships), and
@@ -820,6 +816,17 @@ screen show them. Only your player uses them; AI players keep the defaults.
      ball). As the setter in the front row the
      dump (5) is yours, as in the Setter Drill, and their side reads it as
      it does there: see "The dump".
+   * **The setter at 1, their serve.** The opposite is at left front and the
+     outside at right front, and nobody crosses the court for the first ball:
+     the opposite hits it from the left pin and the outside at 2 from the
+     right. As the opposite your routes (1 to 5), the route strip, the approach
+     assist and the run-up guide are the left pin's for that ball; as the
+     outside at 2 the right pin's. As the setter the call strip says who is
+     where: key 1 (the left pin) is the opposite's, key 3 the outside's. Once
+     their team has played that first ball the two change back, the
+     opposite to the right, the outside to the left, for the block and the
+     rest of the rally, and your routes with them. On your own serve, and in
+     every other rotation, each hits from their own pin.
    * **The libero.** Seven a side: the libero plays the back row for whichever
      middle is there, never serves, never blocks and never attacks the ball
      above the net. A middle who rotates to 1 serves and stays on until the
