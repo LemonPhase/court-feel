@@ -275,7 +275,7 @@ Settings → **Spike timing collar** turns it off (on by default).
 | 1 to 5 | Spike Drill and Mini Rally, as a hitter: your route for the next ball (the outside's High, Hut, Go, 3, 2; the middle's 1, Push, Shoot, Back 1; the opposite's Back, Fast, Back 2, Back 1, X — see "Calls, plays and the dump"). Serve Drill, and a Match while the next serve is yours (from the end of the point before it until your toss): 1 / 2 / 3 is your serve (standing float, jump float, jump serve). In a Match your routes follow your place in the rotation: the pipe's as the back-row outside, the D as the back-row opposite |
 | C (hitter) | Spike Drill, Mini Rally and Match, as a hitter: the route panel. Your half of the court from above with every route's run and where it is hit, its tempo, and the play your setter has called with your team-mates' routes in it. C again closes it; the game does not stop for it. |
 | 1 / 2 / 3 / 4 | When you set (Setter Drill, Mini Rally and Match as the setter or libero): pick the hitter (outside, middle, opposite, pipe). No key: the outside. Press the picked one again for their next set: before the pass it steps through their calls (the pass locks them); once the pass is played it asks for a high ball (again: back to their call), unless they are already on a fast run. Off a semi-system pass each hitter runs the set the pass allows (see "Out of system" below). Off a HIGH! pass everyone gets a high ball, and the key again asks that hitter for their fast set instead (picking the middle is the ask); they must hear it in time. |
-| 5 | Setter Drill, front row (and a Match, while you are the setter in the front row): your dump (again: short behind the block, or the deep corner). |
+| 5 | Setter Drill, front row (and a Match, while you are the setter in the front row): your dump (again: short into the open floor behind the block, or the deep corner). Pressed as the ball reaches your hand at the top of the jump, one hand sends it flat over the tape. |
 | C | When you set: the play wheel. Hold C, move the mouse towards a play and let go (or press C, then the play's number or click). It calls a combination for all your hitters at once; before the pass only. In the Mini Rally and the Match it opens from the end of a point until our next pass (the serve waits while it is open; in a rally it sits at the side and the game does not slow for it). |
 | Plays (start screen, top bar) | Make your own play (one set for each hitter), name it, and put it on the play wheel in place of one of the built-in ones. |
 | G | Setter Drill: front row or back row. Front row, the opposite hits the D from the back row and you may dump. |
@@ -818,7 +818,8 @@ screen show them. Only your player uses them; AI players keep the defaults.
      blocked attack is the front-row pin hitter's only (a back-row opposite
      keeps the D, and is never sent to the net for a fast back or a one-hand
      ball). As the setter in the front row the
-     dump (5) is yours, as in the Setter Drill.
+     dump (5) is yours, as in the Setter Drill, and their side reads it as
+     it does there: see "The dump".
    * **The libero.** Seven a side: the libero plays the back row for whichever
      middle is there, never serves, never blocks and never attacks the ball
      above the net. A middle who rotates to 1 serves and stays on until the
@@ -920,7 +921,9 @@ AI setters jump set too, in system and semi-system, on the move as well (a
 libero backing up the setter stays on the floor). And a jump set makes you an attacker: front row, with the dump on, their
 middle has to honour you until the ball leaves your hands, so it reads that set
 0.05 s later than one off the floor (`AI.middle.dumpHold`; a starting value). A
-set from the floor, or from the back row, holds nobody.
+set from the floor, or from the back row, holds nobody. Once they have seen you
+dump, their middle may go up with you on a tight pass (see "The dump"): set
+your hitter then, and it is in the air and late for them.
 
 Inside the **green** it is a perfect set, and a point. It goes exactly to your
 hitter at the called tempo, so the block gets nothing early and their middle
@@ -1088,16 +1091,52 @@ your hitter takes a full, well-timed swing against two blockers, most of them
 score and some are dug. Their hands are as set as on any ball: a swing into the
 middle of a formed block can still be stuffed.
 
-**The dump** (Setter Drill, front row: G, then 5). A back-row setter may not
-attack a ball above the net, and with three hitters at the net you are back
-row; in the front row the opposite is behind you and hits the D. The dump is
-timed like a set and goes over the net from within 1.6 m of it, short behind the
-block or (5 again) to the deep corner. Nothing is scripted: a green one clears
-the tape and lands on its spot, an early or late one comes off the hands low and
-may find the net, and their block and back row play it as a tip. In a Match it
-is yours in the three rotations you are in the front row: the call strip shows
-it as a fifth chip and the hint names its key. Picked from further off the net
-than that, the chip is dimmed and the ball goes to the outside.
+**The dump** (Setter Drill, front row: G, then 5; in a Match the rotation puts
+you there). A back-row setter may not attack a ball above the net, and with
+three hitters at the net you are back row; in the front row the opposite is
+behind you and hits the D. The dump is your own attack on the second ball,
+from within 1.6 m of the net: short into the open floor behind their block or
+(5 again) to the deep corner.
+
+It is a jump and one hand. With the dump picked your body goes up the whole
+way, not the jump set's hop (Auto jump set, on by default), and the ball is
+met at the top with the hand away from the net, the whole ball above the tape,
+about 2.75 m up for the 1.9 m setter. It is pressed like any
+one-hand ball: it leaves as you press, so the press is the whole timing and
+there is nothing to hold. A green one goes the flattest way that still clears
+the tape and is on their floor about 0.8 s later, sooner the nearer the net
+you are; a good one comes off the hand looser and higher, and an early or late
+one may find the net. From the floor, or pressed so late that the ball has
+dropped under the tape, it cannot go down: it is the two-hand push it always
+was, a lob their six play. Picked from further off the net than 1.6 m, the chip
+is dimmed and the ball goes to the outside. No new pose was drawn for it: it
+is the one-hand set's arm and hand, turned to push across the body.
+
+Nothing about what happens next is scripted. Their six stand for your hitters
+until the ball leaves your hand, and then it is a race to the open floor,
+2.8 m from the nearest of them:
+
+- **A dump they did not expect is seen late**, 0.2 s later than an attack they
+  are set for (`AI.middle.withSetter.surprise`): it looked like a set until it
+  left the hand. That is what lets the first one score.
+- **They scout you.** Every tight second ball you play in the front row moves
+  what their team expects of you a third of the way towards "dumps" or towards
+  "sets". The more they expect it, the less late they see it, and their middle
+  starts to go up with you off a tight pass, as often as they have seen you
+  dump and never more than 7 times in 10: a block it has jumped with takes the
+  dump. Set your hitter while it is in the air and they hit past a late
+  middle. A setter who has not dumped is never jumped with.
+
+So it scores when it is rare, well timed and off a tight pass. Measured with
+the setter autopilot in a match, well timed and short, one first ball in three
+(23 dumps): 7 down untouched, 15 dug and played back, 1 blocked. From inside a
+metre of the net 4 of 6 were down; from 1.0 to 1.4 m, where a pass on the
+setter's spot puts the ball, 3 of 13; from further off none of 3. Of the 11
+they had no reason to expect, 6 were down. Dumped on every ball (35) their
+middle went up with 7 and blocked all 7, and once they had seen it 2 of 25
+scored. The deep corner is a ball for their back row: none of 15 was down
+untouched. The Setter Drill's defence answers the same way (30 well-timed short
+dumps there, about one ball in eleven: 9 down, 20 dug, 1 blocked).
 
 Settings: **Keep my pick** (on by default) keeps the hitter you picked for the
 next ball (off, each ball starts on the outside). **Hitter spots on the floor**
@@ -1461,7 +1500,12 @@ a new trace run, or a line `Unchecked: <reason>` that says why no check can hold
   still set (the floor spot as near the net as the feet go, the hop meeting it before the net)
   while one over the net is blocked, a run carried onto the ball, a drift or a ball
   off the top of the jump costing green, an AI setter's jump set, their middle held a beat by a jump
-  set with the dump on), the timed set (one press per ball:
+  set with the dump on), the dump (one hand at the top of the jump, the whole ball above the tape,
+  flat over it and down in under 0.9 s; from the floor or pressed too late the two-hand push; the
+  hand that plays it; the cue that stays put once the ball has passed the hand; their middle going
+  up with a setter as often as they have seen them dump, never off a pass a metre off, and
+  blocking it; an unexpected one seen late; the end screen counting it as an attack timed as a
+  set), the timed set (one press per ball:
   spamming cannot restart the catch, a tap is a push far too early; the ball
   sits in the hands for the load; your touch sizes the window: feet, the catch,
   centring, the kind of set (a high ball and the 1 the whole green, fast and inside sets less), off the net; each level harder around the same
