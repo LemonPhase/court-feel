@@ -101,6 +101,8 @@ describe('the player takes a ball from the other side overhand (the right button
     expect(r.actions).toEqual(['pass', 'pass']);
     expect(r.touch?.form).toBe('hands');
     expect(r.touch?.grade).toBe('Early');
+    // (the touch says what was early: the hands, not a platform)
+    expect(r.touch?.note).toBe('Hands early');
   });
 });
 
