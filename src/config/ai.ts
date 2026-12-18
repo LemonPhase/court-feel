@@ -68,9 +68,10 @@ export const AI = {
    * `net` (m): this near the net it is "at the net": the way round a team-mate there is behind
    * them, and team-mates there meet shoulder to shoulder (`shoulderToShoulder`). The depth of the
    * strip the blockers and the hitters at the net work in, their own number (it was written out in
-   * the code).
+   * the code). `tie` (m): two walkers at the net this near the same depth are side by side, and
+   * the one on the left goes round (`giveWay`): a judgement, a hand's width.
    */
-  giveWay: { room: 0.9, ahead: 0.5, push: 1.5, touch: 0.6, net: 1.5 },
+  giveWay: { room: 0.9, ahead: 0.5, push: 1.5, touch: 0.6, net: 1.5, tie: 0.1 },
   /**
    * A match, their serve: a hitter whose run starts across the court from its place in the line-up
    * goes round the back of the passers (`TeamAI.wayRound`; with the setter at 1, the opposite

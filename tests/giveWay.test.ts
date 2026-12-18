@@ -7,7 +7,7 @@ import { Athlete } from '../src/game/athlete';
 import { Simulation } from '../src/game/simulation';
 import { NO_HOOKS } from './simHooks';
 import { moveTo } from '../src/ai/brain';
-import { giveWay, type Mate } from '../src/ai/giveWay';
+import { giveWay, shoulderToShoulder, type Mate } from '../src/ai/giveWay';
 import type { MiniRally } from '../src/game/modes/miniRally';
 import { headlessGame } from './headlessGame';
 
@@ -109,6 +109,22 @@ describe('players give way to each other (Mini Rally)', () => {
   });
 });
 
+describe('going to block', () => {
+  it('a blocker on its way to the net from off it walks round its team-mates as anyone does; at the net it keeps its line', () => {
+    // (two going to block on each other's side, from their approach starts, walked through each other: a match, the opposite and the outside changing sides after the first ball)
+    const sim = new Simulation(NO_HOOKS);
+    const team = new TeamAI(1, sim);
+    for (const slot of SLOTS) team.add(slot, new Athlete(SLOT_ROLE[slot], 1), false);
+    const opp = team.players.get('OPP')!;
+    const brain = team.brains.get(opp)!;
+    brain.job = 'block';
+    opp.place(-2, 3, 0);
+    expect(brain.firm).toBe(false);
+    opp.place(2, 0.6, 0);
+    expect(brain.firm).toBe(true);
+  });
+});
+
 describe('passing a team-mate at the net (issue #186: "three players needing to pass each other with the net in the way")', () => {
   /** `walker` goes along the net past `holder`, who keeps the net: the closest they came, and how far off the net the walker went */
   const pass = (walkerZ: number) => {
@@ -145,6 +161,37 @@ describe('passing a team-mate at the net (issue #186: "three players needing to 
     expect(r.deepest).toBeGreaterThan(0.5 + 0.5);
     expect(r.short).toBeLessThan(0.3);
   });
+
+  it.each([
+    ['the outside running', -4, 0.5, 1.5, 1.6, false],
+    ['the outside facing the net', -4, 0.5, 1.5, 2.2, true],
+  ])(
+    'two walking to each other’s side past their middle at the net (a match: the opposite and the outside changing sides after the first ball): one goes round behind the other, and both get there: %s',
+    (_, ox, oz, hx, hz, face) => {
+      // (each picked the side behind the other, or kept a side picked further off the net: the two stood side by side behind their middle)
+      const opp = at('OPP', ox, oz);
+      const oh = at('OH', hx, hz);
+      const mb = at('MB', -0.9, 0.45);
+      const mates = (a: Athlete): Mate[] => [opp, oh, mb].filter((b) => b !== a).map((b) => ({ athlete: b, firm: b === mb }));
+      let closest = Infinity;
+      let t = 0;
+      for (let i = 0; i < 4 * SIM.hz; i++) {
+        moveTo(opp, 3.9, 0.76, { arrive: 0.6, sprintDist: 2.2 });
+        moveTo(oh, -3.9, 0.9, face ? { face: 0, arrive: 0.6, sprintDist: Infinity } : { arrive: 0.6, sprintDist: 2.2 });
+        mb.cmd = { moveX: 0, moveZ: 0, sprint: false, faceYaw: 0 };
+        giveWay(opp, mates(opp));
+        giveWay(oh, mates(oh));
+        t += DT;
+        for (const a of [opp, oh, mb]) a.step(DT, t);
+        // (the middle is blocking: nobody passes through it at the net)
+        shoulderToShoulder([opp, oh, mb], (a) => a === mb);
+        closest = Math.min(closest, Math.hypot(opp.pos.x - oh.pos.x, opp.pos.z - oh.pos.z));
+      }
+      expect(Math.hypot(opp.pos.x - 3.9, opp.pos.z - 0.76), 'the opposite short of its spot').toBeLessThan(0.3);
+      expect(Math.hypot(oh.pos.x + 3.9, oh.pos.z - 0.9), 'the outside short of its spot').toBeLessThan(0.3);
+      expect(closest).toBeGreaterThan(PLAYER.shoulder / 2);
+    },
+  );
 });
 
 describe('blockers do not stand in each other (#52; issue #186: "then fix the overlap anyway")', () => {

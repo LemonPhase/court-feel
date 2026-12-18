@@ -320,11 +320,17 @@ export class TeamPlayer implements Brain {
     this.readSpot = null;
   }
 
-  /** playing the ball, or in a move that must not be bent (an approach, a jump): keeps its line */
+  /**
+   * Playing the ball, or in a move that must not be bent (an approach, a jump): keeps its line. A
+   * blocker keeps it at the net; on its way there from off it, it walks round team-mates as anyone
+   * does. (Two going to block on each other's side walked through each other on the way: the
+   * opposite and the outside changing sides after the first ball in a match, #183.)
+   */
   get firm(): boolean {
     const a = this.athlete;
     if (a.state !== 'ground' && a.state !== 'land') return true;
-    if (this.job === 'receive' || this.job === 'free' || this.job === 'set' || this.job === 'serve' || this.job === 'block') return true;
+    if (this.job === 'block') return Math.abs(a.pos.z) < AI.giveWay.net;
+    if (this.job === 'receive' || this.job === 'free' || this.job === 'set' || this.job === 'serve') return true;
     return !!this.hitter && this.hitter.phase !== 'ready' && this.hitter.phase !== 'recover';
   }
 
