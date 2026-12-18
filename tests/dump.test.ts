@@ -4,7 +4,9 @@ import { AI, BALL, CONTACT, COURT, SIM, TIMING, type SetLevel } from '../src/con
 import { MiddleBlocker, type Guess } from '../src/ai/middle';
 import { Scout } from '../src/ai/scout';
 import { dumpOption } from '../src/game/callRuns';
+import type { Touch } from '../src/game/ballEntity';
 import type { ContactEvent, SetOption } from '../src/game/contact';
+import { MatchTally } from '../src/game/matchStats';
 import { SETTER_SPOT } from '../src/game/plays';
 import { SetterCalls } from '../src/game/setterCalls';
 import { solveApex } from '../src/physics/solve';
@@ -43,6 +45,8 @@ function dumpRep(
     expects?: number;
     /** their team in base defence, all six (as the Setter Drill has them) */
     six?: boolean;
+    /** every touch as the mode is told of it (`Mode.onContact`), with the ball's last touch then */
+    told?: (ev: ContactEvent, lt: Touch | null) => void;
   } = {},
 ) {
   const calls = new SetterCalls();
@@ -51,7 +55,7 @@ function dumpRep(
   if (o.deep) calls.press('DUMP');
   const s = scene({
     seed: o.seed ?? 3,
-    hooks: { setLevel: () => o.level ?? 'easy' },
+    hooks: { setLevel: () => o.level ?? 'easy', contact: (ev) => o.told?.(ev, s.sim.ball.lastTouch) },
     drill: {
       setOptions: (a) => {
         const opts: SetOption[] = [{ target: { x: -4.05, y: 3.25, z: 0.9 }, apex: 4.9, hitter: null, label: 'OH High', key: 'OH' }];
@@ -288,6 +292,26 @@ describe("the setter's dump: one hand, above the tape, at the top of the jump (i
     expect(Math.hypot(deep.left.x, deep.left.y, deep.left.z)).toBeLessThanOrEqual(CONTACT.dump.speed + 0.05);
     expect(deep.flight).toBeGreaterThan(short.flight);
     expect(deep.down.z).toBeLessThan(-6.5);
+  });
+
+  it("a match's end screen counts it as a scorer does: one swing of your attack and no set, and its timing is a set's (it is pressed as one)", () => {
+    // (the match's own count, told of the touch as the match tells it: `Match.noteTouch`)
+    let tally: MatchTally | null = null;
+    const r = dumpRep({
+      told: (ev, lt) => {
+        tally ??= new MatchTally(ev.athlete);
+        const ctx = { first: false, rating: 0, serving: false };
+        tally.graded(ev, ctx);
+        tally.see(lt, ev, ctx);
+      },
+    });
+    expect(r.hand).toBe('dump');
+    const stats = tally!.stats;
+    expect(stats.attack.swings).toBe(1);
+    expect(stats.attack.fastest).toBeGreaterThan(5);
+    expect(stats.set.sets).toBe(0);
+    expect(stats.timing.set.Perfect).toBe(1);
+    expect(Object.values(stats.timing.attack).reduce((n, c) => n + c, 0)).toBe(0);
   });
 });
 
