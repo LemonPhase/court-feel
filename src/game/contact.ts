@@ -1013,18 +1013,20 @@ export class ContactSystem {
     const perfectW = lerp(TIMING.passPerfect, TIMING.digPerfect, fast);
     const goodW = lerp(TIMING.passGood, TIMING.digGood, fast);
     const diff = lead - idealLead;
+    // (what the note names: the hands for an overhand touch, the platform for the arms)
+    const what = hands ? 'Hands' : 'Platform';
     if (lead < 0.05) {
       grade = 'Late';
-      note = 'Platform late';
+      note = `${what} late`;
     } else if (Math.abs(diff) <= perfectW) grade = 'Perfect';
     else if (Math.abs(diff) <= goodW) grade = 'Good';
     else {
       grade = diff < 0 ? 'Late' : 'Early';
-      note = diff < 0 ? 'Platform late' : 'Platform early';
+      note = `${what} ${diff < 0 ? 'late' : 'early'}`;
     }
     if (dBest > r * 0.6) {
       grade = downgrade(grade, false);
-      note = note || 'Off the platform';
+      note = note || (hands ? 'Off the hands' : 'Off the platform');
     }
     const dig = incoming > 14;
     if (form === 'side' && grade === 'Perfect') grade = 'Good';
