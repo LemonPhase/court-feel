@@ -1,6 +1,8 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { BALL, CONTACT, COURT, SIM, TIMING, type SetLevel } from '../src/config';
+import { AI, BALL, CONTACT, COURT, SIM, TIMING, type SetLevel } from '../src/config';
+import { MiddleBlocker, type Guess } from '../src/ai/middle';
+import { Scout } from '../src/ai/scout';
 import { dumpOption } from '../src/game/callRuns';
 import type { ContactEvent, SetOption } from '../src/game/contact';
 import { SETTER_SPOT } from '../src/game/plays';
@@ -27,7 +29,22 @@ const R = BALL.radius;
  * in two hands is let go at the top of the bar. Returns the touch, how the ball left, and when and
  * where it came down.
  */
-function dumpRep(o: { off?: number; jump?: boolean; press?: number; deep?: boolean; seed?: number; level?: SetLevel } = {}) {
+function dumpRep(
+  o: {
+    off?: number;
+    jump?: boolean;
+    press?: number;
+    deep?: boolean;
+    seed?: number;
+    level?: SetLevel;
+    /** their middle is at the net across from the setter: its guess on the pass, or `scout`: as it has scouted the setter (`expects`) */
+    middle?: Guess | 'scout';
+    /** how often their team has seen this setter dump a tight ball (Scout.dump) */
+    expects?: number;
+    /** their team in base defence, all six (as the Setter Drill has them) */
+    six?: boolean;
+  } = {},
+) {
   const calls = new SetterCalls();
   calls.frontRow = true;
   calls.press('DUMP');
@@ -59,6 +76,27 @@ function dumpRep(o: { off?: number; jump?: boolean; press?: number; deep?: boole
     { x: SETTER_SPOT.x, z: off, yaw: Math.PI / 2 },
     { user: (o.jump ?? true) ? { autoJumpSet: () => true } : true },
   );
+  // their middle, at the net across from the setter, reading the pass
+  const mid = o.middle ? s.athlete('MB', -1, { x: 0.3, z: -0.5 }) : null;
+  const jumps: number[] = [];
+  let brain: MiddleBlocker | null = null;
+  if (mid) {
+    brain = new MiddleBlocker(mid, 0.3, () => null);
+    brain.theirSetter = () => ({ athlete: a, front: true });
+    if (o.middle !== 'scout') brain.pinnedGuess = o.middle!;
+    if (o.expects !== undefined) brain.scout.dump.set(a, o.expects);
+    sim.setBrain(mid, brain);
+    mid.onTakeoff = () => jumps.push(sim.simTime);
+  }
+  const six = o.six ? s.team(-1) : null;
+  if (six) {
+    // (a team with nobody across the net is told who their setter is, as the Setter Drill tells it)
+    six.theirSetter = () => ({ athlete: a, front: true });
+    if (o.expects !== undefined) six.scout.dump.set(a, o.expects);
+    // (their middle reads, whatever it expects: these reps are about the floor behind it)
+    const theirMiddle = six.brains.get(six.players.get('MB')!)!.blocker;
+    if (theirMiddle instanceof MiddleBlocker) theirMiddle.pinnedGuess = 'read';
+  }
   // the pass: from the back court, down through the hands at the forehead of a setter `off` m off the net
   const P = cs.handsPoint(a, new THREE.Vector3());
   const v = { x: 0, y: 0, z: 0 };
@@ -82,6 +120,12 @@ function dumpRep(o: { off?: number; jump?: boolean; press?: number; deep?: boole
   let crossY = -1;
   let downT = -1;
   let down: { x: number; z: number } | null = null;
+  /** their six: how far each has gone from where they stood at the touch, step by step after it */
+  const stood = new Map<unknown, { x: number; z: number }>();
+  let second: unknown = null;
+  let held: { x: number; z: number } | null = null;
+  let stepT = Infinity;
+  const moved: { dt: number; far: number }[] = [];
   for (let i = 0; i < SIM.hz * 6; i++) {
     const t = sim.simTime + DT;
     a.cmd = { moveX: 0, moveZ: 0, sprint: false, faceYaw: Math.PI / 2 };
@@ -108,6 +152,26 @@ function dumpRep(o: { off?: number; jump?: boolean; press?: number; deep?: boole
       oneHand = !!a.action?.oneHand;
       hand = a.action?.oneHand;
       airborne = !a.grounded;
+      for (const p of six?.players.values() ?? []) stood.set(p, { x: p.pos.x, z: p.pos.z });
+      second = six?.players.get('OPP') ?? null;
+    } else if (ev && six) {
+      let far = 0;
+      for (const p of six.players.values()) {
+        // (their middle is at work at the net before the touch: the pass is its to read. And the
+        // second runner to a ball the one sent may not reach, here their off-blocker, still goes at
+        // once, on every such ball and not only a dump: `TeamAI.step`, "the next closest runs with
+        // them". Making it wait moved seeded matches onto other faults, and is left for a change of
+        // its own: the pull request of issue #186 says what was tried)
+        if (p === six.players.get('MB') || p === second) continue;
+        const at = stood.get(p)!;
+        far = Math.max(far, Math.hypot(p.pos.x - at.x, p.pos.z - at.z));
+      }
+      moved.push({ dt: sim.simTime - touchT, far });
+      // the one sent for it: it pulls up where it is until it has seen the touch, then goes
+      const sent = [...six.players.values()].find((p) => six.brains.get(p)?.job === 'receive');
+      const dt = sim.simTime - touchT;
+      if (sent && dt >= 0.1 && !held) held = { x: sent.pos.x, z: sent.pos.z };
+      if (sent && held && stepT === Infinity && Math.hypot(sent.pos.x - held.x, sent.pos.z - held.z) > 0.1) stepT = dt;
     }
     if (ev && crossY < 0 && zBefore > 0 && ball.pos.z <= 0) crossY = ball.pos.y;
     if (ev && (ball.pos.y <= R + 0.03 || s.touches.length > 1 || s.outcomes.length)) {
@@ -133,6 +197,15 @@ function dumpRep(o: { off?: number; jump?: boolean; press?: number; deep?: boole
     flight: downT - touchT,
     down,
     target: cs.lastSet!.target,
+    touchT,
+    /** how long after the touch the one they sent for it was a step on its way (s) */
+    stepT,
+    /** every touch of the rep, in order */
+    kinds: s.touches.map((t) => t.ev.kind),
+    /** their middle's take-offs (sim time), and its guess on the pass */
+    jumps,
+    guess: brain?.guess,
+    moved,
   };
 }
 
@@ -215,5 +288,95 @@ describe("the setter's dump: one hand, above the tape, at the top of the jump (i
     expect(Math.hypot(deep.left.x, deep.left.y, deep.left.z)).toBeLessThanOrEqual(CONTACT.dump.speed + 0.05);
     expect(deep.flight).toBeGreaterThan(short.flight);
     expect(deep.down.z).toBeLessThan(-6.5);
+  });
+});
+
+describe('their answer to the dump: a read, a reaction time, and a blocker who may go up with the setter (issue #186)', () => {
+  it('the blocker in front of the setter can stop one it jumps with: up with the setter, its hands are over the tape when the dump crosses', () => {
+    let blocked = 0;
+    for (let seed = 1; seed <= 8; seed++) {
+      const r = dumpRep({ seed, middle: 'setter' });
+      expect(r.oneHand, `seed ${seed}`).toBe(true);
+      // (it left the floor before the dump was played: it went with the setter, it did not react to the ball)
+      expect(r.jumps.length, `seed ${seed}`).toBe(1);
+      expect(r.jumps[0], `seed ${seed}`).toBeLessThan(r.touchT);
+      if (r.kinds[1] === 'block') blocked++;
+    }
+    expect(blocked).toBeGreaterThanOrEqual(6);
+  });
+  it('a middle with no reason to expect it stays down: by the time it could have seen the dump, the ball is past it', () => {
+    for (let seed = 1; seed <= 8; seed++) {
+      const r = dumpRep({ seed, middle: 'read' });
+      expect(r.kinds, `seed ${seed}`).not.toContain('block');
+      expect(r.jumps.filter((t) => t < r.touchT + AI.middle.react).length, `seed ${seed}`).toBe(0);
+    }
+  });
+  it('how often it goes with the setter is what their team has seen: never a setter who has not dumped, the more the more they have, never always', () => {
+    const goes = (expects: number) => {
+      let n = 0;
+      for (let seed = 1; seed <= 40; seed++) if (dumpRep({ seed, middle: 'scout', expects }).guess === 'setter') n++;
+      return n / 40;
+    };
+    expect(goes(0)).toBe(0);
+    const some = goes(0.3);
+    expect(some).toBeGreaterThan(0.1);
+    expect(some).toBeLessThan(0.55);
+    const most = goes(1);
+    expect(most).toBeGreaterThan(some);
+    expect(most).toBeLessThan(AI.middle.withSetter.max + 0.2);
+  });
+  it('it is not worth a jump off a pass a metre and more off the net: the dump from there has to rise, and the back row has time', () => {
+    for (let seed = 1; seed <= 8; seed++)
+      expect(dumpRep({ seed, middle: 'scout', expects: 1, off: 1.3 }).guess, `seed ${seed}`).not.toBe('setter');
+  });
+  it('their team scouts the setter: a dump off a tight ball in the front row raises what they expect, a set from there lowers it, and anything else says nothing', () => {
+    const s = scene();
+    const setter = s.athlete('S', 1, { x: 1, z: 0.6 });
+    const hitter = s.athlete('OH', 1, { x: -3, z: 1 });
+    const scout = new Scout();
+    /** their second ball, played `off` m off the net, and what our scouting of the setter says after it */
+    const touch = (kind: 'tip' | 'set', off = 0.5, front = true, athlete = setter) => {
+      s.send({ from: { x: 1, y: 2.7, z: off }, v: { x: -2, y: 1, z: kind === 'tip' ? -4 : 0 } }, { athlete, kind, side: 1 });
+      scout.watchSetter(s.sim, -1, { athlete: setter, front });
+      // (looked at again on the next step: each touch counts once)
+      scout.watchSetter(s.sim, -1, { athlete: setter, front });
+      return scout.dumpOf(setter);
+    };
+    expect(scout.dumpOf(setter)).toBe(0);
+    const one = touch('tip');
+    expect(one).toBeCloseTo(AI.middle.withSetter.learn, 6);
+    const two = touch('tip');
+    expect(two).toBeGreaterThan(one);
+    expect(touch('set')).toBeLessThan(two);
+    const now = scout.dumpOf(setter);
+    // a set from off the net, one from the back row, a hitter's tip: no chance to dump, nothing learnt
+    expect(touch('set', 2.5)).toBe(now);
+    expect(touch('set', 0.5, false)).toBe(now);
+    expect(touch('tip', 0.5, true, hitter)).toBe(now);
+  });
+  it('a dump nobody expected is seen late: it looked like a set until it left the hand. A team that has seen the setter dump is on it as soon as on any attack', () => {
+    const W = AI.middle.withSetter;
+    let fresh = 0;
+    let known = 0;
+    const seeds = [1, 2, 3, 4, 5, 6];
+    for (const seed of seeds) {
+      fresh += dumpRep({ seed, six: true }).stepT;
+      known += dumpRep({ seed, six: true, expects: W.max }).stepT;
+    }
+    // (the same dice either way: the surprise is the whole difference)
+    expect(fresh / seeds.length - known / seeds.length).toBeGreaterThan(W.surprise - 0.03);
+    expect(fresh / seeds.length - known / seeds.length).toBeLessThan(W.surprise + 0.03);
+  });
+  it('the one they send for it, and their back row, do not move before they could have seen it: placed for the hitters until the touch, then a reaction time', () => {
+    const r = dumpRep({ six: true });
+    expect(r.oneHand).toBe(true);
+    // (the quickest of them sees it AI.defence.hitReact less three spreads after the touch)
+    const blind = AI.defence.hitReact - 3 * AI.defence.hitReactSd;
+    const before = r.moved.filter((m) => m.dt < blind);
+    expect(before.length).toBeGreaterThan(5);
+    // (still settling on their marks as the pass came in: a few centimetres, not a step towards the ball)
+    for (const m of before) expect(m.far, `after ${m.dt.toFixed(3)} s`).toBeLessThan(0.05);
+    // and then somebody goes for it
+    expect(r.moved.some((m) => m.far > 0.5)).toBe(true);
   });
 });

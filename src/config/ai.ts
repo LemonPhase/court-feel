@@ -2,7 +2,8 @@
 //
 // What each section controls:
 //
-// `AI`: How long a jump set with the dump on holds their middle (`middle.dumpHold`); A pin hitter
+// `AI`: How long a jump set with the dump on holds their middle (`middle.dumpHold`) and when it
+// goes up with a setter it has seen dump (`middle.withSetter`); A pin hitter
 // going inside: how far off square the run is, how much speed is kept through the plant and how
 // much of it goes into the ball (`insideRun`); Your green set: who their middle bites on
 // (`greenBite`, `greenBlockGuess`) and your hitter's bounce (`greenBounce`); how much an AI
@@ -499,6 +500,50 @@ export const AI = {
      * floor, or in the back row, holds nobody. A starting value, not yet tuned on seam counts.
      */
     dumpHold: 0.05,
+    /**
+     * It may go up with their setter (issue #186: a dump has to be something their block can take).
+     * A block cannot react to a dump: the ball is over the tape 0.1 to 0.2 s after it leaves the
+     * hand, less than it takes to see it (`react`). So a middle who expects one goes up with the
+     * setter, on a guess made off the pass like its commit on the quick, and when the setter sets
+     * after all it is in the air and late for the hitter: that is what a dump is for.
+     *
+     * It guesses so only for a setter in the front row, off a pass that comes down within `near` m
+     * of the net where a dump is played (the ball, up at the hand: a setter's feet are then within
+     * a metre of the net, as the pass is still coming in; from further off a dump takes longer to
+     * come down and their floor defence has it: `CONTACT.dump`), and as often as their team has
+     * seen that setter dump such a ball (`Scout.dump`), never more than `max` of the time: it has hitters to mind. What they have seen
+     * starts at 0 (a setter who has not dumped is not jumped with) and each tight front-row second
+     * ball moves it `learn` of the way to 1 (a dump) or to 0 (a set). It lines up `inside` m towards
+     * the middle of the court from where the ball comes down to the setter: a dump goes across the
+     * setter's body (to the left of a setter facing the left pin), and both of the player's spots
+     * cross the tape 0.5 to 0.7 m inside the hand (`CONTACT.dump.short`, `deep`). Its hands are timed for a
+     * ball played `over` m above the tape (the ball's centre; the player's dump is met at 2.76 m)
+     * and crossing `AI.blocking.commitAfter` s later.
+     *
+     * And a dump they did not expect is seen late. Their defenders react to an attack `AI.defence
+     * .hitReact` s after it, set for it and watching the hitter's arm. A setter's second ball looks
+     * like a set until it has left the hand, and a team sitting in base for the hitters has its
+     * eyes on them: it sees a dump `surprise` s later still, less the more it expects one (none of
+     * it once what they have seen is at `max`). Nobody has timed that on a court for us, so
+     * `surprise` is chosen, inside what is known of an event one is not waiting for: it takes up to
+     * twice as long to react to as an expected one (drivers braking: 0.7 s expected, 1.25 s
+     * unexpected, 1.5 s surprised; Green 2000, "How long does it take to stop?", read as a search
+     * summary), which for `hitReact` is up to 0.22 s more; our wing blockers lose `AI.wing
+     * .surprise` to an inside ball they did not expect. It decides a race: a short dump is in the
+     * air 0.75 s from 0.5 m off the net and 0.87 s from 1.4 m, and their middle, the nearest of them,
+     * has a hand on it 0.75 s after the touch when it sees it in `hitReact`. Measured in a match,
+     * the setter autopilot dumping one first ball in three, well timed and short: with no late read
+     * 1 of 22 was down untouched; at 0.15 s 4 of 25, none of them from a metre off or more, where
+     * a pass on the setter's spot puts the ball;
+     * at 0.2 s 7 of 23 (4 of 6 from inside a metre, 3 of 13 from 1.0 to 1.4 m, 0 of 3 from further
+     * off) and 6 of the 11 they had no reason to expect.
+     *
+     * `near`, `learn`, `max` and `inside` are chosen, not measured on a court. What they give
+     * (the same matches): dumped one ball in three their middle went up with the setter once in 23
+     * and blocked it; dumped every ball it went up for 7 of 35 and blocked all 7, and once they had
+     * seen it (`Scout.dump` at 0.4 or more) 2 of 25 scored.
+     */
+    withSetter: { near: 1.4, over: 0.33, learn: 0.34, max: 0.7, inside: 0.6, surprise: 0.2 },
     /** on a good pass with their middle coming in: how often it commits on the quick (jumps with their middle), or cheats towards a pin */
     commit: 0.1,
     cheat: 0.1,

@@ -2,6 +2,7 @@ import { AI, COURT } from '../config';
 import type { Athlete } from '../game/athlete';
 import type { Touch } from '../game/ballEntity';
 import type { AiHost } from '../game/brains';
+import { offNet } from '../game/passZone';
 import { attackKind } from './defence';
 
 /**
@@ -9,8 +10,47 @@ import { attackKind } from './defence';
  * cross rather than line off a pin attack. On a real court the whole team scouts, not the one
  * blocker in front: so it watches every pin spike of theirs whoever is at the net, the user
  * blocking there too. Both our wings, our middle and our perimeter defence read it.
+ *
+ * And on their setter (`AI.middle.withSetter`): how often they send a tight second ball over
+ * themselves. Our middle reads it.
  */
 export class Scout {
+  /** each of their setters: how often they dump a tight second ball from the front row, 0 never, 1 always */
+  readonly dump = new Map<Athlete, number>();
+  /** the last second ball of their setter's it noted: each one counts once */
+  private setterRef: Touch | null = null;
+  /** what we expected of that setter before it */
+  private before = 0;
+
+  /** how often their setter `s` dumps a tight ball in the front row, as we have seen it; one we have not seen dump, 0 */
+  dumpOf(s: Athlete | null): number {
+    return (s && this.dump.get(s)) ?? 0;
+  }
+
+  /**
+   * Watch their setter's touch, for team `side` (once a step will do: each touch counts once). In
+   * the front row, with the ball within `AI.middle.withSetter.near` m of the net, they could have
+   * dumped it: sending it over moves our read of them `learn` of the way to 1, setting it the same
+   * way to 0. From further off, or in the back row, it shows nothing.
+   */
+  watchSetter(g: AiHost, side: 1 | -1, their: { athlete: Athlete; front: boolean } | null): void {
+    const lt = g.ball.lastTouch;
+    if (!their || !lt || lt === this.setterRef || lt.side === side || lt.athlete !== their.athlete) return;
+    const over = lt.kind === 'tip' || lt.kind === 'spike';
+    if (!over && lt.kind !== 'set') return;
+    this.setterRef = lt;
+    const W = AI.middle.withSetter;
+    if (!their.front || offNet(g.ball.pos, side === 1 ? -1 : 1) > W.near) return;
+    const seen = this.dumpOf(their.athlete);
+    this.before = seen;
+    this.dump.set(their.athlete, seen + W.learn * ((over ? 1 : 0) - seen));
+  }
+
+  /** how often we expected their setter `s` to dump as they played `lt`: before that touch taught us anything */
+  expected(lt: Touch, s: Athlete): number {
+    return lt === this.setterRef ? this.before : this.dumpOf(s);
+  }
+
   /** each of their hitters: 0 always line, 1 always cross */
   readonly cross = new Map<Athlete, number>();
   /** the last spike of theirs it noted: each one counts once */

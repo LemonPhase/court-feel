@@ -274,7 +274,7 @@ export class TeamPlayer implements Brain {
               () => team.opponents?.players.get('MB') ?? null,
               () => team.frontRow().filter((w) => w !== athlete),
             ),
-            { setTo: () => team.theirSetFor(), scout: team.scout },
+            { setTo: () => team.theirSetFor(), scout: team.scout, theirSetter: () => team.theirSetter() },
           )
         : Object.assign(new BlockerBrain(athlete, FORM.defense[team.seatOf(slot)].x * s), {
             wing: true,
@@ -601,7 +601,7 @@ export class TeamPlayer implements Brain {
     const lt = ball.lastTouch;
     const covering = lt?.kind === 'block' && lt.side !== a.side && now - this.coverT < AI.cover.hold;
     const read = covering ? this.coverRead : this.hitRead;
-    if (lt) read.look(lt, lt.t, g.rng);
+    if (lt) read.look(lt, lt.t, g.rng, this.team.lateRead(lt));
     if (!read.seen(now)) {
       stop(a, this.watch(g, dt, AI.watch.turn));
       return;
@@ -827,6 +827,15 @@ export class TeamAI {
   readonly pinReads = new Map<Athlete, number>();
   /** how often each of their hitters hits cross rather than line off a pin attack, as our whole team scouts it (`AI.wing.scout`): whoever is at the net */
   readonly scout = new Scout();
+  /**
+   * Their setter, and whether they are in the front row, as our block watches them
+   * (`AI.middle.withSetter`): the other team's, or in a drill with no team across the net
+   * whoever the drill says (the Setter Drill: the player).
+   */
+  theirSetter: () => { athlete: Athlete; front: boolean } | null = () => {
+    const S = this.opponents?.players.get('S');
+    return S && this.opponents ? { athlete: S, front: this.opponents.setterFront } : null;
+  };
   /** who should take the incoming first ball (sticky per incoming ball) */
   receiver: Athlete | null = null;
   /**
@@ -1977,6 +1986,7 @@ export class TeamAI {
     } else if (lt.side !== this.side || !FREE_KINDS.has(lt.kind)) this.userBlocked = false;
     // every spike of theirs is scouted once, whoever of ours is at the net (the user too)
     this.scout.watch(this.g, this.side);
+    this.scout.watchSetter(this.g, this.side, this.theirSetter());
     // the serving team may not play its own serve: only the other side can
     if (lt.kind === 'serve') this.ourServe = lt.side === this.side;
     else if (lt.kind !== 'feed') {
@@ -2643,7 +2653,7 @@ export class TeamAI {
           const a = this.players.get(slot);
           const b = a ? this.brains.get(a) : null;
           if (!a || !b || a.isUser || jobs.has(a) || a.airborne) continue;
-          b.hitRead.look(lt, lt.t, g.rng);
+          b.hitRead.look(lt, lt.t, g.rng, this.lateRead(lt));
           if (b.hitRead.seen(now)) setJob(a, 'attack', this.formSpot('offense', slot));
         }
       }
@@ -3148,7 +3158,7 @@ export class TeamAI {
       return;
     }
     const read = t.kind === 'block' && now - b.coverT < AI.cover.hold ? b.coverRead : b.hitRead;
-    read.look(t, t.t, this.g.rng);
+    read.look(t, t.t, this.g.rng, this.lateRead(t));
     if (!read.seen(now)) return;
     setJob(S, 'base', this.formSpot('offense', 'S'), true);
   }
@@ -3417,6 +3427,19 @@ export class TeamAI {
   }
   /** this attack of ours the libero stays on the far side of the pipe's run from where it defends (`clearOfPipe`); null: not looked at yet */
   private pipeFar: boolean | null = null;
+  /**
+   * How much later than any other touch we see `lt` (s): their setter's second ball sent over when
+   * we did not expect it (`AI.middle.withSetter.surprise`), less the more we have seen them do it.
+   * Anything else: 0.
+   */
+  lateRead(lt: Touch): number {
+    if (lt.kind !== 'tip' || lt.side === this.side || !lt.athlete) return 0;
+    const their = this.theirSetter();
+    if (!their || lt.athlete !== their.athlete) return 0;
+    const W = AI.middle.withSetter;
+    return W.surprise * (1 - Math.min(1, this.scout.expected(lt, their.athlete) / W.max));
+  }
+
   /** no attack of ours is being covered (`trackTouches`, a new rally) */
   private forgetCover(): void {
     this.coverFor = null;
