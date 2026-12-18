@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { AI, ASSIST, MINI_RALLY, SET_PICK, SPIKE_DRILL } from '../../config';
 import { serveAim } from '../../ai/server';
-import { PASSERS, SLOT_KEY, SLOT_ROLE, SLOTS, TeamAI, USER_SLOT, type SetterRead, type Slot } from '../../ai/team';
+import { PASSERS, SLOT_ROLE, SLOTS, TeamAI, USER_SLOT, type SetterRead, type Slot } from '../../ai/team';
 import { Athlete } from '../athlete';
 import {
   applyCalls,
@@ -167,7 +167,7 @@ export class MiniRally extends Mode {
     }
   }
 
-  /** the hitters you set when you are our setter, by key, as they are seated now */
+  /** the hitters you set when you are our setter, by key, as they are seated now: whoever hits from each pin (`TeamAI.attacker`) */
   protected bindHitters(): void {
     const g = this.g;
     this.hitters.clear();
@@ -177,7 +177,7 @@ export class MiniRally extends Mode {
       ['OPP', 'OPP'],
       ['PIPE', 'OH2'],
     ] as const) {
-      const a = this.home.players.get(slot);
+      const a = this.home.attacker(slot);
       const brain = a && !a.isUser ? this.home.brains.get(a)?.hitter : null;
       // a hitter whose call is a quick goes on the pass: in system the team's read of it, off a bad pass only when you ask them
       const read = (gm: AiHost) => this.home.passToSetter(gm) ?? (this.setterCalls.asksFast(k) ? passToUser(gm, this.g.me) : null);
@@ -329,11 +329,12 @@ export class MiniRally extends Mode {
 
   /**
    * Off this semi-system pass, the set you run (null: the middle, no quick from there). By the job
-   * you hold, as the team sets it (`TeamAI.userCall`): in a match the pipe's as the back-row outside.
+   * you hold and the pin you hit from, as the team sets it (`TeamAI.userCall`): in a match the
+   * pipe's as the back-row outside, the left pin's as the opposite with the setter at 1.
    */
   private semiRun(r: SetterRead): SetPlay | null {
     const play = this.play;
-    const key = SLOT_KEY[this.userSlot];
+    const key = this.home.keyOf(this.userSlot);
     return play && key ? semiPlay(key, play, r.at, 1) : null;
   }
 

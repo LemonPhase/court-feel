@@ -67,6 +67,15 @@ export class Rotation {
     return this.frontRow('S');
   }
 
+  /**
+   * The setter is at 1, so the opposite is at left front (4) and the outside at right front (2). In
+   * serve receive each hits the first ball from the pin it stands at, the opposite from the left
+   * (`TeamAI.pinsSwapped`; `MATCH.receive` says why, and what was turned down).
+   */
+  get oppositeLeft(): boolean {
+    return this.server === 'S';
+  }
+
   /** the middle in the front row, or the one in the back row */
   private middle(front: boolean): Starter {
     return this.frontRow('MBa') === front ? 'MBa' : 'MBb';

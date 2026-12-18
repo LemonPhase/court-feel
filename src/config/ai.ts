@@ -74,9 +74,11 @@ export const AI = {
   giveWay: { room: 0.9, ahead: 0.5, push: 1.5, touch: 0.6, net: 1.5, tie: 0.1 },
   /**
    * A match, their serve: a hitter whose run starts across the court from its place in the line-up
-   * goes round the back of the passers (`TeamAI.wayRound`; with the setter at 1, the opposite
-   * stacked on the left: "the opposite runs behind all the other players to get to their hitting
-   * position", MatusGib, issue #186). `wide` (m): "across the court" is from more than this far
+   * goes round the back of the passers (`TeamAI.wayRound`): the back-row opposite at left back,
+   * going to the D with the setter at 2. (Built for the opposite with the setter at 1, stacked on
+   * the left: "the opposite runs behind all the other players to get to their hitting position",
+   * MatusGib, issue #186. The owner turned that down: it hits from the left, `MATCH.receive`. The
+   * measurements below are from that rotation, as it was then.) `wide` (m): "across the court" is from more than this far
    * to one side of the middle to more than this far to the other, so a middle's few steps over
    * the middle of the net are not it. `behind` (m): it passes this far behind each passer, and
    * `beside` this far to the side of the first and the last when it comes from, or goes to, in

@@ -1,7 +1,7 @@
 import { AI, BALL, COURT, MATCH, MINI_RALLY, SERVE, SERVE_DRILL, SERVE_KINDS, type PositionId, type ServeKind } from '../../config';
 import { moveTo } from '../../ai/brain';
 import { giveWay, type Mate } from '../../ai/giveWay';
-import { SLOT_KEY, SLOTS, type TeamAI } from '../../ai/team';
+import { SLOTS, type TeamAI } from '../../ai/team';
 import { kbd } from '../../core/kbd';
 import { yawFromDir } from '../../core/mathx';
 import { Athlete } from '../athlete';
@@ -110,6 +110,11 @@ export class Match extends MiniRally {
   private placeSaid = '';
   /** the line that is up at the top of the screen (`sayTop`) */
   private topSaid: string | null = null;
+  /** `TeamAI.pinsSwapped` as your routes and our hitters were last bound for it (`step` binds them again when it changes) */
+  private pinsSeen = false;
+  /** your call for each set of routes while you stay in one place (`routesNow`), and the rotation (`Rotation.turns`) it is for */
+  private callsByPin = new Map<readonly SetPlay[], number>();
+  private callsTurn = -1;
   /** the next serve was last said to be yours (`sayTop`) */
   private serveSaid = false;
   /** the passers' call of their jump serve is up (`sayJump`) */
@@ -262,6 +267,7 @@ export class Match extends MiniRally {
           keep: MATCH.keepOrder,
           give: MATCH.orderFault.give,
           free: this.freeAtToss,
+          oppositeLeft: q.rot.oppositeLeft,
         },
       });
       this.sitOut(side, put);
@@ -335,11 +341,21 @@ export class Match extends MiniRally {
   private routesNow(): void {
     const g = this.g;
     const slot = this.userOff || g.autoUser ? null : this.home.slotOf(g.me);
-    const key = slot ? SLOT_KEY[slot] : undefined;
+    // (by the pin you hit from: with the setter at 1 on their serve the opposite's first ball is the left pin's, `TeamAI.pinsSwapped`)
+    const key = slot ? this.home.keyOf(slot) : undefined;
+    this.pinsSeen = this.home.pinsSwapped;
     const plays = !key ? null : key === 'OPP' && this.home.setterFront ? D_ONLY : SETTER_PLAYS[key];
     if (plays !== this.plays) {
+      // Your call for each pin is kept while you stay in this place: the switch back to your own
+      // pin after the first ball is over, and to the other one on their next serve, is not a new
+      // rotation, and the route you called for it is still yours. A new place starts from its first.
+      const turn = this.squad(1).rot.turns;
+      if (turn !== this.callsTurn) {
+        this.callsByPin.clear();
+        this.callsTurn = turn;
+      } else if (this.plays) this.callsByPin.set(this.plays, this.callIdx);
       this.plays = plays;
-      this.callIdx = 0;
+      this.callIdx = (plays && this.callsByPin.get(plays)) ?? 0;
     }
     this.home.userPlay = plays ? plays[this.callIdx] : null;
     this.home.userSetBias = this.home.frontRow().includes(g.me) ? this.userBias : 0;
@@ -474,7 +490,12 @@ export class Match extends MiniRally {
 
   /** nor is the strip of your routes up, which names the number keys (it is back once the ball is tossed) */
   override routes(): RouteView | null {
-    return this.userServing() ? null : super.routes();
+    if (this.userServing()) return null;
+    const v = super.routes();
+    // the strip and its panel are the pin's you hit from: the left pin's for the opposite's first ball with the setter at 1 (`TeamAI.pinsSwapped`)
+    const slot = v && this.home.pinsSwapped ? this.home.slotOf(this.g.me) : null;
+    const key = slot ? this.home.keyOf(slot) : undefined;
+    return v && (key === 'OH' || key === 'OPP') ? { ...v, position: key } : v;
   }
 
   /** why you are off the court, and when you go back on */
@@ -734,6 +755,12 @@ export class Match extends MiniRally {
     // the whistle waits until you are behind the line with the ball
     if (this.phase === 'prepare' && this.userServes && g.userReturning) this.t = 0;
     super.step(dt);
+    // our first ball off their serve is over, or the next serve is theirs: with the setter at 1 each
+    // pin's hitter is who stands there now (`TeamAI.pinsSwapped`), your routes and the setter's hitters with it
+    if (this.home.pinsSwapped !== this.pinsSeen) {
+      this.bindHitters();
+      this.routesNow();
+    }
     // your toss came down unhit: there is no second one (FIVB 12.4.2), and it is their point as the
     // ball touches the floor, as the Serve Drill calls it. (It waited for the ball to come to rest,
     // seconds later, or for the eight seconds: play-test, 2026-12-02.)

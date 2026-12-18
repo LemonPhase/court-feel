@@ -470,18 +470,32 @@ export type BestOf = (typeof BEST_OF)[number];
  *   as the serve is hit), with at least
  *   0.7 m between two who must not change sides, and nobody past 4.2 m from the middle, where
  *   the coordinator stops them. The same three pass in each: the two outsides and the libero.
- *   They are the usual 5-1 serve-receive shapes from coaching diagrams, with these choices where teams differ: with the
- *   setter at 1 (turn 0) the front row stacks left, so the outside hits from the left pin and the
- *   opposite goes to the right, where some teams let them hit from the wrong
- *   pins for that one ball; and a back-row opposite stands deep, out of the passing (some teams
- *   pass with four). In that stack the opposite stands off the net by the left side line, in front
- *   of the back-row outside and left of the middle (4.4 m off: it was 0.9 m, in the corner at the
- *   net), because it goes to the right round the back of the passers, not along the net across its
- *   setter (`AI.round`; "the opposite runs behind all the other players to get to their hitting
- *   position", MatusGib, issue #186): from the net that way is 3.5 m longer and it was round too
- *   late to be set. How far off the net is their own number, from the time the way round takes.
- *   Placed by reading diagrams, not measured from video: the first numbers to
- *   look at if serve receive looks wrong in a rotation.
+ *   They are the usual 5-1 serve-receive shapes from coaching diagrams, with these choices where
+ *   teams differ: a back-row opposite stands deep, out of the passing (some teams pass with four);
+ *   and with the setter at 1 (turn 0) nobody crosses the court for the first ball. The opposite is
+ *   at 4 and hits it from the left pin, standing as near as the coordinator lets it to where a
+ *   left-pin run starts (`LANES.OH`: 4.85 m out, 3.7 m off the net), and the outside at 2 passes on
+ *   the right, in front of its setter, and hits from the right pin (`Rotation.oppositeLeft`,
+ *   `TeamAI.pinsSwapped`); the back-row outside passes on the left, and the libero between it and
+ *   the outside at 2, on the far side of the pipe's run from its hitter (`AI.pipe.clear`: in the
+ *   middle, it crossed in front of the pipe hitter).
+ *   Once that first attack is over the net the two are on their usual sides again, the opposite on
+ *   the right. The owner's call (2026-12-17: "Opposite hits left"), from two coaching sources read
+ *   only as search summaries (their pages could not be opened here): VolleyStation's guide to the
+ *   rotations, that rotation 1 "is the only rotation with opposite attacks from zone number four",
+ *   in which teams lose a lot of points; and Gold Medal Squared's rotation 1, "OP: Starts in Zone 4
+ *   and hits Gos" and "H1: Passes in Zone 1 and hits Reds" (a go is a left-side set there, a red a
+ *   right-side one). Turned down, after it had been built and played: the stack, the front row on
+ *   the left with the outside hitting from the left pin and the opposite going to the right round
+ *   the back of the three passers (4.4 m off the net by the left side line, `AI.round`), from a
+ *   play-tester's report on issue #186 (MatusGib: "the opposite runs along the net to the right
+ *   side. That is the shortest path, but on a real court it puts the opposite in the setter's way.
+ *   The way this rotation is run in real games, the opposite runs behind all the other players to
+ *   get to their hitting position"). Teams do run that stack (the Gold Medal Squared page lists it
+ *   as an option); the owner checked it and turned it down as the default. (With it the opposite
+ *   was set 43 of 187 first balls under the trial rule `freeAtToss` and 7 of 177 by the book, where
+ *   it was round too late for most.) Placed by reading diagrams, not measured from video: the
+ *   first numbers to look at if serve receive looks wrong in a rotation.
  * - `keepOrder`: until the serve is hit an AI team-mate who is in front of you in the line-up
  *   stays at least this far (m) nearer the net than you, and one behind you this far further from
  *   it, wherever you have stopped: when a passer steps back for a jump serve and you do not, they
@@ -565,11 +579,11 @@ export const MATCH = {
   receive: [
     {
       S: { x: 3.9, z: 7.2 },
-      OH1: { x: -2.5, z: 5.8 },
-      MB: { x: -3.2, z: 1.3 },
-      OPP: { x: -4.2, z: 4.4 },
-      OH2: { x: 0, z: 6.4 },
-      L: { x: 2.7, z: 6 },
+      OH1: { x: 3.3, z: 5.6 },
+      MB: { x: -0.4, z: 1.3 },
+      OPP: { x: -4.2, z: 3.7 },
+      OH2: { x: -2.4, z: 5.8 },
+      L: { x: 1.3, z: 6.3 },
     },
     {
       S: { x: 1.3, z: 2.4 },

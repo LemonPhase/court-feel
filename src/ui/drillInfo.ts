@@ -193,7 +193,11 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
       { k: 'E', a: 'Pass or dig when it is your ball' },
       { k: 'Shift + W  Left mouse', a: 'Approach and swing. In the back row, take off behind the 3 m line' },
       { k: 'Space  Right mouse', a: 'Jump; block at the net (front row only), set off it' },
-      { k: '1 to 5  C', a: 'Call your route: the pipe or the D when you are in the back row', hitters: true },
+      {
+        k: '1 to 5  C',
+        a: 'Call your route: the pipe or the D in the back row; with the setter at 1 on their serve, the pin you stand at for the first ball',
+        hitters: true,
+      },
       {
         k: '1 to 5  C  H',
         a: 'You set: pick the hitter, the play wheel, help. In the front row 5 is your dump and the opposite hits the D',
@@ -206,7 +210,11 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
       { k: 'PASS', a: 'Hold when it is your ball' },
       { k: 'JUMP  HIT', a: 'As in the Spike Drill. In the back row, take off behind the 3 m line' },
       { k: 'BLOCK', a: 'Hold: hands up and jump (front row only), or set' },
-      { k: 'HIGH  GO …', a: 'Top left: call your route (the pipe or the D in the back row)', hitters: true },
+      {
+        k: 'HIGH  GO …',
+        a: 'Top left: call your route (the pipe or the D in the back row; the pin you stand at with the setter at 1 on their serve)',
+        hitters: true,
+      },
       { k: 'OH  MB  OPP', a: 'Top left: tap the hitter you set. In the front row DUMP is yours', who: ['S', 'L'] },
       { k: 'HELP', a: "Top left: a team-mate takes the second ball when you can't get to it", who: ['S', 'L'] },
     ],
