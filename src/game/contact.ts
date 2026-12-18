@@ -1346,6 +1346,43 @@ export class ContactSystem {
     return near && friendly;
   }
 
+  /**
+   * Should the right button play the ball overhand (a first ball from the other team coming down
+   * through `a`'s hands' height, `CONTACT.handsReceive`)? Asked after `wantsSet`: a ball from our own
+   * side is a set. Near the net it is a block.
+   */
+  wantsHands(a: Athlete): boolean {
+    const h = this.host;
+    const H = CONTACT.handsReceive;
+    if (a.state !== 'ground' && a.state !== 'land') return false;
+    if (a.pos.z * a.side <= H.netClear || !this.ballIncoming(a) || h.ball.dead) return false;
+    const lt = h.ball.lastTouch;
+    // (a feed is the drill's ball, set off the right button as ever: wantsSet)
+    if (!lt || lt.side === a.side || lt.kind === 'feed') return false;
+    const pred = h.ball.ensurePrediction(h.env);
+    const t = pred.descendThrough(a.pos.y + a.height + HANDS_UP, h.simTime);
+    if (t < 0 || t - h.simTime > CONTACT.setLook) return false;
+    const at = pred.posAt(t, this._b);
+    return at.z * a.side > H.netClear && Math.hypot(at.x - a.pos.x, at.z - a.pos.z) < H.near;
+  }
+
+  /** the ball each athlete's overhand press was for (one press per ball, as a set). A `Map` so that a flashback puts it back, as `setPressFor` */
+  private handsPressFor = new Map<Athlete, unknown>();
+
+  /**
+   * The right button on a ball `wantsHands`: the hands go up for an overhand pass, timed and played
+   * as the platform is (`tryPass`). A tap: it lapses as a tapped pass does if the ball never comes.
+   * One press per ball: a second press for the same ball does nothing.
+   */
+  pressHands(a: Athlete, t: number): void {
+    const lt = this.host.ball.lastTouch;
+    if (this.handsPressFor.has(a) && this.handsPressFor.get(a) === lt) return;
+    this.handsPressFor.set(a, lt);
+    const act = a.startAction('pass', t);
+    act.form = 'hands';
+    act.held = false;
+  }
+
   /** over their side of the net and no ball for one hand there: met where it is, it is theirs */
   private pastNet(p: V3, side: 1 | -1): boolean {
     return p.z * side <= 0 && !this.overTape(p, side);
