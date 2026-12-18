@@ -9,6 +9,7 @@ On a phone or tablet the game shows on-screen controls: a joystick under the lef
 - `touch-stick` moves the athlete with the left-thumb stick, and runs the approach when pushed out to the ring.
 - `touch-jump` loads a jump while JUMP is held and takes off on release.
 - `touch-hit` winds up while a finger is down on the right half in the air, aims by dragging, and swings on release.
+- `touch-hands` relabels BLOCK: `SET` for a ball dropping onto you from your side, `HANDS` for a slow ball from their side coming down onto your hands away from the net (an overhand pass, no jump loaded), `BLOCK` otherwise. [Serve Receive](./receive-drill.md) drives `HANDS` (Overhand on a phone).
 - `touch-replay` hides the stick and the buttons during a replay, and a touch skips the replay and presses nothing.
 - `touch-top-row` calls a set or a route, calls a play on the wheel, toggles the opposing block and pauses.
 - `touch-setting` chooses Auto, On or Off for `Touch controls`, in the Controls tab of Settings.
