@@ -85,10 +85,12 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
     keys: [
       { k: 'W A S D', a: 'Get behind the ball' },
       { k: 'E', a: 'Pass or dig. Press early and hold. Twice quickly: dive.' },
+      { k: 'Right mouse', a: 'Overhand, for a slow ball at head height. Press early, as for a pass.' },
     ],
     touch: [
       { k: 'Left thumb', a: 'Get behind the ball' },
       { k: 'PASS', a: 'Hold. Press early. Tap twice: dive.' },
+      { k: 'HANDS', a: 'BLOCK reads HANDS for a ball you can take overhand. Press early.' },
     ],
   },
   setter: {
@@ -163,7 +165,10 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
       { k: 'E', a: 'Pass or dig when it is your ball. Twice quickly: dive.' },
       { k: 'Shift + W  Left mouse', a: 'Approach when the set is yours, hold to wind up, release to swing' },
       { k: 'Space', a: 'Jump: to hit, or to block at the net' },
-      { k: 'Right mouse', a: 'Block at the net, set off it (press as it reaches your hands, release in the green)' },
+      {
+        k: 'Right mouse',
+        a: 'Block at the net, set off it (press as it reaches your hands, release in the green), their slow ball overhand',
+      },
       { k: '1 to 5  C', a: 'Call your route; C shows your routes and the play your setter called', hitters: true },
       {
         k: '1 to 4  C  H',
@@ -176,7 +181,7 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
       STICK_RUN,
       { k: 'PASS', a: 'Hold when it is your ball. Tap twice: dive.' },
       { k: 'JUMP  HIT', a: 'As in the Spike Drill' },
-      { k: 'BLOCK', a: 'Hold: hands up and jump, or set' },
+      { k: 'BLOCK', a: 'Hold: hands up and jump, or set. HANDS: their slow ball overhand' },
       { k: 'HIGH  GO …', a: "Top left: call your route; ROUTES shows them and your setter's play", hitters: true },
       { k: 'OH  MB  OPP', a: 'Top left: tap the hitter you set. Again before the pass: their next set', who: ['S', 'L'] },
       { k: 'PLAY', a: 'Top left: hold, slide onto a play and let go; from the end of a point until our pass', who: ['S'] },
@@ -241,7 +246,10 @@ export const ALL_CONTROLS: { kb: KeyGroup[]; touch: KeyGroup[] } = {
       title: 'Defend and set',
       rows: [
         { k: 'E', a: 'Pass / dig. Twice quickly: dive.' },
-        { k: 'Right mouse', a: 'Block at the net, set off it (press as it reaches your hands, release in the green)' },
+        {
+          k: 'Right mouse',
+          a: 'Block at the net, set off it (press as it reaches your hands, release in the green), their slow ball overhand',
+        },
         { k: '1  2  3  4', a: 'While you block: hands left, right, a wide Y, hidden. The same key again: the plain block' },
       ],
     },
@@ -297,7 +305,10 @@ export const ALL_CONTROLS: { kb: KeyGroup[]; touch: KeyGroup[] } = {
       title: 'Defend and set',
       rows: [
         { k: 'PASS', a: 'Hold. Tap twice: dive.' },
-        { k: 'BLOCK', a: 'Hold: hands up and jump. It sets when the ball drops onto you.' },
+        {
+          k: 'BLOCK',
+          a: 'Hold: hands up and jump. It sets when the ball drops onto you, and reads HANDS for their ball to take overhand.',
+        },
         { k: 'Slide on BLOCK', a: 'Hands left, right, up for a wide Y, down to hide them. Back to the middle: the plain block' },
       ],
     },

@@ -40,7 +40,7 @@
 // how wide one blocker's hands are as the AI reads them (`blockHalfWidth`, from `BLOCK`), a jump
 // serve met early loses its topspin (`serveEarlySpin`; the player's three serves are under
 // `SERVE`), the side dig, the dive and the overhand first ball (`sideReach`, `diveLow`,
-// `handsMaxSpeed`), the AI hitter's push into the hands (`pushSpeed`,
+// `handsMaxSpeed`; the player's overhand first ball off the right button, `handsReceive`), the AI hitter's push into the hands (`pushSpeed`,
 // `pushDrop`), how a ball off their block comes off the cover's arms (`covered`: how much of it the
 // coverer controls, by the ball's speed, the platform's timing, its edge, moving feet and reaching;
 // the rest pops up near them), the AI's serves always in (`serveSafe`, and `serveSafeApex` for one
@@ -756,6 +756,18 @@ export const CONTACT = {
    */
   playBack: { out: 0.9, depth: 3.5, near: 1.5, edge: 1.5, y: 2.4, apex: 5.0 },
   handsMaxSpeed: 15,
+  /**
+   * The player's overhand first ball: the right button (the hands: it blocks and sets too) plays a
+   * ball from the other team overhand when it will come down through the hands' height on our side
+   * within `CONTACT.setLook` s, no more than `near` m from the player (as a set: a ball further off
+   * is one to run to first), with the player on their feet and both them and that point more than
+   * `netClear` m off the net. Closer to the net it blocks: a blocker stands an arm's length off the
+   * net (about 0.3 to 0.5 m), so 1 m keeps every block a block, a late press on a spike included,
+   * and a ball dropping onto a front-row player at the net is one they step back from first, as a
+   * real one does on a free ball. Our own judgement, no study. The touch is the AI's overhand pass
+   * (`AI.overhand`), timed like the platform (`TIMING.passLead`).
+   */
+  handsReceive: { netClear: 1.0, near: 2.5 },
   /**
    * Shanks: a ball arriving at 22 m/s or more (from 12 m/s up) off a mistimed platform (Late / Early;
    * `shankGood` as likely off a Good one), or off the edge of it, is shanked `shank` of the time: it
