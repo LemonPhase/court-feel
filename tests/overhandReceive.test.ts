@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { CONTACT, SIM, TIMING } from '../src/config';
+import { ASSIST, CONTACT, SIM, TIMING } from '../src/config';
 import { idleIntent, type UserAction } from '../src/game/intent';
 import type { TouchKind } from '../src/game/ballEntity';
 import { scene } from './scene';
@@ -11,10 +11,7 @@ import { scene } from './scene';
 // forearms. At the net the right button still blocks.
 
 const FRAME = 1 / 60;
-/**
- * A waist-high ball: this far (m) under the hands it goes by under them, out of their reach
- * (`CONTACT.setRadius`, with the reach below the hands as forgiving as a dig's, `tryPass`)
- */
+/** a waist-high ball: this far (m) under the hands it goes by under them, far out of their reach (`CONTACT.setRadius`) */
 const LOW = 1.1;
 const STEPS = Math.round(FRAME * SIM.hz);
 
@@ -23,8 +20,12 @@ interface Receive {
   at?: { x: number; z: number };
   /** the ball's flight time from the far court to the passer (s): shorter is harder */
   time?: number;
-  /** where the ball is aimed: the passer's hands, their waist (`LOW` m under the hands: it drops below them first) or their platform */
-  aim?: 'hands' | 'low' | 'platform';
+  /** where the ball is aimed: the passer's hands, or their platform */
+  aim?: 'hands' | 'platform';
+  /** the ball aimed this far (m) under the hands: it comes down through head height in front of them, so the hands go up for it */
+  below?: number;
+  /** the player's aim assist (default none: a scene's player has every assist off) */
+  assist?: number;
   /** frames before the ball arrives that the button goes down, each press its own (the default: the ideal pass lead) */
   before?: number[];
   /** the button pressed */
@@ -38,28 +39,24 @@ interface Receive {
 function receive(o: Receive = {}) {
   const { at = { x: 0, z: 6 }, time = 1.1, aim = 'hands', button = 'block', kind = 'serve', side = -1 } = o;
   // (the dice held at a half: a touch is graded on its timing and form alone)
-  const s = scene({ dice: { roll: 0.5 } });
+  const s = scene({ dice: { roll: 0.5 }, hooks: { aimAssist: () => o.assist ?? 0 } });
   const me = s.athlete('L', 1, { x: at.x, z: at.z, yaw: 0 }, { user: true });
   const seat = s.sim.seats[0];
   const P = aim === 'platform' ? s.sim.contact.platformPoint(me, new THREE.Vector3()) : s.sim.contact.handsPoint(me, new THREE.Vector3());
-  if (aim === 'low') P.y -= LOW;
+  P.y -= o.below ?? 0;
   s.send({ from: { x: P.x, y: 2.8, z: -6 }, to: { x: P.x, y: P.y, z: P.z }, time }, { athlete: null, kind, side });
   const arrive = Math.round(time / FRAME);
   const presses = (o.before ?? [Math.round(TIMING.passLead / FRAME)]).map((b) => arrive - b);
   const actions: string[] = [];
-  let firstPass: unknown = null;
   for (let f = 0; f < arrive + 60; f++) {
     const hands = idleIntent();
     if (presses.includes(f)) hands.pressed.push(button);
     if (presses.some((p) => f === p + 2)) hands.released.push(button);
     seat.hear(FRAME, hands);
-    if (presses.includes(f) && me.action) {
-      actions.push(me.action.kind);
-      if (me.action.kind === 'pass') firstPass ??= me.action;
-    }
+    if (presses.includes(f) && me.action) actions.push(me.action.kind);
     for (let i = 0; i < STEPS; i++) s.step();
   }
-  return { me, s, touch: s.touches[0]?.ev, actions, firstPass };
+  return { me, s, touch: s.touches[0]?.ev, actions };
 }
 
 describe('the player takes a ball from the other side overhand (the right button)', () => {
@@ -84,9 +81,32 @@ describe('the player takes a ball from the other side overhand (the right button
 
   it('a ball that drops below the hands before it gets to you is not played overhand: no touch', () => {
     // (it comes down through head height in front of them, so the hands go up for it, and it goes by under them)
-    const r = receive({ aim: 'low' });
+    const r = receive({ below: LOW });
     expect(r.actions).toEqual(['pass']);
     expect(r.touch).toBeUndefined();
+  });
+
+  it('a ball at the forehead is played overhand, Perfect on time', () => {
+    const r = receive({ below: 0.2 });
+    expect(r.touch?.form).toBe('hands');
+    expect(r.touch?.grade).toBe('Perfect');
+  });
+
+  it('a ball at the face is played off the centre of the hands: never Perfect, aim assist or not', () => {
+    for (const assist of [0, ASSIST.aim]) {
+      const r = receive({ below: 0.5, assist });
+      expect(r.touch?.form).toBe('hands');
+      expect(r.touch?.grade).toBe('Good');
+      expect(r.touch?.note).toBe('Off the hands');
+    }
+  });
+
+  it('a ball at the shoulders goes under the hands, aim assist or not: nothing is played under the chin', () => {
+    for (const assist of [0, ASSIST.aim]) {
+      const r = receive({ below: 0.6, assist });
+      expect(r.actions).toEqual(['pass']);
+      expect(r.touch).toBeUndefined();
+    }
   });
 
   it('a hard ball taken overhand is never Perfect: the hands cannot hold it', () => {
