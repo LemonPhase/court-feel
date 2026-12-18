@@ -579,11 +579,50 @@ export const CONTACT = {
   },
   /**
    * The setter's dump (front row only): the second ball sent over the net, from no more than
-   * `maxOff` m off it. `short` lands just behind the block, `deep` in the far corner (home-side
-   * coordinates, mirrored for the other side); it peaks `apexShort` / `apexDeep` m above the
-   * tape, and a green or a good one clears the tape by at least `clear` m.
+   * `maxOff` m off it. `short` lands behind the block, `deep` in the far corner (home-side
+   * coordinates, mirrored for the other side); a green or a good one clears the tape by at least
+   * `clear` m.
+   *
+   * At the top of a jump it is one hand's ball (issue #186: "the setter's dump needs to be
+   * improved"; two hands under the tape lobbed it, and their six played 19 of 19). One hand meets it
+   * `hand` m under the fingertips of the standing reach plus the jump, a palm under them as a
+   * spike's contact is (`Athlete.idealContact`): the hand away from the net, which gets behind the
+   * ball (a setter facing the left pin dumps left-handed; `CHARACTER.oneHand` draws it). The body goes up for it with
+   * `jump` of its standing jump: all of it, where a jump set takes `PLAYER.setJump.height` of it. On
+   * the set's hop the 1.9 m setter's hand met the ball at 2.59 m, its underside 5 cm over the
+   * 2.43 m tape: no room to send it anywhere but up. A setter going up to attack on two goes up as
+   * high as they get, and on the full jump the ball is met at 2.76 m. From there it goes the
+   * flattest way that still clears the tape, no faster than `speed` m/s: a dump is pushed with the
+   * fingers, not swung at, and `speed` is what the two-hand deep dump already left the hands at
+   * (9.7 m/s measured), our own ceiling, not a measurement of a real one. A ball dropped from
+   * 2.76 m takes 0.74 s to fall, so the short one is down in about 0.8 s and nothing tuned makes it
+   * sooner; from further off the net it has to rise to clear the tape and takes longer. One only
+   * good, not green, comes off the hand looser: up to `loose` m higher over the tape (our own estimate). The flight
+   * is looked for within `time` s. With the hand not over the tape (from the floor, a press so late
+   * the ball has dropped) a ball cannot go down: it is the two-hand push it was, peaking
+   * `apexShort` / `apexDeep` m above the tape.
+   *
+   * `short` is the open floor of a team in base defence, as their six stand at our second ball
+   * (measured in a match: blockers at the net at x = -3.9, 0.3 and 3.1, the back row 6.2 m and 8.5 m
+   * deep): 2.8 m or more from each of them. Coaches name it the same way: "the widest open space
+   * near the front of the court" (Volleyball Vault, read as a search summary: the page is blocked
+   * from here). It was 1.2 m along and 1.7 m back, 1.6 m from their middle, who played 11 of 12
+   * there and still 7 of 8 with the ball flat. Not done: aiming where their players are not at the
+   * touch (the ball would know more than the setter sees; the spot is yours to pick, short or deep).
    */
-  dump: { maxOff: 1.6, short: { x: -1.2, z: -1.7 }, deep: { x: -3.4, z: -7.6 }, apexShort: 0.5, apexDeep: 1.0, clear: 0.1 },
+  dump: {
+    maxOff: 1.6,
+    short: { x: -1.7, z: -2.6 },
+    deep: { x: -3.4, z: -7.6 },
+    apexShort: 0.5,
+    apexDeep: 1.0,
+    clear: 0.1,
+    hand: 0.16,
+    jump: 1,
+    speed: 10,
+    loose: 0.35,
+    time: [0.3, 2] as [number, number],
+  },
   setCentreOk: 0.15,
   /** set spread (m, 1 sd along the net; off the net and in height are smaller): green, then good from best to worst */
   setSpreadGreen: 0.03,

@@ -4,7 +4,7 @@ A link with a `mode` parameter skips the start screen and starts that drill dire
 
 ## Sub-features
 
-- `link-mode` starts the drill named by `mode`: `free`, `spike`, `block`, `receive`, `setter`, `rally`.
+- `link-mode` starts the drill named by `mode`: `free`, `spike`, `block`, `receive`, `setter`, `serve`, `rally`, `match`.
 - `link-pos` plays the position named by `pos`: `OH`, `OPP`, `MB`, `S`, `L`.
 - `link-cam` overrides the camera with `cam=fp` or `cam=tp`.
 - `link-hand` overrides the hitting hand with `hand=left` or `hand=right`.

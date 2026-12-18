@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AI, COURT, SERVE, type ServeKind } from '../config';
+import { AI, COURT, PLAYER, SERVE, type ServeKind } from '../config';
 import type { Rng } from '../core/mathx';
 import type { Athlete } from '../game/athlete';
 import type { AiHost, Brain } from '../game/brains';
@@ -49,6 +49,13 @@ export class ServerBrain implements Brain {
     this.t = 0;
     this.plan = null;
     this.swung = false;
+    // The run-up is planned for an ordinary plant (`planApproach`), so the body is given one: what
+    // a hitter's run inside left on it (`AI.insideRun`: more of the run kept through the plant)
+    // must not go into the serve. A middle who served in a match kept it, flew a metre past its
+    // own toss and the serve was taken again. (Turned down: taking the serve again sooner, and
+    // floats only for middles: the toss would still come down unhit, or the serve be taken away.)
+    this.athlete.plantCarry = PLAYER.plantCarry;
+    this.athlete.swingCarry = 0;
   }
 
   get spot() {

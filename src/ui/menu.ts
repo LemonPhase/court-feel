@@ -1,4 +1,5 @@
 import {
+  BEST_OF,
   ASSIST,
   BODY,
   GRAPHICS_SETTINGS,
@@ -25,12 +26,14 @@ import {
 } from '../config';
 import { BUILD_LABEL } from '../core/build';
 import { isCustomBody, resolveBody, setBodyValue, spikeReach, topSpikeKmh } from '../game/body';
+import type { MatchReport } from '../game/matchStats';
 import { isModeId, MODE_INFO, type ModeId } from '../game/modes/mode';
 import type { Lesson } from '../game/tutorial';
 import { applyHelpLevel, helpLevelOf } from '../core/helpLevel';
 import { athleteStats } from './athleteStats';
-import { ALL_CONTROLS, COMING_FORMATS, DRILL_INFO, HITTERS, PLAY_MODES, SETTER_CALLS, TRAIN_MODES, type KeyHint } from './drillInfo';
+import { ALL_CONTROLS, DRILL_INFO, HITTERS, MATCH_LENGTHS, PLAY_MODES, SETTER_CALLS, TRAIN_MODES, type KeyHint } from './drillInfo';
 import { ICONS, type IconName } from './icons';
+import { matchEndSide, matchEndView } from './matchEnd';
 import { buildPlayDesigner } from './playDesigner';
 
 /** the start screen's sections */
@@ -167,6 +170,10 @@ export interface MenuCallbacks {
   resume(): void;
   restart(): void;
   quit(): void;
+  /** the match being played is over: its result and the player's numbers (null: no match, or one still being played) */
+  matchEnd(): MatchReport | null;
+  /** the end of a match's PLAY AGAIN: another match, as the same player */
+  playAgain(): void;
   settingsChanged(): void;
   /** the venue the court is standing in: a link's `venue=` can make it differ from the saved one */
   venue(): VenueId;
@@ -193,6 +200,8 @@ export class Menu {
   private view: View = 'home';
   /** the drill selected under Train */
   private trainSel: ModeId = 'spike';
+  /** the game picked under Play */
+  private playSel: ModeId = 'rally';
   /** a drill has been started from this browser before: Home says "pick up where you left off" */
   private played = false;
   /** the drill last started: what is remembered for the next visit (a drill only picked in a list is not) */
@@ -246,6 +255,14 @@ export class Menu {
   private pauseOnly: HTMLElement[] = [];
   /** the pause dialog is showing the end of the lesson (null: it is the pause menu) */
   private finished: 'clean' | 'done' | null = null;
+  /** the pause dialog is showing the end of a match: its report (null: it is the pause menu, or the lesson's end) */
+  private end: MatchReport | null = null;
+  /** the end of a match: MATCH OVER and its length, over the title */
+  private pauseEyebrow!: HTMLElement;
+  /** the end of a match: the sets won and lost, and each set's points */
+  private endScore!: HTMLElement;
+  private endSets!: HTMLElement;
+  private changePosBtn!: HTMLButtonElement;
   /** which lesson the end-of-lesson dialog is about */
   private finishedLesson: Lesson = 'spike';
 
@@ -265,6 +282,7 @@ export class Menu {
     }
     this.lastPlayed = this.mode;
     if (TRAIN_MODES.includes(this.mode)) this.trainSel = this.mode;
+    if (PLAY_MODES.includes(this.mode)) this.playSel = this.mode;
 
     // ------------------------------------------------------------ start screen
     this.start = h('div', 'menu');
@@ -657,7 +675,7 @@ export class Menu {
       'play',
       'play',
       'Six a side',
-      'Win the point in your position. Open rallies today; sets and full matches are on the way.',
+      'Win the point in your position: open rallies, or a match to 25 with real rotations and your own serve.',
       PLAY_MODES.map((m) => MODE_INFO[m].title).join(' · '),
     );
     door(
@@ -740,31 +758,29 @@ export class Menu {
   // ---------------------------------------------------------------- play
 
   private buildPlay(): HTMLElement {
-    const mode = PLAY_MODES[0];
-    const info = DRILL_INFO[mode];
     const view = h('section', 'view view-split');
     const list = h('div', 'list-col');
     list.append(txt('h1', 'view-t', 'Play'), txt('p', 'view-s', 'Six a side, you in your position.'));
     const rows = h('div', 'rows');
     rows.setAttribute('role', 'group');
     rows.setAttribute('aria-label', 'Game');
-    const row = (title: string, short: string, tag: string, ready: boolean) => {
-      const b = btn(`row${ready ? ' on' : ''}`);
+    const buttons = new Map<ModeId, HTMLButtonElement>();
+    for (const id of PLAY_MODES) {
+      const b = btn('row');
       const main = h('span', 'row-main');
-      main.append(txt('span', 'row-t', title), txt('span', 'row-s', short));
-      b.append(main, txt('span', `tag ${ready ? 'ready' : 'soon'}`, tag));
-      if (ready) b.setAttribute('aria-pressed', 'true');
-      else b.disabled = true;
+      main.append(txt('span', 'row-t', MODE_INFO[id].title), txt('span', 'row-s', DRILL_INFO[id].short));
+      b.append(main, txt('span', 'tag', DRILL_INFO[id].tag));
+      b.onclick = () => this.selectMode(id);
+      b.ondblclick = () => this.go(id);
+      buttons.set(id, b);
       rows.append(b);
-      return b;
-    };
-    row(MODE_INFO[mode].title, info.short, 'Ready', true).ondblclick = () => this.go(mode);
-    for (const f of COMING_FORMATS) row(f.title, f.short, 'Soon', false);
+    }
     list.append(rows);
 
     const panel = h('div', 'panel');
+    const title = h('h2', 'panel-t');
+    const about = h('p', 'panel-b');
     const scored = h('p', 'panel-n');
-    scored.append(txt('b', '', 'Ends'), ` · ${info.scored}`);
     const mid = h('div', 'panel-mid');
     const calls = h('div', 'block block-keys');
     const callList = h('div', 'calls');
@@ -789,6 +805,20 @@ export class Menu {
       plays,
     );
     const setup = h('div', 'panel-setup');
+    // a match's length (the Mini Rally has no end)
+    const length = h('div', 'block');
+    length.append(
+      txt('div', 'eyebrow', 'Match'),
+      this.chipGroup(
+        'Match length',
+        MATCH_LENGTHS,
+        () => BEST_OF.indexOf(this.settings.bestOf),
+        (i) => {
+          this.settings.bestOf = BEST_OF[i];
+          this.cb.settingsChanged();
+        },
+      ),
+    );
     const net = h('div', 'block');
     net.append(
       txt('div', 'eyebrow', 'Net'),
@@ -802,13 +832,22 @@ export class Menu {
         },
       ),
     );
-    setup.append(this.posPicker(), net);
+    setup.append(this.posPicker(), length, net);
     mid.append(calls, setup);
     const foot = h('div', 'panel-foot');
-    const go = this.playButton('PLAY', () => this.go(mode));
+    const go = this.playButton('PLAY', () => this.go(this.playSel));
     this.mainBtns.set('play', go);
     foot.append(this.viewPicker(), h('span', 'foot-gap'), go);
-    panel.append(txt('h2', 'panel-t', MODE_INFO[mode].title), txt('p', 'panel-b', info.about), scored, mid, foot);
+    panel.append(title, about, scored, mid, foot);
+    this.syncs.push(() => {
+      for (const [id, b] of buttons) setOn(b, id === this.playSel);
+      const d = DRILL_INFO[this.playSel];
+      title.textContent = MODE_INFO[this.playSel].title;
+      about.textContent = d.about;
+      scored.replaceChildren(txt('b', '', 'Ends'), ` · ${d.scored}`);
+      // (not `hidden`: a block's own display rule would win over it)
+      length.style.display = this.playSel === 'match' ? '' : 'none';
+    });
     view.append(list, panel);
     return view;
   }
@@ -899,7 +938,10 @@ export class Menu {
     pause.setAttribute('aria-label', 'Paused');
     const box = h('div', 'pause-box');
     const main = h('div', 'pause-main');
+    this.pauseEyebrow = h('div', 'eyebrow');
     this.pauseTitle = txt('div', 'pause-t', 'Paused');
+    this.endScore = h('div', 'end-score');
+    this.endSets = h('div', 'end-sets');
     this.pauseSub = h('div', 'pause-s');
     this.pauseBody = h('div', 'pause-b');
     this.pauseNote = h('div', 'pause-n');
@@ -907,9 +949,17 @@ export class Menu {
     this.pauseAsk.style.display = 'none';
     this.resumeBtn = h('button', 'play-btn');
     this.resumeBtn.type = 'button';
-    this.resumeBtn.onclick = () => this.cb.resume();
+    this.resumeBtn.onclick = () => (this.end ? this.cb.playAgain() : this.cb.resume());
     const restart = btn('ghost-btn', 'Restart drill');
     restart.onclick = () => this.cb.restart();
+    // the end of a match: the start screen's Play, where the position is picked, with Match selected
+    this.changePosBtn = btn('ghost-btn', 'Change position');
+    this.changePosBtn.onclick = () => {
+      this.selectMode('match');
+      this.cb.quit();
+      // (after the start screen is up: a visitor the lesson is still offered to is shown Home first)
+      this.setView('play');
+    };
     this.quitBtn = btn('ghost-btn quiet', 'Quit to menu');
     this.quitBtn.onclick = () => this.cb.quit();
     const sett = btn('ghost-btn', 'Settings');
@@ -919,7 +969,10 @@ export class Menu {
     this.skipTutorialBtn.style.display = 'none';
     this.skipTutorialBtn.onclick = () => this.cb.skipTutorial();
     main.append(
+      this.pauseEyebrow,
       this.pauseTitle,
+      this.endScore,
+      this.endSets,
       this.pauseSub,
       this.pauseBody,
       this.pauseAsk,
@@ -927,6 +980,7 @@ export class Menu {
       restart,
       sett,
       this.skipTutorialBtn,
+      this.changePosBtn,
       this.quitBtn,
       this.pauseNote,
       buildTag(),
@@ -937,11 +991,28 @@ export class Menu {
     return pause;
   }
 
-  /** the pause menu's right side: the keys of the drill being played, and the settings changed most mid-game */
+  /**
+   * The pause menu's right side: the keys of the drill being played, and the settings changed most
+   * mid-game. At the end of a match: the player's numbers of it (src/ui/matchEnd.ts).
+   */
   private drawPauseSide(): void {
     const playing = this.cb.playing();
     const side = this.pauseSide;
     side.replaceChildren();
+    if (this.end) {
+      const view = matchEndView(this.end);
+      const { nodes, practise } = matchEndSide(view);
+      const drill = view.next.drill;
+      // the drill that trains it, as the position being played
+      if (practise && drill)
+        practise.onclick = () => {
+          this.showPause(false);
+          this.selectMode(drill);
+          this.go(drill);
+        };
+      side.append(...nodes);
+      return;
+    }
     if (playing) {
       const keys = h('div', 'block');
       keys.append(txt('div', 'eyebrow', 'Keys for this drill'), ...drillKeys(playing.mode, playing.pos));
@@ -992,6 +1063,7 @@ export class Menu {
   selectMode(id: ModeId): void {
     this.mode = id;
     if (TRAIN_MODES.includes(id)) this.trainSel = id;
+    if (PLAY_MODES.includes(id)) this.playSel = id;
     this.sync();
   }
 
@@ -1017,7 +1089,10 @@ export class Menu {
     if (!v) {
       this.closeSettings();
       this.finished = null;
+      this.end = null;
     } else {
+      // a match that is over has one thing to say, however the pause came (its own end, Esc, a lost mouse)
+      this.end = this.finished ? null : this.cb.matchEnd();
       if (!was) {
         this.drawPauseSide();
         // it opens at the top, wherever it was scrolled to last time
@@ -1047,11 +1122,28 @@ export class Menu {
 
   private syncPause(): void {
     const f = this.finished;
+    const end = this.end ? matchEndView(this.end) : null;
     const playing = this.cb.playing();
-    this.pause.setAttribute('aria-label', f ? 'Tutorial complete' : 'Paused');
-    this.pauseTitle.textContent = f ? "You're on the court." : 'Paused';
+    this.pause.setAttribute('aria-label', end ? 'Match over' : f ? 'Tutorial complete' : 'Paused');
+    this.pause.classList.toggle('end', !!end);
+    this.pauseEyebrow.textContent = end?.label ?? '';
+    this.pauseEyebrow.style.display = end ? '' : 'none';
+    this.pauseTitle.textContent = end ? end.title : f ? "You're on the court." : 'Paused';
+    this.pauseTitle.classList.toggle('win', end?.won === true);
+    this.pauseTitle.classList.toggle('lose', end?.won === false);
+    this.endScore.textContent = end?.score ?? '';
+    this.endScore.style.display = end ? '' : 'none';
+    // each set's points, in the colour of who took it (and "won" or "lost" for a screen reader)
+    this.endSets.replaceChildren(
+      ...(end?.sets ?? []).map((s) => {
+        const e = txt('span', s.won ? 'won' : 'lost', s.text);
+        e.setAttribute('aria-label', `${s.text}, ${s.won ? 'won' : 'lost'}`);
+        return e;
+      }),
+    );
+    this.endSets.style.display = end?.sets.length ? '' : 'none';
     this.pauseSub.textContent = playing ? `${MODE_INFO[playing.mode].title} · ${POSITIONS[playing.pos].name}` : '';
-    this.pauseSub.style.display = playing && !f ? '' : 'none';
+    this.pauseSub.style.display = playing && !f && !end ? '' : 'none';
     const lesson = this.finishedLesson;
     const serve = lesson !== 'spike';
     const what = serve
@@ -1068,9 +1160,16 @@ export class Menu {
       : 'The <b>Spike Drill</b> is under Train, and the <b>tutorial</b> under Learn.';
     this.pauseNote.style.display = f ? '' : 'none';
     this.pauseAsk.style.display = f && this.suggested ? '' : 'none';
-    this.resumeBtn.innerHTML = f ? (serve ? 'KEEP SERVING' : 'KEEP HITTING') : 'RESUME<kbd class="only-kb">ESC</kbd>';
+    this.resumeBtn.innerHTML = end
+      ? 'PLAY AGAIN<kbd class="only-kb">N</kbd>'
+      : f
+        ? serve
+          ? 'KEEP SERVING'
+          : 'KEEP HITTING'
+        : 'RESUME<kbd class="only-kb">ESC</kbd>';
+    this.changePosBtn.style.display = end ? '' : 'none';
     this.quitBtn.textContent = f ? 'Choose another drill' : 'Quit to menu';
-    for (const b of this.pauseOnly) b.style.display = f ? 'none' : '';
+    for (const b of this.pauseOnly) b.style.display = f || end ? 'none' : '';
   }
 
   /**

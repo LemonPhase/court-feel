@@ -11,7 +11,7 @@ import type { Mode, ModeId } from '../game/modes/mode';
 import type { Tutorial } from '../game/tutorial';
 import type { Effects } from '../fx/effects';
 import type { Hud } from './hud';
-import { SET_PLAYS } from '../game/plays';
+import { SET_PLAYS, type SetPlay } from '../game/plays';
 import { SET_PICKS, type SetPick } from '../game/setterCalls';
 import { callCss } from '../game/callRuns';
 import type { RouteView } from '../game/routes';
@@ -113,7 +113,7 @@ export interface TouchHost {
   readonly simTime: number;
   readonly me: Athlete;
   readonly contact: Pick<ContactSystem, 'wantsSet'>;
-  readonly mode: Pick<Mode, 'setterPicks'> | null;
+  readonly mode: Pick<Mode, 'setterPicks' | 'userServing' | 'finished'> | null;
   readonly modeId: ModeId;
   readonly position: PositionId;
   readonly inMenu: boolean;
@@ -608,8 +608,8 @@ export class TouchControls {
     if (this.replayBtn.style.display !== rd) this.replayBtn.style.display = rd;
     const rl = replaying ? 'CAM' : 'REPLAY';
     if (this.replayBtn.textContent !== rl) this.replayBtn.textContent = rl;
-    // Mini Rally: no rep to reset (the pause menu restarts it)
-    const resetD = g.modeId === 'rally' ? 'none' : '';
+    // Mini Rally: no rep to reset (the pause menu restarts it). A match: only once it is over, to play another
+    const resetD = g.modeId === 'rally' || (g.modeId === 'match' && !g.mode?.finished?.()) ? 'none' : '';
     if (this.resetBtn.style.display !== resetD) this.resetBtn.style.display = resetD;
     const score = g.hud.scoreShort;
     if (this.scoreEl.dataset.score !== score) {
@@ -623,10 +623,14 @@ export class TouchControls {
     // drill context: set calls / feed types / toss
     // (the setter's chips follow who they can pick: the front row's dump comes and goes with ROW)
     const picks = g.tutorial.active ? null : (g.mode?.setterPicks?.() ?? null);
-    const key = `${g.modeId}:${g.position}:${g.tutorial.active ? 'tut' : ''}:${picks?.join(',') ?? ''}`;
+    // (a match: your routes change with your place in the rotation, and your own serve has its chips)
+    const serving = !!g.mode?.userServing?.();
+    const routes = g.modeId === 'match' ? (g.routeView()?.plays ?? null) : null;
+    const turn = g.modeId === 'match' ? `:${serving ? 'serve' : ''}:${routes?.map((p) => p.short).join(',') ?? ''}` : '';
+    const key = `${g.modeId}:${g.position}:${g.tutorial.active ? 'tut' : ''}:${picks?.join(',') ?? ''}${turn}`;
     if (key !== this.chipsFor) {
       this.chipsFor = key;
-      this.buildChips(picks);
+      this.buildChips(serving ? null : picks, serving, routes);
     }
     this.drawCalls();
   }
@@ -678,7 +682,7 @@ export class TouchControls {
     ring.classList.toggle('full', frac >= 0.99);
   }
 
-  private buildChips(picks: readonly SetPick[] | null): void {
+  private buildChips(picks: readonly SetPick[] | null, serving = false, routes: readonly SetPlay[] | null = null): void {
     const g = this.g;
     for (const id of ['feed', 'auto', 'vsblock', 'play', 'row', 'help', 'd1', 'd2', 'd3', 'd4', 'd5'] as PadButton[])
       this.buttons.delete(id);
@@ -692,7 +696,7 @@ export class TouchControls {
       return e;
     };
     const toss = this.buttons.get('toss')!;
-    toss.style.display = g.modeId === 'free' || g.modeId === 'serve' ? '' : 'none';
+    toss.style.display = g.modeId === 'free' || g.modeId === 'serve' || serving ? '' : 'none';
     // you set: tap a hitter to pick them, again for their next set (once the pass is played: a high ball);
     // PLAY opens the play wheel (then tap a play). Setter Drill: ROW puts you in the front row, where DUMP is on.
     // tutorial reps: no set-call chips and no block toggle (one Outside story, block off)
@@ -703,10 +707,13 @@ export class TouchControls {
       if (g.modeId === 'setter' || g.position === 'S') chip('play', 'PLAY');
       if (g.modeId === 'setter') chip('row', 'ROW');
       // Mini Rally: you can't get to the second ball, a team-mate takes it
-      if (g.modeId === 'rally') chip('help', 'HELP');
+      if (g.modeId === 'rally' || g.modeId === 'match') chip('help', 'HELP');
     }
     // your route as a hitter: a chip per route, by its call (1-5); ROUTES opens the route panel
-    const calls = !setter && !g.tutorial.active && (g.modeId === 'spike' || g.modeId === 'rally') && SET_PLAYS[g.position];
+    const calls =
+      g.modeId === 'match'
+        ? !setter && !serving && routes
+        : !setter && !g.tutorial.active && (g.modeId === 'spike' || g.modeId === 'rally') && SET_PLAYS[g.position];
     if (calls) {
       calls.forEach((p, i) => this.callChips.push({ e: chip(`d${i + 1}` as PadButton, p.short.toUpperCase()), route: i, html: '' }));
       chip('play', 'ROUTES');
@@ -715,7 +722,7 @@ export class TouchControls {
     if (this.enabled) this.g.hud.keyLabels = this.labels;
     if (g.modeId === 'spike' && !g.tutorial.active) chip('vsblock', 'VS BLOCK');
     // a serve lesson teaches one serve: no chips to pick another
-    if (g.modeId === 'serve' && !g.tutorial.active) {
+    if ((g.modeId === 'serve' && !g.tutorial.active) || serving) {
       el('span', 't-chip-l', this.chips, 'SERVE');
       chip('d1', '1');
       chip('d2', '2');

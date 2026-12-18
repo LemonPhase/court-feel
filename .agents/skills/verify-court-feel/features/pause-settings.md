@@ -11,6 +11,7 @@ Esc pauses a drill and opens the pause menu: resume, restart the drill, settings
 - `pause-quick` changes the view, the graphics level, the sensitivity or the volume from the pause menu.
 - `pause-restart` restarts the drill from rep 0.
 - `pause-quit` returns to the start screen.
+- `pause-end` the same dialog shows two endings in place of the pause menu, each with its own name in the state line's `dialog`: the end of a lesson (`Tutorial complete`: [Serve lessons](./serve-lessons.md)) and the end of a match (`Match over`: `match-end-screen` in [Match](./match.md)). Neither has `Restart drill` or `Settings`, and Esc closes both as it closes the pause menu.
 - `settings-open` opens the Settings sheet from the pause menu and from the start screen.
 - `settings-change` changes a slider, an on/off switch and a chip choice in their tabs, applied immediately.
 - `settings-reset` puts every tab back to the defaults in two presses and leaves the athlete alone.

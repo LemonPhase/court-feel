@@ -1,12 +1,13 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { AI, BALL, COURT, PLAYER, SIM, type PositionId } from '../src/config';
+import { AI, BALL, COURT, MATCH, PLAYER, SIM, type PositionId } from '../src/config';
 import { wrapAngle, yawFromDir } from '../src/core/mathx';
 import type { Athlete } from '../src/game/athlete';
 import type { TouchKind } from '../src/game/ballEntity';
 import { idleIntent } from '../src/game/intent';
 import type { MiniRally } from '../src/game/modes/miniRally';
 import { laneFor, SETTER_SPOT, setterTouchY } from '../src/game/plays';
+import { Rotation } from '../src/game/rotation';
 import { makeBall, stepBall, type V3 } from '../src/physics/ball';
 import { solveApex } from '../src/physics/solve';
 import { SetterBrain } from '../src/ai/setter';
@@ -231,6 +232,49 @@ describe('the defence reads their set (Mini Rally, perimeter)', () => {
       expect(a.off).toBeLessThan(0.5);
       expect(a.splitT).toBeCloseTo(hitT - AI.splitStep.dip - AI.splitStep.air, 2);
     }
+  });
+
+  it('the right back is stopped in its split step as their quick is hit, whoever plays right back: the setter, or the opposite when the setter is in the front row (a match)', () => {
+    // caught 3 m off its base as their quick goes up (a "middle" attack: the corners hold their base).
+    // A coach: stopped on or before contact, there or short of it
+    const feetAtTheHit = (setterFront: boolean) => {
+      const t = homeTeam();
+      if (setterFront) {
+        // a match's fourth rotation: the setter at 4, the opposite at 1
+        const rot = new Rotation();
+        rot.turns = 3;
+        const seats = Object.fromEntries(SLOTS.map((x) => [x, t.team.players.get(x)!])) as Record<Slot, Athlete>;
+        t.team.seatAll(seats, {
+          setterFront: true,
+          serverSlot: rot.serverSlot,
+          lineUp: {
+            receive: MATCH.receive[rot.turns],
+            server: MATCH.serverSpot,
+            keep: MATCH.keepOrder,
+            give: MATCH.orderFault.give,
+            free: false,
+          },
+        });
+        t.place('defense');
+      }
+      const slot: Slot = setterFront ? 'OPP' : 'S';
+      const rb = t.team.players.get(slot)!;
+      const base = t.team.formSpot('defense', slot);
+      expect(base.z).toBeGreaterThan(COURT.attackLine);
+      rb.place(base.x - 1, base.z - 3.2, 0);
+      t.touch('set', -1, { x: -SETTER_SPOT.x, y: 2.6, z: -SETTER_SPOT.z }, { x: -0.3, y: 3.2, z: -0.5 }, 3.6);
+      let driven: number | null = null;
+      t.run(1.2, () => {
+        const hit = t.team.hitAt();
+        const now = t.s.sim.simTime;
+        // in the hop, off the floor: the feet can't push
+        if (hit !== null && now >= hit - AI.splitStep.air + DT && now < hit)
+          driven = Math.max(driven ?? 0, Math.hypot(rb.cmd.moveX, rb.cmd.moveZ));
+      });
+      return driven;
+    };
+    expect(feetAtTheHit(false)).toBe(0);
+    expect(feetAtTheHit(true)).toBe(0);
   });
 
   it('the defenders are on their way before the hit: the setter is most of the way to the line', () => {
@@ -548,10 +592,12 @@ describe('the body follows the ball (Mini Rally)', () => {
     // our pass shanked flat across our court, from the back-row outside to our right sideline
     t.touch('pass', 1, { x: oh2.pos.x, y: 0.8, z: oh2.pos.z }, { x: 4.6, y: 0.75, z: 2.5 }, 2.4, oh2);
     // the body of each player who stands and watches it (before anyone is sent after it), step to
-    // step (not the setter's: it pivots in steps on its own side, below)
+    // step (not the setter's: it pivots in steps on its own side, below). (For a second: the
+    // libero, the one who watches, first takes its step up beside the pipe's run, `AI.pipe.clear`.
+    // It was watched for 0.6 s, its first two steps of a run across the court after the pass.)
     const last = new Map<Athlete, number>();
     let most = 0;
-    t.run(0.6, () => {
+    t.run(1, () => {
       for (const [a, b] of t.team.brains) {
         if (b.job !== 'base' || a === oh2 || b.slot === 'S' || !a.grounded || a.speed > 0.3) {
           last.delete(a);

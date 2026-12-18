@@ -76,7 +76,7 @@ const SEED = 2024;
 /** how long a fresh page may take to come up on a software GPU */
 const PAGE_MS = 300000;
 
-/** every drill, and the Mini Rally from each position: `good` autopilots miss now and then, so more of the code runs */
+/** every drill, and the Mini Rally and the Match from each position: `good` autopilots miss now and then, so more of the code runs */
 const RUNS = [
   { mode: 'free', pos: 'OH', bot: 'good' },
   { mode: 'spike', pos: 'OH', bot: 'perfect' },
@@ -95,6 +95,12 @@ const RUNS = [
   { mode: 'rally', pos: 'MB', bot: 'good' },
   { mode: 'rally', pos: 'S', bot: 'good' },
   { mode: 'rally', pos: 'L', bot: 'good' },
+  // a match: both teams rotate, the autopilot serves when its turn comes, a middle and the libero change places
+  { mode: 'match', pos: 'OH', bot: 'good' },
+  { mode: 'match', pos: 'OPP', bot: 'good' },
+  { mode: 'match', pos: 'MB', bot: 'good' },
+  { mode: 'match', pos: 'S', bot: 'good' },
+  { mode: 'match', pos: 'L', bot: 'good' },
 ];
 
 /**

@@ -163,6 +163,10 @@ const menu = new Menu(app, settings, {
     game.stopMode();
     enterMenu();
   },
+  matchEnd() {
+    return game.inMenu ? null : (game.mode?.matchReport?.() ?? null);
+  },
+  playAgain,
   settingsChanged() {
     saveSettings(settings);
     game.applySettings();
@@ -272,6 +276,29 @@ game.onTutorialDone = (clean, lesson) => {
   menu.syncTutorial();
   game.input.exitLock();
 };
+
+// a match is over, and its banner has had its moment: the game stops and the end screen comes up, with
+// the mouse free for its buttons. It is the pause dialog (`Menu.showPause` shows a match that is over
+// as its end), so Esc, another window and the touch button behave as they do in any pause.
+game.events.on('matchEnd', () => {
+  if (game.stopped || game.inMenu) return;
+  flow.pause();
+  // the screen says who won from here on: the banner is not left up under it, or over what is played next
+  game.hud.clearFlash();
+  // a key held as the last point ended (N for a re-serve) is not a press on the screen
+  game.input.clearEdges();
+  game.input.exitLock();
+});
+/** the end screen's PLAY AGAIN, and N while it is up: another match as the same player, played at once */
+function playAgain(): void {
+  if (game.stopped || !menu.pauseVisible) return;
+  // (a match that is over starts another on a restart, as N does on the court)
+  game.mode?.restartRep();
+  // the result is not left up over the new match's first serve
+  game.hud.clearFlash();
+  flow.resume();
+}
+game.onPlayAgain = playAgain;
 
 game.input.onPointerLockChange = (locked) => {
   if (locked) return flow.lockGranted();

@@ -228,6 +228,31 @@ export function solveSpeedToFloor(
   return th;
 }
 
+/**
+ * The flattest ball from `p0` to `target` over the net: the shortest flight, within `span` (s), that
+ * crosses the net plane with its centre at `netY` or higher and leaves no faster than `vMax` m/s.
+ * A longer flight goes higher over the net and leaves slower, so the shortest one that does both is
+ * found by halving. The velocity it leaves with goes into `out`; returns the time of flight (the
+ * longest of `span` if none in it does both).
+ */
+export function solveFlat(p0: V3, target: V3, netY: number, vMax: number, span: readonly [number, number], w0: V3, out: V3): number {
+  const ok = (T: number): boolean => {
+    solveFixedTime(p0, target, T, w0, out);
+    if (Math.hypot(out.x, out.y, out.z) > vMax) return false;
+    const c = netClearance(p0, out, w0);
+    return !!c && c.y >= netY;
+  };
+  let [lo, hi] = span;
+  if (ok(lo)) return lo;
+  while (hi - lo > H) {
+    const mid = (lo + hi) / 2;
+    if (ok(mid)) hi = mid;
+    else lo = mid;
+  }
+  ok(hi);
+  return hi;
+}
+
 /** minimal y the ball has while crossing z = 0 for a free flight (or null if never crosses) */
 /**
  * Where the ball crosses the net plane (null: it comes down first). `float`: fly it as that float
