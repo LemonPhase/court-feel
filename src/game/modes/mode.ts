@@ -32,7 +32,7 @@ export const isModeId = (v: unknown): v is ModeId => typeof v === 'string' && Ob
 /**
  * The screen, as a drill writes on it. The HUD is one; a drill does not import it. (The drills
  * still say what to show, word for word. Reporting what happened and leaving the words to the
- * display is the next step of docs/adr/0010.)
+ * display is the next step of the simulation running on its own.)
  */
 export interface DrillHud {
   /** the grade is drawn to one side, clear of the ball (a setter watching the set fly) */

@@ -17,6 +17,9 @@
 #     production build would move to the Actions runner and stop being the one every pull
 #     request preview and the dev site go through, and it adds a Vercel token to look after.
 #
+# vercel.json tells search engines not to index the dev site. Vercel does that itself for preview
+# URLs, but not for a custom domain assigned to a branch: if the dev domain changes, change it there too.
+#
 # `release` only moves forward. To take a bad release back, use Instant Rollback in Vercel, then
 # fix main and tag again (Vercel holds the next release until it is promoted after a rollback).
 name: Release

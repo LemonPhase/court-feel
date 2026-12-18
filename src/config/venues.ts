@@ -1,4 +1,4 @@
-// The five venues: looks and sound, except for the open sky (docs/adr/0009). Owner: the display.
+// The five venues: looks and sound, except for the open sky. Owner: the display.
 //
 // What each section controls:
 //
@@ -12,7 +12,7 @@ import { ARENA } from './display';
  * The venues: the same court in other places, chosen in Settings (Court) or with `venue=<id>` on a link.
  * A venue is how the place is drawn and lit and how its crowd sounds. The court, the net, the lines, the
  * free zone and the walls where a ball goes dead (`COURT`) are the same in every one. The single thing a
- * venue changes about play is `openSky` (docs/adr/0009). Colours are sRGB hex.
+ * venue changes about play is `openSky`. Colours are sRGB hex.
  */
 export type VenueId = 'hall' | 'games' | 'afterhours' | 'seaside' | 'rooftop';
 

@@ -16,7 +16,7 @@ import { PLAYER } from '../config';
  *
  * The order is Volleyball Canada's basic diving sheet's (and the bent, lifted legs it shows the men
  * with); no study has measured the joints of a volleyball dive. Where the simulation has the hands
- * is its own (`ContactSystem.platformPoint`): nothing here is read by the play (docs/adr/0008).
+ * is its own (`ContactSystem.platformPoint`): nothing here is read by the play.
  */
 export interface DivePose {
   /** the hips over the floor, and ahead of the body's spot (body heights) */

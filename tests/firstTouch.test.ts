@@ -11,7 +11,7 @@ import { offNet, passZone } from '../src/game/passZone';
 import type { V3 } from '../src/physics/ball';
 import { DT, scene } from './scene';
 
-// First touches vary with the ball that comes in (docs/first-touch/research.md, ADR 0017): a hard
+// First touches vary with the ball that comes in (docs/first-touch/research.md): a hard
 // or spinning ball spreads the pass, a topspin serve comes off the arms higher, the pass's spin is
 // the serve's, an attack is dug high toward the dig target, and a Perfect press is never worse than
 // semi-system and never shanked.

@@ -1039,7 +1039,7 @@ export class ContactSystem {
       note = 'Covered';
     }
     // a hard-driven ball off a mistimed or off-centre platform is shanked: it leaves the arms at a
-    // bad angle, wide and fast, and usually out of play. A Perfect press never is (ADR 0017)
+    // bad angle, wide and fast, and usually out of play. A Perfect press never is (src/game/firstTouch.ts says why)
     const badness = grade === 'Perfect' ? 0 : grade === 'Good' ? CONTACT.shankGood : 1;
     let pShank = grade === 'Perfect' ? 0 : CONTACT.shank * fast * Math.max(badness, clamp01(dBest / r));
     // (playability: the AI gets to the user's hard spike, but shanks a lot of them)

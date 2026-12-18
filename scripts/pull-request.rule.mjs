@@ -1,19 +1,36 @@
-// What a pull request's title says, and what it is held to: the rules themselves (docs/verification.md).
+// What a pull request's title says, and what it is held to: the rules themselves.
 //
 // Pure: no git, no network, no file is read. scripts/title-has-a-type.mjs and
 // scripts/same-play-as-base.mjs ask GitHub for the title and the trace tool for the comparison,
 // and this file decides, so the decisions can be tested case by case (tests/pullRequest.test.ts).
 //
-// Two rules:
-//   - A title starts with a known type (AGENTS.md, Git): `type: what changes` or
+// Three rules:
+//   - A title starts with a known type (`TYPE_MEANS`, below): `type: what changes` or
 //     `type(area): what changes`. Every check that treats one kind of change differently from
 //     another reads the type off the title, so a title with none is asked nothing by all of them.
+//   - Every commit's subject starts with one too: each commit is one concern, and its type says
+//     which. A subject git writes by itself (a merge, a revert) is left alone.
 //   - Every pull request is compared with the branch it goes into (`npm run trace:compare`), and
 //     only a feat or a fix may play differently. Every other type says of itself that nothing
 //     changes for the player, and has to print `same play`.
 
-/** the types a title may start with, and what AGENTS.md says each is */
-export const TYPES = ['feat', 'fix', 'perf', 'refactor', 'test', 'docs', 'ci', 'chore'];
+/**
+ * The types a title may start with, and what each says of the change. This is the one list: a
+ * title or a subject with no type is shown it, so no other page has to repeat it.
+ */
+export const TYPE_MEANS = {
+  feat: 'something new the player can do, see, hear or feel',
+  fix: 'something that was wrong and is now right',
+  perf: 'the same behaviour, running faster or smoother',
+  refactor: 'code reshaped, with nothing changed for the player',
+  test: 'unit tests or the end-to-end run only',
+  docs: 'the README, AGENTS.md, screenshots',
+  ci: 'the GitHub workflows',
+  chore: 'tooling, dependencies, agent files and other housework',
+};
+export const TYPES = Object.keys(TYPE_MEANS);
+/** the list as a failure says it */
+const WHICH_IS_WHICH = `A type says what kind of change it is: ${TYPES.map((type) => `${type} (${TYPE_MEANS[type]})`).join(', ')}.`;
 /** the types that may play differently from the branch they go into: a change the player notices */
 export const MAY_DIFFER = ['feat', 'fix'];
 
@@ -70,8 +87,30 @@ export function titled({ title, number, runId }) {
     type,
     failures: [
       `The title "${title}" does not start with a type. ` +
-        `Start it with one of ${either(TYPES)} (AGENTS.md, Git, says which is which), as in ${edit(number, retitled(title))}, ` +
+        `${WHICH_IS_WHICH} Start it with one of ${either(TYPES)}, as in ${edit(number, retitled(title))}, ` +
         `${rerunAfter(runId, 'a title')}.`,
+    ],
+  };
+}
+
+/** a subject git writes by itself */
+const WRITTEN_BY_GIT = /^(Merge |Revert "|fixup! |squash! )/;
+
+/**
+ * The commit check: `failures` is empty when every commit's subject starts with a known type, as
+ * the title does. `subjects`: the first line of each commit of the pull request, oldest first.
+ * `base`: the branch it goes into, for the command that rewords them.
+ */
+export function commitsTitled({ subjects, base = 'origin/main' }) {
+  const untyped = subjects.filter((subject) => !WRITTEN_BY_GIT.test(subject) && !typeOf(subject));
+  if (untyped.length === 0) return { failures: [] };
+  return {
+    untyped,
+    failures: [
+      `${untyped.length === 1 ? 'One commit has a subject' : `${untyped.length} commits have subjects`} that ${untyped.length === 1 ? 'does' : 'do'} not start with a type: ` +
+        `${untyped.map((subject) => `"${subject}"`).join(', ')}. ` +
+        `${WHICH_IS_WHICH} Start each with one of ${either(TYPES)}, as in "${retitled(untyped[0])}": \`git rebase -i ${base}\` and "reword", ` +
+        `then push with \`--force-with-lease\`: that runs this again.`,
     ],
   };
 }
@@ -115,7 +154,7 @@ export function compared({ title, outcome, base, number, runId }) {
 
   if (outcome === 'same') {
     verdict.note = mayDiffer
-      ? `same play as ${base}: if it changes the play, no run of the trace reaches the change, and a run that does is the check to bring (docs/verification.md).`
+      ? `same play as ${base}: if it changes the play, no run of the trace reaches the change, and a run that does is the check to bring.`
       : `same play as ${base}: nothing a run of the trace plays is changed for the player.`;
   } else if (mayDiffer) {
     verdict.note =

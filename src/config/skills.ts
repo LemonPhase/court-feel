@@ -371,7 +371,7 @@ export type SetTier = 'high' | 'hut' | 'quick' | 'backQuick' | 'backQuickOpp' | 
  * hand turned out and narrower, and barely set off your green set; no real blocker blocks like
  * that, and in a game between two people it gave each one's attack different physics). How hard
  * the AI is to beat belongs to its skill, its reads and its timing (`AI.blocking`), and a level
- * of play (#165) is where it is made easier (docs/adr/0016).
+ * of play (#165) is where it is made easier.
  */
 export const BLOCK = {
   handWidth: 0.18,
@@ -775,7 +775,7 @@ export const CONTACT = {
   shankTurn: 1.7,
   userSpikeShank: 0.6,
   /**
-   * The first touch: serve receive, a free ball, a dig (src/game/firstTouch.ts, ADR 0017). A pass
+   * The first touch: serve receive, a free ball, a dig (src/game/firstTouch.ts). A pass
    * is aimed (the setter's target, or for an attack the dig target, `dig`), then varies the way a
    * real one does: by how hard the ball is to pass, how it was timed and the passer's skill, and
    * partly the way the ball itself comes off the arms. Research and the targets it is tuned to:
@@ -867,7 +867,7 @@ export const CONTACT = {
    * and never worse than semi-system (`AI.zones.semiMax`, inside the sidelines), with `cap.margin` m
    * to spare so the setter takes it inside the line wherever they meet it. One whose spread and
    * bounce would take it further is drawn again with `cap.shrink` of both, up to `cap.tries` times,
-   * then aimed with neither. Bent on purpose (ADR 0017): a real pro's perfectly timed platform
+   * then aimed with neither. Bent on purpose (src/game/firstTouch.ts says why): a real pro's perfectly timed platform
    * still shanks a 100 km/h serve now and then.
    *
    * The dig (`dig`): an attack is dug at a target of its own, not the setter's spot: high (`apex`),

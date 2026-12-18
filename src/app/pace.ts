@@ -3,7 +3,7 @@ import { damp, lerp } from '../core/mathx';
 
 /**
  * What can slow the play this frame. Every slow-down the game has is here, and they are all the
- * one player's: a shared session has none of them (docs/adr/0011), so a host runs with `swing`
+ * one player's: a shared session has none of them, so a host runs with `swing`
  * and `set` null, the wheel shut and the lesson at 1.
  */
 export interface PaceFacts {

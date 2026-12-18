@@ -4,9 +4,22 @@ import { R, type V3 } from '../physics/ball';
 import type { Grade, PassForm } from './athlete';
 
 // The first touch: how hard a ball is to pass, how a pass spreads from its aim, how the ball itself
-// comes off the arms (`CONTACT.firstTouch`, docs/adr/0017). The contact system reads the ball and
+// comes off the arms (`CONTACT.firstTouch`). The contact system reads the ball and
 // the passer into a `FirstTouchRead` and plays the pass with these; nothing here keeps state, and
 // every draw comes from the dice it is given (the simulation's seeded stream).
+//
+// A first touch is aimed for the player, then spread by the ball and the timing. Turned down: an
+// outcome table (grade and difficulty to a zone, then a spot), which hits the published shares
+// exactly but plays like dice; and the platform's bounce alone, the most honest physics, which lets
+// a perfectly timed press go anywhere. The player does not aim the pass: on a real court the arms
+// aim it, which a key press cannot. Two things are bent on purpose. A Perfect press is always a
+// good ball (`CONTACT.firstTouch.cap`): a real pro still shanks a 100 km/h serve now and then, but
+// in a game the timing is all the player controls, and a perfect press that ends out of system
+// reads as unfair, not real (MatusGib, 2026-12-05): tests/firstTouch.test.ts holds that rule. And
+// the all-AI shares are tuned to elite men's plus about 10 points in system, taken from out of
+// system and errors, so rallies still happen. No test holds that allowance: it is measured, in
+// docs/first-touch/research.md (section 7) and by the probe run by hand
+// (tests/firstTouch.probe.test.ts).
 
 /** what a passer meets: the ball and the touch, as `firstTouchDifficulty` reads them */
 export interface FirstTouchRead {
