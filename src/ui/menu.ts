@@ -23,7 +23,7 @@ import {
   type Settings,
   type VenueId,
 } from '../config';
-import { BUILD_LABEL } from '../core/build';
+import { BUILD, BUILD_LABEL } from '../core/build';
 import { isCustomBody, resolveBody, setBodyValue, spikeReach, topSpikeKmh } from '../game/body';
 import { isModeId, MODE_INFO, type ModeId } from '../game/modes/mode';
 import type { Lesson } from '../game/tutorial';
@@ -32,12 +32,15 @@ import { athleteStats } from './athleteStats';
 import { ALL_CONTROLS, COMING_FORMATS, DRILL_INFO, HITTERS, PLAY_MODES, SETTER_CALLS, TRAIN_MODES, type KeyHint } from './drillInfo';
 import { ICONS, type IconName } from './icons';
 import { buildPlayDesigner } from './playDesigner';
+import { compareVersions, releasesToShow, releasesUpTo, type Release } from './whatsNew';
 
 /** the start screen's sections */
 type View = 'home' | 'train' | 'play' | 'learn';
 /** the full-screen sheets that open over the start screen or the pause menu */
-type SheetId = 'settings' | 'athlete' | 'plays';
-const SHEET_NAME: Record<SheetId, string> = { settings: 'Settings', athlete: 'Athlete', plays: 'Plays' };
+type SheetId = 'settings' | 'athlete' | 'plays' | 'news';
+const SHEET_NAME: Record<SheetId, string> = { settings: 'Settings', athlete: 'Athlete', plays: 'Plays', news: "What's new" };
+/** the version whose What's new was last shown in this browser */
+const NEWS_KEY = 'courtfeel.whatsNew';
 
 const NAV: readonly { id: View; label: string }[] = [
   { id: 'home', label: 'Home' },
@@ -218,6 +221,8 @@ export class Menu {
   private serveGo = new Map<ServeKind, HTMLButtonElement>();
 
   private settingsOpen = false;
+  /** the releases the What's new sheet shows when it opens */
+  private news: Release[] = [];
   /** the Settings group in view: it is kept while the menu lives, so Settings reopens where it was left */
   private settingsTab = 0;
   /** the open Settings sheet's rows that show more than their own setting (the help level): redrawn on every change */
@@ -404,6 +409,16 @@ export class Menu {
       txt('b', '', 'Really early beta'),
       txt('span', '', 'Court Feel is still being built: expect rough edges, and things will change.'),
     );
+    // the notes of this build and the ones before, opened again by hand
+    if (releasesUpTo(BUILD.version).length) {
+      const news = btn('ghost-btn quiet beta-news', "What's new");
+      news.onclick = () => {
+        open(false);
+        this.news = releasesUpTo(BUILD.version);
+        this.openSheet('news', tag);
+      };
+      tip.append(news);
+    }
     tag.setAttribute('aria-describedby', tip.id);
     const open = (on: boolean) => {
       wrap.classList.toggle('open', on);
@@ -1207,6 +1222,34 @@ export class Menu {
     return this.settingsOpen;
   }
 
+  /**
+   * What's new, once per version: on the start screen only (never over a drill, which a link can
+   * open straight away; it waits for the menu), and never on a first visit, where the lesson comes
+   * first. The version is written down when the notes show, and never lowered by an older build.
+   */
+  showWhatsNewIfDue(): void {
+    if (this.start.style.display === 'none' || this.settingsOpen) return;
+    let lastSeen: string | null = null;
+    try {
+      lastSeen = localStorage.getItem(NEWS_KEY);
+    } catch {
+      /* storage blocked: the notes may show again on the next visit */
+    }
+    const list = releasesToShow(lastSeen, BUILD.version, this.played);
+    // the lesson's welcome is up: a first visit counts as having seen this version, anyone else waits
+    if (this.welcomeVisible && (this.played || lastSeen !== null)) return;
+    if (lastSeen === null || compareVersions(BUILD.version, lastSeen) > 0) {
+      try {
+        localStorage.setItem(NEWS_KEY, BUILD.version);
+      } catch {
+        /* ignore */
+      }
+    }
+    if (!list.length || this.welcomeVisible) return;
+    this.news = list;
+    this.openSheet('news');
+  }
+
   // ---------------------------------------------------------------- sheets
 
   openSettings(opener?: HTMLElement): void {
@@ -1218,15 +1261,25 @@ export class Menu {
     if (!this.settingsOpen) this.settingsOpener = opener ?? null;
     this.sheet.dataset.sheet = id;
     this.sheet.setAttribute('aria-label', SHEET_NAME[id]);
-    this.sheet.replaceChildren(id === 'settings' ? this.buildSettings() : id === 'athlete' ? this.buildAthlete() : this.buildPlays());
+    this.sheet.replaceChildren(
+      id === 'settings'
+        ? this.buildSettings()
+        : id === 'athlete'
+          ? this.buildAthlete()
+          : id === 'news'
+            ? this.buildNews()
+            : this.buildPlays(),
+    );
     this.sheet.style.display = 'flex';
     this.settingsOpen = true;
     // the screens underneath are out of reach while it is open (Tab stays in the sheet)
     this.start.inert = true;
     this.pause.inert = true;
-    const first = [...this.sheet.querySelectorAll<HTMLElement>('.sheet-body input, .sheet-body button')].find(
-      (e) => e.offsetParent !== null,
-    );
+    // What's new is read, not set: GOT IT takes the keyboard, not the first Try it
+    const first =
+      id === 'news'
+        ? undefined
+        : [...this.sheet.querySelectorAll<HTMLElement>('.sheet-body input, .sheet-body button')].find((e) => e.offsetParent !== null);
     (first ?? this.sheet.querySelector<HTMLElement>('.sheet-head .play-btn'))?.focus({ preventScroll: true });
   }
 
@@ -1244,6 +1297,58 @@ export class Menu {
     const o = this.settingsOpener;
     this.settingsOpener = null;
     if (o?.isConnected && o.offsetParent !== null) o.focus();
+  }
+
+  /**
+   * The What's new sheet: each release's title, its highlights with why and a Try it into the
+   * drill, then New, Changed and Fixed (a group with nothing in it is left out).
+   */
+  private buildNews(): HTMLElement {
+    const box = h('div', 'sheet-box');
+    const head = h('div', 'sheet-head');
+    const done = btn('play-btn', 'GOT IT');
+    done.onclick = () => this.closeSettings();
+    head.append(txt('h1', 'view-t', "What's new"), h('span', 'foot-gap'), done);
+    const body = h('div', 'sheet-body news-body');
+    for (const r of this.news) {
+      const rel = h('section', 'news-rel');
+      rel.append(txt('p', 'eyebrow', `v${r.version}`), txt('h2', 'news-title', r.title));
+      const hl = h('div', 'news-highlights');
+      for (const x of r.highlights) {
+        const card = h('div', 'news-hl');
+        card.append(txt('div', 'news-hl-t', x.title), txt('div', 'news-hl-why', x.why));
+        if (x.tryIt) {
+          const { mode, pos } = x.tryIt;
+          const go = btn('ghost-btn news-try', `Try it: ${MODE_INFO[mode].title} · ${POSITIONS[pos].short}`);
+          go.onclick = () => {
+            this.closeSettings();
+            this.selectPos(pos);
+            this.selectMode(mode);
+            this.cb.play(mode, pos);
+          };
+          card.append(go);
+        }
+        hl.append(card);
+      }
+      rel.append(hl);
+      const groups: [string, string[] | undefined][] = [
+        ['New', r.added],
+        ['Changed', r.changed],
+        ['Fixed', r.fixed],
+      ];
+      for (const [name, lines] of groups) {
+        if (!lines?.length) continue;
+        const g = h('div', 'news-group');
+        const ul = h('ul');
+        for (const l of lines) ul.append(txt('li', '', l));
+        g.append(txt('h3', 'news-group-t', name), ul);
+        rel.append(g);
+      }
+      body.append(rel);
+    }
+    body.append(txt('p', 'news-foot', 'Played it? Tell us how it felt.'));
+    box.append(head, body);
+    return box;
   }
 
   /** a sheet's top row: its name, the way to the other sheet, and DONE */
