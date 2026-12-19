@@ -170,6 +170,7 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
         a: "You set: pick the hitter (again before the pass: their next set), the play wheel until our pass, help when you can't get to it",
         who: ['S'],
       },
+      { k: 'Z', a: 'Go 5 seconds back, at any time' },
     ],
     touch: [
       STICK_RUN,
