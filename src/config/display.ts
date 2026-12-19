@@ -883,6 +883,13 @@ export const FX = {
   shakeLand: 0.15,
   sparkCount: 70,
   crackLife: 7,
+  /**
+   * Coming back in after a flashback (#62): the picture comes up out of the dark over `fade` s while the
+   * play stands still for `hold` s, then the play runs up to full speed over `ramp` s. Put straight back
+   * into a running rally, the player had no time to see where the ball was (the player's report,
+   * 2026-12-19: "too sudden"). A plain fade, so it is the same with reduced motion.
+   */
+  flashback: { fade: 0.55, hold: 0.25, ramp: 0.9 },
   replayEnabled: true,
   replaySlow: 0.32,
   /**

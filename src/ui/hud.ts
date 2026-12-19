@@ -655,11 +655,22 @@ export class Hud {
   dip(): void {
     if (this.root.style.display === 'none') return;
     const f = this.fadeEl;
+    f.style.opacity = '';
     f.style.transition = 'none';
     f.classList.add('dip');
     void f.offsetWidth;
     f.style.transition = '';
     requestAnimationFrame(() => f.classList.remove('dip'));
+  }
+
+  /** the picture comes up out of the dark (a flashback: the play stands still meanwhile, so nothing is missed) */
+  fadeIn(): void {
+    const f = this.fadeEl;
+    f.style.transition = 'none';
+    f.style.opacity = '1';
+    void f.offsetWidth;
+    f.style.transition = `opacity ${FX.flashback.fade}s ease-out`;
+    requestAnimationFrame(() => (f.style.opacity = ''));
   }
 
   update(dt: number): void {

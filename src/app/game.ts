@@ -38,7 +38,8 @@ import { BallEntity, type TouchKind } from '../game/ballEntity';
 import { pastTheNet } from '../game/netLimits';
 import { BallView } from '../world/ballView';
 import { Simulation } from '../game/simulation';
-import { Snapshot } from '../game/snapshot';
+import type { Snapshot } from '../game/snapshot';
+import { snapshotGame } from './gameSnapshot';
 import { DebugGizmos } from '../fx/debugGizmos';
 import { SceneMarkers } from '../fx/drillMarkers';
 import type { BallEnv } from '../physics/ball';
@@ -341,6 +342,12 @@ export class Game implements AiHost {
       this.applySettings();
       this.rig.yaw = this.user.intent.yaw;
       this.rig.pitch = this.user.intent.pitch;
+      // the camera is where you are now, not on its way there, and the bodies take up their pose on
+      // the first frame (without a step of time they would keep the one from before)
+      this.rig.snap();
+      this.lastRenderSimT = this.simTime - 2 / SIM.hz;
+      this.hud.fadeIn();
+      this.pace.comeBack();
     });
     // a replay can be watched behind you or through your eyes: where your eye was, where you looked and your duck under the net go on the record
     const cam = this.fx.replayCam;
@@ -468,18 +475,11 @@ export class Game implements AiHost {
 
   /**
    * The game as it is now, to be put back later (`DrillHost.snapshot`): the simulation and the
-   * drill's `state`. This game and everything drawn (the scene's objects, the page) are held as
-   * they are: a flashback puts the play back, and the drawing follows it.
+   * drill's `state`, and the bodies and the eye as drawn (`snapshotGame`). This game, the scene's
+   * objects and the page are held as they are.
    */
   snapshot(state: readonly object[], keep: readonly object[]): Snapshot {
-    const held = new Set<object>([this, ...keep]);
-    const drawn = (o: object) =>
-      o instanceof THREE.Object3D ||
-      o instanceof THREE.Material ||
-      o instanceof THREE.BufferGeometry ||
-      o instanceof THREE.Texture ||
-      (typeof Node !== 'undefined' && o instanceof Node);
-    return Snapshot.take([this.sim, ...state], (o) => held.has(o) || drawn(o));
+    return snapshotGame([this.sim, ...state, ...this.views.values(), this.steadyEye], [this, ...keep]);
   }
 
   setBrain(a: Athlete, b: Brain): void {

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { ASSIST, TUTORIAL } from '../src/config';
+import { ASSIST, FX, TUTORIAL } from '../src/config';
 import { damp, lerp } from '../src/core/mathx';
 import { Pace, slowTarget, type PaceFacts } from '../src/app/pace';
 import { forAll } from './forAll';
@@ -32,6 +32,22 @@ describe('the pace of the play', () => {
     expect(pace.simSeconds(FRAME, PLAIN)).toBeCloseTo(4 * FRAME - 0.05, 12);
     expect(pace.hitStop).toBe(0);
     expect(played(pace, PLAIN, 56)).toBeCloseTo(56 * FRAME, 12);
+  });
+
+  it('after a flashback it stands still while the picture comes up, then runs up to speed without a jump', () => {
+    const pace = new Pace();
+    const { hold, ramp } = FX.flashback;
+    pace.comeBack();
+    expect(played(pace, PLAIN, Math.floor(hold * 60) - 1)).toBe(0);
+    let last = 0;
+    for (let f = 0; f < Math.ceil(ramp * 60) + 2; f++) {
+      const now = pace.simSeconds(FRAME, PLAIN) / FRAME;
+      expect(now).toBeGreaterThanOrEqual(last);
+      expect(now - last, 'the jump in speed from one frame to the next').toBeLessThan(0.06);
+      last = now;
+    }
+    expect(last).toBe(1);
+    expect(played(pace, PLAIN, 60)).toBeCloseTo(1, 12);
   });
 
   it('slows for an open play wheel, and eases there: the play never jumps to a new speed', () => {
