@@ -275,7 +275,7 @@ export class TeamPlayer implements Brain {
         : Object.assign(new BlockerBrain(athlete, FORM.defense[slot].x * s), {
             wing: true,
             mate: () => team.players.get('MB') ?? null,
-            joins: () => team.joinsTriple(athlete),
+            tripleSpot: () => team.tripleSpot(athlete),
             setTo: () => team.theirSetFor(),
             reads: team.pinReads,
             scout: team.scout,
@@ -2725,6 +2725,7 @@ export class TeamAI {
     if (!wing) return null;
     // beside our middle, which closes on our pin blocker lined up at the pin
     const pin = r * Math.min(Math.abs(atk.x), W.outMax);
+    this.triplePin = pin;
     const x = pin - r * 2 * this.ai.middle.closeGap;
     const b = wing.isUser ? null : this.brains.get(wing)?.blocker;
     if (!wing.isUser && !(b instanceof BlockerBrain && b.canClose(now, x, atk.t))) return null;
@@ -2733,10 +2734,24 @@ export class TeamAI {
   }
   private tripleRef: unknown = null;
   private tripleWing: Athlete | null = null;
+  /** where our pin blocker lines up for the triple block's ball (x, m) */
+  private triplePin = 0;
 
-  /** this wing is our far wing on our triple block of their set now in the air */
-  joinsTriple(a: Athlete): boolean {
-    return this.tripleRef === this.g.ball.lastTouch && this.tripleWing === a;
+  /**
+   * Where along the net `a` closes to as our far wing on our triple block of their set now in the
+   * air (null: it is not): the third place in the block counted from our pin blocker, `closeGap`
+   * inside our middle's (MatusGib, 2026-12-17: "the block should close to the pin, not the middle
+   * blocker"). From the pin blocker itself when it is at the net on that side, as our middle closes
+   * on it, else from where it lines up at the pin.
+   */
+  tripleSpot(a: Athlete): number | null {
+    if (this.tripleRef !== this.g.ball.lastTouch || this.tripleWing !== a) return null;
+    const pin = this.triplePin;
+    const r = Math.sign(pin);
+    const wing = this.frontRow().find(
+      (w) => w !== a && w.role !== 'MB' && Math.sign(w.pos.x) === r && Math.abs(w.pos.z) < this.ai.blocking.wingNear,
+    );
+    return (wing ? wing.pos.x : pin) - r * 2 * this.ai.middle.closeGap;
   }
 
   /**

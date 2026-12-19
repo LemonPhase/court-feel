@@ -174,6 +174,8 @@ export interface MenuCallbacks {
   venue(): VenueId;
   /** a venue was picked in Settings: save it, and end a link's `venue=` */
   pickVenue(id: VenueId): void;
+  /** the start screen's venue list was opened: a pick is likely, so get the other venues ready */
+  venueListOpened(): void;
 }
 
 /**
@@ -453,7 +455,10 @@ export class Menu {
       list.hidden = !on;
       pill.setAttribute('aria-expanded', String(on));
       this.closeVenues = on ? () => open(false) : null;
-      if (on) opts[VENUE_IDS.indexOf(this.cb.venue())].focus({ preventScroll: true });
+      if (on) {
+        opts[VENUE_IDS.indexOf(this.cb.venue())].focus({ preventScroll: true });
+        this.cb.venueListOpened();
+      }
     };
     pill.onclick = () => open(list.hidden);
     // the arrows walk the list

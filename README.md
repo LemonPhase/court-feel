@@ -587,8 +587,9 @@ screen show them. Only your player uses them; AI players keep the defaults.
    fast in system, and its middle moves the quick around: the 1, the push, the
    shoot, the back 1); its hitters hit harder, to the open court, around the
    block and at the seams. At Pro the block goes up three on a high ball to a
-   pin: when their setter calls HIGH the wings bunch in, and the far one closes
-   beside the middle if it can get there in time. As a pin blocker you can make
+   pin: when their setter calls HIGH the wings bunch in, and the far one runs to
+   the third place in the block, counted from the pin blocker, if it can get
+   there in time; the three go up side by side. As a pin blocker you can make
    the third: you stop at the middle's shoulder instead of running through it. Lower down the block is smaller,
    softer and later (its hands are narrower and stay on its side of the tape,
    its blockers react to the set later, misread it and mistime the jump, it

@@ -1,5 +1,6 @@
 import * as THREE from 'three';
 import {
+  ARENA,
   CHARACTER,
   COURT,
   FX,
@@ -59,7 +60,7 @@ import type { AiHost, Brain } from '../game/brains';
 import { kbd } from '../core/kbd';
 import { type Mode, type ModeId } from '../game/modes/mode';
 import { createMode } from '../game/modes/registry';
-import { makeRingTexture } from '../world/textures';
+import { floorsToPaintAhead, makeRingTexture, paintFloor } from '../world/textures';
 import type { UserActions } from '../game/userActions';
 import { lessonStore } from './lessonStore';
 import { Pace } from './pace';
@@ -631,10 +632,25 @@ export class Game implements AiHost {
     this.fx.audio.setCrowdShare(VENUE.crowdSound);
   }
 
+  /**
+   * The arena of the venue before, out of the scene but not yet freed: it is freed once the new one has been
+   * drawn (`render`), so that three.js keeps the shader programs both venues use instead of compiling them again
+   */
+  private retiredArena: Arena | null = null;
+
+  /** after a frame is drawn: the venue before is no longer needed */
+  private freeRetiredArena(): void {
+    this.retiredArena?.dispose();
+    this.retiredArena = null;
+  }
+
   /** rebuild what stands round the court (the court, the net and everyone on it stay where they are) */
   private changeVenue(id: VenueId): void {
     const netTop = this.arena.netTop;
-    this.arena.dispose();
+    // two changes before a frame was drawn: the first one's arena was never seen
+    this.retiredArena?.dispose();
+    this.retiredArena = this.arena;
+    this.scene.remove(this.arena.group);
     setVenue(id);
     this.arena = new Arena(this.renderer, this.scene);
     this.arena.setNetHeight(netTop);
@@ -643,6 +659,21 @@ export class Game implements AiHost {
     this.ball.worldChanged();
     // the mirror's size and the quality level's choices belong to the arena that was thrown away
     this.applyQuality();
+  }
+
+  /**
+   * The start screen's venue list is open: paint the floors the other venues need while the player reads it,
+   * one at a time when the browser is idle, so the pick does not wait on them (`floorsToPaintAhead`). Each set
+   * stays in memory, about 8 MB, whether or not that venue is picked. A machine busy drawing the menu is never
+   * idle: each floor is painted at the latest `ARENA.paintAheadWaitS` after the one before. Where the browser
+   * has no idle callback (Safari), each simply waits that long.
+   */
+  paintFloorsAhead(): void {
+    floorsToPaintAhead(VENUE_ID).forEach((p, i) => {
+      const latestMs = (i + 1) * ARENA.paintAheadWaitS * 1000;
+      if ('requestIdleCallback' in window) requestIdleCallback(() => paintFloor(p), { timeout: latestMs });
+      else setTimeout(() => paintFloor(p), latestMs);
+    });
   }
 
   /** the venue the court is standing in */
@@ -790,6 +821,7 @@ export class Game implements AiHost {
     if (this.fx.replaying) {
       this.renderer.info.reset();
       this.post.render(dt);
+      this.freeRetiredArena();
       return;
     }
     this.render(dt);
@@ -955,6 +987,7 @@ export class Game implements AiHost {
     if (!draw) return;
     this.renderer.info.reset();
     this.post.render(dt);
+    this.freeRetiredArena();
   }
 
   /**
@@ -1312,6 +1345,7 @@ export class Game implements AiHost {
     if (!draw) return;
     this.renderer.info.reset();
     this.post.render(realDt);
+    this.freeRetiredArena();
     if (this.debug.visible) this.debug.update(this.debugInfo());
   }
 
