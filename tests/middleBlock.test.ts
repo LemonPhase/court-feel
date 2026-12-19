@@ -393,3 +393,32 @@ describe('the middle blocker (Mini Rally)', () => {
     expect(jumps[0].peakT).toBeGreaterThan(s.tc);
   });
 });
+
+describe('closing a block beside a team-mate (the triple block)', () => {
+  /** you, on the floor at the net, running along it into a team-mate standing there: where you end up */
+  const run = (blocking: boolean, user = true) => {
+    const s = scene();
+    const you = s.athlete('OPP', 1, { x: 1.0, z: 0.45 }, { user });
+    const mate = s.athlete('MB', 1, { x: 0, z: 0.45 });
+    you.vel.x = -4;
+    you.pos.x = 0.2;
+    shoulderToShoulder([you, mate], blocking);
+    return { you: you.pos.x, mate: mate.pos.x };
+  };
+
+  it('while their set is in the air you stop at a team-mate on the floor at the net, shoulder to shoulder; the team-mate holds', () => {
+    const r = run(true);
+    expect(r.mate).toBe(0);
+    expect(r.you).toBeCloseTo(PLAYER.shoulder, 6);
+  });
+
+  it('two AI team-mates at the net stop shoulder to shoulder on the floor too while their set is in the air (our far wing joining a triple block meets our middle)', () => {
+    const r = run(true, false);
+    expect(r.mate).toBe(0);
+    expect(r.you).toBeCloseTo(PLAYER.shoulder, 6);
+  });
+
+  it('with no set of theirs in the air you can still walk past them on the floor', () => {
+    expect(run(false).you).toBeCloseTo(0.2, 6);
+  });
+});

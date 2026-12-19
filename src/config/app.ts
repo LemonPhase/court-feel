@@ -207,6 +207,7 @@ export const DEFAULT_SETTINGS: Settings = {
   setArc: true,
   setAimAssist: ASSIST.aim,
   setLevel: 'easy',
+  level: 'club',
   keepSetPick: true,
   hitterSpots: false,
   aimAssist: ASSIST.aim,

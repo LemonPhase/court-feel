@@ -370,12 +370,12 @@ describe('out of system: a high ball to a pin fools nobody', () => {
     const contact = g.contact;
     const high = { hitter: null, apex: 3.2 + lane.apexAbove, label: 'High' };
     contact.lastSet = { ...high, target: { x: lane.x, y: 3.2, z: lane.z }, outOfSystem: true };
-    expect(greenFools(g, set)).toBe(false);
+    expect(greenFools(AI, g, set)).toBe(false);
     contact.lastSet = { ...high, target: { x: lane.x, y: 3.2, z: lane.z } };
-    expect(greenFools(g, set)).toBe(true);
+    expect(greenFools(AI, g, set)).toBe(true);
     // off the net to the pipe, in the middle of the court, it still has to guess
     contact.lastSet = { ...high, target: { x: LANES.L.x, y: 3.2, z: LANES.L.z }, outOfSystem: true };
-    expect(greenFools(g, set)).toBe(true);
+    expect(greenFools(AI, g, set)).toBe(true);
   });
 
   /**

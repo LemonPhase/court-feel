@@ -1042,9 +1042,9 @@ export class ContactSystem {
     // bad angle, wide and fast, and usually out of play. A Perfect press never is (ADR 0017)
     const badness = grade === 'Perfect' ? 0 : grade === 'Good' ? CONTACT.shankGood : 1;
     let pShank = grade === 'Perfect' ? 0 : CONTACT.shank * fast * Math.max(badness, clamp01(dBest / r));
-    // (playability: the AI gets to the user's hard spike, but shanks a lot of them)
+    // (below Pro the AI gets to the user's hard spike, but shanks a lot of them: the digger's level, `AI.userSpikeShank`)
     const lt = ball.lastTouch;
-    if (dig && !a.isUser && lt?.kind === 'spike' && lt.athlete?.isUser) pShank = Math.max(pShank, CONTACT.userSpikeShank);
+    if (dig && !a.isUser && lt?.kind === 'spike' && lt.athlete?.isUser) pShank = Math.max(pShank, a.ai.userSpikeShank);
     if (h.rand() < pShank) {
       act.form = form;
       this.shank(a, act, incoming, t);
@@ -1474,7 +1474,7 @@ export class ContactSystem {
     act.oneHand = undefined;
     if (opts.length) {
       const best = this.chooseSetOption(a, opts, bp);
-      const shape = setShape(a.pos, a.side, best.fast ?? false, best.window);
+      const shape = setShape(a.pos, a.side, best.fast ?? false, best.window, a.ai.semiAs);
       const wider = this.setWider();
       act.touch = setTouch(a.stillT, act.catchErr, act.minD, r, shape, level, this.airBalance(a), wider);
       act.pressure = this.setterPressure(a, best.target, false);
@@ -1653,7 +1653,7 @@ export class ContactSystem {
         act.catchErr,
         act.minD,
         this.setReach(a),
-        setShape(a.pos, a.side, !!best.fast, best.window),
+        setShape(a.pos, a.side, !!best.fast, best.window, a.ai.semiAs),
         level,
         this.airBalance(a),
         wider,
@@ -1873,7 +1873,7 @@ export class ContactSystem {
 
   /** how far out from the middle of `a`'s block its outside edge is (m), with its aim assist: where a hitter wipes it */
   blockHalfSpan(a: Athlete): number {
-    return handsHalfSpan(this.host.aimAssist(a));
+    return handsHalfSpan(this.host.aimAssist(a), a.isUser ? 1 : a.ai.blockHands.width);
   }
 
   /**
