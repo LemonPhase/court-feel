@@ -9,7 +9,8 @@
 // `ARENA`: The hall: floor mirror (size, strength, blur), the stands (`bowl`: tiers, rows, seats,
 // how brightly the crowd is lit), how the net mesh goes in with a ball that is in it and settles
 // after, how the net's top shakes when the ball hits it (`netTop`) and how finely the antennae are
-// drawn as the physics bends them (`antenna`), lights, the final grade
+// drawn as the physics bends them (`antenna`), lights, the final grade, and how long the venue list
+// waits for an idle moment to paint the other venues' floors (`paintAheadWaitS`)
 //
 // `CHARACTER`: How athletes are drawn: rim and side fill light, the arm swing of a jump
 // (`jumpSwing`), how early hands go to where the ball will be (`meet`), the passing stance and what
@@ -150,6 +151,13 @@ export const ARENA = {
   grade: { vignette: 0.32, contrast: 0.16, saturation: 1.06 },
   /** how deep the grit of a painted outdoor court reads in a low light (the bump scale; by eye, on the seaside court at golden hour) */
   paintGrit: 0.5,
+  /**
+   * The start screen's venue list paints the floors the other venues need while it is open, each when the browser
+   * is idle or at the latest this long after the one before (s). A slow machine drawing the court behind the menu
+   * is never idle, and the paint still has to be done before the pick; a player reads the list for longer than
+   * this (our estimate, not a measurement).
+   */
+  paintAheadWaitS: 0.3,
   /** light on the court: sky and floor-bounce fill, the key from the roof, and two soft fills from the long sides */
   light: {
     hemi: 0.5,

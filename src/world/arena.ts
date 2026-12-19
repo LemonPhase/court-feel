@@ -9,7 +9,15 @@ import { NetShake, type ShakeHit } from './netShake';
 import { VENUE } from './venue';
 import { makeSkyDome, makeSkyTexture, makeStars } from './sky';
 import { buildVenue } from './venues';
-import { makeAntennaTexture, makeBoardTexture, makeNetTexture, makePaintTextures, makeWoodTextures, PAINT_TILE } from './textures';
+import {
+  floorPaint,
+  makeAntennaTexture,
+  makeBoardTexture,
+  makeNetTexture,
+  makePaintTextures,
+  makeWoodTextures,
+  PAINT_TILE,
+} from './textures';
 
 /**
  * Static arena: floor, court, net system, stands, crowd and lighting.
@@ -26,6 +34,12 @@ float netTopAt( float x ) {
   int i = int( floor( f ) );
   return mix( uNetTop[ i ], uNetTop[ min( i + 1, ${ARENA.netTop.samples - 1} ) ], fract( f ) );
 }`;
+
+/**
+ * One PMREM generator for the page: each new one compiles its own blur shaders again, five programs on
+ * every change of venue. Never disposed: it holds a few shaders and one render target it reuses.
+ */
+const PMREM = new WeakMap<THREE.WebGLRenderer, THREE.PMREMGenerator>();
 
 export class Arena {
   readonly group = new THREE.Group();
@@ -96,9 +110,10 @@ export class Arena {
     const fullZ = COURT.arenaHalfZ * 2;
     const F = VENUE.floor;
     // boards indoors; outdoors the grit and the coats of a painted court (the patches' UVs run in 4 m tiles)
-    const gritty = !F.wood && F.grain > 0;
-    const wood = F.wood ? makeWoodTextures(4) : null;
-    const grit = gritty ? makePaintTextures(F.grain) : null;
+    const need = floorPaint(F);
+    const gritty = need?.kind === 'grit';
+    const wood = need?.kind === 'wood' ? makeWoodTextures(4) : null;
+    const grit = need?.kind === 'grit' ? makePaintTextures(need.strength) : null;
     const perTile = gritty ? 4 / PAINT_TILE : 1;
     const mkMat = (color: number, roughness: number, painted = false) => {
       // each patch has its own copies, so each can be tiled to its own size
@@ -548,13 +563,13 @@ export class Arena {
 
   /** bake the stand-in scene into the reflection everything is lit by, then free the stand-in: it was drawn once */
   private bakeEnvironment(envScene: THREE.Scene): void {
-    const pmrem = new THREE.PMREMGenerator(this.renderer);
+    let pmrem = PMREM.get(this.renderer);
+    if (!pmrem) PMREM.set(this.renderer, (pmrem = new THREE.PMREMGenerator(this.renderer)));
     const rt = pmrem.fromScene(envScene, 0.035, 0.1, 100);
     this.envTarget = rt;
     this.envMap = rt.texture;
     this.scene.environment = rt.texture;
     this.scene.environmentIntensity = VENUE.light.env;
-    pmrem.dispose();
     envScene.traverse((o) => {
       const m = o as THREE.Mesh;
       m.geometry?.dispose();
@@ -563,7 +578,11 @@ export class Arena {
     });
   }
 
-  /** Take the arena out of the scene and free what it holds on the GPU (the venue is being changed). */
+  /**
+   * Take the arena out of the scene and free what it holds on the GPU (the venue is being changed).
+   * The game frees the old arena only after the new one has been drawn once (`Game.changeVenue`), so the
+   * new one's materials find the shader programs the two venues share still compiled.
+   */
   dispose(): void {
     this.scene.remove(this.group);
     const seen = new Set<THREE.Material>();
@@ -587,8 +606,9 @@ export class Arena {
     this.skyTex?.dispose();
     this.envTarget?.dispose();
     this.envTarget = null;
+    // the next venue's arena may already light the scene
+    if (this.scene.environment === this.envMap) this.scene.environment = null;
     this.envMap = null;
-    this.scene.environment = null;
     this.reflection.dispose();
   }
 
