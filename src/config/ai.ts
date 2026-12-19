@@ -632,9 +632,19 @@ export const AI = {
      * it, and goes up with the block (MatusGib, 2026-12-17: "there are gaps and overlapping players,
      * the block should close to the pin not the middle blocker"). Behind three at the net the tip is
      * open: what a triple block gives away. Pro only (0 below).
+     *
+     * `bunch` and `short` since 2026-12-19 (MatusGib: "the pin blocker opposite to the side which is
+     * being set is late a lot, which leaves a gap"): it came whenever it could get within
+     * `lateReach` (1.2 m) of its place, and it and the middle braked for where the pin blocker was,
+     * still on its way out. Now it comes only when it can get within `short` m, the rest its jump's
+     * drift, its reaction counted, and the two run to where the pin blocker is going (`triplePlace`).
+     * All-AI at Pro, the far wing up 0.2 s or more before the hit: 31 of 47 before, 88 of 88 after;
+     * the seam beside it over 0.8 m: 17 of 47, then 2 of 88; 84 of 98 high balls off a HIGH call
+     * meet three (with `bunch` 1.5 and `short` 0.4, 52 of 82).
      */
     triple: 1,
-    bunch: 1.8,
+    bunch: 1.35,
+    short: 0.7,
     high: 1.15,
   },
   /**
