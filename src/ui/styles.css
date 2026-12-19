@@ -1060,6 +1060,74 @@ body.touchmode .menu button, body.touchmode .pause button, body.touchmode .sheet
 /* keyboard focus: visible on every control (mouse clicks don't show it) */
 button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px solid var(--cyan); outline-offset: 2px; }
 
+/* ---------------------------------------------------------------- the rewind slider (#62)
+   Not a panel: the dark comes up from the bottom of the picture and the rally lies across it. The
+   track is the one thing to look at; the words over it say where it is, the row under it what to press */
+.rewind { position: absolute; left: 0; right: 0; bottom: 0; z-index: 14; pointer-events: none; user-select: none; color: #fff;
+  padding: 96px max(40px, calc(50vw - 640px)) 26px; visibility: hidden; opacity: 0; transform: translateY(28px);
+  transition: opacity 0.16s ease-in, transform 0.16s ease-in, visibility 0s 0.16s; }
+.rewind.show { visibility: visible; opacity: 1; transform: none; transition: opacity 0.2s ease-out, transform 0.28s cubic-bezier(.2,.8,.2,1); }
+.rw-head { display: flex; align-items: baseline; justify-content: space-between; gap: 24px; padding: 0 14px; }
+.rw-title { font-weight: 900; font-style: italic; font-size: 28px; line-height: 1.15; font-variant-numeric: tabular-nums; text-shadow: 0 2px 10px rgba(0,0,0,0.7); }
+.rw-sub { font-weight: 600; font-size: 15px; color: var(--text2); text-align: right; font-variant-numeric: tabular-nums; }
+.rw-track { display: block; width: 100%; height: 168px; margin-top: 6px; }
+.rw-foot { position: relative; display: flex; align-items: center; gap: 12px; min-height: 42px; margin-top: 10px; padding: 0 14px; font-size: 14px; font-weight: 600; }
+.rw-keys { display: flex; gap: 26px; margin-right: auto; color: var(--text2); }
+.rewind kbd { display: inline-block; min-width: 22px; padding: 3px 6px; margin-right: 4px; border-radius: 4px; background: rgba(255,255,255,0.16); color: #fff;
+  font: 800 12px/1.3 system-ui, sans-serif; text-align: center; }
+.rw-keys span kbd:last-of-type { margin-right: 8px; }
+.rw-btn { position: relative; overflow: hidden; display: flex; align-items: center; height: 42px; padding: 0 16px; border-radius: 6px; white-space: nowrap;
+  background: rgba(255,255,255,0.08); }
+.rw-btn kbd { margin-right: 9px; }
+.rw-play { background: var(--gold); color: #10151f; font-weight: 800; }
+.rw-play > :not(.rw-fill) { position: relative; }
+.rewind .rw-play kbd { background: rgba(16,21,31,0.85); }
+/* the wait for your hands: the button fills, and the game plays on as it is full */
+.rw-fill { position: absolute; inset: 0; background: #fff; transform: scaleX(0); transform-origin: left; }
+.rw-holds { display: none; order: -1; align-items: center; font-size: 18px; font-weight: 800; margin-right: auto; }
+.rw-holds span { margin-right: 12px; }
+.rewind .rw-holds kbd { font-size: 16px; padding: 6px 11px; margin-right: 7px; border-radius: 6px; box-shadow: inset 0 0 0 2px rgba(255,255,255,0.55); background: transparent; }
+.rewind .rw-holds kbd.on { background: var(--gold); color: #10151f; box-shadow: none; }
+.rewind.ready .rw-holds { display: flex; }
+/* the court is yours to read before the ball comes: the track clears, one line stays */
+.rw-head, .rw-track { transition: opacity 0.2s ease-out; }
+.rewind::before { content: ''; position: absolute; inset: 0; z-index: -1; transition: opacity 0.25s ease-out;
+  background: linear-gradient(to top, rgba(6,8,14,0.94) 0, rgba(6,8,14,0.86) 62%, rgba(6,8,14,0) 100%); }
+.rewind.ready::before { opacity: 0.35; }
+.rewind.ready .rw-head, .rewind.ready .rw-track { opacity: 0; }
+.rewind.ready .rw-keys, .rewind.ready .rw-btn:not(.rw-play) { display: none !important; }
+/* the rest of the screen steps back: the slider says everything there is to say */
+body.rewinding .hud { opacity: 0; }
+.hud { transition: opacity 0.15s; }
+/* a narrow window drops what a key already says */
+@media (max-width: 900px) { .rw-keys { gap: 14px; } .rewind { padding-left: 16px; padding-right: 16px; } }
+/* a phone: thumbs, not keys. The buttons are a thumb high, the track shorter, the top bar and the play buttons away */
+body.touchmode .rewind { padding: 56px calc(10px + env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) calc(10px + env(safe-area-inset-left, 0px)); }
+body.touchmode .rw-title { font-size: 19px; }
+body.touchmode .rw-sub { font-size: 13px; }
+body.touchmode .rw-track { height: clamp(96px, 30vh, 150px); margin-top: 2px; }
+body.touchmode .rw-foot { gap: 8px; margin-top: 6px; font-size: 13px; }
+body.touchmode .rw-btn { height: 46px; padding: 0 14px; }
+body.touchmode .rw-btn.only-tc { display: flex !important; }
+body.touchmode .rw-next { margin-right: auto; }
+body.rewinding .t-top, body.rewinding .t-band, body.rewinding .t-chips, body.rewinding .t-cluster, body.rewinding .t-stick { opacity: 0; }
+/* held upright: the words over each other, the buttons two by two */
+@media (max-width: 560px) {
+  .rw-head { display: block; }
+  .rw-sub { text-align: left; min-height: 1.4em; }
+  .rw-foot { flex-wrap: wrap; }
+  .rw-keys { display: none; }
+  .rw-btn { flex: 1 1 40%; justify-content: center; }
+  .rewind.ready .rw-foot { flex-wrap: nowrap; }
+  .rewind.ready .rw-play { flex: none; }
+}
+/* the moment is picked: the game's buttons are back for your thumbs, and the slider is one line at the top */
+body.touchmode.rewinding:has(.rewind.ready) .t-cluster { opacity: 1; }
+body.touchmode.rewinding:has(.rewind.ready) .t-stick { opacity: 0.35; }
+body.touchmode .rewind.ready { top: 0; bottom: auto; padding-top: calc(10px + env(safe-area-inset-top, 0px)); padding-bottom: 40px; }
+body.touchmode .rewind.ready::before { opacity: 1; transition: none; background: linear-gradient(to bottom, rgba(6,8,14,0.9) 0, rgba(6,8,14,0) 100%); }
+body.touchmode .rewind.ready .rw-track, body.touchmode .rewind.ready .rw-head { display: none; }
+
 /* reduced motion: no looping or sliding UI animation (shake and replays default off in the settings) */
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { animation-duration: 0.01ms !important; animation-iteration-count: 1 !important; transition-duration: 0.01ms !important; scroll-behavior: auto !important; }

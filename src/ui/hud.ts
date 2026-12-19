@@ -20,6 +20,8 @@ export function translateKeyMarkup(t: string, m: Record<string, string>): string
   t = t.replace(/<kbd>1<\/kbd>-<kbd>4<\/kbd>/g, (all) => (m['1-4'] ? `<kbd>${m['1-4']}</kbd>` : all));
   // a key with no button is left out with its words (the camera on a phone: the pause menu's View)
   if (!('V' in m)) t = t.replace(/ · <kbd>V<\/kbd> camera/g, '');
+  // (and the flashback and the slider: their buttons are in the top bar, under their own names)
+  if (!('Z' in m)) t = t.replace(/ · <kbd>Z<\/kbd> 5 s back · <kbd>X<\/kbd> rewind/g, '');
   t = t.replace(/<kbd>([^<]*)<\/kbd>/g, (all, k: string) => (k in m ? `<kbd>${m[k]}</kbd>` : all));
   // a setter's chip names itself: "DUMP dump", "OH OH" read once
   t = t.replace(/(<kbd>(OH|MB|OPP|PIPE|DUMP)<\/kbd>) \2\b/gi, '$1');
@@ -439,7 +441,7 @@ export class Hud {
   }
 
   flashTip(dur: number): void {
-    const text = '<kbd>Z</kbd> 5 s back';
+    const text = '<kbd>Z</kbd> 5 s back, or <kbd>X</kbd> pick the moment';
     if (dur) this.flashCard.querySelector('.hud-flash-text')!.innerHTML = this.keyLabels ? translateKeyMarkup(text, this.keyLabels) : text;
     this.flashCard.classList.toggle('show', dur > 0);
     this.flashTimer = dur;

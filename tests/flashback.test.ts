@@ -5,7 +5,7 @@ import type { MiniRally } from '../src/game/modes/miniRally';
 import { Snapshot } from '../src/game/snapshot';
 import { headlessGame } from './headlessGame';
 
-const { back, every } = MINI_RALLY.flashback;
+const { back, every, tape } = MINI_RALLY.flashback;
 type Rally = ReturnType<typeof headlessGame>;
 
 /** Z, for one frame */
@@ -103,6 +103,52 @@ describe('a flashback in the Mini Rally (#62)', () => {
     pressZ(game);
     expect([mode.scoreHome, mode.scoreAway]).toEqual([0, 0]);
     expect(game.sim.ballLive).toBe(true);
+  }, 60_000);
+
+  it('the slider goes to any moment of the last 10 s, and an earlier one after that: each plays on the same', () => {
+    const game = headlessGame('rally', 'OH', 3);
+    const mode = game.mode as MiniRally;
+    const at = new Map<string, string>();
+    const step = mode.step.bind(mode);
+    let same = 0;
+    mode.step = (dt) => {
+      step(dt);
+      const key = game.sim.simTime.toFixed(4);
+      const was = at.get(key);
+      if (was !== undefined) {
+        expect(where(game)).toBe(was);
+        same++;
+      }
+      at.set(key, where(game));
+    };
+    for (let f = 0; f < 60 * 25; f++) game.frame();
+    const now = game.sim.simTime;
+    const moments = mode.tapeMoments();
+    expect(now - moments[0]).toBeGreaterThan(tape - every - 0.01);
+    expect(now - moments[0]).toBeLessThan(tape + 0.001);
+    // 3 s back, then (picked too late) 4 s further, then forward again to one played since
+    for (const ago of [3, 7, 6]) {
+      const to = mode.tapeMoments().reduce((b, m) => (Math.abs(m - (now - ago)) < Math.abs(b - (now - ago)) ? m : b));
+      mode.rewindTo(to);
+      game.frame();
+      expect(game.sim.simTime - to).toBeLessThan(0.05);
+      same = 0;
+      for (let f = 0; f < 60 * 1.5; f++) game.frame();
+      expect(same).toBeGreaterThan(150);
+    }
+    expect(game.said).toContain('flashback taken 3');
+  }, 60_000);
+
+  it('Z after the slider goes back to the moment you picked, not past it', () => {
+    const game = headlessGame('rally', 'OH', 3);
+    const mode = game.mode as MiniRally;
+    for (let f = 0; f < 60 * 25; f++) game.frame();
+    const to = mode.tapeMoments()[12];
+    mode.rewindTo(to);
+    for (let f = 0; f < 60 * 2; f++) game.frame();
+    pressZ(game);
+    expect(game.sim.simTime - to).toBeGreaterThanOrEqual(0);
+    expect(game.sim.simTime - to).toBeLessThan(0.05);
   }, 60_000);
 
   it('a button down at that moment and up now is let go: your hands do not stay up in a block', () => {

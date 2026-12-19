@@ -1428,7 +1428,7 @@ export class Menu {
       sw(
         'Flashback tip',
         'flashbackTip',
-        'Mini Rally: after your own mistake, a small tip at the bottom that you can go 5 s back. Z does it at any time, tip or not.',
+        'Mini Rally: after your own mistake, a small tip at the bottom that you can go back. Z (5 s) and X (you pick the moment) do it at any time, tip or not.',
       ),
     ]);
     group('camera', 'Camera', [

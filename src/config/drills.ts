@@ -432,8 +432,11 @@ export const MINI_RALLY = {
    * the game is kept every `every` s, so it lands within that of `back`. After your own mistake a tip
    * at the bottom says so for `tip` s: short enough that Z still lands before most mistakes. Game
    * settings, not the sport's.
+   * The slider (X, `Rewind`) goes back to any moment kept in the last `tape` s: 10, as
+   * F1 24's replay gives. In 261 Club points, 3 s after the point 5 s reached the touch before the
+   * failed one 73% of the time: the slider is for the rest.
    */
-  flashback: { back: 5, every: 0.25, tip: 3 },
+  flashback: { back: 5, every: 0.25, tip: 3, tape: 10 },
   crowd: { yourKill: 1.2, yours: 0.7, theirs: 0.25 },
   say: { intro: 2.5, call: 1.6, yours: 0.9, mine: 1 },
   slack: 0.6,

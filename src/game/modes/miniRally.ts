@@ -34,6 +34,7 @@ import { semiPlay } from '../semiSystem';
 import { laneApex } from '../setFlight';
 import { DEFAULT_PICK, SETTER_KEYS, SetterCalls, type SetPick, type SetterKey } from '../setterCalls';
 import { Flashback } from '../flashback';
+import type { Snapshot } from '../snapshot';
 import { kbd } from '../../core/kbd';
 import type { GuideMark, RingMark } from './markers';
 import { guideSpot, RunCue, runRings } from '../runCue';
@@ -743,7 +744,7 @@ export class MiniRally extends Mode {
         ? ` · ${kbd('1')}-${kbd('4')} pick a hitter, again: their next set${this.phase === 'prepare' ? ` · ${kbd('C')} plays` : ''}`
         : '';
     if (Math.abs(me.pos.z) < MINI_RALLY.netHint) return `${kbd('RMB')} hands + ${kbd('Space')} block · ${kbd('V')} camera${calls}`;
-    return `${kbd('WASD')} move · ${kbd('E')} pass · ${kbd('LMB')} attack · ${kbd('RMB')} block/set · ${kbd('Z')} 5 s back · ${kbd('V')} camera${calls}`;
+    return `${kbd('WASD')} move · ${kbd('E')} pass · ${kbd('LMB')} attack · ${kbd('RMB')} block/set · ${kbd('Z')} 5 s back · ${kbd('X')} rewind · ${kbd('V')} camera${calls}`;
   }
 
   restartRep(): void {
@@ -791,23 +792,35 @@ export class MiniRally extends Mode {
   /**
    * The flashback (#62), first in the step, where every snapshot is kept and put back, so a rally
    * put back plays on exactly as it did until you do something different. Z works at any moment: in
-   * a rally, while the ball is dead, before a serve.
+   * a rally, while the ball is dead, before a serve. The slider (X) asks for its moment, and it is put
+   * back here too.
    */
   private flashbackStep(): void {
     const g = this.g;
     if (!this.rewinds()) return;
     this.flash.keep(g.simTime, () => g.snapshot([this], [this.flash]));
-    if (g.keyPressed('KeyZ')) this.goBack();
+    // (both are taken, so a Z under the slider does not go back a second time)
+    const asked = this.flash.takeAsked(g.simTime);
+    const z = g.keyPressed('KeyZ');
+    const back = asked ?? (z ? this.flash.take(g.simTime) : null);
+    // (the slider said the moment to a tenth, so this does too)
+    if (back) this.goBack(back.snap, asked ? back.ago.toFixed(1) : `${Math.round(back.ago)}`);
   }
 
-  /** 5 s back: the play, the ball and the score as they were, and what is on the screen with them */
-  private goBack(): void {
+  tapeMoments(): number[] {
+    return this.flash.moments();
+  }
+
+  rewindTo(t: number): void {
+    this.flash.ask(t);
+  }
+
+  /** back: the play, the ball and the score as they were, and what is on the screen with them */
+  private goBack(snap: Snapshot, ago: string): void {
     const g = this.g;
-    const back = this.flash.take(g.simTime);
-    if (!back) return;
-    back.snap.restore();
+    snap.restore();
     g.hud.flashback(this.flash.used, true);
-    g.hud.message(`${Math.round(back.ago)} s back`, MINI_RALLY.say.call);
+    g.hud.message(`${ago} s back`, MINI_RALLY.say.call);
     g.hud.clearCall();
     g.hud.topCall(this.jumpCallUp ? JUMP_CALL : null);
     g.hud.setStreak(this.streak);
@@ -1011,6 +1024,7 @@ export class MiniRally extends Mode {
     this.setterCalls.nextBall(g.settings.keepSetPick);
     if (winner === 1) this.scoreHome++;
     else this.scoreAway++;
+    g.events.emit('point', { won: winner === 1, home: this.scoreHome, away: this.scoreAway });
     this.reps++;
     this.servingSide = winner;
     const mine = winner === 1;

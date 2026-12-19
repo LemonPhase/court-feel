@@ -119,6 +119,11 @@ export interface TouchHost {
   readonly inMenu: boolean;
   readonly paused: boolean;
   replayAvailable(): boolean;
+  /** the rewind slider (#62) is open; and it waits for your hands, on the game's own buttons */
+  readonly rewinding: boolean;
+  readonly rewindReady: boolean;
+  /** a finger came down on the open slider */
+  touchRewind(x: number, y: number): void;
   /** your routes as a hitter (null: you are not calling your own route) */
   routeView(): RouteView | null;
   /** a finger holding PLAY, or on the open play wheel, is at (x, y): the wheel points at the play under it (-1: none) */
@@ -292,6 +297,47 @@ export class SkipFingers {
   }
 }
 
+/**
+ * The fingers on the rewind slider (#62). While it is open the whole screen is the slider's: a finger
+ * on one of its buttons presses it, on the track it goes there, and anywhere it drags the tape. Once
+ * the moment is picked the buttons are the game's again, so your thumbs can be where they were.
+ */
+export class RewindFingers {
+  private fingers = new Map<number, number>();
+
+  constructor(
+    private g: Pick<TouchHost, 'rewinding' | 'rewindReady' | 'touchRewind'>,
+    private input: Pick<Input, 'down' | 'up' | 'mouseDX'>,
+  ) {}
+
+  /** a finger came down: true when it is the slider's */
+  down(id: number, x: number, y: number): boolean {
+    if (!this.g.rewinding || this.g.rewindReady) return false;
+    this.fingers.set(id, x);
+    this.g.touchRewind(x, y);
+    this.input.down('Mouse0');
+    return true;
+  }
+
+  move(id: number, x: number): boolean {
+    const from = this.fingers.get(id);
+    if (from === undefined) return false;
+    this.input.mouseDX += x - from;
+    this.fingers.set(id, x);
+    return true;
+  }
+
+  up(id: number): boolean {
+    if (!this.fingers.delete(id)) return false;
+    if (!this.fingers.size) this.input.up('Mouse0');
+    return true;
+  }
+
+  clear(): void {
+    for (const id of [...this.fingers.keys()]) this.up(id);
+  }
+}
+
 /** a chip in the top bar that is a call: a hitter you can set (with their call), or one of your routes */
 interface CallChip {
   e: HTMLElement;
@@ -331,6 +377,8 @@ export class TouchControls {
   private replayBtn: HTMLElement;
   /** 5 s back (the Mini Rally's flashback, #62), at any moment */
   private againBtn: HTMLElement;
+  /** the rewind slider (#62) */
+  private rewindBtn: HTMLElement;
   private lastCharge = -1;
   private visible = false;
   /** fingers that point at a play on the open wheel: on it, or holding PLAY */
@@ -341,6 +389,7 @@ export class TouchControls {
   private sheetFingers = new SheetFingers(() => this.sheet);
   /** fingers that skipped a replay */
   private skipFingers: SkipFingers;
+  private rewindFingers: RewindFingers;
 
   constructor(
     parent: HTMLElement,
@@ -350,6 +399,7 @@ export class TouchControls {
     this.root = el('div', 'touch', parent);
     this.wheel = new WheelFingers(g);
     this.skipFingers = new SkipFingers(g.fx);
+    this.rewindFingers = new RewindFingers(g, g.input);
     this.root.style.display = 'none';
     // resting stick hint (the live stick floats under the thumb)
     this.stickBase = el('div', 't-stick', this.root);
@@ -374,6 +424,7 @@ export class TouchControls {
     // (the camera is the pause menu's View: one less button over the court)
     for (const [id, label] of [
       ['again', '↺ 5 S'],
+      ['rewind', 'REWIND'],
       ['replay', 'REPLAY'],
       ['reset', 'RESET'],
     ] as [PadButton, string][]) {
@@ -383,6 +434,7 @@ export class TouchControls {
     }
     this.replayBtn = this.buttons.get('replay')!;
     this.againBtn = this.buttons.get('again')!;
+    this.rewindBtn = this.buttons.get('rewind')!;
     this.resetBtn = this.buttons.get('reset')!;
     this.scoreEl = el('div', 't-score', top);
     this.pauseBtn = el('div', 't-tap t-pause', top, '<span>❚❚</span>');
@@ -448,6 +500,7 @@ export class TouchControls {
       this.wheel.clear();
       this.sheetFingers.clear();
       this.skipFingers.clear();
+      this.rewindFingers.clear();
     }
   }
 
@@ -505,6 +558,7 @@ export class TouchControls {
     // (`SkipFingers`); captured, so its lift comes back here
     const at = this.buttonAt(e.clientX, e.clientY);
     if (at !== 'replay' && this.skipFingers.down(e.pointerId)) return;
+    if (this.rewindFingers.down(e.pointerId, e.clientX, e.clientY)) return;
     const onButton = !!at;
     // the open route panel is under this layer too: a finger on it scrolls it or calls the route it taps. Not in the
     // air or loading a jump: then the whole right half is HIT, panel or not
@@ -519,6 +573,7 @@ export class TouchControls {
   private onMove(e: PointerEvent): void {
     if (!this.enabled) return;
     if (this.skipFingers.has(e.pointerId)) return;
+    if (this.rewindFingers.move(e.pointerId, e.clientX)) return;
     if (this.sheetFingers.move(e.pointerId, e.clientX, e.clientY)) return;
     if (this.wheel.move(e.pointerId, e.clientX, e.clientY)) return;
     // coalesced events keep a fast thumb drag smooth
@@ -530,6 +585,7 @@ export class TouchControls {
   private onUp(e: PointerEvent): void {
     if (!this.enabled) return;
     if (this.skipFingers.up(e.pointerId)) return;
+    if (this.rewindFingers.up(e.pointerId)) return;
     if (this.sheetFingers.has(e.pointerId)) {
       // a tap on a route: its number, through Input like the route chips
       const r = this.sheetFingers.up(e.pointerId, e.clientX, e.clientY, e.type === 'pointercancel');
@@ -614,6 +670,7 @@ export class TouchControls {
     if (this.replayBtn.textContent !== rl) this.replayBtn.textContent = rl;
     const ad = g.mode?.rewinds?.() ? '' : 'none';
     if (this.againBtn.style.display !== ad) this.againBtn.style.display = ad;
+    if (this.rewindBtn.style.display !== ad) this.rewindBtn.style.display = ad;
     // Mini Rally: no rep to reset (the pause menu restarts it)
     const resetD = g.modeId === 'rally' ? 'none' : '';
     if (this.resetBtn.style.display !== resetD) this.resetBtn.style.display = resetD;

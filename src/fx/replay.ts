@@ -25,6 +25,8 @@ const BONES = BONE_ORDER.length;
 const PER_ATHLETE = 4 + 3 + BONES * 4; // root xyz + yaw, hips position, bone quats
 /** frames a second the buffer is sized for: the most `record` keeps (one every 1/RECORD_FPS s), so `seconds` holds on any display */
 const RECORD_FPS = 70;
+/** a moment this long (s) after the last frame before it was not recorded */
+const POSE_GAP = 0.1;
 
 export interface ReplayEvent {
   t: number;
@@ -39,6 +41,16 @@ export interface ReplayChannel {
   write(out: Float32Array, o: number): void;
   /** pose the scene `u` of the way from the frame at `a` to the frame at `b` */
   read(d: Float32Array, a: number, b: number, u: number): void;
+}
+
+/** the ball at one recorded moment */
+export interface BallPoint {
+  t: number;
+  x: number;
+  y: number;
+  z: number;
+  /** the first of a stretch: there was no ball just before */
+  start: boolean;
 }
 
 export class Replay {
@@ -65,6 +77,8 @@ export class Replay {
   events: ReplayEvent[] = [];
   // playback
   playing = false;
+  /** play was recorded up to here: what comes after it is everyone walking to the next serve (for the rewind slider) */
+  playedTo = 0;
   t0 = 0;
   t1 = 0;
   cursor = 0;
@@ -199,6 +213,7 @@ export class Replay {
       this.count--;
     }
     while (this.events.length && this.events[this.events.length - 1].t > t) this.events.pop();
+    this.playedTo = Math.min(this.playedTo, t);
   }
 
   stop(): void {
@@ -234,22 +249,52 @@ export class Replay {
       this.onEvent?.(this.events[this.evIdx]);
       this.evIdx++;
     }
+    this.pose(this.cursor, ballMesh);
+    return true;
+  }
+
+  /**
+   * Show the moment `t` (the rewind slider, #62), in any order and with no playback. False when nothing
+   * was recorded within `POSE_GAP` s before it: the scene is left as it is.
+   */
+  poseAt(t: number, ballMesh: THREE.Object3D): boolean {
+    return this.pose(t, ballMesh, POSE_GAP);
+  }
+
+  /** the ball's flight from `from` to `to`; `start` begins a stretch of it (there was no ball before) */
+  ballPath(from: number, to: number): BallPoint[] {
+    const path: BallPoint[] = [];
+    let was = false;
+    for (let k = this.count - 1; k >= 0; k--) {
+      const f = (this.head - k + this.frames) % this.frames;
+      const t = this.times[f];
+      if (t < from || t > to) continue;
+      const b = f * 8;
+      const seen = this.ball[b + 7] > 0.5;
+      if (seen) path.push({ t, x: this.ball[b], y: this.ball[b + 1], z: this.ball[b + 2], start: !was });
+      was = seen;
+    }
+    return path;
+  }
+
+  /** pose the scene as it was at `cursor`; false with no frame for it (none older than `maxGap` s before it) */
+  private pose(cursor: number, ballMesh: THREE.Object3D, maxGap = Infinity): boolean {
     // find the two frames around the cursor
     let a = -1;
     let b = -1;
     for (let k = 0; k < this.count; k++) {
       const f = (this.head - k + this.frames) % this.frames;
-      if (this.times[f] <= this.cursor) {
+      if (this.times[f] <= cursor) {
         a = f;
         b = k === 0 ? f : (f + 1) % this.frames;
         break;
       }
     }
-    if (a < 0) return true;
+    if (a < 0 || cursor - this.times[a] > maxGap) return false;
     const ta = this.times[a];
     const tb = this.times[b];
     // recording pauses while the ball is dead: never interpolate across such a gap
-    const u = tb > ta && tb - ta < 0.25 ? (this.cursor - ta) / (tb - ta) : 0;
+    const u = tb > ta && tb - ta < 0.25 ? (cursor - ta) / (tb - ta) : 0;
     const ba = a * 8;
     const bb = b * 8;
     ballMesh.position.set(

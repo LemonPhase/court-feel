@@ -1,0 +1,144 @@
+import { FX } from '../config';
+import { clamp, clamp01, damp, lerp } from '../core/mathx';
+import { isStop, type TapeMark } from '../fx/tapeMarks';
+
+/** what the player's hands do to the tape this frame */
+export interface TapeHands {
+  /** held: run it back, run it forward */
+  back: boolean;
+  forward: boolean;
+  /** dragged by this much (s of tape) */
+  drag: number;
+  /** a tap on the track: go to this moment */
+  seek: number | null;
+  /** to the touch before, to the touch after */
+  prev: boolean;
+  next: boolean;
+  /** play on from here; back to now */
+  play: boolean;
+  close: boolean;
+}
+
+/**
+ * The rewind slider (#62), as in the F1 games: the play stops where you press it, you run the last
+ * seconds back and forward to the moment you want, and play on from there. This is the tape and the
+ * hands on it, with no picture and no simulation: the game shows what is at `cursor`, and puts itself
+ * back there when `step` says `play`.
+ *
+ * It opens at now and goes nowhere by itself (players of F1 25 dislike that it jumps to the far end).
+ * The game can only go back to the moments it was kept at (every `MINI_RALLY.flashback.every` s), so a
+ * tape let go settles on the nearest: what is on the screen is exactly where you come back.
+ */
+export class Rewind {
+  /** choosing the moment, or chosen: waiting for your hands to be on the keys */
+  phase: 'off' | 'scrub' | 'ready' = 'off';
+  /** the moment shown (sim time), and the ends of the tape */
+  cursor = 0;
+  from = 0;
+  now = 0;
+  marks: readonly TapeMark[] = [];
+  /** how far through the wait for your hands (0..1) */
+  readied = 0;
+  private moments: readonly number[] = [];
+  /** where the tape is going by itself (null: it is in your hands) */
+  private goal: number | null = null;
+  /** going back to now, to close */
+  private closing = false;
+  private heldS = 0;
+
+  get active(): boolean {
+    return this.phase !== 'off';
+  }
+
+  /** stop the tape at `now`. `moments`: when the game was kept, oldest first. False: nothing to go back to */
+  open(now: number, moments: readonly number[], marks: readonly TapeMark[]): boolean {
+    if (!moments.length || moments[0] >= now) return false;
+    this.phase = 'scrub';
+    this.from = moments[0];
+    this.now = this.cursor = now;
+    this.moments = moments.slice();
+    this.marks = marks;
+    this.goal = null;
+    this.closing = false;
+    this.heldS = 0;
+    this.readied = 0;
+    return true;
+  }
+
+  /** leave it at once, where the game stands */
+  shut(): void {
+    this.phase = 'off';
+  }
+
+  /** a frame with the tape: `play` the game goes back to `cursor`, `close` it goes on from now */
+  step(dt: number, h: TapeHands): 'play' | 'close' | null {
+    const R = FX.rewind;
+    if (this.closing) {
+      this.cursor = Math.min(this.now, this.cursor + (this.now - this.cursor) * damp(R.glide, dt) + R.slow * dt);
+      if (this.now - this.cursor > 0.02) return null;
+      this.cursor = this.now;
+      this.phase = 'off';
+      return 'close';
+    }
+    const dir = (h.forward ? 1 : 0) - (h.back ? 1 : 0);
+    const moved = dir !== 0 || h.drag !== 0 || h.seek !== null || h.prev || h.next;
+    if (this.phase === 'ready') {
+      if (moved || h.close) this.phase = 'scrub';
+      else {
+        this.glide(dt);
+        this.readied = clamp01(this.readied + dt / R.ready);
+        if (this.readied < 1) return null;
+        this.phase = 'off';
+        return 'play';
+      }
+    } else if (h.close) {
+      this.closing = true;
+      return null;
+    }
+    this.readied = 0;
+
+    if (h.seek !== null) this.goal = this.settle(h.seek);
+    else if (h.prev || h.next) this.goal = this.stop(this.goal ?? this.cursor, h.next);
+    else if (dir || h.drag) {
+      this.heldS = dir ? this.heldS + dt : 0;
+      const speed = lerp(R.slow, R.fast, clamp01(this.heldS / R.speedUp));
+      this.cursor = clamp(this.cursor + dir * speed * dt + h.drag, this.from, this.now);
+      this.goal = null;
+      return null;
+    }
+    this.heldS = 0;
+    this.goal ??= this.settle(this.cursor);
+    if (h.play) {
+      if (this.goal === this.now) this.closing = true;
+      else this.phase = 'ready';
+      return null;
+    }
+    this.glide(dt);
+    return null;
+  }
+
+  private glide(dt: number): void {
+    const goal = this.goal!;
+    this.cursor = Math.abs(goal - this.cursor) < 0.004 ? goal : lerp(this.cursor, goal, damp(FX.rewind.glide, dt));
+  }
+
+  /** the moment nearest to `t` that the game can go back to (or now) */
+  private settle(t: number): number {
+    let best = this.now;
+    for (const m of this.moments) if (Math.abs(m - t) < Math.abs(best - t)) best = m;
+    return best;
+  }
+
+  /**
+   * The next touch from `t`, that way: a run-in before it (`FX.rewind.runIn`), on a kept moment. Past
+   * the last one, now; before the first, the start of the tape.
+   */
+  private stop(t: number, forward: boolean): number {
+    const stops = this.marks.filter(isStop).map((m) => {
+      const until = m.t - FX.rewind.runIn;
+      return this.moments.reduce((best, k) => (k <= until + 1e-6 ? k : best), this.from);
+    });
+    if (forward) return stops.find((s) => s > t + 0.01) ?? this.now;
+    return stops.reverse().find((s) => s < t - 0.01) ?? this.from;
+  }
+}

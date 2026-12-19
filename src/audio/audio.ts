@@ -737,6 +737,22 @@ export class AudioEngine {
     if (W.breath > 0) this.noiseBurst(t, W.breath + 0.05, W.from[1], 1.4, 0.35 * v, 'bandpass', 0.4, undefined, 0, 0.02);
   }
 
+  /** the rewind slider: the tape stops (down) and plays on (up) */
+  tape(playing: boolean): void {
+    if (!this.ok) return;
+    const t = this.ctx!.currentTime;
+    if (playing) this.sweep(t, 0.4, 350, 2200, 1.1, 0.07, 0.2, 0.25);
+    else this.sweep(t, 0.28, 2400, 260, 1.1, 0.09, 0.15, 0.02);
+  }
+
+  /** the tape runs past: a small ratchet, and a ball on the hands for a touch */
+  tapeTick(touch: boolean): void {
+    if (!this.ok) return;
+    const t = this.ctx!.currentTime;
+    if (touch) this.tone(t, 420, 230, 0.07, 0.09, 'triangle', 0.15, 0.003);
+    else this.noiseBurst(t, 0.016, 3200, 2.5, 0.035, 'bandpass', 0);
+  }
+
   /** a soft chime when you nail a Perfect */
   perfectChime(): void {
     if (!this.ok) return;

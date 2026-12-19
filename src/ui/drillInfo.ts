@@ -170,7 +170,7 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
         a: "You set: pick the hitter (again before the pass: their next set), the play wheel until our pass, help when you can't get to it",
         who: ['S'],
       },
-      { k: 'Z', a: 'Go 5 seconds back, at any time' },
+      { k: 'Z  X', a: 'At any time: go 5 seconds back, or rewind to the moment you pick' },
     ],
     touch: [
       STICK_RUN,
@@ -182,6 +182,7 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
       { k: 'PLAY', a: 'Top left: hold, slide onto a play and let go; from the end of a point until our pass', who: ['S'] },
       { k: 'HELP', a: "Top left: a team-mate takes the second ball when you can't get to it", who: ['S', 'L'] },
       { k: '↺ 5 S', a: 'Top right: go 5 seconds back, at any time' },
+      { k: 'REWIND', a: 'Top right: pick the moment yourself, up to 10 seconds back' },
     ],
   },
 };
@@ -255,6 +256,7 @@ export const ALL_CONTROLS: { kb: KeyGroup[]; touch: KeyGroup[] } = {
         },
         { k: 'N', a: 'Reset the rep' },
         { k: 'Z', a: 'Mini Rally: go 5 seconds back, at any time' },
+        { k: 'X', a: 'Mini Rally: rewind up to 10 seconds and play on from the moment you pick' },
         { k: 'Esc', a: 'Pause' },
         { k: 'F3', a: 'Debug overlay' },
       ],
@@ -309,6 +311,7 @@ export const ALL_CONTROLS: { kb: KeyGroup[]; touch: KeyGroup[] } = {
           k: 'REPLAY',
           a: 'Your last attempt. Hold: the whole point (Mini Rally). In a replay it reads CAM: change the view; tap the court to skip',
         },
+        { k: '↺ 5 S  REWIND', a: 'Go 5 seconds back, or pick the moment yourself (Mini Rally)' },
         { k: 'TOSS', a: 'Serve toss: hold longer for a higher toss (Serve Drill, Free Play)' },
       ],
     },

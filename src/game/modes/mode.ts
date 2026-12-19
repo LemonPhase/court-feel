@@ -209,6 +209,9 @@ export abstract class Mode {
   setterPicks?(): readonly import('../setterCalls').SetPick[] | null;
   /** Z goes 5 s back here (the Mini Rally's flashback, #62): the phone has a button for it */
   rewinds?(): boolean;
+  /** the slider (X, #62): when the game was kept (sim time), oldest first, and go back to one of them at the next step */
+  tapeMoments?(): number[];
+  rewindTo?(t: number): void;
   /** the user is a hitter calling their own route (keys 1-5): the route strip and panel (C) show them. Null: no routes */
   routes?(): import('../routes').RouteView | null;
   /** the game slows while the play wheel is open (`ASSIST.playWheelSlow`); a mode that waits for it otherwise says no */

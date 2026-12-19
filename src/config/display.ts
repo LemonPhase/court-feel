@@ -890,6 +890,16 @@ export const FX = {
    * 2026-12-19: "too sudden"). A plain fade, so it is the same with reduced motion.
    */
   flashback: { fade: 0.55, hold: 0.25, ramp: 0.9 },
+  /**
+   * The rewind slider (#62, X): held, the tape runs at `slow` times real speed at first and `fast` after
+   * `speedUp` s, so 10 s take about 3 s and a tap moves it a little. `glide` (/s) is how quickly it goes
+   * to a moment by itself. From touch to touch it stops `runIn` s before each: time to see the ball and
+   * take the last steps (0.25 to 0.5 s of it is a player's reaction). After PLAY the picture waits `ready`
+   * s for your hands. `grey` is how far the colours go out of the picture while the tape is yours, so it
+   * never looks live. `path` s of the ball's flight either side of the moment hang over the court, in
+   * `pathDots` dots of `pathSize` px.
+   */
+  rewind: { slow: 0.8, fast: 5, speedUp: 1.1, glide: 13, runIn: 1, ready: 0.9, grey: 0.45, path: 1.3, pathDots: 54, pathSize: 9 },
   replayEnabled: true,
   replaySlow: 0.32,
   /**
@@ -904,10 +914,10 @@ export const FX = {
   replayPost: 0.55,
   /**
    * The replay buffer (s): a whole Mini Rally point fits, serve to ball down (a rally ends by itself
-   * at 25 s, `LONG RALLY`). Sized for 70 frames a second, the most `Replay.record` keeps: about 10 MB for
-   * twelve athletes.
+   * at 25 s, `LONG RALLY`), and the walk to the next serve, which the rewind slider shows
+   * too. Sized for 70 frames a second, the most `Replay.record` keeps: about 11 MB for twelve athletes.
    */
-  replaySeconds: 32,
+  replaySeconds: 36,
   /** R held this long (s, real time) replays the whole point; let go sooner, the last attempt */
   replayHold: 0.4,
   /**

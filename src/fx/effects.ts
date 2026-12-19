@@ -5,7 +5,7 @@ import type { Emitter } from '../core/events';
 import type { Input } from '../core/input';
 import type { CameraRig, FollowTarget } from '../camera/cameraRig';
 import type { AthleteView } from '../character/athleteView';
-import type { Athlete } from '../game/athlete';
+import type { Athlete, Grade } from '../game/athlete';
 import type { BallEntity, TouchKind } from '../game/ballEntity';
 import type { ContactEvent, ContactSystem } from '../game/contact';
 import type { GameEvents } from '../game/gameEvents';
@@ -18,6 +18,7 @@ import type { BallView } from '../world/ballView';
 import { makeBlobTexture, makeCrackTexture, makeRingTexture } from '../world/textures';
 import { SpritePool, StreakPool } from './particles';
 import { Replay, type ReplayEvent } from './replay';
+import { touchData, type Who } from './tapeMarks';
 import { Trail } from './trail';
 
 interface Ring {
@@ -233,7 +234,7 @@ export class Effects {
     const ev = g.events;
     ev.on('contact', (e) => this.onContact(e));
     ev.on('aiContact', (e) => {
-      this.noteTouch(e.kind, g.ball.pos);
+      this.noteTouch(e.kind, g.ball.pos, e.athlete, null);
       this.trail.intensity = 0;
       this.trail.fade();
       this.pendingImpact = null;
@@ -294,6 +295,7 @@ export class Effects {
     ev.on('outcome', () => {
       if (g.modeId === 'rally') setTimeout(() => this.audio.whistle(), 250);
     });
+    ev.on('point', ({ won, home, away }) => this.replay.addEvent(g.simTime, 'point', { won: won ? 1 : 0, home, away }));
     ev.on('crowd', ({ amount, cheer }) => this.audio.crowd(amount, cheer));
     // a flashback: the replays forget what came after, and the ball's trail goes
     ev.on('flashback', ({ t }) => {
@@ -325,7 +327,8 @@ export class Effects {
     const p = e.point;
     // every go at the ball can be watched again: a clean contact, a poor one, a swing that found nothing
     if (user && !g.inMenu) this.attempts.contact(g.simTime, e.kind, e.grade, p, e.athlete.pos, g.ball.pos);
-    if (e.grade !== 'Miss') this.noteTouch(e.kind, p);
+    if (e.grade !== 'Miss') this.noteTouch(e.kind, p, e.athlete, user ? e.grade : null);
+    else if (user) this.replay.addEvent(g.simTime, 'miss', touchData(e.kind, 'you', null));
     // a new touch ends the previous ball's trail (attacks re-ignite their own) and
     // cancels the previous attack's floor-impact package (a blocked/dug Perfect spike
     // must not crack the floor wherever the ball later drops)
@@ -424,11 +427,14 @@ export class Effects {
   }
 
   /** every touch goes on the record: the whole point slows down for a hit (a spike, a serve) and cuts close for an attack */
-  private noteTouch(kind: TouchKind, at: { x: number; y: number; z: number }): void {
+  private noteTouch(kind: TouchKind, at: { x: number; y: number; z: number }, by: Athlete, grade: Grade | null): void {
     const attack = kind === 'spike' || kind === 'tip' || kind === 'serve';
     // the hits: a spike, a serve (a tip is a touch, not a hit)
     const hit = kind === 'spike' || kind === 'serve';
-    this.replay.addEvent(this.g.simTime, 'touch', { x: at.x, y: at.y, z: at.z, hit: hit ? 1 : 0, attack: attack ? 1 : 0 });
+    // (whose it was and how it went: the rewind slider)
+    const who: Who = by === this.g.me ? 'you' : by.side === this.g.me.side ? 'us' : 'them';
+    const data = { x: at.x, y: at.y, z: at.z, hit: hit ? 1 : 0, attack: attack ? 1 : 0 };
+    this.replay.addEvent(this.g.simTime, 'touch', { ...data, ...touchData(kind, who, grade) });
   }
 
   /** a block's sound, hand flashes and spray, live or from the replay (the shake and the crowd are live only) */
@@ -811,6 +817,7 @@ export class Effects {
     const b = g.ball;
     if (this.downT >= b.lastLaunchT) return;
     this.downT = g.simTime;
+    this.replay.addEvent(g.simTime, 'down', { x, z });
     if (g.inMenu) return;
     const lt = b.lastTouch;
     this.attempts.ballDown(g.simTime, x, z, g.me.pos, {
@@ -891,7 +898,7 @@ export class Effects {
     if (!this.pointAvailable()) return false;
     const r = this.replay;
     const from = this.g.mode!.pointStart()! - FX.replayPoint.pre;
-    const to = r.newestT;
+    const to = Math.min(r.newestT, r.playedTo);
     const marks: number[] = [];
     this.attacks = [];
     for (const e of r.events) {
@@ -1093,6 +1100,28 @@ export class Effects {
   /** what the camera follows in a replay seen behind you or through your eyes (null: the TV's camera needs none) */
   replayFollow(): FollowTarget | null {
     if (!this.replaying || this.replayView === 'tv') return null;
+    return this.recorded();
+  }
+
+  /**
+   * The rewind slider (#62): the scene as it was at `t`, through the camera you play in, looking where
+   * you looked: it is the picture you come back to. What the camera follows.
+   */
+  tapeStep(t: number): FollowTarget {
+    const g = this.g;
+    this.replay.poseAt(t, g.ballView.mesh);
+    const mine = g.views.get(g.me);
+    mine?.setFirstPerson(g.settings.firstPerson);
+    mine?.applyHeadHidden();
+    this.trail.intensity = 0;
+    g.rig.yaw = this.replayCam.yaw;
+    g.rig.pitch = this.replayCam.pitch;
+    g.rig.ballPos = g.ballView.mesh.visible ? g.ballView.mesh.position : null;
+    return this.recorded();
+  }
+
+  /** where you were and where your eyes were, at the moment on the record */
+  private recorded(): FollowTarget {
     const g = this.g;
     const f = this.follow;
     const root = g.views.get(g.me)?.root.position;

@@ -24,4 +24,6 @@ export type GameEvents = {
   setterCall: { athlete: Athlete; call: 'in' | 'semi' | 'out' | 'help' };
   /** the game went back to an earlier moment (take that ball again, #62): the clock is at `t` again */
   flashback: { t: number };
+  /** a point ended (Mini Rally): ours or theirs, and the score after it (ours first) */
+  point: { won: boolean; home: number; away: number };
 };
