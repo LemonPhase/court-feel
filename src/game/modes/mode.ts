@@ -45,11 +45,12 @@ export interface DrillHud {
   setCallSheet(v: CallSheetView | null): void;
   showBanner(text: string, kind?: 'good' | 'bad' | 'neutral', dur?: number): void;
   /**
-   * Take that ball again (#62): `offer` is up on the point banner after your own mistake; `used` is
-   * how many balls you have taken again (the counter). `taken`: one was taken just now (the banner
-   * goes, the counter counts up).
+   * The flashback (#62): how often it was taken (the counter; 0 hides it). `taken`: just now (the
+   * point's banner and the tip go, the counter counts up).
    */
-  flashback(offer: boolean, used: number, taken?: boolean): void;
+  flashback(used: number, taken?: boolean): void;
+  /** the tip at the bottom after your own mistake, for `dur` s: Z goes back 5 s */
+  flashTip(dur: number): void;
   /** an `intro` line says what the drill is about: a phone leaves it out (the screen is for the court) */
   message(text: string, dur?: number, intro?: boolean): void;
   /** a call at the very top of the screen, clear of the ball, until `topCall(null)` (their jump serve, until the server leaves the floor) */
@@ -206,8 +207,8 @@ export abstract class Mode {
   setPresses?(a: Athlete): number;
   /** the user sets in this drill: who they can pick now (the touch chips; the dump only from the front row). Null: they don't set */
   setterPicks?(): readonly import('../setterCalls').SetPick[] | null;
-  /** the point banner offers to take that ball again (Mini Rally, #62): the phone shows AGAIN */
-  takeAgainOffered?(): boolean;
+  /** Z goes 5 s back here (the Mini Rally's flashback, #62): the phone has a button for it */
+  rewinds?(): boolean;
   /** the user is a hitter calling their own route (keys 1-5): the route strip and panel (C) show them. Null: no routes */
   routes?(): import('../routes').RouteView | null;
   /** the game slows while the play wheel is open (`ASSIST.playWheelSlow`); a mode that waits for it otherwise says no */

@@ -44,6 +44,9 @@ type Phase = 'prepare' | 'serve' | 'live' | 'dead';
 /** a backup's set (the libero's) is a high ball to a pin */
 const PIN_PICKS: readonly SetterKey[] = ['OH', 'OPP'];
 
+/** the passers' call as their server tosses for a jump serve */
+const JUMP_CALL = 'Jump serve · step back';
+
 /**
  * Mini rally: 6 v 6 with the user in their chosen position. AI team-mates and
  * opponents receive, set, attack, block and dig; points are won or lost.
@@ -94,7 +97,7 @@ export class MiniRally extends Mode {
   readonly runCue = new RunCue();
   /** ... and the take-off spot and the timing rings on the floor */
   private guide!: GuideMark;
-  /** take that ball again (#62): the rally kept at each touch, the offer, the count (never put back itself) */
+  /** the flashback (#62): the last seconds of the rally, and the count (never put back itself) */
   private readonly flash = new Flashback();
 
   /**
@@ -104,7 +107,8 @@ export class MiniRally extends Mode {
    */
   teardown(): void {
     this.g.hud.runRings(null, null);
-    this.g.hud.flashback(false, 0);
+    this.g.hud.flashback(0);
+    this.g.hud.flashTip(0);
     // (your eyes are your own again in the next drill)
     this.g.me.gaze = null;
     super.teardown();
@@ -174,7 +178,8 @@ export class MiniRally extends Mode {
     this.plays = g.autoUser ? null : (SET_PLAYS[this.position] ?? null);
     this.callIdx = 0;
     this.servingSide = -1;
-    this.flash.used = 0;
+    this.flash.clear();
+    g.hud.flashback(0);
     this.prepare(true);
     g.hud.message(
       this.plays
@@ -501,9 +506,6 @@ export class MiniRally extends Mode {
     this.phase = 'prepare';
     this.t = 0;
     this.userTouches = 0;
-    // a new point: nothing to take again
-    this.flash.clear();
-    g.hud.flashback(false, this.flash.used);
     this.pass = 'in';
     // (after a point the calls were freed at its end, so what you picked since stays; a re-serve
     // in the middle of a rally frees them here)
@@ -667,11 +669,12 @@ export class MiniRally extends Mode {
     return a === this.g.me ? this.setterCalls.presses : 0;
   }
 
-  /** the setter picks any hitter; the libero, backing up, only the pins (a high ball) */
-  takeAgainOffered(): boolean {
-    return !!this.flash.offer;
+  /** the flashback is yours whenever you play (not the start screen's demo) */
+  rewinds(): boolean {
+    return !this.g.autoUser;
   }
 
+  /** the setter picks any hitter; the libero, backing up, only the pins (a high ball) */
   setterPicks(): readonly SetPick[] | null {
     if (!this.userSetsKeys) return null;
     return this.userSetter ? SETTER_KEYS : PIN_PICKS;
@@ -705,7 +708,6 @@ export class MiniRally extends Mode {
   hint(): string {
     const g = this.g;
     const me = g.me;
-    if (this.flash.offer) return `Your mistake · ${kbd('Z')} take that ball again`;
     if (this.home.receiver === me) return `YOUR BALL · ${kbd('E')} pass / dig (twice: dive)`;
     if (this.yourFreeBall)
       return this.home.touches === 1
@@ -741,7 +743,7 @@ export class MiniRally extends Mode {
         ? ` · ${kbd('1')}-${kbd('4')} pick a hitter, again: their next set${this.phase === 'prepare' ? ` · ${kbd('C')} plays` : ''}`
         : '';
     if (Math.abs(me.pos.z) < MINI_RALLY.netHint) return `${kbd('RMB')} hands + ${kbd('Space')} block · ${kbd('V')} camera${calls}`;
-    return `${kbd('WASD')} move · ${kbd('E')} pass · ${kbd('LMB')} attack · ${kbd('RMB')} block/set · ${kbd('V')} camera${calls}`;
+    return `${kbd('WASD')} move · ${kbd('E')} pass · ${kbd('LMB')} attack · ${kbd('RMB')} block/set · ${kbd('Z')} 5 s back · ${kbd('V')} camera${calls}`;
   }
 
   restartRep(): void {
@@ -787,25 +789,28 @@ export class MiniRally extends Mode {
   }
 
   /**
-   * Take that ball again (#62), first in the step, where every snapshot is kept and put back, so a
-   * rally put back plays on exactly as it did until you do something different: the game is kept on
-   * each new touch of the live rally, and Z while the banner offers it puts it back.
+   * The flashback (#62), first in the step, where every snapshot is kept and put back, so a rally
+   * put back plays on exactly as it did until you do something different. Z works at any moment: in
+   * a rally, while the ball is dead, before a serve.
    */
   private flashbackStep(): void {
     const g = this.g;
-    const f = this.flash;
-    if (this.phase === 'live') f.see(g.ball.lastTouch, () => g.snapshot([this], [f]));
-    else if (f.offer && g.keyPressed('KeyZ')) this.takeAgain();
+    if (!this.rewinds()) return;
+    this.flash.keep(g.simTime, () => g.snapshot([this], [this.flash]));
+    if (g.keyPressed('KeyZ')) this.goBack();
   }
 
-  /** the rally goes back to the start of that play, the point taken back, and the count counts up */
-  private takeAgain(): void {
+  /** 5 s back: the play, the ball and the score as they were, and what is on the screen with them */
+  private goBack(): void {
     const g = this.g;
-    const snap = this.flash.take();
-    if (!snap) return;
-    snap.restore();
-    g.hud.flashback(false, this.flash.used, true);
-    g.hud.message('Again · the same ball', MINI_RALLY.say.call);
+    const back = this.flash.take(g.simTime);
+    if (!back) return;
+    back.snap.restore();
+    g.hud.flashback(this.flash.used, true);
+    g.hud.message(`${Math.round(back.ago)} s back`, MINI_RALLY.say.call);
+    g.hud.clearCall();
+    g.hud.topCall(this.jumpCallUp ? JUMP_CALL : null);
+    g.hud.setStreak(this.streak);
     this.updateScore();
     g.events.emit('flashback', { t: g.simTime });
   }
@@ -813,17 +818,16 @@ export class MiniRally extends Mode {
   /**
    * Did your own mistake end the rally (#62)? Your touch was the last (a swing out, into the net or
    * the antenna, a shank, a lift), or a ball that was yours dropped. Not a team-mate's error, not a
-   * stuff (their block the last touch), not your own serve. Null: not yours; else whether it was your
-   * first ball (a pass, a dig, a block, or theirs you let drop) rather than a set or an attack.
+   * stuff (their block the last touch), not your own serve.
    */
-  private ownMistake(): boolean | null {
+  private ownMistake(): boolean {
     const g = this.g;
     const me = g.me;
     const lt = g.ball.lastTouch;
-    if (g.autoUser || !lt || (lt.kind === 'serve' && lt.athlete === me)) return null;
-    if (lt.athlete === me) return lt.kind === 'block' || this.home.touches <= 1;
-    if (lt.kind === 'block' && lt.side === -1) return null;
-    return this.userBall() ? lt.side === -1 : null;
+    if (g.autoUser || !lt || (lt.kind === 'serve' && lt.athlete === me)) return false;
+    if (lt.athlete === me) return true;
+    if (lt.kind === 'block' && lt.side === -1) return false;
+    return this.userBall();
   }
 
   /** the point: the serve, the rally, the calls and the words, and the dead ball */
@@ -880,7 +884,7 @@ export class MiniRally extends Mode {
       this.jumpCalled = true;
       if (PASSERS.has(USER_SLOT[this.position])) {
         this.jumpCallUp = true;
-        g.hud.topCall('Jump serve · step back');
+        g.hud.topCall(JUMP_CALL);
       }
     }
     if (this.jumpCallUp && (this.phase !== 'serve' || this.serverStriking())) {
@@ -946,8 +950,7 @@ export class MiniRally extends Mode {
         break;
       }
       case 'dead':
-        // (the offer to take that ball again holds the next serve back a little)
-        if (this.t > (this.flash.offer ? Math.max(T.dead, MINI_RALLY.flashback.hold) : T.dead)) this.prepare();
+        if (this.t > T.dead) this.prepare();
         break;
     }
   }
@@ -1013,16 +1016,9 @@ export class MiniRally extends Mode {
     const mine = winner === 1;
     this.bumpStreak(mine);
     this.score = this.scoreHome;
-    // your own mistake: the banner offers to take that ball again, and stays while it does (#62)
-    const first = mine ? null : this.ownMistake();
-    if (first !== null) this.flash.offerBack(first);
-    const offer = !!this.flash.offer;
-    g.hud.showBanner(
-      `${mine ? 'POINT YOU' : 'POINT THEM'} · ${this.reason}`,
-      mine ? 'good' : 'bad',
-      offer ? MINI_RALLY.flashback.hold : undefined,
-    );
-    g.hud.flashback(offer, this.flash.used);
+    g.hud.showBanner(`${mine ? 'POINT YOU' : 'POINT THEM'} · ${this.reason}`, mine ? 'good' : 'bad');
+    // your own mistake: a tip that you can go back and play it again (#62)
+    if (!mine && g.settings.flashbackTip && this.ownMistake()) g.hud.flashTip(MINI_RALLY.flashback.tip);
     const C = MINI_RALLY.crowd;
     g.crowd(mine ? (this.reason === 'YOUR KILL' ? C.yourKill : C.yours) : C.theirs, mine);
     this.updateScore();

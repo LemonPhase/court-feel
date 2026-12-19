@@ -113,7 +113,7 @@ export interface TouchHost {
   readonly simTime: number;
   readonly me: Athlete;
   readonly contact: Pick<ContactSystem, 'wantsSet'>;
-  readonly mode: Pick<Mode, 'setterPicks' | 'takeAgainOffered'> | null;
+  readonly mode: Pick<Mode, 'setterPicks' | 'rewinds'> | null;
   readonly modeId: ModeId;
   readonly position: PositionId;
   readonly inMenu: boolean;
@@ -329,7 +329,7 @@ export class TouchControls {
   private pauseBtn: HTMLDivElement;
   private skipBtn: HTMLDivElement;
   private replayBtn: HTMLElement;
-  /** take that ball again (Mini Rally, #62): up while the point banner offers it */
+  /** 5 s back (the Mini Rally's flashback, #62), at any moment */
   private againBtn: HTMLElement;
   private lastCharge = -1;
   private visible = false;
@@ -373,7 +373,7 @@ export class TouchControls {
     this.skipBtn.style.display = 'none';
     // (the camera is the pause menu's View: one less button over the court)
     for (const [id, label] of [
-      ['again', 'AGAIN'],
+      ['again', '↺ 5 S'],
       ['replay', 'REPLAY'],
       ['reset', 'RESET'],
     ] as [PadButton, string][]) {
@@ -383,7 +383,6 @@ export class TouchControls {
     }
     this.replayBtn = this.buttons.get('replay')!;
     this.againBtn = this.buttons.get('again')!;
-    this.againBtn.classList.add('t-again');
     this.resetBtn = this.buttons.get('reset')!;
     this.scoreEl = el('div', 't-score', top);
     this.pauseBtn = el('div', 't-tap t-pause', top, '<span>❚❚</span>');
@@ -613,7 +612,7 @@ export class TouchControls {
     if (this.replayBtn.style.display !== rd) this.replayBtn.style.display = rd;
     const rl = replaying ? 'CAM' : 'REPLAY';
     if (this.replayBtn.textContent !== rl) this.replayBtn.textContent = rl;
-    const ad = g.mode?.takeAgainOffered?.() ? '' : 'none';
+    const ad = g.mode?.rewinds?.() ? '' : 'none';
     if (this.againBtn.style.display !== ad) this.againBtn.style.display = ad;
     // Mini Rally: no rep to reset (the pause menu restarts it)
     const resetD = g.modeId === 'rally' ? 'none' : '';

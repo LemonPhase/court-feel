@@ -428,10 +428,12 @@ export const MINI_RALLY = {
   netHint: 1.4,
   timing: { prepare: 1.6, serveMax: 6, rest: 1, dead: 2.6 },
   /**
-   * Take that ball again (#62): while the point banner offers it (after your own mistake) the dead
-   * ball lasts at least `hold` s, time to read the banner and decide. A game setting, not the sport's.
+   * The flashback (#62, `Flashback`): Z goes `back` s back (sim time) at any moment, never further;
+   * the game is kept every `every` s, so it lands within that of `back`. After your own mistake a tip
+   * at the bottom says so for `tip` s: short enough that Z still lands before most mistakes. Game
+   * settings, not the sport's.
    */
-  flashback: { hold: 4.5 },
+  flashback: { back: 5, every: 0.25, tip: 3 },
   crowd: { yourKill: 1.2, yours: 0.7, theirs: 0.25 },
   say: { intro: 2.5, call: 1.6, yours: 0.9, mine: 1 },
   slack: 0.6,
@@ -500,6 +502,8 @@ export interface DrillSettings {
   autoJumpSet: boolean;
   /** Mini Rally, when you set: a second ball you can't get to is called HELP for you at the read (on by default). Off: only H calls it */
   autoHelp: boolean;
+  /** Mini Rally: after your own mistake a tip at the bottom says Z goes back 5 s (on by default). Z works either way */
+  flashbackTip: boolean;
   /** when you set: the hitter you picked stays picked for the next ball (on by default; off: back to the outside) */
   keepSetPick: boolean;
   /** when you set: rings on the floor where your hitters hit from (off by default: the marker over the hitter and the arc say it) */

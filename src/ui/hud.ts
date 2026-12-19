@@ -68,7 +68,7 @@ export class Hud {
   private sheetHtml = '';
   private msg: HTMLDivElement;
   private topCallEl: HTMLDivElement;
-  /** take that ball again (#62): the offer under the point banner, and the count of balls taken again */
+  /** the flashback (#62): the tip at the bottom after your own mistake, and the count */
   private flashCard: HTMLDivElement;
   private flashCount: HTMLDivElement;
   private flashVal: HTMLSpanElement;
@@ -121,6 +121,7 @@ export class Hud {
   private gradeTimer = 0;
   private bannerTimer = 0;
   private msgTimer = 0;
+  private flashTimer = 0;
   showHints = true;
   /** touch controls: key names in hints are shown as button names (null = keyboard) */
   keyLabels: Record<string, string> | null = null;
@@ -158,7 +159,7 @@ export class Hud {
     this.flashCount = el('div', 'hud-flash-count', this.root);
     this.flashCount.append(rewindIcon());
     this.flashVal = el('span', 'hud-flash-val', this.flashCount, '0');
-    el('span', 'hud-flash-label', this.flashCount, 'AGAIN');
+    el('span', 'hud-flash-label', this.flashCount, 'FLASHBACK');
     this.skipBtn = el('button', 't-tap t-skip-kb', this.root, 'SKIP TUTORIAL');
     this.skipBtn.type = 'button';
     this.skipBtn.addEventListener('pointerdown', (e) => {
@@ -437,18 +438,20 @@ export class Hud {
     this.bannerTimer = dur;
   }
 
-  flashback(offer: boolean, used: number, taken = false): void {
-    if (offer) {
-      const text = 'Take that ball again <kbd>Z</kbd>';
-      this.flashCard.querySelector('.hud-flash-text')!.innerHTML = this.keyLabels ? translateKeyMarkup(text, this.keyLabels) : text;
-    }
-    this.flashCard.classList.toggle('show', offer);
+  flashTip(dur: number): void {
+    const text = '<kbd>Z</kbd> 5 s back';
+    if (dur) this.flashCard.querySelector('.hud-flash-text')!.innerHTML = this.keyLabels ? translateKeyMarkup(text, this.keyLabels) : text;
+    this.flashCard.classList.toggle('show', dur > 0);
+    this.flashTimer = dur;
+  }
+
+  flashback(used: number, taken = false): void {
     this.flashVal.textContent = String(used);
     this.flashCount.classList.toggle('show', used > 0);
     if (!taken) return;
-    // the point is taken back: its banner goes, and the count counts up
-    this.banner.classList.remove('show');
-    this.bannerTimer = 0;
+    // the point is not played yet: its banner, your grade and the tip go, and the count counts up
+    this.flashTip(0);
+    this.clearFlash();
     this.flashCount.classList.remove('bump');
     void this.flashCount.offsetWidth;
     this.flashCount.classList.add('bump');
@@ -667,6 +670,10 @@ export class Hud {
     if (this.bannerTimer > 0) {
       this.bannerTimer -= dt;
       if (this.bannerTimer <= 0) this.banner.classList.remove('show');
+    }
+    if (this.flashTimer > 0) {
+      this.flashTimer -= dt;
+      if (this.flashTimer <= 0) this.flashCard.classList.remove('show');
     }
     if (!this.msgPinned && this.msgTimer > 0) {
       this.msgTimer -= dt;

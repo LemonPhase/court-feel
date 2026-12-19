@@ -138,6 +138,8 @@ export class Athlete {
   openBoard: { x: number; z: number } | null = null;
   /** the side (along x) this athlete's team may chase the live ball under the net to (`Simulation.chase`, FIVB 10.1.2), or 0 */
   chaseSide: 1 | -1 | 0 = 0;
+  /** the side this athlete picked to pass each team-mate on (`giveWay`), kept until they are clear (no dithering) */
+  readonly passSides = new Map<Athlete, 1 | -1>();
   /** a point is on, so the other side of the net is open out wide (`keepToNet`); the simulation sets it every step from `ballLive` */
   pointOn = true;
   /** 0..1 how low the body is bent to go under the net out wide (`PLAYER.duck`): drawn by `duckMotion.ts`, and it slows the run */

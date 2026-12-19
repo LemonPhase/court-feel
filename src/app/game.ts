@@ -335,8 +335,10 @@ export class Game implements AiHost {
     this.me.place(-3.2, 4.5, 0);
     this.addAthlete(this.me);
     this.fx = new Effects(this, container);
-    // take that ball again: you look where you looked then (the body faces the look)
+    // a flashback: you look where you looked then (the body faces the look), with the settings as they are now
     this.events.on('flashback', () => {
+      this.user.putBack();
+      this.applySettings();
       this.rig.yaw = this.user.intent.yaw;
       this.rig.pitch = this.user.intent.pitch;
     });

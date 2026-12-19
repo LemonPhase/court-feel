@@ -29,6 +29,7 @@ const BOOLS = [
   'setRing',
   'autoJumpSet',
   'autoHelp',
+  'flashbackTip',
   'firstPerson',
 ] as const;
 

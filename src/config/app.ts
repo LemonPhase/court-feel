@@ -203,6 +203,7 @@ export const DEFAULT_SETTINGS: Settings = {
   setSlowmo: true,
   autoJumpSet: true,
   autoHelp: true,
+  flashbackTip: true,
   setRing: true,
   setArc: true,
   setAimAssist: ASSIST.aim,

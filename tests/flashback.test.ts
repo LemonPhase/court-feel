@@ -1,137 +1,172 @@
 import { describe, expect, it } from 'vitest';
-import { backTo, type RallyTouch } from '../src/game/flashback';
+import { MINI_RALLY, type Settings } from '../src/config';
+import { Flashback } from '../src/game/flashback';
 import type { MiniRally } from '../src/game/modes/miniRally';
+import { Snapshot } from '../src/game/snapshot';
 import { headlessGame } from './headlessGame';
 
-/** a rally's touches, oldest first: `H` ours, `A` theirs, then the kind (`HS` our set) */
-const rally = (s: string): RallyTouch[] =>
-  s.split(' ').map((t) => ({
-    side: t[0] === 'H' ? 1 : -1,
-    kind: ({ V: 'serve', P: 'pass', D: 'dig', S: 'set', K: 'spike', T: 'tip', B: 'block', F: 'free' } as const)[t[1] as 'V'],
-  }));
+const { back, every } = MINI_RALLY.flashback;
+type Rally = ReturnType<typeof headlessGame>;
 
-describe('take that ball again goes back to the start of that play (#62)', () => {
-  it('a serve at you: the serve', () => {
-    expect(backTo(rally('AV'), true)).toBe(0);
+/** Z, for one frame */
+const pressZ = (game: Rally) => game.frame({ ...game.seat.intent, keys: ['KeyZ'] });
+/** where everything is, and the score */
+const where = (game: Rally) => {
+  const m = game.mode as MiniRally;
+  const b = game.sim.ball.pos;
+  return (
+    game.sim.athletes.map((a) => `${a.pos.x.toFixed(6)},${a.pos.z.toFixed(6)}`).join(' ') +
+    ` ball ${b.x.toFixed(6)},${b.y.toFixed(6)},${b.z.toFixed(6)} · ${m.scoreHome}:${m.scoreAway}`
+  );
+};
+
+describe('a flashback goes 5 s back and no further (#62)', () => {
+  const play = (f: Flashback, from: number, to: number) => {
+    for (let t = from; t <= to + 1e-9; t += 1 / 120) f.keep(t, () => Snapshot.take([{}]));
+  };
+
+  it('a flat 5 s, whatever happened in them', () => {
+    const f = new Flashback();
+    play(f, 0, 30);
+    const { ago } = f.take(30)!;
+    expect(ago).toBeLessThan(back + 0.001);
+    expect(ago).toBeGreaterThan(back - every - 0.01);
+    expect(f.used).toBe(1);
   });
 
-  it('their attack at you: their set, so you read the hitter', () => {
-    expect(backTo(rally('HV AP AS AK'), true)).toBe(2);
-    expect(backTo(rally('HV AP AS AT'), true)).toBe(2);
+  it('asked again and again it never digs deeper: the moment it landed on is the furthest back there is', () => {
+    const f = new Flashback();
+    play(f, 0, 30);
+    const landed = 30 - f.take(30)!.ago;
+    expect(f.take(landed)).toBe(null);
+    expect(f.used).toBe(1);
+    play(f, landed, landed + 2);
+    expect(landed + 2 - f.take(landed + 2)!.ago).toBeCloseTo(landed, 6);
+    // (once 5 s are played again it moves on with the play)
+    play(f, landed, landed + 8);
+    expect(f.take(landed + 8)!.ago).toBeLessThan(back + 0.001);
   });
 
-  it('their free ball at you: the free ball', () => {
-    expect(backTo(rally('HV AP AF'), true)).toBe(2);
-  });
-
-  it('a ball you set or attack: our first touch, so the call and your whole run come again', () => {
-    expect(backTo(rally('AV HP HS HK'), false)).toBe(1);
-    // (a long rally: the last time the ball came over)
-    expect(backTo(rally('AV HP HS HK AD AS AK HD HS HK'), false)).toBe(7);
-  });
-
-  it('a ball that came off their block to you: their block', () => {
-    expect(backTo(rally('AV HP HS HK AB'), true)).toBe(4);
+  it('with less than 5 s behind you it goes to the start', () => {
+    const f = new Flashback();
+    play(f, 10, 12);
+    expect(f.take(12)!.ago).toBeCloseTo(2, 6);
   });
 });
 
-/**
- * A Mini Rally where you (an outside) never touch the ball, until the first serve that is yours
- * drops: their point, on your mistake. The frames up to that serve, and the game.
- */
-function serveDropsOnYou() {
-  for (let seed = 1; seed < 40; seed++) {
-    const game = headlessGame('rally', 'OH', seed);
+describe('a flashback in the Mini Rally (#62)', () => {
+  it('Z at any moment: a rally, a dead ball, before a serve. 5 s back, everyone where they were, and it plays on the same', () => {
+    const game = headlessGame('rally', 'OH', 3);
     const mode = game.mode as MiniRally;
-    for (let f = 0; f < 60 * 30; f++) {
+    const phase = () => (mode as unknown as { phase: string }).phase;
+    // every step of the simulation: where everyone is, against the first time that moment was played
+    const at = new Map<string, string>();
+    let same = 0;
+    const step = mode.step.bind(mode);
+    mode.step = (dt) => {
+      step(dt);
+      const key = game.sim.simTime.toFixed(4);
+      const now = where(game);
+      const was = at.get(key);
+      if (was !== undefined) {
+        expect(now).toBe(was);
+        same++;
+      }
+      at.set(key, now);
+    };
+    const seen = new Set<string>();
+    let taken = 0;
+    for (let f = 0; f < 60 * 180 && seen.size < 4; f++) {
       game.frame();
-      if (mode.scoreAway + mode.scoreHome > 0) break;
+      // (once in each phase, part-way through it, with 5 s and more played since the last time)
+      if (seen.has(phase()) || f % 37 || game.sim.simTime < 8 * (taken + 1)) continue;
+      seen.add(phase());
+      const t = game.sim.simTime;
+      pressZ(game);
+      expect(game.said).toContain(`flashback taken ${++taken}`);
+      expect(t - game.sim.simTime).toBeGreaterThan(back - every - 0.05);
+      expect(t - game.sim.simTime).toBeLessThan(back + 0.001);
+      // the moment it landed on, and every step from there to where Z was pressed
+      same = 0;
+      while (game.sim.simTime < t) game.frame();
+      expect(same).toBeGreaterThan(500);
     }
-    if (mode.scoreAway === 1 && game.said.includes('flashback offer 0')) return { game, mode };
-  }
-  throw new Error('no serve dropped on you');
-}
-
-describe('take that ball again in the Mini Rally (#62)', () => {
-  it('a serve that was yours drops: the banner offers it; Z takes the point back and the same serve comes again', () => {
-    const { game, mode } = serveDropsOnYou();
-    expect(mode.takeAgainOffered()).toBe(true);
-    const serve = game.touches.filter((t) => t.includes(' serve ')).pop()!;
-    const landed = game.outcomes[game.outcomes.length - 1];
-    game.frame({ ...game.seat.intent, keys: ['KeyZ'] });
-    // the point is taken back, the count counts up, and the serve is in the air again
-    expect([mode.scoreHome, mode.scoreAway]).toEqual([0, 0]);
-    expect(game.said).toContain('flashback taken 1');
-    expect(mode.takeAgainOffered()).toBe(false);
-    expect(game.sim.ballLive).toBe(true);
-    // you do nothing different: the same serve lands in the same place at the same moment
-    const before = game.outcomes.length;
-    for (let f = 0; f < 60 * 10 && game.outcomes.length === before; f++) game.frame();
-    expect(game.outcomes[game.outcomes.length - 1]).toBe(landed);
-    expect(game.touches.filter((t) => t === serve).length).toBe(1);
-    // offered again, as often as you like
-    expect(mode.scoreAway).toBe(1);
-    expect(mode.takeAgainOffered()).toBe(true);
-    game.frame({ ...game.seat.intent, keys: ['KeyZ'] });
-    expect(game.said).toContain('flashback taken 2');
+    expect([...seen].sort()).toEqual(['dead', 'live', 'prepare', 'serve']);
   }, 120_000);
 
-  it("a point lost on a team-mate's error or on their block is never offered; one lost on your ball always is", () => {
-    // (you stand still all along: every set to you drops, and your team-mates' errors and their
-    // blocks end the other rallies)
+  it('a point lost in those 5 s is taken back with them', () => {
+    const game = headlessGame('rally', 'OH', 3);
+    const mode = game.mode as MiniRally;
+    for (let f = 0; f < 60 * 90 && mode.scoreHome + mode.scoreAway === 0; f++) game.frame();
+    expect(mode.scoreHome + mode.scoreAway).toBe(1);
+    for (let f = 0; f < 60; f++) game.frame();
+    pressZ(game);
+    expect([mode.scoreHome, mode.scoreAway]).toEqual([0, 0]);
+    expect(game.sim.ballLive).toBe(true);
+  }, 60_000);
+
+  it('a button down at that moment and up now is let go: your hands do not stay up in a block', () => {
+    const game = headlessGame('rally', 'OH', 3);
+    const me = game.seat.athlete;
+    for (let f = 0; f < 60 * 6; f++) game.frame();
+    const idle = { ...game.seat.intent, pressed: [], released: [], held: [], keys: [] };
+    game.frame({ ...idle, pressed: ['block'], held: ['block', 'set'] });
+    expect(me.action?.kind).toBe('block');
+    // (held for as long as a flashback goes back, then let go)
+    for (let f = 0; f < 60 * (back + 1); f++) game.frame({ ...idle, held: ['block', 'set'] });
+    game.frame({ ...idle, released: ['block'] });
+    game.frame({ ...idle, keys: ['KeyZ'] });
+    expect(me.action?.kind).toBe('block');
+    game.frame(idle);
+    expect(me.action?.held ?? false).toBe(false);
+  });
+});
+
+describe('the tip after your own mistake (#62)', () => {
+  /** ten minutes standing still: every set to you drops, and your team-mates' errors and their blocks end the other rallies */
+  function losses(tip: boolean) {
     const game = headlessGame('rally', 'OPP', 5);
+    (game.host.settings as Settings).flashbackTip = tip;
     const mode = game.mode as MiniRally;
     const me = game.seat.athlete;
-    const lost = { yours: 0, offeredYours: 0, theirs: 0, offeredTheirs: 0 };
-    let away = 0;
-    let said = game.said.length;
-    let yourBall = false;
+    const lost = { yours: 0, tipYours: 0, other: 0, tipOther: 0 };
+    let [away, home, said, yourBall] = [0, 0, game.said.length, false];
     for (let f = 0; f < 60 * 600; f++) {
       // (whether the ball was yours, as the rally stood before its last step)
       if (game.sim.ballLive) yourBall = mode.userBall();
       game.frame();
-      if (mode.scoreAway === away) continue;
-      away = mode.scoreAway;
-      const offered = game.said.slice(said).some((x) => x.startsWith('flashback offer'));
+      if (mode.scoreAway === away && mode.scoreHome === home) continue;
+      const won = mode.scoreHome !== home;
+      [away, home] = [mode.scoreAway, mode.scoreHome];
+      const tipped = game.said.slice(said).includes('flashback tip');
       said = game.said.length;
       // yours: a ball that was yours to play (a set to you, a serve or an attack at you) dropped. Not
-      // yours: a team-mate's touch the last (out, in the net, a shank) or their block the last (a stuff)
+      // yours: a point won, a team-mate's touch the last (out, in the net, a shank) or their block (a stuff)
       const lt = game.sim.ball.lastTouch!;
       const stuffed = lt.side === -1 && lt.kind === 'block';
-      const yours = !stuffed && (lt.athlete === me || yourBall);
+      const yours = !won && !stuffed && (lt.athlete === me || yourBall);
       if (yours) {
         lost.yours++;
-        if (offered) lost.offeredYours++;
+        if (tipped) lost.tipYours++;
       } else {
-        lost.theirs++;
-        if (offered) lost.offeredTheirs++;
+        lost.other++;
+        if (tipped) lost.tipOther++;
       }
     }
-    expect(lost.theirs).toBeGreaterThan(3);
-    expect(lost.offeredTheirs).toBe(0);
+    return lost;
+  }
+
+  it("comes up every time a ball of yours lost the point, never on a team-mate's error, their block or a point you won", () => {
+    const lost = losses(true);
     expect(lost.yours).toBeGreaterThan(0);
-    expect(lost.offeredYours).toBe(lost.yours);
+    expect(lost.tipYours).toBe(lost.yours);
+    expect(lost.other).toBeGreaterThan(3);
+    expect(lost.tipOther).toBe(0);
   }, 300_000);
 
-  it('a point you win is never offered, and an offer passes with its banner', () => {
-    const { game, mode } = serveDropsOnYou();
-    let ours = 0;
-    let said = game.said.length;
-    let score = mode.scoreHome + mode.scoreAway;
-    for (let f = 0; f < 60 * 240 && ours < 3; f++) {
-      game.frame();
-      if (mode.scoreHome + mode.scoreAway === score) continue;
-      score = mode.scoreHome + mode.scoreAway;
-      const won = game.said.slice(said).some((x) => x.startsWith('banner POINT YOU'));
-      const offered = game.said.slice(said).some((x) => x.startsWith('flashback offer'));
-      said = game.said.length;
-      if (won) {
-        ours++;
-        expect(offered).toBe(false);
-      }
-    }
-    expect(ours).toBeGreaterThan(0);
-    // once the next serve is set up nothing is on offer
-    expect(mode.takeAgainOffered()).toBe(false);
-  }, 120_000);
+  it('switched off in Settings it never comes up', () => {
+    const lost = losses(false);
+    expect(lost.yours).toBeGreaterThan(0);
+    expect(lost.tipYours + lost.tipOther).toBe(0);
+  }, 300_000);
 });

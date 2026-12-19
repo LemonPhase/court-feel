@@ -295,7 +295,7 @@ export class Effects {
       if (g.modeId === 'rally') setTimeout(() => this.audio.whistle(), 250);
     });
     ev.on('crowd', ({ amount, cheer }) => this.audio.crowd(amount, cheer));
-    // take that ball again: the replays forget what came after, and the ball's trail goes
+    // a flashback: the replays forget what came after, and the ball's trail goes
     ev.on('flashback', ({ t }) => {
       if (this.replaying) this.endReplay();
       this.replay.rewind(t);

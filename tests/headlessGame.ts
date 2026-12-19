@@ -29,8 +29,8 @@ function silentHud(said: string[], rings: HudRings): DrillHud {
     setStreak: say('streak'),
     setCallSheet: () => {},
     showBanner: say('banner'),
-    flashback: (offer: boolean, used: number, taken?: boolean) =>
-      said.push(`flashback ${offer ? 'offer' : taken ? 'taken' : 'off'} ${used}`),
+    flashback: (used: number, taken?: boolean) => said.push(`flashback ${taken ? 'taken ' : ''}${used}`),
+    flashTip: (dur: number) => dur > 0 && said.push('flashback tip'),
     message: say('message'),
     go: say('go'),
     runRings: (run: number | null, jump: number | null) => {
@@ -168,7 +168,13 @@ export function headlessGame(id: ModeId, pos: PositionId, seed = 2024, o: Headle
     wheelOpen: false,
     tutorial: NO_LESSON,
     // (the scene's clock check hears of a flashback: the clock goes back on purpose)
-    events: { emit: (type, e) => type === 'flashback' && s.rewound((e as { t: number }).t) },
+    events: {
+      emit: (type, e) => {
+        if (type !== 'flashback') return;
+        s.rewound((e as { t: number }).t);
+        seat.controller.putBack();
+      },
+    },
     hud: silentHud(said, rings),
     crowd: () => {},
     markers: NO_MARKERS,
