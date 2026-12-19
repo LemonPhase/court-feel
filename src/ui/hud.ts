@@ -669,7 +669,8 @@ export class Hud {
     f.style.transition = 'none';
     f.style.opacity = '1';
     void f.offsetWidth;
-    f.style.transition = `opacity ${FX.flashback.fade}s ease-out`;
+    // (important: the reduced-motion rule ends every transition at once, and this fade is what keeps the cut soft)
+    f.style.setProperty('transition', `opacity ${FX.flashback.fade}s ease-out`, 'important');
     requestAnimationFrame(() => (f.style.opacity = ''));
   }
 
