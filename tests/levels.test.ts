@@ -692,56 +692,74 @@ describe('a Pro block goes up three on a high ball to a pin (`AI.wing.triple`)',
     // (MatusGib, 2026-12-17: "there are gaps and overlapping players, the block should close to the
     // pin, not the middle blocker". Before: the far wing closed on our middle on its way, often 1-1.4 m
     // off it or never up, and ran through it on the floor)
-    const game = headlessGame('rally', 'L', 13, { level: 'pro', autoUser: true });
-    const mode = game.mode as MiniRally;
-    let set: Touch | null = null;
-    let last: Touch | null = null;
-    let called = false;
-    let near = Infinity;
     let closest = Infinity;
     let triples = 0;
     let threeUp = 0;
     const gaps: number[] = [];
-    for (let f = 0; f < 900 * 60; f++) {
-      game.frame();
-      const lt = game.sim.ball.lastTouch;
-      if (set && lt === set) {
-        // their set in the air: our triple block called, and how close any two of our front row come
-        const us = set.side === 1 ? mode.away : mode.home;
-        const fr = us.frontRow();
-        if (fr.some((a) => us.tripleSpot(a) !== null)) called = true;
-        for (let i = 0; i < fr.length; i++)
-          for (let k = i + 1; k < fr.length; k++)
-            near = Math.min(near, Math.hypot(fr[i]!.pos.x - fr[k]!.pos.x, fr[i]!.pos.z - fr[k]!.pos.z));
+    let onTime = 0;
+    for (const seed of [13, 14, 15]) {
+      const game = headlessGame('rally', 'L', seed, { level: 'pro', autoUser: true });
+      const mode = game.mode as MiniRally;
+      let set: Touch | null = null;
+      let last: Touch | null = null;
+      let called = false;
+      let near = Infinity;
+      // the far wing, the one who comes the longest way, and when it left the floor
+      let far: Athlete | null = null;
+      let farUp = Infinity;
+      for (let f = 0; f < 900 * 60; f++) {
+        game.frame();
+        const lt = game.sim.ball.lastTouch;
+        if (set && lt === set) {
+          // their set in the air: our triple block called, and how close any two of our front row come
+          const us = set.side === 1 ? mode.away : mode.home;
+          const fr = us.frontRow();
+          const joins = fr.find((a) => us.tripleSpot(a) !== null);
+          if (joins) {
+            called = true;
+            far = joins;
+          }
+          if (far?.state === 'air') farUp = Math.min(farUp, game.sim.simTime);
+          for (let i = 0; i < fr.length; i++)
+            for (let k = i + 1; k < fr.length; k++)
+              near = Math.min(near, Math.hypot(fr[i]!.pos.x - fr[k]!.pos.x, fr[i]!.pos.z - fr[k]!.pos.z));
+        }
+        if (!lt || lt === last) continue;
+        last = lt;
+        if (lt.kind === 'set') {
+          set = lt;
+          called = false;
+          near = Infinity;
+          far = null;
+          farUp = Infinity;
+          continue;
+        }
+        if (lt.kind !== 'spike' || !set || lt.side !== set.side || !called) continue;
+        triples++;
+        if (game.sim.simTime - farUp >= 0.2) onTime++;
+        closest = Math.min(closest, near);
+        const us = lt.side === 1 ? mode.away : mode.home;
+        const r = Math.sign(game.sim.ball.pos.x);
+        const up = us
+          .frontRow()
+          .filter((a) => a.state === 'air' && a.action?.kind === 'block')
+          .map((a) => a.pos.x)
+          .sort((a, b) => r * b - r * a);
+        if (up.length === 3) threeUp++;
+        for (let i = 1; i < up.length; i++) gaps.push(Math.abs(up[i - 1]! - up[i]!));
       }
-      if (!lt || lt === last) continue;
-      last = lt;
-      if (lt.kind === 'set') {
-        set = lt;
-        called = false;
-        near = Infinity;
-        continue;
-      }
-      if (lt.kind !== 'spike' || !set || lt.side !== set.side || !called) continue;
-      triples++;
-      closest = Math.min(closest, near);
-      const us = lt.side === 1 ? mode.away : mode.home;
-      const r = Math.sign(game.sim.ball.pos.x);
-      const up = us
-        .frontRow()
-        .filter((a) => a.state === 'air' && a.action?.kind === 'block')
-        .map((a) => a.pos.x)
-        .sort((a, b) => r * b - r * a);
-      if (up.length === 3) threeUp++;
-      for (let i = 1; i < up.length; i++) gaps.push(Math.abs(up[i - 1]! - up[i]!));
     }
     gaps.sort((a, b) => a - b);
-    expect(triples).toBeGreaterThan(5);
-    expect(threeUp / triples).toBeGreaterThan(0.75);
+    expect(triples).toBeGreaterThan(15);
+    expect(threeUp / triples).toBeGreaterThan(0.95);
+    // the far wing is up with them, not still on its way (MatusGib, 2026-12-19: "late a lot, which
+    // leaves a gap"): off the floor at least 0.2 s before the hit. Before: 31 times in 47
+    expect(onTime / triples).toBeGreaterThan(0.9);
     // hands to hands: a blocker's hands stop a ball within `handHalf` of them, so two blockers within
     // twice that leave no seam between them
     expect(gaps[gaps.length >> 1]!).toBeLessThanOrEqual(2 * AI.defence.handHalf);
     expect(gaps.filter((d) => d <= 2 * AI.defence.handHalf).length / gaps.length).toBeGreaterThan(0.6);
+    expect(gaps[Math.floor(gaps.length * 0.9)]!).toBeLessThan(0.8);
     // and never closer than shoulder to shoulder, on the floor or in the air
     expect(closest).toBeGreaterThan(PLAYER.shoulder - 0.01);
   }, 300_000);

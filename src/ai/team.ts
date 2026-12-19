@@ -269,6 +269,7 @@ export class TeamPlayer implements Brain {
               FORM.defense.MB.x * s,
               () => team.opponents?.players.get('MB') ?? null,
               () => team.frontRow().filter((w) => w !== athlete),
+              () => team.triplePlace(1),
             ),
             { setTo: () => team.theirSetFor(), scout: team.scout },
           )
@@ -2745,13 +2746,25 @@ export class TeamAI {
    * on it, else from where it lines up at the pin.
    */
   tripleSpot(a: Athlete): number | null {
-    if (this.tripleRef !== this.g.ball.lastTouch || this.tripleWing !== a) return null;
+    return this.tripleWing === a ? this.triplePlace(2) : null;
+  }
+
+  /**
+   * The `n`th place in our triple block of their set now in the air, counted in from our pin blocker
+   * (0 the pin blocker, 1 the middle, 2 the far wing), or null: no triple block on it. From where an
+   * AI pin blocker is going, so the two closing on it run there and do not brake for where it is now
+   * (MatusGib, 2026-12-19: "the pin blocker opposite to the side which is being set is late a lot").
+   */
+  triplePlace(n: number): number | null {
+    if (this.tripleRef !== this.g.ball.lastTouch || !this.tripleWing) return null;
     const pin = this.triplePin;
     const r = Math.sign(pin);
     const wing = this.frontRow().find(
-      (w) => w !== a && w.role !== 'MB' && Math.sign(w.pos.x) === r && Math.abs(w.pos.z) < this.ai.blocking.wingNear,
+      (w) => w !== this.tripleWing && w.role !== 'MB' && Math.sign(w.pos.x) === r && Math.abs(w.pos.z) < this.ai.blocking.wingNear,
     );
-    return (wing ? wing.pos.x : pin) - r * 2 * this.ai.middle.closeGap;
+    const b = wing && !wing.isUser && wing.state === 'ground' ? this.brains.get(wing)?.blocker : null;
+    const at = b instanceof BlockerBrain ? (b.goingTo ?? pin) : (wing?.pos.x ?? pin);
+    return at - r * n * this.ai.middle.closeGap;
   }
 
   /**

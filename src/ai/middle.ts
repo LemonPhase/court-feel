@@ -82,6 +82,8 @@ export class MiddleBlocker implements Brain {
     private theirMiddle: () => Athlete | null,
     /** our wing blockers: on a pin set the middle closes on the one there */
     private ourWings: () => Athlete[] = () => [],
+    /** our triple block on the set in the air: the middle's place in it (`TeamAI.triplePlace`); null: no triple block */
+    private tripleSpot: () => number | null = () => null,
   ) {
     this.targetX = homeX;
     const M = athlete.ai.middle;
@@ -295,6 +297,8 @@ export class MiddleBlocker implements Brain {
     // side (wherever it read the set to), else where our pin blocker would line up on that hitter,
     // as our team has scouted them (the whole block plays the same report)
     const r = Math.sign(bx);
+    const triple = this.tripleSpot();
+    if (triple !== null && Math.sign(triple) === r) return triple;
     // (the outermost: our far wing come over for a triple block is on that side too, inside it)
     const wing = this.ourWings()
       .filter((w) => Math.sign(w.pos.x) === r && Math.abs(w.pos.z) < this.ai.blocking.wingNear)

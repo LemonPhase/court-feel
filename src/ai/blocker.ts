@@ -435,8 +435,13 @@ export class BlockerBrain implements Brain {
     // on its own hitter (inside too: it goes with them), and beside you, on its own time
     let go = now >= this.tJump;
     if (mid && mateX !== null && !mid.isUser && kind !== 'pin' && !this.ownInside) {
-      go =
-        this.midPressT >= this.tJump - this.ai.wing.together ? now >= this.midPressT : now >= Math.min(this.tJump + this.ai.wing.wait, tc);
+      // (third in a triple block, our middle gone up early for this ball: on its own time, there is nobody to wait for)
+      const gone = joins && this.midPressT > this.setT && this.midPressT < this.tJump - this.ai.wing.together;
+      if (!gone)
+        go =
+          this.midPressT >= this.tJump - this.ai.wing.together
+            ? now >= this.midPressT
+            : now >= Math.min(this.tJump + this.ai.wing.wait, tc);
     } else if (
       inward &&
       d > Math.max(this.drift(a.speed), this.ai.defence.handHalf) &&
@@ -455,13 +460,19 @@ export class BlockerBrain implements Brain {
   }
 
   /**
-   * Can this wing, standing where it is, get within `AI.wing.lateReach` of `x` along the net in time
-   * to block an attack hit at `tc` (as it judges an inside ball it may help on, `wingBlock`)?
+   * Can this wing, standing where it is and once it has reacted, get within `AI.wing.short` of `x`
+   * along the net in time to block an attack hit at `tc` (our far wing, joining a triple block)?
    */
   canClose(now: number, x: number, tc: number): boolean {
     const far = Math.abs(x - this.athlete.pos.x);
-    const left = tc - PLAYER.loadMin - this.ai.middle.reachTime - now;
-    return this.stepTime(Math.max(0, far - this.ai.wing.lateReach), this.pace(this.crossesOver(far, true))) <= left;
+    const RE = this.ai.blocking.react.pin;
+    const left = tc - PLAYER.loadMin - this.ai.middle.reachTime - now - (RE[0] + (1 - this.skill) * RE[1]);
+    return this.stepTime(Math.max(0, far - this.ai.wing.short), this.pace(this.crossesOver(far, false))) <= left;
+  }
+
+  /** where along the net this wing is taking its block on their pin set (null: it is not on one, or has not read it yet) */
+  get goingTo(): number | null {
+    return this.onPin ? this.targetX : null;
   }
 
   /**
