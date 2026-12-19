@@ -40,7 +40,8 @@
 // how wide one blocker's hands are as the AI reads them (`blockHalfWidth`, from `BLOCK`), a jump
 // serve met early loses its topspin (`serveEarlySpin`; the player's three serves are under
 // `SERVE`), the side dig, the dive and the overhand first ball (`sideReach`, `diveLow`,
-// `handsMaxSpeed`), the AI hitter's push into the hands (`pushSpeed`,
+// `handsMaxSpeed`, `handsChin`; the player's overhand first ball off the right button, `handsReceive`), how far the platform
+// reaches down to a low ball (`lowReach`), the AI hitter's push into the hands (`pushSpeed`,
 // `pushDrop`), how a ball off their block comes off the cover's arms (`covered`: how much of it the
 // coverer controls, by the ball's speed, the platform's timing, its edge, moving feet and reaching;
 // the rest pops up near them), the AI's serves always in (`serveSafe`, and `serveSafeApex` for one
@@ -443,6 +444,21 @@ export const CONTACT = {
   passRadius: 0.55,
   setRadius: 0.48,
   /**
+   * A ball under the platform counts this share of its height under it (`tryPass`): the platform
+   * reaches down to a low ball (a dig), the arms dropping and the knees bending. The hands get none
+   * of it: an overhand touch is on the fingers over the forehead, and a ball lower than that is
+   * off the hands as far as it is from them.
+   */
+  lowReach: 0.6,
+  /**
+   * Nothing under the chin (this share of standing height: the chin is about 0.87 of it, Drillis &
+   * Contini 1966, between the neck's base and the skull's in `dimsFor`) is played overhand: the
+   * fingers can't get under a ball that low, so it goes under the hands, and a passer bumps it or
+   * steps back to take it high. Before, a ball at the shoulders was a Perfect overhand pass and one
+   * at the chest was Good, the low dig's reach (`lowReach`) and the aim assist taking the hands down to it.
+   */
+  handsChin: 0.87,
+  /**
    * A tight pass: one that would be within `setTight` m of the net (or over it) by the time it is
    * down at a setter's hands. The setter does not wait for it at the forehead: the arms go up and
    * it is played as it comes within `setReachUp` m above the hands point, before it gets to the
@@ -759,6 +775,18 @@ export const CONTACT = {
    */
   playBack: { out: 0.9, depth: 3.5, near: 1.5, edge: 1.5, y: 2.4, apex: 5.0 },
   handsMaxSpeed: 15,
+  /**
+   * The player's overhand first ball: the right button (the hands: it blocks and sets too) plays a
+   * ball from the other team overhand when it will come down through the hands' height on our side
+   * within `CONTACT.setLook` s, no more than `near` m from the player (as a set: a ball further off
+   * is one to run to first), with the player on their feet and both them and that point more than
+   * `netClear` m off the net. Closer to the net it blocks: a blocker stands an arm's length off the
+   * net (about 0.3 to 0.5 m), so 1 m keeps every block a block, a late press on a spike included,
+   * and a ball dropping onto a front-row player at the net is one they step back from first, as a
+   * real one does on a free ball. Our own judgement, no study. The touch is the AI's overhand pass
+   * (`AI.overhand`), timed like the platform (`TIMING.passLead`).
+   */
+  handsReceive: { netClear: 1.0, near: 2.5 },
   /**
    * Shanks: a ball arriving at 22 m/s or more (from 12 m/s up) off a mistimed platform (Late / Early;
    * `shankGood` as likely off a Good one), or off the edge of it, is shanked `shank` of the time: it

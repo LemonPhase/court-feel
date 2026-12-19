@@ -969,10 +969,11 @@ export class ContactSystem {
     const diving = a.state === 'dive';
     const r =
       (hands ? CONTACT.setRadius : CONTACT.passRadius) + assist * 0.25 + hard * CONTACT.digLunge + (diving ? CONTACT.diveOut.reach : 0);
-    // forgiving vertically for low digs
+    // forgiving vertically for low digs: the platform reaches down, the hands don't (`CONTACT.lowReach`)
+    const low = hands ? 1 : CONTACT.lowReach;
     const dist = (Q: THREE.Vector3) => {
       const dy = bp.y - Q.y;
-      return Math.hypot(bp.x - Q.x, dy * (dy < 0 ? 0.6 : 1), bp.z - Q.z);
+      return Math.hypot(bp.x - Q.x, dy * (dy < 0 ? low : 1), bp.z - Q.z);
     };
     let d = dist(P);
     let form: PassForm = diving ? 'dive' : hands ? 'hands' : 'platform';
@@ -986,7 +987,10 @@ export class ContactSystem {
         form = 'side';
       }
     }
-    if (d > r || (!hands && bp.y > a.pos.y + a.height * 0.75)) {
+    // (the platform plays nothing over the chest, the hands nothing under the chin: `CONTACT.handsChin`)
+    const tooHigh = !hands && bp.y > a.pos.y + a.height * 0.75;
+    const tooLow = hands && bp.y < a.pos.y + a.height * CONTACT.handsChin;
+    if (d > r || tooHigh || tooLow) {
       act.minD = 1e9;
       return false;
     }
@@ -1013,18 +1017,20 @@ export class ContactSystem {
     const perfectW = lerp(TIMING.passPerfect, TIMING.digPerfect, fast);
     const goodW = lerp(TIMING.passGood, TIMING.digGood, fast);
     const diff = lead - idealLead;
+    // (what the note names: the hands for an overhand touch, the platform for the arms)
+    const what = hands ? 'Hands' : 'Platform';
     if (lead < 0.05) {
       grade = 'Late';
-      note = 'Platform late';
+      note = `${what} late`;
     } else if (Math.abs(diff) <= perfectW) grade = 'Perfect';
     else if (Math.abs(diff) <= goodW) grade = 'Good';
     else {
       grade = diff < 0 ? 'Late' : 'Early';
-      note = diff < 0 ? 'Platform late' : 'Platform early';
+      note = `${what} ${diff < 0 ? 'late' : 'early'}`;
     }
     if (dBest > r * 0.6) {
       grade = downgrade(grade, false);
-      note = note || 'Off the platform';
+      note = note || (hands ? 'Off the hands' : 'Off the platform');
     }
     const dig = incoming > 14;
     if (form === 'side' && grade === 'Perfect') grade = 'Good';
@@ -1344,6 +1350,43 @@ export class ContactSystem {
     if (c.at.z * a.side <= 0 && !this.overTape(c.at, a.side)) return false;
     const near = Math.hypot(c.at.x - a.pos.x, c.at.z - a.pos.z) < 2.5;
     return near && friendly;
+  }
+
+  /**
+   * Should the right button play the ball overhand (a first ball from the other team coming down
+   * through `a`'s hands' height, `CONTACT.handsReceive`)? Asked after `wantsSet`: a ball from our own
+   * side is a set. Near the net it is a block.
+   */
+  wantsHands(a: Athlete): boolean {
+    const h = this.host;
+    const H = CONTACT.handsReceive;
+    if (a.state !== 'ground' && a.state !== 'land') return false;
+    if (a.pos.z * a.side <= H.netClear || !this.ballIncoming(a) || h.ball.dead) return false;
+    const lt = h.ball.lastTouch;
+    // (a feed is the drill's ball, set off the right button as ever: wantsSet)
+    if (!lt || lt.side === a.side || lt.kind === 'feed') return false;
+    const pred = h.ball.ensurePrediction(h.env);
+    const t = pred.descendThrough(a.pos.y + a.height + HANDS_UP, h.simTime);
+    if (t < 0 || t - h.simTime > CONTACT.setLook) return false;
+    const at = pred.posAt(t, this._b);
+    return at.z * a.side > H.netClear && Math.hypot(at.x - a.pos.x, at.z - a.pos.z) < H.near;
+  }
+
+  /** the ball each athlete's overhand press was for (one press per ball, as a set) */
+  private handsPressFor = new WeakMap<Athlete, unknown>();
+
+  /**
+   * The right button on a ball `wantsHands`: the hands go up for an overhand pass, timed and played
+   * as the platform is (`tryPass`). A tap: it lapses as a tapped pass does if the ball never comes.
+   * One press per ball: a second press for the same ball does nothing.
+   */
+  pressHands(a: Athlete, t: number): void {
+    const lt = this.host.ball.lastTouch;
+    if (this.handsPressFor.has(a) && this.handsPressFor.get(a) === lt) return;
+    this.handsPressFor.set(a, lt);
+    const act = a.startAction('pass', t);
+    act.form = 'hands';
+    act.held = false;
   }
 
   /** over their side of the net and no ball for one hand there: met where it is, it is theirs */

@@ -55,7 +55,11 @@ export type SlideWay = 'left' | 'right' | 'up' | 'down';
 export interface PadContext {
   /** the athlete is loading a jump or in the air */
   airborne(): boolean;
-  /** a hands-up press would set (the ball is dropping onto you from your side) rather than block */
+  /**
+   * a hands-up press would play the ball with the hands rather than block: a set (the ball is
+   * dropping onto you from your side) or an overhand first ball (one from their side coming down
+   * onto your hands away from the net). It loads no jump
+   */
   wantsSet(): boolean;
   /** the key of the shape the player's block has (null: the plain block), or undefined when they are not blocking */
   blockKey(): string | null | undefined;
@@ -303,7 +307,7 @@ export class TouchPad {
 
   private press(p: PadPointer, b: PadButton): void {
     const codes = [...BUTTON_CODES[b]];
-    // hands up: block (with a jump to time) or, when the ball is dropping onto you, a set
+    // hands up: block (with a jump to time) or, when the ball is dropping onto you, a set or an overhand pass
     p.sets = b === 'block' && this.ctx.wantsSet();
     if (b === 'block' && TOUCH.blockJumps && !p.sets && !this.ctx.airborne()) codes.push('Space');
     for (const c of codes) this.input.down(c);
