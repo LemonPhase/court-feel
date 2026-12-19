@@ -192,6 +192,15 @@ export class Replay {
     return true;
   }
 
+  /** the game went back to `t` (take that ball again): what was recorded after it is forgotten, and recording goes on from there */
+  rewind(t: number): void {
+    while (this.count > 0 && this.times[this.head] > t) {
+      this.head = (this.head - 1 + this.frames) % this.frames;
+      this.count--;
+    }
+    while (this.events.length && this.events[this.events.length - 1].t > t) this.events.pop();
+  }
+
   stop(): void {
     this.playing = false;
     // athletes the playback hid are back in the live scene

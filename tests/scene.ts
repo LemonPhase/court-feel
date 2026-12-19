@@ -120,6 +120,8 @@ export interface Scene {
   send(ball: Flight, by?: SentBy): V3;
   /** play fixed steps, the invariants checked at each */
   step(n?: number): void;
+  /** the game went back to `t` in this step (take that ball again): the clock is there, not a step on */
+  rewound(t: number): void;
   /**
    * Play for `seconds` (a part of a step is played as a whole one), or until `until` is true after
    * a step. Returns whether it became true.
@@ -216,11 +218,18 @@ export function scene(o: SceneOptions = {}): Scene {
     return v;
   };
 
+  let rewoundTo: number | null = null;
+  const rewound: Scene['rewound'] = (t) => {
+    rewoundTo = t;
+  };
   const step: Scene['step'] = (n = 1) => {
     for (let i = 0; i < n; i++) {
       const before = sim.simTime;
       sim.step(DT);
-      const broken = brokenInvariants(sim, before, DT);
+      // (a flashback puts the clock back to its snapshot, taken this far into a step)
+      const from = rewoundTo === null ? before : rewoundTo - DT;
+      rewoundTo = null;
+      const broken = brokenInvariants(sim, from, DT);
       if (broken.length) throw new Error(`at ${sim.simTime.toFixed(4)} s: ${broken.join('; ')}`);
     }
   };
@@ -233,5 +242,5 @@ export function scene(o: SceneOptions = {}): Scene {
     return false;
   };
 
-  return { sim, touches, outcomes, athlete, team, place, send, step, run };
+  return { sim, touches, outcomes, athlete, team, place, send, step, rewound, run };
 }

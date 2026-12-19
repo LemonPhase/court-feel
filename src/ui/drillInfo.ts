@@ -170,6 +170,7 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
         a: "You set: pick the hitter (again before the pass: their next set), the play wheel until our pass, help when you can't get to it",
         who: ['S'],
       },
+      { k: 'Z', a: 'Go 5 seconds back, at any time' },
     ],
     touch: [
       STICK_RUN,
@@ -180,6 +181,7 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
       { k: 'OH  MB  OPP', a: 'Top left: tap the hitter you set. Again before the pass: their next set', who: ['S', 'L'] },
       { k: 'PLAY', a: 'Top left: hold, slide onto a play and let go; from the end of a point until our pass', who: ['S'] },
       { k: 'HELP', a: "Top left: a team-mate takes the second ball when you can't get to it", who: ['S', 'L'] },
+      { k: '↺ 5 S', a: 'Top right: go 5 seconds back, at any time' },
     ],
   },
 };
@@ -252,6 +254,7 @@ export const ALL_CONTROLS: { kb: KeyGroup[]; touch: KeyGroup[] } = {
           a: 'Replay your last attempt, misses included. Hold: the whole point (Mini Rally). In a replay: change the view (S: slow-mo off and on)',
         },
         { k: 'N', a: 'Reset the rep' },
+        { k: 'Z', a: 'Mini Rally: go 5 seconds back, at any time' },
         { k: 'Esc', a: 'Pause' },
         { k: 'F3', a: 'Debug overlay' },
       ],

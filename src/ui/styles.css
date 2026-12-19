@@ -100,6 +100,27 @@ body.touchmode .play-wheel .pw-slice { pointer-events: auto; }
 .hud-banner.pop { animation: bannerPop 0.35s ease-out; }
 @keyframes bannerPop { 0% { transform: translate(-50%, -30%); opacity: 0; } 100% { transform: translate(-50%, -50%); opacity: 1; } }
 .b-good { color: #7dff9b; } .b-bad { color: var(--red); } .b-neutral { color: #fff; }
+/* the flashback (#62): a small tip at the bottom after your own mistake (over the key hints when they are on), and the count */
+.hud-flash { position: absolute; left: 50%; bottom: 16px; transform: translateX(-50%); display: flex; align-items: center; gap: 7px;
+  padding: 5px 12px 5px 9px; border-radius: 999px; background: rgba(8,10,16,0.55); border: 1px solid rgba(255,255,255,0.14);
+  font-weight: 700; font-size: 12px; letter-spacing: 0.06em; color: #fff; text-shadow: none;
+  opacity: 0; pointer-events: none; transition: opacity 0.25s; white-space: nowrap; }
+.hud-flash.show { opacity: 0.9; }
+.hud-hint:not(:empty) ~ .hud-flash { bottom: 128px; }
+.hud-flash kbd { display: inline-block; min-width: 18px; margin-right: 3px; padding: 1px 5px; border-radius: 4px; background: var(--gold); color: #10151f;
+  font: 800 12px/1.3 system-ui, sans-serif; text-align: center; }
+.hud-flash-icon { width: 15px; height: 15px; flex: none; fill: none; stroke: var(--gold); stroke-width: 2.6; stroke-linecap: round; stroke-linejoin: round; }
+.hud-flash-count { position: absolute; right: 22px; bottom: 78px; display: flex; align-items: center; gap: 7px; font-weight: 900; font-style: italic;
+  opacity: 0; transition: opacity 0.3s; pointer-events: none; }
+.hud-flash-count.show { opacity: 1; }
+.hud-flash-count .hud-flash-icon { width: 22px; height: 22px; }
+.hud-flash-val { font-size: 30px; font-variant-numeric: tabular-nums; color: var(--gold); text-shadow: 0 0 14px rgba(255,190,40,0.5); }
+.hud-flash-label { font-size: 12px; letter-spacing: 0.25em; opacity: 0.7; }
+.hud-flash-count.bump .hud-flash-val { animation: flashBump 0.6s cubic-bezier(.2,1.6,.4,1); }
+.hud-flash-count.bump .hud-flash-icon { animation: flashSpin 0.6s ease-out; }
+@keyframes flashBump { 0% { transform: scale(1.9); text-shadow: 0 0 30px rgba(255,190,40,1); } 100% { transform: scale(1); } }
+@keyframes flashSpin { 0% { transform: rotate(0); } 100% { transform: rotate(-360deg); } }
+@media (prefers-reduced-motion: reduce) { .hud-flash-count.bump .hud-flash-val, .hud-flash-count.bump .hud-flash-icon { animation: none; } }
 .hud-bl { position: absolute; left: 22px; bottom: 20px; }
 .hud-speed { font-weight: 900; font-style: italic; }
 .hud-speed-val { font-size: 46px; font-variant-numeric: tabular-nums; }
@@ -863,6 +884,12 @@ body.touchmode .hud-grade { top: 37%; }
 body.touchmode .hud-grade-text { font-size: 36px; }
 body.touchmode .hud-grade-sub { font-size: 12px; margin-top: 4px; }
 body.touchmode .hud-banner { top: 55%; font-size: 15px; letter-spacing: 0.08em; white-space: nowrap; }
+/* (on a phone the top bar's button goes back: the tip only says it) */
+body.touchmode .hud-flash { bottom: calc(10px + env(safe-area-inset-bottom, 0px)); font-size: 11px; }
+body.touchmode .hud-hint:not(:empty) ~ .hud-flash { bottom: 64px; }
+body.touchmode .hud-flash kbd { display: none; }
+body.touchmode .hud-flash-count { right: auto; left: calc(12px + env(safe-area-inset-left, 0px)); bottom: auto; top: calc(46px + env(safe-area-inset-top, 0px)); }
+body.touchmode .hud-flash-val { font-size: 20px; }
 body.touchmode .call-sheet { bottom: auto; top: calc(56px + env(safe-area-inset-top, 0px)); font-size: 11px; }
 /* touch: the route strip at the top like the call strip; the panel a sheet across the top (court beside the list), the strip hidden under it */
 body.touchmode .route-strip { bottom: auto; top: calc(56px + env(safe-area-inset-top, 0px)); font-size: 11px; gap: 8px; }
