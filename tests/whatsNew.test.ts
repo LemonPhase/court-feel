@@ -86,6 +86,13 @@ describe("What's new: when the start screen shows it, and what it writes down", 
     expect(due({ lastSeen: '0.5.0' })).toEqual({ shown: [], stored: [] });
   });
 
+  it('a stored value that is not an x.y.z is read as none: it is written over, and the notes still come', () => {
+    for (const lastSeen of ['garbage', '', '0.3.0-rc.1', '0.3']) {
+      expect(due({ lastSeen }), lastSeen).toEqual({ shown: ['0.4.0'], stored: ['0.4.0'] });
+      expect(due({ lastSeen, played: false, lesson: 'new' }), lastSeen).toEqual({ shown: [], stored: ['0.4.0'] });
+    }
+  });
+
   it("while the lesson's welcome is up, a player who has been here before waits, and nothing is written", () => {
     expect(due({ lastSeen: '0.3.0', lesson: 'resume' })).toEqual({ shown: [], stored: [] });
     expect(due({ played: true, lesson: 'new' })).toEqual({ shown: [], stored: [] });

@@ -132,12 +132,14 @@ export interface NewsState {
  * whether it could.
  */
 export function whatsNewDue(s: NewsState, remember: (version: string) => boolean, releases: readonly Release[] = RELEASES): Release[] {
+  // anything but an x.y.z (a hand edit, a pre-release) compares as NaN and would stop the notes for good: read it as none
+  const lastSeen = s.lastSeen !== null && /^\d+\.\d+\.\d+$/.test(s.lastSeen) ? s.lastSeen : null;
   const welcomeUp = s.lesson !== null;
   // the lesson started, done or skipped is a visit too: only a player it has never seen is new
   const playedBefore = s.played || s.lesson !== 'new';
-  const list = releasesToShow(s.lastSeen, s.build, playedBefore, releases);
-  if (welcomeUp && (playedBefore || s.lastSeen !== null)) return [];
-  if (s.lastSeen === null || compareVersions(s.build, s.lastSeen) > 0) remember(s.build);
+  const list = releasesToShow(lastSeen, s.build, playedBefore, releases);
+  if (welcomeUp && (playedBefore || lastSeen !== null)) return [];
+  if (lastSeen === null || compareVersions(s.build, lastSeen) > 0) remember(s.build);
   if (welcomeUp) return [];
   return list;
 }
