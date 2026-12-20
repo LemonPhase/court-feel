@@ -110,9 +110,12 @@ describe('players give way to each other (Mini Rally)', () => {
     }
   });
 
-  it('a player walking at less than full pace past a team-mate beside them keeps that pace', () => {
+  it('a player walking at 0.8 pace past a team-mate beside them keeps it', () => {
     // (a team-mate 0.7 m to the side, inside the room but not in the way: the player steps 0.15 m
-    // out and walks on, at the pace of a spot to be on at a given moment: `TeamPlayer.toSpot`)
+    // out and walks on, at the pace of a spot to be on at a given moment: `TeamPlayer.toSpot`.
+    // Slower, from about 0.55 to 0.7 pace (a jog between points, `AI.between.jog`), the heading at
+    // half speed is still the nearest to the way wanted, and the player drops to it for a step: a
+    // heading at their own pace would hold it, and cost more hold-ups, so it is not in)
     const pass = (mate: boolean) => {
       const walker = at('OH', 0, 5);
       const stander = at('L', 0.7, 4);
