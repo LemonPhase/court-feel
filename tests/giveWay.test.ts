@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AI, SIM } from '../src/config';
+import { AI, COURT, SIM } from '../src/config';
 import { laneFor, SETTER_SPOT } from '../src/game/plays';
 import { solveApex } from '../src/physics/solve';
 import { SLOT_ROLE, SLOTS, TeamAI } from '../src/ai/team';
@@ -250,7 +250,7 @@ describe('a block breaks up (Mini Rally)', () => {
       b.step(DT, i * DT);
       wide = Math.max(wide, a.pos.x);
     }
-    expect(wide).toBeLessThan(5);
+    expect(wide).toBeLessThan(COURT.halfWidth);
   });
 });
 

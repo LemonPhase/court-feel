@@ -44,6 +44,7 @@ export function giveWay(a: Athlete, mates: readonly Mate[]): void {
       G.weight * crowding(a, mates, cx * top, cz * top) +
       G.wait * Math.max(0, len - Math.hypot(cx, cz)) +
       G.keep * Math.hypot(cx - a.vel.x / top, cz - a.vel.z / top);
+    // (a tie goes to the heading weighed first, a step right before one left: head-on, both pass on the right)
     if (cost >= best) return;
     best = cost;
     mx = cx;
