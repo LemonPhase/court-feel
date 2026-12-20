@@ -1104,7 +1104,10 @@ export const AI = {
    * moderate one (not all of them): 86% and 59% of those not first tempo (Costa et al., Men's high
    * level volleyball: association between game actions on the side-out, J. Phys. Educ. 27, 2016).
    * A Pro side runs every in-system pin set fast (MatusGib, 2026-12-17: "at pro it should be
-   * exclusively fast balls"); College keeps the share of the study.
+   * exclusively fast balls"); College keeps the share of the study. Pro's `semi` stays the study's
+   * 0.59 all the same: the call for every fast set was about good passes only (MatusGib,
+   * 2026-12-20), and off a moderate pass not every hitter is free to run one. So it does not rise
+   * with `share` (in the study's ratio it would be about 0.69).
    */
   tempo: { share: 1, semi: 0.59, flight: 0.95, fit: [0.65, 1.25] as [number, number] },
   /**
