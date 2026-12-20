@@ -714,6 +714,8 @@ export class TeamPlayer implements Brain {
     if (!busy && !(act?.kind === 'pass' && !act.resolved) && now >= tArr - lead + err && onFoot) {
       const p = a.startAction('pass', now);
       p.form = hands ? 'hands' : 'platform';
+      // (the body is square to where the free ball goes: from the press it goes there)
+      if (over) this.team.holdFreeOver();
     }
   }
   /**
@@ -754,9 +756,15 @@ export class TeamAI {
   setFor: Athlete | null = null;
   /** the touch `setFor` was written for: a `setFor` from an earlier ball is not this one's */
   setForTouch: unknown = null;
-  /** where our free ball over goes, picked once per ball (the touch before it): the body squares to it before the touch */
+  /**
+   * Our free ball over (`freeOverTarget`): the ball it is for (the touch before it), the guesswork
+   * drawn once for it (one per spot), where it goes as last scored, and whether that is held: from
+   * the press of the pass, as the body is square to it
+   */
   private freeOverFor: Touch | null = null;
+  private freeOverGuess = [0, 0, 0, 0, 0];
   private freeOverSpot = { x: 0, y: 0, z: 0, apex: 0 };
+  private freeOverHeld = false;
   opponents: TeamAI | null = null;
   /** how often each of their pin hitters has gone inside, as our wings read it (`AI.wing.learn`) */
   readonly pinReads = new Map<Athlete, number>();
@@ -2042,16 +2050,26 @@ export class TeamAI {
 
   /**
    * An AI free ball over (a third ball nobody can attack) is aimed to be hard to play: deep to a
-   * back corner or short, just over the net, wherever their nearest player is furthest away. It is
-   * picked once per ball, as the player reads it, so they face where they send it (#218): with the
+   * back corner or short, just over the net, wherever their nearest player is furthest away. The
+   * player asks for it as they read the ball, so they face where they send it (#218): with the
    * fingers the shoulders are square to the target, and a bump over is played from behind the ball.
+   * The guesswork is drawn once per ball, but the spots are scored against where the other team is
+   * now, every time it is asked, until the pass is pressed (`holdFreeOver`): then it is held, and the
+   * touch sends it where the body is square to. Picked once, as the ball was read, the spot was
+   * scored on where they stood 1.4 s before the touch: as they moved, most free balls went short,
+   * and nearer a receiver (a median of 1.5 m from the nearest, against 2.1 m picked at the touch).
    */
   freeOverTarget(): { x: number; y: number; z: number; apex: number } {
     const g = this.g;
     const lt = g.ball.lastTouch;
-    if (lt && lt === this.freeOverFor) return { ...this.freeOverSpot };
-    const s = this.side;
     const F = AI.freeOver;
+    if (lt !== this.freeOverFor || !lt) {
+      this.freeOverFor = lt;
+      this.freeOverHeld = false;
+      // (a little guesswork: not always the very same spot)
+      for (let i = 0; i < this.freeOverGuess.length; i++) this.freeOverGuess[i] = g.rng.next() * F.guess;
+    } else if (this.freeOverHeld) return { ...this.freeOverSpot };
+    const s = this.side;
     const spots = [
       { x: -F.side, z: F.deep, apex: F.apex },
       { x: F.side, z: F.deep, apex: F.apex },
@@ -2061,19 +2079,22 @@ export class TeamAI {
     ];
     let best = spots[0];
     let bestScore = -Infinity;
-    for (const sp of spots) {
+    spots.forEach((sp, i) => {
       let near = Infinity;
       for (const o of g.athletes) if (o.side !== s) near = Math.min(near, Math.hypot(o.pos.x - sp.x, o.pos.z + s * sp.z));
-      // (a little guesswork: not always the very same spot)
-      const score = near + g.rng.next() * F.guess;
+      const score = near + this.freeOverGuess[i];
       if (score > bestScore) {
         bestScore = score;
         best = sp;
       }
-    }
-    this.freeOverFor = lt;
+    });
     this.freeOverSpot = { x: best.x, y: 0.5, z: -s * best.z, apex: best.apex };
     return { ...this.freeOverSpot };
+  }
+
+  /** the pass that sends our free ball over is pressed: where it goes is held from here to the touch */
+  holdFreeOver(): void {
+    if (this.freeOverFor && this.freeOverFor === this.g.ball.lastTouch) this.freeOverHeld = true;
   }
 
   /**

@@ -18,6 +18,10 @@ interface Over {
   form: string;
   /** the player's speed at the touch (m/s): standing, or played on the run */
   speed: number;
+  /** from the target to their nearest player at the touch, m */
+  near: number;
+  /** sent short, just over the net (not deep to a back corner) */
+  short: boolean;
 }
 
 function freeBallsOver(): Over[] {
@@ -33,7 +37,16 @@ function freeBallsOver(): Over[] {
           // aimed at the tape that drifts over is a first ball, not one sent over)
           if (ev.form === 'dive' || ev.target.z * a.side > -AI.freeOver.short / 2) return;
           const toTarget = yawFromDir(ev.target.x - a.pos.x, ev.target.z - a.pos.z);
-          out.push({ off: Math.abs(wrapAngle(a.yaw - toTarget)), form: ev.form ?? '?', speed: Math.hypot(a.vel.x, a.vel.z) });
+          let near = Infinity;
+          for (const o of g.sim.athletes)
+            if (o.side !== a.side) near = Math.min(near, Math.hypot(o.pos.x - ev.target.x, o.pos.z - ev.target.z));
+          out.push({
+            off: Math.abs(wrapAngle(a.yaw - toTarget)),
+            form: ev.form ?? '?',
+            speed: Math.hypot(a.vel.x, a.vel.z),
+            near,
+            short: Math.abs(ev.target.z) < (AI.freeOver.short + AI.freeOver.deep) / 2,
+          });
         },
       },
     });
@@ -48,20 +61,42 @@ const quantile = (xs: number[], q: number) => {
   return s[Math.min(s.length - 1, Math.floor(q * s.length))];
 };
 
+// (one run of the rallies for every test here: several minutes of play)
+let played: Over[] | null = null;
+const overs = () => (played ??= freeBallsOver());
+
 describe('an AI free ball over the net (#218)', () => {
   it('is played facing where it is sent: the body square to the target by the touch, with the fingers and with the bump', () => {
-    const overs = freeBallsOver();
-    const set = overs.filter((o) => o.speed < 1.5);
+    const all = overs();
+    const set = all.filter((o) => o.speed < 1.5);
     const by = (form: string) => set.filter((o) => o.form === form).map((o) => deg(o.off));
     console.log(
-      `free balls over: ${overs.length}, on set feet ${set.length};`,
+      `free balls over: ${all.length}, on set feet ${set.length};`,
       ['hands', 'platform', 'side']
         .map((f) => `${f} n=${by(f).length} med ${quantile(by(f), 0.5)?.toFixed(0)}° p90 ${quantile(by(f), 0.9)?.toFixed(0)}°`)
         .join('; '),
     );
     expect(set.length).toBeGreaterThan(20);
-    const all = set.map((o) => deg(o.off));
-    expect(quantile(all, 0.5)).toBeLessThan(15);
-    expect(quantile(all, 0.9)).toBeLessThan(35);
+    const offs = set.map((o) => deg(o.off));
+    expect(quantile(offs, 0.5)).toBeLessThan(15);
+    expect(quantile(offs, 0.9)).toBeLessThan(35);
+  }, 300_000);
+
+  // Turning to face the target must not change where it goes: still the spot their nearest player is
+  // furthest from as the ball is played, not where they stood a second and more before. Deep to a back
+  // corner most of the time (they start back, in serve receive), and seldom near anyone. On `main`
+  // (before #218's fix): a median of 2.1 m from the nearest receiver, 22% short (16 seeds); picked as
+  // the ball was read it was 1.5 m, and 73% short.
+  it('still goes where their nearest player is furthest from at the touch: about 2 m away, mostly deep', () => {
+    const aimed = overs().filter((o) => o.speed < AI.freeOver.aimSpeed);
+    const near = aimed.map((o) => o.near);
+    const short = aimed.filter((o) => o.short).length / aimed.length;
+    console.log(
+      `aimed free balls over: ${aimed.length}; nearest receiver p10 ${quantile(near, 0.1)?.toFixed(2)} m, median ${quantile(near, 0.5)?.toFixed(2)} m; short ${(short * 100).toFixed(0)}%`,
+    );
+    expect(aimed.length).toBeGreaterThan(20);
+    expect(quantile(near, 0.5)).toBeGreaterThan(1.85);
+    expect(quantile(near, 0.1)).toBeGreaterThan(1.2);
+    expect(short).toBeLessThan(0.4);
   }, 300_000);
 });
