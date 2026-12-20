@@ -70,6 +70,9 @@ export class Post {
   private renderPass: RenderPass;
   private grade: ShaderPass;
   enabled = true;
+  /** 0..1: how far the colours are gone from the picture (the rewind slider: a picture that is not live) */
+  grey = 0;
+  private saturation = 1;
   /** drawn before the main view each frame (the floor's mirror image) */
   preRender: (() => void) | null = null;
 
@@ -109,7 +112,7 @@ export class Post {
   setGrade(g: { vignette: number; contrast: number; saturation: number }): void {
     this.grade.uniforms.uVignette.value = g.vignette;
     this.grade.uniforms.uContrast.value = g.contrast;
-    this.grade.uniforms.uSaturation.value = g.saturation;
+    this.saturation = g.saturation;
   }
 
   setCamera(cam: THREE.Camera): void {
@@ -122,6 +125,7 @@ export class Post {
   }
 
   render(dt: number): void {
+    this.grade.uniforms.uSaturation.value = this.saturation * (1 - this.grey);
     this.preRender?.();
     this.composer.render(dt);
   }

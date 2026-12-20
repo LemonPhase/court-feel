@@ -16,3 +16,7 @@ npm run e2e            # for a change to a drill, the autopilots, input, touch o
 ## Pull requests
 
 **Watch the pull requests you open.** As soon as you open one, follow it without being asked, if your tool can (its CI results, reviews and comments), until it is merged or closed: fix what fails at its cause, and answer each review comment. If your tool cannot follow a pull request, say so when you hand it over, so the person knows nobody is watching it.
+
+## Game state
+
+**Every piece of game state is reachable from the snapshot's roots** (the simulation and the drill, `src/game/snapshot.ts`), so a flashback puts all of it back and a rally put back plays on as it did. Keep it in a field of an object the game holds, in a `Map` or a `Set`: never in a module's own `let`, a `let` inside a closure, an ES `#private` field, a `WeakMap` or a `WeakSet`. `Snapshot.take` refuses a `WeakMap` or `WeakSet` it can reach and names where it is; the other three rest on you ([tests/snapshot.test.ts](tests/snapshot.test.ts)).

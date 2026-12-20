@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AI, BALL, CONTACT, SIM, TIMING } from '../config';
+import { BALL, CONTACT, SIM, TIMING, type AiTuning } from '../config';
 import { handSetAllowed } from '../game/plays';
 import type { V3 } from '../physics/ball';
 import type { BallPredictor } from '../physics/predict';
@@ -80,7 +80,7 @@ export class SetterBrain implements Brain {
   onSet: ((call: SetCall) => void) | null = null;
   private v = new THREE.Vector3();
   private p: V3 = { x: 0, y: 0, z: 0 };
-  accuracy = AI.setterAccuracy;
+  accuracy: number;
   /** how hard this set is for a backup setter (0-1, `AI.backupSet`): it misses by that much more */
   sloppy = 0;
   /** this setter jump-sets any pass not out of system (the team's setter; a backup setter and the drills' feeders set from the floor) */
@@ -105,7 +105,14 @@ export class SetterBrain implements Brain {
     public athlete: Athlete,
     public base: { x: number; z: number },
     public faceYaw: number,
-  ) {}
+  ) {
+    this.accuracy = athlete.ai.setterAccuracy;
+  }
+
+  /** how this setter plays: its team's level (src/core/level.ts) */
+  private get ai(): AiTuning {
+    return this.athlete.ai;
+  }
 
   reset(): void {
     this.athlete.endAction();
@@ -196,7 +203,7 @@ export class SetterBrain implements Brain {
       if (autoSetJump(a, jump, g.simTime, this.faceYaw)) a.airIntent = 'set';
     }
     // (far from it they turn and run at it; nearer, they open to the ball and square up to set as it comes)
-    const far = Math.hypot(sx - a.pos.x, sz - a.pos.z) > AI.chase.turn;
+    const far = Math.hypot(sx - a.pos.x, sz - a.pos.z) > this.ai.chase.turn;
     moveTo(a, sx, sz, { face: far ? undefined : this.openTo(g, tc), arrive: 0.35, sprintDist: 1.5 });
     // (a side step's hips, too, stay on the setter's side)
     if (!far && a.cmd.faceYaw !== null) a.cmd.faceYaw = this.side(a.cmd.faceYaw);
@@ -218,7 +225,7 @@ export class SetterBrain implements Brain {
   private openTo(g: AiHost, tc: number): number {
     const a = this.athlete;
     if (this.bump) return this.faceYaw;
-    const O = AI.setterOpen;
+    const O = this.ai.setterOpen;
     const lt = g.ball.lastTouch;
     const at = lt?.athlete?.pos ?? g.ball.pos;
     const reading = !!lt && g.simTime - lt.t < O.react && tc - g.simTime > O.square + O.pivot;
@@ -235,7 +242,7 @@ export class SetterBrain implements Brain {
     // or a dive) at most that offset: under pi, so the body's shortest way round is the way meant.
     // Only a body exactly pi off its set facing can be asked for a turn of pi, and from there
     // neither way goes through the other side: it is already on it)
-    const E = Math.PI - AI.setterOpen.edge;
+    const E = Math.PI - this.ai.setterOpen.edge;
     const u = clamp(wrapAngle(want - this.faceYaw), -E, E);
     const body = clamp(wrapAngle(this.athlete.yaw - this.faceYaw), -E, E);
     return wrapAngle(this.faceYaw + body + clamp(u - body, -E, E));
@@ -246,7 +253,7 @@ export class SetterBrain implements Brain {
    * past it, on the setter's side.
    */
   aim(g: AiHost, want: number): number {
-    const O = AI.setterOpen;
+    const O = this.ai.setterOpen;
     const E = Math.PI - O.edge;
     const u = clamp(wrapAngle(want - this.faceYaw), -E, E);
     // (starting from the body, if it was not aiming a moment ago)
@@ -294,11 +301,13 @@ export class SetterBrain implements Brain {
     // does: a ball the read had over the tape that is not at the touch is set with two hands, and drawn so
     act.oneHand = !this.bump && this.jumps && oneHandBall(bp, a.side) ? oneHandKind(bp, call.target, this.faceYaw) : undefined;
     // imprecision: grows when the setter was moving, and with a harder set (a worse pass, a longer set)
-    const err = this.accuracy * (0.4 + Math.min(1.5, a.speed) * 0.5) * (call.err ?? 1);
+    // (a set to you keeps `setToYou` of the miss: below Pro a level hands you a better ball)
+    const you = call.hitter?.isUser ? this.ai.setToYou : 1;
+    const err = this.accuracy * (0.4 + Math.min(1.5, a.speed) * 0.5) * (call.err ?? 1) * you;
     // (from far off the net at least by its distance, and by how much trouble the setter is in: highMiss, setSpread)
     const H = CONTACT.highSet;
     const dist = Math.hypot(call.target.x - bp.x, call.target.z - bp.z);
-    const far = call.far ? call.far * highMiss(dist, g.contact.setterPressure(a, call.target, this.bump)) : 0;
+    const far = call.far ? call.far * highMiss(dist, g.contact.setterPressure(a, call.target, this.bump)) * you : 0;
     const t = {
       x: call.target.x + g.rng.gauss() * setSpread(err * 0.5, far),
       y: call.target.y,
@@ -306,14 +315,14 @@ export class SetterBrain implements Brain {
     };
     if (far > 0) t.z = a.side * Math.max(H.netRoom, a.side * t.z);
     let apex = call.apex;
-    const miss = this.sloppy;
+    const miss = this.sloppy * you;
     if (miss > 0 && !call.time) {
-      const M = AI.backupSet.miss;
+      const M = this.ai.backupSet.miss;
       t.x += g.rng.gauss() * M.x * miss;
       // (never over the net)
       t.z = a.side * Math.max(0.4, a.side * t.z + g.rng.gauss() * M.z * miss);
       // (however rough, it is still a high ball: the hitter has time to get to it)
-      apex = Math.max(t.y + AI.backupSet.minApex, apex + g.rng.gauss() * M.apex * miss);
+      apex = Math.max(t.y + this.ai.backupSet.minApex, apex + g.rng.gauss() * M.apex * miss);
     }
     const out = { x: 0, y: 0, z: 0 };
     const from = { x: bp.x, y: bp.y, z: bp.z };

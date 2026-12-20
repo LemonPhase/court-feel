@@ -28,6 +28,7 @@ export type PadButton =
   | 'cam'
   | 'reset'
   | 'replay'
+  | 'rewind'
   | 'vsblock'
   | 'feed'
   | 'auto'
@@ -79,6 +80,7 @@ export const BUTTON_CODES: Record<PadButton, string[]> = {
   cam: ['KeyV'],
   reset: ['KeyN'],
   replay: ['KeyR'],
+  rewind: ['KeyX'],
   vsblock: ['KeyB'],
   feed: ['KeyF'],
   auto: ['KeyT'],

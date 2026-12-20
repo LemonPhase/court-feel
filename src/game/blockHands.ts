@@ -146,10 +146,11 @@ export function shoulderLean(a: Athlete, press: number): number {
 
 /**
  * How far out from the middle of a block its outside edge is (m): half the gap between the thumbs
- * and a hand, as wide as the aim assist `assist` spreads it (each hand: `BLOCK.assistWiden`)
+ * and a hand, as wide as the aim assist `assist` spreads it (each hand: `BLOCK.assistWiden`), and
+ * an AI blocker's hands as wide as its tuning spreads them (`width`: `AI.blockHands.width`, 1 a Pro's)
  */
-export function handsHalfSpan(assist: number): number {
-  return BLOCK.thumbGap / 2 + BLOCK.handWidth + 2 * assist * BLOCK.assistWiden;
+export function handsHalfSpan(assist: number, width = 1): number {
+  return BLOCK.thumbGap / 2 + BLOCK.handWidth * width + 2 * assist * BLOCK.assistWiden;
 }
 
 /** one arm of a block: its joints, across the hand (out), along and out of the palm, and along and square to the forearm */
@@ -240,17 +241,19 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
   const hand = d.hand;
   const air = a.state === 'air' && a.jumpH > 0;
   const ai = !a.isUser;
-  // (the same hands against anyone's attack: an AI's skill is its own, never easier on you)
+  // (an AI blocker's hands are its team's, `AI.blockHands` at its level, the same against anyone's
+  // attack: an AI's skill is its own, never easier on you; yours are your own)
+  const H = a.ai.blockHands;
   // (hidden hands let go of the press first: they come back over the tape)
   const hide = a.shapeTravel.hide.at;
   const spread = a.shapeTravel.spread.at;
   const back = smooth01(hide / BLOCK.shape.hide.back);
   // (and a blocker turned away from the net has nothing to press over)
   const facingNet = blockFacing(a);
-  const press = blockPress(a, act, t) * (1 - back) * facingNet.over;
+  const press = blockPress(a, act, t) * (1 - back) * facingNet.over * (ai ? H.press : 1);
   const push = blockPush(a, act, t);
   const flap = blockFlap(a, act, t) * (1 - back);
-  const firm = (air ? 1 : BLOCK.floorFirm) * ext * (ai ? BLOCK.ai.firm : 1) * lerp(1, BLOCK.shape.hide.firm, hide);
+  const firm = (air ? 1 : BLOCK.floorFirm) * ext * (ai ? H.firm : 1) * lerp(1, BLOCK.shape.hide.firm, hide);
   // the arms and the shoulders go straight over the net; only the hands turn to face the attacker
   // (pressing along that facing slid the hands sideways toward the hitter: a free reach)
   const h: V3 = { x: -Math.sin(facingNet.yaw), y: 0, z: -Math.cos(facingNet.yaw) };
@@ -268,7 +271,7 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
   };
   const hips = { x: a.pos.x, y: a.pos.y + d.hipY, z: a.pos.z };
   const leantAt = (p: V3): V3 => add(hips, leant(add(p, hips, -1)), 1);
-  const hw = BLOCK.handWidth / 2 + (ctx.assist ?? 0) * BLOCK.assistWiden;
+  const hw = (BLOCK.handWidth / 2) * (ai ? H.width : 1) + (ctx.assist ?? 0) * BLOCK.assistWiden;
   const off = BLOCK.thumbGap / 2 + hw;
   const limb = (i: number, k: number): Limb => {
     const phi = (BLOCK.press + BLOCK.push.angle * push.at) * press * k;
@@ -351,7 +354,7 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
       : 0;
   // the outside hand of a pin blocker turns in (a turn of the forearm, about `u`)
   const pin = smoothstep(BLOCK.pinTurn[0], BLOCK.pinTurn[1], Math.abs(handsX));
-  const turnIn = BLOCK.turnIn * pin * ext * (ai ? BLOCK.ai.turnIn : 1);
+  const turnIn = BLOCK.turnIn * pin * ext * (ai ? H.turnIn : 1);
   const out: BlockHand[] = [];
   const v = { x: a.vel.x, y: a.vel.y, z: a.vel.z };
   // an arm moves with the body, and with its push about the shoulder

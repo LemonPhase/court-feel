@@ -1042,9 +1042,9 @@ export class ContactSystem {
     // bad angle, wide and fast, and usually out of play. A Perfect press never is (src/game/firstTouch.ts says why)
     const badness = grade === 'Perfect' ? 0 : grade === 'Good' ? CONTACT.shankGood : 1;
     let pShank = grade === 'Perfect' ? 0 : CONTACT.shank * fast * Math.max(badness, clamp01(dBest / r));
-    // (playability: the AI gets to the user's hard spike, but shanks a lot of them)
+    // (below Pro the AI gets to the user's hard spike, but shanks a lot of them: the digger's level, `AI.userSpikeShank`)
     const lt = ball.lastTouch;
-    if (dig && !a.isUser && lt?.kind === 'spike' && lt.athlete?.isUser) pShank = Math.max(pShank, CONTACT.userSpikeShank);
+    if (dig && !a.isUser && lt?.kind === 'spike' && lt.athlete?.isUser) pShank = Math.max(pShank, a.ai.userSpikeShank);
     if (h.rand() < pShank) {
       act.form = form;
       this.shank(a, act, incoming, t);
@@ -1379,8 +1379,12 @@ export class ContactSystem {
     return CONTACT.setRadius + this.setAssist(a) * 0.2;
   }
 
-  /** the ball each athlete's set press was for (one press per ball) */
-  private setPressFor = new WeakMap<Athlete, unknown>();
+  /**
+   * The ball each athlete's set press was for (one press per ball). A `Map`, not a `WeakMap`: a
+   * flashback (`Snapshot`) puts a map back and cannot see into a weak one, and going back to before
+   * your press on the same ball must let you press again (#62). There are a dozen athletes.
+   */
+  private setPressFor = new Map<Athlete, unknown>();
 
   /**
    * RMB as the ball drops onto `a` (at `t`, the frame's time): the catch. One press per ball: a
@@ -1474,7 +1478,7 @@ export class ContactSystem {
     act.oneHand = undefined;
     if (opts.length) {
       const best = this.chooseSetOption(a, opts, bp);
-      const shape = setShape(a.pos, a.side, best.fast ?? false, best.window);
+      const shape = setShape(a.pos, a.side, best.fast ?? false, best.window, a.ai.semiAs);
       const wider = this.setWider();
       act.touch = setTouch(a.stillT, act.catchErr, act.minD, r, shape, level, this.airBalance(a), wider);
       act.pressure = this.setterPressure(a, best.target, false);
@@ -1594,8 +1598,11 @@ export class ContactSystem {
     return { green, good: green * SET_LEVELS[level].goodMul };
   }
 
-  /** how many keys you had pressed when this ball first showed as a one-hand ball: a press after it is a pin you chose */
-  private oneHandPick = new WeakMap<Athlete, { touch: unknown; presses: number }>();
+  /**
+   * How many keys you had pressed when this ball first showed as a one-hand ball: a press after it
+   * is a pin you chose. A `Map` so that a flashback puts it back, as `setPressFor`.
+   */
+  private oneHandPick = new Map<Athlete, { touch: unknown; presses: number }>();
 
   /**
    * Per step, for a player: the first step this ball reads as one for your one hand (its catch over
@@ -1653,7 +1660,7 @@ export class ContactSystem {
         act.catchErr,
         act.minD,
         this.setReach(a),
-        setShape(a.pos, a.side, !!best.fast, best.window),
+        setShape(a.pos, a.side, !!best.fast, best.window, a.ai.semiAs),
         level,
         this.airBalance(a),
         wider,
@@ -1873,7 +1880,7 @@ export class ContactSystem {
 
   /** how far out from the middle of `a`'s block its outside edge is (m), with its aim assist: where a hitter wipes it */
   blockHalfSpan(a: Athlete): number {
-    return handsHalfSpan(this.host.aimAssist(a));
+    return handsHalfSpan(this.host.aimAssist(a), a.isUser ? 1 : a.ai.blockHands.width);
   }
 
   /**

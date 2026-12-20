@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
-import { SIM } from '../src/config';
+import { SIM, type AiTuning } from '../src/config';
+import { tuningFor } from '../src/core/level';
 import { SetterBrain } from '../src/ai/setter';
 import { laneFor } from '../src/game/plays';
 import { makeBall, stepBall } from '../src/physics/ball';
@@ -12,7 +13,7 @@ const avg = (m: number[]) => m.reduce((a, b) => a + b, 0) / m.length;
  * to put on the spot as one off a perfect pass (`toUser`: the outside is you): how far each passes
  * from where it was meant to meet the hitter's hand.
  */
-function sets(err: number, toUser: boolean, n = 40): number[] {
+function sets(err: number, toUser: boolean, n = 40, ai?: AiTuning, far?: number): number[] {
   const s = scene({ seed: 5 });
   const lane = laneFor('OH', 1);
   const target = { x: lane.x, y: 3.25, z: lane.z };
@@ -21,8 +22,9 @@ function sets(err: number, toUser: boolean, n = 40): number[] {
   const at = { x: 1.1, z: 0.9 };
   const S = s.athlete('S', 1, at, {
     brain: (a) => {
+      if (ai) a.ai = ai;
       const sb = new SetterBrain(a, at, Math.PI / 2);
-      sb.call = () => ({ target, apex: target.y + lane.apexAbove, hitter, err });
+      sb.call = () => ({ target, apex: target.y + lane.apexAbove, hitter, err, far });
       return sb;
     },
   });
@@ -51,5 +53,31 @@ describe("the setter's accuracy follows the pass", () => {
 
   it('a set to you is as accurate as one to an AI hitter, whatever the pass (MatusGib, 2026-12-13)', () => {
     for (const err of [1, 3]) expect(sets(err, true)).toEqual(sets(err, false));
+  });
+});
+
+describe('sets to you by level (`AI.setToYou`)', () => {
+  const rec = tuningFor('rec', 'yours');
+  const club = tuningFor('club', 'yours');
+  const college = tuningFor('college', 'yours');
+
+  it('at Rec and Club a set to you comes down on its spot, off a good pass or a hard one, and as a high ball from off the net', () => {
+    for (const ai of [rec, club])
+      for (const [err, far] of [
+        [1, undefined],
+        [3, undefined],
+        [2, 1],
+      ] as const)
+        expect(Math.max(...sets(err, true, 20, ai, far))).toBeLessThan(0.03);
+  });
+
+  it('at Rec a set to an AI hitter still misses: only yours are on the spot', () => {
+    expect(avg(sets(3, false, 20, rec))).toBeGreaterThan(0.05);
+  });
+
+  it('at College a set to you misses half as far as one to an AI hitter', () => {
+    const ratio = avg(sets(3, true, 40, college)) / avg(sets(3, false, 40, college));
+    expect(ratio).toBeGreaterThan(0.4);
+    expect(ratio).toBeLessThan(0.6);
   });
 });

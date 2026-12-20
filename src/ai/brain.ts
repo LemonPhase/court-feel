@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AI } from '../config';
+import type { AiTuning } from '../config';
 import { clamp, smooth01, wrapAngle, yawFromDir } from '../core/mathx';
 import type { Athlete } from '../game/athlete';
 
@@ -28,7 +28,8 @@ export function moveTo(
   }
   a.cmd.sprint = d > (opts.sprintDist ?? 2.2);
   // (the side it opened to is the one it last meant to face, not where the body has turned to so far)
-  if (opts.face !== undefined) a.cmd.faceYaw = opts.face === null ? null : stepFacing(opts.face, dx, dz, d, a.cmd.faceYaw ?? a.yaw);
+  if (opts.face !== undefined)
+    a.cmd.faceYaw = opts.face === null ? null : stepFacing(a.ai.footwork, opts.face, dx, dz, d, a.cmd.faceYaw ?? a.yaw);
   else if (d > 1.2) a.cmd.faceYaw = yawFromDir(dx, dz);
   return d;
 }
@@ -41,8 +42,7 @@ export function moveTo(
  * every step. Over the last `square` m to two of it they square up to `face` as they settle (no
  * snap on arrival).
  */
-export function stepFacing(face: number, dx: number, dz: number, d = Math.hypot(dx, dz), yaw = face): number {
-  const F = AI.footwork;
+export function stepFacing(F: AiTuning['footwork'], face: number, dx: number, dz: number, d = Math.hypot(dx, dz), yaw = face): number {
   if (d <= F.square) return face;
   const way = yawFromDir(dx, dz);
   if (Math.abs(wrapAngle(face - way)) <= F.back) return face;
@@ -76,7 +76,7 @@ export function faceToward(a: Athlete, x: number, z: number): number {
 }
 
 /** near enough to the net to go up and block (`AI.blockNet`): nobody blocks from out in the court */
-export const atNet = (a: Athlete) => Math.abs(a.pos.z) <= AI.blockNet;
+export const atNet = (a: Athlete) => Math.abs(a.pos.z) <= a.ai.blockNet;
 
 /** the yaw facing the net from a side */
 export const netYaw = (side: 1 | -1) => (side === 1 ? 0 : Math.PI);

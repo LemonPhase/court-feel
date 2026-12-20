@@ -4,6 +4,8 @@ import {
   GRAPHICS_SETTINGS,
   HELP_LEVEL_IDS,
   isPositionId,
+  LEVEL_IDS,
+  LEVELS,
   POSITIONS,
   QUALITY,
   RESUME,
@@ -802,7 +804,24 @@ export class Menu {
         },
       ),
     );
-    setup.append(this.posPicker(), net);
+    // the level of play: the league both teams play in (LEVELS)
+    const level = h('div', 'block');
+    const levelNote = h('div', 'block-note');
+    level.append(
+      txt('div', 'eyebrow', 'Level'),
+      this.chipGroup(
+        'Level',
+        LEVEL_IDS.map((id) => LEVELS[id].label),
+        () => LEVEL_IDS.indexOf(this.settings.level),
+        (i) => {
+          this.settings.level = LEVEL_IDS[i];
+          this.cb.settingsChanged();
+        },
+      ),
+      levelNote,
+    );
+    this.syncs.push(() => levelNote.replaceChildren(LEVELS[this.settings.level].note));
+    setup.append(this.posPicker(), level, net);
     mid.append(calls, setup);
     const foot = h('div', 'panel-foot');
     const go = this.playButton('PLAY', () => this.go(mode));
@@ -1406,6 +1425,11 @@ export class Menu {
       ),
       this.sliderRow('Touch aim sensitivity', 'touchSensitivity', two),
       sw('Key hints', 'keyHints', 'The line at the bottom of the screen: what to press now.'),
+      sw(
+        'Flashback tip',
+        'flashbackTip',
+        'Mini Rally: after your own mistake, a small tip at the bottom that you can rewind. X does it at any time, tip or not.',
+      ),
     ]);
     group('camera', 'Camera', [
       seg(

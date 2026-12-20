@@ -25,6 +25,8 @@ export class UserController {
   handlers: Partial<Record<UserAction, () => boolean>> = {};
   releaseHandlers: Partial<Record<UserAction, () => void>> = {};
   realTime = 0;
+  /** the buttons that were down at the moment a flashback went back to, until the next frame sees whether they still are */
+  private wereDown: UserAction[] = [];
   /**
    * The intent of the frame being played: the buttons held, where the player looks (an attack is
    * aimed there) and the command keys waiting. The game sets it at the start of a frame, before
@@ -53,11 +55,13 @@ export class UserController {
     for (const p of intent.pressed) {
       if (!this.tryRun(p)) this.buffer.push({ action: p, at: this.realTime, released: false });
     }
-    for (const action of intent.released) {
+    for (const action of [...intent.released, ...this.wereDown.filter((w) => !intent.held.includes(w) && !intent.released.includes(w))]) {
       const pending = this.buffer.find((b) => b.action === action);
       if (pending) pending.released = true;
       else this.releaseHandlers[action]?.();
     }
+
+    this.wereDown = [];
 
     // ---- retry buffered presses
     if (this.buffer.length) {
@@ -78,5 +82,13 @@ export class UserController {
 
   clear(): void {
     this.buffer.length = 0;
+  }
+
+  /**
+   * The game was put back to another moment (a flashback): a button that was down then and is up
+   * now was let go in between, so it counts as let go (a swing, a block or a jump would hang on).
+   */
+  putBack(): void {
+    this.wereDown = [...this.intent.held];
   }
 }

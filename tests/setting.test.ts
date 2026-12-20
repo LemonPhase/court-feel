@@ -1,6 +1,19 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { ASSIST, BALL, CONTACT, COURT, PLAYBOOK, SET_LEVEL_IDS, SET_LEVELS, SIM, TIMING, type SetLevel } from '../src/config';
+import {
+  ASSIST,
+  BALL,
+  CONTACT,
+  COURT,
+  PLAYBOOK,
+  SET_LEVEL_IDS,
+  SET_LEVELS,
+  SIM,
+  TIMING,
+  type AiTuning,
+  type SetLevel,
+} from '../src/config';
+import { tuningFor } from '../src/core/level';
 import { Rng } from '../src/core/mathx';
 import { Athlete } from '../src/game/athlete';
 import type { ContactEvent, SetOption, SetPreview } from '../src/game/contact';
@@ -656,6 +669,8 @@ function setRep(o: {
   keyAfter?: SetPick;
   /** no frame draws a preview (an autopilot, a headless run): `pre` stays null */
   noPreview?: boolean;
+  /** your team's tuning (its level): Pro unless given */
+  ai?: AiTuning;
 }) {
   const options: SetOption[] = [
     { target: OH_TARGET, apex: OH_TARGET.y + 1.65, hitter: null, label: 'OH High', key: 'OH', window: o.window, far: o.far },
@@ -689,6 +704,7 @@ function setRep(o: {
     { x: SETTER_SPOT.x, z: o.oneHand ? 0.25 : SETTER_SPOT.z, yaw: Math.PI / 2 },
     { user: o.autoJump ? { autoJumpSet: () => true } : true },
   );
+  if (o.ai) a.ai = o.ai;
   if (o.dump) {
     const calls = new SetterCalls();
     calls.frontRow = true;
@@ -795,7 +811,7 @@ describe('the timed set (real contact system)', () => {
     expect(Math.hypot(r.landed.x - OH_TARGET.x, r.landed.z - OH_TARGET.z)).toBeLessThan(0.2);
   });
   it('out of system your green misses as an AI setter does: by the distance it goes, and more with your feet still moving or after a spin at the last moment (MatusGib, 2026-12-14)', () => {
-    const miss = (o: { far?: number; runFor?: number; spin?: number }) => {
+    const miss = (o: { far?: number; runFor?: number; spin?: number; ai?: AiTuning }) => {
       let sum = 0;
       const n = 24;
       for (let seed = 1; seed <= n; seed++) {
@@ -816,6 +832,8 @@ describe('the timed set (real contact system)', () => {
     // (still on your feet, but round to your hitter only as the ball comes; a spin long over costs nothing)
     expect(miss({ far: 1, spin: 0.35 })).toBeGreaterThan(far * 1.3);
     expect(miss({ far: 1, spin: 2.5 })).toBeLessThan(far * 1.05);
+    // and the same at every level: a level never softens your own touch
+    expect(miss({ far: 1, ai: tuningFor('rec', 'yours') })).toBeCloseTo(far, 6);
   });
   it('the ball sits in the hands while the bar fills: the set leaves setLoad after the ball reaches them', () => {
     const r = setRep({ key: 'OH' });

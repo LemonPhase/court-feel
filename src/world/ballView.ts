@@ -105,20 +105,30 @@ export class BallView {
     this.mesh.quaternion.copy(this.ball.rquat);
   }
 
+  /** a moment of the tape (the rewind slider): its shadow under it where it is shown, and no landing marker */
+  still(): void {
+    const p = this.mesh.position;
+    this.shadow.visible = this.mesh.visible;
+    this.shadowAt(p.x, p.y, p.z);
+    for (const m of [this.marker, this.markerBack, this.markerInner, this.markerDotBack, this.markerPin]) m.visible = false;
+  }
+
+  /** the timing cue: tight and dark when the ball is low, wide and faint when high */
+  private shadowAt(x: number, y: number, z: number): void {
+    const h = Math.max(0, y - R);
+    const s = R * 2.2 + h * 0.07;
+    this.shadow.scale.set(s, s, 1);
+    this.shadow.position.set(x, 0.006, z);
+    (this.shadow.material as THREE.MeshBasicMaterial).opacity = lerp(0.62, 0.16, clamp01(h / 9));
+  }
+
   /** each frame, after `sync`: the shadow blob and the landing marker */
   update(dt: number, simT: number, env: BallEnv): void {
     const ball = this.ball;
     this.mesh.visible = ball.visible && ball.active;
-    const h = Math.max(0, ball.rpos.y - R);
     const show = ball.visible && ball.active;
     this.shadow.visible = show;
-    if (show) {
-      // the timing cue: tight and dark when the ball is low, wide and faint when high
-      const s = R * 2.2 + h * 0.07;
-      this.shadow.scale.set(s, s, 1);
-      this.shadow.position.set(ball.rpos.x, 0.006, ball.rpos.z);
-      (this.shadow.material as THREE.MeshBasicMaterial).opacity = lerp(0.62, 0.16, clamp01(h / 9));
-    }
+    if (show) this.shadowAt(ball.rpos.x, ball.rpos.y, ball.rpos.z);
     // landing marker
     const pred = ball.ensurePrediction(env);
     const inFlight = show && !ball.state.rest && pred.landT > simT + 0.05 && ball.rpos.y > R + 0.2;

@@ -55,6 +55,32 @@ describe('replay', () => {
     return { r, ball, me, blocker, spawnT };
   }
 
+  it('shows any moment, in any order, and nothing where nothing was recorded', () => {
+    const { r, ball, me } = recordWithLateBlocker();
+    for (const t of [1.5, 0.3, 1.9, 0.31]) {
+      expect(r.poseAt(t, ball)).toBe(true);
+      expect(me.root.position.x, `${t}`).toBeCloseTo(-3 + t, 1);
+    }
+    expect(r.poseAt(5, ball)).toBe(false);
+    expect(r.playing).toBe(false);
+  });
+
+  it("gives the ball's flight between two moments, broken where there was no ball", () => {
+    const r = new Replay(4);
+    const ball = new THREE.Object3D();
+    r.setViews([makeView(0)]);
+    for (let t = 0; t < 3; t += DT) {
+      ball.position.set(0, t, 0);
+      r.record(t, ball, t < 1 || t > 2);
+    }
+    const path = r.ballPath(0.5, 2.5);
+    expect(path[0].t).toBeGreaterThanOrEqual(0.5);
+    expect(path[path.length - 1].t).toBeLessThanOrEqual(2.5);
+    expect(path.some((p) => p.t > 1.02 && p.t < 1.98)).toBe(false);
+    expect(path.filter((p) => p.start)).toHaveLength(2);
+    for (const p of path) expect(p.y).toBeCloseTo(p.t, 5);
+  });
+
   it('records an athlete added while recording, and poses it where it was', () => {
     const { r, ball, me, blocker, spawnT } = recordWithLateBlocker();
     expect(r.views).toEqual([me, blocker]);

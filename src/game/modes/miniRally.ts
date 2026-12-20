@@ -1,8 +1,10 @@
 import * as THREE from 'three';
-import { AI, ASSIST, MINI_RALLY, SET_PICK, SPIKE_DRILL } from '../../config';
-import { serveAim } from '../../ai/server';
+import { AI, ASSIST, LEVELS, MINI_RALLY, SET_PICK, SPIKE_DRILL } from '../../config';
+import { tuningFor } from '../../core/level';
+import { serveAim, serveKind } from '../../ai/server';
 import { PASSERS, SLOT_ROLE, SLOTS, TeamAI, USER_SLOT, type SetterRead } from '../../ai/team';
 import { Athlete } from '../athlete';
+import { aiStats } from '../body';
 import {
   applyCalls,
   askFast,
@@ -31,6 +33,8 @@ import type { RouteView } from '../routes';
 import { semiPlay } from '../semiSystem';
 import { laneApex } from '../setFlight';
 import { DEFAULT_PICK, SETTER_KEYS, SetterCalls, type SetPick, type SetterKey } from '../setterCalls';
+import { Flashback } from '../flashback';
+import type { Snapshot } from '../snapshot';
 import { kbd } from '../../core/kbd';
 import type { GuideMark, RingMark } from './markers';
 import { guideSpot, RunCue, runRings } from '../runCue';
@@ -40,6 +44,9 @@ type Phase = 'prepare' | 'serve' | 'live' | 'dead';
 
 /** a backup's set (the libero's) is a high ball to a pin */
 const PIN_PICKS: readonly SetterKey[] = ['OH', 'OPP'];
+
+/** the passers' call as their server tosses for a jump serve */
+const JUMP_CALL = 'Jump serve · step back';
 
 /**
  * Mini rally: 6 v 6 with the user in their chosen position. AI team-mates and
@@ -91,6 +98,8 @@ export class MiniRally extends Mode {
   readonly runCue = new RunCue();
   /** ... and the take-off spot and the timing rings on the floor */
   private guide!: GuideMark;
+  /** the flashback (#62): the last seconds of the rally, and the count (never put back itself) */
+  private readonly flash = new Flashback();
 
   /**
    * Leaving the drill (another drill, or the menu): the timing rings go with it, and the circle
@@ -99,17 +108,23 @@ export class MiniRally extends Mode {
    */
   teardown(): void {
     this.g.hud.runRings(null, null);
+    this.g.hud.flashback(0);
+    this.g.hud.flashTip(0);
     // (your eyes are your own again in the next drill)
     this.g.me.gaze = null;
     super.teardown();
+    // your athlete leaves the rally's team: every drill plays at Pro
+    this.g.me.ai = AI;
   }
 
   setup(): void {
     const g = this.g;
     this.tossT = null;
     this.tossAfter = null;
-    this.home = new TeamAI(1, g);
-    this.away = new TeamAI(-1, g);
+    // the level of play (LEVELS): the other team plays in that league, and so do your team-mates,
+    // but for their pass and dig (YOURS_AT_PRO). Each team carries its own tuning (src/core/level.ts)
+    this.home = new TeamAI(1, g, tuningFor(g.settings.level, 'yours'));
+    this.away = new TeamAI(-1, g, tuningFor(g.settings.level, 'theirs'));
     this.home.opponents = this.away;
     this.away.opponents = this.home;
     this.home.onRead = (r) => this.setterCall(r);
@@ -126,13 +141,13 @@ export class MiniRally extends Mode {
         this.home.add(slot, g.me, !g.autoUser);
         continue;
       }
-      const a = new Athlete(SLOT_ROLE[slot], 1);
+      const a = new Athlete(SLOT_ROLE[slot], 1, { stats: aiStats(SLOT_ROLE[slot], this.home.ai) });
       g.addAthlete(a, seed++);
       this.spawned.push(a);
       this.home.add(slot, a, false);
     }
     for (const slot of SLOTS) {
-      const a = new Athlete(SLOT_ROLE[slot], -1);
+      const a = new Athlete(SLOT_ROLE[slot], -1, { stats: aiStats(SLOT_ROLE[slot], this.away.ai) });
       g.addAthlete(a, seed++);
       this.spawned.push(a);
       this.away.add(slot, a, false);
@@ -160,10 +175,12 @@ export class MiniRally extends Mode {
     this.pickRing = g.markers.ring(MINI_RALLY.ring.colour, MINI_RALLY.ring.size);
     this.pickRing.visible = false;
     this.guide = g.markers.approachGuide();
-    g.hud.setTitle('Mini Rally · you are the ' + g.me.stats.name);
+    g.hud.setTitle(`Mini Rally · ${LEVELS[g.settings.level].label} · you are the ${g.me.stats.name}`);
     this.plays = g.autoUser ? null : (SET_PLAYS[this.position] ?? null);
     this.callIdx = 0;
     this.servingSide = -1;
+    this.flash.clear();
+    g.hud.flashback(0);
     this.prepare(true);
     g.hud.message(
       this.plays
@@ -622,7 +639,7 @@ export class MiniRally extends Mode {
     if (team.touches >= 2) {
       // third contact without an attack: a free ball over, deep into their court (the AI aims it
       // where it is hard to play: a deep corner, or short over the net)
-      if (!a.isUser && a.state !== 'dive' && a.speed < AI.freeOver.aimSpeed) return team.freeOverTarget();
+      if (!a.isUser && a.state !== 'dive' && a.speed < team.ai.freeOver.aimSpeed) return team.freeOverTarget();
       const O = MINI_RALLY.freeOver;
       return { x: (this.g.rng.next() - 0.5) * O.width, y: O.y, z: -s * O.depth, apex: O.apex };
     }
@@ -640,7 +657,7 @@ export class MiniRally extends Mode {
     // the user as setter: their hitters at their calls. As the libero backing up the setter (who
     // played the first ball) the set is out of system: high balls to the pins, no quick, no pipe
     const backup = a !== this.home.players.get('S');
-    const call = backup ? 'out' : worseCall(this.pass, passCall(a.pos, a.side));
+    const call = backup ? 'out' : worseCall(this.pass, passCall(a.pos, a.side, this.home.ai.semiAs));
     const opts = callOptions(this.g, a, this.hitters, this.setterCalls, call === 'out');
     return backup ? opts.filter((o) => o.key !== 'PIPE') : opts;
   }
@@ -651,6 +668,11 @@ export class MiniRally extends Mode {
 
   setPresses(a: Athlete): number {
     return a === this.g.me ? this.setterCalls.presses : 0;
+  }
+
+  /** the flashback is yours whenever you play (not the start screen's demo) */
+  rewinds(): boolean {
+    return !this.g.autoUser;
   }
 
   /** the setter picks any hitter; the libero, backing up, only the pins (a high ball) */
@@ -722,7 +744,7 @@ export class MiniRally extends Mode {
         ? ` · ${kbd('1')}-${kbd('4')} pick a hitter, again: their next set${this.phase === 'prepare' ? ` · ${kbd('C')} plays` : ''}`
         : '';
     if (Math.abs(me.pos.z) < MINI_RALLY.netHint) return `${kbd('RMB')} hands + ${kbd('Space')} block · ${kbd('V')} camera${calls}`;
-    return `${kbd('WASD')} move · ${kbd('E')} pass · ${kbd('LMB')} attack · ${kbd('RMB')} block/set · ${kbd('V')} camera${calls}`;
+    return `${kbd('WASD')} move · ${kbd('E')} pass · ${kbd('LMB')} attack · ${kbd('RMB')} block/set · ${kbd('X')} rewind · ${kbd('V')} camera${calls}`;
   }
 
   restartRep(): void {
@@ -764,6 +786,60 @@ export class MiniRally extends Mode {
     this.stepPoint(dt);
     // (after everything the step changed: the frame reads your run as the step leaves it)
     this.trackRun();
+    // (last of all: the step is over, and the game as it stands is the one a flashback comes back to)
+    this.keepForFlashback();
+  }
+
+  /**
+   * The flashback (#62): the game is kept at the end of a step, the simulation's last word, so it is
+   * put back between two steps and a rally put back plays on exactly as it did until you do something
+   * different. Going back at the start of the next step (as it first did) played that step on the
+   * moment you left first: a ball that landed in it was heard, whistled and scored before the game
+   * went back.
+   */
+  private keepForFlashback(): void {
+    const g = this.g;
+    if (this.rewinds()) this.flash.keep(g.simTime, () => g.snapshot([this], [this.flash]));
+  }
+
+  tapeMoments(): number[] {
+    return this.flash.moments();
+  }
+
+  /** the slider (X) picked `t`: the game goes back there now, between two steps, in a rally, while the ball is dead or before a serve */
+  rewindTo(t: number): void {
+    const g = this.g;
+    this.flash.ask(t);
+    const back = this.flash.takeAsked(g.simTime);
+    if (back) this.goBack(back.snap, back.ago);
+  }
+
+  /** back: the play, the ball and the score as they were, and what is on the screen with them */
+  private goBack(snap: Snapshot, ago: number): void {
+    const g = this.g;
+    snap.restore();
+    g.hud.flashback(this.flash.used, true);
+    g.hud.message(`${ago.toFixed(1)} s back`, MINI_RALLY.say.call);
+    g.hud.clearCall();
+    g.hud.topCall(this.jumpCallUp ? JUMP_CALL : null);
+    g.hud.setStreak(this.streak);
+    this.updateScore();
+    g.events.emit('flashback', { t: g.simTime });
+  }
+
+  /**
+   * Did your own mistake end the rally (#62)? Your touch was the last (a swing out, into the net or
+   * the antenna, a shank, a lift), or a ball that was yours dropped. Not a team-mate's error, not a
+   * stuff (their block the last touch), not your own serve.
+   */
+  private ownMistake(): boolean {
+    const g = this.g;
+    const me = g.me;
+    const lt = g.ball.lastTouch;
+    if (g.autoUser || !lt || (lt.kind === 'serve' && lt.athlete === me)) return false;
+    if (lt.athlete === me) return true;
+    if (lt.kind === 'block' && lt.side === -1) return false;
+    return this.userBall();
   }
 
   /** the point: the serve, the rally, the calls and the words, and the dead ball */
@@ -820,7 +896,7 @@ export class MiniRally extends Mode {
       this.jumpCalled = true;
       if (PASSERS.has(USER_SLOT[this.position])) {
         this.jumpCallUp = true;
-        g.hud.topCall('Jump serve · step back');
+        g.hud.topCall(JUMP_CALL);
       }
     }
     if (this.jumpCallUp && (this.phase !== 'serve' || this.serverStriking())) {
@@ -845,16 +921,20 @@ export class MiniRally extends Mode {
           this.t = 0;
           this.tossAfter = g.ball.lastLaunchT;
           const recv = this.servingSide === 1 ? this.away : this.home;
-          // a jump serve or a float, at the seams, the deep corners, short or at a passer (the user too)
+          const serving = this.servingSide === 1 ? this.home : this.away;
+          // a jump serve or a float (at Pro a jump float), at the seams, the deep corners, short, the middle, at a passer (the
+          // user too) or at the one their scouting says passes worst
           const passers = (['OH1', 'OH2', 'L'] as const).map((s) => recv.players.get(s)).filter((a) => a !== undefined);
-          const jump = g.rng.next() < AI.serve.jump;
+          const kind = serveKind(serving.ai, g.rng);
           const aim = serveAim(
+            serving.ai,
             passers.map((a) => a.pos),
             recv.side,
             g.rng,
-            jump,
+            kind === 'jump',
+            serving.scout.weakest(passers)?.pos ?? null,
           );
-          (this.servingSide === 1 ? this.home : this.away).serve(aim, jump);
+          (this.servingSide === 1 ? this.home : this.away).serve(aim, kind);
         }
         break;
       case 'serve':
@@ -943,12 +1023,15 @@ export class MiniRally extends Mode {
     this.setterCalls.nextBall(g.settings.keepSetPick);
     if (winner === 1) this.scoreHome++;
     else this.scoreAway++;
+    g.events.emit('point', { won: winner === 1, home: this.scoreHome, away: this.scoreAway });
     this.reps++;
     this.servingSide = winner;
     const mine = winner === 1;
     this.bumpStreak(mine);
     this.score = this.scoreHome;
     g.hud.showBanner(`${mine ? 'POINT YOU' : 'POINT THEM'} · ${this.reason}`, mine ? 'good' : 'bad');
+    // your own mistake: a tip that you can go back and play it again (#62)
+    if (!mine && g.settings.flashbackTip && this.ownMistake()) g.hud.flashTip(MINI_RALLY.flashback.tip);
     const C = MINI_RALLY.crowd;
     g.crowd(mine ? (this.reason === 'YOUR KILL' ? C.yourKill : C.yours) : C.theirs, mine);
     this.updateScore();
