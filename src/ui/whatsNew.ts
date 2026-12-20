@@ -118,7 +118,7 @@ export interface NewsState {
   lastSeen: string | null;
   /** this build's version */
   build: string;
-  /** PLAY (or a drill) has been pressed in this browser before */
+  /** PLAY (or a drill) has been pressed in this browser before. The lesson counts too (see `lesson`) */
   played: boolean;
   /** the lesson on offer (null: done or skipped). While it is offered its welcome is up on Home */
   lesson: 'new' | 'resume' | null;
@@ -133,8 +133,10 @@ export interface NewsState {
  */
 export function whatsNewDue(s: NewsState, remember: (version: string) => boolean, releases: readonly Release[] = RELEASES): Release[] {
   const welcomeUp = s.lesson !== null;
-  const list = releasesToShow(s.lastSeen, s.build, s.played, releases);
-  if (welcomeUp && (s.played || s.lastSeen !== null)) return [];
+  // the lesson started, done or skipped is a visit too: only a player it has never seen is new
+  const playedBefore = s.played || s.lesson !== 'new';
+  const list = releasesToShow(s.lastSeen, s.build, playedBefore, releases);
+  if (welcomeUp && (playedBefore || s.lastSeen !== null)) return [];
   if (s.lastSeen === null || compareVersions(s.build, s.lastSeen) > 0) remember(s.build);
   if (welcomeUp) return [];
   return list;

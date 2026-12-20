@@ -75,6 +75,13 @@ describe("What's new: when the start screen shows it, and what it writes down", 
     expect(due({ lastSeen: '0.4.0' })).toEqual({ shown: [], stored: [] });
   });
 
+  it('a player from before the notes who only ever took the lesson has been here: they see the newest notes', () => {
+    // the lesson done or skipped, PLAY never pressed (or only drills opened by a link)
+    expect(due({ played: false, lesson: null })).toEqual({ shown: ['0.4.0'], stored: ['0.4.0'] });
+    // part way through the lesson: they wait for its welcome, and the notes are still to come
+    expect(due({ played: false, lesson: 'resume' })).toEqual({ shown: [], stored: [] });
+  });
+
   it('an older build never lowers the version written down', () => {
     expect(due({ lastSeen: '0.5.0' })).toEqual({ shown: [], stored: [] });
   });
