@@ -4,7 +4,7 @@ import { AI, FACET_IDS, LEVELS, YOURS_AT_PRO, type AiTuning, type Facet, type Le
  * The level of play as a team carries it (docs/adr/0012 and 0018, `LEVELS`): a copy of `AI` with the
  * level's overrides written in, facet by facet. Your team takes every facet but `YOURS_AT_PRO` from
  * the level; the other team takes all of them. `AI` is never written: it is Pro, and every drill
- * plays at it.
+ * plays at it (the Serve Drill's receivers with two passing numbers of their own, `SERVE_DRILL.receive`).
  */
 
 type Section = Record<string, unknown>;
