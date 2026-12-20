@@ -305,7 +305,7 @@ export class Effects {
     });
     ev.on('point', ({ won, home, away }) => this.replay.addEvent(g.simTime, 'point', { won: won ? 1 : 0, home, away }));
     ev.on('crowd', ({ amount, cheer }) => this.audio.crowd(amount, cheer));
-    // a flashback: the replays forget what came after, and the ball's trail goes
+    // a flashback: the replays forget what came after, and the ball's trail and its marks on the floor go
     ev.on('flashback', ({ t }) => {
       // (a call of the moment you left is not whistled once you are back)
       for (const id of this.whistles) clearTimeout(id);
@@ -318,6 +318,8 @@ export class Effects {
       this.downT = -1;
       this.trail.intensity = 0;
       this.trail.fade();
+      // (a crack where the ball will land is a ball that has not landed yet: it goes, as for a replay)
+      this.clearFloor();
     });
     ev.on('setterCall', ({ athlete, call }) => {
       // (a set is on, in system or semi-system: the short "go!", whatever the bubble names, as an
