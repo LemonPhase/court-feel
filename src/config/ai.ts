@@ -64,11 +64,18 @@ export const AI = {
   reactionTime: 0.18,
   /**
    * Mini Rally team-mates give way (`src/ai/giveWay.ts`): a player walking to a spot keeps `room` m
-   * (centre to centre) from the others, looking `ahead` s along both paths, steering off with up to
-   * `push` times its own command, and never steps towards a team-mate closer than `touch` m. Whoever
-   * plays the ball (or the user) keeps their line; two walkers share it, passing on the right.
+   * (centre to centre) from the others, looking from `soon` to `ahead` s along both paths. When
+   * somebody comes inside it, the player weighs `headings` ways to go (at full and at half speed),
+   * and stopping: how far each is from the way wanted, `weight` times the share of `room` it gives
+   * up, `wait` times the speed it gives up (a team-mate who stands there does not move out of the
+   * way by being waited for), and `keep` times the change from how it moves now (no dithering). It
+   * never steps towards a team-mate closer than `touch` m. Whoever plays the ball (or the user)
+   * keeps their line; two walkers share the room.
+   * `ahead`, `weight` and `wait` were picked on 20 all-AI Pro games of 30 min (2026-12-20), for the
+   * fewest players held up for over 0.3 s and the fewest within 0.5 m of each other; the rest is by
+   * judgement.
    */
-  giveWay: { room: 0.9, ahead: 0.5, push: 1.5, touch: 0.6 },
+  giveWay: { room: 0.9, ahead: 0.6, soon: 0.2, headings: 24, weight: 5, wait: 0.8, keep: 0.15, touch: 0.6 },
   /**
    * Mini Rally defenders reading their set (the back row, the off-blocker peeling off the net and
    * the middle back stepping into a seam: `TeamPlayer.digging`) go to their read as fast as they

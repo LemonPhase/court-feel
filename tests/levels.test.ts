@@ -38,7 +38,7 @@ import { headlessGame } from './headlessGame';
 import { passZone } from '../src/game/passZone';
 import { passCall } from '../src/game/callRuns';
 import { setShape } from '../src/game/setTiming';
-import { playLevel, type TeamCard } from './levelProbe';
+import { playLevel, poolCards, type LevelCard, type TeamCard } from './levelProbe';
 
 // Levels of play (issues #137 and #53, docs/adr/0012 and 0018): a level is a league, written as
 // overrides of the AI's named numbers, grouped by facet (body, serve, pass, set, attack, block, dig).
@@ -600,9 +600,12 @@ describe('a league against your team (all-AI Mini Rally, 900 s a level, your slo
   const kills = (t: TeamCard) => share(t.kills, t.attacks);
 
   it('a Rec side tips far more than a Pro one, and hardly ever hits out or into the net', () => {
-    expect(tips(rec.theirs)).toBeGreaterThan(2 * tips(pro.theirs));
+    // (on all four seeds of the level card: Rec tips about 2.5 times as often, and on one seed of 60
+    // attacks the dice put 12 of 48 under 2, whatever the code (2026-12-20))
+    const hour = (first: LevelCard) => poolCards([first, ...[2024, 11, 99].map((seed) => playLevel(first.level, 900, seed))]);
+    expect(tips(hour(rec).theirs)).toBeGreaterThan(2 * tips(hour(pro).theirs));
     expect(share(rec.theirs.errors, rec.theirs.attacks)).toBeLessThan(0.05);
-  });
+  }, 300_000);
 
   it('a Rec side’s attack kills far less often than a Pro one’s: the points are yours to win', () => {
     expect(kills(rec.theirs)).toBeLessThan(0.7 * kills(pro.theirs));
