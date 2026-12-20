@@ -1,9 +1,15 @@
 import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
 import { MINI_RALLY, type Settings } from '../src/config';
 import { Flashback } from '../src/game/flashback';
 import type { MiniRally } from '../src/game/modes/miniRally';
 import { Snapshot } from '../src/game/snapshot';
+import type { SetOption } from '../src/game/contact';
+import { SETTER_SPOT } from '../src/game/plays';
+import type { SetterKey } from '../src/game/setterCalls';
+import { solveApex } from '../src/physics/solve';
 import { headlessGame } from './headlessGame';
+import { scene } from './scene';
 
 const { every, tape } = MINI_RALLY.flashback;
 type Rally = ReturnType<typeof headlessGame>;
@@ -215,4 +221,94 @@ describe('the tip after your own mistake (#62)', () => {
     expect(lost.yours).toBeGreaterThan(0);
     expect(lost.tipYours + lost.tipOther).toBe(0);
   }, 300_000);
+});
+
+describe('going back to before your own set (#62)', () => {
+  it('as setter, RMB on the same pass sets again: one press per ball is per ball played, not per ball ever', () => {
+    const game = headlessGame('rally', 'S', 31);
+    const mode = game.mode as MiniRally;
+    const me = game.seat.athlete;
+    const idle = { ...game.seat.intent, pressed: [], released: [], held: [], keys: [] };
+    // (RMB is the block button: on a ball dropping onto you it is the set's catch)
+    const press = { ...idle, pressed: ['block' as const], held: ['block' as const] };
+    /** the pass is coming down onto you */
+    const dropping = () => mode.userSetsNext() && game.sim.ball.state.v.y < 0 && game.sim.contact.wantsSet(me);
+    /** play on to the moment the pass drops onto you, and press RMB there */
+    const setIt = () => {
+      for (let f = 0; f < 60 * 60 && !dropping(); f++) game.frame(idle);
+      expect(dropping()).toBe(true);
+      game.frame(press);
+      return game.sim.simTime;
+    };
+    const pass = () => game.sim.ball.lastTouch;
+    const pressedAt = setIt();
+    const first = pass();
+    expect(me.action?.kind).toBe('set');
+    // (the last moment kept before the press, with the pass already in the air)
+    const to = mode
+      .tapeMoments()
+      .filter((m) => m > first!.t && m < pressedAt - 1 / 60)
+      .at(-1);
+    expect(to).toBeDefined();
+    rewind(game, game.sim.simTime - to!, idle);
+    expect(pass()).toBe(first);
+    expect(me.action?.kind).not.toBe('set');
+    setIt();
+    expect(pass()).toBe(first);
+    expect(me.action?.kind).toBe('set');
+  }, 60_000);
+
+  it('a pin picked after the ball showed over the tape is set, though the first time the key came before it', () => {
+    // (the one-hand pass of tests/setting.test.ts: high, from 3 m off the net, down over the tape onto a setter at the net)
+    const options: SetOption[] = [
+      { target: { x: -4.05, y: 3.25, z: 0.9 }, apex: 4.9, hitter: null, label: 'OH High', key: 'OH' },
+      { target: { x: 0.3, y: 3.1, z: 0.6 }, apex: 3.5, hitter: null, label: 'MB 1', key: 'MB', fast: true },
+    ];
+    // what your keys have done: in the game it is the drill's, and goes back with it
+    const calls: { presses: number; pick: SetterKey | null } = { presses: 0, pick: null };
+    const s = scene({
+      seed: 3,
+      drill: {
+        setOptions: () => options,
+        userSetsNext: () => true,
+        setPick: () => calls.pick,
+        setPresses: () => calls.presses,
+        canServe: () => false,
+      },
+    });
+    const { sim } = s;
+    const me = s.athlete('S', 1, { x: SETTER_SPOT.x, z: 0.25, yaw: Math.PI / 2 }, { user: true });
+    const P = sim.contact.handsPoint(me, new THREE.Vector3());
+    const v = { x: 0, y: 0, z: 0 };
+    const from = { x: 0, y: 0.85, z: 3 };
+    const { T } = solveApex(from, { x: P.x, y: 2.57, z: -0.06 }, 5.5, { x: 0, y: 0, z: 0 }, v);
+    s.send({ from, v }, { athlete: null, kind: 'pass', side: 1 });
+    const pickOH = () => {
+      calls.presses++;
+      calls.pick = 'OH';
+    };
+    /** up for it, to be at the top of the jump as it comes (as in tests/setting.test.ts): it shows as a one-hand ball */
+    const upForIt = () => {
+      s.run(T - 0.4 - sim.simTime);
+      me.hop(me.computeJumpHeight());
+      s.step();
+    };
+    /** the set the bar shows, just before the ball comes */
+    const shown = () => {
+      s.run(T - 0.2 - sim.simTime);
+      const pre = sim.contact.setPreview(me);
+      expect(pre?.oneHand).toBe(true);
+      return pre?.option?.key;
+    };
+    const before = Snapshot.take([sim, calls]);
+    // the first time: the key before the ball showed over the tape. One hand sets the middle
+    pickOH();
+    upForIt();
+    expect(shown()).toBe('MB');
+    // back to before that key, and pressed once the ball showed: the pin is yours
+    before.restore();
+    upForIt();
+    pickOH();
+    expect(shown()).toBe('OH');
+  });
 });

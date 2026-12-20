@@ -1379,8 +1379,12 @@ export class ContactSystem {
     return CONTACT.setRadius + this.setAssist(a) * 0.2;
   }
 
-  /** the ball each athlete's set press was for (one press per ball) */
-  private setPressFor = new WeakMap<Athlete, unknown>();
+  /**
+   * The ball each athlete's set press was for (one press per ball). A `Map`, not a `WeakMap`: a
+   * flashback (`Snapshot`) puts a map back and cannot see into a weak one, and going back to before
+   * your press on the same ball must let you press again (#62). There are a dozen athletes.
+   */
+  private setPressFor = new Map<Athlete, unknown>();
 
   /**
    * RMB as the ball drops onto `a` (at `t`, the frame's time): the catch. One press per ball: a
@@ -1594,8 +1598,11 @@ export class ContactSystem {
     return { green, good: green * SET_LEVELS[level].goodMul };
   }
 
-  /** how many keys you had pressed when this ball first showed as a one-hand ball: a press after it is a pin you chose */
-  private oneHandPick = new WeakMap<Athlete, { touch: unknown; presses: number }>();
+  /**
+   * How many keys you had pressed when this ball first showed as a one-hand ball: a press after it
+   * is a pin you chose. A `Map` so that a flashback puts it back, as `setPressFor`.
+   */
+  private oneHandPick = new Map<Athlete, { touch: unknown; presses: number }>();
 
   /**
    * Per step, for a player: the first step this ball reads as one for your one hand (its catch over
