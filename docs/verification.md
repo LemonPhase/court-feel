@@ -225,6 +225,18 @@ Ask these in order and stop at the first yes.
   check of the two rules no key can reach: the walk back giving way to feet
   that something else is already moving, and every seat being stepped (the app
   has one).
+- **A flashback puts the whole game back** (`tests/snapshot.test.ts`,
+  `tests/flashback.test.ts`). A Mini Rally put back at a moment plays on
+  exactly as it did, so every piece of game state has to be reachable from the
+  snapshot's roots, the simulation and the drill (`src/game/snapshot.ts`).
+  `Snapshot.take` refuses a `WeakMap` or a `WeakSet` it can reach, since
+  nothing can list what one holds to put it back, and its error names the path
+  from its root (`Simulation.contact.setPressFor`): every test that takes a
+  snapshot of a game, and the app's flashback, fails on one. What it cannot
+  tell: a value in a module's own `let`, a `let` inside a closure or an ES
+  `#private` field is not in the snapshot and raises nothing (below), and a
+  weak one only the app reaches, through the drawn bodies, fails in the
+  browser, not in Node.
 - **Property tests** (`tests/properties.test.ts`). A fact that must hold for
   every input, tried on hundreds of seeded ones. They are for the bugs nobody
   wrote a case for. The inputs are seeded, so the tests are as repeatable as any
@@ -392,3 +404,6 @@ check can hold it.
 | Rule | Where it should go |
 |---|---|
 | A test holds nothing of the game still but the scene builder's two knobs | The architecture test sees a stub on `rng` or `contact` by name. A stub through another name, or on a brain or a team, is seen by review only. `as any` in tests wants a lint rule |
+| Game state is not in a module's own `let` | A lint rule against a module-level `let` in `src/game`, `src/ai` and `src/physics`. Today `athlete.ts`'s `nextId` and the playbook's store (`playbook.ts`, the plays you saved, which stay as they are now like a setting) are the only ones there, and neither is play. Review holds the rest |
+| Game state is not in a `let` inside a closure | Review only: no tool sees what a closure keeps. A rally put back and compared step by step (`tests/snapshot.test.ts`, `tests/flashback.test.ts`) catches one that the play it reaches depends on |
+| Game state is not in an ES `#private` field | A lint rule (`no-restricted-syntax` on `PrivateIdentifier`) in the simulation's folders: no reflection reaches one, so a snapshot cannot. None is in `src/` today; game state goes in a TypeScript `private` field |

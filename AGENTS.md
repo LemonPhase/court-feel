@@ -26,12 +26,13 @@ Passing tests do not prove a change to the game, its menus, HUD or controls. Dri
 
 ## The rules of the code
 
-`npm test` holds the first four, and its failure says what to do. No tool holds the last three: they rest on you.
+`npm test` holds the first four, and its failure says what to do. It holds part of the fifth. No tool holds the last three: they rest on you.
 
 - **Every tunable number lives in `src/config/`**, in its owner's file and section (`src/config/index.ts` lists them), and is imported from `config`, never from a file inside it. No magic numbers in game code, so the feel can be tuned in one place. The test fails on a new number in a simulation file. The rest rests on you, and so does the doc comment: what the number is, when its name does not say, and where it comes from (the rules, a measurement, a video, a coach, your own play). If you bend reality to make something playable, say so and say why.
 - **Every import points down** ([docs/adr/0010](docs/adr/0010-the-simulation-runs-on-its-own.md)): `config`, then `core` and `physics`, then the simulation (`game`, `ai`, the drills in `game/modes`), then everything a player sees or hears, then `main.ts`. No two files import each other in a circle, and `src/physics/` stays pure: only `config`, no three.js scene, no DOM.
 - **The simulation has no clock and no dice of its own.** Time is `simTime` and chance is the simulation's seeded `rng`, so the same start gives the same play.
 - **All input goes through `Input`** (`src/core/input.ts`). Keys, mouse, touch and the autopilots share that path, so timing windows are identical everywhere.
+- **Every piece of game state is reachable from the snapshot's roots** (the simulation and the drill, `src/game/snapshot.ts`), so a flashback puts all of it back and a rally put back plays on as it did. Keep it in a field of an object the game holds, in a `Map` or a `Set`: never in a module's own `let`, a `let` inside a closure, an ES `#private` field, a `WeakMap` or a `WeakSet`. `Snapshot.take` refuses a `WeakMap` or `WeakSet` it can reach and names where it is; the other three rest on you ([docs/verification.md](docs/verification.md#rules-with-no-check-yet)).
 - **Assist may help the player's body, never the ball**, and it must be fully off at 0.
 - **Effects amplify, they never replace.** They scale with the quality and power of the touch, never hide the ball, and there are no full-screen flashes.
 - **Units and frame:** metres, seconds, kilograms, radians (km/h is for display only). Y is up, the net is the plane z = 0, the home team plays on +z facing -z, and facing -z the right hand is +x.
