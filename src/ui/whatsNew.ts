@@ -129,7 +129,7 @@ export interface NewsState {
  * build: nothing is shown, the version is written. While the lesson's welcome is up anyone else
  * waits, and nothing is written, so the notes show once the lesson is out of the way. The stored
  * version is never lowered by an older build. `remember` writes the build's version down and says
- * whether it could.
+ * whether it could: the notes show only once they are written down.
  */
 export function whatsNewDue(s: NewsState, remember: (version: string) => boolean, releases: readonly Release[] = RELEASES): Release[] {
   // anything but an x.y.z (a hand edit, a pre-release) compares as NaN and would stop the notes for good: read it as none
@@ -139,7 +139,8 @@ export function whatsNewDue(s: NewsState, remember: (version: string) => boolean
   const playedBefore = s.played || s.lesson !== 'new';
   const list = releasesToShow(lastSeen, s.build, playedBefore, releases);
   if (welcomeUp && (playedBefore || lastSeen !== null)) return [];
-  if (lastSeen === null || compareVersions(s.build, lastSeen) > 0) remember(s.build);
-  if (welcomeUp) return [];
+  if (lastSeen !== null && compareVersions(s.build, lastSeen) <= 0) return [];
+  // notes that could not be written down would show on every visit (full storage that still reads): show none
+  if (!remember(s.build) || welcomeUp) return [];
   return list;
 }

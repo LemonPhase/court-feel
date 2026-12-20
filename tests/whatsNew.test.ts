@@ -93,6 +93,11 @@ describe("What's new: when the start screen shows it, and what it writes down", 
     }
   });
 
+  it('storage that can be read but not written shows nothing, so the notes never come back on every visit', () => {
+    expect(due({ lastSeen: '0.3.0' }, false)).toEqual({ shown: [], stored: [] });
+    expect(due({ lastSeen: null }, false)).toEqual({ shown: [], stored: [] });
+  });
+
   it("while the lesson's welcome is up, a player who has been here before waits, and nothing is written", () => {
     expect(due({ lastSeen: '0.3.0', lesson: 'resume' })).toEqual({ shown: [], stored: [] });
     expect(due({ played: true, lesson: 'new' })).toEqual({ shown: [], stored: [] });

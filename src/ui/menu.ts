@@ -1252,13 +1252,14 @@ export class Menu {
     try {
       lastSeen = localStorage.getItem(NEWS_KEY);
     } catch {
-      /* storage blocked: the notes may show again on the next visit */
+      /* storage blocked: read as none yet. The write below fails too, so nothing shows */
     }
     const remember = (version: string): boolean => {
       try {
         localStorage.setItem(NEWS_KEY, version);
         return true;
       } catch {
+        // storage full or blocked: unwritten notes would show on every visit, so whatsNewDue shows none
         return false;
       }
     };
