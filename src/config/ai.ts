@@ -82,7 +82,7 @@ export const AI = {
    * on the same games and turned down (2026-12-20): they keep a jog between points at its pace past
    * a team-mate beside it, but held players up for over 0.3 s more of the walking time (0.23% to
    * 0.37% in place of the slow ones, about 0.21% to 0.31% as well as them), and in place of them
-   * the Rec side no longer tipped twice as often as Pro (`tests/levels.test.ts`).
+   * the Rec side no longer played soft twice as often as Pro (`tests/levels.test.ts`).
    */
   giveWay: { room: 0.9, ahead: 0.6, soon: 0.2, headings: 24, slow: 0.5, weight: 5, wait: 0.8, keep: 0.15, touch: 0.6 },
   /**
