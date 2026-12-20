@@ -91,10 +91,18 @@ export class Rewind {
       this.phase = 'off';
       return 'close';
     }
+    // X goes back to now from anywhere, while it waits for your hands too: one press, as the key says
+    if (h.close) {
+      this.phase = 'scrub';
+      this.readied = 0;
+      this.closing = true;
+      return null;
+    }
     const dir = (h.forward ? 1 : 0) - (h.back ? 1 : 0);
     const moved = dir !== 0 || h.drag !== 0 || h.seek !== null || h.prev || h.next;
     if (this.phase === 'ready') {
-      if (moved || h.close) this.phase = 'scrub';
+      // (moving the tape while it waits: you are choosing again)
+      if (moved) this.phase = 'scrub';
       else {
         this.glide(dt);
         this.readied = clamp01(this.readied + dt / R.ready);
@@ -102,9 +110,6 @@ export class Rewind {
         this.phase = 'off';
         return 'play';
       }
-    } else if (h.close) {
-      this.closing = true;
-      return null;
     }
     this.readied = 0;
 

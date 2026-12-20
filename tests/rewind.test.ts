@@ -134,14 +134,38 @@ describe('the rewind slider (#62)', () => {
     expect(r.active).toBe(false);
   });
 
-  it('changing your mind while it waits goes back to choosing', () => {
+  /** a moment picked, Space pressed: it waits for your hands */
+  const waiting = () => {
     const r = opened();
     r.step(FRAME, hands({ prev: true }));
     hold(r, 0.8);
     r.step(FRAME, hands({ play: true }));
+    expect(r.phase).toBe('ready');
+    return r;
+  };
+
+  it('X while it waits goes straight back to now, as X does at any time: no second X, nothing taken back', () => {
+    const r = waiting();
     r.step(FRAME, hands({ close: true }));
-    expect(r.phase).toBe('scrub');
-    expect(hold(r, 2)).toBe(null);
+    expect(hold(r, 0.5)).toBe('close');
+    expect(r.cursor).toBe(NOW);
+    expect(r.active).toBe(false);
+  });
+
+  it('moving the tape while it waits (A, D, a drag, a tap on the track, Q, E) goes back to choosing', () => {
+    for (const h of [
+      { back: true },
+      { forward: true },
+      { drag: -0.5 },
+      { seek: 45 },
+      { prev: true },
+      { next: true },
+    ] as Partial<TapeHands>[]) {
+      const r = waiting();
+      r.step(FRAME, hands(h));
+      expect(r.phase, JSON.stringify(h)).toBe('scrub');
+      expect(hold(r, 2), JSON.stringify(h)).toBe(null);
+    }
   });
 
   it('closing runs the tape back to now, quickly, and the rally goes on as if you had never opened it', () => {

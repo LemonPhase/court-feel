@@ -170,7 +170,7 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
         a: "You set: pick the hitter (again before the pass: their next set), the play wheel until our pass, help when you can't get to it",
         who: ['S'],
       },
-      { k: 'X', a: 'At any time: rewind, and play on from the moment you pick' },
+      { k: 'X', a: 'At any time: rewind, and play on from the moment you pick. X again: back to now' },
     ],
     touch: [
       STICK_RUN,
@@ -254,7 +254,7 @@ export const ALL_CONTROLS: { kb: KeyGroup[]; touch: KeyGroup[] } = {
           a: 'Replay your last attempt, misses included. Hold: the whole point (Mini Rally). In a replay: change the view (S: slow-mo off and on)',
         },
         { k: 'N', a: 'Reset the rep' },
-        { k: 'X', a: 'Mini Rally: rewind up to 10 seconds and play on from the moment you pick' },
+        { k: 'X', a: 'Mini Rally: rewind up to 10 seconds and play on from the moment you pick. X again: back to now' },
         { k: 'Esc', a: 'Pause' },
         { k: 'F3', a: 'Debug overlay' },
       ],
