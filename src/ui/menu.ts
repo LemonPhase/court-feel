@@ -1339,11 +1339,12 @@ export class Menu {
         if (x.tryIt) {
           const { mode, pos } = x.tryIt;
           const go = btn('ghost-btn news-try', `Try it: ${MODE_INFO[mode].title} · ${POSITIONS[pos].short}`);
+          // the way PLAY goes: the drill is remembered for CONTINUE, and a first-timer has chosen it over the lesson
           go.onclick = () => {
             this.closeSettings();
             this.selectPos(pos);
             this.selectMode(mode);
-            this.cb.play(mode, pos);
+            this.go(mode);
           };
           card.append(go);
         }
