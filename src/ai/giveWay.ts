@@ -1,4 +1,4 @@
-import { AI, PLAYER } from '../config';
+import { PLAYER } from '../config';
 import { clamp } from '../core/mathx';
 import type { Athlete } from '../game/athlete';
 
@@ -22,7 +22,7 @@ const sides = new WeakMap<Athlete, WeakMap<Athlete, 1 | -1>>();
  */
 export function giveWay(a: Athlete, mates: readonly Mate[]): void {
   if (a.state !== 'ground' && a.state !== 'land') return;
-  const G = AI.giveWay;
+  const G = a.ai.giveWay;
   let mine = sides.get(a);
   if (!mine) sides.set(a, (mine = new WeakMap()));
   const top = a.cmd.sprint ? a.stats.approachSpeed : a.stats.shuffleSpeed;
@@ -104,15 +104,18 @@ export function giveWay(a: Athlete, mates: readonly Mate[]): void {
  * Team-mates at the net (one of them in the air: a block, a quick) don't pass through each other:
  * a player moving into another stops at their shoulder (`PLAYER.shoulder`), the other holds. A
  * closing middle drifts into the seam and stops against its pin blocker. Applies to the user too.
+ * While their set is in the air (`blocking`) everybody stops at a team-mate's shoulder on the floor
+ * too: a block closes on the blocker beside it, never through them (a wing beside our middle on an
+ * inside ball; a triple block, you or our far wing on our middle, the two going to the pin together).
  */
-export function shoulderToShoulder(players: readonly Athlete[]): void {
+export function shoulderToShoulder(players: readonly Athlete[], blocking = false): void {
   const S = PLAYER.shoulder;
   for (let i = 0; i < players.length; i++)
     for (let j = i + 1; j < players.length; j++) {
       const a = players[i];
       const b = players[j];
       if (Math.abs(a.pos.z) > 1.5 || Math.abs(b.pos.z) > 1.5) continue;
-      if (a.state !== 'air' && b.state !== 'air') continue;
+      if (a.state !== 'air' && b.state !== 'air' && !blocking) continue;
       const dx = b.pos.x - a.pos.x;
       if (Math.abs(dx) >= S || Math.abs(a.pos.z - b.pos.z) >= S) continue;
       const dir = dx >= 0 ? 1 : -1;

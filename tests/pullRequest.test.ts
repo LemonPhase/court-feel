@@ -26,7 +26,7 @@ describe('the type a title starts with', () => {
 
   it.each([
     'Block: the ball comes off the hands the way it met them',
-    'Mini Rally: levels of play (Rec, Club, National, Pro) for both teams',
+    'Mini Rally: levels of play (Rec, Club, College, Pro) for both teams',
     'Fixture cleanup',
     'fix typo in README',
     'Feat: a new serve',

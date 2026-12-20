@@ -17,8 +17,8 @@
 // early cues show, how long the coach's lines stay, tries per rep, where the coach aims a serve and
 // when a float's draw cue comes
 
+import type { LevelId } from './ai';
 import { ASSIST } from './skills';
-
 /**
  * The Serve drill (src/game/modes/serveDrill.ts). The server starts `x` m right of the middle of
  * the end line (servers come from right back) and is walked back there between reps when more
@@ -43,6 +43,15 @@ import { ASSIST } from './skills';
  * commit (40cb538, 2026-11-14).
  * The serve's rating itself (0 to 4, the scale coaches chart serves on) is not a number to tune and
  * stays in the drill, as does the conversion from m/s to km/h.
+ * `receive`: the receivers play `AI` with these two numbers in place of its own: how well they
+ * pass (`AI.defenderSkill`) and how much a serve at 22 m/s or more spoils their timing
+ * (`AI.passPressure`). They are `AI`'s numbers from before the Mini Rally's Pro serves went up to
+ * men's international speeds, when `AI` was retuned to pass those as well as it passed the old ones.
+ * Your serve in the drill did not get faster, so its passers did not get better (MatusGib,
+ * 2026-12-20). Measured in the headless drill, 1,200 clean serves of each kind on 20 seeds, aimed at
+ * the three receivers' spots, the average rating of your serve (out of 4) on `main`, with `AI`'s
+ * new numbers and with these: jump serve (95 km/h) 2.31, 1.93, 2.32; jump float (73 km/h) 2.01,
+ * 1.73, 2.01; float (62 km/h) 1.30, 1.21, 1.30. Jump serves passed to target: 27%, 42%, 27%.
  */
 export const SERVE_DRILL = {
   x: 2,
@@ -51,6 +60,7 @@ export const SERVE_DRILL = {
   flightMax: 6,
   result: 1.5,
   cast: { seed: 70 },
+  receive: { defenderSkill: 0.7, passPressure: 3.5 },
   crowd: { ace: 0.8, rated3: 0.4 },
   say: { intro: 3.5, pick: 1.6 },
 } as const;
@@ -503,4 +513,6 @@ export interface DrillSettings {
   runUpGuide: boolean;
   /** the view is from the player's eyes (the Serve drill aims its first look by it) */
   firstPerson: boolean;
+  /** the Mini Rally's level of play: the league both teams play in (LEVELS) */
+  level: LevelId;
 }

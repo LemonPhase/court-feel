@@ -1,4 +1,4 @@
-import { CONTACT, SET_PICK, SETTER_DRILL, TIMING } from '../../config';
+import { AI, CONTACT, SET_PICK, SETTER_DRILL, TIMING } from '../../config';
 import { yawFromDir } from '../../core/mathx';
 import { solveApex } from '../../physics/solve';
 import { HitterBrain } from '../../ai/hitter';
@@ -107,7 +107,7 @@ export class SetterDrill extends Mode {
     g.addAthlete(this.passer, cast.seed.passer, 'coach');
     this.spawned.push(this.passer);
     this.passer.airIntent = 'neutral';
-    this.defence = new TeamAI(-1, g);
+    this.defence = new TeamAI(-1, g, AI);
     // between points they stand in base defence
     this.defence.serving = true;
     let dseed: number = cast.seed.defence;

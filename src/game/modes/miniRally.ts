@@ -1,8 +1,10 @@
 import * as THREE from 'three';
-import { AI, ASSIST, MINI_RALLY, SET_PICK, SPIKE_DRILL } from '../../config';
-import { serveAim } from '../../ai/server';
+import { AI, ASSIST, LEVELS, MINI_RALLY, SET_PICK, SPIKE_DRILL } from '../../config';
+import { tuningFor } from '../../core/level';
+import { serveAim, serveKind } from '../../ai/server';
 import { PASSERS, SLOT_ROLE, SLOTS, TeamAI, USER_SLOT, type SetterRead } from '../../ai/team';
 import { Athlete } from '../athlete';
+import { aiStats } from '../body';
 import {
   applyCalls,
   askFast,
@@ -102,14 +104,18 @@ export class MiniRally extends Mode {
     // (your eyes are your own again in the next drill)
     this.g.me.gaze = null;
     super.teardown();
+    // your athlete leaves the rally's team: every drill plays at Pro
+    this.g.me.ai = AI;
   }
 
   setup(): void {
     const g = this.g;
     this.tossT = null;
     this.tossAfter = null;
-    this.home = new TeamAI(1, g);
-    this.away = new TeamAI(-1, g);
+    // the level of play (LEVELS): the other team plays in that league, and so do your team-mates,
+    // but for their pass and dig (YOURS_AT_PRO). Each team carries its own tuning (docs/adr/0018)
+    this.home = new TeamAI(1, g, tuningFor(g.settings.level, 'yours'));
+    this.away = new TeamAI(-1, g, tuningFor(g.settings.level, 'theirs'));
     this.home.opponents = this.away;
     this.away.opponents = this.home;
     this.home.onRead = (r) => this.setterCall(r);
@@ -126,13 +132,13 @@ export class MiniRally extends Mode {
         this.home.add(slot, g.me, !g.autoUser);
         continue;
       }
-      const a = new Athlete(SLOT_ROLE[slot], 1);
+      const a = new Athlete(SLOT_ROLE[slot], 1, { stats: aiStats(SLOT_ROLE[slot], this.home.ai) });
       g.addAthlete(a, seed++);
       this.spawned.push(a);
       this.home.add(slot, a, false);
     }
     for (const slot of SLOTS) {
-      const a = new Athlete(SLOT_ROLE[slot], -1);
+      const a = new Athlete(SLOT_ROLE[slot], -1, { stats: aiStats(SLOT_ROLE[slot], this.away.ai) });
       g.addAthlete(a, seed++);
       this.spawned.push(a);
       this.away.add(slot, a, false);
@@ -160,7 +166,7 @@ export class MiniRally extends Mode {
     this.pickRing = g.markers.ring(MINI_RALLY.ring.colour, MINI_RALLY.ring.size);
     this.pickRing.visible = false;
     this.guide = g.markers.approachGuide();
-    g.hud.setTitle('Mini Rally · you are the ' + g.me.stats.name);
+    g.hud.setTitle(`Mini Rally · ${LEVELS[g.settings.level].label} · you are the ${g.me.stats.name}`);
     this.plays = g.autoUser ? null : (SET_PLAYS[this.position] ?? null);
     this.callIdx = 0;
     this.servingSide = -1;
@@ -622,7 +628,7 @@ export class MiniRally extends Mode {
     if (team.touches >= 2) {
       // third contact without an attack: a free ball over, deep into their court (the AI aims it
       // where it is hard to play: a deep corner, or short over the net)
-      if (!a.isUser && a.state !== 'dive' && a.speed < AI.freeOver.aimSpeed) return team.freeOverTarget();
+      if (!a.isUser && a.state !== 'dive' && a.speed < team.ai.freeOver.aimSpeed) return team.freeOverTarget();
       const O = MINI_RALLY.freeOver;
       return { x: (this.g.rng.next() - 0.5) * O.width, y: O.y, z: -s * O.depth, apex: O.apex };
     }
@@ -640,7 +646,7 @@ export class MiniRally extends Mode {
     // the user as setter: their hitters at their calls. As the libero backing up the setter (who
     // played the first ball) the set is out of system: high balls to the pins, no quick, no pipe
     const backup = a !== this.home.players.get('S');
-    const call = backup ? 'out' : worseCall(this.pass, passCall(a.pos, a.side));
+    const call = backup ? 'out' : worseCall(this.pass, passCall(a.pos, a.side, this.home.ai.semiAs));
     const opts = callOptions(this.g, a, this.hitters, this.setterCalls, call === 'out');
     return backup ? opts.filter((o) => o.key !== 'PIPE') : opts;
   }
@@ -845,16 +851,20 @@ export class MiniRally extends Mode {
           this.t = 0;
           this.tossAfter = g.ball.lastLaunchT;
           const recv = this.servingSide === 1 ? this.away : this.home;
-          // a jump serve or a float, at the seams, the deep corners, short or at a passer (the user too)
+          const serving = this.servingSide === 1 ? this.home : this.away;
+          // a jump serve or a float (at Pro a jump float), at the seams, the deep corners, short, the middle, at a passer (the
+          // user too) or at the one their scouting says passes worst
           const passers = (['OH1', 'OH2', 'L'] as const).map((s) => recv.players.get(s)).filter((a) => a !== undefined);
-          const jump = g.rng.next() < AI.serve.jump;
+          const kind = serveKind(serving.ai, g.rng);
           const aim = serveAim(
+            serving.ai,
             passers.map((a) => a.pos),
             recv.side,
             g.rng,
-            jump,
+            kind === 'jump',
+            serving.scout.weakest(passers)?.pos ?? null,
           );
-          (this.servingSide === 1 ? this.home : this.away).serve(aim, jump);
+          (this.servingSide === 1 ? this.home : this.away).serve(aim, kind);
         }
         break;
       case 'serve':

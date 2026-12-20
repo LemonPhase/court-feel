@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { DEFAULT_SETTINGS, type PositionId, type ServeKind, type Settings } from '../src/config';
+import { DEFAULT_SETTINGS, type LevelId, type PositionId, type ServeKind, type Settings } from '../src/config';
 import type { ContactEvent } from '../src/game/contact';
 import { copyIntent, takeKey, type Intent } from '../src/game/intent';
 import { NO_MARKERS } from '../src/game/modes/markers';
@@ -56,6 +56,8 @@ const NO_LESSON: DrillHost['tutorial'] = {
 };
 
 export interface HeadlessOptions {
+  /** the Mini Rally's level of play (Pro unless a test picks one) */
+  level?: LevelId;
   /** the player's athlete is played by a brain, as the app's `autoUser` (an all-AI game) */
   autoUser?: boolean;
   /** told of every touch and call, after the game's own log */
@@ -78,7 +80,8 @@ export function headlessGame(id: ModeId, pos: PositionId, seed = 2024, o: Headle
   const touches: string[] = [];
   const outcomes: string[] = [];
 
-  const settings: Settings = { ...DEFAULT_SETTINGS };
+  // (the Mini Rally plays at Pro unless a test picks its level)
+  const settings: Settings = { ...DEFAULT_SETTINGS, level: o.level ?? 'pro' };
   const s = scene({
     seed,
     hooks: {
