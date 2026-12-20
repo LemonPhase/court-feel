@@ -1132,7 +1132,11 @@ export class Game implements AiHost {
     else if (!this.rewind.watching && Math.floor(a / every) !== Math.floor(b / every)) this.fx.audio.tapeTick(false);
   }
 
-  /** the game goes back to `t`, the moment on the screen, and plays on from it in this very frame */
+  /**
+   * The game goes back to `t`, the moment on the screen, and plays on from it in this very frame. It
+   * goes back between two steps: no step is played on the moment you left, so nothing from it (a
+   * ball landing, the whistle, the crowd, a point) is heard after you are back.
+   */
   private playFrom(t: number): void {
     const { input } = this;
     // a button you held then goes on as it was; one pressed for this moment while it waited is a press
@@ -1141,7 +1145,6 @@ export class Game implements AiHost {
     this.fx.audio.tape(true);
     this.mode!.rewindTo!(t);
     this.hitStop = 0;
-    this.sim.step(1 / SIM.hz);
   }
 
   private holding(k: HeldKey): boolean {

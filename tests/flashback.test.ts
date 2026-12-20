@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { MINI_RALLY, type Settings } from '../src/config';
+import { MINI_RALLY, SIM, type Settings } from '../src/config';
 import { Flashback } from '../src/game/flashback';
 import type { MiniRally } from '../src/game/modes/miniRally';
 import { Snapshot } from '../src/game/snapshot';
@@ -172,6 +172,70 @@ describe('a flashback in the Mini Rally (#62)', () => {
     game.frame(idle);
     expect(me.action?.held ?? false).toBe(false);
   });
+});
+
+describe('going back happens between two steps (#62)', () => {
+  it('back at the step the ball lands: nothing from the moment you left is heard (no sound, call, crowd, banner or point), and it plays on as it did', () => {
+    const heard: string[] = [];
+    const log = (what: string) => () => heard.push(`${what} at ${game.sim.simTime.toFixed(4)}`);
+    const game = headlessGame('rally', 'OH', 3, {
+      watch: {
+        contact: log('contact'),
+        aiContact: log('aiContact'),
+        outcome: log('outcome'),
+        ballEvent: log('ballEvent'),
+        floatBreak: log('floatBreak'),
+      },
+    });
+    const { host, sim, seat } = game;
+    const mode = game.mode as MiniRally;
+    const emit = host.events.emit.bind(host.events);
+    host.events.emit = ((type: string, e: unknown) => {
+      if (type !== 'flashback') heard.push(`event ${type}`);
+      emit(type as 'flashback', e as { t: number });
+    }) as typeof host.events.emit;
+    host.crowd = log('crowd');
+    const banners = () => game.said.filter((s) => s.startsWith('banner')).length;
+    // the first rally that ends with 5 s and more behind it: the frame it ends in, as it was before that frame
+    // (the flashback's own tape held as it is: it holds the moments kept, which go back by themselves)
+    const tape = [(mode as unknown as { flash: object }).flash];
+    let before = host.snapshot([mode], tape);
+    let at = { t: 0, outcomes: 0 };
+    for (let f = 0; f < 60 * 180; f++) {
+      at = { t: sim.simTime, outcomes: game.outcomes.length };
+      before = host.snapshot([mode], tape);
+      game.frame();
+      if (game.outcomes.length > at.outcomes && sim.simTime > 8 && / (in|out) /.test(game.outcomes.at(-1)!)) break;
+    }
+    const call = game.outcomes.at(-1)!;
+    const landT = Number(call.split(' ')[0]);
+    expect(landT).toBeGreaterThan(at.t);
+    // back to the step before the one the ball lands in (the frame's first step, or its second)
+    before.restore();
+    game.outcomes.length = at.outcomes;
+    if (landT - at.t > 1.5 / SIM.hz) {
+      seat.frame(1 / 60);
+      sim.step(1 / SIM.hz);
+    }
+    expect(landT - sim.simTime).toBeCloseTo(1 / SIM.hz, 3);
+    const score = [mode.scoreHome, mode.scoreAway];
+    const shown = banners();
+    // what the game does as you play on from a moment 3 s back: the mode goes back, and the frame plays on from there
+    heard.length = 0;
+    const want = sim.simTime - 3;
+    const to = mode.tapeMoments().reduce((b, m) => (Math.abs(m - want) < Math.abs(b - want) ? m : b));
+    mode.rewindTo(to);
+    expect(heard).toEqual([]);
+    expect(sim.simTime).toBe(to);
+    expect([mode.scoreHome, mode.scoreAway]).toEqual(score);
+    game.frame();
+    expect(heard.filter((h) => !h.startsWith('event')).every((h) => Number(h.split(' at ')[1]) <= to + 2 / SIM.hz + 1e-9)).toBe(true);
+    expect(heard.filter((h) => /outcome|crowd|event point/.test(h))).toEqual([]);
+    expect(banners()).toBe(shown);
+    // played on with the same hands, the ball comes down at the same step, once
+    while (sim.simTime < landT + 0.5) game.frame();
+    expect(game.outcomes.slice(at.outcomes)).toEqual([call]);
+  }, 60_000);
 });
 
 describe('the tip after your own mistake (#62)', () => {

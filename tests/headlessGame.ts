@@ -63,8 +63,8 @@ export interface HeadlessOptions {
   level?: LevelId;
   /** the player's athlete is played by a brain, as the app's `autoUser` (an all-AI game) */
   autoUser?: boolean;
-  /** told of every touch and call, after the game's own log */
-  watch?: Partial<Pick<SimulationHooks, 'contact' | 'aiContact' | 'outcome'>>;
+  /** told of every touch and call, after the game's own log, and of the ball on the floor, the net or a post, and a float breaking */
+  watch?: Partial<Pick<SimulationHooks, 'contact' | 'aiContact' | 'outcome' | 'ballEvent' | 'floatBreak'>>;
 }
 
 /**
@@ -103,6 +103,8 @@ export function headlessGame(id: ModeId, pos: PositionId, seed = 2024, o: Headle
         outcomes.push(`${sim.simTime.toFixed(4)} ${out.kind} ${out.side}`);
         o.watch?.outcome?.(out);
       },
+      ballEvent: (e) => o.watch?.ballEvent?.(e),
+      floatBreak: (strength) => o.watch?.floatBreak?.(strength),
     },
   });
   const { sim } = s;
@@ -167,12 +169,10 @@ export function headlessGame(id: ModeId, pos: PositionId, seed = 2024, o: Headle
     },
     wheelOpen: false,
     tutorial: NO_LESSON,
-    // (the scene's clock check hears of a flashback: the clock goes back on purpose)
+    // (a flashback: what you held then and have let go since is let go, as the app's game does)
     events: {
-      emit: (type, e) => {
-        if (type !== 'flashback') return;
-        s.rewound((e as { t: number }).t);
-        seat.controller.putBack();
+      emit: (type) => {
+        if (type === 'flashback') seat.controller.putBack();
       },
     },
     hud: silentHud(said, rings),

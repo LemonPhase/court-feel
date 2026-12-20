@@ -783,31 +783,35 @@ export class MiniRally extends Mode {
   }
 
   step(dt: number): void {
-    this.flashbackStep();
     this.stepPoint(dt);
     // (after everything the step changed: the frame reads your run as the step leaves it)
     this.trackRun();
+    // (last of all: the step is over, and the game as it stands is the one a flashback comes back to)
+    this.keepForFlashback();
   }
 
   /**
-   * The flashback (#62), first in the step, where every snapshot is kept and put back, so a rally
-   * put back plays on exactly as it did until you do something different. The slider (X) asks for its
-   * moment at any time: in a rally, while the ball is dead, before a serve.
+   * The flashback (#62): the game is kept at the end of a step, the simulation's last word, so it is
+   * put back between two steps and a rally put back plays on exactly as it did until you do something
+   * different. Going back at the start of the next step (as it first did) played that step on the
+   * moment you left first: a ball that landed in it was heard, whistled and scored before the game
+   * went back.
    */
-  private flashbackStep(): void {
+  private keepForFlashback(): void {
     const g = this.g;
-    if (!this.rewinds()) return;
-    this.flash.keep(g.simTime, () => g.snapshot([this], [this.flash]));
-    const back = this.flash.takeAsked(g.simTime);
-    if (back) this.goBack(back.snap, back.ago);
+    if (this.rewinds()) this.flash.keep(g.simTime, () => g.snapshot([this], [this.flash]));
   }
 
   tapeMoments(): number[] {
     return this.flash.moments();
   }
 
+  /** the slider (X) picked `t`: the game goes back there now, between two steps, in a rally, while the ball is dead or before a serve */
   rewindTo(t: number): void {
+    const g = this.g;
     this.flash.ask(t);
+    const back = this.flash.takeAsked(g.simTime);
+    if (back) this.goBack(back.snap, back.ago);
   }
 
   /** back: the play, the ball and the score as they were, and what is on the screen with them */

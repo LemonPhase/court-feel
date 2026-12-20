@@ -229,6 +229,9 @@ export class Effects {
     this.wire();
   }
 
+  /** the referee's whistles still to come, a moment after a rally is called (on the page's clock) */
+  private readonly whistles = new Set<ReturnType<typeof setTimeout>>();
+
   private wire(): void {
     const g = this.g;
     const ev = g.events;
@@ -293,12 +296,20 @@ export class Effects {
       if (this.near(athlete.pos, 10)) this.audio.squeak(0.8);
     });
     ev.on('outcome', () => {
-      if (g.modeId === 'rally') setTimeout(() => this.audio.whistle(), 250);
+      if (g.modeId !== 'rally') return;
+      const id = setTimeout(() => {
+        this.whistles.delete(id);
+        this.audio.whistle();
+      }, 250);
+      this.whistles.add(id);
     });
     ev.on('point', ({ won, home, away }) => this.replay.addEvent(g.simTime, 'point', { won: won ? 1 : 0, home, away }));
     ev.on('crowd', ({ amount, cheer }) => this.audio.crowd(amount, cheer));
     // a flashback: the replays forget what came after, and the ball's trail goes
     ev.on('flashback', ({ t }) => {
+      // (a call of the moment you left is not whistled once you are back)
+      for (const id of this.whistles) clearTimeout(id);
+      this.whistles.clear();
       if (this.replaying) this.endReplay();
       this.replay.rewind(t);
       this.replayAt = -1;

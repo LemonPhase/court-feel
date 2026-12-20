@@ -14,7 +14,7 @@ import type { Snapshot } from './snapshot';
 export class Flashback {
   /** how often it was taken since the Mini Rally started (the counter on screen) */
   used = 0;
-  /** the slider's pick, until the next step puts it back */
+  /** the slider's pick, until the mode puts it back */
   private asked: number | null = null;
   private shots: { t: number; snap: Snapshot }[] = [];
 
@@ -32,7 +32,7 @@ export class Flashback {
     return this.shots.map((s) => s.t);
   }
 
-  /** the slider: go back to the moment kept nearest to `t`, at the next step */
+  /** the slider: go back to the moment kept nearest to `t` */
   ask(t: number): void {
     this.asked = t;
   }
