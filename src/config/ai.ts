@@ -65,12 +65,12 @@ export const AI = {
   /**
    * Mini Rally team-mates give way (`src/ai/giveWay.ts`): a player walking to a spot keeps `room` m
    * (centre to centre) from the others, looking from `soon` to `ahead` s along both paths. When
-   * somebody comes inside it, the player weighs `headings` ways to go (at full and at half speed),
-   * and stopping: how far each is from the way wanted, `weight` times the share of `room` it gives
-   * up, `wait` times the speed it gives up (a team-mate who stands there does not move out of the
-   * way by being waited for), and `keep` times the change from how it moves now (no dithering). It
-   * never steps towards a team-mate closer than `touch` m. Whoever plays the ball (or the user)
-   * keeps their line; two walkers share the room.
+   * somebody comes inside it, the player weighs the way wanted itself, `headings` ways to go (each
+   * at full speed and at `slow` times it), and stopping: how far each is from the way wanted,
+   * `weight` times the share of `room` it gives up, `wait` times the speed it gives up (a team-mate
+   * who stands there does not move out of the way by being waited for), and `keep` times the change
+   * from how it moves now (no dithering). It never steps towards a team-mate closer than `touch` m.
+   * Whoever plays the ball (or the user) keeps their line; two walkers share the room.
    * `ahead`, `weight` and `wait` were picked on 20 all-AI Pro games of 30 min (2026-12-20), for the
    * fewest players held up for over 0.3 s and the fewest within 0.5 m of each other; the rest is by
    * judgement. They were picked while the way wanted was the command scaled by its length twice;
@@ -78,8 +78,13 @@ export const AI = {
    * (2026-12-20): walking time held up for over 0.3 s 0.54% before, 0.23% after; the longest
    * hold-up after a block 1.03 s, 0.67 s (over 0.5 s in 13 of the games, in 2); team-mates within
    * 0.5 m of each other 0.0092%, 0.0107% of the time, inside the spread from game to game.
+   * `slow` is by judgement: a step aside at half pace. Headings at the player's own pace were tried
+   * on the same games and turned down (2026-12-20): they keep a jog between points at its pace past
+   * a team-mate beside it, but held players up for over 0.3 s more of the walking time (0.23% to
+   * 0.37% in place of the slow ones, about 0.21% to 0.31% as well as them), and in place of them
+   * the Rec side no longer tipped twice as often as Pro (`tests/levels.test.ts`).
    */
-  giveWay: { room: 0.9, ahead: 0.6, soon: 0.2, headings: 24, weight: 5, wait: 0.8, keep: 0.15, touch: 0.6 },
+  giveWay: { room: 0.9, ahead: 0.6, soon: 0.2, headings: 24, slow: 0.5, weight: 5, wait: 0.8, keep: 0.15, touch: 0.6 },
   /**
    * Mini Rally defenders reading their set (the back row, the off-blocker peeling off the net and
    * the middle back stepping into a seam: `TeamPlayer.digging`) go to their read as fast as they

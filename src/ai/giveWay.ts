@@ -62,7 +62,7 @@ export function giveWay(a: Athlete, mates: readonly Mate[]): void {
     const x = ux * c - uz * s;
     const z = uz * c + ux * s;
     weigh(x, z);
-    weigh(x / 2, z / 2);
+    weigh(x * G.slow, z * G.slow);
   }
   // and never walk into someone at arm's length: drop the part of the step that heads at them
   for (const m of mates) {
