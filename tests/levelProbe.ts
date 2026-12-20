@@ -15,7 +15,7 @@ export interface TeamCard {
   errors: number;
   stuffed: number;
   kept: number;
-  /** its attacks that were tips, and of those the kills */
+  /** its attacks played soft, and of those the kills: tips and light hits (a light hit is played as a tip contact) */
   tips: number;
   tipKills: number;
   /** its quick attacks (by the middle) */
@@ -186,7 +186,7 @@ export const pct = (n: number, of: number): number => (of ? Math.round((100 * n)
 export function cardLine(c: LevelCard): string {
   const t = (name: string, x: TeamCard, other: TeamCard) =>
     `${name} won ${pct(x.won, c.points)}% | attacks ${x.attacks}: kill ${pct(x.kills, x.attacks)}% err ${pct(x.errors, x.attacks)}% ` +
-    `stuffed ${pct(x.stuffed, x.attacks)}% tip ${pct(x.tips, x.attacks)}% (kill ${pct(x.tipKills, x.tips)}%) quick ${x.quicks} | in system ${pct(x.inSystem, x.sets)}% | ` +
+    `stuffed ${pct(x.stuffed, x.attacks)}% soft (tips and light hits) ${pct(x.tips, x.attacks)}% (kill ${pct(x.tipKills, x.tips)}%) quick ${x.quicks} | in system ${pct(x.inSystem, x.sets)}% | ` +
     `dug ${pct(other.kept, other.attacks - other.errors)}% of theirs, dives ${x.dives} | free balls ${x.freeOvers}, set over ${x.setOvers} (dropped ${x.setOverDrops})`;
   const y = c.you;
   const you = `  you     attacks ${y.attacks}: kill ${pct(y.kills, y.attacks)}% err ${pct(y.errors, y.attacks)}% stuffed ${pct(y.stuffed, y.attacks)}%`;

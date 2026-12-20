@@ -596,17 +596,21 @@ describe('a league against your team (all-AI Mini Rally, 900 s a level, your slo
   const rec = playLevel('rec', 900, 7);
   const pro = playLevel('pro', 900, 7);
   const share = (n: number, of: number) => (of ? n / of : 0);
-  const tips = (t: TeamCard) => share(t.tips, t.attacks);
+  // (a light hit is played as a tip contact, so the card's `tips` are the attacks played soft: tips
+  // and light hits)
+  const soft = (t: TeamCard) => share(t.tips, t.attacks);
   const kills = (t: TeamCard) => share(t.kills, t.attacks);
 
-  it('a Rec side tips far more than a Pro one, and hardly ever hits out or into the net', () => {
+  it('a Rec side plays soft far more often than a Pro one (tips and light hits), and hardly ever hits out or into the net', () => {
     // (on all four seeds of the level card, an hour a level: one seed is about 60 attacks a side, and
-    // there the dice alone can put the ratio under 2 (2026-12-20). Here, 2026-12-20: Rec tipped 108 of
-    // 263, Pro 42 of 211, about 2.1 times as often. Rec's errors are judged on the same hour: 5 of
-    // 263, where one error more or less is under half a point)
+    // there the dice alone can put the ratio under 2 (2026-12-20). Here, 2026-12-20: Rec played 108
+    // of 263 soft, 41 tips and 67 light hits; Pro 42 of 211, all tips (Pro plays no light hit). About
+    // 2.1 times as often. Rec on its tips alone (16%) is below Pro (20%): its hitters play light hits
+    // in place of many tips (`AI.lightHit`). Rec's errors are judged on the same hour: 5 of 263, where
+    // one error more or less is under half a point)
     const hour = (first: LevelCard) => poolCards([first, ...[2024, 11, 99].map((seed) => playLevel(first.level, 900, seed))]);
     const recHour = hour(rec);
-    expect(tips(recHour.theirs)).toBeGreaterThan(2 * tips(hour(pro).theirs));
+    expect(soft(recHour.theirs)).toBeGreaterThan(2 * soft(hour(pro).theirs));
     expect(share(recHour.theirs.errors, recHour.theirs.attacks)).toBeLessThan(0.05);
   }, 300_000);
 
