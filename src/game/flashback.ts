@@ -2,23 +2,18 @@ import { MINI_RALLY, SIM } from '../config';
 import type { Snapshot } from './snapshot';
 
 /**
- * The flashback (#62): the rally goes a flat `MINI_RALLY.flashback.back` seconds back, whenever the
- * player asks (MatusGib, 2026-12-19: as in the F1 games, up to the player and not to what happened;
- * it was offered only after your own mistake, back to the start of that play). The game is kept
- * every `every` s (a `Snapshot`), as far back as it can go and no further: the moment a flashback
- * lands on is the oldest there is, so asking again and again never digs deeper. It runs through the
- * end of a point, whose score comes back with it. Never in the snapshots itself, so going back does
- * not take back the count.
- *
- * The slider (X) goes to any moment of the last `tape` s instead (`ask`). What is older than the moment
- * it went back to stays, so a moment picked too late can be put right; Z's furthest back is wherever
- * the last flashback landed, either kind.
+ * The flashback (#62): the rally goes back to a moment the player picks on the slider (X, `Rewind`),
+ * whenever they ask (MatusGib, 2026-12-19: as in the F1 games, up to the player and not to what
+ * happened). A flat 5 s back on its own key was tried beside it and went: one way back is enough
+ * (MatusGib, 2026-12-20). The game is kept every `MINI_RALLY.flashback.every` s (a `Snapshot`) for the
+ * last `tape` s, and it can go back to any of those and no further. It runs through the end of a
+ * point, whose score comes back with it. What is older than the moment it went back to stays, so a
+ * moment picked too late can be put right. Never in the snapshots itself, so going back does not take
+ * back the count.
  */
 export class Flashback {
   /** how often it was taken since the Mini Rally started (the counter on screen) */
   used = 0;
-  /** the last flashback landed here: Z never goes further back */
-  private floor = -Infinity;
   /** the slider's pick, until the next step puts it back */
   private asked: number | null = null;
   private shots: { t: number; snap: Snapshot }[] = [];
@@ -30,18 +25,6 @@ export class Flashback {
     // (to the nearest step: the clock is a sum of steps, and its rounding must not make one later than the rest)
     if (!s.length || now - s[s.length - 1].t > F.every - 0.5 / SIM.hz) s.push({ t: now, snap: take() });
     while (now - s[0].t > F.tape) s.shift();
-  }
-
-  /**
-   * Back `back` seconds, or to the oldest moment kept when there is less behind you: the snapshot to
-   * put back and how far that is (s). Null: nothing behind you yet.
-   */
-  take(now: number): { snap: Snapshot; ago: number } | null {
-    const F = MINI_RALLY.flashback;
-    const want = Math.max(now - F.back, this.floor);
-    const first = this.shots.findIndex((s) => s.t >= want);
-    if (first < 0 || now - this.shots[first].t < F.every) return null;
-    return this.land(now, first);
   }
 
   /** when the game was kept (sim time), oldest first: the moments the slider can go back to */
@@ -71,14 +54,12 @@ export class Flashback {
     this.shots.length = i + 1;
     this.used++;
     const { t, snap } = this.shots[i];
-    this.floor = t;
     return { snap, ago: now - t };
   }
 
   /** the Mini Rally starts: nothing behind it, nothing counted */
   clear(): void {
     this.shots.length = 0;
-    this.floor = -Infinity;
     this.asked = null;
     this.used = 0;
   }

@@ -428,15 +428,12 @@ export const MINI_RALLY = {
   netHint: 1.4,
   timing: { prepare: 1.6, serveMax: 6, rest: 1, dead: 2.6 },
   /**
-   * The flashback (#62, `Flashback`): Z goes `back` s back (sim time) at any moment, never further;
-   * the game is kept every `every` s, so it lands within that of `back`. After your own mistake a tip
-   * at the bottom says so for `tip` s: short enough that Z still lands before most mistakes. Game
-   * settings, not the sport's.
-   * The slider (X, `Rewind`) goes back to any moment kept in the last `tape` s: 10, as
-   * F1 24's replay gives. In 261 Club points, 3 s after the point 5 s reached the touch before the
-   * failed one 73% of the time: the slider is for the rest.
+   * The flashback (#62, `Flashback`): the slider (X, `Rewind`) goes back to any moment kept in the
+   * last `tape` s (sim time): 10, as F1 24's replay gives. The game is kept every `every` s. After your
+   * own mistake a tip at the bottom says so for `tip` s: gone before the next serve. Game settings, not
+   * the sport's.
    */
-  flashback: { back: 5, every: 0.25, tip: 3, tape: 10 },
+  flashback: { every: 0.25, tip: 3, tape: 10 },
   crowd: { yourKill: 1.2, yours: 0.7, theirs: 0.25 },
   say: { intro: 2.5, call: 1.6, yours: 0.9, mine: 1 },
   slack: 0.6,
@@ -505,7 +502,7 @@ export interface DrillSettings {
   autoJumpSet: boolean;
   /** Mini Rally, when you set: a second ball you can't get to is called HELP for you at the read (on by default). Off: only H calls it */
   autoHelp: boolean;
-  /** Mini Rally: after your own mistake a tip at the bottom says Z goes back 5 s (on by default). Z works either way */
+  /** Mini Rally: after your own mistake a tip at the bottom says X rewinds (on by default). X works either way */
   flashbackTip: boolean;
   /** when you set: the hitter you picked stays picked for the next ball (on by default; off: back to the outside) */
   keepSetPick: boolean;

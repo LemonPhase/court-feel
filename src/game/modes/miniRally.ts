@@ -744,7 +744,7 @@ export class MiniRally extends Mode {
         ? ` · ${kbd('1')}-${kbd('4')} pick a hitter, again: their next set${this.phase === 'prepare' ? ` · ${kbd('C')} plays` : ''}`
         : '';
     if (Math.abs(me.pos.z) < MINI_RALLY.netHint) return `${kbd('RMB')} hands + ${kbd('Space')} block · ${kbd('V')} camera${calls}`;
-    return `${kbd('WASD')} move · ${kbd('E')} pass · ${kbd('LMB')} attack · ${kbd('RMB')} block/set · ${kbd('Z')} 5 s back · ${kbd('X')} rewind · ${kbd('V')} camera${calls}`;
+    return `${kbd('WASD')} move · ${kbd('E')} pass · ${kbd('LMB')} attack · ${kbd('RMB')} block/set · ${kbd('X')} rewind · ${kbd('V')} camera${calls}`;
   }
 
   restartRep(): void {
@@ -791,20 +791,15 @@ export class MiniRally extends Mode {
 
   /**
    * The flashback (#62), first in the step, where every snapshot is kept and put back, so a rally
-   * put back plays on exactly as it did until you do something different. Z works at any moment: in
-   * a rally, while the ball is dead, before a serve. The slider (X) asks for its moment, and it is put
-   * back here too.
+   * put back plays on exactly as it did until you do something different. The slider (X) asks for its
+   * moment at any time: in a rally, while the ball is dead, before a serve.
    */
   private flashbackStep(): void {
     const g = this.g;
     if (!this.rewinds()) return;
     this.flash.keep(g.simTime, () => g.snapshot([this], [this.flash]));
-    // (both are taken, so a Z under the slider does not go back a second time)
-    const asked = this.flash.takeAsked(g.simTime);
-    const z = g.keyPressed('KeyZ');
-    const back = asked ?? (z ? this.flash.take(g.simTime) : null);
-    // (the slider said the moment to a tenth, so this does too)
-    if (back) this.goBack(back.snap, asked ? back.ago.toFixed(1) : `${Math.round(back.ago)}`);
+    const back = this.flash.takeAsked(g.simTime);
+    if (back) this.goBack(back.snap, back.ago);
   }
 
   tapeMoments(): number[] {
@@ -816,11 +811,11 @@ export class MiniRally extends Mode {
   }
 
   /** back: the play, the ball and the score as they were, and what is on the screen with them */
-  private goBack(snap: Snapshot, ago: string): void {
+  private goBack(snap: Snapshot, ago: number): void {
     const g = this.g;
     snap.restore();
     g.hud.flashback(this.flash.used, true);
-    g.hud.message(`${ago} s back`, MINI_RALLY.say.call);
+    g.hud.message(`${ago.toFixed(1)} s back`, MINI_RALLY.say.call);
     g.hud.clearCall();
     g.hud.topCall(this.jumpCallUp ? JUMP_CALL : null);
     g.hud.setStreak(this.streak);

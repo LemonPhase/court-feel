@@ -34,7 +34,7 @@ describe('the pace of the play', () => {
     expect(played(pace, PLAIN, 56)).toBeCloseTo(56 * FRAME, 12);
   });
 
-  it('after a flashback it stands still while the picture comes up, then runs up to speed without a jump', () => {
+  it('after a flashback it stands still for a moment, then runs up to speed without a jump', () => {
     const pace = new Pace();
     const { hold, ramp } = FX.flashback;
     pace.comeBack();

@@ -884,12 +884,11 @@ export const FX = {
   sparkCount: 70,
   crackLife: 7,
   /**
-   * Coming back in after a flashback (#62): the picture comes up out of the dark over `fade` s while the
-   * play stands still for `hold` s, then the play runs up to full speed over `ramp` s. Put straight back
-   * into a running rally, the player had no time to see where the ball was (the player's report,
-   * 2026-12-19: "too sudden"). A plain fade, so it is the same with reduced motion.
+   * Coming back in after a flashback (#62): the play stands still for `hold` s, then runs up to full
+   * speed over `ramp` s. Put straight back into a running rally, the player had no time to see where
+   * the ball was (the player's report, 2026-12-19: "too sudden").
    */
-  flashback: { fade: 0.55, hold: 0.25, ramp: 0.9 },
+  flashback: { hold: 0.25, ramp: 0.9 },
   /**
    * The rewind slider (#62, X): held, the tape runs at `slow` times real speed at first and `fast` after
    * `speedUp` s, so 10 s take about 3 s and a tap moves it a little. `glide` (/s) is how quickly it goes

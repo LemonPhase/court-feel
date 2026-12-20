@@ -5,11 +5,18 @@ import type { MiniRally } from '../src/game/modes/miniRally';
 import { Snapshot } from '../src/game/snapshot';
 import { headlessGame } from './headlessGame';
 
-const { back, every, tape } = MINI_RALLY.flashback;
+const { every, tape } = MINI_RALLY.flashback;
 type Rally = ReturnType<typeof headlessGame>;
 
-/** Z, for one frame */
-const pressZ = (game: Rally) => game.frame({ ...game.seat.intent, keys: ['KeyZ'] });
+/** the moment kept nearest to `ago` s back, picked on the slider: it lands there in the next step */
+const rewind = (game: Rally, ago: number, hands = game.seat.intent) => {
+  const mode = game.mode as MiniRally;
+  const want = game.sim.simTime - ago;
+  const to = mode.tapeMoments().reduce((b, m) => (Math.abs(m - want) < Math.abs(b - want) ? m : b));
+  mode.rewindTo(to);
+  game.frame(hands);
+  return to;
+};
 /** where everything is, and the score */
 const where = (game: Rally) => {
   const m = game.mode as MiniRally;
@@ -20,42 +27,48 @@ const where = (game: Rally) => {
   );
 };
 
-describe('a flashback goes 5 s back and no further (#62)', () => {
+describe('a flashback goes to the moment picked, within the last 10 s (#62)', () => {
   const play = (f: Flashback, from: number, to: number) => {
     for (let t = from; t <= to + 1e-9; t += 1 / 120) f.keep(t, () => Snapshot.take([{}]));
   };
+  const oldest = (f: Flashback) => f.moments()[0];
 
-  it('a flat 5 s, whatever happened in them', () => {
+  it('the kept moment nearest to the one asked for, once', () => {
     const f = new Flashback();
     play(f, 0, 30);
-    const { ago } = f.take(30)!;
-    expect(ago).toBeLessThan(back + 0.001);
-    expect(ago).toBeGreaterThan(back - every - 0.01);
+    f.ask(26.1);
+    expect(Math.abs(30 - f.takeAsked(30)!.ago - 26.1)).toBeLessThanOrEqual(every / 2 + 0.01);
+    expect(f.used).toBe(1);
+    expect(f.takeAsked(30)).toBe(null);
     expect(f.used).toBe(1);
   });
 
-  it('asked again and again it never digs deeper: the moment it landed on is the furthest back there is', () => {
+  it('asked again and again it never digs deeper than the 10 s there were the first time', () => {
     const f = new Flashback();
     play(f, 0, 30);
-    const landed = 30 - f.take(30)!.ago;
-    expect(f.take(landed)).toBe(null);
-    expect(f.used).toBe(1);
-    play(f, landed, landed + 2);
-    expect(landed + 2 - f.take(landed + 2)!.ago).toBeCloseTo(landed, 6);
-    // (once 5 s are played again it moves on with the play)
-    play(f, landed, landed + 8);
-    expect(f.take(landed + 8)!.ago).toBeLessThan(back + 0.001);
+    const first = oldest(f);
+    expect(30 - first).toBeLessThan(tape + 0.001);
+    for (let now = 30, i = 0; i < 5; i++) {
+      f.ask(-Infinity);
+      now -= f.takeAsked(now)!.ago;
+      expect(now).toBeCloseTo(first, 6);
+      expect(oldest(f)).toBeCloseTo(first, 6);
+      play(f, now, (now += 2));
+    }
   });
 
-  it('with less than 5 s behind you it goes to the start', () => {
+  it('what came after the moment picked never was, and what came before it can still be picked', () => {
     const f = new Flashback();
-    play(f, 10, 12);
-    expect(f.take(12)!.ago).toBeCloseTo(2, 6);
+    play(f, 0, 30);
+    f.ask(25);
+    f.takeAsked(30);
+    expect(f.moments().at(-1)).toBeCloseTo(25, 1);
+    expect(oldest(f)).toBeLessThan(25 - 4);
   });
 });
 
 describe('a flashback in the Mini Rally (#62)', () => {
-  it('Z at any moment: a rally, a dead ball, before a serve. 5 s back, everyone where they were, and it plays on the same', () => {
+  it('at any moment, a rally, a dead ball, before a serve: everyone where they were, and it plays on the same', () => {
     const game = headlessGame('rally', 'OH', 3);
     const mode = game.mode as MiniRally;
     const phase = () => (mode as unknown as { phase: string }).phase;
@@ -82,11 +95,10 @@ describe('a flashback in the Mini Rally (#62)', () => {
       if (seen.has(phase()) || f % 37 || game.sim.simTime < 8 * (taken + 1)) continue;
       seen.add(phase());
       const t = game.sim.simTime;
-      pressZ(game);
+      const to = rewind(game, 5);
       expect(game.said).toContain(`flashback taken ${++taken}`);
-      expect(t - game.sim.simTime).toBeGreaterThan(back - every - 0.05);
-      expect(t - game.sim.simTime).toBeLessThan(back + 0.001);
-      // the moment it landed on, and every step from there to where Z was pressed
+      expect(Math.abs(game.sim.simTime - to)).toBeLessThan(0.05);
+      // the moment it landed on, and every step from there to where it was asked for
       same = 0;
       while (game.sim.simTime < t) game.frame();
       expect(same).toBeGreaterThan(500);
@@ -94,13 +106,13 @@ describe('a flashback in the Mini Rally (#62)', () => {
     expect([...seen].sort()).toEqual(['dead', 'live', 'prepare', 'serve']);
   }, 120_000);
 
-  it('a point lost in those 5 s is taken back with them', () => {
+  it('a point lost since the moment you pick is taken back', () => {
     const game = headlessGame('rally', 'OH', 3);
     const mode = game.mode as MiniRally;
     for (let f = 0; f < 60 * 90 && mode.scoreHome + mode.scoreAway === 0; f++) game.frame();
     expect(mode.scoreHome + mode.scoreAway).toBe(1);
     for (let f = 0; f < 60; f++) game.frame();
-    pressZ(game);
+    rewind(game, 5);
     expect([mode.scoreHome, mode.scoreAway]).toEqual([0, 0]);
     expect(game.sim.ballLive).toBe(true);
   }, 60_000);
@@ -139,18 +151,6 @@ describe('a flashback in the Mini Rally (#62)', () => {
     expect(game.said).toContain('flashback taken 3');
   }, 60_000);
 
-  it('Z after the slider goes back to the moment you picked, not past it', () => {
-    const game = headlessGame('rally', 'OH', 3);
-    const mode = game.mode as MiniRally;
-    for (let f = 0; f < 60 * 25; f++) game.frame();
-    const to = mode.tapeMoments()[12];
-    mode.rewindTo(to);
-    for (let f = 0; f < 60 * 2; f++) game.frame();
-    pressZ(game);
-    expect(game.sim.simTime - to).toBeGreaterThanOrEqual(0);
-    expect(game.sim.simTime - to).toBeLessThan(0.05);
-  }, 60_000);
-
   it('a button down at that moment and up now is let go: your hands do not stay up in a block', () => {
     const game = headlessGame('rally', 'OH', 3);
     const me = game.seat.athlete;
@@ -158,10 +158,10 @@ describe('a flashback in the Mini Rally (#62)', () => {
     const idle = { ...game.seat.intent, pressed: [], released: [], held: [], keys: [] };
     game.frame({ ...idle, pressed: ['block'], held: ['block', 'set'] });
     expect(me.action?.kind).toBe('block');
-    // (held for as long as a flashback goes back, then let go)
-    for (let f = 0; f < 60 * (back + 1); f++) game.frame({ ...idle, held: ['block', 'set'] });
+    // (held past the moment it goes back to, then let go)
+    for (let f = 0; f < 60 * 6; f++) game.frame({ ...idle, held: ['block', 'set'] });
     game.frame({ ...idle, released: ['block'] });
-    game.frame({ ...idle, keys: ['KeyZ'] });
+    rewind(game, 5, idle);
     expect(me.action?.kind).toBe('block');
     game.frame(idle);
     expect(me.action?.held ?? false).toBe(false);

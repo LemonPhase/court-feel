@@ -49,7 +49,7 @@ export interface DrillHud {
    * point's banner and the tip go, the counter counts up).
    */
   flashback(used: number, taken?: boolean): void;
-  /** the tip at the bottom after your own mistake, for `dur` s: Z goes back 5 s */
+  /** the tip at the bottom after your own mistake, for `dur` s: X rewinds */
   flashTip(dur: number): void;
   /** an `intro` line says what the drill is about: a phone leaves it out (the screen is for the court) */
   message(text: string, dur?: number, intro?: boolean): void;
@@ -207,7 +207,7 @@ export abstract class Mode {
   setPresses?(a: Athlete): number;
   /** the user sets in this drill: who they can pick now (the touch chips; the dump only from the front row). Null: they don't set */
   setterPicks?(): readonly import('../setterCalls').SetPick[] | null;
-  /** Z goes 5 s back here (the Mini Rally's flashback, #62): the phone has a button for it */
+  /** X rewinds here (the Mini Rally's flashback, #62): the phone has a button for it */
   rewinds?(): boolean;
   /** the slider (X, #62): when the game was kept (sim time), oldest first, and go back to one of them at the next step */
   tapeMoments?(): number[];

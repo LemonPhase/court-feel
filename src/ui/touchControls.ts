@@ -375,8 +375,6 @@ export class TouchControls {
   private pauseBtn: HTMLDivElement;
   private skipBtn: HTMLDivElement;
   private replayBtn: HTMLElement;
-  /** 5 s back (the Mini Rally's flashback, #62), at any moment */
-  private againBtn: HTMLElement;
   /** the rewind slider (#62) */
   private rewindBtn: HTMLElement;
   private lastCharge = -1;
@@ -423,7 +421,6 @@ export class TouchControls {
     this.skipBtn.style.display = 'none';
     // (the camera is the pause menu's View: one less button over the court)
     for (const [id, label] of [
-      ['again', '↺ 5 S'],
       ['rewind', 'REWIND'],
       ['replay', 'REPLAY'],
       ['reset', 'RESET'],
@@ -433,7 +430,6 @@ export class TouchControls {
       this.buttons.set(id, e);
     }
     this.replayBtn = this.buttons.get('replay')!;
-    this.againBtn = this.buttons.get('again')!;
     this.rewindBtn = this.buttons.get('rewind')!;
     this.resetBtn = this.buttons.get('reset')!;
     this.scoreEl = el('div', 't-score', top);
@@ -669,7 +665,6 @@ export class TouchControls {
     const rl = replaying ? 'CAM' : 'REPLAY';
     if (this.replayBtn.textContent !== rl) this.replayBtn.textContent = rl;
     const ad = g.mode?.rewinds?.() ? '' : 'none';
-    if (this.againBtn.style.display !== ad) this.againBtn.style.display = ad;
     if (this.rewindBtn.style.display !== ad) this.rewindBtn.style.display = ad;
     // Mini Rally: no rep to reset (the pause menu restarts it)
     const resetD = g.modeId === 'rally' ? 'none' : '';

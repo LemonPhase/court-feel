@@ -246,8 +246,6 @@ export class Game implements AiHost {
   private rewindSeek: number | null = null;
   /** what you were holding at the moment on the tape (`heldMask`; the replay fills it in) */
   private tapeHeld = 0;
-  /** the game is being put back by the slider: the picture is already there */
-  private rewound = false;
   private aimReticle: THREE.Mesh;
   /** the venue setting as last applied (a change to it ends a link's override) */
   private venueSetting: VenueId;
@@ -366,11 +364,6 @@ export class Game implements AiHost {
       this.fx.replay.poseAt(this.simTime, this.ballView.mesh);
       this.lastRenderSimT = this.simTime - 2 / SIM.hz;
       this.pace.comeBack();
-      // (the slider's picture is this one already: nothing to hide)
-      if (this.rewound) return;
-      // the camera is where you are now, not on its way there
-      this.rig.snap();
-      this.hud.fadeIn();
     });
     // a replay can be watched behind you or through your eyes: where your eye was, where you looked and your duck under the net go on the record
     const cam = this.fx.replayCam;
@@ -1148,9 +1141,7 @@ export class Game implements AiHost {
     this.fx.audio.tape(true);
     this.mode!.rewindTo!(t);
     this.hitStop = 0;
-    this.rewound = true;
     this.sim.step(1 / SIM.hz);
-    this.rewound = false;
   }
 
   private holding(k: HeldKey): boolean {
