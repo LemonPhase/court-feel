@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AI, SIM } from '../src/config';
+import { AI, COURT, SIM } from '../src/config';
 import { laneFor, SETTER_SPOT } from '../src/game/plays';
 import { solveApex } from '../src/physics/solve';
 import { SLOT_ROLE, SLOTS, TeamAI } from '../src/ai/team';
@@ -108,6 +108,28 @@ describe('players give way to each other (Mini Rally)', () => {
       expect(closest, `from ${i * 45} degrees`).toBeGreaterThan(0.45);
       expect(Math.hypot(stander.pos.x, stander.pos.z - 5)).toBeLessThan(0.2);
     }
+  });
+
+  it('a player walking at less than full pace past a team-mate beside them keeps that pace', () => {
+    // (a team-mate 0.7 m to the side, inside the room but not in the way: the player steps 0.15 m
+    // out and walks on, at the pace of a spot to be on at a given moment: `TeamPlayer.toSpot`)
+    const pass = (mate: boolean) => {
+      const walker = at('OH', 0, 5);
+      const stander = at('L', 0.7, 4);
+      let slowest = Infinity;
+      for (let i = 0; i < 4 * SIM.hz && walker.pos.z > 2; i++) {
+        moveTo(walker, 0, 0, { face: 0, arrive: 0.6, sprintDist: Infinity, urgency: 0.8 });
+        if (mate) giveWay(walker, [{ athlete: stander, firm: true }]);
+        walker.step(DT, i * DT);
+        // (from where it is up to its pace alone)
+        if (walker.pos.z < 4.6) slowest = Math.min(slowest, walker.speed);
+      }
+      return slowest;
+    };
+    const pace = pass(false);
+    // (before: the way wanted was the command scaled by its length again, 0.64 long, so a heading at
+    // half speed looked nearer to it than the command itself, and the player dropped to 1.6 m/s from 2.6)
+    expect(pass(true)).toBeGreaterThan(0.95 * pace);
   });
 
   it('a setter running back to defence does not run through the middle who just landed beside them', () => {
@@ -228,7 +250,7 @@ describe('a block breaks up (Mini Rally)', () => {
       b.step(DT, i * DT);
       wide = Math.max(wide, a.pos.x);
     }
-    expect(wide).toBeLessThan(5);
+    expect(wide).toBeLessThan(COURT.halfWidth);
   });
 });
 

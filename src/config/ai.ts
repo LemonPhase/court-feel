@@ -73,7 +73,11 @@ export const AI = {
    * keeps their line; two walkers share the room.
    * `ahead`, `weight` and `wait` were picked on 20 all-AI Pro games of 30 min (2026-12-20), for the
    * fewest players held up for over 0.3 s and the fewest within 0.5 m of each other; the rest is by
-   * judgement.
+   * judgement. They were picked while the way wanted was the command scaled by its length twice;
+   * with that put right they held, on 20 all-AI Pro games of 15 min, seeds 1 to 20 both times
+   * (2026-12-20): walking time held up for over 0.3 s 0.54% before, 0.23% after; the longest
+   * hold-up after a block 1.03 s, 0.67 s (over 0.5 s in 13 of the games, in 2); team-mates within
+   * 0.5 m of each other 0.0092%, 0.0107% of the time, inside the spread from game to game.
    */
   giveWay: { room: 0.9, ahead: 0.6, soon: 0.2, headings: 24, weight: 5, wait: 0.8, keep: 0.15, touch: 0.6 },
   /**
