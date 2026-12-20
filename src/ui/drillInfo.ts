@@ -170,6 +170,7 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
         a: "You set: pick the hitter (again before the pass: their next set), the play wheel until our pass, help when you can't get to it",
         who: ['S'],
       },
+      { k: 'X', a: 'At any time: rewind, and play on from the moment you pick. X again: back to now' },
     ],
     touch: [
       STICK_RUN,
@@ -180,6 +181,7 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
       { k: 'OH  MB  OPP', a: 'Top left: tap the hitter you set. Again before the pass: their next set', who: ['S', 'L'] },
       { k: 'PLAY', a: 'Top left: hold, slide onto a play and let go; from the end of a point until our pass', who: ['S'] },
       { k: 'HELP', a: "Top left: a team-mate takes the second ball when you can't get to it", who: ['S', 'L'] },
+      { k: 'REWIND', a: 'Top right: up to 10 seconds back, at any time; play on from the moment you pick' },
     ],
   },
   match: {
@@ -203,6 +205,10 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
         a: 'You set: pick the hitter, the play wheel, help. In the front row 5 is your dump and the opposite hits the D; at 1 on their serve the opposite is on 1',
         who: ['S'],
       },
+      {
+        k: 'X',
+        a: 'At any time: rewind, and play on from the moment you pick; a point taken back takes its score with it. X again: back to now',
+      },
     ],
     touch: [
       STICK_RUN,
@@ -217,6 +223,7 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
       },
       { k: 'OH  MB  OPP', a: 'Top left: tap the hitter you set. In the front row DUMP is yours', who: ['S', 'L'] },
       { k: 'HELP', a: "Top left: a team-mate takes the second ball when you can't get to it", who: ['S', 'L'] },
+      { k: 'REWIND', a: 'Top right: up to 10 seconds back, at any time; play on from the moment you pick' },
     ],
   },
 };
@@ -285,6 +292,7 @@ export const ALL_CONTROLS: { kb: KeyGroup[]; touch: KeyGroup[] } = {
           a: 'Replay your last attempt, misses included. Hold: the whole point (Mini Rally, Match). In a replay: change the view (S: slow-mo off and on)',
         },
         { k: 'N', a: 'Reset the rep' },
+        { k: 'X', a: 'Mini Rally and Match: rewind up to 10 seconds and play on from the moment you pick. X again: back to now' },
         { k: 'Esc', a: 'Pause' },
         { k: 'F3', a: 'Debug overlay' },
       ],
@@ -339,6 +347,7 @@ export const ALL_CONTROLS: { kb: KeyGroup[]; touch: KeyGroup[] } = {
           k: 'REPLAY',
           a: 'Your last attempt. Hold: the whole point (Mini Rally, Match). In a replay it reads CAM: change the view; tap the court to skip',
         },
+        { k: 'REWIND', a: 'Up to 10 seconds back, and play on from the moment you pick (Mini Rally, Match)' },
         { k: 'TOSS', a: 'Serve toss: hold longer for a higher toss (Serve Drill, Free Play; your serve in a Match)' },
       ],
     },

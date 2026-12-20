@@ -52,7 +52,7 @@ export interface NetBody {
   readonly pointOn: boolean;
   /**
    * the side along x the referee's stand is on: +1 as the hall is built, -1 once a match has changed
-   * ends an odd number of times (the hall is turned, not the teams: docs/adr/0018; `Simulation.refSide`)
+   * ends an odd number of times (the hall is turned, not the teams: docs/adr/0019; `Simulation.refSide`)
    */
   readonly refSide: 1 | -1;
 }

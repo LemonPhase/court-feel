@@ -109,7 +109,7 @@ describe('a dive and the boards, the posts and the referee’s stand', () => {
   });
 
   it('after a change of ends the stand is by the -x post: a dive there stops short of it, and slides on where it stood', () => {
-    // (a match turns the hall: docs/adr/0018)
+    // (a match turns the hall: docs/adr/0019)
     const R = COURT.refStand;
     const at = COURT.postX + R.at + 0.1;
     const H = new Athlete('OH', 1).height;

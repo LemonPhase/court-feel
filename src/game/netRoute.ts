@@ -16,7 +16,7 @@ export interface Route {
  * The way from `from` (on side `side`'s half) to `to` in the other half, out wide on the `sx` side
  * (FIVB 10.1.2): under the net between the sideline and the post (only when `chaseSide` is that side,
  * a duck that costs pace, `PLAYER.duck`), or round the post and, on the `refSide` side, the
- * referee's stand (+x as the hall is built, -x once a match has changed ends: docs/adr/0018). Their
+ * referee's stand (+x as the hall is built, -x once a match has changed ends: docs/adr/0019). Their
  * court is in the way of neither. A way that stays on one side is straight.
  */
 export function routeVia(

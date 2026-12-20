@@ -26,7 +26,7 @@ export type GameEvents = {
   /**
    * A match: the teams have changed ends. In the simulation each team keeps its half (the home team
    * plays on +z: the rule of the frame), so it is the hall that is turned round them: `ends` is 1
-   * as the match began and -1 turned half a turn (docs/adr/0018).
+   * as the match began and -1 turned half a turn (docs/adr/0019).
    */
   changeEnds: { ends: 1 | -1 };
   /**
@@ -35,4 +35,8 @@ export type GameEvents = {
    * screen.
    */
   matchEnd: MatchReport;
+  /** the game went back to an earlier moment (take that ball again, #62): the clock is at `t` again */
+  flashback: { t: number };
+  /** a point ended (Mini Rally): ours or theirs, and the score after it (ours first) */
+  point: { won: boolean; home: number; away: number };
 };

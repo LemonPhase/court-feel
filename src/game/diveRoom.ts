@@ -32,7 +32,7 @@ function solid(x: number, z: number, refSide: 1 | -1): boolean {
  * Whether a diver's body is clear of everything solid round the court: the floor it covers from the
  * feet's point at `x`, `z` along unit `dir`, `front` m ahead and `PLAYER.diveBody.side` body heights
  * to each side of it (`H`: the body's height). `refSide`: the side along x the referee's stand is
- * on (+1 as the hall is built; a match's change of ends turns the hall: docs/adr/0018). Pure.
+ * on (+1 as the hall is built; a match's change of ends turns the hall: docs/adr/0019). Pure.
  */
 export function diverClear(x: number, z: number, dir: { x: number; z: number }, front: number, H: number, refSide: 1 | -1): boolean {
   const w = PLAYER.diveBody.side * H;

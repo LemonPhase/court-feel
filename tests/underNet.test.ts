@@ -153,7 +153,7 @@ describe('the net, the posts and the other court', () => {
   });
 
   it('after a change of ends the referee’s stand is by the other post: solid there, and nothing where it stood', () => {
-    // a match turns the hall at a change of ends (docs/adr/0018): the stand is drawn by the -x post then
+    // a match turns the hall at a change of ends (docs/adr/0019): the stand is drawn by the -x post then
     const R = COURT.refStand;
     const s = scene();
     s.sim.refSide = -1;

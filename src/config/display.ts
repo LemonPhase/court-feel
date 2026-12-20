@@ -889,6 +889,45 @@ export const FX = {
   shakeLand: 0.15,
   sparkCount: 70,
   crackLife: 7,
+  /**
+   * Coming back in after a flashback (#62): the play stands still for `hold` s, then runs up to full
+   * speed over `ramp` s. Put straight back into a running rally, the player had no time to see where
+   * the ball was (the player's report, 2026-12-19: "too sudden").
+   */
+  flashback: { hold: 0.25, ramp: 0.9 },
+  /**
+   * The rewind slider (#62, X): held, the tape runs at `slow` times real speed at first and `fast` after
+   * `speedUp` s, so 10 s take about 3 s and a tap moves it a little. `glide` (/s) is how quickly it goes
+   * to a moment by itself. From touch to touch it stops `runIn` s before each: time to see the ball and
+   * take the last steps (0.25 to 0.5 s of it is a player's reaction). After PLAY the picture waits `ready`
+   * s for your hands. `grey` is how far the colours go out of the picture while the tape is yours, so it
+   * never looks live. `watch`: how fast it plays by itself, times real speed. Slow motion is a quarter, as
+   * a broadcast's super slow motion of a touch: a spike's contact is on the screen for long enough to see
+   * the hand; fast is for getting to the next rally without holding a key. `path` s of the ball's flight either side of the moment hang over the court, in
+   * `pathDots` dots of `pathSize` px.
+   *
+   * `gap` (s): a moment further than this after the last frame recorded before it was not recorded
+   * (the replay keeps a frame every 1/70 s at most, so a frame rate down to 10 fps still counts):
+   * the slider leaves the bodies where they are and shows no ball on the track there.
+   * `lean`: how far a stick, or two keys together, has to point along an axis (0..1) to count as that
+   * key held in `You were holding`. A diagonal is 0.71 along each, so it is both keys; 0.4 leaves out
+   * a stick barely off the middle. Our own pick, not measured.
+   */
+  rewind: {
+    slow: 0.8,
+    fast: 5,
+    speedUp: 1.1,
+    glide: 13,
+    runIn: 1,
+    ready: 0.9,
+    grey: 0.45,
+    watch: { slow: 0.25, real: 1, fast: 2 },
+    path: 1.3,
+    pathDots: 54,
+    pathSize: 9,
+    gap: 0.1,
+    lean: 0.4,
+  },
   replayEnabled: true,
   replaySlow: 0.32,
   /**
@@ -903,10 +942,10 @@ export const FX = {
   replayPost: 0.55,
   /**
    * The replay buffer (s): a whole Mini Rally point fits, serve to ball down (a rally ends by itself
-   * at 25 s, `LONG RALLY`). Sized for 70 frames a second, the most `Replay.record` keeps: about 10 MB for
-   * twelve athletes.
+   * at 25 s, `LONG RALLY`), and the walk to the next serve, which the rewind slider shows
+   * too. Sized for 70 frames a second, the most `Replay.record` keeps: about 11 MB for twelve athletes.
    */
-  replaySeconds: 32,
+  replaySeconds: 36,
   /** R held this long (s, real time) replays the whole point; let go sooner, the last attempt */
   replayHold: 0.4,
   /**

@@ -792,7 +792,8 @@ describe('the match: between points', () => {
       expect(biggestStep(g, [next]), `the server after point ${i + 1}`).toBeLessThan(0.3);
       atTheWhistle();
     }
-    expect([...seen].sort()).toEqual(['float', 'jump']);
+    // (the float of the level the match is played at: a standing one below College, a jump float from there up)
+    expect([...seen].sort()).toEqual([g.match.away.ai.serve.float, 'jump'].sort());
   });
 
   it('you are still over the net as the serve comes: you are put on your own place of this rotation', () => {
@@ -1440,7 +1441,7 @@ describe("the match: the receiving team's order at the serve, by the book: until
   it("the passers' call of a jump serve is not lost to it: back in order, Jump serve · step back is up again", () => {
     // (a seed whose first server has a jump serve in mind)
     const seed = [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12].find(
-      (n) => (start('OH', { seed: n, serve: -1, free: false }).inside as unknown as { jumpNext: boolean }).jumpNext,
+      (n) => (start('OH', { seed: n, serve: -1, free: false }).inside as unknown as { kindNext: string }).kindNext === 'jump',
     );
     expect(seed).toBeDefined();
     const g = receiving('OH', seed);
@@ -1637,7 +1638,7 @@ describe('the match: an AI server hits the serve it tosses', () => {
     for (const [i, seed] of seeds.entries()) {
       if (i >= 3 && jumps.MB > 5 && jumps.others > 5) break;
       const g = start('L', { seed });
-      const inside = g.inside as unknown as Inside & { jumpNext: boolean };
+      const inside = g.inside as unknown as Inside & { kindNext: string };
       let was = inside.phase;
       for (let f = 0; f < 60 * 300 && !g.match.match.over; f++) {
         g.frame();
@@ -1645,7 +1646,7 @@ describe('the match: an AI server hits the serve it tosses', () => {
         if (was === 'serve' && now !== 'serve') {
           const server = g.match.server(g.match.servingSide);
           if (now !== 'live') again.push(`seed ${seed}, ${(f / 60).toFixed(0)} s: the ${server.role}`);
-          else if (inside.jumpNext) jumps[server.role === 'MB' ? 'MB' : 'others']++;
+          else if (inside.kindNext === 'jump') jumps[server.role === 'MB' ? 'MB' : 'others']++;
         }
         was = now;
       }
@@ -1766,5 +1767,107 @@ describe('the match: your dump as the setter (issue #186)', () => {
     g.match.newMatch(-1);
     g.match.frame(1 / 60);
     expect(sheets.at(-1)?.items.length).toBeGreaterThan(0);
+  });
+});
+
+describe('the match: a flashback (X, #62) takes the match back with the play', () => {
+  type Game = ReturnType<typeof start>;
+  /** the moment kept nearest to `ago` s back, picked on the slider: it lands there in the next step */
+  const rewind = (g: Game, ago: number) => {
+    const want = g.sim.simTime - ago;
+    const to = g.match.tapeMoments().reduce((b, m) => (Math.abs(m - want) < Math.abs(b - want) ? m : b));
+    g.match.rewindTo(to);
+    g.frame();
+    return to;
+  };
+  /** the match as the end screen and the score line count it, and everyone where they are */
+  const state = (g: Game) => {
+    const m = g.match;
+    return JSON.stringify({
+      score: [m.scoreHome, m.scoreAway, m.servingSide],
+      sets: [m.match.setsHome, m.match.setsAway, m.match.sets],
+      turns: [m.rotation(1).turns, m.rotation(-1).turns],
+      off: [m.benched(1).role, m.benched(-1).role],
+      pins: [m.home.pinsSwapped, m.away.pinsSwapped],
+      ends: m.ends,
+      stats: m.stats,
+      at: g.sim.athletes.map((a) => `${a.pos.x.toFixed(6)},${a.pos.z.toFixed(6)}`).join(' '),
+      ball: [g.sim.ball.pos.x, g.sim.ball.pos.y, g.sim.ball.pos.z].map((v) => v.toFixed(6)),
+    });
+  };
+
+  it('a point played since the moment picked is taken back, and the match plays on from there exactly as it did: the score, the rotations, who is off, the pins swapped and your numbers', () => {
+    const g = start('S');
+    // every step: the match as it stands, against the first time that moment was played
+    const at = new Map<string, string>();
+    let same = 0;
+    const step = g.match.step.bind(g.match);
+    g.match.step = (dt) => {
+      step(dt);
+      const key = g.sim.simTime.toFixed(4);
+      const now = state(g);
+      const was = at.get(key);
+      if (was !== undefined) {
+        expect(now).toBe(was);
+        same++;
+      }
+      at.set(key, now);
+    };
+    // two points played, then two seconds more: the second point is on the tape
+    const points = () => g.match.match.home + g.match.match.away + 25 * g.match.match.sets.length;
+    expect(g.run(120, () => points() >= 2)).toBe(true);
+    const before = { home: g.match.scoreHome, away: g.match.scoreAway, turns: g.match.rotation(1).turns + g.match.rotation(-1).turns };
+    g.run(2);
+    const t = g.sim.simTime;
+    rewind(g, 5);
+    expect(g.said).toContain('flashback taken 1');
+    expect(points()).toBe(1);
+    // (a side-out rotates the team that won it: that turn is taken back with the point, or there was none)
+    expect(g.match.rotation(1).turns + g.match.rotation(-1).turns).toBeLessThanOrEqual(before.turns);
+    expect(g.match.scoreHome + g.match.scoreAway).toBe(before.home + before.away - 1);
+    same = 0;
+    while (g.sim.simTime < t) g.frame();
+    expect(same).toBeGreaterThan(500);
+  }, 120_000);
+
+  it('back across a change of ends, the hall turns back with the set point that brought it', () => {
+    const g = start('OH', { bestOf: 3, serve: 1 });
+    const ends: number[] = [];
+    const events = g.host.events as { emit: (type: string, e?: unknown) => void };
+    const emit = events.emit.bind(events);
+    events.emit = (type, e) => {
+      if (type === 'changeEnds') ends.push((e as { ends: number }).ends);
+      emit(type, e);
+    };
+    for (let i = 0; i < 24; i++) g.point(1);
+    g.run(3);
+    // the set point: the set is ours, and the next ball is served with the hall turned
+    g.point(1);
+    expect(g.match.match.setsHome).toBe(1);
+    expect(g.match.ends).toBe(-1);
+    expect(g.sim.refSide).toBe(-1);
+    g.run(2);
+    rewind(g, 3.5);
+    expect(g.match.match.setsHome).toBe(0);
+    expect([g.match.scoreHome, g.match.scoreAway]).toEqual([24, 0]);
+    expect(g.match.ends).toBe(1);
+    expect(g.sim.refSide).toBe(1);
+    // (on the screen too: the hall is turned back as the game goes back)
+    expect(ends.at(-1)).toBe(1);
+  }, 60_000);
+
+  it('a new match starts with nothing on the tape: X does not go back into the one that is over', () => {
+    const g = start('OH', { serve: 1 });
+    for (let i = 0; i < 24; i++) g.point(1);
+    g.run(3);
+    g.point(1);
+    expect(g.match.finished()).toBe(true);
+    expect(g.match.tapeMoments().length).toBeGreaterThan(0);
+    const n = g.said.length;
+    g.match.restartRep();
+    expect(g.match.finished()).toBe(false);
+    expect(g.match.tapeMoments()).toEqual([]);
+    // (and the count in the corner starts again)
+    expect(g.said.slice(n)).toContain('flashback 0');
   });
 });

@@ -35,8 +35,11 @@ describe('menu: where each mode lives', () => {
       expect(d.scored.length, id).toBeGreaterThan(0);
       expect(d.keys.length, id).toBeGreaterThan(0);
       expect(d.touch.length, id).toBeGreaterThan(0);
-      // only its own keys: the full list is under Learn
-      expect(d.keys.length, id).toBeLessThanOrEqual(6);
+      // only its own keys, as each position sees them: the full list is under Learn
+      for (const pos of ['OH', 'MB', 'OPP', 'S', 'L'] as const) {
+        const seen = d.keys.filter((k) => (!k.hitters || HITTERS.includes(pos)) && (!k.who || k.who.includes(pos)));
+        expect(seen.length, `${id} ${pos}`).toBeLessThanOrEqual(6);
+      }
     }
   });
 

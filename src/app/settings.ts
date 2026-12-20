@@ -5,6 +5,7 @@ import {
   SET_LEVEL_IDS,
   SETTING_RANGES,
   TOUCH_CONTROL_MODES,
+  isLevelId,
   isVenueId,
   type BooleanSettingKey,
   type NumericSettingKey,
@@ -24,6 +25,7 @@ const BOOLEAN_SETTINGS: Record<BooleanSettingKey, true> = {
   setSlowmo: true,
   autoJumpSet: true,
   autoHelp: true,
+  flashbackTip: true,
   setRing: true,
   setArc: true,
   keepSetPick: true,
@@ -44,6 +46,7 @@ export const VALIDATED_KEYS: readonly (keyof Settings)[] = [
   'bodies',
   'hand',
   'setLevel',
+  'level',
   'venue',
   'graphics',
   'bestOf',
@@ -95,6 +98,7 @@ export function sanitizeSettings(raw: unknown, defaults: Settings = DEFAULT_SETT
   if (TOUCH_CONTROL_MODES.includes(tc as Settings['touchControls'])) out.touchControls = tc as Settings['touchControls'];
   if (src.hand === 'left' || src.hand === 'right') out.hand = src.hand;
   if (SET_LEVEL_IDS.includes(src.setLevel as Settings['setLevel'])) out.setLevel = src.setLevel as Settings['setLevel'];
+  if (isLevelId(src.level)) out.level = src.level;
   if (isVenueId(src.venue)) out.venue = src.venue;
   if (GRAPHICS_SETTINGS.includes(src.graphics as Settings['graphics'])) out.graphics = src.graphics as Settings['graphics'];
   if (BEST_OF.includes(src.bestOf as Settings['bestOf'])) out.bestOf = src.bestOf as Settings['bestOf'];

@@ -292,7 +292,6 @@ export class AthleteView {
   private netSit = 0;
   /** next arm update copies targets directly (camera toggle) */
   private snapArms = false;
-  private opacity = 1;
   onFootstep: ((a: Athlete, speed: number) => void) | null = null;
   /** height of the net's top edge (the game keeps it current): hands stay off the net below it */
   netTop: number = COURT.netHeightMen;
@@ -337,11 +336,9 @@ export class AthleteView {
   }
 
   setFirstPerson(fp: boolean): void {
-    if (fp !== this.hideHead) {
-      // your own arms dissolve close to the lens (it clips what passes it, and a clean cut shows inside the sleeve)
-      const f = CHARACTER.fpFade;
-      this.rig.material.nearFade.set(fp ? f.from : 0, fp ? f.to : 0);
-    }
+    // your own arms dissolve close to the lens (it clips what passes it, and a clean cut shows inside the sleeve)
+    const f = CHARACTER.fpFade;
+    this.rig.material.nearFade.set(fp ? f.from : 0, fp ? f.to : 0);
     this.hideHead = fp;
   }
 
@@ -351,8 +348,6 @@ export class AthleteView {
   }
 
   setOpacity(o: number): void {
-    if (Math.abs(o - this.opacity) < 0.01) return;
-    this.opacity = o;
     this.rig.setOpacity(o);
   }
 
@@ -418,6 +413,9 @@ export class AthleteView {
     const H = this.H;
     const rig = this.rig;
     const B = rig.bones;
+    // the clock went back past the last landing (a flashback, and a body built since its snapshot):
+    // it has not landed yet. The landing's bend fades with the time since, and would grow without end
+    if (this.landT > tr) this.landT = -10;
     this.root.position.copy(a.rpos);
     this.root.rotation.y = a.ryaw;
     // split step: after a short load the whole body leaves the floor, a ballistic hop that lands on

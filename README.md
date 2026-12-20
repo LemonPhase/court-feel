@@ -271,6 +271,7 @@ Settings → **Spike timing collar** turns it off (on by default).
 | Q | Serve toss (Serve Drill and your serve in a Match; Free Play too). **Hold** it: the longer the hold, the higher the toss (and for a jump float or a jump serve, the further ahead, for a longer run-up), tossed when you let go (a tap is the lowest; the ring around the crosshair fills to the highest at 0.8 s). It is the toss of the serve you picked with 1 / 2 / 3. Then serve it with the spike's controls: run in (Shift + W) and jump (Space) for a jump float or a jump serve, hold and release Left mouse to hit |
 | V | Toggle first / third person instantly, any time (even mid-rally) |
 | R | Replay your last attempt in slow motion once the ball is dead: a clean contact, a poor one, a swing or a block that found no ball, or a ball that was yours and dropped untouched. **Hold** R (Mini Rally and Match) for the whole point, serve to ball down. In a replay R changes the view (TV, behind you, your eyes), V goes to your eyes and back and S turns slow-mo off (and on again: it stays as you left it); any other key skips it, and the game carries on where it was. |
+| X | Mini Rally and Match, at every level: rewind the rally, up to 10 seconds back, and play on from the moment you pick, at any time you like (in a rally, while the ball is dead, before a serve) and as often as you like: a counter in the corner says how many. The score goes back too (in a Match the sets, the rotation, the change of ends and your numbers on the end screen with it), and the same ball comes until you do something different. The play stops where you press it. Along the bottom lies the rally: the ball's height against the net, every touch on it, yours in gold. A and D (held; longer is faster) or a drag with the left button run it back and forward, Q and E go from touch to touch with a second of run-up. W watches it at the speed it happened, S in slow motion (¼×) and F fast (2×); the same key again pauses, and it goes on playing after you run it back or jump. Space plays on from there and X goes back to now, where the rally goes on at full speed as if you had never pressed it. Before it plays on there is a moment to get ready, with the keys you were holding then on the screen: hold them, and your run-up or your jump goes on as it was. While it waits the keys are the play's, and X still goes straight back to now. After your own mistake a small tip at the bottom reminds you (Settings, Controls: "Flashback tip"). On a phone: REWIND, top right; drag, tap the line, or tap ¼×, play or 2×. |
 | N | Reset / skip the current rep (Mini Rally and Match: re-serve; after a match: play another, on its end screen too) |
 | 1 to 5 | Spike Drill and Mini Rally, as a hitter: your route for the next ball (the outside's High, Hut, Go, 3, 2; the middle's 1, Push, Shoot, Back 1; the opposite's Back, Fast, Back 2, Back 1, X — see "Calls, plays and the dump"). Serve Drill, and a Match while the next serve is yours (from the end of the point before it until your toss): 1 / 2 / 3 is your serve (standing float, jump float, jump serve). In a Match your routes follow your place in the rotation: the pipe's as the back-row outside, the D as the back-row opposite, the left pin's as the opposite with the setter at 1 on their serve (the outside at 2 has the right pin's) until the first ball is over |
 | C (hitter) | Spike Drill, Mini Rally and Match, as a hitter: the route panel. Your half of the court from above with every route's run and where it is hit, its tempo, and the play your setter has called with your team-mates' routes in it. C again closes it; the game does not stop for it. |
@@ -302,7 +303,7 @@ Hold the phone sideways.
 | **BLOCK** | Hands up and load a jump; release to take off. The hands stay up until you land. When the ball is dropping onto you from your side the button reads **SET** and sets instead (it loads no jump: off a pass in system or semi-system your body goes up by itself, the jump set): press as the ball reaches your hands, release in the green. Let go of SET in a jump set and the ball goes at once, in the air. **Holding BLOCK, slide your finger to shape the block:** left or right for both hands that way, up for a wide Y, down to hide the hands, back to the middle for the plain block. It stays as it is when you let go, and the button says which it is. |
 | **PASS** | Hold: platform ready. Tap it twice quickly to dive. |
 | **TOSS** | Serve toss (Serve Drill, Free Play, and a Match while the next serve is yours, from the end of the point before it: the button shows only then, with the 1 / 2 / 3 serve chips). Hold it longer for a higher toss. |
-| Top bar | One thin bar along the top edge. Right: pause, the score (Mini Rally, with a gold dot on the serving side), reset rep (the drills) and REPLAY when your last attempt can be watched again; the camera is the pause menu's View. Left: one chip per route (Spike Drill, Mini Rally, as a hitter) and ROUTES for the route panel (drag on it to scroll, tap a route to call it; ROUTES again closes it), or, when you set, one chip per hitter with the call they run (tap a hitter to pick, again for their next set; PLAY calls a play until the pass: hold it, slide onto a play on the wheel and let go, or tap PLAY, then touch a play and let go; Setter Drill: ROW for the front row, DUMP; Mini Rally: HELP). Each call is in its hitter's colour, as on the call cards, and the one that is on is underlined. Also the opposing block toggle (Spike Drill), your serve (Serve Drill) or feed types (Free Play). |
+| Top bar | One thin bar along the top edge. Right: pause, the score (Mini Rally, with a gold dot on the serving side), reset rep (the drills), REWIND (Mini Rally and Match) and REPLAY when your last attempt can be watched again; the camera is the pause menu's View. Left: one chip per route (Spike Drill, Mini Rally, as a hitter) and ROUTES for the route panel (drag on it to scroll, tap a route to call it; ROUTES again closes it), or, when you set, one chip per hitter with the call they run (tap a hitter to pick, again for their next set; PLAY calls a play until the pass: hold it, slide onto a play on the wheel and let go, or tap PLAY, then touch a play and let go; Setter Drill: ROW for the front row, DUMP; Mini Rally: HELP). Each call is in its hitter's colour, as on the call cards, and the one that is on is underlined. Also the opposing block toggle (Spike Drill), your serve (Serve Drill) or feed types (Free Play). |
 | Button sizes | The buttons stay in the same places; your position sizes them. A setter's SET is bigger and HIT smaller, a middle's BLOCK bigger and PASS smaller, a libero's PASS bigger and HIT and JUMP smaller. |
 | On a phone | Only the court, the buttons and the top bar: no title, speed, streak, camera name or drill intro line, and the set bar without its checklist. A drill's score sentence is a small line under the bar, the grade, the drill's message and a banner stack without covering each other (the grade, the banner and the calls over the players are small, so a rally stays in view), and the play wheel opens below the bar, scaled to fit. A replay says *tap to skip* at the bottom centre; REPLAY becomes CAM, which changes the view, and holding REPLAY plays the whole point in the Mini Rally. Key hints start off (Settings → Key hints). The field of view is a phone's own, 62° (Settings → Camera): a phone held sideways then sees about as wide as a 16:9 monitor at 72°. |
 
@@ -574,10 +575,54 @@ screen show them. Only your player uses them; AI players keep the defaults.
    block's outside hand, or it swings through it hard. A
    pass of ours going over the net is read as an overpass: no set,
    no call, the front row waits at the net. One the setter can still reach at
-   the tape in a jump is set, and the middle keeps its quick. To keep it
-   playable the AI is a little kinder to you than to itself: it shanks more
-   of your hard spikes and its hitters now and then misread your block. As a
-   hitter (OH, MB, OPP) keys **1 / 2 / 3** call your set, the same calls as in the
+   the tape in a jump is set, and the middle keeps its quick. Below Pro the AI is a little
+   kinder to you than to itself, more so the lower the level: it shanks more
+   of your hard spikes and its
+   hitters now and then misread your block (at Pro it plays you as it plays
+   anyone). **Level** (on the Mini Rally panel, or `&level=` in the link):
+   the league both teams play in, Rec, Club (to start), College or Pro. Your
+   team passes and digs like a Pro side at every level (the points are yours to
+   win, not handed to the other side); everything else, its hitters and block
+   included, plays at the level, the same as theirs. Higher up the AI reacts
+   and reads sooner, jumps higher, blocks, stuffs and digs more, and dives for
+   more; its setter sets faster and runs more plays (a Rec setter sets the
+   pins and the pipe high and the middle its 1; a Pro setter sets every pin
+   fast in system, and its middle moves the quick around: the 1, the push, the
+   shoot, the back 1); its hitters hit harder, to the open court, around the
+   block and at the seams. At Pro the block goes up three on a high ball to a
+   pin: when their setter calls HIGH the wings bunch in, and the far one runs to
+   the third place in the block, counted from the pin blocker, if it can get
+   there in time; the three go up side by side. As a pin blocker you can make
+   the third: you stop at the middle's shoulder instead of running through it. Lower down the block is smaller,
+   softer and later (its hands are narrower and stay on its side of the tape,
+   its blockers react to the set later, misread it and mistime the jump, it
+   hardly ever stuffs), the same block against anyone's attack, and its diggers shank your hard
+   spike, so at Rec a decent hit scores; a Rec defender even plays a ball
+   landing up to 1.2 m out. Lower down a hitter plays it safe:
+   it hardly ever hits out, and in place of many tips it plays a light hit, a
+   soft roll shot at one of your back-row defenders, so you still have to move
+   to it; a Rec hitter who cannot get
+   to a ball off a bad pass sets it back over with the hands. Its serves get
+   faster and tougher (a Rec float is 45-54 km/h at the middle of the court,
+   a Club serve 80 at most, a College jump serve 68-100, a Pro jump serve
+   76-112, about 94 on average, as in the men's international game, and one in
+   20 up to 125; jump serves, seams, deep). From College up a server never
+   stands to serve: it is a jump serve or a jump float. Both teams pass well at every level,
+   so most attacks come in system. A semi-system pass is played as in system
+   at Rec and as a high ball at Club. Below College every set to you comes
+   down on its spot, in system and out; at College it misses half as much as
+   to anyone, at Pro as much. College is the game as it was before the
+   levels, a little softer: players who jump and hit a little less, a block
+   halfway to Club's, a floor defence a step below Pro's, the serves it had
+   (jump floats where it had standing ones). From College a team sees across the net: the
+   off blocker drops off the net to dig, their pin blocker learns where you
+   hit, the setter sets away from a middle who has guessed and sets the
+   hitter in front of the lowest block, and the server goes at the passer who
+   has passed worst. From Club up the team covers its hitter every time (a Rec
+   side does not cover).
+   Your own timing never changes with the level (that is the set difficulty
+   and the assists), and the AI never misses a serve at any level. As a hitter
+   (OH, MB, OPP) keys **1 / 2 / 3** call your set, the same calls as in the
    Spike Drill: press before the setter touches the ball; the call sticks
    until you change it (1 is your position's default). Fast calls (go, fast
    back) need you running as the setter touches the ball; a quick goes to
@@ -753,6 +798,15 @@ screen show them. Only your player uses them; AI players keep the defaults.
    under Play: one set, best of three or best of five. A set is won at 25 with
    two clear, the deciding set at 15; who serves first is tossed for, and the
    next set starts with the other team's serve.
+   **Level** (on the Play panel, as for the Mini Rally, or `&level=` in the
+   link): both teams play in that league, Club to start, as they do in the Mini
+   Rally (your team passes and digs at Pro); the title line names it. **X**
+   rewinds a match as it rewinds the Mini Rally, and a point taken back takes
+   its score with it: the set, the rotation and the server, who is off for the
+   libero, a change of ends (the hall turns back) and your numbers for the end
+   screen. Until the end screen comes up, three seconds after the last point,
+   that point can still be taken back; a new match (**PLAY AGAIN**, N) starts
+   with nothing on the tape.
    * **Rotation.** Both teams line up setter at 1, an outside at 2, a middle at
      3, the opposite at 4, the other outside at 5 and the other middle at 6, and
      turn one place clockwise every time they win the serve back. So everyone
@@ -1437,13 +1491,13 @@ folder (`import { AI } from '../config'`), which is its [`index.ts`](src/config/
 | [`input.ts`](src/config/input.ts) | `TOUCH` | The input: the touch controls as it reads them |
 | [`body.ts`](src/config/body.ts) | `POSITIONS`, `BODY`, `PLAYER` | The simulation: an athlete's body, the positions, the custom body, how it moves, jumps, dives and turns |
 | [`skills.ts`](src/config/skills.ts) | `TIMING`, `SET_LEVEL_IDS`, `SET_LEVELS`, `BLOCK`, `CONTACT`, `SERVE_KINDS`, `SERVE`, `ASSIST`, `PLAYBOOK` | The simulation: the timing windows, the block's hands and how the ball comes off them, what a touch does to the ball, the serves, the plays, what assist does for the body |
-| [`ai.ts`](src/config/ai.ts) | `AI` | The brains: how the AI players read, decide and err |
+| [`ai.ts`](src/config/ai.ts) | `AI`, `FACETS`, `YOURS_AT_PRO`, `LEVEL_IDS`, `LEVELS` | The brains: how the AI players read, decide and err, as a Pro side plays (and the drills' AI); the levels of play of the Mini Rally and the Match, each a set of overrides of `AI` numbers facet by facet (body, serve, pass, set, attack, block, dig), and the facets your team plays at Pro at every level (pass and dig). Each team carries its own copy (`tuningFor` in `src/core/level.ts`, docs/adr/0018) |
 | [`drills.ts`](src/config/drills.ts) | `SERVE_DRILL`, `COACH_TOSS`, `RUN_UP_GO`, `SET_PICK`, `BLOCK_DRILL`, `FREE_PLAY`, `SETTER_DRILL`, `RECEIVE_DRILL`, `SPIKE_DRILL`, `MINI_RALLY`, `BEST_OF`, `MATCH`, `TUTORIAL` | The drills: each drill's own numbers, the match's rules and rotations, and the lessons' |
 | [`display.ts`](src/config/display.ts) | `CAMERA`, `BALL_LOOK`, `ARENA`, `CHARACTER`, `FX`, `AUDIO` | The display: the camera, the ball, the hall, the athletes, the effects, the sound |
 | [`venues.ts`](src/config/venues.ts) | `VENUES`, `VENUE_IDS` | The display: the five venues, looks and sound, except for the open sky |
 | [`app.ts`](src/config/app.ts) | `GRAPHICS_LEVEL_IDS`, `GRAPHICS_SETTINGS`, `QUALITY`, `RESUME`, `DEFAULT_SETTINGS`, `HELP_LEVELS`, `HELP_LEVEL_IDS`, `SETTING_RANGES`, `TOUCH_CONTROL_MODES` | The app: the count back into a live rally, the graphics levels and their governor, the player's stored settings, and the help levels that set every assist at once |
 
-Player-facing settings (sensitivity, FOV, invert Y, key hints, net height; under
+Player-facing settings (sensitivity, FOV, invert Y, key hints, the flashback tip, net height; under
 Assists: the help level; for hitting, passing and blocking: aim assist, approach assist, spike timing collar, spike
 slow-mo, run-up spot and timing, landing marker; for setting: set difficulty, set ring
 and bar, set slow-mo, auto jump set, set aim assist, set arc and hitter marker,
@@ -1658,9 +1712,23 @@ a new trace run, or a line `Unchecked: <reason>` that says why no check can hold
   the unit tests, trace runs and end-to-end checks that hold it, or says
   `manual` and why. The test fails when something that exists has no entry, and
   when an entry names a check that is not there.
+* Levels of play (docs/adr/0018): `tests/levels.test.ts` (part of `npm test`)
+  holds the levels table (each number in one facet, `LEVEL_ORDER`: which way
+  every tuned number goes from Rec to Pro, so a new override needs a direction),
+  each team's own tuning (your team passes and digs at Pro, nothing writes `AI`)
+  and a few league facts from seeded all-AI rallies (a Rec side plays soft far
+  more often than a Pro one (tips and light hits), hardly hits out, kills far less, and sets the ball over rather than letting
+  it drop). `tests/architecture.levels.test.ts` fails if a file reads a tuned
+  number from `AI` itself instead of the team's tuning, or a brain imports `AI`.
+  `npm run levels` prints the level card: an hour of all-AI Mini Rally a level on
+  four seeds, your slot played by a Pro stand-in, team by team (points won,
+  kills, errors, stuffs, soft attacks (tips and light hits), quicks, in system, digs, dives, set-overs) and
+  pooled. Run it after an AI change: if a level's card moved, re-tune the facet
+  that owns the cause.
 * URL shortcuts for quick testing: `?mode=spike&pos=OH&cam=fp&bot=perfect`
   (modes: free, spike, block, receive, setter, serve, rally, match; bots: perfect, good,
-  sloppy, tip; `&hand=left` plays as a lefty, `&venue=seaside` moves the court for that visit). Unknown values are ignored: an
+  sloppy, tip; `&hand=left` plays as a lefty, `&venue=seaside` moves the court for that visit, `&level=rec` plays the Mini Rally or the Match at
+  that level: rec, club, college, pro). Unknown values are ignored: an
   unknown mode opens the menu, an unknown position falls back to OH.
   `?tutorial=0` starts the first-run lesson at the welcome (0 welcome,
   1 together, 2 slow motion, 3 full speed); add `&lesson=float`,

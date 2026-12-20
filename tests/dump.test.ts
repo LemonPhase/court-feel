@@ -357,7 +357,7 @@ describe('their answer to the dump: a read, a reaction time, and a blocker who m
     const s = scene();
     const setter = s.athlete('S', 1, { x: 1, z: 0.6 });
     const hitter = s.athlete('OH', 1, { x: -3, z: 1 });
-    const scout = new Scout();
+    const scout = new Scout(AI);
     /** their second ball, played `off` m off the net, and what our scouting of the setter says after it */
     const touch = (kind: 'tip' | 'set', off = 0.5, front = true, athlete = setter) => {
       s.send({ from: { x: 1, y: 2.7, z: off }, v: { x: -2, y: 1, z: kind === 'tip' ? -4 : 0 } }, { athlete, kind, side: 1 });

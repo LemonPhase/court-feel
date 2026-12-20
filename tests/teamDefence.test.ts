@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
-import { AI, BALL, COURT, MATCH, PLAYER, SIM, type PositionId } from '../src/config';
+import { AI, BALL, COURT, MATCH, PLAYER, SIM, type AiTuning, type PositionId, type ServeKind } from '../src/config';
+import { tuningFor } from '../src/core/level';
 import { wrapAngle, yawFromDir } from '../src/core/mathx';
 import type { Athlete } from '../src/game/athlete';
 import type { TouchKind } from '../src/game/ballEntity';
@@ -11,7 +12,7 @@ import { Rotation } from '../src/game/rotation';
 import { makeBall, stepBall, type V3 } from '../src/physics/ball';
 import { solveApex } from '../src/physics/solve';
 import { SetterBrain } from '../src/ai/setter';
-import { SLOTS, type Slot } from '../src/ai/team';
+import { digsIt, SLOTS, type Slot } from '../src/ai/team';
 import { headlessGame } from './headlessGame';
 import { DT, scene, type Formation } from './scene';
 
@@ -1618,7 +1619,7 @@ describe('a hard ball is played as well as it can be, and no better (Mini Rally)
    * its call: a high ball to the outside's pin (`toUser`: the outside is you). `drop` drops the
    * ball onto its hands and plays on until it is set (the hands meet it where it comes nearest them).
    */
-  const liberoSetting = (sloppy: number, toUser = false) => {
+  const liberoSetting = (sloppy: number, toUser = false, ai?: AiTuning) => {
     const s = scene({ seed: 3 });
     const lane = laneFor('OH', 1);
     const target = { x: lane.x, y: 3.25, z: lane.z };
@@ -1630,6 +1631,7 @@ describe('a hard ball is played as well as it can be, and no better (Mini Rally)
       { x: 0, z: 4 },
       {
         brain: (a) => {
+          if (ai) a.ai = ai;
           const sb = new SetterBrain(a, { x: 0, z: 4 }, Math.PI / 2);
           sb.sloppy = sloppy;
           sb.call = () => ({ target, apex: target.y + lane.apexAbove, hitter });
@@ -1648,8 +1650,8 @@ describe('a hard ball is played as well as it can be, and no better (Mini Rally)
    * `n` sets by the libero from behind the 3 m line to the outside's pin, `sloppy` as hard as the
    * ball made it: how far each passes from where it was meant to meet the hitter's hand
    */
-  const liberoSets = (sloppy: number, toUser: boolean, n = 30) => {
-    const { s, L, target, drop } = liberoSetting(sloppy, toUser);
+  const liberoSets = (sloppy: number, toUser: boolean, n = 30, ai?: AiTuning) => {
+    const { s, L, target, drop } = liberoSetting(sloppy, toUser, ai);
     const misses: number[] = [];
     for (let i = 0; i < n; i++) {
       // the ball drops onto the libero's hands
@@ -1690,6 +1692,12 @@ describe('a hard ball is played as well as it can be, and no better (Mini Rally)
   it('a set to you misses as a set to an AI hitter does: no special treatment (MatusGib, 2026-12-13)', () => {
     expect(liberoSets(1, true)).toEqual(liberoSets(1, false));
     expect(liberoSets(0, true)).toEqual(liberoSets(0, false));
+  });
+
+  it("at Rec a backup's set to you off a hard ball comes down on its spot (`AI.setToYou`); to an AI hitter it still misses", () => {
+    const rec = tuningFor('rec', 'yours');
+    expect(Math.max(...liberoSets(1, true, 20, rec))).toBeLessThan(0.03);
+    expect(avg(liberoSets(1, false, 20, rec))).toBeGreaterThan(0.6);
   });
 
   it('an AI dive keeps the ball alive and no more: it pops up somewhere toward the middle, never the same place twice, not to the setter; your own dive still passes to the setter', () => {
@@ -2408,20 +2416,20 @@ describe("your ball or the libero's (Mini Rally)", () => {
 });
 
 describe('a jump serve is read off the toss (Mini Rally)', () => {
-  /** our receive formation with their server tossing: for a jump serve, or a float */
-  const tossed = (jump: boolean) => {
+  /** our receive formation with their server tossing: for a jump serve, a float or a jump float */
+  const tossed = (kind: ServeKind) => {
     const t = homeTeam({ away: {} });
     const away = t.away!;
     t.team.place('receive');
     away.serving = true;
     t.s.sim.ballLive = false;
     // their server walks back behind the line, waits and tosses
-    const server = away.brains.get(away.serve(new THREE.Vector3(0, 0, 6), jump))!.server;
+    const server = away.brains.get(away.serve(new THREE.Vector3(0, 0, 6), kind))!.server;
     const up = t.s.run(8, () => server.phase !== 'walk' && server.phase !== 'wait');
     expect(up).toBe(true);
     // the toss tells it, on the step the ball leaves the hand: nobody waits for the run-up to know
     expect(server.phase).toBe('toss');
-    expect(t.team.jumpServe).toBe(jump);
+    expect(t.team.jumpServe).toBe(kind === 'jump');
     t.run(0.3);
     // (the toss still in the air, the serve not yet hit)
     expect(t.ball.lastTouch?.kind).toBe('feed');
@@ -2429,7 +2437,7 @@ describe('a jump serve is read off the toss (Mini Rally)', () => {
   };
 
   it('the three passers step back for a jump serve; the setter and the front row stay', () => {
-    const t = tossed(true);
+    const t = tossed('jump');
     expect(t.team.jumpServe).toBe(true);
     for (const slot of ['OH1', 'OH2', 'L'] as const) {
       const book = t.team.formSpot('receive', slot);
@@ -2439,10 +2447,12 @@ describe('a jump serve is read off the toss (Mini Rally)', () => {
     for (const slot of ['S', 'MB', 'OPP'] as const) expect(t.brain(slot).spot, slot).toEqual(t.team.formSpot('receive', slot));
   });
 
-  it('for a float they stay where they are', () => {
-    const t = tossed(false);
-    expect(t.team.jumpServe).toBe(false);
-    for (const slot of SLOTS) expect(t.brain(slot).spot, slot).toEqual(t.team.formSpot('receive', slot));
+  it('for a float they stay where they are, and for a jump float too: it is a float off a run-up', () => {
+    for (const kind of ['float', 'jumpFloat'] as const) {
+      const t = tossed(kind);
+      expect(t.team.jumpServe, kind).toBe(false);
+      for (const slot of SLOTS) expect(t.brain(slot).spot, `${kind} ${slot}`).toEqual(t.team.formSpot('receive', slot));
+    }
   });
 });
 
@@ -2768,6 +2778,27 @@ describe('after the ball (Mini Rally)', () => {
     t.touch('serve', -1, { x: 0, y: 3.2, z: -9.5 }, { x: -0.6, y: 0.75, z: 5.3 }, 3.6);
     t.run(0.05);
     expect(t.team.receiver).toBe(mid);
+  });
+});
+
+describe('a dig or a pass (the level of play)', () => {
+  // On a real court a ball off your own block into your court is still their hit: the back row reads
+  // it off the hands and digs it, as it digs their spike. A serve, a free ball or a team-mate's
+  // touch is passed. Below Pro a dig is worse than a pass (`AI.digSkill`), so it matters which.
+  it('their spike, their tip and a ball off either block are dug; their serve, a free ball and our own touches are passed', () => {
+    const us = 1;
+    const them = -1;
+    expect(digsIt({ side: them, kind: 'spike' }, us)).toBe(true);
+    expect(digsIt({ side: them, kind: 'tip' }, us)).toBe(true);
+    // their block of our attack, back into our court (a cover)
+    expect(digsIt({ side: them, kind: 'block' }, us)).toBe(true);
+    // their spike off our own block, into our court
+    expect(digsIt({ side: us, kind: 'block' }, us)).toBe(true);
+    expect(digsIt({ side: them, kind: 'serve' }, us)).toBe(false);
+    expect(digsIt({ side: them, kind: 'pass' }, us)).toBe(false);
+    expect(digsIt({ side: us, kind: 'pass' }, us)).toBe(false);
+    expect(digsIt({ side: us, kind: 'set' }, us)).toBe(false);
+    expect(digsIt(null, us)).toBe(false);
   });
 });
 

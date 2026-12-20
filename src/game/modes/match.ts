@@ -1,5 +1,6 @@
-import { AI, BALL, COURT, MATCH, MINI_RALLY, SERVE, SERVE_DRILL, SERVE_KINDS, type PositionId, type ServeKind } from '../../config';
+import { AI, BALL, COURT, LEVELS, MATCH, MINI_RALLY, SERVE, SERVE_DRILL, SERVE_KINDS, type PositionId, type ServeKind } from '../../config';
 import { moveTo } from '../../ai/brain';
+import { serveKind } from '../../ai/server';
 import { giveWay, type Mate } from '../../ai/giveWay';
 import { SLOTS, type TeamAI } from '../../ai/team';
 import { kbd } from '../../core/kbd';
@@ -81,7 +82,7 @@ class Off implements Brain {
  * the server's eight seconds) and the score.
  *
  * Changing ends: in the simulation the home team stays on +z (the rule of the frame: AGENTS.md),
- * and the hall is turned round the court (`changeEnds`, docs/adr/0018). What is not called: a net
+ * and the hall is turned round the court (`changeEnds`, docs/adr/0019). What is not called: a net
  * touch by a player (no mode calls it yet).
  */
 export class Match extends MiniRally {
@@ -125,8 +126,8 @@ export class Match extends MiniRally {
    * seated: change it before `newMatch`.
    */
   freeAtToss: boolean = MATCH.freeAtToss;
-  /** the serve an AI server has in mind for the next ball is a jump serve (`planServe`) */
-  private jumpNext = false;
+  /** the serve an AI server has in mind for the next ball (`planServe`) */
+  private kindNext: ServeKind = 'float';
   /** the end of this match has been announced (`matchEnd`) */
   private ended = false;
 
@@ -156,6 +157,8 @@ export class Match extends MiniRally {
   /** a new match, from 0 : 0 and the line-up. `first`: who serves first (the toss is the game's dice otherwise) */
   newMatch(first?: Side): void {
     this.kickOff(first);
+    // (the flashback is the new match's: X does not go back into the one that is over)
+    this.clearFlashback();
     this.prepare(true);
   }
 
@@ -399,6 +402,20 @@ export class Match extends MiniRally {
     this.updateScore();
   }
 
+  /**
+   * A flashback (X, the Mini Rally's) in a match: the score, the sets, the rotations, who is off,
+   * the pins swapped and your numbers are the drill's and the simulation's, and go back with them.
+   * The hall is drawn, not played: it is turned back to the ends of that moment (a change of ends
+   * since then is taken back with the point that brought it), and the title and the line at the
+   * top are said again as they stood then.
+   */
+  protected override rewound(): void {
+    const g = this.g;
+    g.events.emit('changeEnds', { ends: this.ends });
+    g.hud.setTitle(this.title());
+    g.hud.topCall(this.topSaid);
+  }
+
   protected override sayJump(up: boolean): void {
     this.jumpUp = up;
     this.sayTop();
@@ -516,7 +533,7 @@ export class Match extends MiniRally {
   protected override title(): string {
     const n = this.match.bestOf;
     const length = n === 1 ? 'one set' : `best of ${n}`;
-    return `Match · ${length} · ${this.g.me.stats.name} · ${this.place()}`;
+    return `Match · ${length} · ${LEVELS[this.g.settings.level].label} · ${this.g.me.stats.name} · ${this.place()}`;
   }
 
   protected override get userSlot(): Slot {
@@ -563,7 +580,7 @@ export class Match extends MiniRally {
       me.role === 'L'
         ? `${kbd('E')} pass · ${kbd('RMB')} set · no attack above the net`
         : `${kbd('E')} pass · ${kbd('LMB')} attack from behind the 3 m line · ${kbd('RMB')} set`;
-    return `Back row · ${kbd('WASD')} move · ${play} · ${kbd('V')} camera${calls}`;
+    return `Back row · ${kbd('WASD')} move · ${play} · ${kbd('X')} rewind · ${kbd('V')} camera${calls}`;
   }
 
   /** who is setting for us, by what they are (a middle who served holds the libero's place for that rally) */
@@ -593,22 +610,25 @@ export class Match extends MiniRally {
 
   /**
    * The serve an AI server will hit next, decided as the point before ends (a jump serve
-   * `AI.serve.jump` of the time, as in the Mini Rally, which decides at the whistle), so the server
+   * `AI.serve.jump` of the time, else its level's float, from the serving team's tuning, as in the
+   * Mini Rally, which decides at the whistle), so the server
    * goes straight to where that serve starts from and is there for the whistle: by the end line for
    * a float (`MATCH.serverSpot`), a run-up back for a jump serve (`AI.serve.jumpBack`). A server
    * knows what they are going to serve before they take the ball.
    */
   private planServe(): void {
     if (this.match.over || this.userServes) return;
-    this.jumpNext = this.g.rng.next() < AI.serve.jump;
     const q = this.squad(this.servingSide);
+    this.kindNext = serveKind(q.team.ai, this.g.rng);
     const line = q.team.lineUp;
     const by = MATCH.serverSpot;
-    if (line) line.server = { x: by.x, z: by.z + (this.jumpNext ? AI.serve.jumpBack - SERVE.float.back : 0) };
+    // (as far back as `ServerBrain.serve` starts that serve: a jump serve's run-up, a jump float's step)
+    const back = this.kindNext === 'jump' ? q.team.ai.serve.jumpBack : SERVE[this.kindNext].back;
+    if (line) line.server = { x: by.x, z: by.z + back - SERVE.float.back };
   }
 
-  protected override serveIsJump(): boolean {
-    return this.jumpNext;
+  protected override nextServe(): ServeKind {
+    return this.kindNext;
   }
 
   /**
