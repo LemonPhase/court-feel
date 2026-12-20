@@ -45,10 +45,11 @@ test, and two seats or two matches (#18) cannot hold two levels at once.
   softer pair of hands the ball meets where they are, never a dice roll.
 - What a level is for is written as outcomes, not numbers: the level card
   (`npm run levels`) plays seeded all-AI rallies at each level and prints, for
-  each team, the points, the kills, the errors, the tips, the attacks dug and
-  how often the attack was in system. `tests/levels.test.ts` holds the facts
-  that must stay true whatever the numbers are (at Rec the other team tips far
-  more than at Pro, hardly hits out, kills far less, sets a ball it cannot hit
+  each team, the points, the kills, the errors, the attacks played soft (tips
+  and light hits), the attacks dug and how often the attack was in system.
+  `tests/levels.test.ts` holds the facts that must stay true whatever the
+  numbers are (at Rec the other team plays soft far more often than at Pro
+  (tips and light hits), hardly hits out, kills far less, sets a ball it cannot hit
   back over, and most attacks are in system). When an AI change moves an
   outcome, the card shows which level moved, and the facet to re-tune is the
   one that owns the cause, never the outcome. The card fails when a level is
