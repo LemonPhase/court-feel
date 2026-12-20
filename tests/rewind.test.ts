@@ -10,9 +10,11 @@ const hands = (o: Partial<TapeHands> = {}): TapeHands => ({
   back: false,
   forward: false,
   drag: 0,
+  grip: false,
   seek: null,
   prev: false,
   next: false,
+  watch: null,
   play: false,
   close: false,
   ...o,
@@ -161,6 +163,90 @@ describe('the rewind slider (#62)', () => {
     r.step(FRAME, hands({ seek: 45 }));
     hold(r, 0.8);
     expect(Math.abs(r.cursor - 45)).toBeLessThanOrEqual(every / 2 + 1e-6);
+  });
+});
+
+describe('watching the tape (#62)', () => {
+  const { slow, real, fast } = FX.rewind.watch;
+  /** the tape 6 s back, standing */
+  const back = () => {
+    const r = opened();
+    r.step(FRAME, hands({ seek: NOW - 6 }));
+    hold(r, 0.8);
+    return r;
+  };
+
+  it('plays at the speed it happened, in slow motion and fast, by itself', () => {
+    for (const [watch, speed] of [
+      ['real', real],
+      ['slow', slow],
+      ['fast', fast],
+    ] as const) {
+      const r = back();
+      const at = r.cursor;
+      r.step(FRAME, hands({ watch }));
+      hold(r, 1 - FRAME);
+      expect(r.cursor - at, watch).toBeCloseTo(speed, 2);
+    }
+    expect(real).toBe(1);
+    expect(slow).toBeLessThan(real);
+    expect(fast).toBeGreaterThan(real);
+  });
+
+  it('the key of the speed it plays at stops it, on a moment you can play from; another changes the speed', () => {
+    const r = back();
+    r.step(FRAME, hands({ watch: 'real' }));
+    hold(r, 0.6);
+    r.step(FRAME, hands({ watch: 'slow' }));
+    expect(r.watching).toBe('slow');
+    r.step(FRAME, hands({ watch: 'slow' }));
+    expect(r.watching).toBe(null);
+    hold(r, 0.6);
+    expect(kept(r.cursor)).toBe(true);
+    const at = r.cursor;
+    hold(r, 1);
+    expect(r.cursor).toBe(at);
+  });
+
+  it('goes on playing after you run it back, jump to a touch or drag it, and stands still under your hand', () => {
+    const r = back();
+    r.step(FRAME, hands({ watch: 'real' }));
+    hold(r, 0.5, { back: true });
+    let at = r.cursor;
+    hold(r, 0.5);
+    expect(r.cursor - at).toBeCloseTo(0.5, 2);
+    r.step(FRAME, hands({ next: true }));
+    hold(r, 1.5);
+    expect(r.watching).toBe('real');
+    at = r.cursor;
+    hold(r, 0.5, { grip: true });
+    expect(r.cursor).toBe(at);
+    hold(r, 0.5);
+    expect(r.cursor - at).toBeCloseTo(0.5, 2);
+  });
+
+  it('stops at now, and from now it starts at the beginning', () => {
+    const r = back();
+    r.step(FRAME, hands({ watch: 'fast' }));
+    expect(hold(r, 6)).toBe(null);
+    expect(r.cursor).toBe(NOW);
+    expect(r.watching).toBe(null);
+    r.step(FRAME, hands({ watch: 'real' }));
+    hold(r, 1.5);
+    expect(r.cursor).toBeGreaterThan(MOMENTS[0] + 0.5);
+    expect(r.cursor).toBeLessThan(MOMENTS[0] + 1.6);
+  });
+
+  it('play while you watch: you come back at the moment you pressed it, to a quarter of a second', () => {
+    const r = back();
+    r.step(FRAME, hands({ watch: 'real' }));
+    hold(r, 1.37);
+    const at = r.cursor;
+    r.step(FRAME, hands({ play: true }));
+    expect(r.phase).toBe('ready');
+    expect(hold(r, FX.rewind.ready + 0.1)).toBe('play');
+    expect(Math.abs(r.cursor - at)).toBeLessThanOrEqual(every / 2 + 1e-6);
+    expect(kept(r.cursor)).toBe(true);
   });
 });
 

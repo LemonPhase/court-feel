@@ -2,18 +2,24 @@ import { FX } from '../config';
 import { clamp, clamp01, damp, lerp } from '../core/mathx';
 import { isStop, type TapeMark } from '../fx/tapeMarks';
 
+/** how the tape plays by itself: slow motion, as fast as it was, fast forward (`FX.rewind.watch`) */
+export type Watch = 'slow' | 'real' | 'fast';
+
 /** what the player's hands do to the tape this frame */
 export interface TapeHands {
   /** held: run it back, run it forward */
   back: boolean;
   forward: boolean;
-  /** dragged by this much (s of tape) */
+  /** dragged by this much (s of tape); and held down, moving or not: it stands still under a hand */
   drag: number;
+  grip: boolean;
   /** a tap on the track: go to this moment */
   seek: number | null;
   /** to the touch before, to the touch after */
   prev: boolean;
   next: boolean;
+  /** watch it at this speed; pressed for the speed it plays at, it stops */
+  watch: Watch | null;
   /** play on from here; back to now */
   play: boolean;
   close: boolean;
@@ -26,6 +32,8 @@ export interface TapeHands {
  * back there when `step` says `play`.
  *
  * It opens at now and goes nowhere by itself (players of F1 25 dislike that it jumps to the far end).
+ * It can be watched as it happened, in slow motion or fast, and it goes on playing after your hands
+ * move it: run it back a little and it plays from there.
  * The game can only go back to the moments it was kept at (every `MINI_RALLY.flashback.every` s), so a
  * tape let go settles on the nearest: what is on the screen is exactly where you come back.
  */
@@ -39,6 +47,8 @@ export class Rewind {
   marks: readonly TapeMark[] = [];
   /** how far through the wait for your hands (0..1) */
   readied = 0;
+  /** the speed the tape plays at by itself (null: it stands) */
+  watching: Watch | null = null;
   private moments: readonly number[] = [];
   /** where the tape is going by itself (null: it is in your hands) */
   private goal: number | null = null;
@@ -59,6 +69,7 @@ export class Rewind {
     this.moments = moments.slice();
     this.marks = marks;
     this.goal = null;
+    this.watching = null;
     this.closing = false;
     this.heldS = 0;
     this.readied = 0;
@@ -97,6 +108,11 @@ export class Rewind {
     }
     this.readied = 0;
 
+    if (h.watch) {
+      this.watching = h.watch === this.watching ? null : h.watch;
+      // (with nothing after it to watch: from the start, as any player does)
+      if (this.watching && this.now - (this.goal ?? this.cursor) < 0.02) this.goal = this.from;
+    }
     if (h.seek !== null) this.goal = this.settle(h.seek);
     else if (h.prev || h.next) this.goal = this.stop(this.goal ?? this.cursor, h.next);
     else if (dir || h.drag) {
@@ -107,8 +123,21 @@ export class Rewind {
       return null;
     }
     this.heldS = 0;
+    if (this.watching && !h.play) {
+      // (first to where it was sent, then on from there)
+      if (this.goal !== null) {
+        this.glide(dt);
+        if (this.cursor !== this.goal) return null;
+        this.goal = null;
+      }
+      if (h.grip) return null;
+      this.cursor = Math.min(this.now, this.cursor + R.watch[this.watching] * dt);
+      if (this.cursor === this.now) this.watching = null;
+      return null;
+    }
     this.goal ??= this.settle(this.cursor);
     if (h.play) {
+      this.watching = null;
       if (this.goal === this.now) this.closing = true;
       else this.phase = 'ready';
       return null;

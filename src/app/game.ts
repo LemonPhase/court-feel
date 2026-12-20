@@ -68,7 +68,7 @@ import type { UserActions } from '../game/userActions';
 import { lessonStore } from './lessonStore';
 import { HELD_KEYS, heldKeys, heldMask, onAPhone, type HeldKey } from './heldKeys';
 import { Pace } from './pace';
-import { Rewind, type TapeHands } from './rewind';
+import { Rewind, type TapeHands, type Watch } from './rewind';
 import { pixelRatioFor, QualityGovernor } from './quality';
 import { BlockBot, isBotQuality, ServeBot, SpikeBot, TouchBot, type BotQuality } from './bot';
 import { BallPath } from '../fx/ballPath';
@@ -1019,7 +1019,7 @@ export class Game implements AiHost {
   touchRewind(x: number, y: number): void {
     const b = this.rewindBar.buttonAt(x, y);
     if (b) {
-      const key = { prev: 'KeyQ', next: 'KeyE', close: 'KeyX', play: 'Space' }[b];
+      const key = { slow: 'KeyS', real: 'KeyW', fast: 'KeyF', prev: 'KeyQ', next: 'KeyE', close: 'KeyX', play: 'Space' }[b];
       this.input.down(key);
       this.input.up(key);
     } else this.rewindSeek = this.rewindBar.timeAt(x, y);
@@ -1096,6 +1096,7 @@ export class Game implements AiHost {
     const holds = this.hud.keyLabels ? onAPhone(keys) : keys.map((k) => ({ label: null, keys: [k] }));
     this.rewindBar.update({
       cursor: rewind.cursor,
+      watching: rewind.watching,
       ready: rewind.phase === 'ready' && gone > 0,
       readied: rewind.readied,
       holds: holds.map((h) => ({ label: h.label ?? this.heldLabel(h.keys[0]), down: h.keys.every((k) => this.holding(k)) })),
@@ -1113,26 +1114,29 @@ export class Game implements AiHost {
     this.rewindSeek = null;
     const any = (...keys: string[]) => keys.some((k) => input.isDown(k));
     const scrub = this.rewind.phase === 'scrub';
+    const pressed = (k: string, w: Watch) => (scrub && input.consumePress(k) ? w : null);
     return {
       back: scrub && (this.rewindHeld || any('KeyA', 'ArrowLeft')),
       forward: scrub && any('KeyD', 'ArrowRight'),
       drag: scrub && input.isDown('Mouse0') ? dx * tape : 0,
+      grip: input.isDown('Mouse0'),
       seek: scrub ? seek : null,
       prev: scrub && input.consumePress('KeyQ'),
       next: scrub && input.consumePress('KeyE'),
+      watch: pressed('KeyW', 'real') ?? pressed('KeyS', 'slow') ?? pressed('KeyF', 'fast'),
       play: scrub && input.consumePress('Space'),
       close: input.consumePress('KeyX'),
     };
   }
 
-  /** the ratchet of the tape, a tick for every moment kept, and a ball on the hands as it passes a touch */
+  /** a ball on the hands as it passes a touch, and run by hand the ratchet of the tape, a tick for every moment kept */
   private rewindSounds(was: number): void {
     const { cursor, marks } = this.rewind;
     if (cursor === was) return;
     const [a, b] = was < cursor ? [was, cursor] : [cursor, was];
     const { every } = MINI_RALLY.flashback;
     if (marks.some((m) => m.t > a && m.t <= b)) this.fx.audio.tapeTick(true);
-    else if (Math.floor(a / every) !== Math.floor(b / every)) this.fx.audio.tapeTick(false);
+    else if (!this.rewind.watching && Math.floor(a / every) !== Math.floor(b / every)) this.fx.audio.tapeTick(false);
   }
 
   /** the game goes back to `t`, the moment on the screen, and plays on from it in this very frame */

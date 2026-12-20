@@ -1,3 +1,4 @@
+import { FX } from '../config';
 import { clamp, clamp01, lerp } from '../core/mathx';
 import { markName, momentLine, nextMark, scoreAt, type TapeMark } from '../fx/tapeMarks';
 import type { BallPoint } from '../fx/replay';
@@ -5,6 +6,8 @@ import type { BallPoint } from '../fx/replay';
 /** what the slider shows of the tape this frame */
 export interface TapeView {
   cursor: number;
+  /** the speed it plays at by itself (null: it stands) */
+  watching: TapeSpeed | null;
   ready: boolean;
   /** how far through the wait for your hands (0..1) */
   readied: number;
@@ -12,8 +15,19 @@ export interface TapeView {
   holds: readonly { label: string; down: boolean }[];
 }
 
-export type TapeButton = 'prev' | 'next' | 'close' | 'play';
-const BUTTONS: readonly TapeButton[] = ['prev', 'next', 'close', 'play'];
+type TapeSpeed = keyof typeof FX.rewind.watch;
+export type TapeButton = TapeSpeed | 'prev' | 'next' | 'close' | 'play';
+/** the speeds, slow to fast, with their key and what the button says (the one in the middle: a play sign) */
+const SPEEDS: readonly (readonly [TapeSpeed, string, string])[] = [
+  ['slow', 'S', times(FX.rewind.watch.slow)],
+  ['real', 'W', ''],
+  ['fast', 'F', times(FX.rewind.watch.fast)],
+];
+const BUTTONS: readonly TapeButton[] = ['slow', 'real', 'fast', 'prev', 'next', 'close', 'play'];
+
+function times(speed: number): string {
+  return `${speed === 0.25 ? '\u00bc' : speed === 0.5 ? '\u00bd' : speed}\u00d7`;
+}
 
 const GOLD = '#ffd23f';
 const OURS = '#ff8a3d';
@@ -71,9 +85,16 @@ export class RewindBar {
     this.canvas.className = 'rw-track';
     this.root.appendChild(this.canvas);
     const foot = el('div', 'rw-foot', this.root);
+    const speeds = el('div', 'rw-speeds', foot);
+    for (const [id, key, text] of SPEEDS) {
+      const b = el('div', `rw-speed rw-${id}`, speeds);
+      el('kbd', 'only-kb', b, key);
+      el('i', 'rw-sign', b);
+      if (text) el('span', '', b, text);
+      this.buttons.set(id, b);
+    }
     const keys = el('div', 'rw-keys only-kb', foot);
-    keys.innerHTML =
-      '<span><kbd>A</kbd><kbd>D</kbd> Hold to run it back or forward</span>' + '<span><kbd>Q</kbd><kbd>E</kbd> Touch to touch</span>';
+    keys.innerHTML = '<span><kbd>A</kbd><kbd>D</kbd> Back, forward</span>' + '<span><kbd>Q</kbd><kbd>E</kbd> By touch</span>';
     for (const [id, key, label] of [
       ['prev', '', 'Touch before'],
       ['next', '', 'Touch after'],
@@ -140,6 +161,7 @@ export class RewindBar {
     const sub = this.subLine(v.cursor);
     if (this.sub.textContent !== sub) this.sub.textContent = sub;
     this.root.classList.toggle('ready', v.ready);
+    for (const [id] of SPEEDS) this.buttons.get(id)!.classList.toggle('on', v.watching === id);
     this.fill.style.transform = `scaleX(${v.readied.toFixed(3)})`;
     const html = !v.ready
       ? ''

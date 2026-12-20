@@ -1072,10 +1072,20 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
 .rw-sub { font-weight: 600; font-size: 15px; color: var(--text2); text-align: right; font-variant-numeric: tabular-nums; }
 .rw-track { display: block; width: 100%; height: 168px; margin-top: 6px; }
 .rw-foot { position: relative; display: flex; align-items: center; gap: 12px; min-height: 42px; margin-top: 10px; padding: 0 14px; font-size: 14px; font-weight: 600; }
-.rw-keys { display: flex; gap: 26px; margin-right: auto; color: var(--text2); }
+.rw-keys { display: flex; gap: 26px; margin: 0 auto 0 14px; color: var(--text2); white-space: nowrap; }
 .rewind kbd { display: inline-block; min-width: 22px; padding: 3px 6px; margin-right: 4px; border-radius: 4px; background: rgba(255,255,255,0.16); color: #fff;
   font: 800 12px/1.3 system-ui, sans-serif; text-align: center; }
 .rw-keys span kbd:last-of-type { margin-right: 8px; }
+.rw-speeds { display: flex; border-radius: 6px; overflow: hidden; background: rgba(255,255,255,0.08); }
+.rw-speed { display: flex; align-items: center; justify-content: center; gap: 8px; height: 42px; padding: 0 13px; font-weight: 800; font-variant-numeric: tabular-nums; }
+.rw-speed + .rw-speed { box-shadow: -1px 0 rgba(255,255,255,0.12); }
+.rewind .rw-speed kbd { margin-right: 0; }
+/* the sign: play, and on the speed it plays at, the two bars that stop it */
+.rw-sign { display: none; width: 12px; height: 14px; background: currentColor; clip-path: polygon(0 0, 100% 50%, 0 100%); }
+.rw-real .rw-sign, .rw-speed.on .rw-sign { display: block; }
+.rw-speed.on { background: #fff; color: #10151f; }
+.rw-speed.on .rw-sign { clip-path: polygon(0 0, 34% 0, 34% 100%, 66% 100%, 66% 0, 100% 0, 100% 100%, 0 100%); }
+.rewind .rw-speed.on kbd { background: rgba(16,21,31,0.85); }
 .rw-btn { position: relative; overflow: hidden; display: flex; align-items: center; height: 42px; padding: 0 16px; border-radius: 6px; white-space: nowrap;
   background: rgba(255,255,255,0.08); }
 .rw-btn kbd { margin-right: 9px; }
@@ -1095,12 +1105,13 @@ button:focus-visible, input:focus-visible, textarea:focus-visible { outline: 2px
   background: linear-gradient(to top, rgba(6,8,14,0.94) 0, rgba(6,8,14,0.86) 62%, rgba(6,8,14,0) 100%); }
 .rewind.ready::before { opacity: 0.35; }
 .rewind.ready .rw-head, .rewind.ready .rw-track { opacity: 0; }
-.rewind.ready .rw-keys, .rewind.ready .rw-btn:not(.rw-play) { display: none !important; }
+.rewind.ready .rw-keys, .rewind.ready .rw-speeds, .rewind.ready .rw-btn:not(.rw-play) { display: none !important; }
 /* the rest of the screen steps back: the slider says everything there is to say */
 body.rewinding .hud { opacity: 0; }
 .hud { transition: opacity 0.15s; }
 /* a narrow window drops what a key already says */
-@media (max-width: 900px) { .rw-keys { gap: 14px; } .rewind { padding-left: 16px; padding-right: 16px; } }
+@media (max-width: 1100px) { .rw-keys { gap: 12px; margin-left: 4px; } .rw-speed { padding: 0 10px; } .rw-btn { padding: 0 12px; } }
+@media (max-width: 980px) { .rw-keys { display: none; } .rw-close { margin-left: auto; } .rewind { padding-left: 16px; padding-right: 16px; } }
 /* a phone: thumbs, not keys. The buttons are a thumb high, the track shorter, the top bar and the play buttons away */
 body.touchmode .rewind { padding: 56px calc(10px + env(safe-area-inset-right, 0px)) calc(10px + env(safe-area-inset-bottom, 0px)) calc(10px + env(safe-area-inset-left, 0px)); }
 body.touchmode .rw-title { font-size: 19px; }
@@ -1108,6 +1119,7 @@ body.touchmode .rw-sub { font-size: 13px; }
 body.touchmode .rw-track { height: clamp(96px, 30vh, 150px); margin-top: 2px; }
 body.touchmode .rw-foot { gap: 8px; margin-top: 6px; font-size: 13px; }
 body.touchmode .rw-btn { height: 46px; padding: 0 14px; }
+body.touchmode .rw-speed { height: 46px; min-width: 50px; padding: 0 10px; }
 body.touchmode .rw-btn.only-tc { display: flex !important; }
 body.touchmode .rw-next { margin-right: auto; }
 body.rewinding .t-top, body.rewinding .t-band, body.rewinding .t-chips, body.rewinding .t-cluster, body.rewinding .t-stick { opacity: 0; }
@@ -1118,6 +1130,8 @@ body.rewinding .t-top, body.rewinding .t-band, body.rewinding .t-chips, body.rew
   .rw-foot { flex-wrap: wrap; }
   .rw-keys { display: none; }
   .rw-btn { flex: 1 1 40%; justify-content: center; }
+  .rw-speeds { flex: 1 1 100%; }
+  .rw-speed { flex: 1; }
   .rewind.ready .rw-foot { flex-wrap: nowrap; }
   .rewind.ready .rw-play { flex: none; }
 }

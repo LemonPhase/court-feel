@@ -896,10 +896,24 @@ export const FX = {
    * to a moment by itself. From touch to touch it stops `runIn` s before each: time to see the ball and
    * take the last steps (0.25 to 0.5 s of it is a player's reaction). After PLAY the picture waits `ready`
    * s for your hands. `grey` is how far the colours go out of the picture while the tape is yours, so it
-   * never looks live. `path` s of the ball's flight either side of the moment hang over the court, in
+   * never looks live. `watch`: how fast it plays by itself, times real speed. Slow motion is a quarter, as
+   * a broadcast's super slow motion of a touch: a spike's contact is on the screen for long enough to see
+   * the hand; fast is for getting to the next rally without holding a key. `path` s of the ball's flight either side of the moment hang over the court, in
    * `pathDots` dots of `pathSize` px.
    */
-  rewind: { slow: 0.8, fast: 5, speedUp: 1.1, glide: 13, runIn: 1, ready: 0.9, grey: 0.45, path: 1.3, pathDots: 54, pathSize: 9 },
+  rewind: {
+    slow: 0.8,
+    fast: 5,
+    speedUp: 1.1,
+    glide: 13,
+    runIn: 1,
+    ready: 0.9,
+    grey: 0.45,
+    watch: { slow: 0.25, real: 1, fast: 2 },
+    path: 1.3,
+    pathDots: 54,
+    pathSize: 9,
+  },
   replayEnabled: true,
   replaySlow: 0.32,
   /**
