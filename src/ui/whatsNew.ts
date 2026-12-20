@@ -37,7 +37,7 @@ export const RELEASES: readonly Release[] = [
     highlights: [
       {
         title: 'Shape your block, and block with your whole body',
-        why: 'A real block takes a shot away: line, cross, or the seam. Keys 1 to 4 pick left, right, a wide Y or hidden hands.',
+        why: 'A real block takes a shot away: line, cross, or the seam. Keys 1 to 4, or a slide on BLOCK, pick left, right, a wide Y or hidden hands.',
         tryIt: { mode: 'block', pos: 'MB' },
       },
       {
