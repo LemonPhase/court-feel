@@ -34,7 +34,7 @@ import { athleteStats } from './athleteStats';
 import { ALL_CONTROLS, COMING_FORMATS, DRILL_INFO, HITTERS, PLAY_MODES, SETTER_CALLS, TRAIN_MODES, type KeyHint } from './drillInfo';
 import { ICONS, type IconName } from './icons';
 import { buildPlayDesigner } from './playDesigner';
-import { compareVersions, releasesToShow, releasesUpTo, type Release } from './whatsNew';
+import { releasesUpTo, whatsNewDue, type Release } from './whatsNew';
 
 /** the start screen's sections */
 type View = 'home' | 'train' | 'play' | 'learn';
@@ -1244,7 +1244,7 @@ export class Menu {
   /**
    * What's new, once per version: on the start screen only (never over a drill, which a link can
    * open straight away; it waits for the menu), and never on a first visit, where the lesson comes
-   * first. The version is written down when the notes show, and never lowered by an older build.
+   * first. Who sees what, and what is written down, is `whatsNewDue`'s (src/ui/whatsNew.ts).
    */
   showWhatsNewIfDue(): void {
     if (this.start.style.display === 'none' || this.settingsOpen) return;
@@ -1254,17 +1254,16 @@ export class Menu {
     } catch {
       /* storage blocked: the notes may show again on the next visit */
     }
-    const list = releasesToShow(lastSeen, BUILD.version, this.played);
-    // the lesson's welcome is up: a first visit counts as having seen this version, anyone else waits
-    if (this.welcomeVisible && (this.played || lastSeen !== null)) return;
-    if (lastSeen === null || compareVersions(BUILD.version, lastSeen) > 0) {
+    const remember = (version: string): boolean => {
       try {
-        localStorage.setItem(NEWS_KEY, BUILD.version);
+        localStorage.setItem(NEWS_KEY, version);
+        return true;
       } catch {
-        /* ignore */
+        return false;
       }
-    }
-    if (!list.length || this.welcomeVisible) return;
+    };
+    const list = whatsNewDue({ lastSeen, build: BUILD.version, played: this.played, lesson: this.cb.tutorialOffer() }, remember);
+    if (!list.length) return;
     this.news = list;
     this.openSheet('news');
   }

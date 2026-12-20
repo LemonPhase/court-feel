@@ -111,3 +111,31 @@ export function releasesToShow(
   if (lastSeen === null) return playedBefore ? upTo.slice(0, 1) : [];
   return upTo.filter((r) => compareVersions(r.version, lastSeen) > 0);
 }
+
+/** what the start screen knows when the notes could show */
+export interface NewsState {
+  /** the version stored when the notes last showed, as read (null: none yet, or storage blocked) */
+  lastSeen: string | null;
+  /** this build's version */
+  build: string;
+  /** PLAY (or a drill) has been pressed in this browser before */
+  played: boolean;
+  /** the lesson on offer (null: done or skipped). While it is offered its welcome is up on Home */
+  lesson: 'new' | 'resume' | null;
+}
+
+/**
+ * Whether the notes show now, and what is written down. A first visit counts as having seen this
+ * build: nothing is shown, the version is written. While the lesson's welcome is up anyone else
+ * waits, and nothing is written, so the notes show once the lesson is out of the way. The stored
+ * version is never lowered by an older build. `remember` writes the build's version down and says
+ * whether it could.
+ */
+export function whatsNewDue(s: NewsState, remember: (version: string) => boolean, releases: readonly Release[] = RELEASES): Release[] {
+  const welcomeUp = s.lesson !== null;
+  const list = releasesToShow(s.lastSeen, s.build, s.played, releases);
+  if (welcomeUp && (s.played || s.lastSeen !== null)) return [];
+  if (s.lastSeen === null || compareVersions(s.build, s.lastSeen) > 0) remember(s.build);
+  if (welcomeUp) return [];
+  return list;
+}

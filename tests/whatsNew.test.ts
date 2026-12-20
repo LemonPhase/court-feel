@@ -1,6 +1,15 @@
 import { describe, expect, it } from 'vitest';
 import pkg from '../package.json';
-import { compareVersions, NOTES_BEGIN_AFTER, RELEASES, releasesToShow, releasesUpTo, type Release } from '../src/ui/whatsNew';
+import {
+  compareVersions,
+  NOTES_BEGIN_AFTER,
+  RELEASES,
+  releasesToShow,
+  releasesUpTo,
+  whatsNewDue,
+  type NewsState,
+  type Release,
+} from '../src/ui/whatsNew';
 
 const note = (version: string): Release => ({ version, title: `v${version}`, highlights: [{ title: 'x', why: 'y' }] });
 /** newest first, as RELEASES is written */
@@ -39,6 +48,40 @@ describe("What's new: who sees which notes", () => {
     expect(compareVersions('0.10.0', '0.9.0')).toBeGreaterThan(0);
     expect(compareVersions('1.0.0', '1.0.0')).toBe(0);
     expect(compareVersions('0.2.1', '0.3.0')).toBeLessThan(0);
+  });
+});
+
+/** the start screen asks: what shows, and what was written down (`writes`: false when storage refuses it) */
+function due(s: Partial<NewsState>, writes = true) {
+  const stored: string[] = [];
+  const shown = whatsNewDue(
+    { lastSeen: null, build: '0.4.0', played: true, lesson: null, ...s },
+    (v) => {
+      if (writes) stored.push(v);
+      return writes;
+    },
+    NOTES,
+  );
+  return { shown: versions(shown), stored };
+}
+
+describe("What's new: when the start screen shows it, and what it writes down", () => {
+  it('a first visit shows nothing and writes the build down, so the next update shows', () => {
+    expect(due({ played: false, lesson: 'new' })).toEqual({ shown: [], stored: ['0.4.0'] });
+  });
+
+  it('a returning player sees the new notes, and the build is written down so they show once', () => {
+    expect(due({ lastSeen: '0.3.0' })).toEqual({ shown: ['0.4.0'], stored: ['0.4.0'] });
+    expect(due({ lastSeen: '0.4.0' })).toEqual({ shown: [], stored: [] });
+  });
+
+  it('an older build never lowers the version written down', () => {
+    expect(due({ lastSeen: '0.5.0' })).toEqual({ shown: [], stored: [] });
+  });
+
+  it("while the lesson's welcome is up, a player who has been here before waits, and nothing is written", () => {
+    expect(due({ lastSeen: '0.3.0', lesson: 'resume' })).toEqual({ shown: [], stored: [] });
+    expect(due({ played: true, lesson: 'new' })).toEqual({ shown: [], stored: [] });
   });
 });
 
