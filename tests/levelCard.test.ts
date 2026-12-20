@@ -14,6 +14,8 @@ const SEEDS = [7, 2024, 11, 99];
 /** how many standard errors one level may read easier than the one below before the card fails */
 const NOISE = 2;
 
+// It takes minutes, so `npm test` passes it by and `npm run levels` runs it: no test is skipped to get CI green.
+// eslint-disable-next-line no-restricted-syntax
 describe.runIf(import.meta.env.MODE === 'card')('the level card', () => {
   it('plays every level and prints what each team did', () => {
     const lines: string[] = [];
