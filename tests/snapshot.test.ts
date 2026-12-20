@@ -49,6 +49,20 @@ describe('a snapshot puts the game back as it was, in place', () => {
     expect(root.n).toBe(1);
   });
 
+  it('a WeakMap or WeakSet it can reach is one it cannot put back: it refuses, and says where it is', () => {
+    class Contact {
+      setPressFor = new WeakMap<object, unknown>();
+    }
+    const game = { sim: { contact: new Contact() } };
+    expect(() => Snapshot.take([game])).toThrow(/WeakMap at Object\.sim\.contact\.setPressFor/);
+    const team = { bodies: [{ seen: new WeakSet<object>() }] };
+    expect(() => Snapshot.take([team])).toThrow(/WeakSet at Object\.bodies\[0\]\.seen/);
+    const byName = new Map([['b', { seen: new WeakSet<object>() }]]);
+    expect(() => Snapshot.take([byName])).toThrow(/WeakSet at Map\.get\(b\)\.seen/);
+    // (what `skip` names is not walked: a WeakMap there is none of its business)
+    expect(() => Snapshot.take([game], (o) => o === game.sim)).not.toThrow();
+  });
+
   it('a Mini Rally put back at a touch plays on exactly as it did: every touch, every call, every point, at the same moment', () => {
     const game = headlessGame('rally', 'L', 31, { autoUser: true });
     const roots = [game.sim, game.mode];

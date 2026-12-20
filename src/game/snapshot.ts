@@ -7,7 +7,12 @@
  * Kept by reference and never walked: functions (a brain's closures read the objects they close
  * over, which are put back), accessors, read-only fields, frozen objects, and whatever `skip` names
  * (the drawing, the page, the host that runs the game). A snapshot is only as whole as its roots: a
- * value held in a module's own variable or a closure's `let` is not in it.
+ * value held in a module's own variable or a closure's `let` is not in it, and neither is an ES
+ * `#private` field (no reflection reaches it: game state goes in a TypeScript `private` field).
+ *
+ * A `WeakMap` or `WeakSet` cannot be walked (it has no keys to list), so it could never be put back:
+ * `take` throws on one it can reach, and names where it is. Use a `Map` or a `Set` for game state
+ * (ContactSystem's set presses were in WeakMaps, and going back to before your set left RMB dead, #62).
  */
 type Saved =
   | { kind: 'array'; o: unknown[]; items: unknown[] }
@@ -24,32 +29,41 @@ export class Snapshot {
     return this.saved.length;
   }
 
+  /** @throws on a `WeakMap` or `WeakSet` it can reach (it could not put it back), saying where it is */
   static take(roots: readonly object[], skip: (o: object) => boolean = () => false): Snapshot {
     const saved: Saved[] = [];
     const seen = new Set<object>();
     const todo: unknown[] = [...roots];
-    const visit = (v: unknown) => {
-      if (typeof v === 'object' && v !== null && !seen.has(v)) todo.push(v);
+    // (how each object was first reached, to say where a weak one is: written out only then)
+    const via = new Map<object, Via>();
+    const visit = (v: unknown, from: object, how: Via['how'], key?: unknown) => {
+      if (typeof v !== 'object' || v === null || seen.has(v)) return;
+      if (!via.has(v)) via.set(v, { from, how, key });
+      todo.push(v);
     };
     while (todo.length) {
       const o = todo.pop() as object;
       if (seen.has(o)) continue;
       seen.add(o);
       if (skip(o) || Object.isFrozen(o)) continue;
+      if (o instanceof WeakMap || o instanceof WeakSet) {
+        const [weak, strong] = o instanceof WeakMap ? ['WeakMap', 'Map'] : ['WeakSet', 'Set'];
+        throw new Error(`Snapshot: a ${weak} at ${where(o, via)} cannot be put back (nothing can list what it holds): make it a ${strong}`);
+      }
       if (Array.isArray(o)) {
         saved.push({ kind: 'array', o, items: o.slice() });
-        o.forEach(visit);
+        o.forEach((v, i) => visit(v, o, 'item', i));
       } else if (o instanceof Map) {
         const entries = [...o.entries()];
         saved.push({ kind: 'map', o, entries });
         for (const [k, v] of entries) {
-          visit(k);
-          visit(v);
+          visit(k, o, 'mapKey');
+          visit(v, o, 'mapValue', k);
         }
       } else if (o instanceof Set) {
         const items = [...o];
         saved.push({ kind: 'set', o, items });
-        items.forEach(visit);
+        items.forEach((v) => visit(v, o, 'member'));
       } else if (ArrayBuffer.isView(o)) {
         if (!(o instanceof DataView)) {
           const t = o as unknown as { slice(): ArrayLike<number>; set(a: ArrayLike<number>): void };
@@ -61,7 +75,7 @@ export class Snapshot {
           const d = Object.getOwnPropertyDescriptor(o, k)!;
           if (!('value' in d) || !d.writable) continue;
           fields.push([k, d.value]);
-          visit(d.value);
+          visit(d.value, o, 'field', k);
         }
         saved.push({ kind: 'object', o: o as Record<PropertyKey, unknown>, fields });
       }
@@ -100,4 +114,41 @@ export class Snapshot {
       }
     }
   }
+}
+
+/** how an object was first reached: a field of `from`, an item of an array, a key or a value of a map, a member of a set */
+interface Via {
+  from: object;
+  how: 'field' | 'item' | 'mapKey' | 'mapValue' | 'member';
+  key?: unknown;
+}
+
+/** a value as a path shows it: a string or a number as it is, an object by its class */
+const name = (k: unknown): string => (typeof k === 'object' && k !== null ? (k.constructor?.name ?? 'object') : String(k));
+
+/** one step of a path, as code would write it */
+function stepOf({ how, key }: Via): string {
+  switch (how) {
+    case 'field':
+      return typeof key === 'symbol' ? `[${key.toString()}]` : `.${String(key)}`;
+    case 'item':
+      return `[${String(key)}]`;
+    case 'mapValue':
+      return `.get(${name(key)})`;
+    case 'mapKey':
+      return '.keys()';
+    case 'member':
+      return '.values()';
+  }
+}
+
+/** the way from a root to `o`, the root named by its class: `Simulation.contact.setPressFor` */
+function where(o: object, via: Map<object, Via>): string {
+  const steps: string[] = [];
+  let at = o;
+  for (let v = via.get(at); v; v = via.get(at)) {
+    steps.unshift(stepOf(v));
+    at = v.from;
+  }
+  return name(at) + steps.join('');
 }
