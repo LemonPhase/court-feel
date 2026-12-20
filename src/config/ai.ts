@@ -653,7 +653,8 @@ export const AI = {
    * reception to get similar averages"): with `passPressure` 1.2 the passing came back to what it was
    * (all-AI Mini Rally at Pro, 12 seeds × 900 s, about 710 serves: jump serves 58% in system, 12%
    * HIGH, 11% shanked or over the net, against 52%, 12% and 8% before the faster serves; jump floats
-   * 76% in system, against 71%). The Serve Drill's receivers pass at 0.7 still (`SERVE_DRILL.receive`):
+   * 76% in system, against 71%). It passes free balls too, where it was not measured: they come in
+   * slow, so the change there is small. The Serve Drill's receivers pass at 0.7 still (`SERVE_DRILL.receive`):
    * your serve there did not get faster, so its passers did not get better.
    */
   defenderSkill: 0.75,

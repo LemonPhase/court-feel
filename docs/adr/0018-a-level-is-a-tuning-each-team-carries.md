@@ -75,7 +75,7 @@ test, and two seats or two matches (#18) cannot hold two levels at once.
   timing (`AI.blocking`), and its smaller, softer hands, for everyone.
 - `AI` passes better since Pro's serves went up to men's international speeds
   (`defenderSkill` 0.75, `passPressure` 1.2), so the Mini Rally's reception
-  stays where it was. The Serve Drill's receivers keep the numbers from before
+  at Pro stays where it was. The Serve Drill's receivers keep the numbers from before
   (0.7 and 3.5, `SERVE_DRILL.receive`): your serve there did not get faster,
   and with `AI`'s numbers your jump serve rated 1.93 out of 4 instead of 2.31.
 - What the levels are for (round 4, MatusGib, 2026-12-16): Pro is the real
