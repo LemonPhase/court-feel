@@ -594,7 +594,7 @@ screen show them. Only your player uses them; AI players keep the defaults.
    its blockers react to the set later, misread it and mistime the jump, it
    hardly ever stuffs), the same block against anyone's attack, and its diggers shank your hard
    spike, so at Rec a decent hit scores; a Rec defender even plays a ball
-   landing up to a metre out. Lower down a hitter plays it safe:
+   landing up to 1.2 m out. Lower down a hitter plays it safe:
    it hardly ever hits out, and in place of many tips it plays a light hit, a
    soft roll shot at one of your back-row defenders, so you still have to move
    to it; a Rec hitter who cannot get
@@ -613,8 +613,9 @@ screen show them. Only your player uses them; AI players keep the defaults.
    (jump floats where it had standing ones). From College a team sees across the net: the
    off blocker drops off the net to dig, their pin blocker learns where you
    hit, the setter sets away from a middle who has guessed and sets the
-   hitter in front of the lowest block, the server goes at the passer who has
-   passed worst, and the team covers its hitter every time.
+   hitter in front of the lowest block, and the server goes at the passer who
+   has passed worst. From Club up the team covers its hitter every time (a Rec
+   side does not cover).
    Your own timing never changes with the level (that is the set difficulty
    and the assists), and the AI never misses a serve at any level. As a hitter
    (OH, MB, OPP) keys **1 / 2 / 3** call your set, the same calls as in the
