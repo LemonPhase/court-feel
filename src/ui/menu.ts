@@ -1425,6 +1425,11 @@ export class Menu {
       ),
       this.sliderRow('Touch aim sensitivity', 'touchSensitivity', two),
       sw('Key hints', 'keyHints', 'The line at the bottom of the screen: what to press now.'),
+      sw(
+        'Flashback tip',
+        'flashbackTip',
+        'Mini Rally: after your own mistake, a small tip at the bottom that you can rewind. X does it at any time, tip or not.',
+      ),
     ]);
     group('camera', 'Camera', [
       seg(

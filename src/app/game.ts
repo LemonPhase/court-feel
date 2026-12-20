@@ -5,6 +5,7 @@ import {
   COURT,
   FX,
   GRAPHICS_LEVEL_IDS,
+  MINI_RALLY,
   PLAYER,
   QUALITY,
   SERVE,
@@ -38,6 +39,8 @@ import { BallEntity, type TouchKind } from '../game/ballEntity';
 import { pastTheNet } from '../game/netLimits';
 import { BallView } from '../world/ballView';
 import { Simulation } from '../game/simulation';
+import type { Snapshot } from '../game/snapshot';
+import { snapshotGame } from './gameSnapshot';
 import { DebugGizmos } from '../fx/debugGizmos';
 import { SceneMarkers } from '../fx/drillMarkers';
 import type { BallEnv } from '../physics/ball';
@@ -52,6 +55,7 @@ import { SetSpot } from '../fx/setSpot';
 import { SetBar } from '../ui/setBar';
 import { PlayWheel } from '../ui/playWheel';
 import type { RouteView } from '../game/routes';
+import { RewindBar } from '../ui/rewindBar';
 import { SetRadar } from '../ui/setRadar';
 import { Judge } from '../game/judge';
 import { Hud } from '../ui/hud';
@@ -62,10 +66,14 @@ import { createMode } from '../game/modes/registry';
 import { floorsToPaintAhead, makeRingTexture, paintFloor } from '../world/textures';
 import type { UserActions } from '../game/userActions';
 import { lessonStore } from './lessonStore';
+import { HELD_KEYS, heldKeys, heldMask, onAPhone, type HeldKey } from './heldKeys';
 import { Pace } from './pace';
+import { handBack, Rewind, type TapeHands, type Watch } from './rewind';
 import { pixelRatioFor, QualityGovernor } from './quality';
 import { BlockBot, isBotQuality, ServeBot, SpikeBot, TouchBot, type BotQuality } from './bot';
+import { BallPath } from '../fx/ballPath';
 import { Effects } from '../fx/effects';
+import { tapeMarks } from '../fx/tapeMarks';
 import { reached, Tutorial, type Lesson, type TutorialBegin } from '../game/tutorial';
 import type { Chase } from '../game/wideChase';
 
@@ -138,7 +146,7 @@ export class Game implements AiHost {
    */
   setLoading(): number | null {
     const bar = this.setPrev?.bar;
-    if (!bar || this.paused || this.inMenu || this.fx.replaying || !this.settings.setRing) return null;
+    if (!bar || this.paused || this.inMenu || this.fx.replaying || this.rewind.active || !this.settings.setRing) return null;
     return (this.simTime - bar.start) / (bar.target - bar.start);
   }
   private setRing!: SetRing;
@@ -228,6 +236,16 @@ export class Game implements AiHost {
   stopped = false;
   /** consecutive frames that threw */
   private failedFrames = 0;
+  /** the rewind slider (#62, X): the tape, its track on the screen and the ball's flight over the court */
+  private readonly rewind = new Rewind();
+  private readonly rewindBar: RewindBar;
+  private readonly ballPath: BallPath;
+  /** the X that opened the slider is still down: held, it runs the tape back */
+  private rewindHeld = false;
+  /** a finger on the track asked for this moment */
+  private rewindSeek: number | null = null;
+  /** what you were holding at the moment on the tape (`heldMask`; the replay fills it in) */
+  private tapeHeld = 0;
   private aimReticle: THREE.Mesh;
   /** the venue setting as last applied (a change to it ends a link's override) */
   private venueSetting: VenueId;
@@ -300,6 +318,8 @@ export class Game implements AiHost {
       this.input.down('Digit' + (i + 1));
       this.input.up('Digit' + (i + 1));
     });
+    this.rewindBar = new RewindBar(container);
+    this.ballPath = new BallPath(this.scene);
     this.ball.hide();
     this.gizmos = new DebugGizmos(this.scene);
 
@@ -334,6 +354,17 @@ export class Game implements AiHost {
     this.me.place(-3.2, 4.5, 0);
     this.addAthlete(this.me);
     this.fx = new Effects(this, container);
+    // a flashback: you look where you looked then (the body faces the look), with the settings as they are now
+    this.events.on('flashback', () => {
+      this.user.putBack();
+      this.applySettings();
+      this.rig.yaw = this.user.intent.yaw;
+      this.rig.pitch = this.user.intent.pitch;
+      // the bodies are in the pose they had, and take it on from there on the first frame
+      this.fx.replay.poseAt(this.simTime, this.ballView.mesh);
+      this.lastRenderSimT = this.simTime - 2 / SIM.hz;
+      this.pace.comeBack();
+    });
     // a replay can be watched behind you or through your eyes: where your eye was, where you looked and your duck under the net go on the record
     const cam = this.fx.replayCam;
     this.fx.replay.addChannel({
@@ -353,6 +384,12 @@ export class Game implements AiHost {
         cam.pitch = lerp(d[a + 4], d[b + 4], u);
         cam.duck = lerp(d[a + 5], d[b + 5], u);
       },
+    });
+    // ...what you were holding (the rewind slider says so before you come back to it)
+    this.fx.replay.addChannel({
+      size: 1,
+      write: (o, i) => (o[i] = heldMask(this.user.intent, this.settings.autoSprint)),
+      read: (d, a) => (this.tapeHeld = d[a]),
     });
     // ...and the antennae and the net's top, which the ball moves (through `this.arena`: a new venue builds a new one)
     this.fx.replay.addChannel({
@@ -458,6 +495,15 @@ export class Game implements AiHost {
     this.athletes = this.athletes.filter((x) => x !== a);
   }
 
+  /**
+   * The game as it is now, to be put back later (`DrillHost.snapshot`): the simulation and the
+   * drill's `state`, and the bodies and the eye as drawn (`snapshotGame`). This game, the scene's
+   * objects and the page are held as they are.
+   */
+  snapshot(state: readonly object[], keep: readonly object[]): Snapshot {
+    return snapshotGame([this.sim, ...state, ...this.views.values(), this.steadyEye], [this, ...keep]);
+  }
+
   setBrain(a: Athlete, b: Brain): void {
     this.sim.setBrain(a, b);
   }
@@ -542,6 +588,7 @@ export class Game implements AiHost {
 
   // ------------------------------------------------------------ modes
   startMode(id: ModeId, pos: PositionId): void {
+    if (this.rewind.active) this.leaveRewind();
     this.mode?.teardown();
     this.bot = null;
     this.ballLive = false;
@@ -587,6 +634,7 @@ export class Game implements AiHost {
   stopMode(): void {
     // quitting to the menu part-way through the lesson leaves it (it is offered again from where it stopped)
     this.tutorial.leave();
+    if (this.rewind.active) this.leaveRewind();
     this.mode?.teardown();
     this.mode = null;
     this.judge.disarm();
@@ -802,6 +850,7 @@ export class Game implements AiHost {
       this.freeRetiredArena();
       return;
     }
+    if (this.rewind.active && this.rewindFrame(0, true)) return;
     this.render(dt);
   }
 
@@ -924,7 +973,9 @@ export class Game implements AiHost {
       this.renderReplay(dt, draw);
       return;
     }
+    if (this.rewind.active && this.rewindFrame(dt, draw)) return;
     this.frameInput(dt);
+    if (this.rewind.active && this.rewindFrame(dt, draw)) return;
     if (this.fx.replaying) {
       // R started a replay this frame: no live step underneath it
       this.fx.replayStep(dt);
@@ -946,19 +997,196 @@ export class Game implements AiHost {
     return this.fx.replayAvailable();
   }
 
-  private renderReplay(dt: number, draw: boolean): void {
+  // ------------------------------------------------------------ the rewind slider (#62)
+  /** the slider is open: the play stands still and the keys run the tape */
+  get rewinding(): boolean {
+    return this.rewind.active;
+  }
+
+  /** the slider has the moment and waits for your hands: the buttons are the game's again */
+  get rewindReady(): boolean {
+    return this.rewind.phase === 'ready';
+  }
+
+  /** a finger came down at (x, y) on the open slider: a button on it is pressed (true), the track goes there */
+  touchRewind(x: number, y: number): boolean {
+    const b = this.rewindBar.buttonAt(x, y);
+    if (b) {
+      const key = { slow: 'KeyS', real: 'KeyW', fast: 'KeyF', prev: 'KeyQ', next: 'KeyE', close: 'KeyX', play: 'Space' }[b];
+      this.input.down(key);
+      this.input.up(key);
+      return true;
+    }
+    this.rewindSeek = this.rewindBar.timeAt(x, y);
+    return false;
+  }
+
+  /** X: the play stops, with the last `MINI_RALLY.flashback.tape` s on the tape */
+  private openRewind(): void {
+    const mode = this.mode;
+    const replay = this.fx.replay;
+    if (!mode?.rewinds?.() || !mode.tapeMoments) return;
+    const now = replay.newestT;
+    const oldest = replay.oldestT;
+    const moments = mode.tapeMoments().filter((t) => t >= oldest && t < now - MINI_RALLY.flashback.every / 2);
+    if (!this.rewind.open(now, moments, tapeMarks(replay.events, moments[0], now))) return;
+    const path = replay.ballPath(moments[0], now);
+    this.rewindBar.open(moments[0], now, this.rewind.marks, path, this.env.netTop);
+    this.ballPath.show(path);
+    this.rewindHeld = true;
+    this.rewindSeek = null;
+    this.routesOpen = false;
+    this.input.clearEdges();
+    document.body.classList.add('rewinding');
+    this.markers.show(false);
+    this.aimReticle.visible = false;
+    this.fx.audio.tape(false);
+  }
+
+  private leaveRewind(): void {
+    this.rewind.shut();
+    this.rewindBar.close();
+    this.ballPath.hide();
+    this.post.grey = 0;
+    document.body.classList.remove('rewinding');
+    this.markers.show(true);
+    // you look where you looked when it stopped (going back to another moment sets its own)
+    this.rig.yaw = this.user.intent.yaw;
+    this.rig.pitch = this.user.intent.pitch;
+    this.ballView.mesh.visible = this.ball.visible && this.ball.active;
+  }
+
+  /** a frame with the slider open, in place of the play; false when the play takes this frame */
+  private rewindFrame(dt: number, draw: boolean): boolean {
+    const { input, rewind } = this;
+    // (paused: the slider goes, and the rally is where it was when you come back)
+    if (this.paused || this.inMenu) {
+      this.leaveRewind();
+      return false;
+    }
+    const was = rewind.cursor;
+    const did = rewind.step(dt, this.tapeHands());
+    this.rewindSounds(was);
+    if (did) {
+      this.leaveRewind();
+      handBack(did, rewind.cursor, {
+        pace: this.pace,
+        clearEdges: () => input.clearEdges(),
+        putBack: () => this.user.putBack(),
+        playFrom: (t) => this.playFrom(t),
+      });
+      return false;
+    }
+    // (while it waits for your hands, a press on an action is for the play: it is kept)
+    if (rewind.phase === 'scrub') input.clearEdges();
+
+    this.hideCues();
+    this.mode?.replayFrame();
+    const follow = this.fx.tapeStep(rewind.cursor);
+    this.ballView.still();
+    const gone = rewind.now - rewind.cursor;
+    this.post.grey = lerp(this.post.grey, rewind.phase === 'ready' ? 0 : FX.rewind.grey, damp(FX.rewind.glide, dt));
+    this.ballPath.update(rewind.cursor, this.renderer.getPixelRatio());
+    const keys = heldKeys(this.tapeHeld);
+    const holds = this.hud.keyLabels ? onAPhone(keys) : keys.map((k) => ({ label: null, keys: [k] }));
+    this.rewindBar.update({
+      cursor: rewind.cursor,
+      watching: rewind.watching,
+      ready: rewind.phase === 'ready' && gone > 0,
+      readied: rewind.readied,
+      holds: holds.map((h) => ({ label: h.label ?? this.heldLabel(h.keys[0]), down: h.keys.every((k) => this.holding(k)) })),
+    });
+    this.drawStill(dt, dt, follow, draw);
+    return true;
+  }
+
+  private tapeHands(): TapeHands {
+    const { input } = this;
+    const [dx] = input.takeMouse();
+    if (!input.isDown('KeyX')) this.rewindHeld = false;
+    const tape = (this.rewind.now - this.rewind.from) / this.rewindBar.width;
+    const seek = this.rewindSeek;
+    this.rewindSeek = null;
+    const any = (...keys: string[]) => keys.some((k) => input.isDown(k));
+    const scrub = this.rewind.phase === 'scrub';
+    const pressed = (k: string, w: Watch) => (scrub && input.consumePress(k) ? w : null);
+    return {
+      back: scrub && (this.rewindHeld || any('KeyA', 'ArrowLeft')),
+      forward: scrub && any('KeyD', 'ArrowRight'),
+      drag: scrub && input.isDown('Mouse0') ? dx * tape : 0,
+      grip: input.isDown('Mouse0'),
+      seek: scrub ? seek : null,
+      prev: scrub && input.consumePress('KeyQ'),
+      next: scrub && input.consumePress('KeyE'),
+      watch: pressed('KeyW', 'real') ?? pressed('KeyS', 'slow') ?? pressed('KeyF', 'fast'),
+      play: scrub && input.consumePress('Space'),
+      close: input.consumePress('KeyX'),
+    };
+  }
+
+  /** a ball on the hands as it passes a touch, and run by hand the ratchet of the tape, a tick for every moment kept */
+  private rewindSounds(was: number): void {
+    const { cursor, marks } = this.rewind;
+    if (cursor === was) return;
+    const [a, b] = was < cursor ? [was, cursor] : [cursor, was];
+    const { every } = MINI_RALLY.flashback;
+    if (marks.some((m) => m.t > a && m.t <= b)) this.fx.audio.tapeTick(true);
+    else if (!this.rewind.watching && Math.floor(a / every) !== Math.floor(b / every)) this.fx.audio.tapeTick(false);
+  }
+
+  /**
+   * The game goes back to `t`, the moment on the screen, and plays on from it in this very frame. It
+   * goes back between two steps: no step is played on the moment you left, so nothing from it (a
+   * ball landing, the whistle, the crowd, a point) is heard after you are back.
+   */
+  private playFrom(t: number): void {
+    const { input } = this;
+    // a button you held then goes on as it was; one pressed for this moment while it waited is a press
+    for (const k of heldKeys(this.tapeHeld)) input.consumePress(k);
+    for (const k of HELD_KEYS) if (!input.isDown(k)) input.consumePress(k);
+    this.fx.audio.tape(true);
+    this.mode!.rewindTo!(t);
+    this.hitStop = 0;
+  }
+
+  private holding(k: HeldKey): boolean {
+    const { input } = this;
+    const arrow = { KeyW: 'ArrowUp', KeyA: 'ArrowLeft', KeyS: 'ArrowDown', KeyD: 'ArrowRight', ShiftLeft: 'ShiftRight' }[k as string];
+    if (input.isDown(k) || (!!arrow && input.isDown(arrow))) return true;
+    const { active, x, y, sprint } = input.stick;
+    if (!active) return false;
+    return { KeyW: y > 0, KeyS: y < 0, KeyD: x > 0, KeyA: x < 0, ShiftLeft: sprint }[k as string] ?? false;
+  }
+
+  /** the key's name, or the touch button's */
+  private heldLabel(k: HeldKey): string {
+    const key = { ShiftLeft: 'Shift', Mouse0: 'LMB', Mouse2: 'RMB' }[k as string] ?? k.replace('Key', '');
+    return this.hud.keyLabels?.[key] ?? key;
+  }
+
+  private hideCues(): void {
     this.setRing.hide();
     this.setBar.hide();
     this.setGuide.hide();
     this.setRadar.hide();
     this.wheel.hide();
     this.setSpot.hide();
+  }
+
+  private renderReplay(dt: number, draw: boolean): void {
+    this.hideCues();
     this.mode?.replayFrame();
-    this.arena.netPress(this.ballView.mesh.visible ? this.ballView.mesh.position : null);
-    this.rig.update(dt, this.fx.replayFollow());
-    this.fx.update(dt * this.fx.replay.speed);
-    this.arena.update(dt);
     this.hud.update(dt);
+    this.drawStill(dt, dt * this.fx.replay.speed, this.fx.replayFollow(), draw);
+  }
+
+  /** draw a recorded moment (a replay, the rewind slider) instead of the live play */
+  private drawStill(dt: number, fxDt: number, follow: FollowTarget | null, draw: boolean): void {
+    this.arena.netPress(this.ballView.mesh.visible ? this.ballView.mesh.position : null);
+    this.rig.update(dt, follow);
+    this.fadeBodies();
+    this.fx.update(fxDt);
+    this.arena.update(dt);
     this.hud.setCrosshair(false);
     // the touch controls too: in a replay REPLAY is CAM, and a held button lets go
     this.onFrame?.();
@@ -1039,6 +1267,10 @@ export class Game implements AiHost {
     // the play wheel takes the mouse while it is open
     if (!this.playWheelFrame(dx, dy)) this.rig.look(dx, dy, this.settings.sensitivity, this.settings.invertY);
     if (this.input.consumePress('KeyV')) this.toggleCamera();
+    if (this.input.consumePress('KeyX')) {
+      this.openRewind();
+      if (this.rewind.active) return;
+    }
     // from here on the frame is played from the intent: whoever's hands it came from
     this.user.intent = this.hands();
     if (this.keyPressed('KeyN')) this.mode?.restartRep();
@@ -1263,31 +1495,15 @@ export class Game implements AiHost {
     // the ball's landing ring, unless one of those rings says where to stand instead; the lesson
     // shows where your feet go, so the ring beside it would be a second ring to read
     this.ball.showMarker = this.settings.landingMarker && !spot && !this.setPrev?.absorbing && !this.tutorial.teaching;
-    // fade our own body when the TP camera is very close, and anyone standing in the camera's way
-    const camPos = this.rig.camera.position;
-    for (const [a, v] of this.views) {
-      if (a === me) {
-        v.setOpacity(this.rig.mode === 'tp' ? clamp01((this.rig.tpCamToPivot - 0.5) / 0.6) * 0.75 + 0.25 : 1);
-        continue;
-      }
-      if (this.rig.mode !== 'tp' && this.rig.mode !== 'fp') {
-        v.setOpacity(1);
-        continue;
-      }
-      // distance from the camera to the athlete's body axis
-      const dx = camPos.x - a.rpos.x;
-      const dz = camPos.z - a.rpos.z;
-      const inBody = camPos.y > a.rpos.y - 0.1 && camPos.y < a.rpos.y + a.height + 0.15;
-      const d = Math.hypot(dx, dz);
-      v.setOpacity(inBody ? clamp01((d - 0.35) / 0.5) * 0.8 + 0.2 : 1);
-    }
+    this.fadeBodies();
     this.arena.update(realDt);
     // the buffer holds live play (plus a short tail for the ball settling) only: a dead ball
     // does not push the last highlight out of it. A ball in the air always counts (the toss
     // and wind-up of a serve come before the rally goes live). Recorded once the eye and the
     // net's shape are this frame's, so the channels are not a frame behind the bodies
-    if (!this.fx.ballDead() || this.ball.active) this.recordUntil = tr + 1.0;
-    if (tr <= this.recordUntil) this.fx.replay.record(tr, this.ballView.mesh, this.ballView.mesh.visible);
+    if (!this.fx.ballDead() || this.ball.active) this.recordUntil = this.fx.replay.playedTo = tr + 1.0;
+    // (the rewind slider goes back over the walk to the next serve as well)
+    if (tr <= this.recordUntil || this.mode?.rewinds?.()) this.fx.replay.record(tr, this.ballView.mesh, this.ballView.mesh.visible);
     this.updateAimReticle(realDt);
     this.hud.update(realDt);
     if (!this.routeView()) this.routesOpen = false;
@@ -1325,6 +1541,28 @@ export class Game implements AiHost {
     this.post.render(realDt);
     this.freeRetiredArena();
     if (this.debug.visible) this.debug.update(this.debugInfo());
+  }
+
+  /** fade our own body when the TP camera is very close, and anyone standing in the camera's way */
+  private fadeBodies(): void {
+    const camPos = this.rig.camera.position;
+    for (const [a, v] of this.views) {
+      const at = v.root.position;
+      if (a === this.me) {
+        v.setOpacity(this.rig.mode === 'tp' ? clamp01((this.rig.tpCamToPivot - 0.5) / 0.6) * 0.75 + 0.25 : 1);
+        continue;
+      }
+      if (this.rig.mode !== 'tp' && this.rig.mode !== 'fp') {
+        v.setOpacity(1);
+        continue;
+      }
+      // distance from the camera to the athlete's body axis
+      const dx = camPos.x - at.x;
+      const dz = camPos.z - at.z;
+      const inBody = camPos.y > at.y - 0.1 && camPos.y < at.y + a.height + 0.15;
+      const d = Math.hypot(dx, dz);
+      v.setOpacity(inBody ? clamp01((d - 0.35) / 0.5) * 0.8 + 0.2 : 1);
+    }
   }
 
   private updateAimReticle(dt: number): void {

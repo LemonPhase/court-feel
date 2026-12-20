@@ -6,6 +6,7 @@ import { NO_MARKERS } from '../src/game/modes/markers';
 import type { DrillHost, DrillHud, ModeId } from '../src/game/modes/mode';
 import { createMode } from '../src/game/modes/registry';
 import type { SimulationHooks } from '../src/game/simulation';
+import { Snapshot } from '../src/game/snapshot';
 import { scene } from './scene';
 
 /** the timing rings as the drill last drew them (null: hidden) */
@@ -28,6 +29,8 @@ function silentHud(said: string[], rings: HudRings): DrillHud {
     setStreak: say('streak'),
     setCallSheet: () => {},
     showBanner: say('banner'),
+    flashback: (used: number, taken?: boolean) => said.push(`flashback ${taken ? 'taken ' : ''}${used}`),
+    flashTip: (dur: number) => dur > 0 && said.push('flashback tip'),
     message: say('message'),
     go: say('go'),
     runRings: (run: number | null, jump: number | null) => {
@@ -60,8 +63,8 @@ export interface HeadlessOptions {
   level?: LevelId;
   /** the player's athlete is played by a brain, as the app's `autoUser` (an all-AI game) */
   autoUser?: boolean;
-  /** told of every touch and call, after the game's own log */
-  watch?: Partial<Pick<SimulationHooks, 'contact' | 'aiContact' | 'outcome'>>;
+  /** told of every touch and call, after the game's own log, and of the ball on the floor, the net or a post, and a float breaking */
+  watch?: Partial<Pick<SimulationHooks, 'contact' | 'aiContact' | 'outcome' | 'ballEvent' | 'floatBreak'>>;
 }
 
 /**
@@ -100,6 +103,8 @@ export function headlessGame(id: ModeId, pos: PositionId, seed = 2024, o: Headle
         outcomes.push(`${sim.simTime.toFixed(4)} ${out.kind} ${out.side}`);
         o.watch?.outcome?.(out);
       },
+      ballEvent: (e) => o.watch?.ballEvent?.(e),
+      floatBreak: (strength) => o.watch?.floatBreak?.(strength),
     },
   });
   const { sim } = s;
@@ -143,6 +148,8 @@ export function headlessGame(id: ModeId, pos: PositionId, seed = 2024, o: Headle
       sim.athletes = sim.athletes.filter((x) => x !== a);
       sim.brains.delete(a);
     },
+    // (this host, its HUD and its logs are not the game: held as they are)
+    snapshot: (state, keep) => Snapshot.take([sim, ...state], (o) => o === host || keep.includes(o)),
     get me() {
       return seat.athlete;
     },
@@ -162,7 +169,12 @@ export function headlessGame(id: ModeId, pos: PositionId, seed = 2024, o: Headle
     },
     wheelOpen: false,
     tutorial: NO_LESSON,
-    events: { emit: () => {} },
+    // (a flashback: what you held then and have let go since is let go, as the app's game does)
+    events: {
+      emit: (type) => {
+        if (type === 'flashback') seat.controller.putBack();
+      },
+    },
     hud: silentHud(said, rings),
     crowd: () => {},
     markers: NO_MARKERS,

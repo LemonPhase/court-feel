@@ -218,6 +218,7 @@ export function scene(o: SceneOptions = {}): Scene {
 
   const step: Scene['step'] = (n = 1) => {
     for (let i = 0; i < n; i++) {
+      // (a flashback puts the game back between two steps: the clock moves a step from where it put it)
       const before = sim.simTime;
       sim.step(DT);
       const broken = brokenInvariants(sim, before, DT);

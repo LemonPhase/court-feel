@@ -126,6 +126,13 @@ export class SceneMarkers implements DrillMarkers {
     return o;
   }
 
+  /** off the court and back on it, each as it was: they are for the live ball, not for a moment on the rewind slider */
+  show(on: boolean): void {
+    for (const o of this.objects)
+      if (on) this.scene.add(o);
+      else this.scene.remove(o);
+  }
+
   ring(color: number, size: number): RingMark {
     const m = this.add(makeFloorRing(color, size));
     const mat = m.material as THREE.MeshBasicMaterial;

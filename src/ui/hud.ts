@@ -20,6 +20,8 @@ export function translateKeyMarkup(t: string, m: Record<string, string>): string
   t = t.replace(/<kbd>1<\/kbd>-<kbd>4<\/kbd>/g, (all) => (m['1-4'] ? `<kbd>${m['1-4']}</kbd>` : all));
   // a key with no button is left out with its words (the camera on a phone: the pause menu's View)
   if (!('V' in m)) t = t.replace(/ · <kbd>V<\/kbd> camera/g, '');
+  // (and the rewind: its button is in the top bar, under its own name)
+  if (!('X' in m)) t = t.replace(/ · <kbd>X<\/kbd> rewind/g, '');
   t = t.replace(/<kbd>([^<]*)<\/kbd>/g, (all, k: string) => (k in m ? `<kbd>${m[k]}</kbd>` : all));
   // a setter's chip names itself: "DUMP dump", "OH OH" read once
   t = t.replace(/(<kbd>(OH|MB|OPP|PIPE|DUMP)<\/kbd>) \2\b/gi, '$1');
@@ -68,6 +70,10 @@ export class Hud {
   private sheetHtml = '';
   private msg: HTMLDivElement;
   private topCallEl: HTMLDivElement;
+  /** the flashback (#62): the tip at the bottom after your own mistake, and the count */
+  private flashCard: HTMLDivElement;
+  private flashCount: HTMLDivElement;
+  private flashVal: HTMLSpanElement;
   private cross: HTMLDivElement;
   private fadeEl: HTMLDivElement;
   private camTag: HTMLDivElement;
@@ -117,6 +123,7 @@ export class Hud {
   private gradeTimer = 0;
   private bannerTimer = 0;
   private msgTimer = 0;
+  private flashTimer = 0;
   showHints = true;
   /** touch controls: key names in hints are shown as button names (null = keyboard) */
   keyLabels: Record<string, string> | null = null;
@@ -148,6 +155,13 @@ export class Hud {
     this.sheet = el('div', 'call-sheet', this.root);
     this.msg = el('div', 'hud-msg', this.root);
     this.topCallEl = el('div', 'hud-topcall', this.root);
+    this.flashCard = el('div', 'hud-flash', this.root);
+    this.flashCard.append(rewindIcon());
+    el('span', 'hud-flash-text', this.flashCard);
+    this.flashCount = el('div', 'hud-flash-count', this.root);
+    this.flashCount.append(rewindIcon());
+    this.flashVal = el('span', 'hud-flash-val', this.flashCount, '0');
+    el('span', 'hud-flash-label', this.flashCount, 'FLASHBACK');
     this.skipBtn = el('button', 't-tap t-skip-kb', this.root, 'SKIP TUTORIAL');
     this.skipBtn.type = 'button';
     this.skipBtn.addEventListener('pointerdown', (e) => {
@@ -426,6 +440,25 @@ export class Hud {
     this.bannerTimer = dur;
   }
 
+  flashTip(dur: number): void {
+    const text = '<kbd>X</kbd> rewind and play it again';
+    if (dur) this.flashCard.querySelector('.hud-flash-text')!.innerHTML = this.keyLabels ? translateKeyMarkup(text, this.keyLabels) : text;
+    this.flashCard.classList.toggle('show', dur > 0);
+    this.flashTimer = dur;
+  }
+
+  flashback(used: number, taken = false): void {
+    this.flashVal.textContent = String(used);
+    this.flashCount.classList.toggle('show', used > 0);
+    if (!taken) return;
+    // the point is not played yet: its banner, your grade and the tip go, and the count counts up
+    this.flashTip(0);
+    this.clearFlash();
+    this.flashCount.classList.remove('bump');
+    void this.flashCount.offsetWidth;
+    this.flashCount.classList.add('bump');
+  }
+
   /** a title that stays until cleared (the lesson's `1 / 3 · TOGETHER` line) */
   pinMessage(text: string | null): void {
     if (!text) {
@@ -624,6 +657,7 @@ export class Hud {
   dip(): void {
     if (this.root.style.display === 'none') return;
     const f = this.fadeEl;
+    f.style.opacity = '';
     f.style.transition = 'none';
     f.classList.add('dip');
     void f.offsetWidth;
@@ -640,6 +674,10 @@ export class Hud {
       this.bannerTimer -= dt;
       if (this.bannerTimer <= 0) this.banner.classList.remove('show');
     }
+    if (this.flashTimer > 0) {
+      this.flashTimer -= dt;
+      if (this.flashTimer <= 0) this.flashCard.classList.remove('show');
+    }
     if (!this.msgPinned && this.msgTimer > 0) {
       this.msgTimer -= dt;
       if (this.msgTimer <= 0) this.msg.classList.remove('show');
@@ -650,6 +688,20 @@ export class Hud {
       else this.placeCall();
     }
   }
+}
+
+/** a circular arrow turning back on itself: take that ball again */
+function rewindIcon(): SVGSVGElement {
+  const NS = 'http://www.w3.org/2000/svg';
+  const svg = document.createElementNS(NS, 'svg');
+  svg.setAttribute('viewBox', '0 0 24 24');
+  svg.setAttribute('class', 'hud-flash-icon');
+  const arc = document.createElementNS(NS, 'path');
+  arc.setAttribute('d', 'M4.5 12a7.5 7.5 0 1 0 2.2-5.3');
+  const head = document.createElementNS(NS, 'path');
+  head.setAttribute('d', 'M6.2 2.8v4.4h4.4');
+  svg.append(arc, head);
+  return svg;
 }
 
 /** text for innerHTML: a play's name is typed by the player (the designer), so it must not be markup */

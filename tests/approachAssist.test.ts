@@ -710,6 +710,8 @@ function lateRallyJumps(pos: 'OH' | 'MB' | 'OPP', call: number, seed: number, la
   const ideal = new THREE.Vector3();
   const out: number[] = [];
   let setKey: unknown = null;
+  // (each set measured once: a dropped set can lie at rest, still the last touch, while the dead ball lasts)
+  let measured: unknown = null;
   let pressAt = -1,
     releaseAt = -1,
     closest = Infinity,
@@ -719,7 +721,7 @@ function lateRallyJumps(pos: 'OH' | 'MB' | 'OPP', call: number, seed: number, la
     const now = game.sim.simTime;
     const lt = game.sim.ball.lastTouch;
     const hands = { ...idleIntent(), yaw: game.seat.intent.yaw };
-    if (lt?.kind === 'set' && lt.side === 1 && home.setFor === me && lt !== setKey && !lt.athlete?.isUser) {
+    if (lt?.kind === 'set' && lt.side === 1 && home.setFor === me && lt !== setKey && lt !== measured && !lt.athlete?.isUser) {
       setKey = lt;
       pressAt = -1;
       releaseAt = -1;
@@ -746,6 +748,7 @@ function lateRallyJumps(pos: 'OH' | 'MB' | 'OPP', call: number, seed: number, la
     }
     if (setKey && (game.sim.ball.lastTouch !== setKey || game.sim.ball.state.rest)) {
       if (pressAt >= 0) out.push(closest);
+      measured = setKey;
       setKey = null;
     }
   }
