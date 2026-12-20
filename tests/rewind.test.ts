@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { FX, MINI_RALLY } from '../src/config';
 import { Rewind, type TapeHands } from '../src/app/rewind';
 import { momentLine, scoreAt, type TapeMark } from '../src/fx/tapeMarks';
+import { times } from '../src/ui/rewindBar';
 
 const FRAME = 1 / 60;
 const { every, tape } = MINI_RALLY.flashback;
@@ -292,5 +293,19 @@ describe('the words over the track', () => {
     expect(scoreAt([...MARKS, point], 46)).toEqual([4, 6]);
     expect(scoreAt([...MARKS, point], 48)).toBe(null);
     expect(scoreAt(MARKS, 46)).toBe(null);
+  });
+});
+
+describe('the slider’s speeds, as its buttons say them (#62)', () => {
+  it('a plain fraction under 1 as a fraction, any other speed as a number: whatever `FX.rewind.watch` is tuned to', () => {
+    expect([0.25, 0.5, 1 / 3, 0.75, 0.3, 0.125].map(times)).toEqual([
+      '\u00bc\u00d7',
+      '\u00bd\u00d7',
+      '\u2153\u00d7',
+      '\u00be\u00d7',
+      '3/10\u00d7',
+      '\u215b\u00d7',
+    ]);
+    expect([1, 2, 1.5, 0.37, 4].map(times)).toEqual(['1\u00d7', '2\u00d7', '1.5\u00d7', '0.37\u00d7', '4\u00d7']);
   });
 });

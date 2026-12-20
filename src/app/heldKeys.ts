@@ -1,3 +1,4 @@
+import { FX } from '../config';
 import type { Intent, UserAction } from '../game/intent';
 
 /** the keys a player can have been holding at a moment they come back to, in the order they are shown */
@@ -11,18 +12,18 @@ const ACTION_KEYS: readonly [UserAction, HeldKey][] = [
   ['pass', 'KeyE'],
   ['toss', 'KeyQ'],
 ];
-/** a stick or two keys together move this far along an axis before it counts as held (a diagonal is 0.71) */
-const LEAN = 0.4;
 
 /** the keys behind an intent, a bit each in the order of `HELD_KEYS` (the replay keeps numbers) */
 export function heldMask(i: Intent, autoSprint: boolean): number {
+  // (a stick, or two keys together, counts as a key once it leans this far that way)
+  const lean = FX.rewind.lean;
   const ahead = -i.moveX * Math.sin(i.yaw) - i.moveZ * Math.cos(i.yaw);
   const right = i.moveX * Math.cos(i.yaw) - i.moveZ * Math.sin(i.yaw);
   const on = new Set<HeldKey>();
-  if (ahead > LEAN) on.add('KeyW');
-  if (ahead < -LEAN) on.add('KeyS');
-  if (right > LEAN) on.add('KeyD');
-  if (right < -LEAN) on.add('KeyA');
+  if (ahead > lean) on.add('KeyW');
+  if (ahead < -lean) on.add('KeyS');
+  if (right > lean) on.add('KeyD');
+  if (right < -lean) on.add('KeyA');
   // (with auto sprint Shift walks: nobody has to hold it to run)
   if (on.size && i.sprint && !autoSprint) on.add('ShiftLeft');
   for (const [action, key] of ACTION_KEYS) if (i.held.includes(action)) on.add(key);

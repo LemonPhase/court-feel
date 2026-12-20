@@ -899,6 +899,13 @@ export const FX = {
    * a broadcast's super slow motion of a touch: a spike's contact is on the screen for long enough to see
    * the hand; fast is for getting to the next rally without holding a key. `path` s of the ball's flight either side of the moment hang over the court, in
    * `pathDots` dots of `pathSize` px.
+   *
+   * `gap` (s): a moment further than this after the last frame recorded before it was not recorded
+   * (the replay keeps a frame every 1/70 s at most, so a frame rate down to 10 fps still counts):
+   * the slider leaves the bodies where they are and shows no ball on the track there.
+   * `lean`: how far a stick, or two keys together, has to point along an axis (0..1) to count as that
+   * key held in `You were holding`. A diagonal is 0.71 along each, so it is both keys; 0.4 leaves out
+   * a stick barely off the middle. Our own pick, not measured.
    */
   rewind: {
     slow: 0.8,
@@ -912,6 +919,8 @@ export const FX = {
     path: 1.3,
     pathDots: 54,
     pathSize: 9,
+    gap: 0.1,
+    lean: 0.4,
   },
   replayEnabled: true,
   replaySlow: 0.32,

@@ -1,4 +1,4 @@
-import { FX } from '../config';
+import { COURT, FX } from '../config';
 import { clamp, clamp01, lerp } from '../core/mathx';
 import { markName, momentLine, nextMark, scoreAt, type TapeMark } from '../fx/tapeMarks';
 import type { BallPoint } from '../fx/replay';
@@ -17,6 +17,31 @@ export interface TapeView {
 
 type TapeSpeed = keyof typeof FX.rewind.watch;
 export type TapeButton = TapeSpeed | 'prev' | 'next' | 'close' | 'play';
+
+/** the fractions a speed is written in, where it is one (a quarter: ¼) */
+const FRACTIONS: Record<string, string> = {
+  '1/2': '\u00bd',
+  '1/3': '\u2153',
+  '2/3': '\u2154',
+  '1/4': '\u00bc',
+  '3/4': '\u00be',
+  '1/5': '\u2155',
+  '1/8': '\u215b',
+};
+
+/** a speed as the button says it: a fraction under 1 where it is a plain one (¼×, ⅓×, ¾×, 3/10×), else a number (2×, 1.5×, 0.37×) */
+export function times(speed: number): string {
+  for (let den = 2; speed < 1 && den <= 10; den++) {
+    const num = Math.round(speed * den);
+    if (num > 0 && Math.abs(num / den - speed) < 1e-9) {
+      const f = `${num}/${den}`;
+      // (in lowest terms: 2/4 is ½, found at 2 already)
+      return `${FRACTIONS[f] ?? f}\u00d7`;
+    }
+  }
+  return `${Number(speed.toFixed(2))}\u00d7`;
+}
+
 /** the speeds, slow to fast, with their key and what the button says (the one in the middle: a play sign) */
 const SPEEDS: readonly (readonly [TapeSpeed, string, string])[] = [
   ['slow', 'S', times(FX.rewind.watch.slow)],
@@ -24,10 +49,6 @@ const SPEEDS: readonly (readonly [TapeSpeed, string, string])[] = [
   ['fast', 'F', times(FX.rewind.watch.fast)],
 ];
 const BUTTONS: readonly TapeButton[] = ['slow', 'real', 'fast', 'prev', 'next', 'close', 'play'];
-
-function times(speed: number): string {
-  return `${speed === 0.25 ? '\u00bc' : speed === 0.5 ? '\u00bd' : speed}\u00d7`;
-}
 
 const GOLD = '#ffd23f';
 const OURS = '#ff8a3d';
@@ -68,7 +89,8 @@ export class RewindBar {
   private now = 1;
   private marks: readonly TapeMark[] = [];
   private path: readonly BallPoint[] = [];
-  private netTop = 2.43;
+  /** the net's height (m): the men's until `open` says the one in play */
+  private netTop: number = COURT.netHeightMen;
   private top = 5;
   private w = 0;
   private h = 0;
@@ -191,8 +213,10 @@ export class RewindBar {
   private heightAt(t: number): { y: number; z: number } | null {
     const p = this.path;
     const i = p.findIndex((b) => b.t >= t);
-    if (i < 0) return p.length && t - p[p.length - 1].t < 0.1 ? p[p.length - 1] : null;
-    if (i === 0 || p[i].start) return p[i].t - t < 0.1 ? p[i] : null;
+    // (no ball where nothing was recorded: as the bodies, `Replay.poseAt`)
+    const { gap } = FX.rewind;
+    if (i < 0) return p.length && t - p[p.length - 1].t < gap ? p[p.length - 1] : null;
+    if (i === 0 || p[i].start) return p[i].t - t < gap ? p[i] : null;
     const a = p[i - 1];
     const b = p[i];
     const u = clamp01((t - a.t) / (b.t - a.t));

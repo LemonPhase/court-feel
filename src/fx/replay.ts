@@ -25,8 +25,6 @@ const BONES = BONE_ORDER.length;
 const PER_ATHLETE = 4 + 3 + BONES * 4; // root xyz + yaw, hips position, bone quats
 /** frames a second the buffer is sized for: the most `record` keeps (one every 1/RECORD_FPS s), so `seconds` holds on any display */
 const RECORD_FPS = 70;
-/** a moment this long (s) after the last frame before it was not recorded */
-const POSE_GAP = 0.1;
 
 export interface ReplayEvent {
   t: number;
@@ -255,10 +253,10 @@ export class Replay {
 
   /**
    * Show the moment `t` (the rewind slider, #62), in any order and with no playback. False when nothing
-   * was recorded within `POSE_GAP` s before it: the scene is left as it is.
+   * was recorded within `FX.rewind.gap` s before it: the scene is left as it is.
    */
   poseAt(t: number, ballMesh: THREE.Object3D): boolean {
-    return this.pose(t, ballMesh, POSE_GAP);
+    return this.pose(t, ballMesh, FX.rewind.gap);
   }
 
   /** the ball's flight from `from` to `to`; `start` begins a stretch of it (there was no ball before) */
