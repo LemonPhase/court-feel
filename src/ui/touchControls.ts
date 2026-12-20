@@ -122,8 +122,8 @@ export interface TouchHost {
   /** the rewind slider (#62) is open; and it waits for your hands, on the game's own buttons */
   readonly rewinding: boolean;
   readonly rewindReady: boolean;
-  /** a finger came down on the open slider */
-  touchRewind(x: number, y: number): void;
+  /** a finger came down on the open slider: true when it was on one of its buttons (it pressed it) */
+  touchRewind(x: number, y: number): boolean;
   /** your routes as a hitter (null: you are not calling your own route) */
   routeView(): RouteView | null;
   /** a finger holding PLAY, or on the open play wheel, is at (x, y): the wheel points at the play under it (-1: none) */
@@ -299,11 +299,14 @@ export class SkipFingers {
 
 /**
  * The fingers on the rewind slider (#62). While it is open the whole screen is the slider's: a finger
- * on one of its buttons presses it, on the track it goes there, and anywhere it drags the tape. Once
+ * on one of its buttons presses it and nothing else, on the track it goes there, and anywhere off the
+ * buttons it drags the tape (it holds the tape as the mouse's button does). A thumb on a button holds
+ * nothing: left on PLAY through the wait for your hands, it would have come back as a held HIT. Once
  * the moment is picked the buttons are the game's again, so your thumbs can be where they were.
  */
 export class RewindFingers {
-  private fingers = new Map<number, number>();
+  /** where each finger is, and whether it holds the tape (off the buttons) */
+  private fingers = new Map<number, { x: number; tape: boolean }>();
 
   constructor(
     private g: Pick<TouchHost, 'rewinding' | 'rewindReady' | 'touchRewind'>,
@@ -313,23 +316,25 @@ export class RewindFingers {
   /** a finger came down: true when it is the slider's */
   down(id: number, x: number, y: number): boolean {
     if (!this.g.rewinding || this.g.rewindReady) return false;
-    this.fingers.set(id, x);
-    this.g.touchRewind(x, y);
-    this.input.down('Mouse0');
+    const tape = !this.g.touchRewind(x, y);
+    this.fingers.set(id, { x, tape });
+    if (tape) this.input.down('Mouse0');
     return true;
   }
 
   move(id: number, x: number): boolean {
-    const from = this.fingers.get(id);
-    if (from === undefined) return false;
-    this.input.mouseDX += x - from;
-    this.fingers.set(id, x);
+    const f = this.fingers.get(id);
+    if (!f) return false;
+    if (f.tape) this.input.mouseDX += x - f.x;
+    f.x = x;
     return true;
   }
 
   up(id: number): boolean {
-    if (!this.fingers.delete(id)) return false;
-    if (!this.fingers.size) this.input.up('Mouse0');
+    const f = this.fingers.get(id);
+    if (!f) return false;
+    this.fingers.delete(id);
+    if (f.tape && ![...this.fingers.values()].some((o) => o.tape)) this.input.up('Mouse0');
     return true;
   }
 

@@ -1008,14 +1008,17 @@ export class Game implements AiHost {
     return this.rewind.phase === 'ready';
   }
 
-  /** a finger came down at (x, y) on the open slider: a button on it is pressed, the track goes there */
-  touchRewind(x: number, y: number): void {
+  /** a finger came down at (x, y) on the open slider: a button on it is pressed (true), the track goes there */
+  touchRewind(x: number, y: number): boolean {
     const b = this.rewindBar.buttonAt(x, y);
     if (b) {
       const key = { slow: 'KeyS', real: 'KeyW', fast: 'KeyF', prev: 'KeyQ', next: 'KeyE', close: 'KeyX', play: 'Space' }[b];
       this.input.down(key);
       this.input.up(key);
-    } else this.rewindSeek = this.rewindBar.timeAt(x, y);
+      return true;
+    }
+    this.rewindSeek = this.rewindBar.timeAt(x, y);
+    return false;
   }
 
   /** X: the play stops, with the last `MINI_RALLY.flashback.tape` s on the tape */
