@@ -600,11 +600,14 @@ describe('a league against your team (all-AI Mini Rally, 900 s a level, your slo
   const kills = (t: TeamCard) => share(t.kills, t.attacks);
 
   it('a Rec side tips far more than a Pro one, and hardly ever hits out or into the net', () => {
-    // (on all four seeds of the level card: Rec tips about 2.5 times as often, and on one seed of 60
-    // attacks the dice put 12 of 48 under 2, whatever the code (2026-12-20))
+    // (on all four seeds of the level card, an hour a level: one seed is about 60 attacks a side, and
+    // there the dice alone can put the ratio under 2 (2026-12-20). Here, 2026-12-20: Rec tipped 108 of
+    // 263, Pro 42 of 211, about 2.1 times as often. Rec's errors are judged on the same hour: 5 of
+    // 263, where one error more or less is under half a point)
     const hour = (first: LevelCard) => poolCards([first, ...[2024, 11, 99].map((seed) => playLevel(first.level, 900, seed))]);
-    expect(tips(hour(rec).theirs)).toBeGreaterThan(2 * tips(hour(pro).theirs));
-    expect(share(rec.theirs.errors, rec.theirs.attacks)).toBeLessThan(0.05);
+    const recHour = hour(rec);
+    expect(tips(recHour.theirs)).toBeGreaterThan(2 * tips(hour(pro).theirs));
+    expect(share(recHour.theirs.errors, recHour.theirs.attacks)).toBeLessThan(0.05);
   }, 300_000);
 
   it('a Rec side’s attack kills far less often than a Pro one’s: the points are yours to win', () => {

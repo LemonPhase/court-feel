@@ -96,7 +96,8 @@ export class ServeDrill extends Mode {
 
   setup(): void {
     const g = this.g;
-    this.away = new TeamAI(-1, g, AI);
+    // (`AI`, passing as it did before Pro's serves got faster: your serve did not, SERVE_DRILL.receive)
+    this.away = new TeamAI(-1, g, { ...AI, ...SERVE_DRILL.receive });
     let seed: number = SERVE_DRILL.cast.seed;
     for (const slot of RECEIVERS) {
       const a = new Athlete(SLOT_ROLE[slot], -1);

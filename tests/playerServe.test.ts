@@ -1,7 +1,8 @@
 import { describe, expect, it } from 'vitest';
-import { COURT, SERVE, SERVE_KINDS, type ServeKind } from '../src/config';
+import { AI, COURT, SERVE, SERVE_DRILL, SERVE_KINDS, type ServeKind } from '../src/config';
 import { ContactSystem, tossFor, tossGroove, type ContactEvent } from '../src/game/contact';
-import { rateServe } from '../src/game/modes/serveDrill';
+import { rateServe, type ServeDrill } from '../src/game/modes/serveDrill';
+import { headlessGame } from './headlessGame';
 import { scene } from './scene';
 import { serveRun } from './serveRun';
 
@@ -286,5 +287,22 @@ describe('a serve is rated by the pass it forces (0-4, as coaches chart serves)'
 
   it('the rep stops at the pass: a shank, a pass that leaves the court, is charted as an ace', () => {
     expect(rateServe(0, false)).toEqual({ rating: 4, label: 'ACE · SHANKED' });
+  });
+});
+
+describe("the drill's receivers pass as they did before the Mini Rally's Pro serves got faster", () => {
+  // (`AI` passes better since Pro's jump serves went up to 76-112 km/h, to keep the Mini Rally's
+  // reception where it was. Your serve in the drill did not get faster, so its passers keep the old
+  // numbers, from the drill's own section: with `AI`'s, your jump serve rated 1.93 instead of 2.31)
+  it("each receiver plays SERVE_DRILL's pass skill and serve pressure, not AI's", () => {
+    const drill = headlessGame('serve', 'OH').mode as ServeDrill;
+    const receivers = [...drill.away.players.values()];
+    expect(receivers.length).toBe(3);
+    for (const a of receivers) {
+      expect(a.ai.defenderSkill).toBe(SERVE_DRILL.receive.defenderSkill);
+      expect(a.ai.passPressure).toBe(SERVE_DRILL.receive.passPressure);
+      expect(a.ai.defenderSkill).not.toBe(AI.defenderSkill);
+      expect(a.ai.passPressure).not.toBe(AI.passPressure);
+    }
   });
 });

@@ -660,7 +660,8 @@ export const AI = {
    * reception to get similar averages"): with `passPressure` 1.2 the passing came back to what it was
    * (all-AI Mini Rally at Pro, 12 seeds × 900 s, about 710 serves: jump serves 58% in system, 12%
    * HIGH, 11% shanked or over the net, against 52%, 12% and 8% before the faster serves; jump floats
-   * 76% in system, against 71%).
+   * 76% in system, against 71%). The Serve Drill's receivers pass at 0.7 still (`SERVE_DRILL.receive`):
+   * your serve there did not get faster, so its passers did not get better.
    */
   defenderSkill: 0.75,
   setterAccuracy: 0.15,
@@ -1110,7 +1111,10 @@ export const AI = {
    * moderate one (not all of them): 86% and 59% of those not first tempo (Costa et al., Men's high
    * level volleyball: association between game actions on the side-out, J. Phys. Educ. 27, 2016).
    * A Pro side runs every in-system pin set fast (MatusGib, 2026-12-17: "at pro it should be
-   * exclusively fast balls"); College keeps the share of the study.
+   * exclusively fast balls"); College keeps the share of the study. Pro's `semi` stays the study's
+   * 0.59 all the same: the call for every fast set was about good passes only (MatusGib,
+   * 2026-12-20), and off a moderate pass not every hitter is free to run one. So it does not rise
+   * with `share` (in the study's ratio it would be about 0.69).
    */
   tempo: { share: 1, semi: 0.59, flight: 0.95, fit: [0.65, 1.25] as [number, number] },
   /**
@@ -1191,7 +1195,7 @@ export const AI = {
    * which made the AI early on every fast ball; drawn once a ball, a serve at 1.0 was passed in
    * system 57% of the time at 84-97 km/h, target 24-34%, and at 3 the kill rate rose 3 points
    * from defenders out early or late on a spike.) 3.5 until Pro's serves got faster: 1.2 now, with
-   * `defenderSkill` (see there).
+   * `defenderSkill` (see there). The Serve Drill's receivers keep 3.5 (`SERVE_DRILL.receive`).
    */
   passPressure: 1.2,
   digPressure: 1.0,

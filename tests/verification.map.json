@@ -625,6 +625,7 @@
       "note": "Measured: with every number of the section moved by 2%, this is the first run of the trace to play differently. Others may too: the comparison explains only the first."
     },
     "SERVE_DRILL": {
+      "unit": ["playerServe"],
       "trace": ["serve/OH/good"],
       "note": "Measured: with every number of the section moved by 2%, this is the first run of the trace to play differently. Others may too: the comparison explains only the first."
     },

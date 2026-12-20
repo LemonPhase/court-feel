@@ -72,6 +72,11 @@ test, and two seats or two matches (#18) cannot hold two levels at once.
   ([0016](0016-the-ai-is-kinder-to-a-person-through-its-skill-never-its-body.md)):
   a lower level's block is easier to beat by its skill, its reads and its
   timing (`AI.blocking`), and its smaller, softer hands, for everyone.
+- `AI` passes better since Pro's serves went up to men's international speeds
+  (`defenderSkill` 0.75, `passPressure` 1.2), so the Mini Rally's reception
+  stays where it was. The Serve Drill's receivers keep the numbers from before
+  (0.7 and 3.5, `SERVE_DRILL.receive`): your serve there did not get faster,
+  and with `AI`'s numbers your jump serve rated 1.93 out of 4 instead of 2.31.
 - What the levels are for (round 4, MatusGib, 2026-12-16): Pro is the real
   game with nothing bent for you; College is the game as it was before the
   levels, a little softer; Rec and Club are the steps down. So below College a

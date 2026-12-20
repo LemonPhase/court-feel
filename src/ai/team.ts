@@ -2462,7 +2462,9 @@ export class TeamAI {
           // their first ball: our middle is already at work (lines up on their middle, guesses)
           const mb = this.players.get('MB');
           if (mb && !jobs.has(mb)) setJob(mb, 'block', this.formSpot('defense', 'MB'));
-          // their setter calls HIGH: our wings bunch in for the high ball (`AI.wing.bunch`, the triple block)
+          // their setter calls HIGH: our wings bunch in for the high ball (`AI.wing.bunch`, the triple block).
+          // (`read.call` is their setter's call, and it stands for the "HIGH!" shouted across the net,
+          // which a blocker hears, off a pass it has seen: not a look into the other team's mind)
           if (
             this.ai.wing.triple > 0 &&
             this.opponents?.read?.touch === lt &&
