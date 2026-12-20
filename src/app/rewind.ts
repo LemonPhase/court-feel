@@ -1,6 +1,7 @@
 import { FX } from '../config';
 import { clamp, clamp01, damp, lerp } from '../core/mathx';
 import { isStop, type TapeMark } from '../fx/tapeMarks';
+import type { Pace } from './pace';
 
 /** how the tape plays by itself: slow motion, as fast as it was, fast forward (`FX.rewind.watch`) */
 export type Watch = 'slow' | 'real' | 'fast';
@@ -175,4 +176,32 @@ export class Rewind {
     if (forward) return stops.find((s) => s > t + 0.01) ?? this.now;
     return stops.reverse().find((s) => s < t - 0.01) ?? this.from;
   }
+}
+
+/** what the game does as the slider gives the play back */
+export interface HandBack {
+  /** the play's clock: going back to now leaves it as it was */
+  pace: Pace;
+  /** the presses made on the slider were the slider's */
+  clearEdges(): void;
+  /** a button held when the play stopped and up now was let go */
+  putBack(): void;
+  /** the game goes back to `t` and plays on from it (a flashback, which comes in slowly: `Pace.comeBack`) */
+  playFrom(t: number): void;
+}
+
+/**
+ * The slider is done (`Rewind.step` said which): `play` goes back to the moment on the screen,
+ * `close` goes on from now. Back to now is going nowhere, so the play goes on at full speed, with no
+ * stand-still and no run-up: the slow start is a flashback's, for the picture you come back to.
+ * Turned down: the same slow start after X, X, which stalled the rally you were in for half a second
+ * when X was pressed by mistake.
+ */
+export function handBack(did: 'play' | 'close', cursor: number, g: HandBack): void {
+  if (did === 'play') {
+    g.playFrom(cursor);
+    return;
+  }
+  g.clearEdges();
+  g.putBack();
 }

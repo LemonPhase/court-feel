@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { FX, MINI_RALLY } from '../src/config';
-import { Rewind, type TapeHands } from '../src/app/rewind';
+import { Pace, type PaceFacts } from '../src/app/pace';
+import { handBack, Rewind, type HandBack, type TapeHands } from '../src/app/rewind';
 import { momentLine, scoreAt, type TapeMark } from '../src/fx/tapeMarks';
 import { times } from '../src/ui/rewindBar';
 
@@ -307,5 +308,46 @@ describe('the slider’s speeds, as its buttons say them (#62)', () => {
       '\u215b\u00d7',
     ]);
     expect([1, 2, 1.5, 0.37, 4].map(times)).toEqual(['1\u00d7', '2\u00d7', '1.5\u00d7', '0.37\u00d7', '4\u00d7']);
+  });
+});
+
+describe('the play given back by the slider (#62)', () => {
+  const PLAIN: PaceFacts = { wheelOpen: false, swing: null, set: null, lesson: { scale: 1, snap: false } };
+  /** the game's side of it: the real clock, and what else it was asked to do */
+  const game = () => {
+    const did: string[] = [];
+    const g: HandBack = {
+      pace: new Pace(),
+      clearEdges: () => did.push('clearEdges'),
+      putBack: () => did.push('putBack'),
+      playFrom: (t) => did.push(`playFrom ${t}`),
+    };
+    return { g, did };
+  };
+
+  it('X back to now goes on at full speed from the very first frame: no stand-still, no run-up, you went nowhere', () => {
+    const r = opened();
+    hold(r, 2, { back: true });
+    r.step(FRAME, hands({ close: true }));
+    expect(hold(r, 1)).toBe('close');
+    const { g, did } = game();
+    handBack('close', r.cursor, g);
+    // (a button let go while it stood is let go; what was pressed on the slider was the slider's)
+    expect(did).toEqual(['clearEdges', 'putBack']);
+    expect(g.pace.simSeconds(FRAME, PLAIN)).toBe(FRAME);
+    let played = FRAME;
+    for (let f = 1; f < 60; f++) played += g.pace.simSeconds(FRAME, PLAIN);
+    expect(played).toBeCloseTo(1, 12);
+  });
+
+  it('a moment picked: the game goes back there, and the flashback brings the play in (not this)', () => {
+    const r = opened();
+    r.step(FRAME, hands({ prev: true }));
+    hold(r, 0.8);
+    r.step(FRAME, hands({ play: true }));
+    expect(hold(r, FX.rewind.ready + 0.1)).toBe('play');
+    const { g, did } = game();
+    handBack('play', r.cursor, g);
+    expect(did).toEqual([`playFrom ${r.cursor}`]);
   });
 });

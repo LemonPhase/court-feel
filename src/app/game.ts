@@ -68,7 +68,7 @@ import type { UserActions } from '../game/userActions';
 import { lessonStore } from './lessonStore';
 import { HELD_KEYS, heldKeys, heldMask, onAPhone, type HeldKey } from './heldKeys';
 import { Pace } from './pace';
-import { Rewind, type TapeHands, type Watch } from './rewind';
+import { handBack, Rewind, type TapeHands, type Watch } from './rewind';
 import { pixelRatioFor, QualityGovernor } from './quality';
 import { BlockBot, isBotQuality, ServeBot, SpikeBot, TouchBot, type BotQuality } from './bot';
 import { BallPath } from '../fx/ballPath';
@@ -1069,13 +1069,12 @@ export class Game implements AiHost {
     this.rewindSounds(was);
     if (did) {
       this.leaveRewind();
-      if (did === 'play') this.playFrom(rewind.cursor);
-      else {
-        // on from now, gently; a button that was down when it stopped and is up now was let go
-        input.clearEdges();
-        this.user.putBack();
-        this.pace.comeBack();
-      }
+      handBack(did, rewind.cursor, {
+        pace: this.pace,
+        clearEdges: () => input.clearEdges(),
+        putBack: () => this.user.putBack(),
+        playFrom: (t) => this.playFrom(t),
+      });
       return false;
     }
     // (while it waits for your hands, a press on an action is for the play: it is kept)
