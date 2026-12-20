@@ -302,7 +302,8 @@ body.touchmode .set-row.only-tc { display: grid !important; }
 .beta-tip { position: absolute; top: 26px; left: 0; z-index: 5; width: 260px; padding: 12px 14px; display: none; flex-direction: column; gap: 4px; border-radius: 14px;
   background: rgba(10,12,20,0.94); border: 1px solid rgba(255,255,255,0.22); box-shadow: 0 14px 40px rgba(0,0,0,0.5); font-size: 13px; line-height: 1.4; color: var(--text2); }
 .beta-tip b { color: var(--gold); font-weight: 800; }
-.beta-pick.open .beta-tip, .beta-tag:focus-visible + .beta-tip { display: flex; }
+/* and while its What's new has the focus. Not .beta-pick:focus-within: a click leaves the tag focused, so a second click could not put the note away */
+.beta-pick.open .beta-tip, .beta-tag:focus-visible + .beta-tip, .beta-tip:focus-within { display: flex; }
 @media (hover: hover) { .beta-pick:hover .beta-tip { display: flex; } }
 .nav { display: flex; gap: 4px; }
 .nav-btn { display: flex; align-items: center; justify-content: center; gap: 8px; min-width: 44px; min-height: 44px; padding: 0 14px; border-radius: 8px; border: 0; background: none;

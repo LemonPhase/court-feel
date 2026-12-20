@@ -406,7 +406,6 @@ export class Menu {
     tag.setAttribute('aria-expanded', 'false');
     const tip = h('div', 'beta-tip');
     tip.id = 'beta-tip';
-    tip.setAttribute('role', 'tooltip');
     tip.append(
       txt('b', '', 'Really early beta'),
       txt('span', '', 'Court Feel is still being built: expect rough edges, and things will change.'),
@@ -420,8 +419,15 @@ export class Menu {
         this.openSheet('news', tag);
       };
       tip.append(news);
+      // Tab on the tag opens the note before the focus moves, so it lands on What's new. Shown by :focus-visible
+      // alone, the note hid as the focus left the tag, before the button could take it, and the focus fell to the page
+      tag.addEventListener('keydown', (e) => {
+        if (e.key === 'Tab' && !e.shiftKey) open(true);
+      });
     }
+    // a disclosure, not a tooltip: the note holds a button
     tag.setAttribute('aria-describedby', tip.id);
+    tag.setAttribute('aria-controls', tip.id);
     const open = (on: boolean) => {
       wrap.classList.toggle('open', on);
       tag.setAttribute('aria-expanded', String(on));
@@ -431,9 +437,15 @@ export class Menu {
     window.addEventListener('pointerdown', (e) => {
       if (wrap.classList.contains('open') && !wrap.contains(e.target as Node)) open(false);
     });
-    wrap.addEventListener('focusout', () => open(false));
+    // only when the focus leaves the note too: a tap or a Tab onto What's new moves it from the tag to the button
+    wrap.addEventListener('focusout', (e) => {
+      if (e.relatedTarget && !wrap.contains(e.relatedTarget as Node)) open(false);
+    });
     wrap.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') open(false);
+      if (e.key !== 'Escape') return;
+      open(false);
+      // the note is kept up while its button has the focus: Esc takes it back to the tag
+      if (tip.contains(document.activeElement)) tag.focus({ preventScroll: true });
     });
     wrap.append(tag, tip);
     return wrap;
