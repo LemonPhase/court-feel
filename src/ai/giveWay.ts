@@ -13,7 +13,8 @@ export interface Mate {
  * its own top speed, their actual velocity): if nobody comes within `AI.giveWay.room`, it goes
  * straight there. Else it takes the heading, or the pause, that costs least: how far that is from
  * where it wants to go, and how far into each other's room it takes them. A team-mate who keeps
- * their line gets all the room; two walkers share it, and head-on they both pass on the right.
+ * their line gets all the room; two walkers share it. Head-on, the side is whichever costs less by
+ * a hair; once one has stepped, the other's room and `keep` hold both to it.
  * Because it weighs whole headings, and not a push away from each team-mate, a player leaving a
  * block just leaves (walking away from somebody opens the room by itself), two team-mates either
  * side never push it to a standstill, and the net side is only a way round if there is room for a
@@ -44,7 +45,8 @@ export function giveWay(a: Athlete, mates: readonly Mate[]): void {
       G.weight * crowding(a, mates, cx * top, cz * top) +
       G.wait * Math.max(0, len - Math.hypot(cx, cz)) +
       G.keep * Math.hypot(cx - a.vel.x / top, cz - a.vel.z / top);
-    // (a tie goes to the heading weighed first, a step right before one left: head-on, both pass on the right)
+    // (a tie goes to the heading weighed first, but costs almost never tie: head-on, the side is
+    // whichever costs less by a hair; once one has stepped, the other's room and `keep` hold both to it)
     if (cost >= best) return;
     best = cost;
     mx = cx;
