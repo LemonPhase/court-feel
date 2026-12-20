@@ -68,7 +68,8 @@ const overs = () => (played ??= freeBallsOver());
 describe('an AI free ball over the net (#218)', () => {
   it('is played facing where it is sent: the body square to the target by the touch, with the fingers and with the bump', () => {
     const all = overs();
-    const set = all.filter((o) => o.speed < 1.5);
+    // (standing: slower than `AI.freeOver.aimSpeed`, the players who aim it; one on the run sends it anywhere over)
+    const set = all.filter((o) => o.speed < AI.freeOver.aimSpeed);
     const by = (form: string) => set.filter((o) => o.form === form).map((o) => deg(o.off));
     console.log(
       `free balls over: ${all.length}, on set feet ${set.length};`,
@@ -80,6 +81,11 @@ describe('an AI free ball over the net (#218)', () => {
     const offs = set.map((o) => deg(o.off));
     expect(quantile(offs, 0.5)).toBeLessThan(15);
     expect(quantile(offs, 0.9)).toBeLessThan(35);
+    // (each form on its own, so the fingers, the case #218 named, can't hide behind the bumps)
+    for (const form of ['hands', 'platform']) {
+      expect(by(form).length, form).toBeGreaterThan(4);
+      expect(quantile(by(form), 0.5), form).toBeLessThan(15);
+    }
   }, 300_000);
 
   // Turning to face the target must not change where it goes: still the spot their nearest player is
