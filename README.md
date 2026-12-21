@@ -682,6 +682,13 @@ screen show them. Only your player uses them; AI players keep the defaults.
    both wings closing on the middle's shoulders; the far one is often a beat late.
    The block goes up together: beside the middle a wing jumps with it, so a middle late
    on the ball takes the whole block up late.
+   How a blocker gets there is how much time it has. A long way is run turned along the
+   net: a crossover with the arms thrown back, a plant half open to the net, and the
+   arms swung up into the jump (a swing block). A step or two is side steps with the
+   hands up in front. There with time to spare, it stands, sinks and goes straight up.
+   Late, it plants on the run and flies: the body still travelling along the net, the far
+   leg trailing out behind, down on one foot. (Only what you see: where a blocker is, when it
+   jumps and where its hands are do not change.)
 
    **Your team-mates give way.** Whoever is playing the ball keeps their line and the
    others step around them, and your team-mates step around you. As their hitter

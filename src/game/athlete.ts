@@ -85,6 +85,17 @@ export interface Action {
   oneHand?: 'front' | 'back';
 }
 
+/**
+ * What a blocker means to do at the net, as its brain has it this step: where along the net it is
+ * going (`x`) and when its feet leave the floor (`t`, on the simulation's clock; Infinity: it does not
+ * know yet, or is not going up). The animator draws its steps, its crouch and its arm swing into that
+ * moment. No effect on what the body does.
+ */
+export interface BlockPlan {
+  x: number;
+  t: number;
+}
+
 export interface AthleteCmd {
   /** desired world-space move direction (length 0..1) */
   moveX: number;
@@ -206,6 +217,8 @@ export class Athlete {
   /** the shape this player gives the block (null: the plain one), and how far the hands have got (blockShape.ts) */
   blockShape: BlockShape | null = null;
   shapeTravel: ShapeTravel = plainShape();
+  /** at the net with a ball to block: what this blocker means to do (its brain says, every step; null: it is not blocking) */
+  blockPlan: BlockPlan | null = null;
   /** when the last split step started (the animator hops and lands into a deeper stance; no effect on movement) */
   splitT = -10;
   /** a low stance, 0..1 (set by the AI while it covers its hitter, or waits behind a ball it is sent to pass; the animator eases into it, no effect on movement) */
@@ -307,6 +320,7 @@ export class Athlete {
     this.airNudge.set(0, 0, 0);
     clearBlockShape(this);
     this.hopH = null;
+    this.blockPlan = null;
   }
 
   get grounded(): boolean {

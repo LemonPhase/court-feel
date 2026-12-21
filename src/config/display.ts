@@ -703,6 +703,125 @@ export const CHARACTER = {
     straight: 0.985,
   },
   /**
+   * A blocker's way to its block (src/character/blockSteps.ts), from film of a men's player doing the
+   * 2-, 3- and 5-step blocks and of him late to a pin (Four Athletes, "All of the Blocking Footwork
+   * You Need" and "Late on Blocking?"), and Volleyball Canada's photo sequences of the USA's and
+   * Bulgaria's blocks at London 2012. Times were read off the film (a slowed clip put back to a
+   * 0.68 s flight), angles off the pictures by eye, about 10 degrees either way. Drawn only.
+   * Lengths are body heights, angles rad, times s.
+   *
+   * The steps, back from the take-off: the crossover lands `cross` before it and the plant `plant`
+   * before it (`slow` for one under control, `fast` for one flying in: between them from `quick[0]` to
+   * `quick[1]` m/s along the net). The film has 0.40 and 0.18. No step lands later than `plant.last`.
+   * - `go` (m): nearer its spot than this it does not set off. Over `crossover` m, or already faster
+   *   than `crossSpeed` m/s, it crosses over; under it, side steps (coaching: two steps to 0.9 m, a
+   *   shuffle to 1.5 m, a crossover from there; Tremblay, "Training the Block").
+   * - `wait`: there this long before it goes up, it stops, stands and jumps from a stand. Sooner than
+   *   that, it runs into the jump. `stop`: the crossover's lead on the plant when it stops.
+   * - `step`: a running step (`run`), a side step (`close`), the shortest and the longest there is, and how long
+   *   before one foot lands the other is already off the floor (`bound`). `snap`: a step whose moment
+   *   has passed is over within this; `aim` (1/s): how fast a step in the air goes to a new spot;
+   *   `drag` (m/s): how fast the far foot, its leg run out, comes off the floor before the jump.
+   * - `stance`: half the feet's width waiting, at a jump and at a flying one; how far the hips are past
+   *   the feet as that one leaves (`past`); how near side steps close (`apart`); the feet's distance off
+   *   the line of the run (`track`). `reachOut`: how far ahead of the hips a foot lands at most;
+   *   `reach`: how far behind them one can stay. `off`: a foot this far out of place steps (moving or
+   *   about to jump, and waiting).
+   * - `toes`: the way the feet point off the net: running, the crossover's, the plant's ("like a hockey
+   *   stop": already coming round to the net), a side step's, and out from each other.
+   * - `lift`: how high the foot goes. `strike`: how it lands (toes up < 0). `toesUp`: on the toes as it
+   *   leaves the floor, from `toesFrom` before; `toesMax`: as far as a heel comes up.
+   * - `keys`: when the body is in each of the poses below, about the crossover (`go`, `stride`, at most
+   *   `share` of the run each), between it and the plant (`mid`), about the take-off (`dip`, `drive`:
+   *   the legs' push, `up`), and after a stop (`settle`).
+   * - `pose` (`BlockBody`): waiting (`guard`); setting off, the body leaning and turning along the net
+   *   (`go`); the trail leg coming past, the hands down by the knees (`stride`); the crossover down,
+   *   the arms straight back (`cross`; `wing` for a player who keeps them bent: `vary.swing`); folded
+   *   over the legs, the hips at their lowest (`through`); the plant, still half turned, the hands
+   *   coming up in front (`plant`); a crouch from a stand (`dip`); off the floor (`off`, `up`); moving
+   *   sideways at `sideSpeed` m/s (`side`); braking to a stop (`stop`).
+   * - `lean`: the hips' share of the trunk's lean (the back and the chest take the rest).
+   * - `fly`: leaving the floor at `from[0]` to `from[1]` m/s along the net, the block is thrown
+   *   sideways: the legs trail the other way, the far one `trail`, the near one `near` (rad) and bent
+   *   by `bend`, from `out[0]` to `out[1]` s into the jump, and it lands on the near foot alone, the
+   *   other still out (all but `keep` of the way) and down `down` s later.
+   *   `rate` (1/s): how fast the legs come off the floor into it.
+   * - `hands`: from the press, when the drawn hands start for where the simulation has them (`from`)
+   *   and how long they take: the swing has them overhead just after the feet leave the floor. `again`:
+   *   how long they would take all the way down for a second jump straight from a landing.
+   * - `vary`: how much players differ in the steps' timing, the crouch and the arm swing (shares).
+   * - `fade`: how long the body takes to come into this, out of it, and into it at a jump. `rate` (1/s):
+   *   how closely it follows the poses, on the floor and in the air. `coil`: held back by a hitter who
+   *   has not jumped (or by you, holding the jump), it waits this far from its take-off.
+   */
+  blockRun: {
+    horizon: 1.6,
+    there: 0.12,
+    lost: 0.25,
+    onFloor: 0.012,
+    go: 0.3,
+    moving: 0.25,
+    crossover: 1.1,
+    crossSpeed: 2.6,
+    wait: 0.34,
+    stop: 0.2,
+    gather: 0.46,
+    coil: 0.13,
+    quick: [1.4, 4.4] as [number, number],
+    plant: { slow: 0.18, fast: 0.12, last: 0.09 },
+    cross: { slow: 0.4, fast: 0.29 },
+    step: { run: 0.21, close: 0.19, quickest: 0.12, longest: 0.26, bound: 0.045, snap: 0.09 },
+    aim: 14,
+    drag: 1.2,
+    stance: { wait: 0.15, jump: 0.115, fast: 0.15, past: 0.05, apart: 0.12, track: 0.03 },
+    reachOut: 0.27,
+    reach: 0.36,
+    off: [0.05, 0.1] as [number, number],
+    toes: { run: 1.35, cross: 1.15, plant: 0.7, side: 0.2, out: 0.12 },
+    lift: { side: 0.03, run: 0.1, cross: 0.07, plant: 0.06 },
+    liftEarly: 0.8,
+    swingTurn: 1.4,
+    strike: { side: 0, run: -0.1, cross: -0.32, plant: -0.05 },
+    trailToes: 0.75,
+    footRate: 22,
+    flatten: 0.2,
+    toesFrom: 0.1,
+    toesUp: 0.55,
+    toesMax: 1.15,
+    straight: 0.985,
+    sideSpeed: 2.5,
+    keys: { go: 0.14, stride: 0.17, share: 0.38, mid: 0.5, dip: 0.44, drive: 0.17, up: 0.09, settle: 0.24 },
+    pose: {
+      guard: { hips: 0, chest: 0, along: 0, over: 0.26, sink: 0.07, hand: [0, -0.02, 0.15], elbow: [0.7, -0.9, -0.1] },
+      go: { hips: 1.0, chest: 0.65, along: 0.5, over: 0.12, sink: 0.09, hand: [0.02, -0.12, 0.18], elbow: [0.6, -0.6, -0.4] },
+      side: { hips: 0.3, chest: 0.12, along: 0.16, over: 0.24, sink: 0.095, hand: [0, -0.05, 0.16], elbow: [0.7, -0.9, -0.2] },
+      stride: { hips: 1.38, chest: 1.05, along: 0.62, over: 0.05, sink: 0.085, hand: [0.04, -0.27, 0.05], elbow: [0.4, -0.1, -1] },
+      cross: { hips: 1.3, chest: 1.0, along: 0.3, over: 0.05, sink: 0.095, hand: [0.05, -0.09, -0.3], elbow: [0.4, 0.2, -1] },
+      wing: { hips: 1.25, chest: 0.95, along: 0.34, over: 0.08, sink: 0.095, hand: [0.07, -0.15, -0.2], elbow: [0.6, 0.5, -1] },
+      through: { hips: 1.1, chest: 0.8, along: 0.62, over: 0.16, sink: 0.14, hand: [0.04, -0.29, 0], elbow: [0.4, -0.2, -1] },
+      plant: { hips: 0.78, chest: 0.5, along: 0.34, over: 0.2, sink: 0.135, hand: [0.01, -0.17, 0.2], elbow: [0.5, -0.7, -0.5] },
+      stop: { hips: 0.8, chest: 0.45, along: -0.08, over: 0.2, sink: 0.12, hand: [0.02, -0.07, 0.16], elbow: [0.7, -0.8, -0.2] },
+      dip: { hips: 0, chest: 0, along: 0, over: 0.42, sink: 0.13, hand: [0.01, -0.09, 0.16], elbow: [0.55, -0.9, -0.2] },
+      off: { hips: 0.18, chest: 0.06, along: 0.06, over: 0.05, sink: -0.012, hand: [0.005, 0.13, 0.17], elbow: [0.4, -0.8, 0.3] },
+      up: { hips: 0, chest: 0, along: 0, over: 0, sink: -0.005, hand: [-0.01, 0.29, 0.1], elbow: [0.5, -0.3, 0.8] },
+    } as const,
+    lean: 0.45,
+    fly: {
+      from: [0.8, 2.4] as [number, number],
+      trail: 0.75,
+      near: 0.16,
+      bend: 0.07,
+      out: [-0.1, 0.28] as [number, number],
+      rate: 13,
+      keep: 0.45,
+      down: 0.2,
+    },
+    hands: { from: 0.05, take: 0.13, again: 0.2 },
+    vary: { time: 0.08, sink: 0.15, swing: 0.5 },
+    fade: [0.2, 0.14, 0.07] as [number, number, number],
+    rate: [30, 26] as [number, number],
+  },
+  /**
    * Arms and the net. Below the tape a wrist stays `wrist` (m) and the fingertips `fingers` (m) on the
    * athlete's own side. From `above` (m) over the tape a hand may reach across, `reachPerHeight` metres
    * for each metre of height. Nothing applies further than `pastPost` (m) outside the net's ends.
