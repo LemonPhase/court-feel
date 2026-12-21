@@ -1856,6 +1856,25 @@ describe('the match: a flashback (X, #62) takes the match back with the play', (
     expect(ends.at(-1)).toBe(1);
   }, 60_000);
 
+  it('a set point goes on the tape with the score that won the set, not the 0 : 0 of the next: the slider says the score goes back to 24 : 0', () => {
+    const g = start('OH', { bestOf: 3, serve: 1 });
+    const points: { won: boolean; home: number; away: number }[] = [];
+    const events = g.host.events as { emit: (type: string, e?: unknown) => void };
+    const emit = events.emit.bind(events);
+    events.emit = (type, e) => {
+      if (type === 'point') points.push(e as (typeof points)[number]);
+      emit(type, e);
+    };
+    for (let i = 0; i < 24; i++) g.point(1);
+    expect(points.at(-1)).toEqual({ won: true, home: 24, away: 0 });
+    g.run(3);
+    g.point(1);
+    expect(g.match.match.setsHome).toBe(1);
+    expect([g.match.scoreHome, g.match.scoreAway]).toEqual([0, 0]);
+    // (the slider's line takes the point back from this: `scoreAt`, src/fx/tapeMarks.ts)
+    expect(points.at(-1)).toEqual({ won: true, home: 25, away: 0 });
+  }, 60_000);
+
   it('a new match starts with nothing on the tape: X does not go back into the one that is over', () => {
     const g = start('OH', { serve: 1 });
     for (let i = 0; i < 24; i++) g.point(1);

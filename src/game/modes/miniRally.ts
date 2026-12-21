@@ -1173,6 +1173,11 @@ export class MiniRally extends Mode {
     this.servingSide = winner;
   }
 
+  /** the score the point just counted made (yours first): the tape marks the point with it */
+  protected pointScore(): [number, number] {
+    return [this.scoreHome, this.scoreAway];
+  }
+
   /** say whose point it was and why, and let the crowd hear it */
   protected announce(mine: boolean): void {
     const g = this.g;
@@ -1193,7 +1198,8 @@ export class MiniRally extends Mode {
     // the next ball is a new one to call: the keys and the wheel open while the banner shows
     this.setterCalls.nextBall(g.settings.keepSetPick);
     this.count(winner);
-    g.events.emit('point', { won: winner === 1, home: this.scoreHome, away: this.scoreAway });
+    const [home, away] = this.pointScore();
+    g.events.emit('point', { won: winner === 1, home, away });
     this.reps++;
     const mine = winner === 1;
     this.bumpStreak(mine);

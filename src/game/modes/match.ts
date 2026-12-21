@@ -691,6 +691,16 @@ export class Match extends MiniRally {
     this.planServe();
   }
 
+  /**
+   * A set point made the set's last score, not the 0 : 0 the next set starts at (the score line is
+   * already the next set's): the rewind slider takes the point back from it (`scoreAt`), and a
+   * flashback past it says the score goes back to 24 : 23, not 0 : -1
+   */
+  protected override pointScore(): [number, number] {
+    const set = this.last?.set ? this.match.sets.at(-1) : undefined;
+    return set ? [set.home, set.away] : super.pointScore();
+  }
+
   protected override announce(mine: boolean): void {
     const g = this.g;
     const call = this.last;
