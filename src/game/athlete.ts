@@ -293,7 +293,7 @@ export class Athlete {
   /** a ball that came at `speed` m/s has just been passed with the forearms, on the feet */
   passed(t: number, speed: number): void {
     const S = PLAYER.afterPass.speed;
-    this.passT = t;
+    this.passT = this.isUser ? t - PLAYER.afterPass.yours : t;
     this.passHard = clamp01((speed - S[0]) / (S[1] - S[0]));
   }
 

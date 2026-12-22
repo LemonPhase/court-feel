@@ -1247,10 +1247,11 @@ contact rules do not know it is there.
   the arms take, so they are knocked back, then the trunk, then the hips. The
   thump, the ball's squash and a nod of your own camera go by its speed too.
 * **Out of a pass.** Nobody passes and runs in the same step, you or the AI: up
-  first, eyes on the ball, then a walk, then a run (all your speed about a second
-  after the touch, a little later after a hard ball). Each player has their own habits
-  on top: how wide and how low they wait, which foot is ahead, how long the arms
-  stay out, whether they stand up or stay in a crouch.
+  first, eyes on the ball, then a walk, then a run (all your speed about 0.7 s
+  after the touch, 0.9 s after a hard ball; an AI player takes 0.2 s longer).
+  Each player has their own habits on top: how wide and how low they wait, which
+  foot is ahead, how long the arms stay out, whether they stand up or stay in a
+  crouch.
 * **At the net.** Below the tape, wrists and fingers stay on their own side
   (a hand may reach across only above it, as a block does), a landing lean
   stops short of the net, and toes and knees stay behind the centre line. The

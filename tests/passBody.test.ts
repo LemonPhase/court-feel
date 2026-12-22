@@ -421,7 +421,7 @@ describe('the hit', () => {
 });
 
 describe('out of a pass (`PLAYER.afterPass`)', () => {
-  const { still, by } = PLAYER.afterPass;
+  const { still, by, yours } = PLAYER.afterPass;
 
   /** you, holding a direction from before a ball at `speed` m/s is on your arms: your speed `t` s after it */
   const off = (speed: number, run: boolean) => {
@@ -438,23 +438,26 @@ describe('out of a pass (`PLAYER.afterPass`)', () => {
     return (after: number) => go(1 + after);
   };
 
-  it('you walk out of it, then run: nearly still for a moment, half your speed no earlier than 0.6 s after it, all of it by 1.1 s', () => {
+  it('you walk out of it, then run: under way 0.2 s after it, half your speed at about 0.4 s, all of it by 0.75 s', () => {
     const v = off(8, false);
     const full = scene({ seed: 3 }).athlete('L', 1, { x: 0, z: Z, yaw: 0 }).stats.shuffleSpeed;
-    expect(v(still[0])).toBeLessThan(0.1);
-    expect(v(0.6)).toBeLessThan(full / 2);
-    expect(v(by[0] + 0.05)).toBeGreaterThan(full * 0.95);
+    expect(v(0.1)).toBeLessThan(0.1);
+    // (you are never stuck: with nothing at all for 0.4 s it felt like the keys did not work)
+    expect(v(0.2)).toBeGreaterThan(0.2);
+    expect(v(0.3)).toBeLessThan(full / 2);
+    expect(v(0.5)).toBeGreaterThan(full / 2);
+    expect(v(0.75)).toBeGreaterThan(full * 0.95);
   });
 
   it('a hard ball takes longer to get up from', () => {
-    expect(off(25, false)(0.75)).toBeLessThan(off(8, false)(0.75) - 0.3);
+    expect(off(25, false)(0.45)).toBeLessThan(off(8, false)(0.45) - 0.3);
   });
 
   it('a run is slowed by the pass, not stopped dead', () => {
     const v = off(8, true);
     const full = v(0);
     expect(v(0.1)).toBeGreaterThan(full * 0.7);
-    expect(v(still[0])).toBeLessThan(2);
+    expect(v(still[0] - yours + 0.1)).toBeLessThan(full * 0.85);
   });
 
   it('an AI player opens the hips with the first step, not before it', () => {

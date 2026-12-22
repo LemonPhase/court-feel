@@ -399,7 +399,7 @@ export class TeamPlayer implements Brain {
     )
       a.endAction();
     // a passer stays on the pass until the ball is on its way: nobody plays a ball and is gone in the same step
-    // (`PLAYER.afterPass`, the same for you)
+    // (`PLAYER.afterPass`)
     if ((a.state === 'ground' || a.state === 'land') && a.outOfPass(g.simTime) <= 0) {
       stop(a, a.yaw);
       return;
