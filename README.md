@@ -113,11 +113,11 @@ Real frames from the game: no paint-overs, no staged cameras.
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/screenshots/serve-drill-jump-serve.jpg" alt="Serve Drill from behind the server: in the air over the end line, the arm through the ball, PERFECT 95 km/h full power to one side of the flight, the libero waiting on the far court, the two outside hitters behind the server">
+      <img src="docs/screenshots/serve-drill-jump-serve.jpg" alt="Serve Drill from behind the server: in the air over the end line, the arm through the ball, PERFECT 95 km/h full power to one side of the flight, the three passers waiting on the far court">
       <b>Your serve.</b> Standing float, jump float or jump serve: the toss, then a spike's run-up, jump and swing. This one took off a metre behind the end line.
     </td>
     <td width="50%" valign="top">
-      <img src="docs/screenshots/mini-rally-jump-serve.jpg" alt="Mini Rally from behind the libero: a team-mate in the air behind the end line, sparks on the ball at the top of a jump serve">
+      <img src="docs/screenshots/mini-rally-jump-serve.jpg" alt="Mini Rally, looking back past the libero: a team-mate in the air behind the end line, the hand on the ball at the top of a jump serve, sparks around it">
       <b>And theirs.</b> In the Mini Rally six serves in ten are jump serves, at the seams and the deep corners.
     </td>
   </tr>
