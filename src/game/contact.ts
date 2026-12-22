@@ -1051,6 +1051,7 @@ export class ContactSystem {
     // (below Pro the AI gets to the user's hard spike, but shanks a lot of them: the digger's level, `AI.userSpikeShank`)
     const lt = ball.lastTouch;
     if (dig && !a.isUser && lt?.kind === 'spike' && lt.athlete?.isUser) pShank = Math.max(pShank, a.ai.userSpikeShank);
+    if (form === 'platform' || form === 'side') a.passed(t, incoming);
     if (h.rand() < pShank) {
       act.form = form;
       this.shank(a, act, incoming, t);
