@@ -877,6 +877,13 @@ export const FX = {
   /** ball squash (fraction of its diameter) at a Perfect full-power contact / floor slam */
   squashContact: 0.26,
   squashImpact: 0.22,
+  /**
+   * A pass or a dig by the speed the ball comes at (m/s): nothing at `soft`, all of it at `hard` (a free
+   * ball's and a hard spike's). `sound` is the thump's power at each end; the ball squashes `squash` of its
+   * diameter on the arms (13 ms on them, measured: it is seen as it leaves); your own camera nods `nod`
+   * (rad), drops `drop` (m) and shakes `shake`: the arms take most of it, so far less than a spike's.
+   */
+  passHit: { soft: 7, hard: 27, sound: [0.35, 1.25] as const, squash: 0.2, nod: 0.012, drop: 0.018, shake: 0.22 },
   shakePerfect: 0.75,
   shakeGood: 0.35,
   shakeBlock: 0.6,

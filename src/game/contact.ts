@@ -74,6 +74,8 @@ export interface ContactEvent {
   footFault?: boolean;
   /** a pass or dig: how it was played (the platform in front, out to the side, overhand, diving) */
   form?: PassForm;
+  /** a pass or dig: how fast the ball came (m/s): what the hit on the arms sounds and feels like */
+  incoming?: number;
   /**
    * the referee's call on this touch (the point goes to the other team): a set held too long is a
    * lift; a block of the other team's serve is a blocking fault (FIVB 14.6.3)
@@ -1120,6 +1122,7 @@ export class ContactSystem {
     h.emitContact({
       athlete: a,
       form,
+      incoming,
       kind: dig ? 'dig' : 'pass',
       grade,
       note,
@@ -1306,6 +1309,7 @@ export class ContactSystem {
       athlete: a,
       kind: 'dig',
       form: act.form,
+      incoming,
       grade: 'Late',
       note: 'Shanked',
       speed: sp,
