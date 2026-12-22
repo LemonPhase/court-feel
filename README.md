@@ -687,8 +687,10 @@ screen show them. Only your player uses them; AI players keep the defaults.
    arms swung up into the jump (a swing block). A step or two is side steps with the
    hands up in front. There with time to spare, it stands, sinks and goes straight up.
    Late, it plants on the run and flies: the body still travelling along the net, the far
-   leg trailing out behind, down on one foot. (Only what you see: where a blocker is, when it
-   jumps and where its hands are do not change.)
+   leg trailing out behind, down on one foot. Between those there is every step: the faster it
+   still goes and the further it reaches, the more it is thrown sideways. And every player has
+   a way of doing it, a little different each time. (Only what you see: where a blocker is, when
+   it jumps and where its hands meet the ball do not change.)
 
    **Your team-mates give way.** Whoever is playing the ball keeps their line and the
    others step around them, and your team-mates step around you. As their hitter

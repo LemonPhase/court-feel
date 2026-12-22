@@ -1,7 +1,9 @@
 import { CHARACTER, PLAYER } from '../config';
-import { approach, clamp, clamp01, damp, lerp, smooth01, smoothstep, wrapAngle, yawFromDir } from '../core/mathx';
+import { angleLerp, approach, clamp, clamp01, damp, lerp, smooth01, smoothstep, wrapAngle, yawFromDir } from '../core/mathx';
 import { moveScale, type Athlete } from '../game/athlete';
+import { sideLean } from '../game/blockHands';
 import { dimsFor } from '../game/proportions';
+import { spread2 } from './setMotion';
 
 /**
  * How a blocker gets to its block and off the floor (`CHARACTER.blockRun`): its feet, the turn and the
@@ -14,6 +16,10 @@ import { dimsFor } from '../game/proportions';
  * trails). Before it comes the crossover, the trail leg thrown past the other with the arms at their
  * furthest back, and before that as many running steps as there is time for. A short way is a side step
  * and a close, the hands in front.
+ *
+ * No block is early or late, a swing or not: how far it is thrown sideways comes from how fast it still
+ * goes and how far it leans as it goes up, how open and how big a swing from how far it had to run. On
+ * top of that every player has a way of doing it and does it a little differently each time (`Manner`).
  */
 
 /** the trunk's turn and lean, how low it is, and one hand (mirrored for the other): angles in rad, lengths in body heights */
@@ -32,28 +38,30 @@ export interface BlockBody {
 }
 
 export interface StepFoot {
-  /** the ankle, world: along the net, off it, and how high above a flat foot's */
+  /** where the ankle is with the foot flat, world: along the net and off it (`ankle` has it with the heel or the toes up); and how high the lowest point of the sole is */
   x: number;
   z: number;
   y: number;
   /** the heel up (> 0, on the toes) or the toes up (< 0), and the way the foot points (world) */
   pitch: number;
   yaw: number;
-  /** on the floor, and since when */
+  /** its step is over: on the floor (or trailing, the leg run out behind it), and since when */
   down: boolean;
   since: number;
   /** where it is coming down (eased, so a change of mind never jumps it) */
   toX: number;
   toZ: number;
   toYaw: number;
-  /** a step under way: where it left, how far through it is (0 to 1), when it lands, how high it goes, and what it is */
+  /** a step under way: where it left, how far it goes round the other leg, how far through it is (0 to 1), when it lands, how high it goes, and what it is */
   fromX: number;
   fromZ: number;
   fromY: number;
   fromYaw: number;
+  round: number;
   u: number;
   land: number;
-  /** it is down by then, whatever the jump does */
+  /** it is down no sooner than the leg can swing, and by then, whatever the jump does */
+  soon: number;
   by: number;
   lift: number;
   as: StepKind;
@@ -62,8 +70,42 @@ export interface StepFoot {
 /** a step: out to the side (or in place), a running one, the crossover, or the plant */
 export type StepKind = 'side' | 'run' | 'cross' | 'plant';
 
-/** the trunk and arm channels in one row, for the keys */
+/**
+ * How this block is done, -1 to 1 each, 0 by the book (`CHARACTER.blockRun.vary`): the steps' timing, the
+ * crouch, the arms' swing, how open the body is, its lean, the feet's width, the way the toes point, one
+ * arm behind the other; and in the air how wide the far leg trails, how far each knee folds (`near`, `far`),
+ * which foot is ahead, how soon the legs swing, how square the hips are and how much they pike
+ */
+const MANNER = [
+  'time',
+  'sink',
+  'swing',
+  'turn',
+  'lean',
+  'stance',
+  'toes',
+  'lag',
+  'wide',
+  'near',
+  'far',
+  'fore',
+  'when',
+  'square',
+  'pike',
+] as const;
+type Manner = Record<(typeof MANNER)[number], number>;
+
+/** a leg in the air: swung along the net (world x) and toward it (rad), how much more its knee bends, and the toes pointed (rad) */
+export interface AirLeg {
+  out: number;
+  fore: number;
+  knee: number;
+  toe: number;
+}
+
+/** the trunk and arm channels in one row, for the keys, and where the hands begin in it */
 const CH = 11;
+const HAND = 5;
 type Row = number[];
 interface Key {
   t: number;
@@ -113,6 +155,8 @@ const POSE = Object.fromEntries(Object.entries(CHARACTER.blockRun.pose).map(([k,
 const loose = (f: StepFoot) => !f.down && f.u >= 1;
 
 const mixRow = (a: Row, b: Row, t: number): Row => a.map((v, i) => lerp(v, b[i], t));
+/** the body of `a`, its hands `t` of the way to `b`'s */
+const mixHands = (a: Row, b: Row, t: number): Row => a.map((v, i) => (i < HAND ? v : lerp(v, b[i], t)));
 
 export class BlockSteps {
   /** 0..1: how much of the body is drawn from here */
@@ -120,13 +164,24 @@ export class BlockSteps {
   /** the feet are placed from here */
   feetOn = false;
   readonly feet: [StepFoot, StepFoot];
+  /** the way the hips face (world yaw), and a blocker at the net (or in its block) */
+  private faces = 0;
+  private on = false;
   /** the way it goes along the net (world x), and +1 / -1 for the turn of the body that way */
   way: 1 | -1 = 1;
   turn: 1 | -1 = 1;
-  /** the body, smoothed (rows of `BlockBody`) */
+  /** the body, smoothed (rows of `BlockBody`), and each hand and elbow of it (left, right) */
   readonly at: Row;
-  /** 0..1 how fast it left the floor along the net: a late block, thrown sideways */
-  fly = 0;
+  readonly arms: [Row, Row];
+  /** how far it is thrown sideways in the air: along the net (world x), 0 straight up and down */
+  thrown = 0;
+  /** how this one is done */
+  readonly m = Object.fromEntries(MANNER.map((k) => [k, 0])) as Manner;
+  /** 0..1 how hard it had to run: a long way, or still at speed as it goes up */
+  private hard = 0;
+  /** where the run began, along the net, and the take-off the legs in the air are for */
+  private x0 = 0;
+  private offAt = -Infinity;
   /** a block it drew the steps of is in the air, or has just come down */
   mine = false;
   /** a crossover run, not side steps */
@@ -145,10 +200,11 @@ export class BlockSteps {
   private gathered = false;
   private from: Row;
   private last = -Infinity;
+  /** when its feet last had something to do */
+  private busyAt = -Infinity;
   private readonly ahead: number[] = [];
   private readonly d: ReturnType<typeof dimsFor>;
-  /** this player's own way of doing it, -1 to 1 */
-  private readonly own: [number, number, number];
+  private readonly leg: AirLeg = { out: 0, fore: 0, knee: 0, toe: 0 };
 
   constructor(
     private readonly a: Athlete,
@@ -170,17 +226,25 @@ export class BlockSteps {
       fromZ: 0,
       fromY: 0,
       fromYaw: 0,
+      round: 0,
       u: 1,
       land: 0,
+      soon: 0,
       by: 0,
       lift: 0,
       as: 'side',
     });
     this.feet = [mk(), mk()];
     this.at = [...POSE.guard];
+    this.arms = [this.at.slice(HAND), this.at.slice(HAND)];
     this.from = [...this.at];
-    const h = (k: number) => Math.sin(a.id * k + k);
-    this.own = [h(2.3), h(4.1), h(7.7)];
+  }
+
+  /** how the next block is done: this player's own way of it, and a little different each time (the same for the same moment: the picture is traced) */
+  private roll(now: number): void {
+    const V = CHARACTER.blockRun.vary;
+    const ms = Math.round(now * 1000);
+    MANNER.forEach((k, i) => (this.m[k] = clamp(V.own * spread2(this.a.id, 0, i) + V.each * spread2(this.a.id, ms, i), -1, 1)));
   }
 
   /** where the body will be along the net at `t` */
@@ -228,14 +292,33 @@ export class BlockSteps {
     return { vUp: Math.abs(vUp), there };
   }
 
-  /** the feet as they are drawn now, taken over from the body's other ways of moving */
-  take(feet: { x: number; y: number; z: number; pitch: number }[], yaw: number, now: number): void {
+  /** the feet (their ankles) as they are drawn now, taken over from the body's other ways of moving */
+  take(feet: { x: number; y: number; z: number; pitch: number; yaw: number }[], now: number): void {
     feet.forEach((f, i) => {
       const o = this.feet[i];
-      const up = Math.max(0, f.y - this.d.ankleY);
+      const p = this.pitched(f.pitch);
+      const up = Math.max(0, f.y - this.d.ankleY - p.up);
       const down = up < CHARACTER.blockRun.onFloor * this.H;
-      Object.assign(o, { x: f.x, z: f.z, y: up, pitch: f.pitch, yaw, down, since: now, as: 'side', land: now, u: 1 });
+      const [x, z] = [f.x + Math.sin(f.yaw) * p.on, f.z + Math.cos(f.yaw) * p.on];
+      Object.assign(o, { x, z, y: up, pitch: f.pitch, yaw: f.yaw, down, since: now, as: 'side', land: now, u: 1 });
     });
+  }
+
+  /** the ankle over a foot with its heel up (turning about the ball) or its toes up (about the heel): how far on and how far up from a flat foot's (m) */
+  private pitched(pitch: number): { on: number; up: number } {
+    const { footLen, heel, ankleY } = this.d;
+    const [c, s] = [Math.cos(pitch), Math.sin(pitch)];
+    const arm = pitch > 0 ? footLen - heel : -heel;
+    return { on: arm * (1 - c) + ankleY * s, up: arm * s + ankleY * (c - 1) };
+  }
+
+  /** where foot `i`'s ankle is drawn: the sole never goes through the floor, and a foot rolling on its ball or its heel stays where it stands */
+  ankle(i: number, out: { x: number; y: number; z: number }): void {
+    const f = this.feet[i];
+    const p = this.pitched(f.pitch);
+    out.x = f.x - Math.sin(f.yaw) * p.on;
+    out.y = this.d.ankleY + f.y + p.up;
+    out.z = f.z - Math.cos(f.yaw) * p.on;
   }
 
   private lift(i: number, now: number, land: number, as: StepKind): void {
@@ -245,11 +328,14 @@ export class BlockSteps {
     f.fromZ = f.z;
     f.fromY = f.y;
     f.fromYaw = f.yaw;
-    f.u = 0;
+    f.u = f.round = 0;
     f.down = false;
+    // (a leg comes through only so fast: a long way takes longer)
     f.land = Math.max(land, now + C.step.quickest);
+    f.soon = now + Math.max(C.step.quickest, Math.abs(this.place(i, as, f.land, now).x - f.x) / C.step.fastest);
+    f.land = Math.max(f.land, f.soon);
     f.by = f.land + C.step.bound;
-    f.lift = C.lift[as] * this.H;
+    f.lift = C.lift[as] * this.H * (1 + C.vary.lift * this.m.far);
     f.as = as;
     const to = this.place(i, as, f.land, now);
     f.toX = to.x;
@@ -264,31 +350,38 @@ export class BlockSteps {
 
   /**
    * One frame. `to`: where along the net it is going, `up`: when it leaves the floor (Infinity: not
-   * known), `on`: a blocker at the net (or in its block). The view hands its feet over with `take`.
+   * known), `on`: a blocker at the net (or in its block), `faces`: the way its hips face (world yaw).
+   * The view hands its feet over with `take`.
    */
-  update(dt: number, now: number, to: number, up: number, on: boolean): void {
+  update(dt: number, now: number, to: number, up: number, on: boolean, faces: number): void {
     const C = CHARACTER.blockRun;
     const a = this.a;
     if (now < this.last || now - this.last > C.lost) this.reset();
     this.last = now;
+    this.faces = faces;
+    this.on = on;
+    // (each block its own way: from when it is first a blocker, and from each landing)
+    if ((on && this.w === 0 && !this.mine) || (this.mine && a.state === 'ground')) this.roll(now);
     if (a.state === 'load' || a.state === 'air') this.mine = on;
     if (a.state === 'air') {
       this.running = this.feetOn = false;
-      const t = now - a.takeoffT;
-      if (t <= C.fade[1]) {
-        this.tUp = a.takeoffT;
-        this.fly = smoothstep(C.fly.from[0], C.fly.from[1], Math.abs(a.vel.x));
-        if (this.fly > 0) this.face(Math.sign(a.vel.x) as 1 | -1);
-      }
+      if (now - a.takeoffT <= C.fade[1]) this.tUp = a.takeoffT;
+      // thrown sideways by what it still carries along the net, the legs going the other way from a lean
+      const s = a.vel.x * C.fly.drift + sideLean(a) * a.side * C.fly.lean;
+      const far = Math.abs(s) ** C.fly.power;
+      const thrown = (Math.sign(s) * far) / (1 + far);
+      this.thrown = this.offAt === a.takeoffT ? lerp(this.thrown, thrown, damp(C.fly.follow, dt)) : thrown;
+      this.offAt = a.takeoffT;
       this.w = on ? Math.min(1, this.w + dt / C.fade[2]) : Math.max(0, this.w - dt / C.fade[1]);
       this.body(dt, now);
       return;
     }
     if (a.state === 'land') {
-      // down again: the body's own landing, but the far foot of one thrown sideways comes down after the near one
+      // down again: the body's own landing, each foot in its own time: the one still up comes down after the other
       this.w = 0;
       this.crossing = false;
       this.at.splice(0, CH, ...POSE.guard);
+      for (const h of this.arms) h.splice(0, CH - HAND, ...POSE.guard.slice(HAND));
       if (!this.mine) return;
       if (!this.feetOn) {
         this.feetOn = true;
@@ -296,9 +389,9 @@ export class BlockSteps {
         this.forecast(a.rpos.x, now, Infinity);
         this.feet.forEach((f, i) => {
           if (f.down) return;
-          // (on the balls of its feet, the heels then coming down)
-          if (this.fly > 0 && i !== this.lead) this.lift(i, now, now + C.fly.down, 'side');
-          else [f.down, f.since, f.pitch] = [true, now, Math.min(f.pitch, Math.asin(clamp01(f.y / (this.d.footLen - this.d.heel))))];
+          const high = f.y / (C.fly.high * this.H);
+          if (high > C.fly.touch) this.lift(i, now, now + lerp(C.step.quickest, C.fly.down, clamp01(high)), 'side');
+          else [f.down, f.since] = [true, now];
         });
       }
       this.forecast(a.rpos.x, now, Infinity);
@@ -332,8 +425,13 @@ export class BlockSteps {
     this.w = 0;
     this.feetOn = this.running = this.mine = this.gathered = this.crossing = false;
     this.tUp = this.tCross = this.tPlant = Infinity;
-    this.t0 = -Infinity;
-    this.fly = 0;
+    this.t0 = this.busyAt = -Infinity;
+    this.thrown = this.hard = 0;
+  }
+
+  /** 0..1 how far a block in the air is thrown sideways, whichever way: 0 straight up and down */
+  get late(): number {
+    return this.mine ? clamp01(Math.abs(this.thrown) / CHARACTER.blockRun.fly.full) : 0;
   }
 
   /** how much of the trunk is drawn from here: all of it on the floor, none once the body is up and square */
@@ -344,15 +442,45 @@ export class BlockSteps {
   }
 
   /**
-   * A leg in a block thrown sideways, `t` s into the jump: how far it swings out behind (rad) and bends
-   * (body heights). `s`: -1 the left, 1 the right; `down`: 0 to 1 the feet reaching for the floor
+   * A leg in the air, `t` s into the jump. `s`: -1 the left, 1 the right; `down`: 0 to 1 the feet reaching
+   * for the floor, `press`: 0 to 1 into the press over the net, which straightens and levels them. Thrown sideways, the legs swing the other way, the far one furthest, its knee folding;
+   * straight up, they hang long, a little apart
    */
-  trailing(s: number, t: number, down: number): { out: number; bend: number } {
+  airLeg(s: number, t: number, down: number, press: number): AirLeg {
     const F = CHARACTER.blockRun.fly;
-    if (!this.mine || this.fly <= 0) return { out: 0, bend: 0 };
-    const near = (s > 0 ? 1 : 0) === this.lead;
-    const k = this.fly * smoothstep(F.out[0], F.out[1], t);
-    return near ? { out: F.near * k * (1 - down), bend: 0 } : { out: F.trail * k * (1 - down * F.keep), bend: F.bend * k };
+    const V = CHARACTER.blockRun.vary;
+    const { m, late, leg } = this;
+    const far = this.thrown * s * this.a.side < 0;
+    const own = far ? m.far : m.near;
+    const k = smoothstep(F.out[0], F.out[1], t - V.when * m.when);
+    const share = far ? 1 + V.wide * m.wide : F.near * (1 + V.near * m.near);
+    // (reaching for the floor the near leg straightens under it, the far one is still out)
+    const kept = 1 - down * (far ? lerp(1, F.keep, late) : 1);
+    // (straight up, the feet hang closer together or further apart)
+    const apart = s * this.a.side * V.astride * m.stance * k * (1 - late) * (1 - down);
+    leg.out = this.mine ? -this.thrown * F.most * share * k * kept + apart : 0;
+    const free = 1 - press * (1 - late);
+    leg.fore = this.mine ? s * V.fore * m.fore * k * (1 - down) * lerp(V.pressed, 1, free) : 0;
+    // (straight up, the legs stay long, and now and then a heel kicks back)
+    const fold = lerp(V.heel * Math.max(0, own) * free, (far ? F.knee.far : F.knee.near) + V.knee * own, late);
+    leg.knee = this.mine ? fold * k * kept : 0;
+    leg.toe = this.mine ? ((far ? F.toe * late : 0) + V.point * own) * k * (1 - down) : 0;
+    return leg;
+  }
+
+  /** how far arm `i` (0 left, 1 right) is behind the book, swinging and going up (s, < 0 ahead of it): never quite both together */
+  lag(i: number): number {
+    return CHARACTER.blockRun.vary.lag * (i === this.lead ? -this.m.lag : this.m.lag);
+  }
+
+  /** how far the hips are still turned the way it came, `t` s into the jump, the shoulders square over them (rad, the body's own yaw) */
+  airTurn(t: number): number {
+    const F = CHARACTER.blockRun.fly;
+    const V = CHARACTER.blockRun.vary;
+    if (!this.mine) return 0;
+    return (
+      this.turn * (F.turn * this.late * (1 + V.square * this.m.square) + V.hips * this.m.square) * (1 - F.unturn * smooth01(t / F.squareBy))
+    );
   }
 
   private face(way: 1 | -1): void {
@@ -370,7 +498,7 @@ export class BlockSteps {
     const going = Math.abs(vx) > C.moving ? Math.sign(vx) : Math.sign(to - a.rpos.x);
     const left = this.tUp - now;
     const fast = smoothstep(C.quick[0], C.quick[1], F.vUp);
-    const own = 1 + this.own[0] * C.vary.time;
+    const own = 1 + this.m.time * C.vary.time;
     // how long before the take-off the plant and the crossover land: quicker, the faster it comes in
     const plantFor = lerp(C.plant.slow, C.plant.fast, fast) * own;
     const crossFor = lerp(C.cross.slow, C.cross.fast, fast) * own;
@@ -388,6 +516,8 @@ export class BlockSteps {
       if (!this.running && far > C.go && Math.sign(to - a.rpos.x) === going && left > C.step.quickest + C.plant.last) {
         this.running = true;
         this.t0 = now;
+        this.x0 = a.rpos.x;
+        this.hard = 0;
         this.from = [...this.at];
         this.into = into;
         this.face(going as 1 | -1);
@@ -397,16 +527,25 @@ export class BlockSteps {
         if (this.crossing) this.next = this.first((into ? this.tUp - crossFor : F.there - C.stop) - now);
       }
     }
-    if (this.running && !this.planted) this.into = into;
+    if (this.running && !this.planted) {
+      this.into = into;
+      this.hard = Math.max(this.hard, fast, smoothstep(C.hard[0], C.hard[1], Math.abs(to - this.x0)));
+    }
     const jumping = left < C.gather || a.state === 'load';
-    this.feetOn = this.running || jumping || (this.feetOn && this.feet.some((f) => !f.down));
+    // (a small shuffle along the net is its side steps too, and they keep the feet until it stands still)
+    const moving = Math.abs(vx) > C.moving;
+    if (moving && !this.running) this.face(going as 1 | -1);
+    if (moving || this.running || jumping || (this.feetOn && this.feet.some((f) => !f.down))) this.busyAt = now;
+    this.feetOn = now - this.busyAt < C.still;
     if (!this.feetOn) return;
     // (a foot taken over in the air comes down: under it, or as the first step of the run)
     this.feet.forEach((f, i) => {
       if (loose(f) && !(this.crossing && i === this.next)) this.lift(i, now, now + C.step.quickest, 'side');
     });
-    if (this.crossing) this.crossSteps(now, F.there, plantFor, crossFor);
-    else this.sideSteps(now, left, jumping);
+    if (this.crossing) {
+      this.crossSteps(now, F.there, plantFor, crossFor);
+      this.feet.forEach((f, i) => loose(f) && this.lift(i, now, now + C.step.quickest, 'run'));
+    } else this.sideSteps(now, left, jumping);
   }
 
   /** its plant is down */
@@ -438,8 +577,8 @@ export class BlockSteps {
     this.tCross = crossed && trail.down ? trail.since : Math.max(tc, now);
     this.tPlant = Math.max(tp, this.tCross + C.step.quickest, now);
     // (a jump put off with a foot in the air: it comes down, a little late at most, and holds)
-    if (trail.as === 'cross' && !trail.down) trail.land = Math.min(this.tCross, trail.by);
-    if (lead.as === 'plant' && !lead.down) lead.land = Math.min(this.tPlant, lead.by);
+    if (trail.as === 'cross' && !trail.down) trail.land = clamp(this.tCross, trail.soon, trail.by);
+    if (lead.as === 'plant' && !lead.down) lead.land = clamp(this.tPlant, lead.soon, lead.by);
     // the next foot leaves as the other comes down: a bound, both off the floor for a moment
     // (the plant after the crossover; a step already under way is not taken again)
     const busy = (k: number) => !this.feet[k].down && !loose(this.feet[k]);
@@ -448,7 +587,7 @@ export class BlockSteps {
     const i = this.next;
     const f = this.feet[i];
     const o = this.feet[1 - i];
-    if (!(f.down || loose(f)) || !(o.down || o.land - now < C.step.bound)) return;
+    if (!loose(f) && !(f.down && (o.down || o.land - now < C.step.bound))) return;
     const until = this.tCross - now;
     if (f === lead) {
       if (crossed) {
@@ -506,12 +645,18 @@ export class BlockSteps {
     const z = a.rpos.z + a.vel.z * Math.max(0, land - now);
     const hipsX = this.xAt(land, now);
     const toUp = this.tUp - land;
+    const V = C.vary;
+    const wide = 1 + V.stance * this.m.stance;
     let x: number;
-    let off = 0;
+    let off: number;
     let turn: number;
+    // (its block over, it steps the way its body turns to go)
+    const over = !this.on || a.state === 'land';
     if (as === 'side') {
       const jump = Number.isFinite(this.tUp) && toUp < C.gather;
-      const half = (jump ? C.stance.jump : C.stance.wait) * H;
+      const half = (jump ? C.stance.jump : C.stance.wait) * H * wide;
+      // (and one foot a little nearer the net than the other)
+      off = (lead ? 1 : -1) * V.track * this.m.fore * H;
       x = (jump ? this.xAt(this.tUp, now) : this.xAt(land + C.step.close / 2, now)) + out * half;
       turn = C.toes.side * (lead ? 1 : 0.5);
       // (no longer than a step)
@@ -532,156 +677,238 @@ export class BlockSteps {
       const v = this.into
         ? smoothstep(C.quick[0], C.quick[1], Math.abs(this.xAt(this.tUp, now) - this.xAt(this.tUp - TICK, now)) / TICK / a.plantCarry)
         : 0;
-      const half = lerp(C.stance.jump, C.stance.fast, v) * H;
+      const half = lerp(C.stance.jump, C.stance.fast, v) * H * wide;
       x = xUp + out * half - this.way * C.stance.past * H * v;
-      const reach = C.reachOut * H;
-      if ((x - hipsX) * this.way > reach) x = hipsX + this.way * reach;
-      off = (lead ? 1 : -1) * C.stance.track * H;
-      turn = as === 'cross' ? C.toes.cross : C.toes.plant;
+      // (nor behind: sent the other way in the middle of its run)
+      x = hipsX + this.way * clamp((x - hipsX) * this.way, -C.reach * H, C.reachOut * H);
+      off = (lead ? 1 : -1) * (C.stance.track + V.track * this.m.fore) * H;
+      turn = (as === 'cross' ? C.toes.cross : C.toes.plant) + V.toes * this.m.toes;
     }
-    return { x, z: z + a.side * off, yaw: net + this.turn * turn - (lead ? this.way : -this.way) * a.side * C.toes.out };
+    return {
+      x,
+      z: z + a.side * off,
+      yaw: (over ? this.faces : net + this.turn * turn) - (lead ? this.way : -this.way) * a.side * C.toes.out,
+    };
   }
 
-  /** the feet move: a step swings over to where it comes down; a foot on the floor stays there, rolling onto its toes as the leg runs out */
+  /** the feet move: a step swings over to where it comes down; a foot on the floor stays there, turning and rolling onto its toes with the body over it */
   private move(dt: number, now: number): void {
     const C = CHARACTER.blockRun;
     const a = this.a;
-    const d = this.d;
-    const ball = d.footLen - d.heel;
+    const H = this.H;
+    const rise = C.heelRate * dt;
     for (let i = 0; i < 2; i++) {
       const f = this.feet[i];
+      const lead = i === this.lead;
       if (!f.down) {
         const left = f.land - now;
         f.u = Math.min(1, f.u + Math.min(left > 0 ? ((1 - f.u) * dt) / (left + dt) : 1, dt / C.step.snap));
         const to = this.place(i, f.as, Math.max(now, f.land), now);
-        const k = damp(C.aim, dt);
+        // (coming down it is committed: it does not follow a change of mind onto the floor)
+        const free = 1 - smooth01(f.u / C.step.over);
+        const k = damp(C.aim * free, dt);
         f.toX = lerp(f.toX, to.x, k);
         f.toZ = lerp(f.toZ, to.z, k);
         f.toYaw += wrapAngle(to.yaw - f.toYaw) * k;
-        const s = smooth01(f.u);
+        // (over its spot a moment before it is down: it comes down on it, not sliding onto it)
+        const s = smooth01(f.u / C.step.over);
+        const over = Math.sin(Math.PI * Math.pow(f.u, C.liftEarly));
         f.x = lerp(f.fromX, f.toX, s);
         f.z = lerp(f.fromZ, f.toZ, s);
-        f.yaw = f.fromYaw + wrapAngle(f.toYaw - f.fromYaw) * smooth01(f.u * C.swingTurn);
-        f.y = lerp(f.fromY, 0, s) + Math.sin(Math.PI * Math.pow(f.u, C.liftEarly)) * f.lift;
-        const strike = C.strike[f.as];
-        f.pitch = lerp(f.pitch, lerp(C.trailToes, strike, smooth01(f.u)), damp(C.footRate, dt));
-        if (f.u >= 1) {
-          f.down = true;
-          f.since = now;
-          f.y = 0;
+        // running, it goes round the other leg as it passes: the far one in front, on the net's side, the near one behind it
+        if (f.as !== 'side') {
+          const o = this.feet[1 - i];
+          const out = lead ? a.side : -a.side;
+          const close = 1 - smoothstep(C.stance.pass[0] * H, C.stance.pass[1] * H, Math.abs(f.x - o.x));
+          // (clear of the near foot's toes and the far one's heel, as far as each still points at the net)
+          const [near, across] = lead ? [f, o] : [o, f];
+          const { footLen, heel } = this.d;
+          const apart = C.stance.round * H + (footLen - heel) * Math.abs(Math.cos(near.yaw)) + heel * Math.abs(Math.cos(across.yaw));
+          f.round = lerp(f.round, out * Math.max(0, apart - (f.z - o.z) * out) * close, damp(C.stance.steer * free, dt));
+          f.z += f.round;
+        }
+        const yaw = f.fromYaw + wrapAngle(f.toYaw - f.fromYaw) * smooth01(f.u * C.swingTurn);
+        f.yaw += clamp(wrapAngle(yaw - f.yaw), -C.toes.spin * dt, C.toes.spin * dt);
+        f.y = lerp(f.fromY, 0, s) + over * f.lift;
+        f.pitch = lerp(f.pitch, lerp(C.trailToes[f.as], C.strike[f.as], smooth01(f.u)), damp(C.footRate, dt));
+        if (f.u >= 1) [f.down, f.since, f.y] = [true, now, 0];
+        continue;
+      }
+      // the body turns over it: past what the hip and the ankle give, the foot turns too, on its ball
+      const round = wrapAngle(this.faces - f.yaw);
+      const past = Math.abs(round) - C.toes.give;
+      if (past > 0) {
+        const yaw = f.yaw + Math.sign(round) * Math.min(past, C.toes.spin * dt);
+        const ball = this.d.footLen - this.d.heel;
+        f.x += ball * (Math.sin(yaw) - Math.sin(f.yaw));
+        f.z += ball * (Math.cos(yaw) - Math.cos(f.yaw));
+        f.yaw = yaw;
+      }
+      // the leg run right out behind it: that foot peels off the floor, toes last, and trails
+      const gone = f.x - a.rpos.x;
+      const out = (-gone * this.way) / (C.reach * H);
+      if (out > C.peel) {
+        f.pitch = Math.max(f.pitch, Math.min(this.heelUp(i), f.pitch + rise));
+        f.y = Math.max(f.y, C.lift.peel * H * smoothstep(C.peel, 1, out));
+        if (out > 1) {
+          f.x = a.rpos.x - this.way * C.reach * H;
+          f.y = approach(f.y, C.lift.run * H, C.drag * dt);
         }
         continue;
       }
-      // the leg run right out behind it: that foot has already left the floor, and trails
-      const gone = f.x - a.rpos.x;
-      if (gone * this.way < -C.reach * this.H) {
-        f.x = a.rpos.x + Math.sign(gone) * C.reach * this.H;
-        f.y = approach(f.y, C.lift.run * this.H, C.drag * dt);
-        continue;
-      }
+      f.y = approach(f.y, 0, C.drag * dt);
       // heel first, then flat (or down from a jump, the ball of the foot first)
       const flat = f.pitch < 0 ? Math.min(0, f.pitch + dt / C.flatten) : Math.max(0, f.pitch - dt / C.flatten);
       // the last of the push is off the toes
-      const off = a.state === 'ground' || a.state === 'load' ? smoothstep(C.toesFrom, 0, this.tUp - now) * C.toesUp : 0;
-      f.pitch = Math.max(flat, off, this.roll(f));
-      f.y = f.pitch > 0 ? ball * Math.sin(f.pitch) : d.heel * Math.sin(-f.pitch);
+      const push = a.state === 'ground' || a.state === 'load' ? smoothstep(C.toesFrom, 0, this.tUp - now) * C.toesUp : 0;
+      const up = Math.max(push, this.heelUp(i));
+      f.pitch = up > 0 ? Math.min(Math.max(flat, up), f.pitch + rise) : flat;
     }
   }
 
-  /** how far a planted foot has to come up onto its toes for the leg to reach it (rad) */
-  private roll(f: StepFoot): number {
+  /** how far a foot on the floor has to come up onto its toes (rad): for the leg to reach it, and for the shin to lean as far as it does over it */
+  private heelUp(i: number): number {
     const C = CHARACTER.blockRun;
     const { a, d, H } = this;
-    const leg = (d.thigh + d.shin) * C.straight;
-    const hip = d.hipJointY - d.ankleY - this.at[4] * H;
-    const ball = d.footLen - d.heel;
-    const n = 12;
-    for (let k = 0; k <= n; k++) {
+    const f = this.feet[i];
+    // the hip on that side
+    const hips = this.faces;
+    const s = i === 0 ? -1 : 1;
+    const hx = a.rpos.x + s * d.hipJointX * Math.cos(hips);
+    const hz = a.rpos.z - s * d.hipJointX * Math.sin(hips);
+    const hy = d.hipJointY - this.at[4] * H;
+    const knee = angleLerp(hips, f.yaw, C.knee);
+    const [fx, fz] = [-Math.sin(f.yaw), -Math.cos(f.yaw)];
+    const n = 16;
+    for (let k = 0; k < n; k++) {
       const p = (k / n) * C.toesMax;
-      const gone = Math.max(0, Math.hypot(f.x - a.rpos.x, f.z - a.rpos.z) - d.hipJointX - ball * (1 - Math.cos(p)));
-      if (Math.hypot(gone, hip - ball * Math.sin(p)) <= leg) return p;
+      const q = this.pitched(p);
+      const [x, y, z] = [hx - f.x - fx * q.on, hy - d.ankleY - f.y - q.up, hz - f.z - fz * q.on];
+      const len = Math.hypot(x, y, z);
+      if (len > (d.thigh + d.shin) * C.straight) continue;
+      // the shin, from the ankle to the knee: along the line to the hip, and out from it the way the knee bends
+      const along = clamp((d.shin * d.shin + len * len - d.thigh * d.thigh) / (2 * d.shin * len), -1, 1);
+      const [ux, uy, uz] = [x / len, y / len, z / len];
+      const [px, pz] = [-Math.sin(knee), -Math.cos(knee)];
+      const dot = px * ux + pz * uz;
+      const [qx, qy, qz] = [px - ux * dot, -uy * dot, pz - uz * dot];
+      const bend = Math.sqrt(1 - along * along) / (Math.hypot(qx, qy, qz) || 1);
+      const lean =
+        (ux * along + qx * bend) * fx * Math.cos(p) + (uz * along + qz * bend) * fz * Math.cos(p) - (uy * along + qy * bend) * Math.sin(p);
+      if (Math.asin(clamp(lean, -1, 1)) <= C.ankle) return p;
     }
     return C.toesMax;
+  }
+
+  /** a pose the way this one is done: opened along the net and leaning less for a short way than a long one, and each time a little more or less */
+  private styled(p: Row): Row {
+    const V = CHARACTER.blockRun.vary;
+    const S = CHARACTER.blockRun.short;
+    const { m, hard } = this;
+    const o = [...p];
+    const open = 1 + V.turn * m.turn;
+    o[0] *= lerp(S.hips, 1, hard) * open;
+    o[1] *= lerp(S.chest, 1, hard) * open;
+    o[2] *= lerp(S.along, 1, hard) * (1 + V.lean * m.lean);
+    return o;
   }
 
   /** the trunk and the hands, keyed to the steps */
   private body(dt: number, clock: number): void {
     const C = CHARACTER.blockRun;
+    const V = C.vary;
+    const m = this.m;
     const rate = C.rate[this.a.state === 'air' ? 1 : 0];
     // (read ahead by as much as following it smoothly lags)
     const now = clock + 1 / rate;
     const a = this.a;
     const air = a.state === 'air';
-    const [T, tc, tp] = [this.tUp, this.tCross, this.tPlant];
-    const guard = POSE.guard;
-    const deep = 1 + this.own[1] * C.vary.sink;
-    const swing = 1 - C.vary.swing * (0.5 + 0.5 * this.own[2]);
+    const T = this.tUp;
+    // (the body keeps the jump's time, even with a foot late to its step)
+    const [tc, tp] = [Math.min(this.tCross, T - C.cross.last), Math.min(this.tPlant, T - C.plant.last)];
+    const deep = 1 + m.sink * V.sink;
+    // waiting, each holds the hands and sits in its own way
+    const guard = [...POSE.guard];
+    guard[4] *= deep;
+    guard[HAND] += V.hands * m.wide;
+    guard[HAND + 1] += V.hands * m.swing;
+    guard[HAND + 2] += V.hands * m.lean;
     let low = -Infinity;
     let lowSink = 0;
-    let want: Row;
-    const buf: Row = new Array(CH);
-    const known = Number.isFinite(T);
+    let keys: Key[] | null = null;
+    let hold = guard;
     if (this.crossing && (this.running || a.state === 'load' || air) && Number.isFinite(tc)) {
       const span = Math.max(0.02, tc - this.t0);
       const go = this.t0 + Math.min(C.keys.go, C.keys.share * span);
       const stride = tc - Math.min(C.keys.stride, C.keys.share * span);
+      const setOff = this.styled(POSE.go);
       if (this.into || air || a.state === 'load') {
-        // hands down, back and up through the last two steps
-        const cross = mixRow(POSE.wing, POSE.cross, swing);
+        // hands down, back and up through the last two steps: a full swing off a long run, held in front off a short one
+        const arms = clamp01(lerp(C.short.arms, 1, this.hard) + V.swing * m.swing);
+        const cross = arms < 0.5 ? mixRow(POSE.held, POSE.wing, arms * 2) : mixRow(POSE.wing, POSE.cross, arms * 2 - 1);
+        const down = (p: Row): Row => this.styled(mixHands(POSE.held, p, Math.min(1, arms * 1.5)));
         const mid = lerp(tc, tp, C.keys.mid);
         low = Math.max(mid, T - C.keys.drive);
         lowSink = POSE.plant[4] * deep;
-        want = through(
-          [
-            { t: this.t0, v: this.from },
-            { t: go, v: POSE.go },
-            { t: stride, v: POSE.stride },
-            { t: tc, v: cross },
-            { t: mid, v: POSE.through },
-            { t: tp, v: POSE.plant },
-            { t: Math.max(T, tp + 0.02), v: POSE.off },
-            { t: Math.max(T, tp + 0.02) + C.keys.up, v: POSE.up },
-          ],
-          now,
-          buf,
-        );
+        keys = [
+          { t: this.t0, v: this.from },
+          { t: go, v: setOff },
+          { t: stride, v: down(POSE.stride) },
+          { t: tc, v: this.styled(cross) },
+          { t: mid, v: down(POSE.through) },
+          { t: tp, v: this.styled(POSE.plant) },
+          { t: Math.max(T, tp + 0.02), v: POSE.off },
+          { t: Math.max(T, tp + 0.02) + C.keys.up, v: POSE.up },
+        ];
       } else {
         // there with time to spare: the last two steps stop it, the hands stay in front
-        want = through(
-          [
-            { t: this.t0, v: this.from },
-            { t: go, v: POSE.go },
-            { t: Math.max(stride, go + 0.02), v: POSE.go },
-            { t: Math.max(tc, go + 0.04), v: POSE.stop },
-            { t: Math.max(tp, go + 0.06), v: mixRow(POSE.stop, guard, 0.5) },
-            { t: Math.max(tp, go + 0.06) + C.keys.settle, v: guard },
-          ],
-          now,
-          buf,
-        );
+        const stop = this.styled(POSE.stop);
+        const there = Math.max(tp, go + 0.06);
+        keys = [
+          { t: this.t0, v: this.from },
+          { t: go, v: setOff },
+          { t: Math.max(stride, go + 0.02), v: setOff },
+          { t: Math.max(tc, go + 0.04), v: stop },
+          { t: there, v: mixRow(stop, guard, 0.5) },
+          { t: there + C.keys.settle, v: guard },
+        ];
       }
     } else {
       // from a stand, or a side step: down with the hands in front, then up
-      const lean = clamp01(Math.abs(a.vel.x) / C.sideSpeed);
-      const base = mixRow(guard, POSE.side, a.state === 'ground' ? lean : 0);
-      if (known && now > T - C.keys.dip) {
+      const base = mixRow(guard, POSE.side, a.state === 'ground' ? clamp01(Math.abs(a.vel.x) / C.sideSpeed) : 0);
+      hold = base;
+      if (Number.isFinite(T) && now > T - C.keys.dip) {
         low = T - C.keys.drive;
         lowSink = POSE.dip[4] * deep;
-        want = through(
-          [
-            { t: T - C.keys.dip, v: base },
-            { t: low, v: POSE.dip },
-            { t: T, v: POSE.off },
-            { t: T + C.keys.up, v: POSE.up },
-          ],
-          now,
-          buf,
-        );
-      } else want = base;
+        keys = [
+          { t: T - C.keys.dip, v: base },
+          { t: low, v: POSE.dip },
+          { t: T, v: POSE.off },
+          { t: T + C.keys.up, v: POSE.up },
+        ];
+      }
     }
+    const buf: Row = new Array(CH);
+    const read = (t: number): Row => (keys ? through(keys, t, buf) : hold);
+    const k = damp(rate, dt);
+    const ease = (is: Row, want: Row, from: number) => is.forEach((v, c) => (is[c] = lerp(v, want[from + c], k)));
+    // each arm: one a little behind the other, and on the run the hand ahead on the side whose foot is back
+    const pump =
+      this.crossing && this.running
+        ? smoothstep(this.t0, this.t0 + C.pump.in, clock) * (1 - smoothstep(tc - C.pump.out[0], tc - C.pump.out[1], clock))
+        : 0;
+    this.arms.forEach((arm, i) => {
+      const want = [...read(now - this.lag(i))];
+      if (pump > 0) {
+        const ahead = clamp(((this.feet[i].x - a.rpos.x) * this.way) / this.H, -C.pump.foot, C.pump.foot) * pump;
+        want[HAND + 1] += C.pump.up * Math.max(0, -ahead);
+        want[HAND + 2] -= C.pump.fwd * ahead;
+      }
+      ease(arm, want, HAND);
+    });
+    const want = read(now);
     // the drive: the hips come up faster and faster, and leave the floor at the jump's own speed
     if (Number.isFinite(low) && now > low && now < T) want[4] = lerp(lowSink, POSE.off[4], clamp01((now - low) / (T - low)) ** 2);
-    const k = damp(rate, dt);
-    for (let c = 0; c < CH; c++) this.at[c] = lerp(this.at[c], want[c], k);
+    ease(this.at, want, 0);
   }
 }
