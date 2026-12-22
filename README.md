@@ -1234,17 +1234,23 @@ contact rules do not know it is there.
   floor before the landing.
   On a Perfect, the frame the hit-stop holds shows the ball where it was
   touched, on the hand.
-* **A pass, and the hit.** Passers wait as elite men do: a hop out into a wide,
-  low base, the hands low and apart, the arms out only in the last tenth of a
-  second. There is no one pose. The platform is a mirror, so the way the ball comes
-  and the way it goes decide how it faces, and the body goes where that needs it:
-  lower for a low ball, the hips to a ball outside the knee with the shoulders
-  leaning away from it, a step out under a wide one. Then the ball hits it.
-  What it loses is what the arms take, so they are knocked back, then the
-  trunk, then the hips. A free ball is lifted by the legs, a float is stuck
-  (the arms stay on their line while the ball goes), and a hard ball low at the
-  body drives the arms down between the feet and folds the trunk after them. The
-  thump, the ball's squash and a nod of your own camera go by the ball's speed too.
+* **A pass, and the hit.** Three techniques, by how fast the ball comes, and
+  everything in between. An easy ball is waited for nearly standing and met at the
+  waist: the legs sink early and are already on their way up at the touch, and the
+  arms rise with them to level. A float is met lower, out of a wide base, with still
+  arms, and the legs come up through it. A hard ball is let in: low, wide, the
+  arms out only in the last tenth of a second, driven down between the feet, the
+  trunk folding after them. Inside each there is no one pose. The platform is a
+  mirror, so the way the ball comes and the way it goes decide how it faces, and
+  the body goes where that needs it: the hips to a ball outside the knee with the
+  shoulders leaning away, a step out under a wide one. What the ball loses is what
+  the arms take, so they are knocked back, then the trunk, then the hips. The
+  thump, the ball's squash and a nod of your own camera go by its speed too.
+* **Out of a pass.** Nobody passes and runs in the same step, you or the AI: up
+  first, eyes on the ball, then a walk, then a run (all your speed about a second
+  after the touch, a little later after a hard ball). Each player has their own habits
+  on top: how wide and how low they wait, which foot is ahead, how long the arms
+  stay out, whether they stand up or stay in a crouch.
 * **At the net.** Below the tape, wrists and fingers stay on their own side
   (a hand may reach across only above it, as a block does), a landing lean
   stops short of the net, and toes and knees stay behind the centre line. The

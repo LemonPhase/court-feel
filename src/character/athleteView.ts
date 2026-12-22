@@ -145,6 +145,10 @@ const ARM_KEYS = {
   pass: { w: [-0.098, -0.24, 0.19], pole: [1, -0.8, 0.2] },
   /** waiting low for a ball to pass: the hands apart in front of the knees, the arms hanging loose out of rounded shoulders */
   receive: { w: [-0.02, -0.275, 0.12], pole: [1, -0.1, -0.7] },
+  /** waiting for an easy one, nearly standing: the hands loosely together in front of the thighs */
+  passSoft: { w: [-0.075, -0.285, 0.09], pole: [1, -0.1, -0.7] },
+  /** just after a pass, the ball on its way: the hands apart, still up in front of the chest, the elbows bent */
+  passUp: { w: [-0.035, -0.15, 0.17], pole: [0.9, -0.5, -0.5] },
   /** the hands up in the setter's window: the elbows out and down, wide of the hands and a little back, the forearms up into the cocked wrists (the wrists are IK'd onto the ball) */
   setPrep: { w: [-0.055, 0.115, 0.09], pole: [1, -0.8, -0.3] },
   /** the plant of a set jump: the hands in front of the chest, close to the body, elbows out and down (they go up from there with the jump) */
@@ -278,6 +282,7 @@ export class AthleteView {
   private armUp: [number, number] = [0, 0];
   /** the forearm pass the body is in (passMotion.ts) */
   private pm = new PassMotion();
+  private readonly stood: [V, V] = [new THREE.Vector3(), new THREE.Vector3()];
   /** your own body getting low for a ball coming at you, 0 or 1 (an AI player's brain says so: `Athlete.low`) */
   private passSoon = 0;
   /**
@@ -580,11 +585,13 @@ export class AthleteView {
       }
       // covering the hitter: low, hips back, chest over the knees (eased; upright again on the run)
       // (a passer still shuffling to the ball is most of the way down already)
-      const down = 1 - g * (1 - CHARACTER.pass.base.moving * (1 - sprint));
+      const PB = CHARACTER.pass.base;
+      const down = 1 - g * (1 - PB.moving * (1 - sprint));
       this.lowW = lerp(this.lowW, Math.max(a.low, this.passSoon) * down, damp(6, dt));
-      drop += 0.13 * H * this.lowW;
-      spineX -= 0.32 * this.lowW * (1 - CHARACTER.pass.hinge);
-      hipsX -= 0.32 * this.lowW * CHARACTER.pass.hinge;
+      const lowLean = this.pm.by(PB.lean) * this.lowW;
+      drop += (this.pm.by(PB.drop) * H + this.pm.waitsLow) * this.lowW;
+      spineX -= lowLean * (1 - CHARACTER.pass.hinge);
+      hipsX -= lowLean * CHARACTER.pass.hinge;
       // an approach is three steps from a standing start: the lean has to be there by the second
       if (sprint > 0.5) bodyRate = 20;
       // standing and waiting, nobody is a statue: the chest breathes and the weight shifts a little
@@ -599,7 +606,7 @@ export class AthleteView {
         const Lo = CHARACTER.loose;
         // a ball in play: lower, chest over the knees, bouncing on the balls of the feet
         this.readyW = lerp(this.readyW, a.alert * still, damp(Lo.readyRate, dt));
-        const rw = this.readyW * (1 - this.lowW);
+        const rw = this.readyW * (1 - this.lowW) * (1 - this.pm.slow * a.low);
         // (`a.id * 2.3`: a per-player hash like `ph`, not a tunable)
         const hz = Lo.bounceHz * (1 + Lo.tempo * Math.sin(a.id * 2.3));
         drop += (Lo.readyDrop + Lo.bounce * (0.5 - 0.5 * Math.cos(tr * hz * Math.PI * 2 + ph))) * H * rw;
@@ -1161,7 +1168,7 @@ export class AthleteView {
           }
           const PB = CHARACTER.pass.base;
           const braking = this.pm.stance && !this.pm.touched ? 1 - smoothstep(PB.brake[1], PB.brake[0], speed) : 0;
-          const baseLat = s * lerp(lerp(G.walkWidth, G.runWidth, rw), PB.foot * 0.8, braking) * H;
+          const baseLat = s * lerp(lerp(G.walkWidth, G.runWidth, rw), this.pm.by(PB.foot) * 0.8, braking) * H;
           let lat = baseLat + dirLat * along;
           let fwd = dirFwd * along + 0.02 * H;
           const sw = this.shuffleW;
@@ -1185,7 +1192,7 @@ export class AthleteView {
           this.bodyToWorld(lat, 0, fwd, _t3);
           _t4.set(a.rpos.x + _t3.x, ankleY + lift + this.hop, a.rpos.z + _t3.z);
           // (straight off a pass the feet are far apart: they come into the run, they are not whipped into it)
-          const off = this.pm.touched ? 1 - smooth01(this.pm.ts / CHARACTER.pass.tail) : 0;
+          const off = this.pm.touched ? 1 - smooth01(this.pm.ts / CHARACTER.pass.finish.over[1]) : 0;
           f.cur.lerp(_t4, damp(lerp(12, 40, g * (1 - off)), dt));
           f.pitch = lerp(f.pitch, pitch * on, damp(15, dt));
           f.plant.set(f.cur.x, ankleY, f.cur.z);
@@ -1440,8 +1447,10 @@ export class AthleteView {
         this.key('ready', w, pole);
         if (this.lowW > 0) {
           this.key('receive', _a, _b);
-          w.lerp(_a, this.lowW);
-          pole.lerp(_b, this.lowW);
+          // (an easy ball: the hands loosely together already)
+          this.key('passSoft', _c1, _c2);
+          w.lerp(_a.lerp(_c1, pm.slow), this.lowW);
+          pole.lerp(_b.lerp(_c2, pm.slow), this.lowW);
         }
         const g = this.gaitW * (1 - 0.7 * this.lowW);
         if (g > 0.01) {
@@ -1682,6 +1691,13 @@ export class AthleteView {
         // the forearm pass: the wrists side by side across the platform's end
         const held = pm.form * (1 - pm.letGo);
         const pl = this.plat;
+        // (after it: up in front of the chest a moment, then hanging)
+        this.key('passUp', _a, _b);
+        w.lerp(_a, pm.up);
+        pole.lerp(_b, pm.up);
+        this.key('relaxed', _a, _b);
+        w.lerp(_a, pm.ease);
+        pole.lerp(_b, pm.ease);
         this.key('pass', _a, _b);
         pole.lerp(_b, held);
         ikWorld = _g
@@ -1968,9 +1984,9 @@ export class AthleteView {
     const dir = _n3.copy(pl.arm).divideScalar(long);
     pl.across.crossVectors(dir, pl.face).normalize();
     if (pl.across.dot(this.bodyToWorld(1, 0, 0, _c3)) < 0) pl.across.negate();
-    if (pm.turn !== 0) {
+    if (pm.turn !== 0 || pm.rise > 0) {
       // knocked back off the ball, or going up with the legs: no further than level
-      const t = Math.max(pm.turn, Math.min(0, Math.asin(clamp(dir.y, -1, 1))));
+      const t = pm.turn + pm.rise * Math.min(0, Math.asin(clamp(dir.y, -1, 1)));
       const [c, sn] = [Math.cos(t), Math.sin(t)];
       _c3.copy(dir).multiplyScalar(c).addScaledVector(pl.face, -sn);
       pl.face.multiplyScalar(c).addScaledVector(dir, sn);
@@ -2342,6 +2358,12 @@ export class AthleteView {
     return t;
   }
 
+  /** where the two feet are, in the body's own frame */
+  private stoodNow(): readonly [V, V] {
+    for (let i = 0; i < 2; i++) this.worldToBody(_s3.subVectors(this.feet[i].cur, this.athlete.rpos), this.stood[i]);
+    return this.stood;
+  }
+
   /** where in a forearm pass the body is this frame, into `this.pm` (passMotion.ts says what the parts are) */
   private passNow(dt: number, tr: number): void {
     const a = this.athlete;
@@ -2352,7 +2374,14 @@ export class AthleteView {
     let cur: Athlete['action'] = null;
     if (a.state === 'ground' || a.state === 'land') {
       if (forearms(a.action)) cur = a.action;
-      else if (!a.action && forearms(last) && last.resolved && last.contactT > 0 && tr >= last.contactT && tr - last.contactT < P.tail)
+      else if (
+        !a.action &&
+        forearms(last) &&
+        last.resolved &&
+        last.contactT > 0 &&
+        tr >= last.contactT &&
+        tr - last.contactT < P.finish.over[1]
+      )
         cur = last;
     }
     // the ball where it will be met, going at the setter from there; with none in sight, a serve's
@@ -2360,12 +2389,14 @@ export class AthleteView {
     const vin = _s2.set(0, -6, -14);
     let tBall = Infinity;
     let seen = false;
+    let speed = 0;
     this.passSoon = 0;
     const resolved = !!cur && cur.resolved && cur.contactT > 0;
     if (resolved) this.worldToBody(_s3.subVectors(cur!.contactPoint, a.rpos), at);
-    else if (a.ballPos && a.ballVel && (cur || a.isUser || this.lowW > 0.5)) {
+    else if (a.ballPos && a.ballVel && (cur || a.isUser || a.low > 0)) {
       const zone = this.passZone ? _s4.copy(this.passZone) : this.bodyToWorld(at.x, at.y, at.z, _s4).add(a.rpos);
       const t = this.passMeet(zone, tr, _arrive);
+      if (t > 0) speed = Math.hypot(a.ballVel.x, a.ballVel.y - BALL.gravity * t, a.ballVel.z);
       if (t > 0 && _arrive.distanceTo(zone) < P.base.near) {
         seen = true;
         tBall = t;
@@ -2400,6 +2431,8 @@ export class AthleteView {
       eyes: this.hideHead,
       wait: this.lowW,
       run: this.gaitW,
+      stood: this.stoodNow(),
+      speed,
       seen,
       ball: at,
       tBall,

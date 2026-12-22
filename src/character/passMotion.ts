@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { BALL, CHARACTER } from '../config';
 import { approach, clamp, clamp01, damp, lerp, smooth01, smoothstep } from '../core/mathx';
 import type { RigDims } from '../game/proportions';
-import { spread2 } from './setMotion';
+import { hash01, spread2 } from './setMotion';
 
 /**
  * A forearm pass on the feet, as the body shows it (`CHARACTER.pass`, issue #193). Only what is drawn:
@@ -135,6 +135,21 @@ export function knock(t: number, at: number): number {
   return t <= 0 ? 0 : (t / at) * Math.exp(1 - t / at);
 }
 
+/**
+ * Through the touch without a stop: from `a` (at `t0` s, before it) by way of `b` at the touch to `c` (at
+ * `t1` s). `go`: how much of the whole way's pace it has as it goes through (0: it rests there)
+ */
+export function through(t: number, t0: number, a: number, b: number, t1: number, c: number, go: number): number {
+  if (t <= t0) return a;
+  if (t >= t1) return c;
+  // (no faster through the middle than either side of it can take without going past its ends)
+  const most = 2.5 * Math.min(Math.abs(b - a) / -t0, Math.abs(c - b) / t1);
+  const v = (c - b) * (b - a) <= 0 ? 0 : clamp((go * 1.25 * (c - a)) / (t1 - t0), -most, most);
+  const [u, from, to, v0, v1, span] = t < 0 ? [(t - t0) / -t0, a, b, 0, v, -t0] : [t / t1, b, c, v, 0, t1];
+  const [u2, u3] = [u * u, u * u * u];
+  return from + (to - from) * (3 * u2 - 2 * u3) + span * (v0 * (u3 - 2 * u2 + u) + v1 * (u3 - u2));
+}
+
 /** where a foot stands in a pass: out to its side and ahead (m), its toes turned out and its heel up (rad) */
 export interface PassFoot {
   lat: number;
@@ -159,6 +174,10 @@ export interface PassInput {
   wait: number;
   /** 0..1: how far the legs are running */
   run: number;
+  /** where the feet are now, left and right */
+  stood: readonly [V, V];
+  /** how fast the ball will be when it gets here (m/s; 0: none is on its way) */
+  speed: number;
   /** the ball is seen coming: where it will be met (or was), and how long until then (s). Not seen: where one would be */
   seen: boolean;
   ball: V;
@@ -172,6 +191,9 @@ export class PassMotion {
   /** a pass has the body, and how much of it (0..1) */
   on = false;
   w = 0;
+  /** 0..1: the ball is a slow one, to be sent; or a hard one, to be let in (neither: a float) */
+  slow = 0;
+  hard = 0;
   /** how the body stands under the ball, and which way the platform faces */
   readonly pose = newPassPose();
   readonly face = new THREE.Vector3(0, 0.6, 0.8);
@@ -187,8 +209,12 @@ export class PassMotion {
   form = 0;
   letGo = 0;
   parted = 0;
-  /** the arms after the touch: turned down off the line they met the ball on (rad, negative: up), and how much shorter */
+  /** 0..1 after it: the hands up in front of the chest, and the arms hanging, at ease */
+  up = 0;
+  ease = 0;
+  /** the arms off the line they meet the ball on: down (rad), up towards level (0..1), and how much shorter */
   turn = 0;
+  rise = 0;
   short = 0;
   /** the hit's own part of the body, on top of the pose: the trunk back (rad), turned (rad), the hips back and down (m) */
   readonly hit = { lean: 0, yaw: 0, back: 0, sink: 0 };
@@ -210,25 +236,43 @@ export class PassMotion {
   /** waiting, and going under a ball that is nearly there; how far into that the body is (0..1) */
   private read = false;
   private set = 0;
-  /** 0..1: how far a body that runs straight off the touch has left the pass */
+  /** 0..1: how far a body that walks off has left the pass */
   private gone = 0;
   private forming = 0.1;
-  /** 0..1: a slow ball, lifted by the legs; a hard low one, let through between the feet */
-  private slow = 0;
+  /** 0..1: a hard low ball, let through between the feet */
   private cushion = 0;
   /** the push on the arms (N s), and its share of a hard spike's */
   private push = new THREE.Vector3();
   private size = 0;
+  /** the push's leverage about the hips, and how far to a side they were, as the ball was met */
+  private lever = 0;
+  private wentTo = 0;
   private hold = 0;
-  private vary = { drop: 0, lean: 0, hold: 0, foot: 0 };
+  private vary = { drop: 0, lean: 0, hold: 0 };
+  /** this player's own habits (`CHARACTER.pass.habits`), the same every time */
+  private own: { foot: number; long: number; crouch: number; wait: number; other: boolean } | null = null;
   private vin = new THREE.Vector3();
+
+  /** a number that is one thing for a slow ball, another for a float and another for a hard one (`CHARACTER.pass.kinds`) */
+  by(k: readonly [number, number, number]): number {
+    return lerp(lerp(k[1], k[0], this.slow), k[2], this.hard);
+  }
 
   update(o: PassInput): void {
     const { tr, d } = o;
     const H = d.H;
     this.first = false;
+    const h = P.habits;
+    this.own ??= {
+      foot: h.foot * spread2(o.id, 0, 4),
+      long: h.long * hash01(o.id, 0, 5) ** 2,
+      crouch: h.crouch * hash01(o.id, 0, 6) ** 2,
+      wait: h.wait * H * spread2(o.id, 0, 7),
+      other: hash01(o.id, 0, 8) < h.other,
+    };
     // (a serve seen coming in high may still drop: nobody stands up for it until it is nearly there)
-    if (o.seen) o.ball.y = lerp(Math.min(o.ball.y, P.heights[0] * H), o.ball.y, 1 - smoothstep(P.stay[0], P.stay[1], o.tBall));
+    if (o.seen && this.slow < 1)
+      o.ball.y = lerp(Math.min(o.ball.y, P.heights[0] * H), o.ball.y, Math.max(this.slow, 1 - smoothstep(P.stay[0], P.stay[1], o.tBall)));
     const act = o.act;
     if (act !== this.act) {
       // (called off with the platform still out: the arms come in again, they do not vanish)
@@ -236,7 +280,8 @@ export class PassMotion {
       this.act = act;
       if (act) this.start(o);
     }
-    this.off = o.feet ? Math.max(0, this.off - o.dt / P.letGo) : 0;
+    if (!act || !act.resolved) this.kind(o);
+    this.off = o.feet ? Math.max(0, this.off - o.dt / P.arms.letGo) : 0;
     this.on = !!act || this.off > 0;
     if (act) {
       if (act.resolved && act.contactT > 0) {
@@ -250,30 +295,37 @@ export class PassMotion {
         this.met.copy(this.ball);
         this.vin.copy(o.vin);
         passFace(o.vin, o.vout, this.face);
-        this.slow = 1 - smoothstep(P.slow[0], P.slow[1], o.vin.length());
         this.saw ||= o.seen;
       }
-      solvePass(this.ball, this.face, d, this.pose, o.eyes ? P.eyes : 1, o.hand);
+      this.under(o);
       this.shape(o);
     } else {
       this.form = this.off;
-      this.letGo = this.parted = this.turn = this.short = 0;
+      this.letGo = this.parted = this.turn = this.rise = this.short = this.up = this.ease = 0;
       this.hit.lean = this.hit.yaw = this.hit.back = this.hit.sink = 0;
     }
     // the body goes first: waiting low, it settles under the ball, and pushes off to a wide one, before
     // the arms move. (Nobody drops faster than they fall: `settle` is the time all of it takes)
-    this.read = !act && o.seen && o.wait > 0.5 && o.tBall < P.reads;
+    this.read = !act && o.seen && o.wait > 0.5 && o.tBall < this.by(P.reads);
     if (this.read) {
       this.ball.lerp(o.ball, this.set > 0 ? damp(P.follow, o.dt) : 1);
       passFace(o.vin, o.vout, this.face);
-      solvePass(this.ball, this.face, d, this.pose, o.eyes ? P.eyes : 1, o.hand);
+      this.under(o);
     }
-    this.set = o.feet && !(this.touched && !act) ? approach(this.set, act || this.read ? 1 : 0, o.dt / P.settle) : 0;
+    this.set = o.feet && !(this.touched && !act) ? approach(this.set, act || this.read ? 1 : 0, o.dt / this.by(P.settle)) : 0;
     if (!act) {
       this.touched = false;
       this.w = smooth01(this.set) * (1 - o.run);
     }
     this.stand(o, H);
+  }
+
+  /** which of the three techniques this ball asks for: known as soon as it is on its way, and the body goes over to it */
+  private kind(o: PassInput): void {
+    const k = damp(P.kinds.rate, o.dt);
+    const known = o.speed > 0;
+    this.slow = lerp(this.slow, known ? 1 - smoothstep(P.kinds.slow[0], P.kinds.slow[1], o.speed) : 0, k);
+    this.hard = lerp(this.hard, known ? smoothstep(P.kinds.hard[0], P.kinds.hard[1], o.speed) : 0, k);
   }
 
   private start(o: PassInput): void {
@@ -285,13 +337,17 @@ export class PassMotion {
     this.met.copy(this.ball);
     this.vin.copy(o.vin);
     // the platform is out by the time the ball is there: hurriedly if it is nearly on it
-    this.forming = clamp((o.seen ? o.tBall : 1) * 0.7, P.form[0], P.form[1]);
+    this.forming = clamp((o.seen ? o.tBall : 1) * 0.7, P.form[0], lerp(P.form[1], P.formEasy, this.slow));
+    const V = P.vary;
     const ms = Math.round(act.t0 * 1000);
-    this.vary.drop = P.vary.drop * spread2(o.id, ms, 1);
-    this.vary.lean = P.vary.lean * spread2(o.id, ms, 2);
-    this.vary.hold = 1 + P.vary.hold * spread2(o.id, ms, 3);
-    // (a habit: the same every time)
-    this.vary.foot = P.vary.foot * spread2(o.id, 0, 4);
+    this.vary.drop = V.drop * spread2(o.id, ms, 1);
+    this.vary.lean = V.lean * spread2(o.id, ms, 2);
+    this.vary.hold = 1 + V.hold * spread2(o.id, ms, 3);
+  }
+
+  /** how much lower than the form this player waits (m): for an easy ball everyone just stands */
+  get waitsLow(): number {
+    return this.own ? this.own.wait * (1 - this.slow) : 0;
   }
 
   /** the ball is on the arms: what it does to the body is settled here */
@@ -304,40 +360,88 @@ export class PassMotion {
     const off = Math.abs(this.met.x);
     this.push.subVectors(this.vin, o.vout).multiplyScalar(BALL.mass);
     this.size = Math.min(1.2, this.push.length() / P.hit.full);
-    this.slow = 1 - smoothstep(P.slow[0], P.slow[1], speed);
     const C = P.cushion;
     this.cushion =
       smoothstep(C.speed[0], C.speed[1], speed) *
       (1 - smoothstep(C.height[0], C.height[1], h)) *
       (1 - smoothstep(C.side * 0.5, C.side, off));
     // out in front of the chest or to a side, the arms stay on the line; low, they come back in sooner
-    const long = Math.max(smoothstep(P.heights[0], P.heights[1], h), smoothstep(P.outside.reach, P.outside.full, off), this.slow * 0.8);
-    this.hold = lerp(lerp(P.armsHold[0], P.armsHold[1], long), C.at * 1.4, this.cushion) * this.vary.hold;
+    const A = P.arms;
+    const out = Math.max(smoothstep(P.heights[0], P.heights[1], h), smoothstep(P.outside.reach, P.outside.full, off), this.slow);
+    const hold = lerp(A.low, this.by(A.hold), out) + this.own!.long * (1 - this.slow);
+    this.hold = lerp(hold * this.vary.hold, C.at * 1.4, this.cushion);
+  }
+
+  /** the legs and the trunk under the ball, on their way through the touch and out of it */
+  private under(o: PassInput): void {
+    const { d } = o;
+    const H = d.H;
+    const p = this.pose;
+    solvePass(this.ball, this.face, d, p, o.eyes ? P.eyes : 1, o.hand);
+    p.lean += this.vary.lean;
+    // (on the run the hips stay over the legs: the arms go out to it alone)
+    p.lat *= 1 - 0.5 * o.run;
+    const S = P.send;
+    const F = P.finish;
+    const C = P.cushion;
+    const low = Math.max(this.by(F.stay), this.cushion * C.until * 0.75);
+    const t = this.clock(o);
+    const after = Math.max(0, t - low);
+    const at = Math.min(t, 0) + after;
+    const by = this.by(F.up);
+    const go = this.slow;
+    const [least, most] = [P.drops[0] * H, P.drops[1] * H];
+    const met = clamp(p.drop, least, most);
+    const deep = Math.min(met + S.dip * H * this.slow, Math.max(met, most));
+    p.drop = through(at, -S.from, deep, met, by, (this.by(F.drop) + this.own!.crouch * (1 - this.slow)) * H, go);
+    // (his own depth on top: at the bottom of the squat, too, no two sit at the same height)
+    p.drop += this.vary.drop * H;
+    p.lean = through(at, -S.from, p.lean + 0.1 * this.slow, p.lean, by, this.by(F.lean) + this.own!.crouch * 2 * (1 - this.slow), go);
+    if (!this.touched) return;
+    // up over the feet, and square again
+    const u = smooth01(after / by);
+    p.fwd = lerp(p.fwd, this.by(F.fwd) * H, u);
+    p.lat = lerp(p.lat, ((1 - o.run) * (o.stood[0].x + o.stood[1].x)) / 2, u);
+    p.tip *= 1 - u;
+    p.roll *= 1 - u;
+    // (the chest opens after the ball he has sent; your own, seen from inside, stays with your eyes)
+    const open = o.eyes ? 0 : -clamp(F.turn * Math.atan2(o.vout.x, o.vout.z), -F.turnMax, F.turnMax);
+    p.yaw = lerp(p.yaw, open, u);
+    // (no taller than the legs reach the floor, with the feet still wide apart)
+    const leg = (d.thigh + d.shin) * 0.985;
+    for (let i = 0; i < 2; i++) {
+      const f = o.stood[i];
+      const out = (1 - o.run) * Math.hypot(f.x - p.lat - (i === 0 ? -1 : 1) * d.hipJointX, f.z - p.fwd);
+      p.drop = Math.max(p.drop, d.hipJointY - d.ankleY - Math.sqrt(Math.max(0, leg * leg - out * out)));
+    }
+  }
+
+  /** the time from the touch (s): before it, how long the ball still has */
+  private clock(o: PassInput): number {
+    if (this.touched) return this.ts;
+    return this.act && this.saw && !o.seen ? 0 : -Math.min(o.tBall, 1);
   }
 
   private shape(o: PassInput): void {
     const H = o.d.H;
     const act = this.act!;
     const p = this.pose;
-    const t = this.touched ? this.ts : this.saw && !o.seen ? 0 : -Math.min(o.tBall, 1);
+    const t = this.clock(o);
     // (a platform the ball beat is still on its way: the arms are thrown at it, the body comes after)
     const formed = smooth01((o.tr - act.t0) / this.forming);
     this.form = this.touched ? Math.max(formed, P.late + (1 - P.late) * smooth01(t / P.form[0])) : formed;
-    p.lean += this.vary.lean;
-    // a slow ball: a little deeper before it, then the legs straighten through it
-    const [before, span] = P.lifting;
-    const at0 = smooth01(before / span);
-    const legs = (1 - smooth01((t + before) / span) / at0) * P.dip * H;
-    // (his own depth on top: at the bottom of the squat, too, no two sit at the same height)
-    p.drop = clamp(p.drop + legs * this.slow, P.drops[0] * H, P.drops[1] * H) + this.vary.drop * H;
     const hit = this.hit;
-    this.turn = this.short = 0;
-    this.letGo = this.parted = 0;
+    this.short = this.letGo = this.parted = this.up = this.ease = 0;
     hit.lean = hit.yaw = hit.back = hit.sink = 0;
     this.w = smooth01(this.set);
+    // ---- sent: the arms hang, and come up under the ball with the legs (level is as high as they go)
+    const S = P.send;
+    const swing = this.slow * through(t, -S.swing, S.hang, 0, S.level, -S.hang * 1.5, 1);
+    this.turn = Math.max(swing, 0);
+    this.rise = (S.rise * Math.max(-swing, 0)) / (S.hang * 1.5);
     if (!this.touched) return;
     const ts = this.ts;
-    // (a body that has to run on goes out of it as the legs take over, not all at once)
+    // (a body that has to go on goes out of it as the legs take over, not all at once)
     this.gone = lerp(this.gone, o.run * smoothstep(P.stick[0], P.stick[1], ts), damp(P.leave, o.dt));
     const still = 1 - this.gone;
     // ---- the hit
@@ -346,8 +450,8 @@ export class PassMotion {
     this.turn += K.arms.size * k * knock(ts, K.arms.at);
     this.short = K.elbows.size * k * knock(ts, K.elbows.at);
     // (the push's leverage about the hips, where the ball was met: back over them, or down in front of them)
-    const lever = (this.met.y - (o.d.hipY - p.drop)) * -this.push.z + (this.met.z - p.fwd) * this.push.y;
-    hit.lean = clamp(K.trunk.size * lever, -K.trunk.most, K.trunk.most) * knock(ts, K.trunk.at) * still;
+    if (this.first) this.lever = (this.met.y - (o.d.hipY - p.drop)) * -this.push.z + (this.met.z - p.fwd) * this.push.y;
+    hit.lean = clamp(K.trunk.size * this.lever, -K.trunk.most, K.trunk.most) * knock(ts, K.trunk.at) * still;
     hit.back = K.hips.size * k * clamp01(-this.push.z / (this.push.length() || 1)) * knock(ts, K.hips.at) * still;
     hit.sink = K.sink.size * H * k * knock(ts, K.sink.at) * still;
     hit.yaw =
@@ -358,48 +462,58 @@ export class PassMotion {
     this.turn += C.arms * down;
     hit.lean -= C.trunk * down;
     hit.sink += C.drop * H * down;
-    // ---- lifted: the arms go up with the legs
-    this.turn -= P.rise * this.slow * smooth01(ts / (P.lifting[1] - P.lifting[0]));
-    // ---- and out of it: low a while, then up, the arms letting go; at once for a body that has to run
-    const [l0, l1] = [lerp(P.low[0], P.lowSlow[0], this.slow), lerp(P.low[1], P.lowSlow[1], this.slow)];
-    this.w *= (1 - smooth01((ts - lerp(l0, C.until * 0.8, this.cushion)) / (l1 - l0))) * still;
-    this.letGo = smooth01((ts - this.hold) / P.letGo);
-    this.parted = smooth01((ts - this.hold + P.part) / (P.letGo * 0.5));
+    // ---- and out of it: up, watching, the arms letting go. Walking off, the arms finish all the same
+    const [o0, o1] = P.finish.over;
+    this.w *= (1 - smooth01((ts - o0) / (o1 - o0))) * still;
+    const A = P.arms;
+    this.turn += this.slow * S.down * smooth01((ts - S.lower) / (this.hold + A.letGo - S.lower));
+    this.letGo = smooth01((ts - this.hold) / A.letGo);
+    this.parted = smooth01((ts - this.hold + A.part) / (A.letGo * 0.5));
+    const fall = Math.max(A.up, this.hold + A.letGo);
+    const rest = 1 - smooth01((ts - o0) / (o1 - o0));
+    this.ease = Math.max(this.slow, smooth01((ts - fall) / A.fall)) * rest * still;
+    this.up = (1 - this.slow) * rest * still;
   }
 
   /** where the feet are: the base, a step out under a wide ball, and in again */
   private stand(o: PassInput, H: number): void {
     const act = this.act;
     const waiting = o.wait > 0.5;
-    this.stance = waiting || (!!act && (!this.touched || this.ts < P.tail));
+    this.stance = waiting || (!!act && (!this.touched || this.ts < P.finish.over[1]));
     if (!this.stance) return;
     const B = P.base;
-    const wide = (B.foot + this.vary.foot) * H;
+    const wide = (this.by(B.foot) + this.own!.foot) * H;
     const off = act || this.read ? Math.abs(this.ball.x) : 0;
     const side = this.ball.x < 0 ? -1 : 1;
     // the step out is taken as the ball is seen to go there: not before, it may still move
     const stepping = off > P.outside.reach && (this.touched || ((this.read || this.saw) && (!o.seen || o.tBall < P.step.before)));
     // (both feet at once into the base, waiting or pulling up on the ball; one at a time from there)
     this.hop = !this.touched && !stepping;
-    this.stepTime = this.hop ? B.hop : P.step.time;
+    const gather = stepping ? P.step.back : this.by(P.gather);
+    this.stepTime = this.hop ? B.hop : this.touched && this.ts > gather ? P.step.home : P.step.time;
+    if (!this.touched || this.first) this.wentTo = side * this.pose.lat;
     for (let i = 0; i < 2; i++) {
       const s = i === 0 ? -1 : 1;
       const f = this.feet[i];
+      const back = (s === o.hand) !== this.own!.other;
       f.lat = s * wide;
-      f.fwd = (s === o.hand ? -B.ahead : B.ahead) * H;
-      f.toes = B.toes;
+      f.fwd = (back ? -1 : 1) * this.by(B.ahead) * H;
+      f.toes = this.by(B.toes);
       f.heel = 0;
       const near = s === side;
       if (stepping) {
         if (near) f.lat = s * Math.max(wide, off - P.step.short);
         else {
           // the far leg runs out straight; further than it is long, the foot is dragged along on its toes
-          const hips = side * this.pose.lat;
-          f.lat = s * Math.min(wide, 0.37 * H - hips);
-          f.heel = 0.35 * smoothstep(0.1, 0.4, hips);
+          f.lat = s * Math.min(wide, 0.37 * H - this.wentTo);
+          f.heel = 0.35 * smoothstep(0.1, 0.4, this.wentTo);
         }
       }
-      if (act && this.touched && this.ts > P.gather + (near ? 0 : P.step.time)) {
+      if (!act || !this.touched) continue;
+      // the weight goes on over the front foot after an easy ball: the other's heel comes up
+      if (back)
+        f.heel = Math.max(f.heel, P.finish.heel * this.slow * smoothstep(0.1, 0.34, this.ts) * (1 - smoothstep(0.7, 0.95, this.ts)));
+      if (this.ts > gather + (near ? 0 : P.step.home)) {
         // in again, the near one first
         f.lat = s * 0.13 * H;
         f.toes = 0;
