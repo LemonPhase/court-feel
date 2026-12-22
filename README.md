@@ -1228,13 +1228,23 @@ contact rules do not know it is there.
   ball and the hitting arm draws back into the bow.
 * **At the ball.** Hands and forearms go to where the ball will be and wait
   for it. A spiking palm lies on the back of the ball with the fingers over it,
-  a pass lands on a still, joined platform (firm for a hard ball, lifted
-  through for a slow one), and a setter's hands take the ball above the
+  a pass lands on a joined platform, and a setter's hands take the ball above the
   forehead and extend along the line it leaves on. After a spike the arm slows
   all the way down, the body folds and opens again, and the feet reach for the
   floor before the landing.
   On a Perfect, the frame the hit-stop holds shows the ball where it was
   touched, on the hand.
+* **A pass, and the hit.** Passers wait as elite men do: a hop out into a wide,
+  low base, the hands low and apart, the arms out only in the last tenth of a
+  second. There is no one pose. The platform is a mirror, so the way the ball comes
+  and the way it goes decide how it faces, and the body goes where that needs it:
+  lower for a low ball, the hips to a ball outside the knee with the shoulders
+  leaning away from it, a step out under a wide one. Then the ball hits it.
+  What it loses is what the arms take, so they are knocked back, then the
+  trunk, then the hips. A free ball is lifted by the legs, a float is stuck
+  (the arms stay on their line while the ball goes), and a hard ball low at the
+  body drives the arms down between the feet and folds the trunk after them. The
+  thump, the ball's squash and a nod of your own camera go by the ball's speed too.
 * **At the net.** Below the tape, wrists and fingers stay on their own side
   (a hand may reach across only above it, as a block does), a landing lean
   stops short of the net, and toes and knees stay behind the centre line. The

@@ -59,7 +59,7 @@ function hash01(a: number, b: number, k: number): number {
 }
 
 /** -1..1, leaning to the middle (the sum of two draws: most sets are near the book, few at the edges) */
-function spread2(a: number, b: number, k: number): number {
+export function spread2(a: number, b: number, k: number): number {
   return hash01(a, b, k) + hash01(a, b, k + 101) - 1;
 }
 
