@@ -302,6 +302,8 @@ export const SETTER_DRILL = {
  * - `slack` (142263c, 2026-11-02).
  */
 export const RECEIVE_DRILL = {
+  /** one server serves this many balls, then the next one's turn comes (`ServeCue.turn`: only how they serve looks different) */
+  serverTurn: 3,
   cast: {
     spot: {
       OH: { x: -2.4, z: 6.4 },

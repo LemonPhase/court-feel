@@ -1,4 +1,4 @@
-import { ASSIST, PLAYER, SERVE, TIMING } from '../config';
+import { ASSIST, COURT, PLAYER, SERVE, TIMING } from '../config';
 import { clamp01, yawFromDir } from '../core/mathx';
 import { tossFor } from './contact';
 import { planDive } from './dive';
@@ -211,10 +211,19 @@ export class UserActions {
     return this.tossAt < 0 ? null : clamp01((this.g.simTime - this.tossAt) / SERVE.hold.full);
   }
 
+  /** behind the end line with the ball theirs to serve: it is in their hands (`Athlete.serving`, for the picture) */
+  private tellServe(): void {
+    const g = this.g;
+    const me = g.me;
+    if (me.pos.z * me.side < COURT.halfLength || !g.contact.canToss(me)) return;
+    me.serving = { kind: g.serveKind, at: g.simTime, turn: 0, tossAt: Infinity, walk: 0, held: this.tossHeld(), run: null };
+  }
+
   /** per fixed step: zone contacts for held actions */
   step(dt: number): void {
     const g = this.g;
     stepBlockShape(g.me, dt);
+    this.tellServe();
     this.dive();
     // AI brains resolve their own touches; this handles the user's held actions
     for (const a of [g.me]) {

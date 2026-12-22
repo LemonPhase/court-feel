@@ -31,6 +31,8 @@ export class ServerBrain implements Brain {
   /** the toss: the serve's own, or the AI's lower and longer one for its jump serve (`AI.serve`) */
   toss: { toss: number; tossHigh: number } = SERVE.float;
   private plan: ApproachPlan | null = null;
+  /** whose turn it is to serve (`ServeCue.turn`) */
+  private turn = 0;
   private swung = false;
 
   constructor(public athlete: Athlete) {}
@@ -41,7 +43,8 @@ export class ServerBrain implements Brain {
   }
 
   /** begin a serve sequence aimed at `target` (floor point) */
-  serve(target: THREE.Vector3, spotX = this.spotX, kind: ServeKind = 'float'): void {
+  serve(target: THREE.Vector3, spotX = this.spotX, kind: ServeKind = 'float', turn = 0): void {
+    this.turn = turn;
     this.target.copy(target);
     this.spotX = spotX;
     this.kind = kind;
@@ -61,6 +64,25 @@ export class ServerBrain implements Brain {
   }
 
   step(dt: number, g: AiHost): void {
+    this.play(dt, g);
+    if (this.phase !== 'idle' && this.phase !== 'walk' && this.phase !== 'done') this.tell(g.simTime);
+  }
+
+  /** what the picture needs to know of the serve ahead of time (`Athlete.serving`) */
+  private tell(now: number): void {
+    const p = this.plan;
+    this.athlete.serving = {
+      kind: this.kind,
+      at: now,
+      turn: this.turn,
+      tossAt: now + Math.max(0, this.ai.serve.wait - this.t),
+      walk: Math.max(0, this.walkIn - Math.abs(this.spot.z) + Math.abs(this.athlete.pos.z)),
+      held: -1,
+      run: p && { go: p.tStart, plant: p.tPress, off: p.tPress + p.hold, hit: p.tc, x: p.dir.x, z: p.dir.z },
+    };
+  }
+
+  private play(dt: number, g: AiHost): void {
     const a = this.athlete;
     const face = netYaw(a.side);
     const now = g.simTime;
@@ -80,12 +102,12 @@ export class ServerBrain implements Brain {
       }
       case 'wait':
         stop(a, face);
-        if (this.t > 0.7 && Math.abs(this.spot.z) - Math.abs(a.pos.z) < this.walkIn) {
+        if (this.t > this.ai.serve.wait && Math.abs(this.spot.z) - Math.abs(a.pos.z) < this.walkIn) {
           // a jump server walks into the toss: the first step of the run-up comes before the ball leaves the hand
           a.cmd.moveZ = -a.side;
           break;
         }
-        if (this.t > 0.7) {
+        if (this.t > this.ai.serve.wait) {
           if (g.contact.serveToss(a, this.kind, this.toss)) {
             this.phase = 'toss';
             const e = g.rng.gauss() * (this.jump ? this.ai.serve.jumpErr : this.ai.serve.floatErr);

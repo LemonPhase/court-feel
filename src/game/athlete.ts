@@ -1,5 +1,18 @@
 import * as THREE from 'three';
-import { AI, BALL, CONTACT, COURT, PLAYER, SIM, TIMING, type AiTuning, type Hand, type PositionId, type PositionStats } from '../config';
+import {
+  AI,
+  BALL,
+  CONTACT,
+  COURT,
+  PLAYER,
+  SIM,
+  TIMING,
+  type AiTuning,
+  type Hand,
+  type PositionId,
+  type PositionStats,
+  type ServeKind,
+} from '../config';
 import { BOARD_X, BOARD_Z } from '../physics/ball';
 import type { HandPlate } from '../physics/handContact';
 import { standingReach } from './proportions';
@@ -19,6 +32,26 @@ export type PassForm = 'platform' | 'side' | 'hands' | 'dive';
 
 /** how near (m) the feet come to the centre line: a player stays on their own side of it */
 export { FEET_OFF_NET } from './netLimits';
+
+/**
+ * A serve about to be tossed, or on its way, as the picture needs it (src/character/serveMotion.ts): the ball is in
+ * this player's hands. Said again every step it is true (`at`), so nothing has to take it back. Nothing in the play
+ * reads it (docs/adr/0008).
+ */
+export interface ServeCue {
+  kind: ServeKind;
+  /** the step (sim time) it was last said */
+  at: number;
+  /** whose turn it is to serve: a new number each time the serve comes round to this team (one body serves for all six: nobody rotates yet, #3) */
+  turn: number;
+  /** when the toss goes up, or when the server starts to walk into it (sim time; Infinity: a player's own, nobody knows), and how far (m) there is left to walk */
+  tossAt: number;
+  walk: number;
+  /** a player holds the toss button: for how long (s), -1 while it is up */
+  held: number;
+  /** the run-up under the toss: when it starts, plants, leaves the floor and meets the ball (sim time), and which way it goes (null: not planned) */
+  run: { go: number; plant: number; off: number; hit: number; x: number; z: number } | null;
+}
 
 export interface Action {
   kind: ActionKind;
@@ -81,6 +114,8 @@ export interface Action {
   pressure: number;
   /** a pass: the form it is played with (the AI picks overhand; the contact finds a side or diving touch) */
   form: PassForm;
+  /** a toss: which serve it is for */
+  serve?: ServeKind;
   /** a set with the net hand (a ball over the net: src/game/oneHand.ts): a push in front or a flick back */
   oneHand?: 'front' | 'back';
 }
@@ -191,6 +226,8 @@ export class Athlete {
   action: Action | null = null;
   /** last action for follow-through animation */
   lastAction: Action | null = null;
+  /** the ball is in their hands for a serve, or the serve is under way (the animator only) */
+  serving: ServeCue | null = null;
   /** time this athlete last touched the ball */
   lastTouchT = -10;
   /** how long (s) the feet have been still on the floor (below TIMING.setStillSpeed): a setter who beat the ball to the spot */

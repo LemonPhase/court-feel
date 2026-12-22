@@ -705,6 +705,11 @@
       "trace": ["free/OH/good"],
       "note": "Measured: with every number of the section moved by 2%, this is the first run of the trace that is drawn or shown differently (the play is the same). Others may too: the comparison explains only the first."
     },
+    "SERVE_FORM": {
+      "unit": ["serveForm"],
+      "skill": ["serve-drill", "mini-rally"],
+      "note": "Drawn only: the trace plays the same with it. Whether the techniques look like people serving is for a person to say."
+    },
     "FX": {
       "unit": ["setAssist"],
       "trace": ["free/OH/good"],

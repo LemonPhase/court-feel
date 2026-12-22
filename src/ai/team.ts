@@ -3276,12 +3276,12 @@ export class TeamAI {
     return 'L';
   }
 
-  /** begin a serve by this team's server */
-  serve(target: THREE.Vector3, kind: ServeKind = 'float'): Athlete {
+  /** begin a serve by this team's server (`turn`: `ServeCue.turn`) */
+  serve(target: THREE.Vector3, kind: ServeKind = 'float', turn = 0): Athlete {
     const server = this.players.get(this.userSlot === 'OH2' ? 'OPP' : 'OH2')!;
     const b = this.brains.get(server)!;
     b.job = 'serve';
-    b.server.serve(target, this.side * -2.5, kind);
+    b.server.serve(target, this.side * -2.5, kind, turn);
     return server;
   }
 }

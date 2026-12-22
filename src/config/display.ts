@@ -742,6 +742,26 @@ export const CHARACTER = {
    * the head down (`duckMotion.ts`). Together they are the whole lean. By eye.
    */
   trunkLean: { spine: 0.55, chest: 0.45 },
+  /**
+   * How the body takes a serve's pose (`SERVE_FORM`): the share of the trunk's arch in the chest and in the pelvis
+   * (the lower back has the rest); how quickly the legs go to their pose off the floor, at first and `legIn` s later
+   * (1/s), and a foot back from the way it was turned; the share of the way a knee goes from the hips' facing to its
+   * foot's; how long (s) the hitting hand takes to go loose, and how long after the hit (s: a frame) it is still put
+   * on the ball; how far ahead the eyes look at the least (share of the way to the ball); how quickly a foot goes
+   * over to the run's own place out of a serve's steps, on the floor and in the air (1/s). By eye, on film strips.
+   */
+  serve: {
+    chest: 0.35,
+    hips: 0.22,
+    legRate: [14, 60],
+    legIn: 0.16,
+    turnRate: 12,
+    knee: 0.55,
+    loosen: 0.16,
+    meet: 0.008,
+    lookAhead: 0.4,
+    join: [6, 14],
+  },
 };
 
 export const FX = {

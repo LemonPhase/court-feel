@@ -212,7 +212,7 @@ export class ReceiveDrill extends Mode {
         if (this.kind === 'serve') {
           const me = g.me;
           const tgt = new THREE.Vector3(me.pos.x + g.rng.gauss() * F.spreadX, 0, me.pos.z + g.rng.gauss() * F.spreadZ);
-          this.serverBrain.serve(tgt, g.rng.range(-F.serveFrom, F.serveFrom));
+          this.serverBrain.serve(tgt, g.rng.range(-F.serveFrom, F.serveFrom), 'float', Math.floor(this.reps / RECEIVE_DRILL.serverTurn));
           g.hud.message('Serve!', RECEIVE_DRILL.say.feed);
         } else g.hud.message('Attack: dig it!', RECEIVE_DRILL.say.feed);
         break;

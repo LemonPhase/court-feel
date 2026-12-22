@@ -1433,6 +1433,15 @@ export class Game implements AiHost {
   private follow: FollowTarget = { root: new THREE.Vector3(), eye: new THREE.Vector3(), sprint: 0, height: 1.95, side: 1 };
   private _aim = new THREE.Vector3();
 
+  /** the ball in a server's hands (null: in nobody's, or the simulation's is in play) */
+  private inHands(): { x: number; y: number; z: number } | null {
+    for (const [a, v] of this.views) {
+      const h = v.heldBall;
+      if (h && (!this.ball.active || this.ball.state.rest || a.action?.kind === 'toss')) return h;
+    }
+    return null;
+  }
+
   render(realDt: number, draw = true): void {
     if (this.userViewDirty) this.rebuildUserView();
     const alpha = this.accum / (1 / SIM.hz);
@@ -1459,6 +1468,7 @@ export class Game implements AiHost {
       v.netTop = this.env.netTop;
       v.update(animDt, tr);
     }
+    this.ballView.held = this.inHands();
     this.ballView.update(realDt, this.simTime, this.env);
     this.fx.update(animDt);
     this.rig.ballPos = this.ball.active ? this.ball.rpos : null;
