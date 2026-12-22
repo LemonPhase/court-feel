@@ -275,6 +275,8 @@ export class PassMotion {
   /** 0..1: too fast to be let drop to the platform; and how far a body on its way down has been called off */
   private fast = 0;
   private left = 0;
+  /** the legs have stopped since the touch: one who dug it on the run is not on the way off yet */
+  private stopped = false;
 
   /** a number that is one thing for a slow ball, another for a float and another for a hard one (`CHARACTER.pass.kinds`) */
   by(k: readonly [number, number, number]): number {
@@ -392,6 +394,7 @@ export class PassMotion {
   private touch(o: PassInput): void {
     this.touched = this.first = true;
     this.gone = this.left = 0;
+    this.stopped = false;
     this.met.copy(o.ball);
     const speed = this.vin.length();
     const h = this.met.y / o.d.H;
@@ -525,7 +528,9 @@ export class PassMotion {
       return;
     }
     // (somewhere to go: up and off, from wherever the body has got to)
-    this.left = approach(this.left, this.left > 0 || o.leaving || o.run > D.go ? 1 : 0, o.dt / D.scramble);
+    this.stopped ||= o.run < D.go;
+    const off = this.left > 0 || o.leaving || (this.stopped && o.run > D.go);
+    this.left = approach(this.left, off ? 1 : 0, o.dt / D.scramble);
     this.fallW = fallPose(f, this.ts, this.fall) * (1 - smooth01(this.left));
   }
 

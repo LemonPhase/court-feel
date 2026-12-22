@@ -968,6 +968,8 @@ export const CHARACTER = {
     eyes: 0.35,
     go: 0.3,
     scramble: 0.32,
+    /** a foot caught in mid-stride by a fall comes down this fast (m/s) */
+    footDown: 3,
     /** the fingers stay this far off the floor */
     fingers: 0.012,
     /**

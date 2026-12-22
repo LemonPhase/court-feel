@@ -28,6 +28,8 @@ interface Dig {
   lead?: number;
   /** how long to watch after the touch (s) */
   watch?: number;
+  /** still running as the ball gets there: which way (to their right, ahead), as hard as they can go */
+  run?: [side: number, ahead: number];
 }
 
 /** a hard ball from over the net dug by a real contact, the body drawn every step: `see` is told of each, `t` s after the touch */
@@ -37,6 +39,7 @@ function dig(d: Dig, see?: (t: number, v: AthleteView, a: Athlete) => void) {
   const v = new AthleteView(a, makeKit(0, false, 1));
   if (d.you?.eyes) v.setFirstPerson(true);
   const T = 1.2;
+  const [runX, runZ] = [d.run?.[0] ?? 0, -(d.run?.[1] ?? 0)];
   const to = { x: d.at[0], y: d.at[1], z: Z - (d.at[2] ?? CONTACT.highDig.ahead) };
   const from = { x: d.at[0] * 0.4 - 1.2, y: 2.9, z: 0.35 };
   const fly = Math.hypot(to.x - from.x, to.y - from.y, to.z - from.z) / (d.speed ?? 26);
@@ -46,12 +49,21 @@ function dig(d: Dig, see?: (t: number, v: AthleteView, a: Athlete) => void) {
     const t = sim.simTime;
     if (!sent && t >= T - fly) {
       sent = true;
+      // (on the run: it comes to where they will be)
+      to.x += a.pos.x + a.vel.x * (T - t);
+      to.z += a.pos.z - Z + a.vel.z * (T - t);
       s.send({ from, to, time: fly }, { kind: 'spike', side: -1, athlete: null });
     }
     if (!a.action && !s.touches.length && t >= T - (d.lead ?? 0.14)) a.startAction('pass', t);
     if (!d.you && a.action && !a.action.resolved) sim.contact.tryPass(a, a.action);
     a.low = t < T ? 1 : 0;
     const touch = s.touches[0];
+    if (d.run) {
+      const on = t > T - 0.5 && !touch;
+      a.cmd.moveX = on ? runX : 0;
+      a.cmd.moveZ = on ? runZ : 0;
+      a.cmd.faceYaw = 0;
+    }
     if (d.you?.go !== undefined && touch && t >= touch.t + d.you.go) a.cmd.moveZ = -1;
     s.step();
     const act = a.action ?? a.lastAction;
@@ -258,13 +270,18 @@ describe('out of a dig: the play', () => {
 });
 
 describe('out of a dig: the body', () => {
-  const ways: Required<Pick<Dig, 'at' | 'fall'>>[] = [
+  const ways: (Required<Pick<Dig, 'at' | 'fall'>> & Pick<Dig, 'run'>)[] = [
     ...[0.2, 0.5, 1].flatMap((amount) => [
       { at: [0.85, 0.35, 0.3] as Dig['at'], fall: { way: 'side' as const, amount } },
       { at: [-0.85, 0.6, 0.3] as Dig['at'], fall: { way: 'side' as const, amount } },
       { at: [0, 0.68 * H] as Dig['at'], fall: { way: 'back' as const, amount } },
       { at: [0.1, 0.32, 0.75] as Dig['at'], fall: { way: 'front' as const, amount } },
     ]),
+    // (and running as it comes, as most who go to the floor are)
+    { at: [0.7, 0.35, 0.3], fall: { way: 'side', amount: 1 }, run: [1, 0] },
+    { at: [-0.7, 0.5, 0.3], fall: { way: 'side', amount: 1 }, run: [-0.7, 0.7] },
+    { at: [0, 0.68 * H], fall: { way: 'back', amount: 1 }, run: [0, -1] },
+    { at: [0.1, 0.4, 0.6], fall: { way: 'front', amount: 1 }, run: [0, 1] },
   ];
 
   it('the ball is on the arms at the touch, wherever it is met', () => {
@@ -293,7 +310,7 @@ describe('out of a dig: the body', () => {
         for (const b of ['hips', 'head', 'shinL', 'shinR', 'footL', 'footR', 'handL', 'handR', 'lowerArmL', 'lowerArmR'] as const)
           low[b] = Math.min(low[b] ?? 9, at(v, b).y / H);
       });
-      const what = `${w.fall.way} ${w.fall.amount}: ${JSON.stringify(low)}`;
+      const what = `${w.run ? 'running, ' : ''}${w.fall.way} ${w.fall.amount}: ${JSON.stringify(low)}`;
       expect(low.hips, what).toBeGreaterThan(0.08);
       expect(low.head, what).toBeGreaterThan(0.2);
       expect(low.fingers, what).toBeGreaterThan(0);
@@ -312,7 +329,7 @@ describe('out of a dig: the body', () => {
         last = at(v, 'hips').y / H;
         hips = Math.min(hips, last);
       });
-      const what = `${w.fall.way} ${w.fall.amount}`;
+      const what = `${w.run ? 'running, ' : ''}${w.fall.way} ${w.fall.amount}`;
       // (forward they are on their hands and knees: the hips stay up)
       if (w.fall.amount === 1) expect(hips, what).toBeLessThan(w.fall.way === 'front' ? 0.32 : 0.16);
       if (w.fall.amount === 0.2) expect(hips, what).toBeGreaterThan(0.2);
@@ -335,7 +352,7 @@ describe('out of a dig: the body', () => {
           was[b] = p;
         }
       });
-      const what = `${w.fall.way} ${w.fall.amount}: ${JSON.stringify(most)}`;
+      const what = `${w.run ? 'running, ' : ''}${w.fall.way} ${w.fall.amount}: ${JSON.stringify(most)}`;
       expect(most.hips, what).toBeLessThan(6);
       expect(Math.max(most.shinL, most.shinR), what).toBeLessThan(13);
       expect(Math.max(most.lowerArmL, most.lowerArmR), what).toBeLessThan(20);

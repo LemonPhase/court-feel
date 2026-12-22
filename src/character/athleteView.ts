@@ -597,7 +597,8 @@ export class AthleteView {
     const gTarget = (st === 'ground' || st === 'land') && !a.carried ? smoothstep(0.35, 1.3, speed) : 0;
     // (pulling up on a ball to pass, the legs are out of the run as soon as the body stops)
     this.gaitW = lerp(this.gaitW, gTarget, damp(sprint > 0.5 || (this.pm.stance && !this.pm.touched) ? 20 : 10, dt));
-    const g = this.gaitW;
+    // (and a body going down after one is not running any more)
+    const g = this.gaitW * (1 - this.pm.fallW);
 
     // locomotion
     if (st === 'ground' || st === 'land') {
@@ -1167,7 +1168,7 @@ export class AthleteView {
             f.stepping = false;
             f.plant.lerp(desired, damp(CHARACTER.dig.feet.drag, dt));
           }
-          if (!f.stepping && may && dist > (pf ? CHARACTER.pass.step.off : this.setStep ? CHARACTER.set.step : 0.2)) {
+          if (!f.stepping && !pf?.drag && may && dist > (pf ? CHARACTER.pass.step.off : this.setStep ? CHARACTER.set.step : 0.2)) {
             f.stepping = true;
             f.from.copy(f.plant);
             f.to.copy(desired);
@@ -1188,6 +1189,7 @@ export class AthleteView {
             f.lift = Rh.lift * H;
             f.onSpot = true;
           }
+          const wasY = f.cur.y;
           if (f.stepping) {
             // (a step on the spot keeps its own small offset; any other step follows the stance)
             if (!f.onSpot) f.to.lerp(desired, damp(10, dt));
@@ -1215,6 +1217,8 @@ export class AthleteView {
           // (it comes down as it went up, stepping or not)
           f.heel = lerp(f.heel, heel, damp(10, dt));
           if (f.heel > 1e-3) f.cur.y += (d.footLen - d.heel) * Math.sin(f.heel);
+          // (a dig on the run that ends in a fall catches a foot in mid-stride: it comes down, it is not put there)
+          if (this.pm.fallW > 0) f.cur.y = Math.max(f.cur.y, wasY - CHARACTER.dig.footDown * dt);
           f.pitch = lerp(f.pitch, Math.max(toes, heel), damp(this.sm.on ? CHARACTER.set.heelRate : 10, dt));
         } else {
           // ---- moving: distance-driven foot trajectories (no sliding)
