@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { BALL, PLAYER, SERVE_FORM, type ServeDraw, type ServeKey, type ServeKind, type ServeMoment, type ServeTossHand } from '../config';
 import { clamp, clamp01, damp, lerp, smooth01, smoothstep, wrapAngle } from '../core/mathx';
 import { riseTime } from '../game/approach';
+import { paceAt, runStyle } from '../game/serveRun';
 import type { Action, Athlete, ServeCue } from '../game/athlete';
 import { dimsFor, type RigDims } from '../game/proportions';
 import { hash01, spread2 } from './setMotion';
@@ -40,6 +41,8 @@ export interface ServeStyle {
   stop: number;
   /** a jump float off one foot */
   oneFoot: boolean;
+  /** in the air: 0 both heels kicked up behind, 1 one leg long and the other trailing (a jump serve) */
+  open: number;
   /** how far a float's hand is pulled back off the ball (0: it stays out in front) */
   recoil: number;
   m: Manner;
@@ -66,8 +69,10 @@ export function serveStyle(id: number, turn: number, kind: ServeKind, yours: boo
     toss,
     stop: yours ? Y.stop : hash01(id, turn, 3),
     oneFoot: kind === 'jumpFloat' && !yours && hash01(id, turn, 4) < share.oneFoot[toss],
+    open: yours ? Y.open : hash01(id, turn, 6),
     recoil: hash01(id, turn, 5) ** 2,
     m,
+    ...(SERVE_FORM as { force?: Partial<ServeStyle> }).force,
   };
 }
 
@@ -404,7 +409,8 @@ export class ServeMotion {
   /** how long (s) a server takes to walk the `left` m into their toss */
   private walkTime(left: number): number {
     if (left <= 0) return 0;
-    const { accel, shuffleSpeed: V } = this.a.stats;
+    const { accel } = this.a.stats;
+    const V = runStyle(this.style!.kind)!.walk;
     const v = Math.min(V, this.a.speed);
     const far = (V * V - v * v) / (2 * accel);
     return left < far ? (Math.sqrt(v * v + 2 * accel * left) - v) / accel : (V - v) / accel + (left - far) / V;
@@ -461,7 +467,11 @@ export class ServeMotion {
     const hand = after.hit.map(([w, t, v]): ServeKey =>
       w === 'hit' && r > 0 ? [w, t, [v[0] + F.recoil.lift * r, v[1], v[2], v[3] + F.recoil.bend * r, v[4]]] : [w, t, v],
     );
-    const legs = S.oneFoot ? F.legs.oneFoot : F.legs[S.kind === 'jump' ? 'jump' : 'jumpFloat'];
+    const legs = S.oneFoot
+      ? F.legs.oneFoot
+      : S.kind === 'jump'
+        ? F.legs.jump.map(([w, t, v], i): ServeKey => [w, t, v.map((x, c) => lerp(x, F.legs.split[i][2][c], S.open))])
+        : F.legs.jumpFloat;
     const L = 1 + V.legs * m.legs;
     this.keys = [
       { at: TRUNK, ks: F.trunk[kind] },
@@ -598,6 +608,21 @@ export class ServeMotion {
   get swinging(): Action | null {
     return this.swing;
   }
+  /** how open the hands are (0..1): spread wide from the draw, a float's until it has stopped behind the ball */
+  get wide(): number {
+    const S = this.style;
+    if (!S) return 0;
+    const O = SERVE_FORM.openHand;
+    const t = this.now - this.T.hit;
+    return smooth01((t + O.from) / O.over) * (1 - smooth01((t - (S.kind === 'jump' ? O.jump : O.float)) / O.ease));
+  }
+  /** how firmly a float's hand still faces the way the ball went (0..1): it is stopped behind the ball, not folded over it */
+  get firm(): number {
+    const s = this.swing;
+    if (!s || this.now < s.contactT || this.style?.kind === 'jump') return 0;
+    const B = SERVE_FORM.onBall;
+    return 1 - smooth01((this.now - s.contactT - B.firm) / B.ease);
+  }
   /** a palm over the top of the ball (topspin) or square behind it (a float) */
   get overTop(): number {
     return SERVE_FORM.over[this.style?.kind ?? 'jump'];
@@ -725,7 +750,7 @@ export class ServeMotion {
       } else {
         // (an AI server runs as planned; before the toss they walk into it; a player as they are going now)
         let [mx, mz, top] = [a.cmd.moveX, a.cmd.moveZ, a.cmd.sprint ? st.approachSpeed : st.shuffleSpeed];
-        if (run) [mx, mz, top] = t >= run.go ? [run.x, run.z, st.approachSpeed] : [0, 0, 0];
+        if (run) [mx, mz, top] = [run.x, run.z, paceAt(run, t)];
         else if (cue && !this.toss && cue.walk > 0) {
           const [f] = this.frame();
           [mx, mz, top] = t >= cue.tossAt ? [f.x, f.z, st.shuffleSpeed] : [0, 0, 0];

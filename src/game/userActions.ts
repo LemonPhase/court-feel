@@ -1,7 +1,8 @@
 import { ASSIST, COURT, PLAYER, SERVE, TIMING } from '../config';
-import { clamp01, yawFromDir } from '../core/mathx';
+import { clamp01, lerp, yawFromDir } from '../core/mathx';
 import { tossFor } from './contact';
 import { planDive } from './dive';
+import { driveRun, planServe, runStyle, type ServeRun } from './serveRun';
 import type { ServeKind } from '../config';
 import type { Athlete } from './athlete';
 import { SHAPE_KEYS, stepBlockShape, type BlockShape } from './blockShape';
@@ -24,6 +25,8 @@ export interface UserActionsHost {
   readonly user: UserController;
   readonly tutorial: Pick<Tutorial, 'ownsButtons' | 'quiet'>;
   readonly serveKind: ServeKind;
+  /** the run-up and the jump under the player's own toss are theirs to run (false), or the toss sets them off (true) */
+  autoRun?(): boolean;
   /** a command key went down: true once for each press (`takeKey`) */
   keyPressed(code: string): boolean;
   /** a swing was released: how far from the ideal moment, and when it meets the ball */
@@ -41,11 +44,11 @@ export class UserActions {
     // the lesson's together rep reads jump and attack as held buttons (a button already down
     // when its moment comes counts), so their edges do nothing there
     u.handlers.jump = () => {
-      if (this.g.tutorial.ownsButtons()) return true;
+      if (this.g.tutorial.ownsButtons() || this.running()) return true;
       return this.g.me.jumpPress();
     };
     u.releaseHandlers.jump = () => {
-      if (this.g.tutorial.ownsButtons()) return;
+      if (this.g.tutorial.ownsButtons() || this.running()) return;
       this.g.me.jumpRelease();
     };
     u.handlers.attack = () => (this.g.tutorial.ownsButtons() ? true : this.attack());
@@ -203,7 +206,35 @@ export class UserActions {
     if (this.tossAt < 0) return;
     const hold = g.simTime - this.tossAt;
     this.tossAt = -1;
-    g.contact.serveToss(g.me, g.serveKind, tossFor(g.serveKind, hold));
+    const S = g.autoRun?.() && g.contact.canToss(g.me) ? runStyle(g.serveKind) : null;
+    if (!S) {
+      g.contact.serveToss(g.me, g.serveKind, tossFor(g.serveKind, hold));
+      return;
+    }
+    // the toss commits them: their run-up and jump are planned with it, as long and as quick as its height gives time for
+    const high = S.toss * Math.min(SERVE.run.highest, lerp(SERVE.hold.low, SERVE.hold.high, clamp01(hold / SERVE.hold.full)));
+    const { toss, run } = planServe(g.me, g.simTime, high, S);
+    if (g.contact.serveToss(g.me, g.serveKind, toss)) this.run = run;
+  }
+
+  /** the run-up their toss set off, until they are down in the court */
+  private run: ServeRun | null = null;
+
+  /** the toss is up and the run-up under it is not theirs to steer */
+  private running(): boolean {
+    return !!this.run && this.g.simTime < this.run.hit;
+  }
+
+  /** before the athletes move in a fixed step: the run-up and the jump under their own toss */
+  runUp(): void {
+    const g = this.g;
+    const r = this.run;
+    if (!r) return;
+    const { cmd } = g.me;
+    if (g.simTime > r.hit + SERVE.run.gone || g.me.state === 'dive') this.run = null;
+    // (down again, the feet are theirs as soon as they ask for them)
+    else if (this.running() || Math.hypot(cmd.moveX, cmd.moveZ) < 0.1) driveRun(g.me, r, g.simTime);
+    else this.run = null;
   }
 
   /** how high the toss being held would go, 0 (a tap) to 1 (the highest), or null while the button is up */
@@ -215,6 +246,10 @@ export class UserActions {
   private tellServe(): void {
     const g = this.g;
     const me = g.me;
+    if (this.run) {
+      me.serving = { kind: g.serveKind, at: g.simTime, turn: 0, tossAt: g.simTime, walk: 0, held: -1, run: this.run };
+      return;
+    }
     if (me.pos.z * me.side < COURT.halfLength || !g.contact.canToss(me)) return;
     me.serving = { kind: g.serveKind, at: g.simTime, turn: 0, tossAt: Infinity, walk: 0, held: this.tossHeld(), run: null };
   }

@@ -316,6 +316,8 @@ export class AthleteView {
   /** the way that hand's fingers run and its palm faces there (in the chest's frame: it goes on with the body) */
   private serveFore = v3(0, 1, 0);
   private servePalm = v3(0, 0, -1);
+  /** ...and in the world, as the ball left it: a float's palm goes on facing that way */
+  private serveFace: [V, V] = [v3(0, 1, 0), v3(0, 0, -1)];
   /** the hitting shoulder and the chest a frame ago */
   private serveWas = { t: Infinity, shoulder: v3(), chest: new THREE.Quaternion() };
   /** 0..1: the two-arm swing of this jump is up, and the arms may go on to the attack, the block or the set */
@@ -1842,11 +1844,14 @@ export class AthleteView {
         ikWorld = null;
         handBlend = 0;
         const held = sv.hands[i];
-        if (swung) mixShape(setShape(shape, SH.firm), SH.relaxed, smooth01((tr - swung.contactT) / V.loosen));
+        mixShape(shape, SH.serve, sv.wide * serving * (hitting ? 1 : V.offHand));
         const on = hitting ? sv.onBall : 0;
-        if (swung && on > 0) {
+        const firm = hitting ? sv.firm : 0;
+        if (swung && (on > 0 || firm > 0)) {
           // the palm on the ball where it is hit: the whole swing is turned onto it (and let go again after), so
           // the arm keeps its own path; a hand drawn straight to the ball folds the elbow on its way
+          // (measured with the shoulder up already, as it is drawn: from where it hangs, the arm falls short and stays bent)
+          this.shrug(s, _a.y);
           const shoulder = this.shoulderWorld(s, _f1);
           _cq1.copy(_q).invert();
           if (tr <= swung.contactT + V.meet) {
@@ -1869,14 +1874,20 @@ export class AthleteView {
           }
           _handFore.copy(this.serveFore).applyQuaternion(_q);
           _handPalm.copy(this.servePalm).applyQuaternion(_q);
+          // (a float's palm goes on facing the way the ball went: the wrist is firm, and the hand stops there)
+          if (tr <= swung.contactT + V.meet) {
+            this.serveFace[0].copy(_handFore);
+            this.serveFace[1].copy(_handPalm);
+          } else if (firm > 0) turnHand(_handFore, _handPalm, this.serveFace[0], this.serveFace[1], firm);
           _cq2.identity().slerp(this.serveAim, on).premultiply(_q).multiply(_cq1);
           _g.copy(_su).multiplyScalar(d.upperArm).addScaledVector(_sf, d.foreArm).applyQuaternion(_cq2);
           ikWorld = _g.multiplyScalar(lerp(1, this.serveLen, on)).add(shoulder);
           this.worldToBody(_se.applyQuaternion(_cq2), pole);
           pole.x *= s;
           _sp.applyQuaternion(_cq2);
-          ikBlend = handBlend = on;
-          mixShape(shape, SH.onBall, on);
+          ikBlend = on;
+          handBlend = Math.max(on, firm);
+          mixShape(shape, SH.serveBall, on);
         } else if (held.on * serving > 0 && sv.at) {
           // ...or under the ball it holds
           ikBlend = handBlend = held.on * serving;
@@ -1923,9 +1934,7 @@ export class AthleteView {
       // (in a set the hands are put in the world: the shoulders follow where they were last frame)
       // (and in a block: they are the simulation's)
       const inWorld = Math.max(this.sm.w, act && act.kind === 'block' ? handBlend : 0);
-      const elev = clamp01((lerp(arm.w.y / H, this.armUp[i], inWorld) - 0.05) / 0.25);
-      clav.rotation.set(0, 0, s * elev * 0.32);
-      clav.updateMatrixWorld(true);
+      this.shrug(s, lerp(arm.w.y, this.armUp[i] * H, inWorld));
 
       // ---- solve
       const shoulder = this.shoulderWorld(s, _f1);
@@ -2217,6 +2226,13 @@ export class AthleteView {
     _handFore.copy(_n3);
     _handPalm.copy(_n1).negate();
     return out;
+  }
+
+  /** the shoulder comes up with a hand `y` m over it */
+  private shrug(s: number, y: number): void {
+    const clav = s < 0 ? this.rig.bones.clavL : this.rig.bones.clavR;
+    clav.rotation.set(0, 0, s * clamp01((y / this.H - 0.05) / 0.25) * 0.32);
+    clav.updateMatrixWorld(true);
   }
 
   private shoulderWorld(s: number, out: V): V {

@@ -363,6 +363,7 @@ export const CHARACTER = {
    *    Drawn in the "firm" shape, a hand was half that wide and a ball's width showed between the
    *    thumbs where the simulation's hands stop it.
    */
+  // (serve: a serving hand, flat and open, the fingers spread wide; serveBall: the same hand on the ball, laid a little round it)
   hand: {
     relaxed: { knuckle: 0.35, mid: 0.5, spread: 0.05, cup: 0, thumbOut: 0, thumbCurl: 0.15 },
     firm: { knuckle: 0.04, mid: 0.06, spread: 0.2, cup: 0, thumbOut: 0.2, thumbCurl: 0.05 },
@@ -373,6 +374,8 @@ export const CHARACTER = {
     window: { knuckle: 0.4, mid: 0.25, spread: 0.34, cup: 0.1, thumbOut: 0.6, thumbCurl: 0.6 },
     release: { knuckle: 0.12, mid: 0.12, spread: 0.36, cup: 0.04, thumbOut: 0.7, thumbCurl: 0.1 },
     block: { knuckle: 0.02, mid: 0.04, spread: 0.65, cup: 0, thumbOut: 1, thumbCurl: 0 },
+    serve: { knuckle: 0.02, mid: 0.06, spread: 0.55, cup: 0, thumbOut: 0.9, thumbCurl: 0 },
+    serveBall: { knuckle: 0.32, mid: 0.16, spread: 0.55, cup: 0.06, thumbOut: 0.9, thumbCurl: 0.1 },
     /**
      * one hand under a ball (the one-hand set): spread, the fingers curled up round its underside, the
      * pads of the three long fingers on it, the thumb and little finger round its sides
@@ -757,7 +760,7 @@ export const CHARACTER = {
     legIn: 0.16,
     turnRate: 12,
     knee: 0.55,
-    loosen: 0.16,
+    offHand: 0.6,
     meet: 0.008,
     lookAhead: 0.4,
     join: [6, 14],

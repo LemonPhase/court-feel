@@ -95,7 +95,7 @@ export function serveRun(o: ServeRunOptions = {}) {
   for (let i = 0; i < SIM.hz * 8; i++) {
     const z0 = ball.pos.z;
     s.step();
-    if (o.pace !== undefined && brain.phase === 'toss') brain.pace = o.pace;
+    if (o.pace !== undefined && (brain.phase === 'toss' || brain.phase === 'approach')) brain.pace = o.pace;
     const now = sim.simTime;
     if (Number.isNaN(r.tossT) && ball.lastTouch?.kind === 'feed') r.tossT = now;
     // the run-up as the server's body shows it (the brain's plan is its own): the step they break into the run, and the step they plant

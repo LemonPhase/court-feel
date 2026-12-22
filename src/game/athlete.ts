@@ -21,6 +21,7 @@ import { clearBlockShape, plainShape, type BlockShape, type ShapeTravel } from '
 import { diveSpeedAfter, diveStop } from './dive';
 import { diveFront, diverClear } from './diveRoom';
 import { duckAt, keepToNet } from './netLimits';
+import type { ServeRun } from './serveRun';
 import type { SetTouch } from './setTiming';
 import { angleLerp, clamp, clamp01, damp, dirFromYaw, lerp, rightFromYaw, wrapAngle, yawFromDir } from '../core/mathx';
 
@@ -50,7 +51,7 @@ export interface ServeCue {
   /** a player holds the toss button: for how long (s), -1 while it is up */
   held: number;
   /** the run-up under the toss: when it starts, plants, leaves the floor and meets the ball (sim time), and which way it goes (null: not planned) */
-  run: { go: number; plant: number; off: number; hit: number; x: number; z: number } | null;
+  run: ServeRun | null;
 }
 
 export interface Action {
@@ -407,9 +408,14 @@ export class Athlete {
 
   /** standing jump height as a function of load and approach */
   computeJumpHeight(): number {
+    return this.jumpHeightFor(this.loadApproach, this.loadT);
+  }
+
+  /** ...of a jump planted at `approach` m/s and loaded for `loadT` s */
+  jumpHeightFor(approach: number, loadT: number): number {
     const st = this.stats;
-    const appr = clamp01(this.loadApproach / (st.approachSpeed * 0.85));
-    const load = clamp01((this.loadT - PLAYER.loadMin) / (PLAYER.loadMax - PLAYER.loadMin));
+    const appr = clamp01(approach / (st.approachSpeed * 0.85));
+    const load = clamp01((loadT - PLAYER.loadMin) / (PLAYER.loadMax - PLAYER.loadMin));
     const f = st.standingJumpFrac + (1 - st.standingJumpFrac) * (PLAYER.jumpFromApproach * appr + PLAYER.jumpFromLoad * load);
     return this.jumpMax * clamp01(f);
   }
