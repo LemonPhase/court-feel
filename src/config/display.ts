@@ -676,8 +676,8 @@ export const CHARACTER = {
     base: {
       foot: [0.15, 0.22, 0.27] as const,
       toes: [0.15, 0.3, 0.4] as const,
-      ahead: [0.055, 0.035, 0.02] as const,
-      drop: [-0.02, 0.115, 0.14] as const,
+      ahead: [0.085, 0.045, 0.025] as const,
+      drop: [-0.02, 0.09, 0.13] as const,
       lean: [-0.06, 0.27, 0.32] as const,
       hop: 0.16,
       soon: 0.65,
@@ -697,7 +697,8 @@ export const CHARACTER = {
      * A platform the ball beats there is `late` of the way out at the least as it is hit, the rest a moment
      * after; the body goes to where the ball will be, and was, at `follow` (1/s), never in one frame.
      * It is there before the arms are: a passer waiting low starts under the ball `reads` s before it comes
-     * and takes `settle` to get there (a body dropping 0.35 m falls for 0.27 s).
+     * and takes `settle` to get there. Under an easy ball it takes until he goes up again (`send.from`): down and up is one
+     * motion, nobody sits and waits for a ball (MatusGib, 2026-12-22).
      */
     late: 0.7,
     /**
@@ -706,9 +707,16 @@ export const CHARACTER = {
      * that (one just out of reach is reached for all the same). Yours go when you press: what you see is what you timed.
      */
     early: { from: 0.2, most: 0.85 },
+    /**
+     * The arms meet it in front of the body: `front` m ahead on its way in, if it is there no more than `sooner` s before the
+     * simulation has it met. (A spike goes 0.2 m from one step to the next, and is met on the one after it went by the arms, next to
+     * the knee or behind it: nobody can see the difference, and there is a leg in the way.)
+     */
+    front: 0.34,
+    sooner: 0.014,
     follow: 25,
-    reads: [0.7, 0.42, 0.42] as const,
-    settle: [0.3, 0.24, 0.22] as const,
+    reads: [0.68, 0.5, 0.42] as const,
+    settle: [0.5, 0.42, 0.24] as const,
     /** a ball that looks like coming in high is waited for low, from `stay[1]` s before it until `stay[0]` */
     stay: [0.1, 0.24] as const,
     /**
@@ -740,7 +748,7 @@ export const CHARACTER = {
     up: 0.35,
     between: 0.024,
     /** an elbow goes round its arm (between the shoulder and the wrist) this fast at most (rad/s) */
-    elbow: 22,
+    elbow: 14,
     /**
      * A ball outside the body (m to its side). Up to `reach` the arms and shoulders do it: the hips slide
      * `slide` of the way, the near knee bending. Further, the near foot steps out under it and the hips go
@@ -759,19 +767,33 @@ export const CHARACTER = {
       away: 0.24,
       over: 0.3,
       shin: [0.2, 0.34] as const,
-      turn: 0.45,
-      turnMax: 0.55,
+      turn: 0.75,
+      turnMax: 0.9,
       tilt: 0.9,
       tiltMax: 0.42,
     },
     /**
      * The step out: how long it takes (s), how long before the ball it starts, how far short of the ball the
-     * foot lands (m), how high it is lifted, and how far off its place (m) a foot has to be to step at all;
+     * foot lands to the side of it and how far `behind` it (and at the most behind himself), its `toes` and knee
+     * turned out (rad), so that the arms have room in front of the thigh, how high it is lifted, and how far off its place (m) a foot has to be to step at all;
      * it comes in again, for him to stand up over, `back` s after the touch, and `home` s is what that takes
      */
-    step: { time: 0.17, before: 0.3, short: 0.12, lift: 0.03, off: 0.07, back: 0.42, home: 0.28 },
-    /** the shoulders of a platform: rounded forward (`round`), the one away from the ball pulled down (`far`) */
-    shoulders: { round: 0.3, far: 0.16 },
+    step: { time: 0.17, before: 0.3, short: 0.12, behind: [0.42, 0.05] as const, toes: 0.6, lift: 0.03, off: 0.07, back: 0.42, home: 0.28 },
+    /**
+     * An ankle bends no further than `bend` (rad, the shin forward over the foot): from there on the heel comes up, at `rate`
+     * (1/s), `most` (rad), or `sat` on the floor with no weight on it. The foot follows at `foot` (1/s).
+     */
+    ankle: { bend: 0.66, most: 1.1, sat: 0.3, rate: 15, foot: 25 },
+    /**
+     * The shoulders of a platform: rounded forward (`round`), the one away from the ball pulled down (`far`). With the arms
+     * out to a side the near one goes `back` (rad, at most) and the other further `ahead`, at `rate` (1/s), until both arms
+     * are as long as each other: else the near elbow folds.
+     */
+    shoulders: { round: 0.3, far: 0.16, back: 0.55, ahead: 0.3, rate: 25 },
+    /** the elbows bend away from the platform's face, and this much out to their own side: the crooks of the arms face up, both arms nearly straight */
+    elbowsOut: 0.3,
+    /** the share of a palm's turn that the forearm takes, along its length (the bones of a real one cross); the rest is at the wrist */
+    forearm: 0.6,
     /**
      * The hit. What pushes the arms is the ball's change of momentum (0.27 kg times the change of its
      * velocity): about 4 N s for a free ball, 6 a float, 8 a jump serve, 9.5 a hard spike (`full`). A
@@ -793,7 +815,7 @@ export const CHARACTER = {
       full: 9.5,
       power: 2.4,
       late: 0.5,
-      far: 0.12,
+      far: 0.07,
       back: 0.14,
       arms: { size: 0.17, at: 0.055 },
       trunk: { size: 0.05, at: 0.12, most: 0.3 },
@@ -827,32 +849,33 @@ export const CHARACTER = {
      * only the hands" is the mistake Takahashi shows first). They are held there until `lower` s, and go
      * down together, `down` (rad).
      */
-    send: { from: 0.4, dip: 0.045, swing: 0.27, hang: 0.4, rise: 0.8, level: 0.25, lower: 0.42, down: 0.75 },
+    send: { from: 0.18, dip: 0.03, swing: 0.2, hang: 0.28, rise: 0.8, level: 0.25, lower: 0.42, down: 0.75 },
     /**
      * Out of it. Nobody turns and runs out of a pass: he stays down for `stay` s, then comes up, in `up` s (a
      * hard ball low at the body: from `cushion.until` on), onto legs bent `drop`, the trunk `lean` forward, the
      * weight `fwd` over the front foot (the other's heel comes up by `heel` rad after an easy ball), and
      * watches the ball, the chest opening `turn` of the way after it, `turnMax` rad at most (Tomita).
-     * From `over[0]` to `over[1]` s it is over and he stands as he stands.
+     * From `over` to `out` s it is over and he stands as he stands: after an easy ball he sinks into his stance, he does not sit down in it.
      */
     finish: {
-      stay: [0, 0.08, 0.1] as const,
+      stay: [0, 0.02, 0.08] as const,
       up: [0.36, 0.44, 0.5] as const,
-      drop: [0.012, 0.045, 0.065] as const,
+      drop: [0.025, 0.045, 0.065] as const,
       lean: [0.1, 0.13, 0.17] as const,
       fwd: [0.035, 0.012, 0] as const,
       heel: 0.5,
       turn: 0.4,
       turnMax: 0.4,
-      over: [0.9, 1.25] as const,
+      over: [0.8, 0.9, 0.9] as const,
+      out: [1.5, 1.25, 1.25] as const,
     },
     /**
      * The arms after it. They stay on the line for `hold` s, an easy ball's until they are down again; low at the
      * body only for `low`. Then they let go over `letGo` s, the hands parting `part` s before, and stay
      * up in front of the chest (`ARM_KEYS.passUp`) until `up` s: on film the hands of a float's passer part
-     * 0.13 to 0.3 s after it and are down by 0.6. Then they hang.
+     * 0.13 to 0.3 s after it and are down by 0.6. Then they hang, once the hips are up again (`hang`, their height: all of it, none).
      */
-    arms: { hold: [0.56, 0.2, 0.22] as const, low: 0.18, letGo: 0.24, part: 0.04, up: 0.45, fall: 0.28 },
+    arms: { hold: [0.56, 0.2, 0.22] as const, low: 0.18, letGo: 0.24, part: 0.04, up: 0.45, fall: 0.28, hang: [0.42, 0.3] as const },
     /** the feet stay where they are: the near one comes in from `gather` s, the other after it */
     gather: [0.95, 0.62, 0.72] as const,
     /**
@@ -894,6 +917,30 @@ export const CHARACTER = {
       fistThumb: { in: 0.3, rise: 0.4 },
       wrapThumb: { in: 0.7, rise: 0.7 },
     },
+  },
+  /**
+   * An arm does not go through its own body (src/character/bodyRoom.ts): waiting for a ball to pass, in the pass and on the
+   * way out of it, the forearm and the hand stay outside the legs and the trunk. Body heights: the limbs' radii off the mesh
+   * (`thigh`, `shin`, from the hip down), the trunk's (`trunk`) with a rod to each `side` of its middle; `arm`, the places looked at
+   * (how far from the elbow to the wrist, and past it into the hand) and how thick it is there. An arm in the way goes ahead of it
+   * and `up`, `out` to its own side from the trunk, looked at `tries` times a frame; it moves out at `speed[0]` m/s at most and back at `speed[1]`.
+   */
+  room: {
+    thigh: [0.051, 0.042] as const,
+    shin: [0.041, 0.022] as const,
+    trunk: 0.055,
+    side: 0.033,
+    arm: [
+      [0.3, 0.021],
+      [0.6, 0.018],
+      [0.9, 0.014],
+      [1.25, 0.012],
+      [1.5, 0.01],
+    ] as const,
+    up: 0.6,
+    out: 0.35,
+    tries: 4,
+    speed: [8, 2] as const,
   },
   /**
    * A dig that is not on the platform, and the way out of a hard one (src/character/digMotion.ts). Cosmetic only
@@ -994,7 +1041,10 @@ export const CHARACTER = {
       step: 0.18,
       drag: 25,
     },
-    /** where a hand goes to the floor: `side`, out from the foot he reached with (near and far hand); `back`, behind him; `front`, ahead (to the side, ahead) */
+    /**
+     * Where a hand goes to the floor: `side`, out from the foot he reached with (near and far hand); `back`, behind him; `front`, ahead (to the
+     * side, ahead). Between the two an arm swings `round` its shoulder: out to its own side, up and ahead
+     */
     floorHand: {
       side: [
         [0.27, 0.08],
@@ -1002,6 +1052,7 @@ export const CHARACTER = {
       ] as const,
       back: [0.2, -0.42] as const,
       front: [0.13, 0.46] as const,
+      round: { back: [0.8, 0.15, 0.6] as const, ahead: [0.1, -0.4, 0.8] as const },
     },
   },
   /**

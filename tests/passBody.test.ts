@@ -269,6 +269,20 @@ describe('receiving a serve, as the body shows it', () => {
     expect(r.when(0.45).hips.y).toBeGreaterThan(dimsFor(H).hipY - 0.04 * H);
   });
 
+  it('down and up under an easy ball is one motion: he does not sit and wait for it', () => {
+    for (const r of [lift(), float()]) {
+      const f = r.frames.filter((x) => x.t > -0.9 && x.t < 0.4);
+      const low = Math.min(...f.map((x) => x.hips.y));
+      // (how long the hips are at the bottom, and how long they stand still on the way)
+      expect(f.filter((x) => x.hips.y < low + 0.012).length * DT).toBeLessThan(0.2);
+    }
+  });
+
+  it('one foot is clearly in front of the other under an easy ball', () => {
+    const [a, b] = lift().when(0).feet;
+    expect(Math.abs(a.z - b.z)).toBeGreaterThan(0.12);
+  });
+
   it('the arms come up with the legs, on through a free ball to level and never past it, and go down together', () => {
     const r = lift();
     const [b, f, g] = [r.before(0.08), r.when(0), r.when(0.3)];

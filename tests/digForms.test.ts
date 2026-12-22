@@ -6,6 +6,7 @@ import { makeKit } from '../src/character/kits';
 import { Athlete } from '../src/game/athlete';
 import { highMeet } from '../src/character/digMotion';
 import { digFall, type DigFall, type DigReach, highDig } from '../src/game/digForm';
+import { wrapAngle } from '../src/core/mathx';
 import { DT, scene } from './scene';
 
 // The digs that are not on the platform (`CONTACT.highDig`), and what the body does after a hard one
@@ -408,4 +409,76 @@ describe('out of a dig: the body', () => {
     const tip = wrist.clone().addScaledVector(wrist.clone().sub(elbow).normalize(), 0.16);
     return new THREE.Line3(elbow, tip).closestPointToPoint(p, true, new THREE.Vector3()).distanceTo(p);
   };
+});
+
+describe('an arm in a dig is an arm', () => {
+  // (a step out to either side at the shins, the thighs and the waist, a lunge, and the ways to the floor and up again)
+  const balls: Dig[] = [
+    ...[-0.95, -0.67, -0.5, 0.5, 0.67, 0.95].flatMap((x) => [0.35, 0.6, 0.85].map((y): Dig => ({ at: [x, y, 0.35] }))),
+    ...[-0.4, 0, 0.4].flatMap((x) => [0.62, 0.72, 0.9].map((up): Dig => ({ at: [x, up * H, 0.35] }))),
+    { at: [0.85, 0.35, 0.3], fall: { way: 'side', amount: 1 } },
+    { at: [-0.85, 0.6, 0.3], fall: { way: 'side', amount: 1 } },
+    { at: [0, 0.68 * H], fall: { way: 'back', amount: 1 } },
+    { at: [0.1, 0.32, 0.75], fall: { way: 'front', amount: 1 } },
+  ];
+  type Bone = keyof AthleteView['rig']['bones'];
+  const p = (v: AthleteView, b: Bone) => v.rig.bones[b].getWorldPosition(new THREE.Vector3());
+  const [L, R] = ['L', 'R'] as const;
+
+  it('it goes round the legs and the trunk, never through them, wherever the ball is met', () => {
+    const K = CHARACTER.room;
+    for (const d of balls) {
+      let most = 0;
+      let what = '';
+      dig({ ...d, watch: 1.5 }, (t, v) => {
+        if (t < -0.3) return;
+        const near = new THREE.Vector3();
+        const rods: [string, THREE.Vector3, THREE.Vector3, number][] = [L, R].flatMap((s) => [
+          [`thigh${s}`, p(v, `thigh${s}`), p(v, `shin${s}`), K.thigh[1]],
+          [`shin${s}`, p(v, `shin${s}`), p(v, `foot${s}`), K.shin[1]],
+        ]);
+        rods.push(['trunk', p(v, 'hips'), p(v, 'chest'), K.trunk]);
+        for (const s of [L, R])
+          for (const u of [0.35, 0.6, 0.85, 1.2]) {
+            const q = p(v, `lowerArm${s}`).lerp(p(v, `hand${s}`), u);
+            for (const [name, a, b, r] of rods) {
+              new THREE.Line3(a, b).closestPointToPoint(q, true, near);
+              const deep = r + 0.012 - near.distanceTo(q) / H;
+              if (deep > most) [most, what] = [deep, `${s} arm in the ${name} at ${t.toFixed(2)} s`];
+            }
+          }
+      });
+      expect(most, `${JSON.stringify(d)}: ${what}`).toBeLessThan(0.02);
+    }
+  });
+
+  it('a palm turns with its forearm, and no further than a wrist lets it: no hand is on back to front', () => {
+    const q = new THREE.Quaternion();
+    for (const d of balls)
+      dig({ ...d, watch: 1.5 }, (t, v) => {
+        if (t < -0.3) return;
+        for (const s of [L, R]) {
+          q.copy(v.rig.bones[`hand${s}`].quaternion);
+          const turn = Math.abs(wrapAngle(2 * Math.atan2(q.y, q.w)));
+          expect(turn, `${s} ${t.toFixed(2)} ${JSON.stringify(d)}`).toBeLessThan(1.4);
+        }
+      });
+  });
+
+  it('to a ball beside the body both arms are long: the chest and the shoulders turn to it, the near elbow does not fold', () => {
+    for (const d of balls.slice(0, 18)) {
+      let bend = -1;
+      dig(d, (t, v) => {
+        if (t < 0 || bend >= 0) return;
+        bend = 0;
+        for (const s of [L, R]) {
+          const [sh, el, wr] = [p(v, `upperArm${s}`), p(v, `lowerArm${s}`), p(v, `hand${s}`)];
+          bend = Math.max(bend, el.clone().sub(sh).angleTo(wr.sub(el)));
+        }
+      });
+      expect(bend, JSON.stringify(d)).toBeGreaterThanOrEqual(0);
+      // (tucked in at the waist it gives a little; it was folded up to 104 degrees)
+      expect(bend, JSON.stringify(d)).toBeLessThan(1.25);
+    }
+  });
 });
