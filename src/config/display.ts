@@ -700,6 +700,12 @@ export const CHARACTER = {
      * and takes `settle` to get there (a body dropping 0.35 m falls for 0.27 s).
      */
     late: 0.7,
+    /**
+     * An AI defender's arms are off to a hard ball `from` s before it is there, up to `most` of the way without the press: a
+     * spike flies 0.28 s and is pressed for 0.06 s before the touch, and a defender goes with the hitter's arm, sooner than
+     * that (one just out of reach is reached for all the same). Yours go when you press: what you see is what you timed.
+     */
+    early: { from: 0.2, most: 0.85 },
     follow: 25,
     reads: [0.7, 0.42, 0.42] as const,
     settle: [0.3, 0.24, 0.22] as const,
@@ -733,6 +739,8 @@ export const CHARACTER = {
     straight: 0.992,
     up: 0.35,
     between: 0.024,
+    /** an elbow goes round its arm (between the shoulder and the wrist) this fast at most (rad/s) */
+    elbow: 22,
     /**
      * A ball outside the body (m to its side). Up to `reach` the arms and shoulders do it: the hips slide
      * `slide` of the way, the near knee bending. Further, the near foot steps out under it and the hips go
@@ -885,6 +893,113 @@ export const CHARACTER = {
       reach: 0.99,
       fistThumb: { in: 0.3, rise: 0.4 },
       wrapThumb: { in: 0.7, rise: 0.7 },
+    },
+  },
+  /**
+   * A dig that is not on the platform, and the way out of a hard one (src/character/digMotion.ts). Cosmetic only
+   * (docs/adr/0008): which way a ball is dug and whether the digger goes down are the simulation's
+   * (`CONTACT.highDig`, `PLAYER.digFall`). Lengths in body heights, angles rad, times s from the touch.
+   *
+   * A hard ball over `from` is not on the platform. `beside` and `face` are where one way of meeting it turns into another:
+   * a ball between them is met between the two. By eye off men's film: a beach coach's own demonstrations
+   * (Better at Beach, the overhand dig, side on; a chicken wing clip) and Yamamoto's digs for Osaka Bluteon.
+   */
+  dig: {
+    from: [0.5, 0.58] as const,
+    /** it is seen to be high this long before it is there: from `stay[1]`, all of it by `stay[0]` (a serve may still drop: `pass.stay`) */
+    stay: [0.18, 0.32] as const,
+    /** the arms are up to it in this share of the time left when they start (a platform takes 0.7 of it) */
+    forming: 0.95,
+    beside: [0.15, 0.25] as const,
+    face: [0.76, 0.86] as const,
+    /**
+     * The folded forearms (a chicken wing): he sits (`drops`) until the ball is `under` the line of his shoulders, the hips
+     * `fwd` (back) and the trunk `lean` back with them, going `slide` of the way over to the ball. The forearms lie across the
+     * chest, tipped up by `face`, the wrists `apart` from the middle, one hand `behind` the other.
+     */
+    wing: {
+      under: 0.005,
+      drops: [0.1, 0.21] as const,
+      slide: 0.5,
+      fwd: -0.05,
+      lean: -0.1,
+      turn: 0.3,
+      face: 0.35,
+      apart: 0.012,
+      behind: 0.022,
+      fingers: 0.05,
+    },
+    /** both arms out level beside the shoulder: the chest turns to the ball (`turn`, `turnMax`), the hips go over to it and the far shoulder comes up. Seen from inside the trunk leans `eyes`, back from the arms */
+    swing: {
+      under: 0,
+      drops: [0.04, 0.2] as const,
+      slide: 0.45,
+      most: 0.26,
+      fwd: 0,
+      lean: 0.16,
+      eyes: -0.12,
+      tip: 0.12,
+      turn: 0.9,
+      turnMax: 1.1,
+    },
+    /** the open hands: he sits until the ball is `at` his forehead, the hands behind it and a little `under` it, `apart` round it, the fingers up and `inward` */
+    hands: {
+      at: 0.93,
+      drops: [0.04, 0.22] as const,
+      slide: 0.6,
+      fwd: -0.03,
+      lean: -0.04,
+      turn: 0.3,
+      under: 0.3,
+      apart: 0.8,
+      inward: 0.22,
+      back: 0.12,
+    },
+    /** the arms give to it by `give` at `at` s; the open hands then go on after the ball, `after` of the way it leaves, by `by` s; they let go from `hold` */
+    give: 0.03,
+    at: 0.05,
+    after: 0.1,
+    by: 0.22,
+    hold: 0.2,
+    /** a fall this big ends on the floor and not on the feet (from, all of it), and one under `least` is only part of one */
+    floor: [0.42, 0.66] as const,
+    least: 0.25,
+    /** seen from inside a fall is no bigger than `eyes`; a body whose legs run this much (`go`), or yours once you press a direction, is up and off within `scramble` s */
+    eyes: 0.35,
+    go: 0.3,
+    scramble: 0.32,
+    /** the fingers stay this far off the floor */
+    fingers: 0.012,
+    /**
+     * The feet in a fall: up again from `up` s (saved, to the floor). To a side: the near foot no nearer than `under`, its toes
+     * turned out, the far leg `straight` at the most, its `heel` up, then `stand` from the other. Back: a step
+     * to `back` behind the hips at `first` s and the other foot after it at `second`. Forward: the front foot a step ahead (`front`), the shins `shin` back
+     * from the hips, the feet up on their toes (`toe`). A step takes `step` s; a foot pulled along the floor follows at `drag` (1/s).
+     */
+    feet: {
+      up: [0.7, 0.98] as const,
+      under: 0.1,
+      toes: 0.5,
+      straight: 0.975,
+      heel: 0.5,
+      stand: 0.26,
+      first: 0.05,
+      second: 0.24,
+      back: 0.24,
+      front: 0.12,
+      shin: 0.235,
+      toe: 0.95,
+      step: 0.18,
+      drag: 25,
+    },
+    /** where a hand goes to the floor: `side`, out from the foot he reached with (near and far hand); `back`, behind him; `front`, ahead (to the side, ahead) */
+    floorHand: {
+      side: [
+        [0.27, 0.08],
+        [0.1, 0.27],
+      ] as const,
+      back: [0.2, -0.42] as const,
+      front: [0.13, 0.46] as const,
     },
   },
   /**

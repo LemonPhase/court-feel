@@ -1,0 +1,72 @@
+import { CONTACT, PLAYER } from '../config';
+import { clamp01, smoothstep } from '../core/mathx';
+
+// A dig that is not on the platform: which of the three ways a hard ball above it is played
+// (`CONTACT.highDig`), and whether a defender keeps their feet through a dig (`PLAYER.digFall`).
+// Pure: the contact system asks once, at the touch, and the animator before it, so what is drawn on
+// the way to the ball is what the ball is met with.
+
+/** a hard ball too high for a platform: off the folded forearms, both arms swung out level beside the shoulder, or the open hands */
+export type HighDig = 'wing' | 'swing' | 'hands';
+
+/** which of them, by where the ball is met: to the defender's side and up from their feet (body heights) */
+export function highDig(lat: number, up: number): HighDig {
+  const K = CONTACT.highDig;
+  if (Math.abs(lat) > K.beside) return 'swing';
+  return up > K.face ? 'hands' : 'wing';
+}
+
+/** whether a ball going at `v` m/s comes at a defender hard enough to be played over the platform (one that drops on them comes down to it) */
+export function comesAt(v: { x: number; z: number }): boolean {
+  return Math.hypot(v.x, v.z) >= CONTACT.highDig.speed;
+}
+
+/** how a defender goes out of a dig: over the leg they reached with, back on their heels, or forward over a ball met low in front */
+export type FallWay = 'side' | 'back' | 'front';
+
+/**
+ * `amount`: 0 they are up at once, `PLAYER.digFall.down` and more they end on the floor. `side`: the way of a fall
+ * to a side, to their right (1) or left (-1)
+ */
+export interface DigFall {
+  way: FallWay;
+  amount: number;
+  side: 1 | -1;
+}
+
+/** the dig, for `digFall`: where it is met (body heights, in the defender's own frame), how fast it came and how they ran (m/s) */
+export interface DigReach {
+  lat: number;
+  up: number;
+  fwd: number;
+  speed: number;
+  runLat: number;
+  runFwd: number;
+  /** -1..1: this player, this time: some go to the floor for a ball another stays up for */
+  own: number;
+}
+
+/**
+ * How a defender goes out of a dig (`PLAYER.digFall`). A ball weighs 0.27 kg: it knocks nobody over. What does is
+ * the defender's own reach, going on past the front foot, and the weight behind the heels when a ball
+ * comes at the chest with no time to get under it.
+ */
+export function digFall(d: DigReach): DigFall {
+  const F = PLAYER.digFall;
+  const side = d.lat < 0 ? -1 : 1;
+  const hurry = smoothstep(F.speed[0], F.speed[1], d.speed);
+  const out = Math.abs(d.lat);
+  const over =
+    F.side.reach * smoothstep(F.side.from, F.side.full, out) +
+    F.side.low * smoothstep(F.side.height[1], F.side.height[0], d.up) * smoothstep(F.side.from * F.side.near, F.side.from, out) +
+    F.side.run * Math.max(0, d.runLat * side);
+  const back =
+    F.back.high * smoothstep(F.back.height[0], F.back.height[1], d.up) * (1 - smoothstep(F.side.from, F.side.full, out)) -
+    F.back.run * Math.max(0, d.runFwd);
+  const front =
+    F.front.reach * smoothstep(F.front.from, F.front.full, d.fwd) * smoothstep(F.front.height[1], F.front.height[0], d.up) +
+    F.front.run * Math.max(0, d.runFwd);
+  const most = Math.max(over, back, front);
+  const way: FallWay = most === over ? 'side' : most === back ? 'back' : 'front';
+  return { way, amount: clamp01(hurry * (most + (most > F.least ? F.own * d.own : 0))), side };
+}

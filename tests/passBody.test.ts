@@ -215,7 +215,22 @@ describe('receiving a serve, as the body shows it', () => {
   it('the harder the ball that is on its way, the wider the base he hops out into', () => {
     const base = (speed: number) => {
       const pm = new PassMotion();
-      const o = { dt: DT, d: dimsFor(H), act: null, feet: true, id: 1, hand: 1, eyes: false, wait: 1, run: 0, speed, stood: STOOD };
+      const o = {
+        dt: DT,
+        d: dimsFor(H),
+        act: null,
+        feet: true,
+        id: 1,
+        hand: 1,
+        eyes: false,
+        wait: 1,
+        run: 0,
+        speed,
+        stood: STOOD,
+        moved: new THREE.Vector3(),
+        early: false,
+        leaving: false,
+      };
       const [ball, vin, vout] = [new THREE.Vector3(0, 0.7, 0.45), new THREE.Vector3(0, -5, -speed), new THREE.Vector3(0, 8, 4)];
       for (let t = 0; t < 0.6; t += DT) pm.update({ ...o, tr: t, seen: true, ball, tBall: 1.2 - t, vin, vout });
       return pm.feet[1].lat - pm.feet[0].lat;
@@ -307,7 +322,23 @@ describe('the hit', () => {
     for (let t = DT; t < T + 0.6; t += DT) {
       if (t >= T && !act.resolved) Object.assign(act, { resolved: true, contactT: t });
       const tBall = Math.max(T - t, 0);
-      const o = { dt: DT, tr: t, d: dimsFor(H), act, feet: true, id: 1, hand: 1, eyes: false, wait: 1, run: 0, speed, stood: STOOD };
+      const o = {
+        dt: DT,
+        tr: t,
+        d: dimsFor(H),
+        act,
+        feet: true,
+        id: 1,
+        hand: 1,
+        eyes: false,
+        wait: 1,
+        run: 0,
+        speed,
+        stood: STOOD,
+        moved: new THREE.Vector3(),
+        early: false,
+        leaving: false,
+      };
       pm.update({ ...o, seen: !act.resolved, ball: at.clone(), tBall, vin: vin.clone(), vout });
       if (act.resolved) out.push({ t: t - act.contactT, arms: pm.turn, trunk: pm.hit.lean, hips: pm.hit.back });
     }
@@ -395,7 +426,21 @@ describe('the hit', () => {
     const holds = (id: number, n: number) => {
       const pm = new PassMotion();
       const act = { t0: n, resolved: false, contactT: n + 0.2 };
-      const o = { dt: DT, d: dimsFor(H), feet: true, id, hand: 1, eyes: false, wait: 1, run: 0, speed: 15, stood: STOOD };
+      const o = {
+        dt: DT,
+        d: dimsFor(H),
+        feet: true,
+        id,
+        hand: 1,
+        eyes: false,
+        wait: 1,
+        run: 0,
+        speed: 15,
+        stood: STOOD,
+        moved: new THREE.Vector3(),
+        early: false,
+        leaving: false,
+      };
       const [ball, vin, vout] = [new THREE.Vector3(0, 0.7, 0.45), new THREE.Vector3(0, -5, -14), new THREE.Vector3(0, 8, 4)];
       for (let t = n - 0.3; t < n + 1.5; t += DT) {
         act.resolved = t >= act.contactT;
@@ -415,7 +460,9 @@ describe('the hit', () => {
     const f = receive({ at: [-0.85, 0.5, 0.4], speed: 18 }).frames.filter((x) => x.touched);
     const out = Math.min(...f.map((x) => x.hips.x));
     expect(out).toBeLessThan(-0.25);
-    expect(Math.abs(f.at(-1)!.hips.x)).toBeLessThan(0.08);
+    // (over them where they are now: a lunge carries the body on a little, `PLAYER.digFall.goOn`)
+    const { hips, feet } = f.at(-1)!;
+    expect(Math.abs(hips.x - (feet[0].x + feet[1].x) / 2)).toBeLessThan(0.08);
     for (let i = 1; i < f.length; i++) expect(Math.abs(f[i].hips.x - f[i - 1].hips.x)).toBeLessThan(0.02);
   });
 });

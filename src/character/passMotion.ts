@@ -1,8 +1,9 @@
 import * as THREE from 'three';
 import { BALL, CHARACTER } from '../config';
-import { approach, clamp, clamp01, damp, lerp, smooth01, smoothstep } from '../core/mathx';
+import { approach, clamp, clamp01, damp, hash01, lerp, smooth01, smoothstep, spread2 } from '../core/mathx';
+import { comesAt, type DigFall } from '../game/digForm';
 import type { RigDims } from '../game/proportions';
-import { hash01, spread2 } from './setMotion';
+import { fallFeet, fallPose, fallTime, highForm, newFallPose, solveHigh, type HighForm } from './digMotion';
 
 /**
  * A forearm pass on the feet, as the body shows it (`CHARACTER.pass`, issue #193). Only what is drawn:
@@ -23,6 +24,7 @@ import { hash01, spread2 } from './setMotion';
 
 type V = THREE.Vector3;
 const P = CHARACTER.pass;
+const D = CHARACTER.dig;
 
 /** how the trunk and the legs put the shoulders where a platform needs them (m and rad) */
 export interface PassPose {
@@ -150,12 +152,13 @@ export function through(t: number, t0: number, a: number, b: number, t1: number,
   return from + (to - from) * (3 * u2 - 2 * u3) + span * (v0 * (u3 - 2 * u2 + u) + v1 * (u3 - u2));
 }
 
-/** where a foot stands in a pass: out to its side and ahead (m), its toes turned out and its heel up (rad) */
+/** where a foot stands in a pass: out to its side and ahead (m), its toes turned out and its heel up (rad), and whether it is dragged there */
 export interface PassFoot {
   lat: number;
   fwd: number;
   toes: number;
   heel: number;
+  drag: boolean;
 }
 
 export interface PassInput {
@@ -163,7 +166,7 @@ export interface PassInput {
   tr: number;
   d: RigDims;
   /** the pass under way, or the one just over (null: none, or the body is not on its feet) */
-  act: { t0: number; resolved: boolean; contactT: number } | null;
+  act: { t0: number; resolved: boolean; contactT: number; fall?: DigFall | null } | null;
   /** the body is on its feet: not in the air, nor diving */
   feet: boolean;
   id: number;
@@ -174,14 +177,20 @@ export interface PassInput {
   wait: number;
   /** 0..1: how far the legs are running */
   run: number;
+  /** you are off: a direction is pressed, whether or not the legs have got going */
+  leaving: boolean;
   /** where the feet are now, left and right */
   stood: readonly [V, V];
+  /** how far the body's spot has come since the touch (m) */
+  moved: V;
   /** how fast the ball will be when it gets here (m/s; 0: none is on its way) */
   speed: number;
   /** the ball is seen coming: where it will be met (or was), and how long until then (s). Not seen: where one would be */
   seen: boolean;
   ball: V;
   tBall: number;
+  /** a hard ball that is this AI defender's: the arms are on their way before the press */
+  early: boolean;
   /** the ball's velocity as it comes, and as it goes: where it is meant to until it has */
   vin: V;
   vout: V;
@@ -224,15 +233,25 @@ export class PassMotion {
   /** both feet may go at once: the hop out into the base */
   hop = false;
   readonly feet: [PassFoot, PassFoot] = [
-    { lat: 0, fwd: 0, toes: 0, heel: 0 },
-    { lat: 0, fwd: 0, toes: 0, heel: 0 },
+    { lat: 0, fwd: 0, toes: 0, heel: 0, drag: false },
+    { lat: 0, fwd: 0, toes: 0, heel: 0, drag: false },
   ];
+  /** a hard ball over the platform: how much of it each other way of meeting it has (digMotion.ts) */
+  readonly high: HighForm = { wing: 0, swing: 0, hands: 0 };
+  /** the way out of a hard dig: how much of the body it has (0..1), and that body */
+  fallW = 0;
+  readonly fall = newFallPose();
+  down: DigFall | null = null;
+  /** how far out to a side the foot is that he reached with (m; 0: not that kind of fall) */
+  over = 0;
 
   private act: PassInput['act'] = null;
   /** this pass has seen its ball coming */
   private saw = false;
-  /** 0..1: what is left of a platform nobody met a ball with */
+  /** 0..1: how far out the arms are with no press: what is left of a platform nobody met a ball with, or on their way to a hard ball before it */
   private off = 0;
+  /** ...and how far out they were at the press */
+  private pre = 0;
   /** waiting, and going under a ball that is nearly there; how far into that the body is (0..1) */
   private read = false;
   private set = 0;
@@ -251,7 +270,11 @@ export class PassMotion {
   private vary = { drop: 0, lean: 0, hold: 0 };
   /** this player's own habits (`CHARACTER.pass.habits`), the same every time */
   private own: { foot: number; long: number; crouch: number; wait: number; other: boolean } | null = null;
-  private vin = new THREE.Vector3();
+  /** the way it came */
+  readonly vin = new THREE.Vector3();
+  /** 0..1: too fast to be let drop to the platform; and how far a body on its way down has been called off */
+  private fast = 0;
+  private left = 0;
 
   /** a number that is one thing for a slow ball, another for a float and another for a hard one (`CHARACTER.pass.kinds`) */
   by(k: readonly [number, number, number]): number {
@@ -272,16 +295,23 @@ export class PassMotion {
     };
     // (a serve seen coming in high may still drop: nobody stands up for it until it is nearly there)
     if (o.seen && this.slow < 1)
-      o.ball.y = lerp(Math.min(o.ball.y, P.heights[0] * H), o.ball.y, Math.max(this.slow, 1 - smoothstep(P.stay[0], P.stay[1], o.tBall)));
+      o.ball.y = lerp(
+        Math.min(o.ball.y, P.heights[0] * H),
+        o.ball.y,
+        // (a hard one is on a line: it is read sooner)
+        Math.max(this.slow, 1 - smoothstep(lerp(P.stay[0], D.stay[0], this.hard), lerp(P.stay[1], D.stay[1], this.hard), o.tBall)),
+      );
     const act = o.act;
     if (act !== this.act) {
       // (called off with the platform still out: the arms come in again, they do not vanish)
+      this.pre = act ? this.off : 0;
       this.off = act ? 0 : this.form * (1 - this.letGo);
       this.act = act;
       if (act) this.start(o);
     }
     if (!act || !act.resolved) this.kind(o);
-    this.off = o.feet ? Math.max(0, this.off - o.dt / P.arms.letGo) : 0;
+    const early = o.early && !act ? P.early.most * smooth01(1 - o.tBall / P.early.from) : 0;
+    this.off = o.feet ? Math.max(early, this.off - o.dt / P.arms.letGo) : 0;
     this.on = !!act || this.off > 0;
     if (act) {
       if (act.resolved && act.contactT > 0) {
@@ -299,16 +329,21 @@ export class PassMotion {
       }
       this.under(o);
       this.shape(o);
+      this.goDown(o);
     } else {
+      this.fallW = 0;
+      this.down = null;
       this.form = this.off;
       this.letGo = this.parted = this.turn = this.rise = this.short = this.up = this.ease = 0;
       this.hit.lean = this.hit.yaw = this.hit.back = this.hit.sink = 0;
     }
     // the body goes first: waiting low, it settles under the ball, and pushes off to a wide one, before
     // the arms move. (Nobody drops faster than they fall: `settle` is the time all of it takes)
-    this.read = !act && o.seen && o.wait > 0.5 && o.tBall < this.by(P.reads);
+    this.read = !act && o.seen && (o.wait > 0.5 || early > 0) && o.tBall < this.by(P.reads);
     if (this.read) {
       this.ball.lerp(o.ball, this.set > 0 ? damp(P.follow, o.dt) : 1);
+      this.met.copy(this.ball);
+      this.vin.copy(o.vin);
       passFace(o.vin, o.vout, this.face);
       this.under(o);
     }
@@ -326,6 +361,7 @@ export class PassMotion {
     const known = o.speed > 0;
     this.slow = lerp(this.slow, known ? 1 - smoothstep(P.kinds.slow[0], P.kinds.slow[1], o.speed) : 0, k);
     this.hard = lerp(this.hard, known ? smoothstep(P.kinds.hard[0], P.kinds.hard[1], o.speed) : 0, k);
+    this.fast = lerp(this.fast, known && comesAt(o.vin) ? 1 : 0, k);
   }
 
   private start(o: PassInput): void {
@@ -336,8 +372,10 @@ export class PassMotion {
     if (this.set <= 0) this.ball.copy(o.ball);
     this.met.copy(this.ball);
     this.vin.copy(o.vin);
-    // the platform is out by the time the ball is there: hurriedly if it is nearly on it
-    this.forming = clamp((o.seen ? o.tBall : 1) * 0.7, P.form[0], lerp(P.form[1], P.formEasy, this.slow));
+    // the platform is out by the time the ball is there: hurriedly if it is nearly on it. (Arms that go up to
+    // one have twice as far to go, and take all the time there is)
+    const high = o.seen && comesAt(o.vin) && o.ball.y > D.from[1] * o.d.H;
+    this.forming = clamp((o.seen ? o.tBall : 1) * (high ? D.forming : 0.7), P.form[0], lerp(P.form[1], P.formEasy, this.slow));
     const V = P.vary;
     const ms = Math.round(act.t0 * 1000);
     this.vary.drop = V.drop * spread2(o.id, ms, 1);
@@ -353,7 +391,7 @@ export class PassMotion {
   /** the ball is on the arms: what it does to the body is settled here */
   private touch(o: PassInput): void {
     this.touched = this.first = true;
-    this.gone = 0;
+    this.gone = this.left = 0;
     this.met.copy(o.ball);
     const speed = this.vin.length();
     const h = this.met.y / o.d.H;
@@ -370,6 +408,8 @@ export class PassMotion {
     const out = Math.max(smoothstep(P.heights[0], P.heights[1], h), smoothstep(P.outside.reach, P.outside.full, off), this.slow);
     const hold = lerp(A.low, this.by(A.hold), out) + this.own!.long * (1 - this.slow);
     this.hold = lerp(hold * this.vary.hold, C.at * 1.4, this.cushion);
+    // (a reflex over the platform is over sooner)
+    this.hold = lerp(this.hold, D.hold, this.high.wing + this.high.hands);
   }
 
   /** the legs and the trunk under the ball, on their way through the touch and out of it */
@@ -378,6 +418,8 @@ export class PassMotion {
     const H = d.H;
     const p = this.pose;
     solvePass(this.ball, this.face, d, p, o.eyes ? P.eyes : 1, o.hand);
+    const f = highForm(this.touched ? this.met : this.ball, H, this.fast, this.high);
+    if (f.wing + f.swing + f.hands > 0) solveHigh(this.ball, d, f, o.eyes, p);
     p.lean += this.vary.lean;
     // (on the run the hips stay over the legs: the arms go out to it alone)
     p.lat *= 1 - 0.5 * o.run;
@@ -428,7 +470,7 @@ export class PassMotion {
     const p = this.pose;
     const t = this.clock(o);
     // (a platform the ball beat is still on its way: the arms are thrown at it, the body comes after)
-    const formed = smooth01((o.tr - act.t0) / this.forming);
+    const formed = lerp(this.pre, 1, smooth01((o.tr - act.t0) / this.forming));
     this.form = this.touched ? Math.max(formed, P.late + (1 - P.late) * smooth01(t / P.form[0])) : formed;
     const hit = this.hit;
     this.short = this.letGo = this.parted = this.up = this.ease = 0;
@@ -475,11 +517,32 @@ export class PassMotion {
     this.up = (1 - this.slow) * rest * still;
   }
 
+  /** out of a hard dig: whether the body goes down after it, and how (`PLAYER.digFall` says which) */
+  private goDown(o: PassInput): void {
+    const f = (this.down = this.touched ? this.falls(o) : null);
+    if (!f) {
+      this.fallW = 0;
+      return;
+    }
+    // (somewhere to go: up and off, from wherever the body has got to)
+    this.left = approach(this.left, this.left > 0 || o.leaving || o.run > D.go ? 1 : 0, o.dt / D.scramble);
+    this.fallW = fallPose(f, this.ts, this.fall) * (1 - smooth01(this.left));
+  }
+
+  /** the fall this dig ends in, as it is drawn: seen from inside, never to the floor (the lens rides on the head) */
+  private falls(o: PassInput): DigFall | null {
+    const f = o.act?.fall;
+    if (!f) return null;
+    return o.eyes && f.amount > D.eyes ? { ...f, amount: D.eyes } : f;
+  }
+
   /** where the feet are: the base, a step out under a wide ball, and in again */
   private stand(o: PassInput, H: number): void {
     const act = this.act;
     const waiting = o.wait > 0.5;
-    this.stance = waiting || (!!act && (!this.touched || this.ts < P.finish.over[1]));
+    const down = this.down;
+    this.over = 0;
+    this.stance = waiting || (!!act && (!this.touched || this.ts < Math.max(P.finish.over[1], down ? fallTime(down) : 0)));
     if (!this.stance) return;
     const B = P.base;
     const wide = (this.by(B.foot) + this.own!.foot) * H;
@@ -500,6 +563,7 @@ export class PassMotion {
       f.fwd = (back ? -1 : 1) * this.by(B.ahead) * H;
       f.toes = this.by(B.toes);
       f.heel = 0;
+      f.drag = false;
       const near = s === side;
       if (stepping) {
         if (near) f.lat = s * Math.max(wide, off - P.step.short);
@@ -513,12 +577,21 @@ export class PassMotion {
       // the weight goes on over the front foot after an easy ball: the other's heel comes up
       if (back)
         f.heel = Math.max(f.heel, P.finish.heel * this.slow * smoothstep(0.1, 0.34, this.ts) * (1 - smoothstep(0.7, 0.95, this.ts)));
-      if (this.ts > gather + (near ? 0 : P.step.home)) {
+      if (this.ts > gather + (near ? 0 : P.step.home) && !(down && this.ts < fallTime(down))) {
         // in again, the near one first
         f.lat = s * 0.13 * H;
         f.toes = 0;
         f.heel = 0;
       }
+    }
+    if (down && this.ts < fallTime(down)) {
+      // (the feet stay where they are on the floor: the body goes on over them)
+      for (const f of this.feet) {
+        if (down.way === 'side') f.lat -= o.moved.x;
+        if (down.way === 'back') f.fwd -= o.moved.z;
+      }
+      this.stepTime = fallFeet(down, this.ts, o.d, this.fall, this.fallW, this.pose, this.feet);
+      if (down.way === 'side') this.over = this.feet[down.side > 0 ? 1 : 0].lat;
     }
   }
 }
