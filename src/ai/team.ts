@@ -395,6 +395,17 @@ export class TeamPlayer implements Brain {
       g.simTime - open.t0 > this.ai.passDrop
     )
       a.endAction();
+    // a passer stays on the pass until the ball is on its way: nobody plays a ball and is gone in the same step
+    if (
+      open?.kind === 'pass' &&
+      open.resolved &&
+      open.form !== 'hands' &&
+      (a.state === 'ground' || a.state === 'land') &&
+      g.simTime - open.contactT < this.ai.passStay
+    ) {
+      stop(a, a.yaw);
+      return;
+    }
     // given the ball to play while running in for a set that isn't coming: the approach is broken off
     if (this.hitter?.phase === 'approach' && (this.job === 'receive' || this.job === 'free')) this.hitter.reset();
     // an attack in progress always finishes, whatever the coordinator says

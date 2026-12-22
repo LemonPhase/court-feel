@@ -1,11 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { BALL, SIM } from '../src/config';
+import { AI, BALL, SIM } from '../src/config';
 import { AthleteView } from '../src/character/athleteView';
 import { makeKit } from '../src/character/kits';
 import { knock, newPassPose, passFace, PassMotion, platformAcross, solvePass } from '../src/character/passMotion';
 import { Athlete } from '../src/game/athlete';
 import { dimsFor } from '../src/game/proportions';
+import { headlessGame } from './headlessGame';
 import { scene } from './scene';
 
 // The forearm pass on the feet, as the body shows it (src/character/passMotion.ts, issue #193). The facts
@@ -327,4 +328,32 @@ describe('the hit', () => {
     expect(spread((f) => f.lean)).toBeGreaterThan(0.01);
     expect(spread((f) => f.lean)).toBeLessThan(0.15);
   });
+});
+
+describe('an AI passer stays on the pass (`AI.passStay`)', () => {
+  it('nobody plays a ball and is gone in the same step: still until 0.25 s after the touch, on their way by 0.6 s', () => {
+    const passes: { a: Athlete; t: number; still: number; most: number }[] = [];
+    const g = headlessGame('rally', 'OH', 11, {
+      autoUser: true,
+      watch: {
+        contact: (e) => {
+          if ((e.kind === 'pass' || e.kind === 'dig') && (e.form === 'platform' || e.form === 'side'))
+            passes.push({ a: e.athlete, t: g.sim.simTime, still: Infinity, most: 0 });
+        },
+      },
+    });
+    for (let f = 0; f < 60 * 150; f++) {
+      g.frame();
+      for (const p of passes) {
+        const dt = g.sim.simTime - p.t;
+        // (the feet of one who ran to it need a moment to stop)
+        if (dt > 0.12 && dt < AI.passStay) p.still = Math.min(p.still, p.a.speed);
+        if (dt > AI.passStay && dt < 0.6) p.most = Math.max(p.most, p.a.speed);
+      }
+    }
+    expect(passes.length).toBeGreaterThan(15);
+    for (const p of passes) expect(p.still).toBeLessThan(0.6);
+    // (before: a median of 3.1 m/s already, 0.2 s after the ball)
+    expect(passes.filter((p) => p.most > 1.5).length).toBeGreaterThan(passes.length * 0.6);
+  }, 30_000);
 });

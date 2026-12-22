@@ -766,6 +766,15 @@ export const AI = {
   /** a platform put out for a ball the player is no longer sent to is dropped after this long (s) */
   passDrop: 0.35,
   /**
+   * A passer stays on the pass this long (s) after the touch before going anywhere. On film (men's serve
+   * receive, frame by frame: Berlin Recycling Volleys, Erik Shoji) the first foot moves 0.2 to 0.36 s after
+   * the ball is played, and the body is still down then ("stick your pass before moving on to your next
+   * contact", USA Volleyball). Before, the AI was off in the very step it touched the ball: 1.6 m/s 0.1 s
+   * later and 3.1 m/s after 0.2 s, faster than anyone gets out of a squat. The pass is in the air for over a
+   * second, so the hitter who passed still has their approach.
+   */
+  passStay: 0.25,
+  /**
    * Situations (src/ai/situation.ts; F3 shows the one each team is in). Players with no job of
    * their own move with the play instead of waiting on a fixed formation spot:
    * - the ball on their side (`ourServe`, `ourAttack`, `theirFirstBall`): the back row's base
