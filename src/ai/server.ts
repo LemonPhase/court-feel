@@ -142,6 +142,8 @@ export class ServerBrain implements Brain {
         break;
       case 'air':
         stop(a, face);
+        // (down again: straight on into the court)
+        driveRun(a, this.run!, now);
         if (!this.swung && a.state === 'air') this.swingAt(g, 0.6);
         if (a.state !== 'air' && a.state !== 'load' && a.stateT > 0.02) this.phase = 'done';
         break;

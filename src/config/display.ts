@@ -751,11 +751,13 @@ export const CHARACTER = {
    * (1/s), and a foot back from the way it was turned; the share of the way a knee goes from the hips' facing to its
    * foot's; how long (s) the hitting hand takes to go loose, and how long after the hit (s: a frame) it is still put
    * on the ball; how far ahead the eyes look at the least (share of the way to the ball); how quickly a foot goes
-   * over to the run's own place out of a serve's steps, on the floor and in the air (1/s). By eye, on film strips.
+   * over to the run's own place out of a serve's steps, on the floor and in the air (1/s). A lean forward is `fold`: the
+   * share of it the hips and the chest take, most of it at the hips. By eye, on film strips.
    */
   serve: {
     chest: 0.35,
     hips: 0.22,
+    fold: [0.62, 0.12],
     legRate: [14, 60],
     legIn: 0.16,
     turnRate: 12,

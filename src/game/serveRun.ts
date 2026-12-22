@@ -1,4 +1,4 @@
-import { BALL, COURT, PLAYER, SERVE, type ServeKind } from '../config';
+import { BALL, COURT, SERVE, SIM, type ServeKind } from '../config';
 import { clamp, dirFromYaw } from '../core/mathx';
 import { flyUntilY } from '../physics/solve';
 import { riseTime } from './approach';
@@ -22,8 +22,10 @@ export interface ServeRun {
   /** how fast (m/s) the server is already going as it starts, and at the plant */
   from: number;
   top: number;
-  /** the share of that kept through the plant */
+  /** the share of that kept through the plant, the braking (m/s²) that takes, and the share of it kept again as they land */
   carry: number;
+  brake: number;
+  land: number;
   /** how high (m) they jump */
   high: number;
 }
@@ -34,6 +36,7 @@ export interface ServeRunStyle {
   time: number;
   top: number;
   carry: number;
+  land: number;
   hold: number;
   high: number;
   walk: number;
@@ -50,12 +53,7 @@ export function paceAt(r: Pick<ServeRun, 'go' | 'plant' | 'from' | 'top'>, t: nu
 }
 
 /** how far (m) a plant of `hold` s takes a body that comes into it at `top` m/s */
-function plantDist(top: number, { carry, hold }: ServeRunStyle): number {
-  const c = top * carry;
-  const tb = Math.min(hold, (top - c) / PLAYER.plantBrake);
-  const end = top - PLAYER.plantBrake * tb;
-  return ((top + end) / 2) * tb + end * (hold - tb);
-}
+const plantDist = (top: number, { carry, hold }: ServeRunStyle): number => ((top * (1 + carry)) / 2) * hold;
 
 /** the toss for a run-up, and what the run will be */
 export interface ServePlan {
@@ -88,7 +86,7 @@ export function planServe(a: Athlete, now: number, high: number, S: ServeRunStyl
     const off = hit - riseTime(H);
     const plant = Math.max(now + 0.12, off - S.hold);
     const go = Math.max(now + 0.02, plant - S.time);
-    run = { go, plant, off, hit, x: f.x, z: f.z, from, top, carry: S.carry, high: H };
+    run = { go, plant, off, hit, x: f.x, z: f.z, from, top, carry: S.carry, brake: (top * (1 - S.carry)) / S.hold, land: S.land, high: H };
     const ground = from * (go - now) + (plant - go) * (from + (top - from) * COVERS) + plantDist(top, S);
     fwd *= (ground + top * S.carry * riseTime(H) + ahead - 0.3) / went;
     // (no quicker than the legs can get there, and no further than the line)
@@ -122,11 +120,13 @@ export function driveRun(a: Athlete, r: ServeRun, t: number): void {
   if (a.state === 'ground' && t < r.plant - 1e-6) go(paceAt(r, t));
   else if (a.state === 'ground' && t < r.off) {
     a.plantCarry = r.carry;
+    a.through = { brake: r.brake, land: r.land };
     a.jumpPress();
   } else if (a.state === 'load' && t >= r.off - 1e-6) {
     a.hopH = r.high;
     a.jumpRelease();
-  } else if ((a.state === 'land' || a.state === 'ground') && t > r.hit) go(SERVE.run.on * walksOn(t - r.hit));
+  } else if ((a.state === 'land' || a.state === 'ground') && t > r.hit)
+    go(Math.max(SERVE.run.on * walksOn(t - r.hit), a.speed - SERVE.run.eases / SIM.hz));
 }
 
 const _f = new THREE.Vector3();

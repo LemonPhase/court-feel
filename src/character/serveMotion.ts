@@ -222,8 +222,19 @@ export class ServeMotion {
   /** the run-up's next step to go (the last is 0, the long one before it 1), -1: none */
   private next = -1;
   private running = false;
+  /** the run-up's steps before the long one, and how long (s) from one of the early ones to the next */
+  private before = 1;
+  private every = 0;
   /** the ball is hit, and the body goes on into the court */
   private leavingLine = false;
+  /** ...the run has the feet from here */
+  private handed = false;
+  /** how far each arm swings with the legs as it hangs, walking on (rad, + ahead: left, right), and how much more it bends */
+  private readonly sway: [number, number] = [0, 0];
+  private swayBend = 0;
+  private stride = 0;
+  /** how far (body heights) the hips are back of the feet for a trunk that leans ahead */
+  private hinge = 0;
   /** where the body will be, from now on, a step apart */
   private readonly path: P2[] = [];
 
@@ -236,8 +247,8 @@ export class ServeMotion {
   }
 
   reset(): void {
-    this.mine = this.feetOn = this.running = this.grounded = this.leavingLine = this.behind = false;
-    this.w = 0;
+    this.mine = this.feetOn = this.running = this.grounded = this.leavingLine = this.behind = this.handed = false;
+    this.w = this.hinge = this.stride = this.swayBend = this.sway[0] = this.sway[1] = 0;
     this.toss = this.swing = this.ball = this.at = this.style = null;
     this.plantAt = this.landAt = this.ripe = this.restT = Infinity;
     this.next = -1;
@@ -294,6 +305,7 @@ export class ServeMotion {
       return;
     }
     this.posed(dt, now);
+    this.loosen(dt, now, speed);
     this.carry(now);
     this.forecast(cue, now);
     this.step(cue, now, dt, speed);
@@ -310,7 +322,7 @@ export class ServeMotion {
     this.turn = turn;
     this.toss = this.swing = null;
     this.plantAt = this.landAt = this.ripe = Infinity;
-    this.grounded = this.running = this.leavingLine = false;
+    this.grounded = this.running = this.leavingLine = this.handed = false;
     this.next = -1;
     this.style = serveStyle(this.a.id, turn, kind, this.a.isUser, now);
     if (fresh || !Number.isFinite(this.T.hit)) this.T.toss = NaN;
@@ -321,6 +333,11 @@ export class ServeMotion {
   private ease(): void {
     for (let c = 0; c < ROW; c++) this.rest[c] = this.pose[c];
     this.restT = 0;
+  }
+
+  /** walked on: they stand in the court, or are running already */
+  private settled(speed: number): boolean {
+    return speed < SERVE_FORM.walk.goes || speed > SERVE_FORM.walk.fast[1];
   }
 
   /** the serve is over: landed and walking on, a toss let go by, or the body has something else to do */
@@ -339,10 +356,11 @@ export class ServeMotion {
       if (!cue) end(F.ease.out);
     } else if (this.landAt < Infinity) {
       if (a.state === 'load' || a.state === 'air') end(F.ease.cut);
-      else if (now > this.landAt + F.keep[kind] || (now > this.landAt + F.ease.cut && speed > F.walk.fast)) end(F.ease.out);
+      else if (F.walk.plain ? true : now > this.landAt + F.keep[kind] && this.settled(speed))
+        end(F.walk.plain ? F.ease.plain : F.ease.walk);
     } else if (this.swing) {
-      if (a.state === 'ground' && (now > this.T.hit + F.keep.float || (now > this.T.hit + F.ease.out && speed > F.walk.fast)))
-        end(F.ease.out);
+      if (a.state === 'ground' && now > this.T.hit + (F.walk.plain ? F.ease.stops : F.keep.float) && (F.walk.plain || this.settled(speed)))
+        end(F.walk.plain ? F.ease.plain : F.ease.walk);
     } else if (a.state === 'air' ? a.vel.y < 0 && this.T.down < now + F.guess.lands : now > this.ripe + F.missed) end(F.ease.out);
   }
 
@@ -526,6 +544,29 @@ export class ServeMotion {
     }
   }
 
+  /** walking on: the arms hang and swing with the legs, opposite to them, a little more bent the faster they go; and the hips under a leaning trunk */
+  private loosen(dt: number, now: number, speed: number): void {
+    const L = SERVE_FORM.loose;
+    const from = this.landAt < Infinity ? this.landAt + L.from : this.swing && !this.jumping ? this.T.hit + L.after : Infinity;
+    const on = smooth01((now - from) / L.over);
+    for (const i of [0, 1] as const) this.sway[i] = on * clamp(L.swing * (i === 0 ? -1 : 1) * this.stride, -L.most, L.most) * RAD;
+    this.swayBend = on * L.bend * smoothstep(L.slow, L.quick, speed) * RAD;
+    const still = this.a.state === 'air' ? 0 : 1 - smoothstep(L.slow, L.quick, speed);
+    const back = SERVE_FORM.weight.hinge * Math.sin(Math.max(0, -this.pose[2]) * RAD) * still;
+    this.hinge = lerp(this.hinge, back, damp(L.rate, dt));
+  }
+
+  /** a serve hit in the air */
+  private get jumping(): boolean {
+    return this.style!.kind !== 'float' && !this.grounded;
+  }
+
+  /** where the feet are drawn (the run's, or a serve's own), for the arms that swing with them: how far the left is ahead of the right */
+  strides(l: { x: number; z: number }, r: { x: number; z: number }, dt: number): void {
+    const [f] = this.frame();
+    this.stride = lerp(this.stride, ((l.x - r.x) * f.x + (l.z - r.z) * f.z) / this.H, damp(SERVE_FORM.loose.rate * 2, dt));
+  }
+
   /** the trunk (rad; the hips sunk and ahead of the body's spot, m): the hips' turn, the shoulders' on them, the arch, the bend up over the hitting shoulder */
   get trunk(): { hips: number; twist: number; arch: number; side: number; drop: number; ahead: number } {
     const p = this.pose;
@@ -543,14 +584,17 @@ export class ServeMotion {
     return over * (this.now <= s.contactT ? this.onBall : 1 - smooth01((this.now - s.contactT) / W.through));
   }
 
-  /** how far (body heights) the hips are ahead of the body's own spot: a standing float's weight goes back, then over the front foot */
+  /**
+   * How far (body heights) the hips are ahead of the body's own spot: a standing float's weight goes back, then over
+   * the front foot; and back of it for a trunk that leans ahead, which bends at the hips over the feet
+   */
   private get shift(): number {
     const S = this.style;
-    if (!S || !(S.kind === 'float' || this.grounded)) return 0;
+    if (!S || !(S.kind === 'float' || this.grounded)) return -this.hinge;
     const W = SERVE_FORM.weight;
     const t = this.now - this.T.hit;
     const back = W.back * smooth01((this.now - this.T.toss) / 0.3);
-    return lerp(back, W.shift, smooth01((t + W.from) / W.from)) * (this.mine ? 1 : this.w);
+    return lerp(back, W.shift, smooth01((t + W.from) / W.from)) * (this.mine ? 1 : this.w) - this.hinge;
   }
 
   /**
@@ -561,7 +605,10 @@ export class ServeMotion {
   arm(s: number, upper: THREE.Vector3, fore: THREE.Vector3, elbow: THREE.Vector3, palm: THREE.Vector3, hit = false): number {
     const at = s === this.a.hand ? HIT : OFF;
     const p = hit ? this.struck : this.pose;
-    const [e, f, r, b] = [p[at] * RAD, p[at + 1] * RAD, p[at + 2] * RAD, p[at + 3] * RAD];
+    const sway = hit ? 0 : this.sway[s < 0 ? 0 : 1];
+    const [e, f, r] = [p[at] * RAD + sway, p[at + 1] * RAD, p[at + 2] * RAD];
+    // (the elbow gives as the arm comes ahead)
+    const b = p[at + 3] * RAD + (hit ? 0 : this.swayBend + Math.max(0, sway) * SERVE_FORM.loose.gives);
     const [se, ce, sf, cf] = [Math.sin(e), Math.cos(e), Math.sin(f), Math.cos(f)];
     // the upper arm, and the two ways its forearm can bend from it: ahead (not turned out), and up (turned out by 90)
     const [ux, uy, uz] = [se * cf, -ce, se * sf];
@@ -672,7 +719,7 @@ export class ServeMotion {
       const h = this.hands[i];
       const mineToToss = S.toss === 'both' || (s === hs) === (S.toss === 'hit');
       const both = S.kind !== 'float' || mineToToss;
-      const until = mineToToss ? 1 - smooth01((now - (this.toss?.t0 ?? Infinity)) / Q.after) : 1 - smooth01((t + Q.off) / 0.12);
+      const until = mineToToss ? 1 - smooth01((now - (this.toss?.t0 ?? Infinity)) / Q.after) : 1 - smooth01((t + Q.off) / Q.leaves);
       h.on = both ? until * (this.toss && !live ? 0 : 1) : 0;
       const under = S.kind === 'float' ? 1 : one;
       h.out = [s * lerp(0.74, 0.1, under), lerp(-0.62, -0.97, under), lerp(-0.26, -0.2, under)];
@@ -708,17 +755,18 @@ export class ServeMotion {
     out.z = f.z - Math.cos(f.yaw) * p.on;
   }
 
-  /** a foot swinging ahead goes no further than its leg: it waits there for the floor, and comes down where it is */
-  private rein(i: number): void {
+  /** a foot swinging ahead goes no further than its leg: it waits there for the floor, and comes down where it is. Whether it waits */
+  private rein(i: number): boolean {
     const f = this.feet[i];
     this.ankle(i, _at);
     const h = this.hip(i);
     const long = (this.d.thigh + this.d.shin) * SERVE_FORM.foot.straight;
     const far = Math.hypot(_at.x - h.x, _at.z - h.z);
     const over = 1 - Math.sqrt(Math.max(0, long * long - (h.y - _at.y) ** 2)) / far;
-    if (over <= 0) return;
+    if (over <= 0) return false;
     f.x -= (_at.x - h.x) * over;
     f.z -= (_at.z - h.z) * over;
+    return true;
   }
 
   /** how high (m) the ankle of a foot pitched so has to be for its toes (or its heel) to clear the floor */
@@ -734,6 +782,7 @@ export class ServeMotion {
     const st = a.stats;
     let [x, z, vx, vz] = [a.rpos.x, a.rpos.z, a.vel.x, a.vel.z];
     let into = a.state === 'load' ? a.loadApproach : 0;
+    const brake = run?.brake ?? a.through?.brake ?? PLAYER.plantBrake;
     const n = this.running || this.toss ? Math.min(150, Math.ceil((Math.max(T.off, now) - now) / TICK) + 8) : 24;
     this.path.length = 0;
     for (let i = 0; i <= n; i++) {
@@ -744,7 +793,7 @@ export class ServeMotion {
         // off the floor, or down again: it goes on as it goes
       } else if (a.state === 'load' || (this.toss && t >= T.plant)) {
         into = into || v;
-        const k = v > 1e-4 ? Math.max(Math.min(v, into * a.plantCarry), v - PLAYER.plantBrake * TICK) / v : 0;
+        const k = v > 1e-4 ? Math.max(Math.min(v, into * (run?.carry ?? a.plantCarry)), v - brake * TICK) / v : 0;
         vx *= k;
         vz *= k;
       } else {
@@ -753,7 +802,7 @@ export class ServeMotion {
         if (run) [mx, mz, top] = [run.x, run.z, paceAt(run, t)];
         else if (cue && !this.toss && cue.walk > 0) {
           const [f] = this.frame();
-          [mx, mz, top] = t >= cue.tossAt ? [f.x, f.z, st.shuffleSpeed] : [0, 0, 0];
+          [mx, mz, top] = t >= cue.tossAt - TICK ? [f.x, f.z, runStyle(this.style!.kind)!.walk] : [0, 0, 0];
         }
         const [dx, dz] = [mx * top - vx, mz * top - vz];
         const most = (Math.hypot(mx, mz) * top > v ? st.accel : PLAYER.decel) * TICK;
@@ -781,12 +830,27 @@ export class ServeMotion {
     const long = this.T.plant + C.long - (S.oneFoot ? SERVE_FORM.foot.knee1.early : 0);
     if (j === 1) return long;
     if (j === 0) return long + lerp(C.close[0], C.close[1], S.stop);
-    return long - C.last - C.every * (j - 2);
+    return long - C.last - this.every * (j - 2);
+  }
+
+  /** the steps before the last two: as many as there is time for from when the body starts (`from`), the foot behind it going first */
+  private paces(from: number): void {
+    const C = SERVE_FORM.steps[this.style!.kind === 'jump' ? 'jump' : 'jumpFloat'];
+    const lead = this.T.plant + C.long - C.last - from - SERVE_FORM.foot.swing[1];
+    const n = C.first + 2 * Math.max(0, Math.round((lead / C.walk - C.first) / 2));
+    this.before = 1 + n;
+    this.every = n > 0 ? Math.max(C.every, lead / n) : C.every;
   }
 
   private swingOf(j: number): number {
-    const [, stride, long] = SERVE_FORM.foot.swing;
-    return j === 1 && this.style!.kind === 'jump' ? long : stride;
+    const [, stride, long, walk] = SERVE_FORM.foot.swing;
+    return j === 1 ? (this.style!.kind === 'jump' ? long : stride) : j > 1 ? lerp(stride, walk, this.walking) : stride;
+  }
+
+  /** the steps go at a walk (1), or at a run (0) */
+  private get walking(): number {
+    const [walk, run] = SERVE_FORM.foot.walks;
+    return 1 - smoothstep(walk, run, this.a.speed);
   }
 
   /** when step `j` leaves the floor: in time to be down, and not before the one ahead of it is nearly down */
@@ -815,14 +879,25 @@ export class ServeMotion {
     }
     const jumps = S.kind !== 'float' && !this.grounded;
     const landed = this.landAt < Infinity;
-    if (landed || (this.swing && now > this.T.hit && speed > F.own.going)) this.leavingLine = true;
+    if (landed || (this.swing && now > this.T.hit && speed > F.walk.goes)) this.leavingLine = true;
     // (a leg left behind as far as it goes: the run has it)
-    const late = this.leavingLine && this.feet.some((f, i) => f.down && this.gone(i));
+    // (faster than a walk the run has them, and as it slows they step on from where it left them)
+    if (this.leavingLine && !(landed && now <= this.landAt + F.walk.wait)) {
+      const [walk, run] = F.walk.fast;
+      if (speed > run || (speed > walk && this.feet.some((f, i) => f.down && this.gone(i)))) this.handed = true;
+      else if (this.handed && this.mine && speed < walk) {
+        this.handed = false;
+        this.next = -2;
+      }
+    }
+    const late = this.handed;
     if (!this.mine || late) {
       // (over: the walk or the stance goes on from these feet)
       this.feetOn = this.feetOn && !late && this.feet.some((f) => !f.down);
       if (!this.feetOn) return;
     } else if (landed || !jumps || !this.toss) {
+      // (coming down still going: one foot takes it, and the one behind goes straight on through)
+      if (landed && !this.feetOn && speed > F.walk.through) this.next = -2;
       this.feetOn = landed || speed < F.own.going || !a.isUser;
     }
     if (jumps && this.mine && !landed) this.run(cue, now, speed);
@@ -850,6 +925,7 @@ export class ServeMotion {
           this.feetOn = speed < F.own.going;
           return;
         }
+        this.every = C.every;
         this.next = load ? 1 : 1 + clamp(Math.floor((left - C.last - F.foot.swing[0]) / C.every) + 1, 0, 6);
         // (the foot that is behind goes first)
         const [f] = this.frame();
@@ -858,9 +934,11 @@ export class ServeMotion {
         if (this.next > 2 && ahead(i) > ahead((1 - i) as 0 | 1)) this.next--;
         this.running = this.feetOn = true;
       } else {
-        const first = 1 + C.before;
-        if (!load && now < this.liftOf(first, first)) return;
-        this.next = load ? 1 : first;
+        // (they are off as their body is: walking into the toss, or under it)
+        const from = cue && cue.walk > 0 && !this.toss ? now + (cue.tossAt - cue.at) : (cue?.run?.go ?? Infinity);
+        if (!load && now < from) return;
+        this.paces(now);
+        this.next = load ? 1 : 1 + this.before;
         this.running = this.feetOn = true;
       }
     }
@@ -875,11 +953,17 @@ export class ServeMotion {
     const i = this.footOf(this.next);
     const f = this.feet[i];
     if (!f.down) return;
-    const due = now >= this.liftOf(this.next, a.isUser ? Infinity : 1 + C.before);
-    if (due || (this.next < 1 + C.before && this.gone(i) && !cue?.walk)) {
+    const due = now >= this.liftOf(this.next, a.isUser ? Infinity : 1 + this.before);
+    if (due || (this.next < 1 + this.before && this.gone(i))) {
       const j = this.next--;
       const L = F.foot.lift;
-      this.lift(i, now, Math.max(this.landOf(j), now + F.foot.swing[0]), j, j === 0 ? L.close : j === 1 ? L.long : L.stride);
+      this.lift(
+        i,
+        now,
+        Math.max(this.landOf(j), now + F.foot.swing[0]),
+        j,
+        j === 0 ? L.close : j === 1 ? L.long : lerp(L.stride, L.walk, this.walking),
+      );
       f.strike = -(j === 1 && S.kind === 'jump' ? F.foot.heel.long : j === 0 ? 0 : F.foot.heel.stride) * RAD;
     }
   }
@@ -930,15 +1014,23 @@ export class ServeMotion {
   private walkOn(now: number): void {
     const a = this.a;
     const W = SERVE_FORM.walk;
-    if (this.landAt < Infinity && now < this.landAt + W.wait) return;
+    const through = this.next === -2;
+    if (!through && this.landAt < Infinity && now < this.landAt + W.wait) return;
     if (this.feet.some((f) => !f.down)) return;
+    this.next = -1;
     const [f] = this.frame();
     const v = Math.hypot(a.vel.x, a.vel.z);
     const way = v > 0.3 ? { x: a.vel.x / v, z: a.vel.z / v } : f;
     const back = this.feet.map((o) => (a.rpos.x - o.x) * way.x + (a.rpos.z - o.z) * way.z);
-    const i = back[0] > back[1] ? 0 : 1;
-    if (back[i] < W.behind * this.H) return;
-    this.lift(i, now, now + W.step, -1, SERVE_FORM.foot.lift.stride);
+    // (the one off the floor already, or the one behind)
+    const up = this.feet.map((o) => o.y > SERVE_FORM.foot.settle * this.H);
+    const i = through && up[0] !== up[1] ? (up[0] ? 0 : 1) : back[0] > back[1] ? 0 : 1;
+    if (!through && back[i] < W.behind * this.H) return;
+    const L = SERVE_FORM.foot.lift;
+    const time = through && this.landAt < Infinity && now < this.landAt + W.wait ? W.first : lerp(W.step[0], W.step[1], this.walking);
+    // (down again before the leg it goes past runs out)
+    const most = (SERVE_FORM.foot.reach * this.H - back[1 - i]) / Math.max(v, SERVE_FORM.own.going);
+    this.lift(i, now, now + clamp(most, W.first, time), -1, lerp(L.stride, L.walk, this.walking));
     this.feet[i].strike = -SERVE_FORM.foot.heel.walk * RAD;
   }
 
@@ -983,8 +1075,10 @@ export class ServeMotion {
       out = 0.07;
       yaw = a.ryaw - s * 6 * RAD;
     } else if (o.j > 1) {
-      // a stride comes down ahead of the body, near the line it runs on
-      at = this.bodyAt(o.land + G.ahead);
+      // a stride comes down ahead of the body, near the line it runs on, and the body goes over it while it stands
+      const up = this.landOf(o.j - 2) - this.swingOf(o.j - 2);
+      const [p, q] = [this.bodyAt(o.land), this.bodyAt(Math.max(o.land, up))];
+      at = { x: lerp(p.x, q.x, G.over), z: lerp(p.z, q.z, G.over) };
       ahead = V.stride * S.m.stride;
       out = G.track;
       yaw = a.ryaw - s * 5 * RAD;
@@ -1034,12 +1128,13 @@ export class ServeMotion {
       // off the toes, the heel up behind, then the toes up for the landing
       const trail = Math.max(f.leave, G.leave * RAD * Math.min(1, f.lift / (G.lift.stride * this.H)));
       f.pitch = f.u < 0.25 ? lerp(f.leave, trail, smooth01(f.u / 0.25)) : lerp(trail, f.strike, smooth01((f.u - 0.25) / 0.7));
-      if (f.u >= 1) {
+      // (at the end of its leg and just over the floor, it is down: the body would carry it along)
+      const waits = this.rein(i);
+      if (f.u >= 1 || (waits && f.u > 0.5 && f.y < G.touch * this.H)) {
         f.down = true;
         f.y = 0;
         f.pitch = f.strike;
       }
-      this.rein(i);
       return;
     }
     // on the floor: down off a jump, flat off the heel, then up onto the ball as the leg runs out behind it or pushes off

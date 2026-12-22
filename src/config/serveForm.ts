@@ -18,8 +18,9 @@ export type ServeTossHand = 'hit' | 'both' | 'off';
 
 /** the last strides of a serve's run-up, in time */
 interface ServeSteps {
-  /** an AI server's steps before the last two (the player's own are counted from the time there is) */
-  before: number;
+  /** the fewest steps before the one ahead of the long one (0, or 1: the foot that is behind goes first), and how long one takes at a walk (s): as many as there is time for */
+  first: number;
+  walk: number;
   /** from one of those coming down to the next (s), and from the last of them to the long one */
   every: number;
   last: number;
@@ -92,13 +93,14 @@ export const SERVE_FORM = {
   /**
    * The toss: the hands sink with the ball by `sink` (body heights) over `load` s, and lift it over the
    * last `lift` s, leaving the hand as fast as it flies. `off`: a one-hand toss's other hand is off the
-   * ball this long (s) before it goes. `after`: the palm goes on up with it that long.
+   * ball this long (s) before it goes, over `leaves` s. `after`: the palm goes on up with it that long.
    */
   toss: {
     sink: { float: 0.05, jumpFloat: 0.08, jump: 0.16 },
     load: 0.3,
     lift: { float: 0.14, jumpFloat: 0.2, jump: 0.185 },
-    off: 0.32,
+    off: 0.42,
+    leaves: 0.28,
     after: 0.12,
   },
   /** where the simulation lets the ball go (`ContactSystem.serveToss`): out to the hitting side and ahead (m), up (body heights) */
@@ -117,7 +119,7 @@ export const SERVE_FORM = {
   trunk: {
     jump: keys(
       ['toss', -0.7, [-8, -4, -8, 0, 0.045]],
-      ['toss', -0.24, [-10, -6, -30, 0, 0.08]],
+      ['toss', -0.24, [-10, -6, -25, 0, 0.07]],
       // (tall under the ball, the eyes on it)
       ['toss', 0, [-6, -4, -4, 0, 0.01]],
       ['toss', 0.2, [-6, -2, 1, 0, 0.005]],
@@ -137,15 +139,16 @@ export const SERVE_FORM = {
       ['hit', 0.09, [22, 34, -34, 14, 0.01]],
       ['hit', 0.21, [26, 38, -58, 6, 0.015]],
       ['down', -0.07, [14, 18, -36, 2, 0.03]],
-      ['down', 0.12, [8, 10, -56, 0, 0.21]],
-      ['down', 0.45, [0, 0, -22, 0, 0.07]],
+      ['down', 0.12, [8, 10, -34, 0, 0.115]],
+      ['down', 0.45, [0, 0, -17, 0, 0.055]],
+      ['down', 0.9, [0, 0, -9, 0, 0.035]],
     ),
     jumpFloat: keys(
-      ['toss', -0.6, [-12, -4, -8, 0, 0.045]],
-      ['toss', -0.22, [-14, -4, -20, 0, 0.075]],
-      ['toss', 0, [-16, -4, -7, 0, 0.045]],
-      ['plant', 0, [-22, -5, -8, 0, 0.055]],
-      ['plant', 0.13, [-22, -6, -18, 0, 0.085]],
+      ['toss', -0.6, [-12, -4, -9, 0, 0.022]],
+      ['toss', -0.22, [-14, -4, -19, 0, 0.05]],
+      ['toss', 0, [-16, -4, -9, 0, 0.024]],
+      ['plant', 0, [-22, -5, -16, 0, 0.055]],
+      ['plant', 0.13, [-22, -6, -24, 0, 0.09]],
       ['off', 0.02, [-16, -10, -2, 0, -0.015]],
       ['hit', -0.18, [-16, -16, 12, 0, 0]],
       ['hit', -0.09, [-10, -16, 16, 5, 0.01]],
@@ -153,7 +156,8 @@ export const SERVE_FORM = {
       ['hit', 0.1, [10, 8, -16, 9, 0.03]],
       ['down', -0.06, [10, 7, -20, 3, 0.03]],
       ['down', 0.1, [6, 4, -32, 0, 0.13]],
-      ['down', 0.34, [0, 0, -14, 0, 0.05]],
+      ['down', 0.34, [0, 0, -13, 0, 0.045]],
+      ['down', 0.8, [0, 0, -8, 0, 0.03]],
     ),
     float: keys(
       ['toss', -0.6, [-26, -8, -4, 0, 0.03]],
@@ -164,7 +168,8 @@ export const SERVE_FORM = {
       ['hit', -0.08, [-10, -18, 11, 7, 0.045]],
       ['hit', 0, [4, 2, 0, 12, 0.04]],
       ['hit', 0.12, [12, 10, -15, 8, 0.05]],
-      ['hit', 0.45, [4, 4, -9, 0, 0.045]],
+      ['hit', 0.45, [4, 4, -10, 0, 0.045]],
+      ['hit', 0.95, [0, 0, -7, 0, 0.03]],
     ),
   },
   /** a topspin serve's sink before the jump, as a share of the keys': gliding through it, and stopping */
@@ -279,8 +284,8 @@ export const SERVE_FORM = {
       // (the other hand: the hitting arm is up and drawn before the toss goes)
       off: {
         hit: keys(
-          ['toss', -0.6, [40, 50, 88, 100, 0]],
-          ['toss', -0.1, [80, 26, 94, 112, 0]],
+          ['toss', -0.5, [14, 50, 86, 92, 0]],
+          ['toss', -0.02, [82, 26, 94, 112, 0]],
           ['plant', 0, [98, 12, 98, 118, 0]],
           ['off', 0, [100, 6, 100, 118, 0]],
         ),
@@ -346,30 +351,30 @@ export const SERVE_FORM = {
         ['hit', 0.04, [134, 40, 80, 4, 26]],
         ['hit', 0.12, [88, 88, 62, 10, 38]],
         ['hit', 0.24, [40, 126, 42, 34, 16]],
-        ['down', -0.05, [30, 96, 66, 56, 0]],
-        ['down', 0.13, [34, 44, 84, 62, 0]],
-        ['down', 0.45, [12, 50, 85, 80, 0]],
+        ['down', -0.05, [28, 96, 66, 48, 0]],
+        ['down', 0.13, [26, 66, 80, 44, 0]],
+        ['down', 0.5, [7, 74, 88, 18, 0]],
       ),
       off: keys(
         ['hit', 0.12, [24, 2, 56, 106, 0]],
         ['hit', 0.24, [28, 14, 66, 92, 0]],
-        ['down', -0.05, [36, 34, 75, 66, 0]],
-        ['down', 0.13, [36, 40, 85, 58, 0]],
-        ['down', 0.45, [12, 50, 85, 80, 0]],
+        ['down', -0.05, [32, 30, 75, 62, 0]],
+        ['down', 0.13, [28, 40, 85, 48, 0]],
+        ['down', 0.5, [7, 74, 88, 18, 0]],
       ),
     },
     jumpFloat: {
       hit: keys(
         ['hit', 0.06, [142, 44, 100, 12, 0]],
         ['hit', 0.24, [104, 68, 92, 14, 4]],
-        ['down', 0.03, [70, 72, 90, 34, 6]],
-        ['down', 0.3, [14, 55, 85, 78, 0]],
+        ['down', 0.03, [66, 74, 90, 30, 4]],
+        ['down', 0.45, [7, 76, 88, 18, 0]],
       ),
-      off: keys(['hit', 0.15, [34, 20, 66, 100, 0]], ['down', 0.03, [30, 40, 80, 70, 0]], ['down', 0.3, [12, 50, 85, 80, 0]]),
+      off: keys(['hit', 0.15, [34, 20, 66, 100, 0]], ['down', 0.03, [28, 38, 80, 60, 0]], ['down', 0.42, [7, 74, 88, 18, 0]]),
     },
     float: {
-      hit: keys(['hit', 0.06, [142, 44, 100, 12, 0]], ['hit', 0.28, [98, 72, 92, 14, 4]], ['hit', 0.6, [16, 58, 86, 74, 0]]),
-      off: keys(['hit', 0.15, [30, 24, 70, 94, 0]], ['hit', 0.6, [12, 50, 85, 80, 0]]),
+      hit: keys(['hit', 0.06, [142, 44, 100, 12, 0]], ['hit', 0.28, [98, 72, 92, 14, 4]], ['hit', 0.75, [7, 76, 88, 18, 0]]),
+      off: keys(['hit', 0.15, [30, 24, 70, 94, 0]], ['hit', 0.65, [7, 74, 88, 18, 0]]),
     },
   },
   /** a float's hand after the ball: some let it stop out in front, some pull it back a little (elbow, degrees) */
@@ -385,27 +390,27 @@ export const SERVE_FORM = {
       ['hit', -0.05, [-18, 14, 80, -6, 10, 58]],
       ['hit', 0, [-8, 16, 50, 10, 10, 32]],
       ['hit', 0.13, [40, 13, 40, 54, 10, 32]],
-      ['down', -0.12, [30, 11, 26, 38, 9, 20]],
-      ['down', 0, [16, 10, 22, 24, 9, 18]],
+      ['down', -0.12, [24, 10, 30, 38, 8, 22]],
+      ['down', 0, [4, 8, 30, 27, 7, 22]],
     ),
-    /** the off leg long under the body, the hitting one trailing behind it and out (Ishikawa, Bottolo): the same moments */
+    /** the hitting leg kicked up a little further than the other, and out (Ishikawa, Bottolo): the same moments */
     split: keys(
       ['off', 0, [-10, 6, 12, -2, 4, 4]],
-      ['off', 0.12, [-18, 12, 66, -2, 5, 8]],
-      ['hit', -0.17, [-24, 20, 94, 0, 6, 12]],
-      ['hit', -0.05, [-20, 22, 70, 4, 6, 10]],
-      ['hit', 0, [-13, 22, 48, 8, 6, 12]],
-      ['hit', 0.13, [24, 17, 42, 40, 7, 24]],
-      ['down', -0.12, [20, 12, 26, 36, 8, 16]],
-      ['down', 0, [6, 10, 26, 17, 9, 24]],
+      ['off', 0.12, [-18, 11, 56, -10, 6, 34]],
+      ['hit', -0.17, [-26, 15, 96, -14, 8, 66]],
+      ['hit', -0.05, [-19, 16, 74, -2, 8, 44]],
+      ['hit', 0, [-11, 16, 48, 8, 8, 26]],
+      ['hit', 0.13, [30, 14, 42, 46, 8, 28]],
+      ['down', -0.12, [20, 11, 32, 37, 8, 20]],
+      ['down', 0, [0, 9, 34, 26, 7, 22]],
     ),
     jumpFloat: keys(
       ['off', 0, [-6, 3, 6, -4, 3, 6]],
       ['off', 0.12, [-10, 4, 28, -8, 4, 18]],
       ['hit', -0.15, [-17, 6, 60, -8, 5, 36]],
       ['hit', 0, [-6, 9, 34, 12, 7, 18]],
-      ['hit', 0.13, [10, 8, 22, 21, 6, 16]],
-      ['down', 0, [10, 7, 20, 18, 6, 18]],
+      ['hit', 0.13, [8, 8, 24, 23, 6, 16]],
+      ['down', 0, [2, 7, 26, 23, 6, 20]],
     ),
     /** off one foot, the other knee driven up */
     oneFoot: keys(
@@ -422,18 +427,19 @@ export const SERVE_FORM = {
 
   /** the steps of the run-up (s, and body heights) */
   steps: {
-    jump: { before: 2, every: 0.34, last: 0.39, long: 0.02, close: [0.1, 0.14] },
-    jumpFloat: { before: 1, every: 0.2, last: 0.18, long: 0.01, close: [0.09, 0.12] },
+    jump: { first: 1, walk: 0.42, every: 0.28, last: 0.39, long: 0.02, close: [0.1, 0.14] },
+    jumpFloat: { first: 0, walk: 0.42, every: 0.2, last: 0.2, long: 0.01, close: [0.09, 0.12] },
   } satisfies Record<'jump' | 'jumpFloat', ServeSteps>,
   /** the run before the plant that the player's own steps are fitted to, at most this long (s), and how fast (m/s) it has to go to be a run */
   own: { from: 0.75, going: 0.8 },
   foot: {
-    /** a step takes this long in the air (s): the shortest, a stride, the long one */
-    swing: [0.11, 0.28, 0.36],
+    /** a step takes this long in the air (s): the shortest, a running stride, the long one, a walking one; and it is a walk below, a run above (m/s) */
+    swing: [0.11, 0.28, 0.36, 0.38],
+    walks: [1.2, 2.6],
     /** a foot never comes down further ahead of its hip than this, nor stays down further behind it (body heights) */
     reach: 0.235,
-    /** a running stride comes down this far (s of the run) ahead of the body, and either side of its line (body heights) */
-    ahead: 0.09,
+    /** the body is over a running stride's foot this share of the time it stands, and it comes down this far either side of the line (body heights) */
+    over: 0.45,
     track: 0.035,
     /** the plant, about where the body leaves the floor: how far out each side, the hitting foot ahead, the other ahead of it, and further for a `stop` */
     plant: { out: 0.085, hit: -0.025, off: 0.05, stop: 0.05, glide: 0.07 },
@@ -452,6 +458,8 @@ export const SERVE_FORM = {
     up: 48,
     /** the heel comes up this far at the most (degrees) before the foot has to go */
     most: 62,
+    /** a foot held at the end of its leg is down once it is this near the floor (body heights) */
+    touch: 0.01,
     /** standing with the ball, a foot this far (body heights) or this much (degrees) off its place steps there */
     settle: 0.035,
     settleTurn: 25,
@@ -470,14 +478,29 @@ export const SERVE_FORM = {
    * A standing float's step: the front foot goes on `step` (body heights) from `from` s before the hit to `by`
    * s before it, the hips go over it (`shift` ahead of the body's own spot, by the hit), and the back foot comes
    * through `through` s after it. A ball hit early is higher than the arm: up to `stretch` (body heights) of it
-   * is met on the toes
+   * is met on the toes. Leaning forward, the hips go back under it by up to `hinge` (body heights): a person bends at
+   * the hips over their feet, not as a plank from the ankles
    */
-  weight: { step: 0.13, from: 0.46, by: 0.2, back: -0.025, shift: 0.125, through: 0.14, stretch: 0.055 },
-  /** walking on after the landing: a foot left this far behind (body heights) steps, in `step` s; going faster than `fast` (m/s) is a run, and the gait's; none in the first `wait` s down */
-  walk: { wait: 0.1, behind: 0.12, step: 0.22, ahead: 0.1, fast: 2.2 },
+  weight: { hinge: 0.12, step: 0.13, from: 0.46, by: 0.2, back: -0.025, shift: 0.125, through: 0.14, stretch: 0.055 },
+  /**
+   * Walking on after the landing: a foot left `behind` (body heights) steps, in `step` s (a run, a walk), and comes
+   * down `ahead` of the body; going faster than `fast` (m/s: to get there, to stay there) is a run, and the gait's; none
+   * in the first `wait` s down. Landing at more than `through` m/s the foot behind goes straight through, in `first` s.
+   * Slower than `goes` they stand. `plain`: a trial, the game's own run or stance at once instead
+   */
+  walk: { wait: 0.1, behind: 0.07, first: 0.22, step: [0.28, 0.38], ahead: 0.13, fast: [2, 2.5], goes: 0.25, through: 1.4, plain: false },
+  /**
+   * ...the arms hang loose: they swing with the legs, opposite to them (`swing` degrees for a stride a body height long,
+   * `most` at the most, the elbow giving `gives` of it as the arm comes ahead), and bend `bend` degrees more at a run
+   * (from `slow` to `quick` m/s). From `from` s after the landing, or `after` s after a standing float, over `over` s
+   */
+  loose: { swing: 50, most: 24, gives: 0.35, bend: 44, slow: 1.4, quick: 3.4, from: 0.12, after: 0.5, over: 0.35, rate: 9 },
 
-  /** how a serve comes in over what the body was doing, and goes (s): into the stance, out of it, and out of it into another action */
-  ease: { in: 0.3, out: 0.3, cut: 0.12, change: 0.16 },
+  /**
+   * how a serve comes in over what the body was doing, and goes (s): into the stance, out of it, out of it into another
+   * action, and from the walk after it; `plain`: that trial's, a standing float's from `stops` s after the hit
+   */
+  ease: { in: 0.3, out: 0.3, cut: 0.12, change: 0.16, walk: 0.7, plain: 0.22, stops: 0.4 },
   /** the serve keeps the body this long after the hit (a standing float) or the landing (s) */
   keep: { float: 1.4, jumpFloat: 1.1, jump: 1.1 },
   /** a toss nobody hits: the body lets it go this long after it should have been hit (s) */

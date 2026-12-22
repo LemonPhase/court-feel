@@ -270,6 +270,11 @@ export class Athlete {
   readonly airNudge = new THREE.Vector3();
   /** fraction of the run's speed kept through the plant (an AI pin hitter going inside keeps more: AI.insideRun) */
   plantCarry: number = PLAYER.plantCarry;
+  /**
+   * a run that goes on through its jump (a serve's: `SERVE.run`): it brakes evenly over the plant, at `brake` m/s², and
+   * keeps `land` of its speed as it lands. null: a spike's hard plant. It is over once the landing is
+   */
+  through: { brake: number; land: number } | null = null;
   /** how much of the body's speed along the shot goes into a spike (an AI pin hitter going inside: AI.insideRun) */
   swingCarry = 0;
   jersey = 0;
@@ -340,6 +345,7 @@ export class Athlete {
   settle(): void {
     this.state = 'ground';
     this.stateT = 0;
+    this.runDone();
     this.action = null;
     this.lastAction = null;
     this.airNudge.set(0, 0, 0);
@@ -418,6 +424,13 @@ export class Athlete {
     const load = clamp01((loadT - PLAYER.loadMin) / (PLAYER.loadMax - PLAYER.loadMin));
     const f = st.standingJumpFrac + (1 - st.standingJumpFrac) * (PLAYER.jumpFromApproach * appr + PLAYER.jumpFromLoad * load);
     return this.jumpMax * clamp01(f);
+  }
+
+  /** down again: the next plant is an ordinary one (`through`) */
+  private runDone(): void {
+    if (!this.through) return;
+    this.through = null;
+    this.plantCarry = PLAYER.plantCarry;
   }
 
   private takeoff(): void {
@@ -538,7 +551,7 @@ export class Athlete {
       const lr = mx * right.x + mz * right.z;
       const top = cmd.sprint ? st.approachSpeed : st.shuffleSpeed;
       let topSpeed = top * moveScale(lf, lr);
-      if (this.state === 'land') topSpeed *= 0.45 + 0.55 * clamp01(this.stateT / PLAYER.landRecover);
+      if (this.state === 'land' && !this.through) topSpeed *= 0.45 + 0.55 * clamp01(this.stateT / PLAYER.landRecover);
       topSpeed *= lerp(1, PLAYER.duck.speed, this.duck);
       const dvx = mx * topSpeed - this.vel.x;
       const dvz = mz * topSpeed - this.vel.z;
@@ -556,6 +569,7 @@ export class Athlete {
       if (this.state === 'land' && this.stateT >= PLAYER.landRecover) {
         this.state = 'ground';
         this.stateT = 0;
+        this.runDone();
       }
     } else if (this.state === 'load') {
       this.loadT += dt;
@@ -563,7 +577,7 @@ export class Athlete {
       const target = this.loadApproach * this.plantCarry;
       const sp = this.speed;
       if (sp > target) {
-        const ns = Math.max(target, sp - PLAYER.plantBrake * dt);
+        const ns = Math.max(target, sp - (this.through?.brake ?? PLAYER.plantBrake) * dt);
         const k = sp > 1e-5 ? ns / sp : 0;
         this.vel.x *= k;
         this.vel.z *= k;
@@ -605,8 +619,9 @@ export class Athlete {
         this.state = 'land';
         this.stateT = 0;
         // absorb some horizontal speed on landing
-        this.vel.x *= 0.45;
-        this.vel.z *= 0.45;
+        const kept = this.through?.land ?? 0.45;
+        this.vel.x *= kept;
+        this.vel.z *= kept;
         this.airNudge.set(0, 0, 0);
         this.onLand?.(this, this.landImpact);
       }

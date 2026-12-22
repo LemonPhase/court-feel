@@ -557,6 +557,7 @@ export class AthleteView {
     // a serve: the feet are its own from where they are drawn now
     const sv = this.serve;
     if (!sv.feetOn) sv.take(this.feet);
+    sv.strides(this.feet[0].cur, this.feet[1].cur, dt);
     sv.update(dt, tr, !this.hideHead, a.speed);
     // the attack twists are authored for a righty: a lefty turns the other way
     const hs = a.hand;
@@ -865,9 +866,11 @@ export class AthleteView {
       const V = CHARACTER.serve;
       const w = smooth01(sv.w);
       bd.drop = lerp(bd.drop, S.drop, w);
-      bd.spineX = lerp(bd.spineX, S.arch * (1 - V.chest - V.hips), w);
-      bd.chestX = lerp(bd.chestX, S.arch * V.chest, w);
-      bd.hipsX = lerp(bd.hipsX, S.arch * V.hips, w);
+      // (it arches back along its length, and bends forward at the hips)
+      const [atHips, atChest] = S.arch < 0 ? V.fold : [V.hips, V.chest];
+      bd.spineX = lerp(bd.spineX, S.arch * (1 - atChest - atHips), w);
+      bd.chestX = lerp(bd.chestX, S.arch * atChest, w);
+      bd.hipsX = lerp(bd.hipsX, S.arch * atHips, w);
       bd.hipsY = lerp(bd.hipsY, S.hips, w);
       bd.chestY = lerp(bd.chestY, S.twist, w);
       bd.hipsZ = lerp(bd.hipsZ, 0, w);
