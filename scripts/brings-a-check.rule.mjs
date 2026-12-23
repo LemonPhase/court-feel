@@ -31,7 +31,7 @@ const NOT_HELD = SECTIONS[1];
  * by the last line of `TIERS`, so a new file is held to the stricter rule until it is listed here.
  * So is the index.
  */
-export const CONFIG_SHOWN = ['src/config/display.ts', 'src/config/venues.ts', 'src/config/app.ts'];
+export const CONFIG_SHOWN = ['src/config/display.ts', 'src/config/serveForm.ts', 'src/config/venues.ts', 'src/config/app.ts'];
 
 /**
  * Which tier a changed path is in. The first match wins. `play`: what happens on the court.

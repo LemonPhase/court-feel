@@ -1010,6 +1010,34 @@ export const SERVE = {
    * the contact point on its way up, 0.1 s after it left the hand, and a swing there was a serve.
    */
   tossRising: 0.5,
+  /**
+   * The run-up under a jump serve's or a jump float's toss (`src/game/serveRun.ts`), timed from film of men at full
+   * speed: slow, then quick, quickest on the long step. A jump serve's toss is about 1.1-1.4 s before the take-off
+   * and 1.45-1.8 s before the hit (Nishida, World Cup 2019; Ishikawa, Asian Championship 2021), a jump float's 0.75
+   * and 1.05 s. `toss` m over the standing reach, `time` s of run at the most, up to `top` of the athlete's approach speed, `carry` of it kept through the
+   * plant (`hold` s on the floor: a jump float is a quick, smaller jump, `high` of the one that run would give: 0.3 s from the floor to the ball), tossed walking at `walk` m/s. The speed comes with the time to the power `late`, all of it `peak` of the way
+   * there; the legs find `accel` m/s². The feet leave the floor `line` m behind where a foot fault begins, and the
+   * server goes on into the court at `on` m/s, `land` of their speed kept as they come down. At the take-off men go
+   * forward at about 2.7 m/s in a jump serve and 2.2 in a jump float (Huang and Hu 2007), as fast as they go up
+   * (Coleman): ours at 3.2 and 1.9.
+   */
+  run: {
+    jump: { toss: 3.35, time: 0.95, top: 0.86, hold: 0.24, high: 1, carry: 0.68, land: 0.7, walk: 0 },
+    jumpFloat: { toss: 1.2, time: 0.55, top: 0.58, hold: 0.19, high: 0.74, carry: 0.62, land: 0.8, walk: 1.25 },
+    peak: 0.85,
+    late: 1.4,
+    accel: 9,
+    line: 0.12,
+    /** a player's toss goes up to this times `toss`, however long the button is held */
+    highest: 1.2,
+    on: 1.6,
+    /** ...slowing to that from the landing by this much (m/s²) */
+    eases: 3,
+    /** ...a standing float's from `step` s after the hit; all of them have come to a stop by `gone` s after it, slowing over `slows` s */
+    step: 0.12,
+    gone: 1.35,
+    slows: 0.7,
+  },
 } as const;
 
 export const ASSIST = {

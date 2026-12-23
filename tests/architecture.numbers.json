@@ -7,7 +7,7 @@
     "src/ai/hitter.ts": 66,
     "src/ai/openShot.ts": 9,
     "src/ai/read.ts": 2,
-    "src/ai/server.ts": 17,
+    "src/ai/server.ts": 15,
     "src/ai/setter.ts": 21,
     "src/ai/team.ts": 95,
     "src/game/approach.ts": 21,

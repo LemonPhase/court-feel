@@ -2239,7 +2239,7 @@ export class ContactSystem {
     const fwd = forward / (tUp * 2);
     h.ball.launch(p, { x: f.x * fwd + r.x * 0.05, y: vy, z: f.z * fwd + r.z * 0.05 }, { x: 0, y: 0, z: 0 }, 0, h.simTime);
     h.ball.lastTouch = { athlete: a, kind: 'feed', t: h.simTime - 1, side: a.side };
-    a.startAction('toss', h.simTime);
+    a.startAction('toss', h.simTime).serve = kind;
     this.serving = a;
     this.serveKind = kind;
     return true;

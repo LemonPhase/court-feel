@@ -348,6 +348,7 @@ export class Game implements AiHost {
       keyPressed: (code) => this.keyPressed(code),
       notePress: (err, contactT) => this.notePress(err, contactT),
       autoJumpSet: () => this.settings.autoJumpSet,
+      autoRun: () => this.autoRun,
       approachAssist: () => this.settings.approachAssist,
       placed: (yaw, snapped) => this.userPlaced(yaw, snapped),
     });
@@ -525,6 +526,11 @@ export class Game implements AiHost {
   /** a drill should hold its next feed while this is true */
   get userReturning(): boolean {
     return this.seat.walking;
+  }
+
+  /** the player's toss sets off the run-up under it (a trial: `?run=mine` keeps it theirs; so does a serve lesson, which teaches it) */
+  get autoRun(): boolean {
+    return !this.tutorial.serving && !/[?&]run=mine/.test(location.search);
   }
 
   /** the player's approach assist, for the lesson's lines */
@@ -1433,6 +1439,15 @@ export class Game implements AiHost {
   private follow: FollowTarget = { root: new THREE.Vector3(), eye: new THREE.Vector3(), sprint: 0, height: 1.95, side: 1 };
   private _aim = new THREE.Vector3();
 
+  /** the ball in a server's hands (null: in nobody's, or the simulation's is in play) */
+  private inHands(): { x: number; y: number; z: number } | null {
+    for (const [a, v] of this.views) {
+      const h = v.heldBall;
+      if (h && (!this.ball.active || this.ball.state.rest || a.action?.kind === 'toss')) return h;
+    }
+    return null;
+  }
+
   render(realDt: number, draw = true): void {
     if (this.userViewDirty) this.rebuildUserView();
     const alpha = this.accum / (1 / SIM.hz);
@@ -1461,6 +1476,7 @@ export class Game implements AiHost {
       v.netTop = this.env.netTop;
       v.update(animDt, tr);
     }
+    this.ballView.held = this.inHands();
     this.ballView.update(realDt, this.simTime, this.env);
     this.fx.update(animDt);
     this.rig.ballPos = this.ball.active ? this.ball.rpos : null;

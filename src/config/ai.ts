@@ -1050,6 +1050,8 @@ export const AI = {
      * setter would float it too, once a rotation brings them to the line (#3).
      */
     float: 'jumpFloat' as ServeKind,
+    /** the server stands this long (s) with the ball before the toss, or the walk into it */
+    wait: 0.7,
     jumpBack: 4.5,
     jumpStep: 0.8,
     jumpToss: 4.6,

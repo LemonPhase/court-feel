@@ -79,6 +79,8 @@ export interface DrillHud {
  * the display it still writes to itself. The app's `Game` is one; a drill does not import it.
  */
 export interface DrillHost extends AiHost {
+  /** the player's toss sets off the run-up under it */
+  readonly autoRun?: boolean;
   /** a drill with a rally in it says when the ball is in play: the brains only read it */
   ballLive: boolean;
   readonly brains: ReadonlyMap<Athlete, Brain>;

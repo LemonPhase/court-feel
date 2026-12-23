@@ -4,7 +4,7 @@ import type { Rng } from '../core/mathx';
 import type { Athlete } from '../game/athlete';
 import type { AiHost, Brain } from '../game/brains';
 import { ContactSystem } from '../game/contact';
-import { planApproach, type ApproachPlan } from '../game/approach';
+import { driveRun, planServe, runStyle, serveRoom, walksOn, type ServeRun } from '../game/serveRun';
 import { moveTo, netYaw, stop } from './brain';
 
 /**
@@ -30,8 +30,12 @@ export class ServerBrain implements Brain {
   walkIn = 0;
   /** the toss: the serve's own, or the AI's lower and longer one for its jump serve (`AI.serve`) */
   toss: { toss: number; tossHigh: number } = SERVE.float;
-  private plan: ApproachPlan | null = null;
+  private run: ServeRun | null = null;
+  /** whose turn it is to serve (`ServeCue.turn`) */
+  private turn = 0;
   private swung = false;
+  /** when this serve is hit (sim time), once the arm is on its way */
+  private hitAt = Infinity;
 
   constructor(public athlete: Athlete) {}
 
@@ -41,26 +45,52 @@ export class ServerBrain implements Brain {
   }
 
   /** begin a serve sequence aimed at `target` (floor point) */
-  serve(target: THREE.Vector3, spotX = this.spotX, kind: ServeKind = 'float'): void {
+  serve(target: THREE.Vector3, spotX = this.spotX, kind: ServeKind = 'float', turn = 0): void {
+    this.turn = turn;
     this.target.copy(target);
     this.spotX = spotX;
     this.kind = kind;
     this.jump = kind !== 'float';
     // a jump server starts further back: the walk into the toss, the run-up and the toss forward take them to the line
-    this.back = kind === 'jump' ? this.ai.serve.jumpBack : SERVE[kind].back;
-    this.walkIn = kind === 'jump' ? this.ai.serve.jumpStep : 0;
-    this.toss = kind === 'jump' ? { toss: this.ai.serve.jumpToss, tossHigh: this.ai.serve.jumpTossHigh } : SERVE[kind];
+    const S = runStyle(kind);
+    this.walkIn = S && S.walk > 0 ? this.ai.serve.jumpStep : 0;
+    this.back = S ? serveRoom(this.athlete, S, S.walk) + this.walkIn : SERVE[kind].back;
+    this.toss = S ? { toss: 0, tossHigh: S.toss } : SERVE[kind];
     this.phase = 'walk';
     this.t = 0;
-    this.plan = null;
+    this.run = null;
     this.swung = false;
+    this.hitAt = Infinity;
   }
 
   get spot() {
     return { x: this.spotX, z: this.athlete.side * (COURT.halfLength + this.back) };
   }
 
+  /** the arm is on its way, or the ball has only just gone: they stay with it, and go nowhere yet */
+  hitting(now: number): boolean {
+    return this.hitAt < Infinity && now < this.hitAt + SERVE.run.step;
+  }
+
   step(dt: number, g: AiHost): void {
+    this.play(dt, g);
+    if (this.phase !== 'idle' && this.phase !== 'walk' && this.phase !== 'done') this.tell(g.simTime);
+  }
+
+  /** what the picture needs to know of the serve ahead of time (`Athlete.serving`) */
+  private tell(now: number): void {
+    this.athlete.serving = {
+      kind: this.kind,
+      at: now,
+      turn: this.turn,
+      tossAt: now + Math.max(0, this.ai.serve.wait - this.t),
+      walk: Math.max(0, this.walkIn - Math.abs(this.spot.z) + Math.abs(this.athlete.pos.z)),
+      held: -1,
+      run: this.run,
+    };
+  }
+
+  private play(dt: number, g: AiHost): void {
     const a = this.athlete;
     const face = netYaw(a.side);
     const now = g.simTime;
@@ -80,14 +110,18 @@ export class ServerBrain implements Brain {
       }
       case 'wait':
         stop(a, face);
-        if (this.t > 0.7 && Math.abs(this.spot.z) - Math.abs(a.pos.z) < this.walkIn) {
+        if (this.t > this.ai.serve.wait && Math.abs(this.spot.z) - Math.abs(a.pos.z) < this.walkIn) {
           // a jump server walks into the toss: the first step of the run-up comes before the ball leaves the hand
-          a.cmd.moveZ = -a.side;
+          a.cmd.moveZ = (-a.side * runStyle(this.kind)!.walk) / a.stats.shuffleSpeed;
           break;
         }
-        if (this.t > 0.7) {
-          if (g.contact.serveToss(a, this.kind, this.toss)) {
-            this.phase = 'toss';
+        if (this.t > this.ai.serve.wait) {
+          const S = runStyle(this.kind);
+          const plan = S && g.contact.canToss(a) ? planServe(a, now, this.toss.tossHigh, S, a.speed) : null;
+          if (g.contact.serveToss(a, this.kind, plan?.toss ?? this.toss)) {
+            this.run = plan?.run ?? null;
+            this.phase = this.run ? 'approach' : 'toss';
+            if (this.run) driveRun(a, this.run, now);
             const e = g.rng.gauss() * (this.jump ? this.ai.serve.jumpErr : this.ai.serve.floatErr);
             this.err = Math.max(-this.ai.serve.errMax, Math.min(this.ai.serve.errMax, e));
             this.pace = servePace(this.ai, this.kind, this.err, a.stats.power, g.rng);
@@ -95,51 +129,36 @@ export class ServerBrain implements Brain {
         }
         break;
       case 'toss': {
-        if (this.jump) {
-          // run in under the toss and meet it at the top of the jump (as a hitter meets a set)
-          stop(a, face);
-          if (!this.plan) {
-            this.plan = planApproach(a, g.ball.ensurePrediction(g.env), now, face, face);
-            if (!this.plan) this.jump = false;
-            else this.phase = 'approach';
-          }
-          if (this.jump) break;
-        }
         stop(a, face);
         if (a.action?.kind === 'toss') this.swingAt(g, 0.8);
         break;
       }
       case 'approach': {
-        const p = this.plan!;
-        if (now >= p.tStart - 1e-6) {
-          a.cmd.moveX = p.dir.x;
-          a.cmd.moveZ = p.dir.z;
-          a.cmd.sprint = true;
-        } else stop(a);
+        // run in under the toss and meet it at the top of the jump (as a hitter meets a set)
         a.cmd.faceYaw = face;
-        if (now >= p.tPress - 1e-6) {
-          a.jumpPress();
-          this.phase = 'load';
-        }
+        driveRun(a, this.run!, now);
+        if (a.state === 'load') this.phase = 'load';
         break;
       }
-      case 'load': {
-        const p = this.plan!;
-        stop(a, face);
-        if (now >= p.tPress + p.hold - 1e-6) {
-          a.jumpRelease();
-          this.phase = 'air';
-        }
+      case 'load':
+        a.cmd.faceYaw = face;
+        driveRun(a, this.run!, now);
+        if (now >= this.run!.off) this.phase = 'air';
         break;
-      }
       case 'air':
         stop(a, face);
+        // (down again: straight on into the court)
+        driveRun(a, this.run!, now);
         if (!this.swung && a.state === 'air') this.swingAt(g, 0.6);
-        if (a.state !== 'air' && a.stateT > 0.1) this.phase = 'done';
+        if (a.state !== 'air' && a.state !== 'load' && a.stateT > 0.02) this.phase = 'done';
         break;
       case 'done':
         stop(a, face);
-        if (a.action?.kind === 'swing' && a.action.resolved && now - a.action.contactT > 0.4) a.endAction();
+        // (down in the court, and on into it)
+        if (this.run) driveRun(a, this.run, now);
+        if (!this.run && now > this.hitAt + SERVE.run.step)
+          a.cmd.moveZ = (-a.side * SERVE.run.on * walksOn(now - this.hitAt)) / a.stats.shuffleSpeed;
+        if (a.action?.kind === 'swing' && a.action.resolved && now - a.action.contactT > (this.run ? 0.4 : SERVE.run.gone)) a.endAction();
         break;
     }
   }
@@ -156,6 +175,7 @@ export class ServerBrain implements Brain {
       a.aiAim.copy(this.target);
       g.contact.startSwing(a, { aiErr: this.err, pace: a.isUser ? undefined : this.pace });
       this.swung = true;
+      this.hitAt = a.action!.contactT;
       if (this.phase === 'toss') this.phase = 'done';
     }
   }

@@ -63,6 +63,8 @@ export class MiniRally extends Mode {
   /** the serve is coming: the next launch after this one (sim time) is its toss */
   private tossAfter: number | null = null;
   servingSide: 1 | -1 = -1;
+  /** how many times the serve has changed sides: each time another player would serve (`ServeCue.turn`) */
+  private turns = 0;
   scoreHome = 0;
   scoreAway = 0;
   private lastReceiverMsg: unknown = null;
@@ -934,7 +936,7 @@ export class MiniRally extends Mode {
             kind === 'jump',
             serving.scout.weakest(passers)?.pos ?? null,
           );
-          (this.servingSide === 1 ? this.home : this.away).serve(aim, kind);
+          (this.servingSide === 1 ? this.home : this.away).serve(aim, kind, this.turns);
         }
         break;
       case 'serve':
@@ -1025,6 +1027,7 @@ export class MiniRally extends Mode {
     else this.scoreAway++;
     g.events.emit('point', { won: winner === 1, home: this.scoreHome, away: this.scoreAway });
     this.reps++;
+    if (winner !== this.servingSide) this.turns++;
     this.servingSide = winner;
     const mine = winner === 1;
     this.bumpStreak(mine);
