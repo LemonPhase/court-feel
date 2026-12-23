@@ -15,6 +15,8 @@ interface Sole {
 /** an end of a sole this near the floor (m) is on it; one that moves faster than this along it (m/s) slides */
 const ON = 0.006;
 const SLIDE = 0.45;
+/** a player with both soles higher than this (m) hangs in the air: a split step's hop is lower */
+const HANGS = 0.08;
 
 function soles(v: AthleteView): Sole[] {
   const { footLen, heel, ankleY } = v.rig.dims;
@@ -30,6 +32,9 @@ class Feet {
   down = 0;
   slid = 0;
   low = Infinity;
+  /** the longest both feet hung in the air (s), and how long they have now */
+  longest = 0;
+  private hung = 0;
   private was: Sole[] | null = null;
 
   see(v: AthleteView, dt: number): void {
@@ -37,6 +42,8 @@ class Feet {
     const was = this.was;
     this.was = now;
     if (!was) return;
+    this.hung = now.every((s) => Math.min(s.toe.y, s.heel.y) > HANGS) ? this.hung + dt : 0;
+    this.longest = Math.max(this.longest, this.hung);
     now.forEach((s, i) => {
       this.frames++;
       this.low = Math.min(this.low, s.toe.y, s.heel.y);
@@ -55,6 +62,7 @@ class Feet {
   /** put somewhere else, or off its feet: the next frame starts afresh */
   lose(): void {
     this.was = null;
+    this.hung = 0;
   }
 }
 
@@ -118,7 +126,7 @@ describe('a foot on the floor stays where it is (CHARACTER.gait)', () => {
     expect(f.low).toBeGreaterThan(-0.008);
   });
 
-  it('nor does one slide in a rally, whoever it is and whatever they do on their feet', () => {
+  it('nor does one slide in a rally, whoever it is and whatever they do on their feet, and nobody hangs in the air between two steps', () => {
     const g = headlessGame('rally', 'OPP', 7, { level: 'pro', autoUser: true });
     const all = new Map<Athlete, { v: AthleteView; feet: Feet; x: number; z: number }>();
     while (g.sim.simTime < 90) {
@@ -144,5 +152,7 @@ describe('a foot on the floor stays where it is (CHARACTER.gait)', () => {
     expect(sum('down') / sum('frames')).toBeGreaterThan(0.5);
     expect(sum('slid') / sum('down')).toBeLessThan(0.01);
     expect(Math.min(...[...all.values()].map((o) => o.feet.low))).toBeGreaterThan(-0.012);
+    // (a run's own flight is about 0.12 s)
+    expect(Math.max(...[...all.values()].map((o) => o.feet.longest))).toBeLessThan(0.2);
   }, 30000);
 });

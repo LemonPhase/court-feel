@@ -297,6 +297,8 @@ export class AthleteView {
   private footed = false;
   private moving = false;
   private sided = false;
+  /** the foot that left the floor before the other one, while both are in the air */
+  private wentFirst = 0;
   /** which way it last went, ahead (1) or back (-1): running across the body, the leg that passes in front */
   private ahead = 1;
   /** world position of each palm (for FX: hand flashes, contact) */
@@ -1083,6 +1085,9 @@ export class AthleteView {
         const hip = this.hipJoint(i, _f1);
         const other = this.feet[1 - i];
         const wasUp = f.stepping;
+        // (the other foot had to go before its time: this one is down no later than it is in a run, the body does not hang in the air)
+        const flight = Math.max(F.drop, (moving && !sided ? 0.5 - duty : 0) * (2 / hz));
+        const due = other.stepping && this.wentFirst === i ? Math.max(flight - other.u * other.dur, dt) : Infinity;
         if (!moving) {
           // ---- idle: planted with stepping
           const desired = this.stanceFoot(s, _t3);
@@ -1107,6 +1112,7 @@ export class AthleteView {
           }
           if (f.stepping) {
             // (a step on the spot keeps its own small offset; any other step goes to where the stance will be)
+            if (stepLeft(f) > due) f.dur = due / (1 - f.u);
             const want = f.onSpot ? f.to : desired.addScaledVector(a.vel, stepLeft(f));
             const down = swingFoot(f, d, hip, a.vel, want, way, dt);
             const lift = Math.max(clearance(f, H), Math.sin(Math.PI * smooth01(f.u)) * f.lift);
@@ -1137,6 +1143,7 @@ export class AthleteView {
           if (!f.stepping && up && (rw > 0 || !other.stepping)) startStep(f);
           if (f.stepping) {
             f.dur = f.u === 0 ? dur : approach(f.dur, dur, F.hurry * dt);
+            if (stepLeft(f) > due) f.dur = due / (1 - f.u);
             // where it comes down: ahead of where the body will be, by half its way back from there
             const along = lerp(0.5 * duty * C - speed * F.behind, Cs / 4, sw);
             const width = lerp(lerp(G.walkWidth, G.runWidth, rw) * H, shW, sw);
@@ -1176,6 +1183,7 @@ export class AthleteView {
             if (moving) this.stepOff(i, sided, leadS, duty);
           }
         }
+        if (f.stepping && !other.stepping) this.wentFirst = i;
         if (f.stepping || wasUp) goRound(f, other, d, s, _n1.x, _n1.z, dt);
         this.offNet(f.plant, f.yaw);
         setAnkle(f, d);
