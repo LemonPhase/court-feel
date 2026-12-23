@@ -486,9 +486,9 @@ export const SERVE_FORM = {
    * Walking on after the landing: a foot left `behind` (body heights) steps, in `step` s (a run, a walk), and comes
    * down `ahead` of the body; going faster than `fast` (m/s: to get there, to stay there) is a run, and the gait's; none
    * in the first `wait` s down. Landing at more than `through` m/s the foot behind goes straight through, in `first` s.
-   * Slower than `goes` they stand. `plain`: a trial, the game's own run or stance at once instead
+   * Slower than `goes` they stand
    */
-  walk: { wait: 0.1, behind: 0.07, first: 0.22, step: [0.28, 0.38], ahead: 0.13, fast: [2, 2.5], goes: 0.25, through: 1.4, plain: false },
+  walk: { wait: 0.1, behind: 0.07, first: 0.22, step: [0.28, 0.38], ahead: 0.13, fast: [2, 2.5], goes: 0.25, through: 1.4 },
   /**
    * ...the arms hang loose: they swing with the legs, opposite to them (`swing` degrees for a stride a body height long,
    * `most` at the most, the elbow giving `gives` of it as the arm comes ahead), and bend `bend` degrees more at a run
@@ -498,9 +498,9 @@ export const SERVE_FORM = {
 
   /**
    * how a serve comes in over what the body was doing, and goes (s): into the stance, out of it, out of it into another
-   * action, and from the walk after it; `plain`: that trial's, a standing float's from `stops` s after the hit
+   * action, and from the walk after it
    */
-  ease: { in: 0.3, out: 0.3, cut: 0.12, change: 0.16, walk: 0.7, plain: 0.22, stops: 0.4 },
+  ease: { in: 0.3, out: 0.3, cut: 0.12, change: 0.16, walk: 0.7 },
   /** the serve keeps the body this long after the hit (a standing float) or the landing (s) */
   keep: { float: 1.4, jumpFloat: 1.1, jump: 1.1 },
   /** a toss nobody hits: the body lets it go this long after it should have been hit (s) */

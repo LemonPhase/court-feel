@@ -1220,6 +1220,8 @@ export class AthleteView {
           // (only a set's heels come up and down this quickly: any other planted foot flattens as it did)
           const toes = Math.asin(clamp01(this.setLift / (CHARACTER.set.toeLever * (d.footLen - d.heel))));
           f.pitch = lerp(f.pitch, toes, damp(this.sm.on ? CHARACTER.set.heelRate : 10, dt));
+          // (a heel a serve left up comes down with its toes on the floor)
+          if (this.serve.w > 0) f.cur.y = Math.max(f.cur.y, this.serve.clear(f.pitch));
         } else {
           // ---- moving: distance-driven foot trajectories (no sliding)
           const ph = (this.gaitPhase + (s > 0 ? 0 : 0.5)) % 1;

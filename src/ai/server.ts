@@ -36,6 +36,8 @@ export class ServerBrain implements Brain {
   private swung = false;
   /** when this serve is hit (sim time), once the arm is on its way */
   private hitAt = Infinity;
+  /** down again off a jump (s) */
+  private downAt = Infinity;
 
   constructor(public athlete: Athlete) {}
 
@@ -60,11 +62,22 @@ export class ServerBrain implements Brain {
     this.t = 0;
     this.run = null;
     this.swung = false;
-    this.hitAt = Infinity;
+    this.hitAt = this.downAt = Infinity;
   }
 
   get spot() {
     return { x: this.spotX, z: this.athlete.side * (COURT.halfLength + this.back) };
+  }
+
+  /** the arm is on its way, the ball has only just gone, or they are slowing down off the landing: nowhere to go yet */
+  hitting(now: number): boolean {
+    if (this.downAt < Infinity) return now < this.downAt + this.ai.serve.walkIn.lands;
+    return this.hitAt < Infinity && now < this.hitAt + SERVE.run.step;
+  }
+
+  /** their serve is hit and there is time to walk in after it (`AI.serve.walkIn`) */
+  walksIn(now: number): boolean {
+    return now >= this.hitAt && now < this.hitAt + this.ai.serve.walkIn.time;
   }
 
   step(dt: number, g: AiHost): void {
@@ -145,7 +158,10 @@ export class ServerBrain implements Brain {
         // (down again: straight on into the court)
         driveRun(a, this.run!, now);
         if (!this.swung && a.state === 'air') this.swingAt(g, 0.6);
-        if (a.state !== 'air' && a.state !== 'load' && a.stateT > 0.02) this.phase = 'done';
+        if (a.state !== 'air' && a.state !== 'load' && a.stateT > 0.02) {
+          this.phase = 'done';
+          this.downAt = now;
+        }
         break;
       case 'done':
         stop(a, face);
