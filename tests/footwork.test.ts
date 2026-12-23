@@ -2,6 +2,8 @@ import { describe, expect, it } from 'vitest';
 import { AI } from '../src/config';
 import { stepFacing } from '../src/ai/brain';
 import { wrapAngle, yawFromDir } from '../src/core/mathx';
+import type { MiniRally } from '../src/game/modes/miniRally';
+import { headlessGame } from './headlessGame';
 import { scene } from './scene';
 
 const F = AI.footwork;
@@ -72,5 +74,58 @@ describe('what a player is told to face does not go there and back (`AI.footwork
     };
     expect(turned(1.4)).toBeLessThan(0.6);
     expect(turned(1.1)).toBeGreaterThan(0.8);
+  });
+
+  it('on the run to one spot and sent to another three metres to the side, they side-step there: no running on, turned away', () => {
+    const s = scene({ seed: 5 });
+    const us = s.team(1, { place: 'defense' });
+    const L = us.players.get('L')!;
+    const b = us.brains.get(L)!;
+    // (a ball high over their side: in play, and nobody's to go for)
+    s.send({ from: { x: 0, y: 2, z: -5 }, to: { x: 0, y: 2, z: -5 }, apex: 14 }, { kind: 'pass', side: -1, athlete: null });
+    L.place(-4, 8, 0);
+    /** kept on its way to a spot for `seconds`: the least its body is turned from that way after a first half second (rad) */
+    const go = (x: number, z: number, seconds: number, after = 0.5) => {
+      let least = Math.PI;
+      const t0 = s.sim.simTime;
+      s.run(seconds, () => {
+        b.job = 'base';
+        b.spot = { x, z };
+        b.due = 0;
+        const way = yawFromDir(x - L.pos.x, z - L.pos.z);
+        if (s.sim.simTime - t0 > after && Math.hypot(x - L.pos.x, z - L.pos.z) > 0.6)
+          least = Math.min(least, Math.abs(wrapAngle(L.yaw - way)));
+        return false;
+      });
+      return least;
+    };
+    expect(go(4, 8, 0.8)).toBeLessThan(0.2);
+    expect(go(L.pos.x - 3, 8, 0.9)).toBeGreaterThan(1.2);
+  });
+
+  it('nobody leaves the spot they are on for a base spot before their own set is read (`AI.cover.read`)', () => {
+    const g = headlessGame('rally', 'OH', 11, { autoUser: true });
+    const { home, away } = g.mode as MiniRally;
+    const { ball } = g.sim;
+    let sets = 0;
+    let was: { b: { job: string; spot: { x: number; z: number } }; x: number; z: number }[] = [];
+    let set = ball.lastTouch;
+    while (g.sim.simTime < 60) {
+      g.frame();
+      const lt = ball.lastTouch;
+      const team = lt?.side === 1 ? home : away;
+      if (lt?.kind === 'set' && lt !== set) sets++;
+      set = lt;
+      if (lt?.kind === 'set' && g.sim.simTime - lt.t < AI.cover.read - 1 / 60)
+        for (const q of was) {
+          if (![...team.brains.values()].includes(q.b as never) || q.b.job !== 'base') continue;
+          expect(Math.hypot(q.b.spot.x - q.x, q.b.spot.z - q.z), `${g.sim.simTime.toFixed(2)} s`).toBeLessThan(0.01);
+        }
+      else
+        was = [...home.brains.values(), ...away.brains.values()]
+          .filter((b) => b.job === 'base')
+          .map((b) => ({ b, x: b.spot.x, z: b.spot.z }));
+    }
+    expect(sets).toBeGreaterThan(4);
   });
 });
