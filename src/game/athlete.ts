@@ -222,6 +222,8 @@ export class Athlete {
   splitT = -10;
   /** a low stance, 0..1 (set by the AI while it covers its hitter, or waits behind a ball it is sent to pass; the animator eases into it, no effect on movement) */
   low = 0;
+  /** the ball on its way is this AI player's to pass or dig: only then do the arms go to a hard one before the press (set by the AI; the animator only) */
+  sent = false;
   /** a ball is in play, 0..1 (set by the game; the animator's ready stance: `CHARACTER.loose`, no effect on movement) */
   alert = 0;
   /** how far above the hands' spot the arms go up for the ball now coming (m; an AI setter's tight pass, `CONTACT.setReachUp`; the animator only) */

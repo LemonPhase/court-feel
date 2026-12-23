@@ -58,6 +58,8 @@ function dig(d: Dig, see?: (t: number, v: AthleteView, a: Athlete) => void) {
     if (!a.action && !s.touches.length && t >= T - (d.lead ?? 0.14)) a.startAction('pass', t);
     if (!d.you && a.action && !a.action.resolved) sim.contact.tryPass(a, a.action);
     a.low = t < T ? 1 : 0;
+    // (its team has sent it to the ball)
+    a.sent = !d.you && t < T;
     const touch = s.touches[0];
     if (d.run) {
       const on = t > T - 0.5 && !touch;

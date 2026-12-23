@@ -305,6 +305,8 @@ export class AthleteView {
   private passAct: Athlete['action'] = null;
   private readonly passAt = new THREE.Vector3();
   private overIt = false;
+  /** how far out of reach of the arms that ball stays (m, `ContactSystem.passGap`; 0: they get to it) */
+  private outOfReach = 0;
   /** your own body getting low for a ball coming at you, 0 or 1 (an AI player's brain says so: `Athlete.low`) */
   private passSoon = 0;
   /**
@@ -2668,7 +2670,8 @@ export class AthleteView {
     const w = _s9.set(v.x - a.vel.x * run, v.y, v.z - a.vel.z * run);
     if (run > 0) t = this.ballArrival(zone, out, w);
     const speed = Math.hypot(v.x, v.y, v.z);
-    const front = 0.6 * (CONTACT.passRadius + this.passHelp + clamp01((speed - 14) / 10) * CONTACT.digLunge);
+    const reach = CONTACT.passRadius + this.passHelp + clamp01((speed - 14) / 10) * CONTACT.digLunge;
+    const front = 0.6 * reach;
     const side = this.worldToBody(_s5.subVectors(out, a.rpos), _s5).x < 0 ? -1 : 1;
     const beside = this.bodyToWorld(side * CONTACT.sideReach, 0.3 * this.H, CONTACT.sideFwd, _s5).add(a.rpos);
     if (out.distanceTo(zone) > front) {
@@ -2680,14 +2683,17 @@ export class AthleteView {
     }
     // a hard ball over the platform is met where it goes through the arms' plane in front of the body (`highGap`)
     this.overIt = false;
+    let away = Math.min(out.distanceTo(zone), out.distanceTo(beside));
     if (comesAt(v)) {
       const th = highMeet(p, w, a.rpos, a.ryaw, a.height, _s6);
-      if (th >= 0 && this.highGap(_s6) < Math.min(out.distanceTo(zone), out.distanceTo(beside))) {
+      if (th >= 0 && this.highGap(_s6) < away) {
         this.overIt = true;
+        away = this.highGap(_s6);
         out.copy(_s6);
         t = th;
       }
     }
+    this.outOfReach = Math.max(0, away - reach);
     // (only over the last of its way in: further out the step it falls on is anybody's guess)
     if (t <= 0 || t > CHARACTER.meet.by) return t;
     const step = 1 / SIM.hz;
@@ -2725,6 +2731,7 @@ export class AthleteView {
       const inFront = comesAt(v) && atArms(_s7.subVectors(at, a.rpos).dot(ahead) - by, comes);
       if (d > CONTACT.centred && later < d && !inFront) continue;
       this.overIt = way === 2;
+      this.outOfReach = Math.max(0, d - reach);
       out.copy(at);
       return u;
     }
@@ -2791,7 +2798,7 @@ export class AthleteView {
     let speed = 0;
     this.passSoon = 0;
     // a hard ball coming at an AI defender with nothing else in hand
-    const hard = !a.isUser && !a.action && a.state === 'ground' && !!a.ballVel && comesAt(a.ballVel);
+    const hard = a.sent && !a.action && a.state === 'ground' && !!a.ballVel && comesAt(a.ballVel);
     let early = false;
     const resolved = !!cur && cur.resolved && cur.contactT > 0;
     if (cur !== this.passAct && (resolved || !cur)) {
@@ -2804,7 +2811,9 @@ export class AthleteView {
       const zone = this.passZone ? _s4.copy(this.passZone) : this.bodyToWorld(at.x, at.y, at.z, _s4).add(a.rpos);
       const t = this.passMeet(zone, tr, _arrive);
       if (t > 0) speed = Math.hypot(a.ballVel.x, a.ballVel.y - BALL.gravity * t, a.ballVel.z);
-      if (t > 0 && (this.overIt || _arrive.distanceTo(zone) < P.base.near)) {
+      // (nor does anyone go up for one over the platform that is somebody else's, or flies by out of reach)
+      const up = (!!cur || a.isUser || a.sent) && this.outOfReach <= AI.goFor.short;
+      if (t > 0 && (this.overIt ? up : _arrive.distanceTo(zone) < P.base.near)) {
         seen = true;
         tBall = t;
         this.worldToBody(_s3.set(a.ballVel.x, a.ballVel.y - BALL.gravity * t, a.ballVel.z), vin);
@@ -2813,7 +2822,7 @@ export class AthleteView {
         at.lerp(_s5, 1 - smoothstep(P.base.soon * 0.7, P.base.soon, t));
         // you, in third person, get low for a ball coming at you off the net (in first person your eyes ride on this body)
         if (a.isUser && !this.hideHead && t < P.base.soon && vin.z < -P.base.fast) this.passSoon = 1;
-        early = hard && vin.z < -P.base.fast;
+        early = hard && this.outOfReach <= AI.goFor.short && vin.z < -P.base.fast;
       }
     }
     const vout = _s6;

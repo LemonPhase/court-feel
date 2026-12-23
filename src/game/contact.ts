@@ -878,6 +878,43 @@ export class ContactSystem {
     return out.set(a.pos.x + f.x * K.ahead + r.x * lat, a.pos.y + up, a.pos.z + f.z * K.ahead + r.z * lat);
   }
 
+  /** how far a ball at `b` is from arms at `Q` (m): less, for one under them (forgiving for low digs) */
+  private fromArms(Q: V3, b: V3): number {
+    const dy = b.y - Q.y;
+    return Math.hypot(b.x - Q.x, dy * (dy < 0 ? 0.6 : 1), b.z - Q.z);
+  }
+
+  /** how far `a`'s arms reach a ball on the feet (m): a hard-driven one gives a little more (a lunge), the same for everyone */
+  private passReach(a: Athlete): number {
+    return CONTACT.passRadius + this.passHelp(a) + clamp01((this.host.ball.speed() - 14) / 10) * CONTACT.digLunge;
+  }
+
+  /**
+   * How far out of reach of `a`'s arms the ball stays (m; 0: they get to it), on the feet and running on as now, at its
+   * nearest over the next `within` s. Whether there is anything to go for: `tryPass` says whether it is met.
+   */
+  passGap(a: Athlete, within: number): number {
+    const h = this.host;
+    const pred = h.ball.ensurePrediction(h.env);
+    const at = this._next;
+    let near = Infinity;
+    for (let u = 0; u <= within; u += 1 / SIM.hz) {
+      pred.posAt(h.simTime + u, at);
+      at.x -= a.vel.x * u;
+      at.z -= a.vel.z * u;
+      near = Math.min(
+        near,
+        this.fromArms(this.platformPoint(a, this._q, at), at),
+        this.fromArms(this.sidePlatformPoint(a, 1, this._q), at),
+        this.fromArms(this.sidePlatformPoint(a, -1, this._q), at),
+      );
+      const up = (at.y - a.pos.y) / a.height;
+      if (up > CONTACT.highDig.from && up <= CONTACT.highDig.top && comesAt(h.ball.state.v))
+        near = Math.min(near, this.fromArms(this.highPoint(a, this._q, at), at));
+    }
+    return Math.max(0, near - this.passReach(a));
+  }
+
   /** how much further (m) than the arms alone the aim assist lets `a`'s platform reach */
   passHelp(a: Athlete): number {
     return this.host.aimAssist(a) * 0.25;
@@ -990,21 +1027,10 @@ export class ContactSystem {
     // their block is a stuff kept off the floor)
     const stuffed = covered && !ball.lastTouch?.recycle;
     const P = hands ? this.handsPoint(a, this._p) : this.platformPoint(a, this._p);
-    const assist = h.aimAssist(a);
-    // hard-driven balls: a little extra reach (a lunge), the same for everyone; a dive reaches
-    // further with one arm out (`CONTACT.diveOut.reach`)
-    const hard = clamp01((ball.speed() - 14) / 10);
     const diving = a.state === 'dive';
-    const r =
-      (hands ? CONTACT.setRadius : CONTACT.passRadius) +
-      (hands ? assist * 0.25 : this.passHelp(a)) +
-      hard * CONTACT.digLunge +
-      (diving ? CONTACT.diveOut.reach : 0);
-    // forgiving vertically for low digs
-    const dist = (Q: THREE.Vector3, b: V3 = bp) => {
-      const dy = b.y - Q.y;
-      return Math.hypot(b.x - Q.x, dy * (dy < 0 ? 0.6 : 1), b.z - Q.z);
-    };
+    // (a dive reaches further with one arm out, `CONTACT.diveOut.reach`; the hands and the platform get the same help)
+    const r = this.passReach(a) + (hands ? CONTACT.setRadius - CONTACT.passRadius : 0) + (diving ? CONTACT.diveOut.reach : 0);
+    const dist = (Q: THREE.Vector3, b: V3 = bp) => this.fromArms(Q, b);
     let d = dist(P);
     let form: PassForm = diving ? 'dive' : hands ? 'hands' : 'platform';
     let beside: 1 | -1 = 1;
