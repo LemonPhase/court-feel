@@ -15,6 +15,19 @@ import { atArms, comesAt } from '../game/digForm';
 import { passHeight } from '../game/firstTouch';
 import { fallKnee, fallTime, handWrist, highMeet, toFloor, wingWrist } from './digMotion';
 import { DIVE, diveClock, diveKeys, divePose, newDivePose } from './diveMotion';
+import {
+  clearance,
+  goRound,
+  rolled,
+  rollToReach,
+  setAnkle,
+  startStep,
+  stepLeft,
+  swingFoot,
+  takeFoot,
+  turnFoot,
+  type FootState,
+} from './footing';
 import { ankleFloor, hurdleArm, hurdleFoot, hurdleLean, trailOut, type HurdleFoot } from './hurdleMotion';
 import { duckPose } from './duckMotion';
 import { orientBone, setWorldQuat, softReach, twoBoneIK } from './ik';
@@ -36,8 +49,8 @@ import {
 /**
  * Procedural animation for one athlete. Every frame:
  *  1. torso pose (crouch, lean, twist) from locomotion + state + action
- *  2. feet: planted world positions with stepping (idle), distance-driven
- *     gait cycle (moving), a two-step plant (jump load), body-relative in air
+ *  2. feet: planted world positions, with a step now and then (idle) or a
+ *     gait cycle's (moving), a two-step plant (jump load), body-relative in air
  *  3. arms: wrist targets authored relative to the shoulders and blended per
  *     situation; the hitting hand is IK'd onto the actual contact point
  *  4. head look-at towards the ball
@@ -59,27 +72,6 @@ interface ArmState {
   rate: number;
   /** wrist flexion (rad): + snaps the fingers over towards the palm, - cocks the hand back */
   flex: number;
-}
-
-interface FootState {
-  plant: V; // world
-  stepping: boolean;
-  from: V;
-  to: V;
-  t: number;
-  dur: number;
-  cur: V; // world, current target (ankle)
-  pitch: number;
-  /** how far up (rad) a pass has its heel */
-  heel: number;
-  /** ...and how much of that its ankle asks for, bent as far as it goes (rad) */
-  bent: number;
-  /** how high (m) the step under way lifts the foot */
-  lift: number;
-  /** how far (rad) the toes are turned out beyond a standing foot's */
-  out: number;
-  /** the step under way is a step on the spot (`CHARACTER.rhythm`): drawn only, never heard, and it keeps its own small offset */
-  onSpot: boolean;
 }
 
 /** where in a hand set the body is this frame (one for the trunk, the legs and both arms) */
@@ -377,7 +369,16 @@ export class AthleteView {
   onFootstep: ((a: Athlete, speed: number) => void) | null = null;
   /** height of the net's top edge (the game keeps it current): hands stay off the net below it */
   netTop: number = COURT.netHeightMen;
-  private stepToggle = 0;
+  /** the feet were last placed from where they stand (`footing.ts`); under way (walking, running, side-stepping); and side-stepping */
+  private footed = false;
+  private moving = false;
+  /** the run has the body more than a pass or a fall does */
+  private runs = false;
+  /** how long (s) until the ball a pass is for is met (0: it has been) */
+  private toBall = Infinity;
+  private sided = false;
+  /** which way it last went, ahead (1) or back (-1): running across the body, the leg that passes in front */
+  private ahead = 1;
   /** world position of each palm (for FX: hand flashes, contact) */
   readonly palmR = v3();
   readonly palmL = v3();
@@ -402,18 +403,22 @@ export class AthleteView {
     this.arms = [mkArm(), mkArm()];
     const mkFoot = (): FootState => ({
       plant: v3(),
+      yaw: 0,
       stepping: false,
-      heel: 0,
       bent: 0,
       from: v3(),
+      fromYaw: 0,
       to: v3(),
-      t: 0,
+      u: 0,
       dur: 0.16,
+      round: 0,
+      first: false,
       cur: v3(),
       pitch: 0,
       lift: 0,
       out: 0,
       onSpot: false,
+      quiet: false,
     });
     this.feet = [mkFoot(), mkFoot()];
     const digitsOf = (L: 'L' | 'R') => DIGITS.flatMap((d) => [this.rig.bones[`${d}${L}`], this.rig.bones[`${d}Tip${L}`]]);
@@ -557,8 +562,11 @@ export class AthleteView {
       const f = this.feet[i];
       this.stanceFoot(s, f.plant);
       f.cur.copy(f.plant);
+      f.yaw = this.footYaw(s);
+      f.pitch = 0;
       f.stepping = false;
     }
+    this.footed = true;
     this.lastPos.copy(a.rpos);
     this.velS.set(0, 0, 0);
   }
@@ -585,6 +593,19 @@ export class AthleteView {
     out.z += a.rpos.z;
     out.y = this.rig.dims.ankleY;
     return out;
+  }
+
+  /** where a foot stands: in a pass's own base (passMotion.ts), or the stance */
+  private standFoot(i: number, s: number, out: V): V {
+    if (!this.pm.stance) return this.stanceFoot(s, out);
+    const a = this.athlete;
+    this.bodyToWorld(this.pm.feet[i].lat, 0, this.pm.feet[i].fwd, out);
+    return out.set(a.rpos.x + out.x, this.rig.dims.ankleY, a.rpos.z + out.z);
+  }
+
+  /** the way a foot points with the body square over it: a little out */
+  private footYaw(s: number): number {
+    return this.yaw - s * (0.12 + this.feet[s < 0 ? 0 : 1].out);
   }
 
   // ------------------------------------------------------------ update
@@ -647,11 +668,6 @@ export class AthleteView {
       if (st === 'land') {
         this.landT = tr;
         this.landImpact = clamp01(a.landImpact / 4.5);
-        // feet touch down where they are
-        for (const f of this.feet) {
-          f.plant.set(f.cur.x, rig.dims.ankleY, f.cur.z);
-          f.stepping = false;
-        }
       }
       if (st === 'load') this.loadFeetInit = false;
       if (st === 'dive') {
@@ -706,6 +722,7 @@ export class AthleteView {
     this.gaitW = lerp(this.gaitW, gTarget, damp(sprint > 0.5 || (this.pm.stance && !this.pm.touched) ? 20 : 10, dt));
     // (and a body going down after one is not running any more)
     const g = this.gaitW * (1 - this.pm.fallW);
+    this.runs = g >= 0.5;
 
     // locomotion
     if (st === 'ground' || st === 'land') {
@@ -1078,7 +1095,7 @@ export class AthleteView {
     this.root.updateMatrixWorld(true);
 
     // ================================================== legs
-    this.updateLegs(dt, tr, speed, vLocal, g);
+    this.updateLegs(dt, tr, speed, vLocal);
     this.measureBody();
 
     // ================================================== arms
@@ -1101,7 +1118,7 @@ export class AthleteView {
   }
 
   // ------------------------------------------------------------ legs
-  private updateLegs(dt: number, tr: number, speed: number, vLocal: V, g: number): void {
+  private updateLegs(dt: number, tr: number, speed: number, vLocal: V): void {
     const a = this.athlete;
     const H = this.H;
     const B = this.rig.bones;
@@ -1208,11 +1225,13 @@ export class AthleteView {
         for (let i = 0; i < 2; i++) {
           const s = i === 0 ? -1 : 1;
           const f = this.feet[i];
-          f.from.copy(f.cur);
+          if (!this.footed) takeFoot(f, d);
+          startStep(f);
           const fwd = lead + (s !== hs ? 0.06 * H : -0.01 * H);
           this.bodyToWorld(s * 0.12 * H, 0, fwd, _t3);
           f.to.set(a.rpos.x + _t3.x, ankleY, a.rpos.z + _t3.z);
         }
+        this.footed = true;
       }
       for (let i = 0; i < 2; i++) {
         const s = i === 0 ? -1 : 1;
@@ -1220,10 +1239,15 @@ export class AthleteView {
         const t0 = s === hs ? 0 : 0.035;
         // (a foot far behind takes as long as a leg does to swing it through)
         const p = smooth01((a.loadT - t0) / clamp(f.from.distanceTo(f.to) / CHARACTER.limbs.foot, 0.075, 0.13));
-        f.cur.lerpVectors(f.from, f.to, p);
-        f.cur.y += Math.sin(Math.PI * p) * 0.05 * H * (p < 1 ? 1 : 0);
+        f.plant.lerpVectors(f.from, f.to, p);
+        f.plant.y += Math.sin(Math.PI * p) * 0.05 * H * (p < 1 ? 1 : 0);
         f.pitch = lerp(f.pitch, -0.15 * (1 - p), damp(20, dt));
-        f.plant.copy(f.to);
+        if (p < 1) f.yaw = f.fromYaw + wrapAngle(this.footYaw(s) - f.fromYaw) * p;
+        else {
+          turnFoot(f, d, this.footYaw(s), dt);
+          rollToReach(f, d, this.hipJoint(i, _f1), dt);
+        }
+        setAnkle(f, d);
         f.stepping = false;
       }
     } else {
@@ -1244,11 +1268,33 @@ export class AthleteView {
       // a move across the body is a side step: lead foot out, trail foot in, never crossing
       const SH = CHARACTER.shuffle;
       const shuffleOn = smoothstep(SH.from, SH.full, Math.abs(dirLat)) * (1 - a.sprint);
-      this.shuffleW = lerp(this.shuffleW, shuffleOn, damp(SH.rate, dt));
+      const F = CHARACTER.footing;
+      // (in a pass its own feet carry the body, until the run has it: a lunge, a step back or a fall is not a walk)
+      const moving = this.pm.stance ? this.runs : speed > (this.moving ? F.still : F.go);
+      // (from a stand there is no run to go over from)
+      this.shuffleW = lerp(this.shuffleW, shuffleOn, moving && !this.moving ? 1 : damp(SH.rate, dt));
       const Cs = clamp(speed / SH.hz, SH.min * H, SH.max * H);
       this.shufflePhase = (this.shufflePhase + (speed * dt) / Cs) % 1;
       const shW = Math.max(SH.width * H, Cs / 4 + SH.gap * H);
       const leadS = dirLat < 0 ? -1 : 1;
+      // setting off, or going over from a run to a side step, the foot left behind goes first
+      if (!this.footed) for (const f of this.feet) takeFoot(f, d);
+      this.footed = true;
+      const sided = this.shuffleW > 0.5;
+      if (moving && (!this.moving || sided !== this.sided)) {
+        const i = this.firstFoot(sided, dirLat, dirFwd, shW);
+        this.stepOff(i, sided, leadS, duty);
+        if (!this.moving && !this.feet[i].stepping) {
+          startStep(this.feet[i]);
+          this.feet[i].first = true;
+        }
+      }
+      this.moving = moving;
+      this.sided = sided;
+      // each foot has its own side of the way it goes: running across the body the legs pass each other, one in front
+      if (Math.abs(dirFwd) > F.across) this.ahead = Math.sign(dirFwd);
+      if (moving && !sided) this.bodyToWorld(dirFwd * this.ahead, 0, -dirLat * this.ahead, _n1);
+      else this.bodyToWorld(1, 0, 0, _n1);
       // stepping on the spot, waiting for the ball (not you, not in a set's stance or a cover's crouch)
       const Rh = CHARACTER.rhythm;
       const Lo = CHARACTER.loose;
@@ -1261,150 +1307,161 @@ export class AthleteView {
         const i = this.setStep || (this.pm.stance && this.pm.outTo > 0) ? 1 - k : k;
         const s = i === 0 ? -1 : 1;
         const f = this.feet[i];
-        // ---- idle: planted with stepping
-        if (g < 0.5) {
-          const desired = this.stanceFoot(s, _t3);
-          const other = this.feet[1 - i];
-          // a pass's own feet (passMotion.ts): out into the base with a hop, a step out under a wide ball
-          const pf = this.pm.stance ? this.pm.feet[i] : null;
-          if (pf) {
-            this.bodyToWorld(pf.lat, 0, pf.fwd, desired);
-            desired.set(a.rpos.x + desired.x, ankleY, a.rpos.z + desired.z);
-          }
-          f.out = lerp(f.out, pf ? pf.toes : 0, damp(12, dt));
+        // a pass's own feet (passMotion.ts): out into the base with a hop, a step out under a wide ball
+        const pf = !moving && this.pm.stance ? this.pm.feet[i] : null;
+        // (the last step of a run into a dig is that step out too: the knee makes room for the arms)
+        const last = this.pm.stance && this.toBall < CHARACTER.pass.step.before;
+        f.out = lerp(f.out, pf || last ? this.pm.feet[i].toes : 0, damp(12, dt));
+        // (and with no time left for another step, the leg behind stays behind: it is not brought up under the arms)
+        const stays = !!pf || (this.pm.stance && this.toBall < (this.pm.outTo === -s ? CHARACTER.pass.step.time : F.quickest));
+        const way = this.footYaw(s);
+        const hip = this.hipJoint(i, _f1);
+        const wasY = f.plant.y;
+        const other = this.feet[1 - i];
+        const wasUp = f.stepping;
+        if (!moving) {
+          // ---- idle: planted with stepping
+          const desired = this.standFoot(i, s, _t3);
           const dist = Math.hypot(desired.x - f.plant.x, desired.z - f.plant.z);
           const may = pf ? !other.stepping || this.pm.hop : !other.stepping;
+          const off = dist > (pf ? CHARACTER.pass.step.off : this.setStep ? CHARACTER.set.step : 0.2);
           if (pf?.drag) {
             // (pulled along the floor after the body, not picked up)
             f.stepping = false;
             f.plant.lerp(desired, damp(CHARACTER.dig.feet.drag, dt));
-          }
-          if (!f.stepping && !pf?.drag && may && dist > (pf ? CHARACTER.pass.step.off : this.setStep ? CHARACTER.set.step : 0.2)) {
-            f.stepping = true;
-            f.from.copy(f.plant);
-            f.to.copy(desired);
-            f.t = 0;
+          } else if (!f.stepping && may && (off || Math.abs(wrapAngle(way - f.yaw)) > F.turnStep)) {
+            startStep(f);
             f.dur = pf ? this.pm.stepTime : clamp(0.1 + dist * 0.2, 0.12, 0.22);
             f.lift = (pf ? CHARACTER.pass.step.lift : 0.045) * H;
-            f.onSpot = false;
+            // (turned round on the spot, the feet come round after the body: not a step to be heard)
+            f.quiet = !off;
           } else if (!f.stepping && !other.stepping && i === this.rhythmFoot && this.rhythmT >= rhythmEvery) {
             // a small step on the spot: up and down again, a touch forward or back of the stance
             this.rhythmT = 0;
             this.rhythmFoot = 1 - i;
-            f.stepping = true;
-            f.from.copy(f.plant);
+            startStep(f);
             const back = (Math.floor(tr * Rh.hz) + i) % 2 === 0 ? 1 : -1;
             this.bodyToWorld(0, 0, back * Rh.reach * H, f.to).add(desired);
-            f.t = 0;
             f.dur = Rh.dur;
             f.lift = Rh.lift * H;
-            f.onSpot = true;
+            f.onSpot = f.quiet = true;
           }
-          const wasY = f.cur.y;
           if (f.stepping) {
-            // (a step on the spot keeps its own small offset; any other step follows the stance)
-            if (!f.onSpot) f.to.lerp(desired, damp(10, dt));
-            f.t += dt;
-            const p = smooth01(f.t / f.dur);
-            f.cur.lerpVectors(f.from, f.to, p);
-            f.cur.y = ankleY + Math.sin(Math.PI * p) * f.lift + this.hop;
-            if (p >= 1) {
-              f.stepping = false;
-              f.plant.copy(f.to);
-              // (a step on the spot is drawn only: a waiting player's patter is not heard, and does
-              // not take the footstep sound's turn from a player who is moving)
-              if (!f.onSpot) this.onFootstep?.(a, 0.5);
-              f.onSpot = false;
-            }
-          } else {
-            f.cur.lerp(f.plant, damp(25, dt));
-            // (up on the balls of the feet at the end of a long set: the ankle rises, the toes stay down)
-            f.cur.y = ankleY + this.hop + this.setLift;
+            // (a step on the spot keeps its own small offset; any other step goes to where the stance will be)
+            // (and a pass's to the place it has on the floor)
+            const want = f.onSpot ? f.to : pf ? desired : desired.addScaledVector(a.vel, stepLeft(f));
+            const down = swingFoot(f, d, hip, a.vel, want, way, dt);
+            const lift = Math.max(clearance(f, H), Math.sin(Math.PI * smooth01(f.u)) * f.lift);
+            f.plant.y = approach(f.plant.y, ankleY + lift, F.raise * dt);
+            // (a step on the spot is drawn only: a waiting player's patter is not heard, and does
+            // not take the footstep sound's turn from a player who is moving)
+            if (down && !f.quiet) this.onFootstep?.(a, 0.5);
           }
-          if (pf) this.pullAlong(i, f);
-          // (only a set's heels come up and down this quickly: any other planted foot flattens as it did)
-          const toes = Math.asin(clamp01(this.setLift / (CHARACTER.set.toeLever * (d.footLen - d.heel))));
+          // (up on the balls of the feet at the end of a long set: the ankle rises, the toes stay down.
+          // Only a set's heels come up and down this quickly: any other planted foot flattens as it did)
+          const toes = Math.asin(clamp01(this.setLift / (d.footLen - d.heel)));
           // (the far foot of a step out is up on its toes, the ankle over them)
           const heel = Math.max(pf && !f.stepping ? pf.heel : 0, f.bent);
-          // (it comes down as it went up, stepping or not)
-          f.heel = lerp(f.heel, heel, damp(f.bent > 0 ? CHARACTER.pass.ankle.foot : 10, dt));
-          if (f.heel > 1e-3) f.cur.y += (d.footLen - d.heel) * Math.sin(f.heel);
-          // (a dig on the run that ends in a fall catches a foot in mid-stride: it comes down, it is not put there)
-          if (this.pm.fallW > 0) f.cur.y = Math.max(f.cur.y, wasY - CHARACTER.dig.footDown * dt);
-          f.pitch = lerp(
-            f.pitch,
-            Math.max(toes, heel),
-            damp(this.sm.on ? CHARACTER.set.heelRate : f.bent > 0 ? CHARACTER.pass.ankle.foot : 10, dt),
-          );
+          // (down from a jump on the balls of the feet, the heels come down at once)
+          const flat = this.sm.on ? CHARACTER.set.heelRate : f.bent > 0 ? CHARACTER.pass.ankle.foot : st === 'land' ? F.landed : 10;
+          f.pitch = lerp(f.pitch, Math.max(toes, heel), damp(flat, dt));
         } else {
-          // ---- moving: distance-driven foot trajectories (no sliding)
-          f.out = lerp(f.out, 0, damp(12, dt));
+          // ---- moving: each foot is put down ahead and stays there while the body goes on over it
           const ph = (this.gaitPhase + (s > 0 ? 0 : 0.5)) % 1;
-          let along: number;
-          let lift: number;
-          let pitch: number;
           const on = clamp01(speed / G.bobFull);
           const strike = lerp(G.strike, G.runStrike, rw);
-          if (ph < duty) {
-            // heel first, flat, then onto the toes (the ankle rises as the heel comes up)
-            const u = ph / duty;
-            along = (0.5 - u) * duty * C;
-            pitch = u < G.flat ? -strike * (1 - u / G.flat) : u < 1 - G.heelOff ? 0 : G.toeOff * ((u - (1 - G.heelOff)) / G.heelOff);
-            const k = pitch * on;
-            lift = k > 0 ? (d.footLen - d.heel) * Math.sin(k) : d.heel * Math.sin(-k);
-          } else {
-            // the swing: highest early, the heel up behind the body, then the leg reaches out
-            const u = (ph - duty) / (1 - duty);
-            along = lerp(-0.5, 0.5, smooth01(u)) * duty * C;
-            lift = Math.sin(Math.PI * Math.pow(u, G.kick)) * lerp(G.walkLift, lerp(G.runLift, G.sprintLift, sprintW), rw) * H * on;
-            pitch = lerp(G.toeOff, -strike, u);
-          }
-          // (as low as he is for a hard one, the foot only skims through under him)
-          const PB = CHARACTER.pass.base;
-          lift *= lerp(1, CHARACTER.pass.step.skim, this.pm.w * smoothstep(PB.drop[2], CHARACTER.pass.drops[1], this.pm.pose.drop / H));
-          const braking = this.pm.stance && !this.pm.touched ? 1 - smoothstep(PB.brake[1], PB.brake[0], speed) : 0;
-          const baseLat = s * lerp(lerp(G.walkWidth, G.runWidth, rw), this.pm.by(PB.foot) * 0.8, braking) * H;
-          let lat = baseLat + dirLat * along;
-          let fwd = dirFwd * along + 0.02 * H;
           const sw = this.shuffleW;
-          if (sw > 0) {
-            // the side step: the lead foot moves in the first half of the pair, the trail foot in the
-            // second; the body goes on steadily, so each foot's way from the body is its step less the
-            // body's travel. The offsets put each foot's average at its own side of the stance.
-            const u = this.shufflePhase;
-            const lead = s === leadS;
-            const v = lead ? 2 * u : 2 * u - 1;
-            const moved = lead ? (u < 0.5 ? smooth01(v) : 1) : u < 0.5 ? 0 : smooth01(v);
-            const way = Cs * (moved - u) + (lead ? -Cs / 4 : Cs / 4);
-            const shLat = s * shW + dirLat * way;
-            const shFwd = dirFwd * way + 0.02 * H;
-            lat = lerp(lat, shLat, sw);
-            fwd = lerp(fwd, shFwd, sw);
-            const shLift = v > 0 && v < 1 ? Math.sin(Math.PI * v) * SH.lift * H : 0;
-            lift = lerp(lift, shLift, sw);
-            pitch = lerp(pitch, 0, sw);
+          let pitch: number;
+          // the side step: the lead foot moves in the first half of the pair, the trail foot in the second
+          const v = s === leadS ? 2 * this.shufflePhase : 2 * this.shufflePhase - 1;
+          const up = sided ? v >= 0 && v < 0.5 : ph >= duty && ph < (1 + duty) / 2;
+          // how long the step takes (s)
+          const dur = Math.max(F.quickest, (sided ? Cs / (2 * speed) : ((1 - duty) * 2) / hz) * (f.first ? F.first : 1));
+          // (slower than a run, one foot is always down)
+          if (!f.stepping && up && !stays && (rw > 0 || !other.stepping)) startStep(f);
+          if (f.stepping) {
+            f.dur = f.u === 0 ? dur : approach(f.dur, dur, F.hurry * dt);
+            // (the last step into a dig is down as the ball is there)
+            if (this.pm.stance && this.toBall > 0 && this.toBall < stepLeft(f))
+              f.dur = Math.max(F.quickest, this.toBall / Math.max(1 - f.u, 0.1));
+            // where it comes down: ahead of where the body will be, by half its way back from there
+            const along = lerp(0.5 * duty * C - speed * F.behind, Cs / 4, sw);
+            // (stopping for a pass, the feet come down as wide as its base)
+            const PB = CHARACTER.pass.base;
+            const braking = this.pm.stance && !this.pm.touched ? 1 - smoothstep(PB.brake[1], PB.brake[0], speed) : 0;
+            const run = lerp(lerp(G.walkWidth, G.runWidth, rw), this.pm.by(PB.foot) * 0.8, braking);
+            const width = lerp(run * H, shW, sw);
+            this.bodyToWorld(dirLat * along, 0, dirFwd * along + 0.02 * H, _t4).addScaledVector(_n1, s * width);
+            // (slowing to a stop, in the stance it will stand in)
+            const stand = this.standFoot(i, s, _t3).sub(a.rpos);
+            _t4.lerp(stand, 1 - smoothstep(F.still, F.stride, speed));
+            // (into a dig the body goes on only until the ball is there, and a little after: it stops over this foot)
+            const goes = this.pm.stance ? Math.min(stepLeft(f), this.toBall + CHARACTER.pass.step.brakes) : stepLeft(f);
+            _t4.add(a.rpos).addScaledVector(a.vel, goes);
+            // (a side step's feet close up, and stay apart)
+            if (sided && !other.stepping) {
+              const apart = s * ((_t4.x - other.plant.x) * _n1.x + (_t4.z - other.plant.z) * _n1.z);
+              _t4.addScaledVector(_n1, s * Math.max(0, SH.close * H - apart));
+            }
+            const down = swingFoot(f, d, hip, a.vel, _t4, way, dt);
+            // the swing: highest early, the heel up behind the body, then the leg reaches out
+            const u = f.u;
+            // (as low as he is for a hard one, the foot only skims through under him)
+            const skim = lerp(
+              1,
+              CHARACTER.pass.step.skim,
+              this.pm.w * smoothstep(PB.drop[2], CHARACTER.pass.drops[1], this.pm.pose.drop / H),
+            );
+            const ankle =
+              skim * Math.sin(Math.PI * Math.pow(u, G.kick)) * lerp(G.walkLift, lerp(G.runLift, G.sprintLift, sprintW), rw) * H * on;
+            pitch = lerp(G.toeOff, -strike, u);
+            const lift = Math.max(clearance(f, H), lerp(ankle - rolled(d, f.pitch).up, Math.sin(Math.PI * u) * SH.lift * H, sw));
+            f.plant.y = approach(f.plant.y, ankleY + lift, F.raise * dt);
+            if (down) {
+              this.onFootstep?.(a, speed);
+              // (off a hop into a run both feet were in the air: the steps go on from the one that is down)
+              const early = (this.gaitPhase + (s > 0 ? 0 : 0.5)) % 1;
+              if (!sided && early > duty && early < 0.9) this.gaitPhase = s > 0 ? 0 : 0.5;
+            }
+          } else {
+            // heel first, flat, then onto the toes (the ankle rises as the heel comes up)
+            const u = Math.min(1, ph / duty);
+            pitch = u < G.flat ? -strike * (1 - u / G.flat) : u < 1 - G.heelOff ? 0 : G.toeOff * ((u - (1 - G.heelOff)) / G.heelOff);
           }
-          this.bodyToWorld(lat, 0, fwd, _t3);
           // (down to a ball in mid-stride the ankle gives as far as it goes, and then the heel comes up)
-          const heel = Math.max(0, f.bent - Math.max(0, pitch * on));
-          _t4.set(a.rpos.x + _t3.x, ankleY + lift + this.hop + (d.footLen - d.heel) * Math.sin(heel), a.rpos.z + _t3.z);
-          // (straight off a pass the feet are far apart: they come into the run, they are not whipped into it)
-          const off = this.pm.touched ? 1 - smooth01(this.pm.ts / this.pm.by(CHARACTER.pass.finish.out)) : 0;
-          const come = damp(lerp(12, 40, g * (1 - off)), dt);
-          // (and out of the wide base a foot swings no faster than a leg does)
-          const most = this.pm.stance ? Math.max(CHARACTER.pass.step.swing, 2.6 * speed) * dt : Infinity;
-          f.cur.lerp(_t4, Math.min(come, most / Math.max(1e-6, f.cur.distanceTo(_t4))));
-          f.pitch = lerp(f.pitch, pitch * on + heel, damp(heel > 0 ? CHARACTER.pass.ankle.foot : 15, dt));
-          f.plant.set(f.cur.x, ankleY, f.cur.z);
-          f.stepping = false;
-          // footstep event when a foot enters stance (a side step's pair has its own rhythm)
-          const stepIdx = Math.floor(((this.shuffleW > 0.5 ? this.shufflePhase : this.gaitPhase) * 2) % 2);
-          if (i === 0 && stepIdx !== this.stepToggle) {
-            this.stepToggle = stepIdx;
-            this.onFootstep?.(a, speed);
+          f.pitch = lerp(
+            f.pitch,
+            Math.max(pitch * on * (1 - sw), f.bent > 0 ? f.bent : -Infinity),
+            damp(f.bent > 0 ? CHARACTER.pass.ankle.foot : F.roll, dt),
+          );
+        }
+        if (!f.stepping) {
+          f.plant.y = lerp(f.plant.y, ankleY, damp(25, dt));
+          turnFoot(f, d, way, dt);
+          if (!rollToReach(f, d, hip, dt) && !stays) {
+            // the body has gone on too far for this foot: it goes after it (in a pass it is pulled along, below)
+            startStep(f);
+            f.dur = F.late;
+            f.lift = 0.045 * H;
+            if (moving) this.stepOff(i, sided, leadS, duty);
           }
         }
+        // (a dig on the run that ends in a fall catches a foot in mid-stride: it comes down, it is not put there)
+        if (this.pm.fallW > 0) f.plant.y = Math.max(f.plant.y, wasY - CHARACTER.dig.footDown * dt);
+        if (f.stepping || wasUp) goRound(f, other, d, s, _n1.x, _n1.z, dt);
+        this.offNet(f.plant, f.yaw);
+        setAnkle(f, d);
+        if (stays) this.pullAlong(i, f);
+        f.cur.y += this.hop;
       }
+    }
+    // off the floor, or down on it, the feet go with the body
+    if (st !== 'ground' && st !== 'land' && st !== 'load') {
+      this.footed = this.moving = false;
+      this.feet.forEach((f, i) => {
+        const round = wrapAngle(this.footYaw(i === 0 ? -1 : 1) - f.yaw);
+        f.yaw += clamp(round, -CHARACTER.footing.spin * dt, CHARACTER.footing.spin * dt);
+      });
     }
 
     // ---- however it got its new place, a foot goes there no faster than a leg swings (`CHARACTER.limbs`)
@@ -1418,12 +1475,11 @@ export class AthleteView {
 
     // ---- at the net: the feet stay behind the centre line (toes and all)...
     const side = a.side;
-    const atNet = Math.abs(a.rpos.x) < COURT.netHalfLength + CHARACTER.netClear.pastPost && !this.freeOfNet;
-    if (atNet) {
-      const toes = (d.footLen - d.heel) * Math.abs(Math.cos(this.yaw)) + CHARACTER.netClear.toes;
+    const atNet = this.atNet;
+    if (!this.footed || st === 'load') {
       for (const f of this.feet) {
-        if (f.cur.z * side < toes) f.cur.z = side * toes;
-        if (f.plant.z * side < toes) f.plant.z = side * toes;
+        this.offNet(f.cur, f.yaw);
+        this.offNet(f.plant, f.yaw);
       }
     }
 
@@ -1465,9 +1521,8 @@ export class AthleteView {
           .setLength(softReach(ankle.length(), shin.position.length() + foot.position.length(), st === 'dive' ? 1 : CHARACTER.limbs.knee))
           .add(hip);
         twoBoneIK(thigh, shin, foot.position, ankle, _pole);
-        // foot orientation: yaw with body (+ slight toe-out), pitch from gait/air
-        const yaw = this.yaw - s * (0.12 + f.out);
-        _q.setFromEuler(_e.set(-f.pitch, yaw, 0, 'YXZ'));
+        // foot orientation: the way it stands, or with the body (+ slight toe-out); pitch from gait/air
+        _q.setFromEuler(_e.set(-f.pitch, f.yaw, 0, 'YXZ'));
         parentInv(foot, _pq);
         foot.quaternion.copy(_pq.multiply(_q));
         if (this.loose[i] > 0) foot.quaternion.slerp(_q.setFromEuler(_e.set(-DIVE.toes, 0, 0)), this.loose[i]);
@@ -1476,7 +1531,7 @@ export class AthleteView {
           // the shin leans no further over a flat foot than an ankle bends: the heel comes up, from the next frame on
           const A = CHARACTER.pass.ankle;
           const up = shin.getWorldPosition(_t3).sub(f.cur);
-          const toe = this.bodyToWorld(s * Math.sin(0.12 + f.out), 0, Math.cos(0.12 + f.out), _t4);
+          const toe = _t4.set(-Math.sin(f.yaw), 0, -Math.cos(f.yaw));
           const over = Math.atan2(up.dot(toe), up.y) - f.pitch - A.bend;
           // (sat on the floor there is no weight on it)
           const sat = this.pm.down ? this.pm.fallW * toFloor(this.pm.down.amount) : 0;
@@ -1501,6 +1556,47 @@ export class AthleteView {
       this.netSitApplied = this.netSit;
       solve();
     }
+  }
+
+  /** at the net, on the floor or over it: the feet and the knees stay on their own side */
+  private get atNet(): boolean {
+    return Math.abs(this.athlete.rpos.x) < COURT.netHalfLength + CHARACTER.netClear.pastPost && !this.freeOfNet;
+  }
+
+  /** an ankle at the net, its foot pointing `yaw`: behind the centre line, toes and all */
+  private offNet(ankle: V, yaw: number): void {
+    if (!this.atNet) return;
+    const d = this.rig.dims;
+    const side = this.athlete.side;
+    const toes = (d.footLen - d.heel) * Math.abs(Math.cos(yaw)) + CHARACTER.netClear.toes;
+    if (ankle.z * side < toes) ankle.z = side * toes;
+  }
+
+  /** where a leg hangs from (world), with both feet on the floor */
+  private hipJoint(i: number, out: V): V {
+    (i === 0 ? this.rig.bones.thighL : this.rig.bones.thighR).getWorldPosition(out);
+    out.y -= this.hop;
+    return out;
+  }
+
+  /** the foot that goes first: one already in the air, or else the one left behind (a side step's lead foot, with the feet no wider than a stance `half` each way) */
+  private firstFoot(sided: boolean, lat: number, fwd: number, half: number): number {
+    const up = this.feet.findIndex((f) => f.stepping);
+    if (up >= 0) return up;
+    const [l, r] = this.feet.map((f) => {
+      const o = this.worldToBody(_t4.subVectors(f.plant, this.athlete.rpos), _t4);
+      return o.x * lat + o.z * fwd;
+    });
+    const behind = l < r ? 0 : 1;
+    return sided && Math.abs(l - r) < 2 * half ? 1 - behind : behind;
+  }
+
+  /** the steps go on from this foot's: it is in the air, or about to be */
+  private stepOff(i: number, sided: boolean, leadS: number, duty: number): void {
+    const f = this.feet[i];
+    const u = f.stepping ? f.u : 0;
+    if (sided) this.shufflePhase = ((i === 0 ? -1 : 1) === leadS ? 0 : 0.5) + u / 2;
+    else this.gaitPhase = (duty + (1 - duty) * u + (i === 1 ? 0 : 0.5)) % 1;
   }
 
   /**
@@ -2950,6 +3046,7 @@ export class AthleteView {
       _s4.set((SETTER_TARGET.x * a.side - from.x) / time, Math.sqrt(2 * g * up), (SETTER_TARGET.z * a.side - from.z) / time);
       this.worldToBody(_s4, vout);
     }
+    this.toBall = this.pm.touched ? 0 : tBall;
     this.pm.update({
       dt,
       tr,
