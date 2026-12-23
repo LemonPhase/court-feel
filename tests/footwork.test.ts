@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import { AI } from '../src/config';
 import { stepFacing } from '../src/ai/brain';
 import { wrapAngle, yawFromDir } from '../src/core/mathx';
+import { scene } from './scene';
 
 const F = AI.footwork;
 /** how far (rad) a facing is from the way of travel */
@@ -40,5 +41,36 @@ describe('footwork: nobody runs backwards (AI.footwork)', () => {
     expect(Math.sign(left)).toBe(1);
     // and once opened, a little the other way of the ball does not swing it round
     expect(Math.sign(stepFacing(AI.footwork, 0.1, 0, 3, 3, right))).toBe(-1);
+  });
+});
+
+// MatusGib, 2026-12-23: "a lot of micro adjustments with their entire body rotating last second"
+describe('what a player is told to face does not go there and back (`AI.footwork`, `AI.chase`)', () => {
+  it('a step back is taken facing the ball: the hips open for a longer way only, and as far as it is long', () => {
+    const back = (d: number) => Math.abs(stepFacing(F, 0, 0, d));
+    expect(back(F.square)).toBe(0);
+    expect(back(1)).toBeLessThan(0.5);
+    expect(back(3)).toBeGreaterThan(1);
+    for (let d = 0.5; d < 3; d += 0.1) expect(back(d + 0.1)).toBeGreaterThanOrEqual(back(d));
+  });
+
+  it('a passer with the time for a side step takes it, the chest to the ball; one with none turns and runs', () => {
+    /** how far (rad) the passer's body turns from the server before it passes a ball two metres across */
+    const turned = (time: number) => {
+      const s = scene({ seed: 5 });
+      const us = s.team(1, { place: 'receive' });
+      const L = us.players.get('L')!;
+      const { x, z } = L.pos;
+      const from = { x: x * 0.5, y: 3, z: -9 };
+      s.send({ from, to: { x: x + 2, y: 0.1, z }, time }, { kind: 'serve', side: -1, athlete: null });
+      let most = 0;
+      s.run(time, () => {
+        if (L.sent) most = Math.max(most, Math.abs(wrapAngle(L.yaw - Math.atan2(-(from.x - L.pos.x), -(from.z - L.pos.z)))));
+        return s.touches.length > 0;
+      });
+      return most;
+    };
+    expect(turned(1.4)).toBeLessThan(0.6);
+    expect(turned(1.1)).toBeGreaterThan(0.8);
   });
 });

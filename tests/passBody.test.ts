@@ -550,7 +550,7 @@ describe('out of a pass (`PLAYER.afterPass`)', () => {
         },
       },
     });
-    for (let f = 0; f < 60 * 150; f++) {
+    for (let f = 0; f < 60 * 200; f++) {
       g.frame();
       for (const p of passes) {
         const dt = g.sim.simTime - p.t;

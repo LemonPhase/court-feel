@@ -220,6 +220,11 @@ export class TeamPlayer implements Brain {
   private look: number | null = null;
   /** turned to run to its spot in play (`AI.footwork.keep`) */
   private running = false;
+  /** the spot it turned to run to: another one is looked at afresh */
+  private readonly ranTo: Spot = { x: 0, z: 0 };
+  /** turned to run at the ball it is sent to (`AI.chase`), and the touch it was sent off */
+  private turned = false;
+  private turnedFor: Touch | null = null;
   /** turned to jog back to its spot between points (`AI.between`) */
   private jogging = false;
   /** their hit it is to be stopped for, split step loaded, wherever it has got to (the middle back on a seam: `TeamAI.readBlockSeam`); 0: none */
@@ -536,7 +541,12 @@ export class TeamPlayer implements Brain {
     // further than a shuffle is worth (#133: "they walk, because there is time"); once turned,
     // they keep running until nearly there (`AI.footwork.keep`)
     const turnAt = hurry ? this.ai.chase.turn : this.ai.footwork.run;
-    this.running = !dig && pace >= 1 && d > turnAt + (this.running ? -this.ai.footwork.keep : this.ai.footwork.keep);
+    // (to that spot: sent to another one, it looks at that way afresh)
+    const F = this.ai.footwork;
+    const on = this.running && Math.hypot(this.spot.x - this.ranTo.x, this.spot.z - this.ranTo.z) < F.open;
+    this.running = !dig && pace >= 1 && d > (on ? Math.min(F.until, turnAt - F.keep) : turnAt + F.keep);
+    this.ranTo.x = this.spot.x;
+    this.ranTo.z = this.spot.z;
     if (pace < 1) moveTo(a, this.spot.x, this.spot.z, { face: look, arrive: 0.6, sprintDist: Infinity, urgency: pace });
     else if (this.running) moveTo(a, this.spot.x, this.spot.z, { arrive: 0.6, sprintDist: turnAt });
     // nearer, a shuffle or a side step, facing the ball (a defender reading their set: at full
@@ -761,9 +771,14 @@ export class TeamPlayer implements Brain {
         sz = to.z;
       }
     } else sz = a.side * Math.max(this.ai.dive.net * 0.5, sz * a.side);
-    // far from the spot: turn and run (no backpedalling after a tip), face the net again on arrival;
+    // far from the spot with no time for a side step: turn and run (no backpedalling after a tip), facing the ball
+    // again on arrival. With the time, or near, a side step with the chest to the ball. Once turned it stays turned
+    // until it is near: the hips don't go out and back over one step
     // sprint whenever a shuffle would not get there with the platform ready in time
-    const d = moveTo(a, sx, sz, { face: dist < 1.1 ? face : undefined, arrive: 0.35, sprintDist: 1e9 });
+    if (this.turnedFor !== lt) this.turned = false;
+    this.turnedFor = lt;
+    this.turned = dist > this.ai.chase.near && (this.turned || (dist > this.ai.chase.turn && needSpeed > a.stats.shuffleSpeed));
+    const d = moveTo(a, sx, sz, { face: this.turned ? undefined : face, arrive: 0.35, sprintDist: 1e9 });
     a.cmd.sprint = dist > 0.9 && needSpeed > a.stats.shuffleSpeed * 0.75;
     // (one draw a ball: drawn again every step, the press came on the first step whose draw was early
     // enough, so the AI's platform was nearly always early, and more so the faster the ball)
@@ -2677,12 +2692,16 @@ export class TeamAI {
         }
       }
     }
+    // (our own set is read a moment after it, `AI.cover.read`: until then nobody leaves the spot they are on, for a base
+    // spot they would be called off again to cover the hitter)
+    const setSeen = !(live && lt?.kind === 'set' && lt.side === this.side && now - lt.t < this.ai.cover.read);
     // assign everyone else to the formation (hitters get 'attack' in offense)
     const attackFlying = live && lt && lt.side !== this.side && (lt.kind === 'spike' || lt.kind === 'tip');
     for (const [slot, a] of this.players) {
       if (a.isUser || jobs.has(a)) continue;
       const held = attackFlying ? this.brains.get(a)?.readSpot : null;
-      const spot = held ?? this.anchor(form, slot, a);
+      const b = this.brains.get(a);
+      const spot = held ?? (!setSeen && b?.job === 'base' ? b.spot : this.anchor(form, slot, a));
       if (form === 'offense' && (slot === 'OH1' || slot === 'MB' || slot === 'OPP' || slot === 'OH2')) setJob(a, 'attack', spot);
       else setJob(a, 'base', spot);
     }
