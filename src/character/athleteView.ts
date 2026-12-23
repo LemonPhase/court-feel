@@ -17,7 +17,7 @@ import { fallKnee, fallTime, handWrist, highMeet, toFloor, wingWrist } from './d
 import { DIVE, diveClock, diveKeys, divePose, newDivePose } from './diveMotion';
 import { ankleFloor, hurdleArm, hurdleFoot, hurdleLean, trailOut, type HurdleFoot } from './hurdleMotion';
 import { duckPose } from './duckMotion';
-import { orientBone, setWorldQuat, twoBoneIK } from './ik';
+import { orientBone, setWorldQuat, softReach, twoBoneIK } from './ik';
 import { armUnderBall, knock, PassMotion, platformReach } from './passMotion';
 import { buildRig, type BoneName, type Kit, type Rig } from './rig';
 import {
@@ -227,6 +227,10 @@ export class AthleteView {
   /** the split step's hop this frame (m): the body and the feet leave the floor together */
   private hop = 0;
   private body = { drop: 0, spineX: 0, chestX: 0, chestY: 0, hipsY: 0, hipsX: 0, hipsZ: 0, chestZ: 0 };
+  /** the way the body is drawn facing, how fast it is turning (rad/s), and whether its feet have let go of the way they stood (`CHARACTER.turn`) */
+  private yaw = 0;
+  private turnV = 0;
+  private turning = false;
   private headYaw = 0;
   private headPitch = 0;
   private initialized = false;
@@ -296,8 +300,15 @@ export class AthleteView {
   private setStep = false;
   /** each wrist's height over its shoulder last frame (body heights): the shoulders lift with the hands */
   private armUp: [number, number] = [0, 0];
-  /** which way each elbow bent off its arm's line last frame (body: right, up, forward) */
+  /** where each elbow was last frame, from its shoulder, and each wrist, from between the feet (body: right, up, forward) */
   private elbowTo = [new THREE.Vector3(), new THREE.Vector3()] as const;
+  private handAt = [new THREE.Vector3(), new THREE.Vector3()] as const;
+  /** the way each arm went last frame, from its shoulder to its hand (body) */
+  private armLine = [new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, -1, 0)] as const;
+  /** where each foot was last frame (world) */
+  private footWas = [new THREE.Vector3(), new THREE.Vector3()] as const;
+  /** how each shoulder blade stood last frame */
+  private clavAt = [new THREE.Quaternion(), new THREE.Quaternion()] as const;
   /** the forearm pass the body is in (passMotion.ts) */
   private pm = new PassMotion();
   private readonly stood: [V, V] = [new THREE.Vector3(), new THREE.Vector3()];
@@ -426,34 +437,98 @@ export class AthleteView {
   // ------------------------------------------------------------ frames
   /** body frame (lat, up, fwd) offset -> world vector (direction only) */
   private bodyToWorld(lat: number, up: number, fwd: number, out: V): V {
-    const y = this.athlete.ryaw;
+    const y = this.yaw;
     const c = Math.cos(y);
     const s = Math.sin(y);
     return out.set(lat * c - fwd * s, up, -lat * s - fwd * c);
   }
 
   /**
-   * Where an arm (from `_f1`, its shoulder, to `target`) bends its elbow, `_pole`: a pass swings the elbow round the arm's
-   * line at a human speed (`CHARACTER.pass.elbow`). The way it is asked to bend can cross that line, and it was over in one
-   * frame then. `was` is last frame's
+   * Where arm `i` (from `_f1`, its shoulder, to `target`) bends its elbow, `_pole`: the elbow goes round the arm's line from
+   * where it was at `most` rad/s. The way it is asked to bend can cross that line, or the hand pass close by the shoulder, and
+   * the elbow was over on the other side in one frame then. The bend it had goes along with an arm that is nearly straight; a
+   * folded one's elbow stays where it was (`CHARACTER.limbs.folded`), its hand going past the shoulder
    */
-  private swingElbow(was: V, target: V, dt: number): void {
+  private swingElbow(i: number, target: V, most: number, dt: number): void {
     const line = _c1.subVectors(target, _f1).normalize();
     _pole.addScaledVector(line, -_pole.dot(line)).normalize();
-    if (this.pm.on) {
-      const from = this.bodyToWorld(was.x, was.y, was.z, _c2);
-      from.addScaledVector(line, -from.dot(line));
-      const most = CHARACTER.pass.elbow * dt;
-      if (from.lengthSq() > 1e-6 && from.normalize().angleTo(_pole) > most) {
-        const way = Math.sign(_c3.crossVectors(from, _pole).dot(line)) || 1;
-        _pole.copy(from.applyAxisAngle(line, way * most));
-      }
+    const [was, wasLine] = [this.elbowTo[i], this.armLine[i]];
+    const at = this.bodyToWorld(was.x, was.y, was.z, _c3);
+    const old = this.bodyToWorld(wasLine.x, wasLine.y, wasLine.z, _c4);
+    const from = _c2.copy(at).addScaledVector(old, -at.dot(old));
+    const [some, all] = CHARACTER.limbs.folded;
+    const folded = smoothstep(some, all, from.length() / this.rig.dims.upperArm);
+    from.applyQuaternion(_cq1.setFromUnitVectors(old, line)).lerp(at.addScaledVector(line, -at.dot(line)), folded);
+    this.worldToBody(line, wasLine);
+    if (from.lengthSq() > 1e-6 && from.normalize().angleTo(_pole) > most * dt) {
+      const way = Math.sign(_c3.crossVectors(from, _pole).dot(line)) || 1;
+      _pole.copy(from.applyAxisAngle(line, way * most * dt));
     }
-    this.worldToBody(_pole, was);
+  }
+
+  /**
+   * A hand goes no faster than one does (`CHARACTER.limbs`), measured on the body it belongs to: `target` is brought back
+   * to as far as it gets this frame from `was` (body frame, from between the feet), which it moves on. It goes round its shoulder, as
+   * an arm does, not straight across, and past it on the outside, no nearer than an elbow folds (`free`: how much of that holds)
+   */
+  private handGoes(s: number, was: V, shoulder: V, target: V, free: number, dt: number): void {
+    const { hand, fold } = CHARACTER.limbs;
+    const at = this.athlete.rpos;
+    const to = _c1.subVectors(target, shoulder);
+    const from = this.bodyToWorld(was.x, was.y, was.z, _c2).add(at).sub(shoulder);
+    const l = to.distanceTo(from);
+    if (l > hand * dt && was.lengthSq() > 0) {
+      const k = (hand * dt) / l;
+      const long = lerp(from.length(), to.length(), k);
+      _cq1.identity().slerp(_cq2.setFromUnitVectors(from.normalize(), to.normalize()), k);
+      target.copy(from.applyQuaternion(_cq1)).multiplyScalar(long).add(shoulder);
+    }
+    const off = _c2.subVectors(target, shoulder);
+    const near = fold * this.rig.dims.upperArm - off.length();
+    if (near > 0 && free > 0) {
+      off.add(this.across(s * near, _c3)).setLength(fold * this.rig.dims.upperArm);
+      target.lerp(off.add(shoulder), free);
+    }
+    this.worldToBody(was.subVectors(target, at), was);
+  }
+
+  /** a shoulder is lifted, dropped and reached with no faster than `CHARACTER.limbs.shoulder`: `was` is how its blade stood last frame */
+  private shoulderGoes(clav: THREE.Bone, was: THREE.Quaternion, most: number, dt: number): void {
+    const l = was.angleTo(clav.quaternion);
+    if (l > most * dt) {
+      clav.quaternion.copy(_cq1.copy(was).slerp(clav.quaternion, (most * dt) / l));
+      clav.updateMatrixWorld(true);
+    }
+    was.copy(clav.quaternion);
+  }
+
+  /**
+   * The body comes round to the way the play has it facing as a body does (`CHARACTER.turn`): it builds the turn up and slows into
+   * it, and one that stands does not shuffle its feet round for every little thing. Yours goes with your camera
+   */
+  private turnBody(dt: number): void {
+    const a = this.athlete;
+    const T = CHARACTER.turn;
+    const gap = wrapAngle(a.ryaw - this.yaw);
+    const put = !this.initialized || this.lastPos.distanceToSquared(a.rpos) > 4;
+    if (a.isUser || put) {
+      this.yaw = a.ryaw;
+      this.turnV = 0;
+      return;
+    }
+    if (dt <= 0) return;
+    const pace = a.state === 'dive' ? T.dive : a.sprint > 0.5 || a.action || a.sent ? T.quick : T.calm;
+    const stands = a.state === 'ground' && !a.action && a.speed < T.still;
+    this.turning = Math.abs(gap) > (stands && !this.turning ? T.slack : T.done);
+    // (as fast as it can still pull up from by the time it is there)
+    const go = Math.min(pace.most, T.ease * Math.abs(gap), Math.sqrt(2 * T.brake * pace.push * Math.abs(gap)));
+    const v = approach(this.turnV, this.turning ? Math.sign(gap) * go : 0, pace.push * dt);
+    this.turnV = v;
+    this.yaw = wrapAngle(this.yaw + v * dt);
   }
 
   private worldToBody(w: V, out: V): V {
-    const y = this.athlete.ryaw;
+    const y = this.yaw;
     const c = Math.cos(y);
     const s = Math.sin(y);
     // inverse rotation
@@ -481,7 +556,7 @@ export class AthleteView {
     this.prevVel.set(0, 0, 0);
     this.accS.set(0, 0, 0);
     this.yawRate = 0;
-    this.lastYaw = this.athlete.ryaw;
+    this.lastYaw = this.yaw;
   }
 
   /** idle stance position for a foot (world, at ankle height) */
@@ -509,7 +584,8 @@ export class AthleteView {
     // it has not landed yet. The landing's bend fades with the time since, and would grow without end
     if (this.landT > tr) this.landT = -10;
     this.root.position.copy(a.rpos);
-    this.root.rotation.y = a.ryaw;
+    this.turnBody(dt);
+    this.root.rotation.y = this.yaw;
     // split step: after a short load the whole body leaves the floor, a ballistic hop that lands on
     // their hitter's contact (the feet go up with it, below)
     const SS = AI.splitStep;
@@ -547,10 +623,10 @@ export class AthleteView {
     if (dt > 1e-3) {
       _t1.subVectors(this.velS, this.prevVel).divideScalar(dt);
       this.accS.lerp(_t1, damp(CHARACTER.loose.accRate, dt));
-      this.yawRate = lerp(this.yawRate, wrapAngle(a.ryaw - this.lastYaw) / dt, damp(CHARACTER.loose.turnRate, dt));
+      this.yawRate = lerp(this.yawRate, wrapAngle(this.yaw - this.lastYaw) / dt, damp(CHARACTER.loose.turnRate, dt));
     }
     this.prevVel.copy(this.velS);
-    this.lastYaw = a.ryaw;
+    this.lastYaw = this.yaw;
 
     // ---- state transitions
     const st = a.state;
@@ -891,7 +967,7 @@ export class AthleteView {
       spineX = lerp(spineX, st === 'air' ? 0 : -0.08, p);
       chestX = lerp(chestX, 0.0, p);
       // the shoulders turn square to the net over the feet, and the hips with them as the body folds over it
-      const square = wrapAngle(blockFacing(a, a.ryaw).yaw - a.ryaw);
+      const square = wrapAngle(blockFacing(a, this.yaw).yaw - this.yaw);
       chestY = lerp(chestY, square * (1 - press), p);
       hipsY = lerp(hipsY, square * press, p);
       // a reach to the side: the whole upper body leans into it, from the hips
@@ -941,8 +1017,8 @@ export class AthleteView {
     this.netSitApplied = 0;
     if (this.netSit > 1e-4) {
       const sd = a.side * this.netSit;
-      B.hips.position.x += -Math.sin(a.ryaw) * sd;
-      B.hips.position.z += Math.cos(a.ryaw) * sd;
+      B.hips.position.x += -Math.sin(this.yaw) * sd;
+      B.hips.position.z += Math.cos(this.yaw) * sd;
       this.netSitApplied = this.netSit;
     }
     // (turned, then leaning to a side, then folded: a block's fold is toward the net whichever way the feet are.
@@ -1129,9 +1205,10 @@ export class AthleteView {
         const s = i === 0 ? -1 : 1;
         const f = this.feet[i];
         const t0 = s === hs ? 0 : 0.035;
-        const p = smooth01((a.loadT - t0) / 0.075);
+        // (a foot far behind takes as long as a leg does to swing it through)
+        const p = smooth01((a.loadT - t0) / clamp(f.from.distanceTo(f.to) / CHARACTER.limbs.foot, 0.075, 0.13));
         f.cur.lerpVectors(f.from, f.to, p);
-        f.cur.y = ankleY + Math.sin(Math.PI * p) * 0.05 * H * (p < 1 ? 1 : 0);
+        f.cur.y += Math.sin(Math.PI * p) * 0.05 * H * (p < 1 ? 1 : 0);
         f.pitch = lerp(f.pitch, -0.15 * (1 - p), damp(20, dt));
         f.plant.copy(f.to);
         f.stepping = false;
@@ -1317,11 +1394,20 @@ export class AthleteView {
       }
     }
 
+    // ---- however it got its new place, a foot goes there no faster than a leg swings (`CHARACTER.limbs`)
+    this.feet.forEach((f, i) => {
+      const was = this.footWas[i];
+      const go = st === 'dive' ? Infinity : Math.max(CHARACTER.limbs.foot, 2.6 * a.vel.length()) * dt;
+      const l = f.cur.distanceTo(was);
+      if (l > go && was.lengthSq() > 0 && this.rootMove.lengthSq() < 0.09) f.cur.lerpVectors(was, f.cur, go / l);
+      was.copy(f.cur);
+    });
+
     // ---- at the net: the feet stay behind the centre line (toes and all)...
     const side = a.side;
     const atNet = Math.abs(a.rpos.x) < COURT.netHalfLength + CHARACTER.netClear.pastPost && !this.freeOfNet;
     if (atNet) {
-      const toes = (d.footLen - d.heel) * Math.abs(Math.cos(a.ryaw)) + CHARACTER.netClear.toes;
+      const toes = (d.footLen - d.heel) * Math.abs(Math.cos(this.yaw)) + CHARACTER.netClear.toes;
       for (const f of this.feet) {
         if (f.cur.z * side < toes) f.cur.z = side * toes;
         if (f.plant.z * side < toes) f.plant.z = side * toes;
@@ -1359,9 +1445,15 @@ export class AthleteView {
           const o = trailOut(this.hurdleU());
           this.bodyToWorld(s * lerp(0.25, 1, o), lerp(0.05, 0.5, o), lerp(1, 0.15, o), _pole);
         }
-        twoBoneIK(thigh, shin, foot.position, f.cur, _pole);
+        // (a leg is never quite straight: at its full length the knee was thrown about)
+        const hip = thigh.getWorldPosition(_f1);
+        const ankle = _f3.subVectors(f.cur, hip);
+        ankle
+          .setLength(softReach(ankle.length(), shin.position.length() + foot.position.length(), st === 'dive' ? 1 : CHARACTER.limbs.knee))
+          .add(hip);
+        twoBoneIK(thigh, shin, foot.position, ankle, _pole);
         // foot orientation: yaw with body (+ slight toe-out), pitch from gait/air
-        const yaw = this.athlete.ryaw - s * (0.12 + f.out);
+        const yaw = this.yaw - s * (0.12 + f.out);
         _q.setFromEuler(_e.set(-f.pitch, yaw, 0, 'YXZ'));
         parentInv(foot, _pq);
         foot.quaternion.copy(_pq.multiply(_q));
@@ -1482,7 +1574,7 @@ export class AthleteView {
     if (dist === 0) return;
     const hips = this.rig.bones.hips;
     // world +z * side, in the root's own frame
-    const y = this.athlete.ryaw;
+    const y = this.yaw;
     const sd = this.athlete.side * dist;
     hips.position.x += -Math.sin(y) * sd;
     hips.position.z += Math.cos(y) * sd;
@@ -1978,6 +2070,10 @@ export class AthleteView {
       }
       if (down > 0) this.swingHand(shoulder, target, this.fallHand(s, _c1), s, onFloor);
       else if (onFloor > 0) target.lerp(this.floorHand(s, _c1), onFloor);
+      // (nor the hands on the ball in a set: they are at it from the touch on, however late it was played)
+      const whips = (hitting && rate >= 80) || this.snapArms || this.hideHead || (this.sm.on && !!act?.resolved);
+      if (whips) this.worldToBody(this.handAt[i].subVectors(target, a.rpos), this.handAt[i]);
+      else this.handGoes(s, this.handAt[i], shoulder, target, (1 - handBlend) * (1 - onFloor), dt);
       this.armUp[i] = (target.y - shoulder.y) / H;
       this.clearNet(target, CHARACTER.netClear.wrist);
       // first person: keep the hand and forearm clear of the lens (a wrist sweeping past the
@@ -1991,6 +2087,7 @@ export class AthleteView {
       // a block's hands are play (docs/adr/0013): when the simulation's are further than the drawn arm
       // reaches, the shoulder goes to meet them, as a blocker's lifts and pushes forward to press
       if (act && act.kind === 'block' && handBlend > 0) this.reachShoulder(clav, s, target, handBlend);
+      this.shoulderGoes(clav, this.clavAt[i], whips ? Infinity : CHARACTER.limbs.shoulder, dt);
       this.bodyToWorld(arm.pole.x * s, arm.pole.y, arm.pole.z, _pole);
       if (pm.on) {
         // a platform's elbows bend away from its face, whichever way the arms go: that never lies along an arm, so they cannot flip
@@ -2021,8 +2118,9 @@ export class AthleteView {
       const upper = B[`upperArm${L}` as BoneName];
       const lower = B[`lowerArm${L}` as BoneName];
       const hand = B[`hand${L}` as BoneName];
-      this.swingElbow(this.elbowTo[i], target, dt);
+      this.swingElbow(i, target, whips ? Infinity : CHARACTER.limbs.elbow * (1 + onFloor), dt);
       twoBoneIK(upper, lower, hand.position, target, _pole);
+      this.worldToBody(lower.getWorldPosition(_c1).sub(this.shoulderWorld(s, _c2)), this.elbowTo[i]);
       // hand: fingers continue the forearm, palm faces forward when hitting/blocking
       lower.matrixWorld.decompose(_f2, _q, _f3);
       const fore = _f3.set(0, -1, 0).applyQuaternion(_q);
@@ -2685,7 +2783,7 @@ export class AthleteView {
     this.overIt = false;
     let away = Math.min(out.distanceTo(zone), out.distanceTo(beside));
     if (comesAt(v)) {
-      const th = highMeet(p, w, a.rpos, a.ryaw, a.height, _s6);
+      const th = highMeet(p, w, a.rpos, this.yaw, a.height, _s6);
       if (th >= 0 && this.highGap(_s6) < away) {
         this.overIt = true;
         away = this.highGap(_s6);
