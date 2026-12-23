@@ -177,8 +177,9 @@ const OVER = { x: 0, y: 0.5, z: -6.5, apex: 5.2 };
 describe('a dive (PLAYER.dive*, CONTACT.diveOut)', () => {
   it('the reach these tests place the ball by is the reach the contact system gives a diving defender', () => {
     // (`ASSIST_PASS_REACH` is a copy of an inline number: when it moves, or gets a name, read it from there)
-    expect(contactSource).toContain(
-      `CONTACT.passRadius) + assist * ${ASSIST_PASS_REACH} + hard * CONTACT.digLunge + (diving ? CONTACT.diveOut.reach : 0);`,
+    expect(contactSource).toContain(`return this.host.aimAssist(a) * ${ASSIST_PASS_REACH};`);
+    expect(contactSource.replace(/\s+/g, ' ')).toContain(
+      '(hands ? assist * 0.25 : this.passHelp(a)) + hard * CONTACT.digLunge + (diving ? CONTACT.diveOut.reach : 0);',
     );
   });
 

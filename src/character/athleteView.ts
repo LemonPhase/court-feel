@@ -9,8 +9,10 @@ import { netHand } from '../game/oneHand';
 import { SETTER_TARGET } from '../game/plays';
 import { HANDS_FWD, HANDS_UP } from '../game/setJump';
 import { pastTheNet } from '../game/netLimits';
+import type { BallPredictor } from '../physics/predict';
 import { DIGITS, FINGERS, THUMB_JOINT, thumbPath } from './hand';
-import { comesAt } from '../game/digForm';
+import { atArms, comesAt } from '../game/digForm';
+import { passHeight } from '../game/firstTouch';
 import { fallKnee, fallTime, handWrist, highMeet, toFloor, wingWrist } from './digMotion';
 import { DIVE, diveClock, diveKeys, divePose, newDivePose } from './diveMotion';
 import { ankleFloor, hurdleArm, hurdleFoot, hurdleLean, trailOut, type HurdleFoot } from './hurdleMotion';
@@ -239,6 +241,10 @@ export class AthleteView {
    * point of its path nearest these). The game keeps them current; without them the arms' own pose is used.
    */
   passZone: V | null = null;
+  /** how much further than the arms alone the platform reaches (m): your aim assist */
+  passHelp = 0;
+  /** where the ball will be, as the simulation works it out, spin and drag and all (none: it just falls) */
+  flight: BallPredictor | null = null;
   setZone: V | null = null;
   /** speed (m/s) of the ball coming into the pass or set in hand, and the direction and speed it left on */
   private ballIn = 0;
@@ -793,7 +799,9 @@ export class AthleteView {
     if (pm.fallW > 0) {
       const p = pm.fallW;
       const F = pm.fall;
-      drop = lerp(drop, this.rig.dims.hipY - F.y * H, p);
+      // (one that reached far out and low goes on down from there: it does not come up first)
+      const to = this.rig.dims.hipY - F.y * H;
+      drop = lerp(drop, F.side ? Math.max(drop, to) : to, p);
       hipsX = lerp(hipsX, F.pitch, p);
       hipsY = lerp(hipsY, F.yaw, p);
       hipsZ = lerp(hipsZ, F.roll, p);
@@ -1157,8 +1165,8 @@ export class AthleteView {
       // (`a.id * 2.3`: the same per-player tempo as the ready bounce)
       const rhythmEvery = 1 / (2 * Rh.hz * (1 + Lo.tempo * Math.sin(a.id * 2.3)));
       for (let k = 0; k < 2; k++) {
-        // (stepping into a set, the right foot goes first: "right foot forward"; the left closes after)
-        const i = this.setStep ? 1 - k : k;
+        // (stepping into a set, the right foot goes first: "right foot forward"; the left closes after. Out to a wide ball it is the near one)
+        const i = this.setStep || (this.pm.stance && this.pm.outTo > 0) ? 1 - k : k;
         const s = i === 0 ? -1 : 1;
         const f = this.feet[i];
         // ---- idle: planted with stepping
@@ -1221,6 +1229,7 @@ export class AthleteView {
             // (up on the balls of the feet at the end of a long set: the ankle rises, the toes stay down)
             f.cur.y = ankleY + this.hop + this.setLift;
           }
+          if (pf) this.pullAlong(i, f);
           // (only a set's heels come up and down this quickly: any other planted foot flattens as it did)
           const toes = Math.asin(clamp01(this.setLift / (CHARACTER.set.toeLever * (d.footLen - d.heel))));
           // (the far foot of a step out is up on its toes, the ankle over them)
@@ -1258,7 +1267,9 @@ export class AthleteView {
             lift = Math.sin(Math.PI * Math.pow(u, G.kick)) * lerp(G.walkLift, lerp(G.runLift, G.sprintLift, sprintW), rw) * H * on;
             pitch = lerp(G.toeOff, -strike, u);
           }
+          // (as low as he is for a hard one, the foot only skims through under him)
           const PB = CHARACTER.pass.base;
+          lift *= lerp(1, CHARACTER.pass.step.skim, this.pm.w * smoothstep(PB.drop[2], CHARACTER.pass.drops[1], this.pm.pose.drop / H));
           const braking = this.pm.stance && !this.pm.touched ? 1 - smoothstep(PB.brake[1], PB.brake[0], speed) : 0;
           const baseLat = s * lerp(lerp(G.walkWidth, G.runWidth, rw), this.pm.by(PB.foot) * 0.8, braking) * H;
           let lat = baseLat + dirLat * along;
@@ -1282,11 +1293,16 @@ export class AthleteView {
             pitch = lerp(pitch, 0, sw);
           }
           this.bodyToWorld(lat, 0, fwd, _t3);
-          _t4.set(a.rpos.x + _t3.x, ankleY + lift + this.hop, a.rpos.z + _t3.z);
+          // (down to a ball in mid-stride the ankle gives as far as it goes, and then the heel comes up)
+          const heel = Math.max(0, f.bent - Math.max(0, pitch * on));
+          _t4.set(a.rpos.x + _t3.x, ankleY + lift + this.hop + (d.footLen - d.heel) * Math.sin(heel), a.rpos.z + _t3.z);
           // (straight off a pass the feet are far apart: they come into the run, they are not whipped into it)
           const off = this.pm.touched ? 1 - smooth01(this.pm.ts / this.pm.by(CHARACTER.pass.finish.out)) : 0;
-          f.cur.lerp(_t4, damp(lerp(12, 40, g * (1 - off)), dt));
-          f.pitch = lerp(f.pitch, pitch * on, damp(15, dt));
+          const come = damp(lerp(12, 40, g * (1 - off)), dt);
+          // (and out of the wide base a foot swings no faster than a leg does)
+          const most = this.pm.stance ? Math.max(CHARACTER.pass.step.swing, 2.6 * speed) * dt : Infinity;
+          f.cur.lerp(_t4, Math.min(come, most / Math.max(1e-6, f.cur.distanceTo(_t4))));
+          f.pitch = lerp(f.pitch, pitch * on + heel, damp(heel > 0 ? CHARACTER.pass.ankle.foot : 15, dt));
           f.plant.set(f.cur.x, ankleY, f.cur.z);
           f.stepping = false;
           // footstep event when a foot enters stance (a side step's pair has its own rhythm)
@@ -1324,10 +1340,16 @@ export class AthleteView {
         shin.quaternion.identity();
         thigh.updateMatrixWorld(true);
         // knee points forward and slightly out (over the toes, when they are turned out)
-        this.bodyToWorld(s * (0.25 + Math.tan(f.out)), 0.05, 1, _pole);
+        this.bodyToWorld(s * (this.pm.stance ? Math.tan(0.12 + f.out) : 0.25 + Math.tan(f.out)), 0.05, 1, _pole);
         if (this.pm.fallW > 0) {
+          // (forward the legs go from in front of the body to behind it: the knee stays ahead of the leg all the way)
           const k = fallKnee(this.pm.down!, s, _t3);
-          _pole.lerp(this.bodyToWorld(k.x, k.y, k.z, _t4), this.pm.fallW);
+          const to = this.bodyToWorld(k.x, k.y, k.z, _t4);
+          if (this.pm.down!.way === 'front') {
+            const knee = this.kneeAhead(s, f.cur, thigh, _f3);
+            to.lerp(knee, smoothstep(0, 0.4, _f2.dot(this.bodyToWorld(0, 0, 1, _f1))));
+          }
+          _pole.normalize().lerp(to, this.pm.fallW);
         }
         if (st === 'dive') this.kneeAhead(s, f.cur, thigh, _pole);
         if (st === 'hurdle' && s !== a.hurdleLead) {
@@ -1566,7 +1588,8 @@ export class AthleteView {
           w.lerp(_a.lerp(_c1, pm.slow), this.lowW);
           pole.lerp(_b.lerp(_c2, pm.slow), this.lowW);
         }
-        const g = this.gaitW * (1 - 0.7 * this.lowW);
+        // (going down out of a dig the arms are no runner's any more)
+        const g = this.gaitW * (1 - 0.7 * this.lowW) * (1 - pm.fallW);
         if (g > 0.01) {
           // the arms swing opposite to the legs: walking nearly straight, more as it goes faster;
           // running bent, the hand higher in front (`CHARACTER.gait`)
@@ -1881,7 +1904,11 @@ export class AthleteView {
       }
 
       // a dive: the hand on the floor beside the body, where it landed
-      const down = pm.fallW * (pm.fall.side === s || !pm.fall.side ? pm.fall.near : pm.fall.far);
+      const its = pm.fall.side === s;
+      const down = Math.max(
+        pm.fallW * (its || !pm.fall.side ? pm.fall.near : pm.fall.far),
+        pm.handDown * (its ? 1 : CHARACTER.dig.floorHand.soon.far),
+      );
       const onFloor = Math.max(smooth01(this.floorW), down);
       mixShape(shape, SH.firm, onFloor);
 
@@ -1974,7 +2001,9 @@ export class AthleteView {
         );
       }
       // (the elbows bend up and back, close to the ribs)
-      if (onFloor > 0) _pole.lerp(this.bodyToWorld(s * 0.55, 0.75, -0.6, _c1), onFloor);
+      const [far, near] = CHARACTER.dig.floorHand.elbow;
+      const bent = Math.max(onFloor, pm.fallW * smoothstep(far, near, (target.y - a.rpos.y) / H));
+      if (bent > 0) _pole.lerp(this.bodyToWorld(s * 0.55, 0.75, -0.6, _c1), bent);
       // (its own legs and trunk are in no arm's way: a platform's two went past them together)
       const room = this.armRoom[i];
       const low = pm.on ? 1 : act || this.sm.on || st !== 'ground' ? 0 : Math.max(this.lowW, this.readyW);
@@ -1985,6 +2014,8 @@ export class AthleteView {
         target.add(this.makeRoom(room, _c1, dt));
         this.clearNet(target, CHARACTER.netClear.wrist);
       }
+      // (out of a low dig the arms hang over the floor, not into it)
+      if (pm.on) target.y = Math.max(target.y, a.rpos.y + CHARACTER.pass.floor * H * (1 - onFloor));
       const upper = B[`upperArm${L}` as BoneName];
       const lower = B[`lowerArm${L}` as BoneName];
       const hand = B[`hand${L}` as BoneName];
@@ -2230,6 +2261,8 @@ export class AthleteView {
         _k3.add(_k7).clampLength(0, wide);
       }
     pl.arm.add(this.makeRoom(this.platRoom, _k3.sub(pl.arm), dt));
+    // (and after the ball they are as long over a leg as they were beside it: out past the knee, not folded up behind it)
+    if (pm.touched) pl.arm.setLength(lerp(pl.arm.length(), wide, smooth01(pm.ts / CHARACTER.room.long)));
     // (let through between the feet, the hands stop short of the floor)
     const floor = CHARACTER.pass.floor * this.H - pl.from.y;
     if (pl.arm.y < floor) pl.arm.y = floor;
@@ -2588,9 +2621,8 @@ export class AthleteView {
    * Where the ball will be when it comes closest to `near`, flying on as it is (gravity only, which
    * is all that matters over the last half second). Returns how long until then (s).
    */
-  private ballArrival(near: V, out: V): number {
+  private ballArrival(near: V, out: V, v = this.athlete.ballVel): number {
     const p = this.athlete.ballPos!;
-    const v = this.athlete.ballVel;
     out.copy(p);
     if (!v) return 0;
     const g = BALL.gravity;
@@ -2622,8 +2654,9 @@ export class AthleteView {
    * Where and when (s from now) a forearm pass meets the ball: at its nearest to the platform in front,
    * or to one swung out to the side when it goes by too far out. The contact system
    * (`ContactSystem.tryPass`; change one and change the other) looks once a step, and has it met on the
-   * first step it is in the middle or else going away again: a spike is 0.2 m further on by then. The
-   * platform waits halfway between the two (`CHARACTER.pass.hit.late`), and the hit does the rest.
+   * first step it is in the middle or no nearer on the next: over the last of its way in that very step is found, and the arms
+   * are where the ball will be, not where it nearly was (a spike does 0.2 m a step). One on the run is
+   * somewhere else by then: `out` is where the ball will be from the body as it is then, put where the body is now.
    */
   private passMeet(zone: V, tr: number, out: V): number {
     const a = this.athlete;
@@ -2631,12 +2664,15 @@ export class AthleteView {
     const v = a.ballVel!;
     const g = BALL.gravity;
     let t = this.ballArrival(zone, out);
+    const run = t > 0 ? Math.min(1, CHARACTER.meet.runs / t) : 0;
+    const w = _s9.set(v.x - a.vel.x * run, v.y, v.z - a.vel.z * run);
+    if (run > 0) t = this.ballArrival(zone, out, w);
     const speed = Math.hypot(v.x, v.y, v.z);
-    const front = 0.6 * (CONTACT.passRadius + clamp01((speed - 14) / 10) * CONTACT.digLunge);
+    const front = 0.6 * (CONTACT.passRadius + this.passHelp + clamp01((speed - 14) / 10) * CONTACT.digLunge);
     const side = this.worldToBody(_s5.subVectors(out, a.rpos), _s5).x < 0 ? -1 : 1;
-    const beside = this.bodyToWorld(side * CONTACT.sideReach, 0.3 * this.H, 0.2, _s5).add(a.rpos);
+    const beside = this.bodyToWorld(side * CONTACT.sideReach, 0.3 * this.H, CONTACT.sideFwd, _s5).add(a.rpos);
     if (out.distanceTo(zone) > front) {
-      const ts = this.ballArrival(beside, _s6);
+      const ts = this.ballArrival(beside, _s6, w);
       if (_s6.distanceTo(beside) < out.distanceTo(zone)) {
         t = ts;
         out.copy(_s6);
@@ -2645,7 +2681,7 @@ export class AthleteView {
     // a hard ball over the platform is met where it goes through the arms' plane in front of the body (`highGap`)
     this.overIt = false;
     if (comesAt(v)) {
-      const th = highMeet(p, v, a.rpos, a.ryaw, a.height, _s6);
+      const th = highMeet(p, w, a.rpos, a.ryaw, a.height, _s6);
       if (th >= 0 && this.highGap(_s6) < Math.min(out.distanceTo(zone), out.distanceTo(beside))) {
         this.overIt = true;
         out.copy(_s6);
@@ -2656,42 +2692,69 @@ export class AthleteView {
     if (t <= 0 || t > CHARACTER.meet.by) return t;
     const step = 1 / SIM.hz;
     const first = a.time - tr;
-    let near = Infinity;
+    const lowest = a.pos.y + a.height * CONTACT.passHeight.hard;
+    const highest = a.pos.y + passHeight(a.height, speed);
+    // how far it is from the arms at `u` s from now, whichever of the three ways has it (into `at`, where it is)
+    const at = _s6;
+    const gap = (u: number, way: number, still = false) => {
+      at.set(p.x + v.x * u, p.y + v.y * u - 0.5 * g * u * u, p.z + v.z * u);
+      if (this.flight) {
+        // (from where it is now: what is worked out of a float is only a read of it)
+        this.flight.posAt(tr + u, at);
+        at.add(p).sub(this.flight.posAt(tr, _s10) as V);
+      }
+      at.x += (w.x - v.x) * u;
+      at.z += (w.z - v.z) * u;
+      if (way === 2) return this.highGap(at, still);
+      const q = way === 0 ? zone : beside;
+      const dy = at.y - (way === 0 ? clamp(at.y, lowest, highest) : q.y);
+      return Math.hypot(at.x - q.x, dy < 0 ? dy * 0.6 : dy, at.z - q.z);
+    };
+    const ahead = this.bodyToWorld(0, 0, 1, _s8);
+    const comes = -v.x * ahead.x - v.z * ahead.z;
     for (let k = Math.max(0, Math.floor((t - first) / step) - 2), end = k + 6; k < end; k++) {
       const u = first + k * step;
-      const at = _s6.set(p.x + v.x * u, p.y + v.y * u - 0.5 * g * u * u, p.z + v.z * u);
-      const far = (q: V) => {
-        const dy = at.y - q.y;
-        return Math.hypot(at.x - q.x, dy < 0 ? dy * 0.6 : dy, at.z - q.z);
-      };
-      const f = far(zone);
-      const other = f > front ? Math.min(f, far(beside)) : f;
-      const high = comesAt(v) ? this.highGap(at) : Infinity;
-      if (high < other) {
-        // (this one on the step nearest the arms)
-        const ahead = this.worldToBody(_s7.subVectors(at, a.rpos), _s7).z - CONTACT.highDig.ahead;
-        if (ahead < (-this.worldToBody(_s7.set(v.x, 0, v.z), _s7).z * step) / 2) {
-          out.copy(at);
-          break;
-        }
-      }
-      const d = Math.min(other, high);
-      if (d < near - 1e-4 && d > CONTACT.centred) near = d;
-      else {
-        out.lerp(at, CHARACTER.pass.hit.late);
-        break;
-      }
+      let way = 0;
+      let d = gap(u, 0);
+      if (d > front && gap(u, 1) < d) d = gap(u, (way = 1));
+      if (comesAt(v) && gap(u, 2) < d) d = gap(u, (way = 2));
+      // (one that is a high ball on this step is weighed as one on the next, dropped out of it or not: contact.ts does)
+      const later = gap(u + step, way, true);
+      gap(u, way);
+      const by = way === 2 ? CONTACT.highDig.ahead : way === 1 ? CONTACT.sideAhead : _s7.subVectors(zone, a.rpos).dot(ahead);
+      const inFront = comesAt(v) && atArms(_s7.subVectors(at, a.rpos).dot(ahead) - by, comes);
+      if (d > CONTACT.centred && later < d && !inFront) continue;
+      this.overIt = way === 2;
+      out.copy(at);
+      return u;
     }
     return t;
   }
 
-  /** how far a ball at `at` is from arms that go up to meet it (`ContactSystem.highPoint`; Infinity: it is not over the platform) */
-  private highGap(at: V): number {
+  /** how far a ball at `at` is from arms that go up to meet it (`ContactSystem.highPoint`; Infinity: it is not over the platform, unless it is weighed `still`) */
+  private highGap(at: V, still = false): number {
     const K = CONTACT.highDig;
     const q = this.worldToBody(_s7.subVectors(at, this.athlete.rpos), _s7);
     const h = q.y / this.H;
-    if (h <= K.from || h > K.top) return Infinity;
-    return Math.hypot(Math.max(0, Math.abs(q.x) - K.side), Math.max(0, h - K.high) * this.H, q.z - K.ahead);
+    if (!still && (h <= K.from || h > K.top)) return Infinity;
+    const over = Math.max(0, h - K.high) + 0.6 * Math.max(0, K.low - h);
+    return Math.hypot(Math.max(0, Math.abs(q.x) - K.side), over * this.H, q.z - K.ahead);
+  }
+
+  /** a foot the body has gone further from than the leg is long comes after it along the floor: the hips do not drop to it, nor does it hang in the air */
+  private pullAlong(i: number, f: FootState): void {
+    const d = this.rig.dims;
+    const hip = this.rig.bones[i === 0 ? 'thighL' : 'thighR'].getWorldPosition(_t3);
+    const leg = (d.thigh + d.shin) * CHARACTER.pass.step.leg;
+    const long = Math.sqrt(Math.max(0, leg * leg - (hip.y - f.cur.y) ** 2));
+    const away = Math.hypot(f.cur.x - hip.x, f.cur.z - hip.z);
+    if (away <= long) return;
+    const k = (away - long) / away;
+    const [x, z] = [(hip.x - f.cur.x) * k, (hip.z - f.cur.z) * k];
+    for (const p of [f.cur, f.plant, f.from]) {
+      p.x += x;
+      p.z += z;
+    }
   }
 
   /** where the two feet are, in the body's own frame */
@@ -2735,6 +2798,7 @@ export class AthleteView {
       this.passAct = cur;
       this.passAt.copy(a.rpos);
     }
+    this.overIt = resolved && cur!.form === 'high';
     if (resolved) this.worldToBody(_s3.subVectors(cur!.contactPoint, a.rpos), at);
     else if (a.ballPos && a.ballVel && (cur || a.isUser || a.low > 0 || hard)) {
       const zone = this.passZone ? _s4.copy(this.passZone) : this.bodyToWorld(at.x, at.y, at.z, _s4).add(a.rpos);
@@ -2782,6 +2846,7 @@ export class AthleteView {
       seen,
       ball: at,
       tBall,
+      over: (seen || resolved) && this.overIt,
       early,
       vin,
       vout,
@@ -3220,6 +3285,9 @@ const _s4 = v3();
 const _s5 = v3();
 const _s6 = v3();
 const _s7 = v3();
+const _s8 = v3();
+const _s9 = v3();
+const _s10 = v3();
 const _sPole = v3();
 const _aft: SetAfter = { push: 0, relax: 0, legs: 0 };
 /** one arm's set: its wrist's world target and how far it is held there, and the hand's facing */

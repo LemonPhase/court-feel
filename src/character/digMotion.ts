@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BALL, CHARACTER, CONTACT } from '../config';
+import { BALL, CHARACTER, CONTACT, PLAYER } from '../config';
 import { clamp, clamp01, lerp, smooth01, smoothstep } from '../core/mathx';
 import { comesAt, type DigFall } from '../game/digForm';
 import type { RigDims } from '../game/proportions';
@@ -12,13 +12,12 @@ import type { PassFoot, PassPose } from './passMotion';
  * a ball is dug, and whether the digger goes down, is the simulation's (digForm.ts).
  *
  * Two things live here:
- *  - the bodies that get under a hard ball above the platform: sat back behind folded forearms, turned
- *    to the side behind two level arms, upright behind the open hands. Each is worked out from where
- *    the ball is, like the platform's, and they run into each other: a ball between two is played
- *    between them;
+ *  - the bodies that get behind a hard ball above the platform: sat behind folded forearms, or upright with
+ *    the head behind the open hands, in front of the face or beside the shoulder. Each is worked out from where the
+ *    ball is, like the platform's. Which of them it is, is one or the other (digForm.ts): there is no arm between two of them;
  *  - the ways out of a hard dig: over the leg he reached with, back on the heels, forward over a low one.
  *    Each is two rows of poses, one for a body that saves itself and one for a body that goes to the
- *    floor, and `amount` is how far it is from the first to the second.
+ *    floor: from `PLAYER.digFall.down` up it is the second. Nobody hangs in between.
  *
  * Everything is in the body's own frame, from the spot it stands on: x to its right, y up, z ahead.
  */
@@ -26,10 +25,9 @@ import type { PassFoot, PassPose } from './passMotion';
 type V = THREE.Vector3;
 const D = CHARACTER.dig;
 
-/** 0..1 each: how much of the ball is played off the folded forearms, off two level arms to a side, and off the open hands (none: the platform) */
+/** 0..1 each: how much of the ball is played off the folded forearms and off the open hands (none: the platform) */
 export interface HighForm {
   wing: number;
-  swing: number;
   hands: number;
 }
 
@@ -62,56 +60,40 @@ export function highMeet(p: P3, v: P3, at: P3, yaw: number, height: number, out:
   return up > K.from && up < K.top ? t : -1;
 }
 
-/** which way a hard ball at `ball` is met; `hard`: 0..1, how fast it comes. (The three meet where digForm.ts puts the borders between them) */
-export function highForm(ball: V, H: number, hard: number, out: HighForm): HighForm {
-  const h = ball.y / H;
-  const beside = smoothstep(D.beside[0], D.beside[1], Math.abs(ball.x) / H);
-  const face = smoothstep(D.face[0], D.face[1], h);
-  const up = hard * smoothstep(D.from[0], D.from[1], h);
-  out.swing = up * beside;
-  out.hands = up * (1 - beside) * face;
-  out.wing = up * (1 - beside) * (1 - face);
-  return out;
-}
-
 /** the body behind a high ball, into `out`, which has the platform's for the same ball: as much of each as `f` has */
 export function solveHigh(ball: V, d: RigDims, f: HighForm, eyes: boolean, out: PassPose): void {
   const H = d.H;
   const h = ball.y / H;
-  const side = ball.x < 0 ? -1 : 1;
-  const off = Math.abs(ball.x);
   const shoulder = (d.hipY + d.spineY + d.spineLen + d.clavY) / H;
-  const mix = (w: number, drop: number, lat: number, fwd: number, lean: number, tip: number, roll: number, yaw: number) => {
+  const mix = (w: number, drop: number, lat: number, fwd: number, lean: number, tip: number, yaw: number) => {
     if (w <= 0) return;
     out.drop = lerp(out.drop, drop * H, w);
     out.lat = lerp(out.lat, lat, w);
     out.fwd = lerp(out.fwd, fwd * H, w);
     out.lean = lerp(out.lean, lean, w);
     out.tip = lerp(out.tip, tip, w);
-    out.roll = lerp(out.roll, roll, w);
+    out.roll = lerp(out.roll, tip, w);
     out.yaw = lerp(out.yaw, yaw, w);
   };
-  // (shares of what is left, so that the three and the platform add up to one)
+  // (shares of what is left, so that the two and the platform add up to one)
   const W = D.wing;
-  const S = D.swing;
   const N = D.hands;
   const turn = Math.atan2(ball.x, Math.max(0.15, ball.z));
-  mix(f.wing, clamp(shoulder - W.under - h, W.drops[0], W.drops[1]), ball.x * W.slide, W.fwd, eyes ? 0 : W.lean, 0, 0, -turn * W.turn);
+  mix(f.wing, clamp(shoulder - W.under - h, W.drops[0], W.drops[1]), ball.x * W.slide, W.fwd, eyes ? 0 : W.lean, 0, -turn * W.turn);
   const rest = 1 - f.wing;
-  if (rest > 1e-3)
-    mix(
-      f.swing / rest,
-      clamp(shoulder - S.under - h, S.drops[0], S.drops[1]),
-      side * Math.min(off * S.slide, S.most * H),
-      S.fwd,
-      eyes ? S.eyes : S.lean,
-      side * S.tip,
-      side * S.tip,
-      -clamp(turn * S.turn, -S.turnMax, S.turnMax),
-    );
-  const last = rest - f.swing;
-  if (last > 1e-3)
-    mix(f.hands / last, clamp(N.at - h, N.drops[0], N.drops[1]), ball.x * N.slide, N.fwd, eyes ? 0 : N.lean, 0, 0, -turn * N.turn);
+  if (rest <= 1e-3) return;
+  // the head goes to the ball, whichever side it comes by: the hips most of the way, the chest over them after it
+  const lat = ball.x * N.slide;
+  const tip = clamp((ball.x - lat) / ((d.spineLen + d.clavY) * 1.5), -N.tip, N.tip);
+  mix(
+    f.hands / rest,
+    clamp(N.at - h, N.drops[0], N.drops[1]),
+    lat,
+    N.fwd,
+    eyes ? 0 : N.lean,
+    tip,
+    -clamp(turn * N.turn, -N.turnMax, N.turnMax),
+  );
 }
 
 /**
@@ -224,6 +206,10 @@ const SIDE: Fall = {
   ],
 };
 
+/**
+ * Back from a ball at the chest or the face. Saved, one foot goes back a long step before the weight is over the heels, he comes to
+ * rest on it with the trunk upright, and the other foot follows. Or he sits down and rolls back
+ */
 const BACK: Fall = {
   on: [0.02, 0.2],
   off: [
@@ -231,22 +217,22 @@ const BACK: Fall = {
     [1.12, 1.5],
   ],
   save: [
-    [0.08, 0, 0.44, -0.04, 0.05, 0, 0, 0.04, 0, 0, 0],
-    [0.2, 0, 0.42, -0.08, 0.16, 0, 0, 0.1, 0, 0, 0],
-    [0.32, 0, 0.39, -0.1, 0.04, 0, 0, -0.08, 0, 0, 0],
-    [0.46, 0, 0.375, -0.09, -0.24, 0, 0, -0.32, 0, 0, 0],
-    [0.62, 0, 0.4, -0.06, -0.26, 0, 0, -0.28, 0, 0, 0],
-    [0.82, 0, 0.45, -0.03, -0.16, 0, 0, -0.2, 0, 0, 0],
-    [1.0, 0, 0.475, -0.05, -0.1, 0, 0, -0.18, 0, 0, 0],
-    [1.18, 0, 0.485, -0.02, -0.08, 0, 0, -0.18, 0, 0, 0],
+    [0.08, 0, 0.455, -0.01, 0.02, 0, 0, 0.02, 0, 0, 0],
+    [0.2, 0, 0.445, -0.03, 0.07, 0, 0, 0.03, 0, 0, 0],
+    [0.32, 0, 0.44, -0.05, 0, 0, 0, -0.06, 0, 0, 0],
+    [0.46, 0, 0.445, -0.05, -0.1, 0, 0, -0.14, 0, 0, 0],
+    [0.62, 0, 0.455, -0.04, -0.13, 0, 0, -0.17, 0, 0, 0],
+    [0.82, 0, 0.47, -0.02, -0.11, 0, 0, -0.18, 0, 0, 0],
+    [1.0, 0, 0.48, -0.01, -0.09, 0, 0, -0.18, 0, 0, 0],
+    [1.18, 0, 0.485, 0, -0.08, 0, 0, -0.18, 0, 0, 0],
     [1.5, 0, 0.49, 0, -0.08, 0, 0, -0.18, 0, 0, 0],
   ],
   floor: [
-    [0.08, 0, 0.41, -0.05, -0.08, 0, 0, -0.12, 0, 0, 0],
-    [0.2, 0, 0.32, -0.13, 0.02, 0, 0, -0.12, 0, 0, 0],
-    [0.34, 0, 0.175, -0.215, 0.26, 0, 0, -0.18, 0, 0.6, 0.6],
-    [0.44, 0, 0.098, -0.25, 0.42, 0, 0, -0.26, 0, 1, 1],
-    [0.58, 0, 0.09, -0.28, 0.78, 0, 0, -0.42, 0, 1, 1],
+    [0.1, 0, 0.43, -0.04, -0.08, 0, 0, -0.12, 0, 0, 0],
+    [0.24, 0, 0.345, -0.13, 0.04, 0, 0, -0.12, 0, 0, 0],
+    [0.38, 0, 0.185, -0.215, 0.26, 0, 0, -0.18, 0, 0.6, 0.6],
+    [0.47, 0, 0.102, -0.25, 0.42, 0, 0, -0.26, 0, 1, 1],
+    [0.6, 0, 0.09, -0.28, 0.78, 0, 0, -0.42, 0, 1, 1],
     [0.7, 0, 0.09, -0.275, 0.6, 0, 0, -0.46, 0, 1, 1],
     [0.84, 0, 0.105, -0.24, 0.02, 0, 0, -0.46, 0, 0.7, 0.7],
     [1.0, 0, 0.185, -0.16, -0.46, 0, 0, -0.46, 0, 0, 0],
@@ -302,14 +288,15 @@ export const newFallPose = (): FallPose => ({
   side: 0,
 });
 
-/** 0..1: a fall of `amount` is to the floor, not saved (`CHARACTER.dig.floor`) */
-export const toFloor = (amount: number): number => smoothstep(D.floor[0], D.floor[1], amount);
+/** 1: a fall of `amount` is to the floor, 0: saved. Not in between: a body half way down with nothing under it is held up by nothing */
+export const toFloor = (amount: number): 0 | 1 => (amount >= PLAYER.digFall.down ? 1 : 0);
 
 /** the body `t` s after the touch on its way out of a dig, into `out`; returns how much of the body it has (0..1) */
 export function fallPose(f: DigFall, t: number, out: FallPose): number {
   const F = FALLS[f.way];
   const k = toFloor(f.amount);
-  const at = (col: number) => lerp(curve(F.save, t, col), curve(F.floor, t, col), k);
+  const rows = k ? F.floor : F.save;
+  const at = (col: number) => curve(rows, t, col);
   const s = f.way === 'side' ? f.side : 1;
   out.side = f.way === 'side' ? s : 0;
   out.lat = s * at(1);
@@ -322,9 +309,7 @@ export function fallPose(f: DigFall, t: number, out: FallPose): number {
   out.bend = s * at(8);
   out.near = smooth01(at(9));
   out.far = smooth01(at(10));
-  const [save, floor] = F.off;
-  const from = lerp(save[0], floor[0], k);
-  const to = lerp(save[1], floor[1], k);
+  const [from, to] = F.off[k];
   // (one there is hardly any of is hardly seen)
   const much = clamp01(f.amount / D.least);
   return much * smooth01((t - F.on[0]) / (F.on[1] - F.on[0])) * (1 - smooth01((t - from) / (to - from)));
@@ -332,13 +317,12 @@ export function fallPose(f: DigFall, t: number, out: FallPose): number {
 
 /** how long after the touch a fall of `amount` has the body (s) */
 export function fallTime(f: DigFall): number {
-  const { off } = FALLS[f.way];
-  return lerp(off[0][1], off[1][1], toFloor(f.amount));
+  return FALLS[f.way].off[toFloor(f.amount)][1];
 }
 
 /**
  * The feet under a fall, into `feet` (left and right, in m, which have the dig's own), for the body `p` it has `w` of now
- * and the dig's own hips (`down` from standing, `lat` to the right, m) the rest. Returns how long a step of theirs takes (s)
+ * and the dig's own hips (`down` from standing, `lat` to the right, m) the rest; `moved`: how far the body has come back since the touch (m). Returns how long a step of theirs takes (s)
  */
 export function fallFeet(
   f: DigFall,
@@ -348,6 +332,7 @@ export function fallFeet(
   w: number,
   hips: { drop: number; lat: number },
   feet: readonly [PassFoot, PassFoot],
+  moved: number,
 ): number {
   const F = D.feet;
   const H = d.H;
@@ -377,12 +362,29 @@ export function fallFeet(
       far.heel = 0;
     }
   } else if (f.way === 'back') {
-    // a step back, and another after it; a body that sits down has no time for them
+    // a step back with the back foot, far enough to come to rest on: the body is still going there (`PLAYER.digFall.goOn`),
+    // and the foot goes to where it will be. Then the front one after it. One who sits down has no time for either
     const back = feet[1 - ahead];
     const front = feet[ahead];
-    if (t > F.first) back.fwd = lerp(back.fwd, -F.back * H, much * (1 - k));
-    if (t > F.second) front.fwd = t > up ? 0 : lerp(front.fwd, F.front * 0.5 * H, much * (1 - k));
-    if (t > up) back.fwd = -0.03 * H;
+    // (each lands under its own hip: he does not come to rest with the feet still out where he reached for the ball)
+    const under = (foot: PassFoot) => {
+      foot.lat = (foot === feet[0] ? -1 : 1) * D.base.foot * H;
+      foot.toes = D.base.toes;
+    };
+    if (k) {
+      if (t > up) [back.fwd, front.fwd] = [-0.03 * H, 0];
+    } else {
+      const to = -PLAYER.digFall.goOn.back * f.amount;
+      if (t > F.first) {
+        back.fwd = moved + lerp(back.fwd - moved, to - F.back * H, much);
+        under(back);
+      }
+      if (t > F.second) {
+        front.fwd = moved + to + F.stagger * H;
+        under(front);
+      }
+      if (t > up) back.fwd = moved + to - F.stagger * H;
+    }
   } else {
     // down over the toes: the shins go back along the floor, one leg or both
     for (let i = 0; i < 2; i++) {
@@ -405,7 +407,7 @@ export function fallFeet(
 
 /** which way the knee of the leg at `s` (1 the right) bends in a fall, into `out` (the body's frame) */
 export function fallKnee(f: DigFall, s: number, out: V): V {
-  if (f.way === 'back') return out.set(s * 0.35, 1, 0.3);
+  if (f.way === 'back') return toFloor(f.amount) ? out.set(s * 0.35, 1, 0.3) : out.set(s * 0.2, 0.05, 1);
   if (f.way === 'front') return out.set(s * 0.15, -0.15, 1);
   return s === f.side ? out.set(s * 0.65, 0.3, 1) : out.set(s * 0.1, 0.5, 0.8);
 }

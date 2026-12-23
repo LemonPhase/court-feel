@@ -717,18 +717,24 @@ export const CONTACT = {
   floatSafeCut: 0.5,
   floatSafeMin: 0.1,
   sideReach: 0.6,
+  /** the platform in front is this far ahead of the feet (m) */
+  platformAhead: 0.45,
+  /** the one at a side `sideFwd` ahead of them. A hard ball is met `sideAhead` in front of them: in front of the knee that goes out under it, not beside it */
+  sideFwd: 0.2,
+  sideAhead: 0.35,
   /**
    * A hard ball too high for a platform (over `from` of the digger's height, coming at them at `speed` m/s or more
    * along the floor: one that drops on them comes down to the platform): the arms
-   * come up to it. Beside the body (further out than `beside` of a height) both arms swing out level to that side;
-   * in front of the chest the ball goes off the folded forearms (a chicken wing); from `face` up, off
-   * the open hands (an overhand dig, FIVB 9.2.3.1 allows it on a first ball). All three meet it `ahead` m in front of the
+   * come up to it. In front of the chest the ball goes off the folded forearms (a chicken wing); from `face` up, off
+   * the open hands (an overhand dig, FIVB 9.2.3.1 allows it on a first ball). Beside the body (further out than `beside`
+   * of a height) it is the same overhand dig from the `shoulder` up, and lower down the platform swung out level: a defender takes a
+   * ball by the ear with the hands, wherever the ear is (MatusGib, 2026-12-22). All three meet it `ahead` m in front of the
    * chest, up to `side` m to its side with the feet where they are, no higher than `top`. A reflex: never
    * Perfect, and harder to send than a side dig (`firstTouch.form`). Before, no arms could play a ball
    * over 0.75 of a height: 25 of 821 hard balls into the court in 48 all-AI games came at a defender there, and 17 of
    * them were points for that alone (MatusGib, 2026-12-22: "defence where the ball isn't on the platform").
    */
-  highDig: { speed: 12, from: 0.52, ahead: 0.35, side: 0.25, beside: 0.2, face: 0.81, low: 0.55, high: 0.95, top: 1.06 },
+  highDig: { speed: 12, from: 0.52, ahead: 0.35, side: 0.25, beside: 0.2, shoulder: 0.7, face: 0.81, low: 0.55, high: 0.95, top: 1.06 },
   diveLow: 0.25,
   /** a ball this close (m) to the middle of the platform or the hands is met at once, not waited for to come nearer: it is in the middle (a dive's control counts from here, `diveOut`) */
   centred: 0.08,

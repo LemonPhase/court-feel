@@ -1,4 +1,4 @@
-import { CONTACT, PLAYER } from '../config';
+import { CONTACT, PLAYER, SIM } from '../config';
 import { clamp01, smoothstep } from '../core/mathx';
 
 // A dig that is not on the platform: which of the three ways a hard ball above it is played
@@ -6,19 +6,28 @@ import { clamp01, smoothstep } from '../core/mathx';
 // Pure: the contact system asks once, at the touch, and the animator before it, so what is drawn on
 // the way to the ball is what the ball is met with.
 
-/** a hard ball too high for a platform: off the folded forearms, both arms swung out level beside the shoulder, or the open hands */
-export type HighDig = 'wing' | 'swing' | 'hands';
+/** a hard ball too high for a platform in front: off the folded forearms, the platform swung out level beside the ribs, or the open hands */
+export type HighDig = 'wing' | 'side' | 'hands';
 
 /** which of them, by where the ball is met: to the defender's side and up from their feet (body heights) */
 export function highDig(lat: number, up: number): HighDig {
   const K = CONTACT.highDig;
-  if (Math.abs(lat) > K.beside) return 'swing';
+  if (Math.abs(lat) > K.beside) return up > K.shoulder ? 'hands' : 'side';
   return up > K.face ? 'hands' : 'wing';
 }
 
 /** whether a ball going at `v` m/s comes at a defender hard enough to be played over the platform (one that drops on them comes down to it) */
 export function comesAt(v: { x: number; z: number }): boolean {
   return Math.hypot(v.x, v.z) >= CONTACT.highDig.speed;
+}
+
+/**
+ * A hard ball is met out in front of the body, on the step it is nearest the arms' plane on: whether that is this one, for a
+ * ball `gap` m ahead of that plane that comes at it at `v` m/s. (Its nearest to the arms' own spot can be later, beside the
+ * knee or behind it: it is on its way down and out all the time, and a leg is in the way there)
+ */
+export function atArms(gap: number, v: number): boolean {
+  return gap * 2 * SIM.hz <= v;
 }
 
 /** how a defender goes out of a dig: over the leg they reached with, back on their heels, or forward over a ball met low in front */

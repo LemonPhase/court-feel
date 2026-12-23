@@ -1254,13 +1254,16 @@ contact rules do not know it is there.
   crouch.
 * **A ball over the platform.** A hard ball that comes at you above the waist has no
   platform to land on, so the arms go up to it by themselves (the same button):
-  the folded forearms in front of the chest (**Chicken wing**), both arms out level
-  beside a shoulder (**High dig**), the open hands at the face (**Overhand dig**).
+  the folded forearms in front of the chest (**Chicken wing**), the open hands at
+  the face and beside a shoulder (**Overhand dig**), and between the waist and the
+  shoulder beside you the platform swung out to it (**Side dig**).
   It is a reflex: Good at best, and it spreads more than a side dig. One over
   the head goes by, and a ball that only drops on you is let down to the platform.
 * **Out of a hard dig.** The body goes where the dig took it. A ball far out to a side
-  is lunged for, and the lunge carries on over the front foot, down onto the hip at
-  full stretch; a ball at the chest puts a defender back on the heels, or sitting;
+  is lunged for: the near foot out first, the hips inside it, the arms on to where the
+  ball will be. The lunge carries on over that foot, down onto the hip at full
+  stretch. A ball at the chest puts a defender back a step, one leg behind to save
+  it, or sitting;
   one low and far in front is followed down onto the hands and a knee. How far it goes
   comes from the reach, the ball's speed and the run into it, a little different for
   each dig. An AI player who goes down is up again before running (about 1.5 s);

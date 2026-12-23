@@ -207,7 +207,7 @@ describe('receiving a serve, as the body shows it', () => {
         const on = arm.closestPointToPoint(r.touch.ev.point, true, new THREE.Vector3());
         // (its surface within a few centimetres of both arms, and not down on the hands)
         expect(on.distanceTo(r.touch.ev.point)).toBeLessThan(BALL.radius + 0.09);
-        expect(on.distanceTo(f.wrists[i])).toBeGreaterThan(0.04);
+        expect(on.distanceTo(f.wrists[i]), `${r.touch.ev.point.toArray().map((x) => x.toFixed(2))} arm ${i}`).toBeGreaterThan(0.04);
       }
     }
   });
@@ -228,6 +228,7 @@ describe('receiving a serve, as the body shows it', () => {
         speed,
         stood: STOOD,
         moved: new THREE.Vector3(),
+        over: false,
         early: false,
         leaving: false,
       };
@@ -350,6 +351,7 @@ describe('the hit', () => {
         speed,
         stood: STOOD,
         moved: new THREE.Vector3(),
+        over: false,
         early: false,
         leaving: false,
       };
@@ -452,6 +454,7 @@ describe('the hit', () => {
         speed: 15,
         stood: STOOD,
         moved: new THREE.Vector3(),
+        over: false,
         early: false,
         leaving: false,
       };
@@ -536,13 +539,14 @@ describe('out of a pass (`PLAYER.afterPass`)', () => {
   });
 
   it('the AI, too: nobody plays a ball and turns and runs in the same step', () => {
-    const passes: { a: Athlete; t: number; still: number; most: number; yaw: number; turn: number }[] = [];
+    const { time } = PLAYER.digFall.goOn;
+    const passes: { a: Athlete; t: number; still: number; most: number; yaw: number; turn: number; on: number }[] = [];
     const g = headlessGame('rally', 'OH', 11, {
       autoUser: true,
       watch: {
         contact: (e) => {
           if ((e.kind === 'pass' || e.kind === 'dig') && (e.form === 'platform' || e.form === 'side'))
-            passes.push({ a: e.athlete, t: g.sim.simTime, still: Infinity, most: 0, yaw: e.athlete.yaw, turn: 0 });
+            passes.push({ a: e.athlete, t: g.sim.simTime, still: Infinity, most: 0, yaw: e.athlete.yaw, turn: 0, on: 0 });
         },
       },
     });
@@ -550,8 +554,9 @@ describe('out of a pass (`PLAYER.afterPass`)', () => {
       g.frame();
       for (const p of passes) {
         const dt = g.sim.simTime - p.t;
-        // (the feet of one who ran to it need a moment to stop)
-        if (dt > 0.12 && dt < still[0]) p.still = Math.min(p.still, p.a.speed);
+        // (the feet of one who ran to it need a moment to stop, and a lunge carries the body on after the ball: `goOn`)
+        p.on = Math.max(p.on, p.a['goesOn'].length() * (dt < 0.05 ? 1 : 0));
+        if (dt > 0.12 && dt < still[0]) p.still = Math.min(p.still, p.a.speed - p.on * (1 - dt / time));
         if (dt < still[0]) p.turn = Math.max(p.turn, Math.abs(wrapAngle(p.a.yaw - p.yaw)));
         if (dt > still[0] && dt < 1) p.most = Math.max(p.most, p.a.speed);
       }
