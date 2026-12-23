@@ -3,7 +3,7 @@ import { clamp, clamp01, wrapAngle, yawFromDir } from '../core/mathx';
 import { moveScale, type Athlete } from '../game/athlete';
 import type { AiHost, Brain } from '../game/brains';
 import type { V3 } from '../physics/ball';
-import { atNet, moveTo, netYaw, stop } from './brain';
+import { atNet, moveTo, netYaw, stop, upAt } from './brain';
 import { attackKind, pinShade } from './defence';
 import { greenFools } from './greenBite';
 import { hitterSeenUp, watchHitter } from './read';
@@ -138,6 +138,8 @@ export class BlockerBrain implements Brain {
     const ball = g.ball;
     const lt = ball.lastTouch;
     const theirSet = ball.active && lt && lt.side !== a.side && (lt.kind === 'set' || (this.readFeed && lt.kind === 'feed'));
+    // waiting at the net for their attack (where it goes and when it goes up: below, once it has read the set)
+    a.blockPlan = ball.active && lt && lt.side !== a.side && atNet(a) ? { x: a.pos.x, t: Infinity } : null;
     // block action housekeeping
     if (a.action?.kind === 'block') {
       g.contact.tryBlock(a, a.action);
@@ -251,6 +253,10 @@ export class BlockerBrain implements Brain {
           // still goes up late from as far as the Mini Rally's middle does (`AI.middle.lateReach`),
           // its hands stretching for the seam (on a go it was never near enough, and stood).
           const closing = this.closeInside > 0;
+          if (atNet(a) && a.canJump()) {
+            const reach = closing ? this.ai.middle.lateReach : this.closer ? this.ai.blocking.lateNear : this.ai.blocking.upNear;
+            a.blockPlan = { x: this.targetX, t: upAt(a, now, this.tJump, dx, reach, tc) };
+          }
           const late =
             (this.closer || closing) &&
             now >= this.tJump + this.ai.blocking.lateAfter &&
@@ -425,7 +431,8 @@ export class BlockerBrain implements Brain {
     const h = this.ai.wing.hips;
     const v = this.pace(cross);
     const face = cross ? yaw + clamp(wrapAngle(yawFromDir(want - a.pos.x, 0) - yaw), -h, h) : yaw;
-    if (inward && a.state === 'ground' && now < this.tJump - this.setOff(d, v)) stop(a, yaw);
+    const holds = inward && a.state === 'ground' && now < this.tJump - this.setOff(d, v);
+    if (holds) stop(a, yaw);
     else {
       const arrive = Math.max(this.ai.blocking.arrive, (a.speed * a.speed) / (2 * PLAYER.decel));
       moveTo(a, want, a.side * this.ai.blocking.netOff, { face, arrive, sprintDist: cross ? 0 : Infinity });
@@ -455,6 +462,13 @@ export class BlockerBrain implements Brain {
     // on time from wherever it got to, if near enough (after its own hitter inside, further); never
     // once the ball is hit
     const reach = this.ownInside ? this.ai.wing.chase : this.ai.wing.lateReach;
+    if (atNet(a) && a.canJump()) {
+      // (beside our middle it leaves the floor with it)
+      const own = upAt(a, now, this.tJump, d, reach, tc);
+      const theirs = kind !== 'pin' && !this.ownInside && mateX !== null ? (mid?.blockPlan?.t ?? own) : own;
+      const t = theirs > own && theirs < own + this.ai.wing.wait ? theirs : own;
+      a.blockPlan = { x: holds ? a.pos.x : want, t };
+    }
     if (a.canJump() && atNet(a) && go && this.hitterUp(quick) && d <= reach && (d < this.ai.blocking.upNear || now <= tc)) this.goUp(now);
     return true;
   }

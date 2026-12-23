@@ -405,6 +405,21 @@ describe('the block, as your body shows it', () => {
     expect(Math.abs(off(v, 'head') - off(v, 'upperArmL'))).toBeLessThan(0.08);
   });
 
+  it('no two blocks are the same, but pressing, the legs are straight and swung in toward the net in every one', () => {
+    const feet: number[] = [];
+    // (each its own player)
+    for (let i = 0; i < 16; i++) {
+      const { v } = blocking(false);
+      for (const s of ['L', 'R'] as const) {
+        const [hip, knee, ankle] = [`thigh${s}`, `shin${s}`, `foot${s}`].map((b) => world(v.rig.bones[b as BoneName]));
+        expect(knee.clone().sub(hip).angleTo(ankle.clone().sub(knee)), `${s} knee`).toBeLessThan(0.35);
+        expect(off(v, 'hips') - ankle.z, `${s} foot`).toBeGreaterThan(0.18);
+      }
+      feet.push(world(v.rig.bones.footL).distanceTo(world(v.rig.bones.footR)));
+    }
+    expect(Math.max(...feet) - Math.min(...feet)).toBeGreaterThan(0.05);
+  });
+
   it('the hips are only a little back, and the feet about level, not pointing at the floor', () => {
     const { a, v } = blocking(false);
     expect(off(v, 'hips') - a.pos.z).toBeGreaterThan(0.03);

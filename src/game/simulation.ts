@@ -205,7 +205,11 @@ export class Simulation implements AiHost {
     // every new touch is counted, armed or not (an AI setter's set does not arm the judge)
     this.judge.see(this.ball);
     this.chase = chaseOf(this.judge, this.ball, this.env);
-    for (const [, b] of this.brains) b.step(dt, this);
+    for (const [a, b] of this.brains) {
+      // (a blocker says what it means to do every step, or it is not blocking)
+      a.blockPlan = null;
+      b.step(dt, this);
+    }
     // each player's arms get ready, and their body goes up for a set by itself (Auto jump set)
     for (const seat of this.seats) seat.beforeStep();
     // assist magnet for a player's mid-air drift
