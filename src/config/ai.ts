@@ -1034,11 +1034,6 @@ export const AI = {
     float: 'jumpFloat' as ServeKind,
     /** the server stands this long (s) with the ball before the toss, or the walk into it */
     wait: 0.7,
-    /**
-     * after it (off a jump, after `lands` s of slowing down where they landed) they walk in to their place at `pace` m/s,
-     * slowing over the last `slows` m, for `time` s from the hit at the most: a serve is about 1 s in the air and their set comes about 2.3 s after it. Reading an attack ends it
-     */
-    walkIn: { lands: 0.4, pace: 1.9, slows: 1.2, time: 2.2 },
     jumpBack: 4.5,
     jumpStep: 0.8,
     jumpToss: 4.6,

@@ -498,11 +498,11 @@ export const SERVE_FORM = {
 
   /**
    * how a serve comes in over what the body was doing, and goes (s): into the stance, out of it, out of it into another
-   * action, and from the walk after it
+   * action, and once it is done into the game's own stance or run
    */
-  ease: { in: 0.3, out: 0.3, cut: 0.12, change: 0.16, walk: 0.7 },
-  /** the serve keeps the body this long after the hit (a standing float) or the landing (s) */
-  keep: { float: 1.4, jumpFloat: 1.1, jump: 1.1 },
+  ease: { in: 0.3, out: 0.3, cut: 0.12, change: 0.16, done: 0.22 },
+  /** a standing float keeps the body this long after the hit (s); off a jump the landing is the game's own */
+  keep: 0.4,
   /** a toss nobody hits: the body lets it go this long after it should have been hit (s) */
   missed: 0.35,
   /** the hand goes onto the ball over this share of the swing, and comes off it in this long (s); a float's palm goes on facing the target for `firm` s, and lets go over `ease` s */

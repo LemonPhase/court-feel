@@ -518,14 +518,7 @@ export class TeamPlayer implements Brain {
     }
     // a spot to be set at by a known moment is walked to at the pace that gets there on it,
     // not sprinted to and then stood on (if a shuffle gets there in time)
-    // (off their own serve there is time: the server walks in to their place, `AI.serve.walkIn`)
-    const W = this.ai.serve.walkIn;
-    const walks = !this.run && !dig && this.server.walksIn(g.simTime);
-    const pace = walks
-      ? W.pace / a.stats.shuffleSpeed
-      : this.run || dig
-        ? 1
-        : paceFor(this.ai, d, this.due - g.simTime, a.stats.shuffleSpeed);
+    const pace = this.run || dig ? 1 : paceFor(this.ai, d, this.due - g.simTime, a.stats.shuffleSpeed);
     // in a hurry: sent somewhere to be there now (running with a team-mate at a ball, the
     // setter releasing to the net), or a moment a shuffle can't make
     const hurry = this.run || (this.due > g.simTime && pace >= 1);
@@ -534,7 +527,7 @@ export class TeamPlayer implements Brain {
     // they keep running until nearly there (`AI.footwork.keep`)
     const turnAt = hurry ? this.ai.chase.turn : this.ai.footwork.run;
     this.running = !dig && pace >= 1 && d > turnAt + (this.running ? -this.ai.footwork.keep : this.ai.footwork.keep);
-    if (pace < 1) moveTo(a, this.spot.x, this.spot.z, { face: look, arrive: walks ? W.slows : 0.6, sprintDist: Infinity, urgency: pace });
+    if (pace < 1) moveTo(a, this.spot.x, this.spot.z, { face: look, arrive: 0.6, sprintDist: Infinity, urgency: pace });
     else if (this.running) moveTo(a, this.spot.x, this.spot.z, { arrive: 0.6, sprintDist: turnAt });
     // nearer, a shuffle or a side step, facing the ball (a defender reading their set: at full
     // speed from any distance)
@@ -1125,6 +1118,8 @@ export class TeamAI {
     const ball = this.g.ball;
     const lt = ball.lastTouch;
     if (this.holding(slot)) return null;
+    // the server's eyes stay on their own ball, from the toss on
+    if (lt?.athlete === a && (this.tossUp || (this.g.ballLive && lt.kind === 'serve'))) return null;
     if (this.g.ballLive) {
       // our own serve: ahead, until it is over the net
       const ours = lt?.kind === 'serve' && lt.side === s && ball.pos.z * s > 0;
@@ -2661,7 +2656,7 @@ export class TeamAI {
     for (const [a, j] of jobs) {
       const b = this.brains.get(a)!;
       if (b.job === 'serve' && b.server.phase !== 'done' && b.server.phase !== 'idle') continue;
-      // (still with the serve, or coming down off it: they know where to go next, and set off when they are done)
+      // (still with the serve: they know where to go next, and set off once the ball has gone)
       b.job = b.job === 'serve' && b.server.hitting(now) ? 'serve' : j.job;
       b.spot = j.spot;
       b.run = j.run;

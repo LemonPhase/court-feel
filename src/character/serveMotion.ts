@@ -295,7 +295,7 @@ export class ServeMotion {
     } else if (cue && !this.toss && a.state === 'ground' && !act) this.begin(cue.kind, cue.turn, now);
     if (!this.style) return;
     const mineNow = this.mine;
-    if (mineNow) this.over(cue, now, speed);
+    if (mineNow) this.over(cue, now);
     this.moments(cue, now, dt);
     const e = F.ease;
     this.w = clamp01(this.w + dt / (this.mine ? e.in : -this.leaving));
@@ -335,17 +335,11 @@ export class ServeMotion {
     this.restT = 0;
   }
 
-  /** walked on: they stand in the court, or are running already */
-  private settled(speed: number): boolean {
-    return speed < SERVE_FORM.walk.goes || speed > SERVE_FORM.walk.fast[1];
-  }
-
-  /** the serve is over: landed and walking on, a toss let go by, or the body has something else to do */
-  private over(cue: ServeCue | null, now: number, speed: number): void {
+  /** the serve is over: landed, the arm through, a toss let go by, or the body has something else to do */
+  private over(cue: ServeCue | null, now: number): void {
     const a = this.a;
     const F = SERVE_FORM;
     const act = a.action;
-    const kind = this.style!.kind;
     const end = (s: number) => {
       this.mine = false;
       this.leaving = s;
@@ -356,9 +350,9 @@ export class ServeMotion {
       if (!cue) end(F.ease.out);
     } else if (this.landAt < Infinity) {
       if (a.state === 'load' || a.state === 'air') end(F.ease.cut);
-      else if (now > this.landAt + F.keep[kind] && this.settled(speed)) end(F.ease.walk);
+      else end(F.ease.done);
     } else if (this.swing) {
-      if (a.state === 'ground' && now > this.T.hit + F.keep.float && this.settled(speed)) end(F.ease.walk);
+      if (a.state === 'ground' && now > this.T.hit + F.keep) end(F.ease.done);
     } else if (a.state === 'air' ? a.vel.y < 0 && this.T.down < now + F.guess.lands : now > this.ripe + F.missed) end(F.ease.out);
   }
 
@@ -1018,7 +1012,7 @@ export class ServeMotion {
     this.next = -1;
     const [f] = this.frame();
     const v = Math.hypot(a.vel.x, a.vel.z);
-    const way = this.way() ?? f;
+    const way = v > 0.3 ? { x: a.vel.x / v, z: a.vel.z / v } : f;
     const back = this.feet.map((o) => (a.rpos.x - o.x) * way.x + (a.rpos.z - o.z) * way.z);
     // (the one off the floor already, or the one behind)
     const up = this.feet.map((o) => o.y > SERVE_FORM.foot.settle * this.H);
@@ -1029,15 +1023,7 @@ export class ServeMotion {
     // (down again before the leg it goes past runs out)
     const most = (SERVE_FORM.foot.reach * this.H - back[1 - i]) / Math.max(v, SERVE_FORM.own.going);
     this.lift(i, now, now + clamp(most, W.first, time), -1, lerp(L.stride, L.walk, this.walking));
-    // (the heel first going forwards, the ball of the foot going back)
-    this.feet[i].strike = -SERVE_FORM.foot.heel.walk * RAD * Math.max(0, way.x * f.x + way.z * f.z);
-  }
-
-  /** the way the body is going (unit, level), or null: it stands */
-  private way(): P2 | null {
-    const { x, z } = this.a.vel;
-    const v = Math.hypot(x, z);
-    return v > SERVE_FORM.walk.goes ? { x: x / v, z: z / v } : null;
+    this.feet[i].strike = -SERVE_FORM.foot.heel.walk * RAD;
   }
 
   private lift(i: number, now: number, land: number, j: number, high: number): void {
@@ -1076,12 +1062,8 @@ export class ServeMotion {
           (S.kind === 'float' || this.grounded) && !!this.toss && now >= this.T.hit - F.weight.from,
           !!this.swing && now >= this.T.hit + F.weight.through,
         );
-      // ahead of them the way they go, whichever way they face
-      const way = this.way();
-      const on = way ? F.walk.ahead * H : 0;
-      const p = this.bodyAt(o.land);
-      at = way ? { x: p.x + way.x * on, z: p.z + way.z * on } : p;
-      ahead = way ? 0 : 0.03;
+      at = this.bodyAt(o.land);
+      ahead = Math.hypot(a.vel.x, a.vel.z) > 0.3 ? F.walk.ahead : 0.03;
       out = 0.07;
       yaw = a.ryaw - s * 6 * RAD;
     } else if (o.j > 1) {

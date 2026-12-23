@@ -310,6 +310,8 @@ export class AthleteView {
   private serveUp: [boolean, boolean] = [false, false];
   /** the feet are where a serve's steps left them: the run goes on from there */
   private serveFeet = false;
+  /** they have served, and not left the floor since: their feet stay on it as they go in and stop, never through it */
+  private served = false;
   /** how the swing is turned (in the chest's frame) and stretched to put the palm on the ball at the hit */
   private serveAim = new THREE.Quaternion();
   private serveLen = 1;
@@ -971,12 +973,12 @@ export class AthleteView {
       f.turn = Math.abs(f.turn) > 1e-3 ? f.turn * back : 0;
       f.kneeW = f.kneeW > 1e-3 ? f.kneeW * back : 0;
     }
-    if (st !== 'ground' && st !== 'land') this.serveFeet = false;
+    if (st !== 'ground' && st !== 'land') this.serveFeet = this.served = false;
     if (st === 'dive') {
       this.diveLegs(dt);
     } else if (this.serve.feetOn) {
       // a serve's steps: each foot where it stands, rolling on its heel and its ball (serveMotion.ts)
-      this.serveFeet = true;
+      this.serveFeet = this.served = true;
       for (let i = 0; i < 2; i++) {
         const s = i === 0 ? -1 : 1;
         const f = this.feet[i];
@@ -1220,8 +1222,8 @@ export class AthleteView {
           // (only a set's heels come up and down this quickly: any other planted foot flattens as it did)
           const toes = Math.asin(clamp01(this.setLift / (CHARACTER.set.toeLever * (d.footLen - d.heel))));
           f.pitch = lerp(f.pitch, toes, damp(this.sm.on ? CHARACTER.set.heelRate : 10, dt));
-          // (a heel a serve left up comes down with its toes on the floor)
-          if (this.serve.w > 0) f.cur.y = Math.max(f.cur.y, this.serve.clear(f.pitch));
+          // (a heel left up comes down with its toes on the floor)
+          if (this.served) f.cur.y = Math.max(f.cur.y, this.serve.clear(f.pitch));
         } else {
           // ---- moving: distance-driven foot trajectories (no sliding)
           const ph = (this.gaitPhase + (s > 0 ? 0 : 0.5)) % 1;
@@ -1272,6 +1274,7 @@ export class AthleteView {
           _t4.add(f.gap);
           f.cur.lerp(_t4, damp(lerp(12, 40, g), dt));
           f.pitch = lerp(f.pitch, pitch * on, damp(15, dt));
+          if (this.served) f.cur.y = Math.max(f.cur.y, this.serve.clear(f.pitch));
           f.plant.set(f.cur.x, ankleY, f.cur.z);
           f.stepping = false;
           // footstep event when a foot enters stance (a side step's pair has its own rhythm)
