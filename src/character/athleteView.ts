@@ -283,6 +283,8 @@ export class AthleteView {
   private setFace0: [V, V] = [v3(0, 0, 1), v3(0, 0, 1)];
   /** each palm has been put on this set's ball (setPalm0 and the rest are this set's, not the last one's) */
   private setPlaced: [boolean, boolean] = [false, false];
+  /** each arm was out for balance in this set, the ball to be set with the other hand (`freeArm`) */
+  private setFree: [boolean, boolean] = [false, false];
   /** each shoulder as the ball left: the push is the arm's, so it goes with the body as the legs drive */
   private setShoulder0: [V, V] = [v3(), v3()];
   /** the heels up off the floor on a long set (m), the hips forward under a push (m), the right foot ahead (0..1) */
@@ -445,11 +447,12 @@ export class AthleteView {
 
   /**
    * Where arm `i` (from `_f1`, its shoulder, to `target`) bends its elbow, `_pole`: the elbow goes round the arm's line from
-   * where it was at `most` rad/s. The way it is asked to bend can cross that line, or the hand pass close by the shoulder, and
+   * where it was at `rate` rad/s. The way it is asked to bend can cross that line, or the hand pass close by the shoulder, and
    * the elbow was over on the other side in one frame then. The bend it had goes along with an arm that is nearly straight; a
-   * folded one's elbow stays where it was (`CHARACTER.limbs.folded`), its hand going past the shoulder
+   * folded one's elbow stays where it was (`CHARACTER.limbs.folded`), its hand going past the shoulder. With the arm's own turn
+   * it goes no faster than a hand does
    */
-  private swingElbow(i: number, target: V, most: number, dt: number): void {
+  private swingElbow(i: number, target: V, rate: number, dt: number): void {
     const line = _c1.subVectors(target, _f1).normalize();
     _pole.addScaledVector(line, -_pole.dot(line)).normalize();
     const [was, wasLine] = [this.elbowTo[i], this.armLine[i]];
@@ -457,38 +460,48 @@ export class AthleteView {
     const old = this.bodyToWorld(wasLine.x, wasLine.y, wasLine.z, _c4);
     const from = _c2.copy(at).addScaledVector(old, -at.dot(old));
     const [some, all] = CHARACTER.limbs.folded;
-    const folded = smoothstep(some, all, from.length() / this.rig.dims.upperArm);
+    const { upperArm } = this.rig.dims;
+    const folded = smoothstep(some, all, from.length() / upperArm);
+    const left = Math.max(0, (CHARACTER.limbs.hand * dt) / upperArm - old.angleTo(line));
+    const most = rate === Infinity ? rate : Math.min(rate * dt, left);
     from.applyQuaternion(_cq1.setFromUnitVectors(old, line)).lerp(at.addScaledVector(line, -at.dot(line)), folded);
     this.worldToBody(line, wasLine);
-    if (from.lengthSq() > 1e-6 && from.normalize().angleTo(_pole) > most * dt) {
+    if (from.lengthSq() > 1e-6 && from.normalize().angleTo(_pole) > most) {
       const way = Math.sign(_c3.crossVectors(from, _pole).dot(line)) || 1;
-      _pole.copy(from.applyAxisAngle(line, way * most * dt));
+      _pole.copy(from.applyAxisAngle(line, way * most));
     }
   }
 
   /**
    * A hand goes no faster than one does (`CHARACTER.limbs`), measured on the body it belongs to: `target` is brought back
    * to as far as it gets this frame from `was` (body frame, from between the feet), which it moves on. It goes round its shoulder, as
-   * an arm does, not straight across, and past it on the outside, no nearer than an elbow folds (`free`: how much of that holds)
+   * an arm does, not straight across, and past it on the outside, no nearer than an elbow folds (`free`: how much of that holds).
+   * Close by the shoulder a hand's short way is a long one for the elbow it takes round with it: that goes no faster either
    */
   private handGoes(s: number, was: V, shoulder: V, target: V, free: number, dt: number): void {
-    const { hand, fold } = CHARACTER.limbs;
+    const { hand } = CHARACTER.limbs;
+    const { upperArm } = this.rig.dims;
     const at = this.athlete.rpos;
     const to = _c1.subVectors(target, shoulder);
+    // (out to its own side; beside the net, where that is into it, along it the way they face)
+    const fold = (CHARACTER.limbs.fold * upperArm) ** 2;
+    const out = (way: V) => {
+      const l = to.dot(way);
+      return to.addScaledVector(way, free * (Math.sqrt(l * l + fold - to.lengthSq()) - l));
+    };
+    if (to.lengthSq() < fold && this.clearNet(_c2.copy(shoulder).add(out(this.across(s, _c3))), CHARACTER.netClear.wrist)) {
+      to.subVectors(target, shoulder);
+      out(_c3.set(this.bodyToWorld(0, 0, 1, _c3).x < 0 ? -1 : 1, 0, 0));
+    }
     const from = this.bodyToWorld(was.x, was.y, was.z, _c2).add(at).sub(shoulder);
-    const l = to.distanceTo(from);
+    const l = Math.max(to.distanceTo(from), to.angleTo(from) * upperArm);
     if (l > hand * dt && was.lengthSq() > 0) {
       const k = (hand * dt) / l;
       const long = lerp(from.length(), to.length(), k);
       _cq1.identity().slerp(_cq2.setFromUnitVectors(from.normalize(), to.normalize()), k);
-      target.copy(from.applyQuaternion(_cq1)).multiplyScalar(long).add(shoulder);
+      to.copy(from.applyQuaternion(_cq1)).multiplyScalar(long);
     }
-    const off = _c2.subVectors(target, shoulder);
-    const near = fold * this.rig.dims.upperArm - off.length();
-    if (near > 0 && free > 0) {
-      off.add(this.across(s * near, _c3)).setLength(fold * this.rig.dims.upperArm);
-      target.lerp(off.add(shoulder), free);
-    }
+    target.addVectors(shoulder, to);
     this.worldToBody(was.subVectors(target, at), was);
   }
 
@@ -2071,9 +2084,11 @@ export class AthleteView {
       if (down > 0) this.swingHand(shoulder, target, this.fallHand(s, _c1), s, onFloor);
       else if (onFloor > 0) target.lerp(this.floorHand(s, _c1), onFloor);
       // (nor the hands on the ball in a set: they are at it from the touch on, however late it was played)
-      const whips = (hitting && rate >= 80) || this.snapArms || this.hideHead || (this.sm.on && !!act?.resolved);
+      // (but for an arm that was out for balance, the ball to be set with the other one: it comes in as an arm does)
+      const whips = (hitting && rate >= 80) || this.snapArms || this.hideHead || (this.sm.on && !!act?.resolved && !this.setFree[i]);
+      this.clearNet(target, CHARACTER.netClear.wrist);
       if (whips) this.worldToBody(this.handAt[i].subVectors(target, a.rpos), this.handAt[i]);
-      else this.handGoes(s, this.handAt[i], shoulder, target, (1 - handBlend) * (1 - onFloor), dt);
+      else this.handGoes(s, this.handAt[i], shoulder, target, 1 - onFloor, dt);
       this.armUp[i] = (target.y - shoulder.y) / H;
       this.clearNet(target, CHARACTER.netClear.wrist);
       // first person: keep the hand and forearm clear of the lens (a wrist sweeping past the
@@ -2989,6 +3004,7 @@ export class AthleteView {
       if (this.setUpT < 0 || sm.released) this.setUpT = cur.t0;
       setStyle(a.id, cur.t0, sm.style);
       this.setPlaced[0] = this.setPlaced[1] = false;
+      this.setFree[0] = this.setFree[1] = false;
     }
     sm.act = cur;
     sm.prep = setRaise(tr - this.setUpT, sm.style, a.isUser);
@@ -3138,6 +3154,7 @@ export class AthleteView {
     // a one-hand set: only the net arm sets it
     const one = sm.act?.oneHand;
     if (one && s !== this.netSide()) {
+      this.setFree[i] = true;
       this.freeArm(s, shape);
       return;
     }

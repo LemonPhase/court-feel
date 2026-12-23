@@ -95,61 +95,90 @@ describe('from one animation to the next nothing jumps (`CHARACTER.limbs`)', () 
     }
   });
 
-  it('in a rally no hand, elbow or foot is somewhere else from one frame to the next', () => {
-    const F = 1 / 60;
-    const g = headlessGame('rally', 'OH', 11, { autoUser: true });
-    const { sim } = g;
-    const parts = ['handL', 'handR', 'lowerArmL', 'lowerArmR', 'footL', 'footR'] as const;
-    const seen = new Map<
-      Athlete,
-      { v: AthleteView; at: Partial<Record<(typeof parts)[number], THREE.Vector3>>; pos: THREE.Vector3; body: THREE.Vector3 }
-    >();
-    const jumps: string[] = [];
-    let spins = 0;
-    while (sim.simTime < 60) {
-      g.frame();
-      const { ball } = sim;
-      for (const a of sim.athletes) {
-        if (a.isUser) continue;
-        let q = seen.get(a);
-        if (!q)
-          seen.set(a, (q = { v: new AthleteView(a, makeKit(a.team, false, 1)), at: {}, pos: a.pos.clone(), body: new THREE.Vector3() }));
-        const { v } = q;
-        a.interpolate(1);
-        ball.interpolate(1, false);
-        a.ballPos = ball.active ? ball.rpos : null;
-        a.ballVel = ball.active ? ball.state.v : null;
-        a.alert = ball.active && !ball.state.rest ? 1 : 0;
-        if (a.gaze) a.lookAt.set(a.gaze.x, a.gaze.y, a.gaze.z);
-        v.flight = ball.active ? ball.ensurePrediction(sim.env) : null;
-        v.passZone = sim.contact.platformPoint(a, v.passZone ?? new THREE.Vector3());
-        v.setZone = sim.contact.handsPoint(a, v.setZone ?? new THREE.Vector3());
-        const yaw = v.root.rotation.y;
-        v.update(F, sim.simTime);
-        v.root.updateMatrixWorld(true);
-        // (put somewhere for the next rally, or drawn for the first time)
-        const placed = a.pos.distanceTo(q.pos) > 0.25 || !q.at.handL;
-        q.pos.copy(a.pos);
-        if (!placed && Math.abs(wrapAngle(v.root.rotation.y - yaw)) / F > CHARACTER.turn.dive.most + 0.1) spins++;
-        // (the arm that swings at the ball is not held to it)
-        const act = a.action ?? a.lastAction;
-        const swings = !!act && ['toss', 'windup', 'swing'].includes(act.kind) && (a.action === act || sim.simTime - act.contactT < 0.3);
-        const whip = swings ? (a.hand > 0 ? 'R' : 'L') : '-';
-        const chest = v.rig.bones.chest.getWorldPosition(new THREE.Vector3());
-        const moved = chest.distanceTo(q.body);
-        q.body.copy(chest);
-        for (const b of parts) {
-          const p = v.rig.bones[b].getWorldPosition(new THREE.Vector3());
-          const far = q.at[b] ? p.distanceTo(q.at[b]) - moved : 0;
-          // (a setter's or a blocker's hands go up at 5 to 8 m/s, and nobody's but a hitter's at 20)
-          const most = (b.startsWith('foot') ? Math.max(10, 3.5 * a.speed) : 20) * F;
-          if (!placed && !(b.endsWith(whip) && !b.startsWith('foot')) && far > most)
+  // the last ones found, by their moment: a hand past its own shoulder (2, 3, 5, 9), the free arm of a one-hand set (8)
+  const moments = [
+    [11, 0, 40],
+    [2, 33, 40],
+    [3, 55, 60],
+    [5, 10, 40],
+    [8, 48, 54],
+    [9, 5, 12],
+  ];
+  it.each(moments)(
+    'in a rally no hand, elbow, shoulder or foot is somewhere else from one frame to the next (rally %i, %i to %i s)',
+    (seed, from, to) => {
+      const F = 1 / 60;
+      const g = headlessGame('rally', 'OH', seed, { autoUser: true });
+      const { sim } = g;
+      const parts = ['handL', 'handR', 'lowerArmL', 'lowerArmR', 'footL', 'footR'] as const;
+      const joints = ['upperArmL', 'upperArmR'] as const;
+      type Part = (typeof parts)[number] | (typeof joints)[number];
+      const seen = new Map<
+        Athlete,
+        { v: AthleteView; at: Partial<Record<Part, THREE.Vector3>>; pos: THREE.Vector3; body: THREE.Vector3 }
+      >();
+      const jumps: string[] = [];
+      let spins = 0;
+      while (sim.simTime < to) {
+        g.frame();
+        if (sim.simTime < from) continue;
+        const { ball } = sim;
+        for (const a of sim.athletes) {
+          if (a.isUser) continue;
+          let q = seen.get(a);
+          if (!q)
+            seen.set(a, (q = { v: new AthleteView(a, makeKit(a.team, false, 1)), at: {}, pos: a.pos.clone(), body: new THREE.Vector3() }));
+          const { v } = q;
+          a.interpolate(1);
+          ball.interpolate(1, false);
+          a.ballPos = ball.active ? ball.rpos : null;
+          a.ballVel = ball.active ? ball.state.v : null;
+          a.alert = ball.active && !ball.state.rest ? 1 : 0;
+          if (a.gaze) a.lookAt.set(a.gaze.x, a.gaze.y, a.gaze.z);
+          v.flight = ball.active ? ball.ensurePrediction(sim.env) : null;
+          v.passZone = sim.contact.platformPoint(a, v.passZone ?? new THREE.Vector3());
+          v.setZone = sim.contact.handsPoint(a, v.setZone ?? new THREE.Vector3());
+          const yaw = v.root.rotation.y;
+          v.update(F, sim.simTime);
+          v.root.updateMatrixWorld(true);
+          // (put somewhere for the next rally, or drawn for the first time)
+          const placed = a.pos.distanceTo(q.pos) > 0.25 || !q.at.handL;
+          q.pos.copy(a.pos);
+          if (!placed && Math.abs(wrapAngle(v.root.rotation.y - yaw)) / F > CHARACTER.turn.dive.most + 0.1) spins++;
+          const act = a.action ?? a.lastAction;
+          // (the arm that swings at the ball is not held to it)
+          const swings = !!act && ['toss', 'windup', 'swing'].includes(act.kind) && (a.action === act || sim.simTime - act.contactT < 0.3);
+          const whip = swings ? (a.hand > 0 ? 'R' : 'L') : '-';
+          // (nor are the hands of a setter who only just gets there: they are on the ball as it is played, setterBody.test.ts)
+          const hands = act?.kind === 'set' || (act?.kind === 'pass' && act.form === 'hands');
+          const played = hands && act.resolved && sim.simTime - act.contactT < F;
+          const { chest } = v.rig.bones;
+          const mid = chest.getWorldPosition(new THREE.Vector3());
+          const moved = mid.distanceTo(q.body);
+          q.body.copy(mid);
+          const say = (b: string, far: number) =>
             jumps.push(`${b} of ${a.role}${a.side} at ${sim.simTime.toFixed(2)}: ${(far * 100).toFixed(0)} cm`);
-          q.at[b] = p;
+          for (const b of parts) {
+            const p = v.rig.bones[b].getWorldPosition(new THREE.Vector3());
+            const far = q.at[b] ? p.distanceTo(q.at[b]) - moved : 0;
+            const foot = b.startsWith('foot');
+            // (a setter's or a blocker's hands go up at 5 to 8 m/s, and nobody's but a hitter's at 20)
+            const most = (foot ? Math.max(10, 3.5 * a.speed) : 20) * F;
+            if (!placed && !(!foot && (played || b.endsWith(whip))) && far > most) say(b, far);
+            q.at[b] = p;
+          }
+          for (const b of joints) {
+            // (on the chest: a shoulder blade is lifted 10 cm in a tenth of a second at the quickest)
+            const p = chest.worldToLocal(v.rig.bones[b].getWorldPosition(new THREE.Vector3()));
+            const far = q.at[b] ? p.distanceTo(q.at[b]) : 0;
+            if (!placed && !b.endsWith(whip) && !played && far > 3 * F) say(b, far);
+            q.at[b] = p;
+          }
         }
       }
-    }
-    expect(spins).toBe(0);
-    expect(jumps).toEqual([]);
-  }, 30_000);
+      expect(spins).toBe(0);
+      expect(jumps).toEqual([]);
+    },
+    30_000,
+  );
 });
