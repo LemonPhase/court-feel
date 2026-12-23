@@ -308,6 +308,8 @@ export class AthleteView {
   private handAt = [new THREE.Vector3(), new THREE.Vector3()] as const;
   /** the way each arm went last frame, from its shoulder to its hand (body) */
   private armLine = [new THREE.Vector3(0, -1, 0), new THREE.Vector3(0, -1, 0)] as const;
+  /** the foot that left the floor before the other one, while both are in the air */
+  private wentFirst = 0;
   /** where each foot was last frame (world) */
   private footWas = [new THREE.Vector3(), new THREE.Vector3()] as const;
   /** how each shoulder blade stood last frame */
@@ -1375,12 +1377,13 @@ export class AthleteView {
         }
         this.footed = true;
       }
+      // (a foot far behind takes as long as a leg does to swing it through, and the one that closes is never down before the other)
+      const takes = (f: FootState) => clamp(f.from.distanceTo(f.to) / Math.max(CHARACTER.limbs.foot, 2.6 * a.loadApproach), 0.075, 0.13);
       for (let i = 0; i < 2; i++) {
         const s = i === 0 ? -1 : 1;
         const f = this.feet[i];
         const t0 = s === hs ? 0 : 0.035;
-        // (a foot far behind takes as long as a leg does to swing it through)
-        const p = smooth01((a.loadT - t0) / clamp(f.from.distanceTo(f.to) / CHARACTER.limbs.foot, 0.075, 0.13));
+        const p = smooth01((a.loadT - t0) / (s === hs ? takes(f) : Math.max(takes(f), takes(this.feet[1 - i]))));
         f.plant.lerpVectors(f.from, f.to, p);
         f.plant.y += Math.sin(Math.PI * p) * 0.05 * H * (p < 1 ? 1 : 0);
         f.pitch = lerp(f.pitch, -0.15 * (1 - p), damp(20, dt));
@@ -1461,6 +1464,9 @@ export class AthleteView {
         const wasY = f.plant.y;
         const other = this.feet[1 - i];
         const wasUp = f.stepping;
+        // (the other foot had to go before its time: this one is down no later than it is in a run, the body does not hang in the air)
+        const flight = Math.max(F.drop, (moving && !sided ? 0.5 - duty : 0) * (2 / hz));
+        const due = !pf && other.stepping && this.wentFirst === i ? Math.max(flight - other.u * other.dur, dt) : Infinity;
         if (!moving) {
           // ---- idle: planted with stepping
           const desired = this.standFoot(i, s, _t3);
@@ -1491,6 +1497,7 @@ export class AthleteView {
           if (f.stepping) {
             // (a step on the spot keeps its own small offset; any other step goes to where the stance will be)
             // (and a pass's to the place it has on the floor)
+            if (stepLeft(f) > due) f.dur = due / (1 - f.u);
             const want = f.onSpot ? f.to : pf ? desired : desired.addScaledVector(a.vel, stepLeft(f));
             const down = swingFoot(f, d, hip, a.vel, want, way, dt);
             const lift = Math.max(clearance(f, H), Math.sin(Math.PI * smooth01(f.u)) * f.lift);
@@ -1526,6 +1533,7 @@ export class AthleteView {
             // (the last step into a dig is down as the ball is there)
             if (this.pm.stance && this.toBall > 0 && this.toBall < stepLeft(f))
               f.dur = Math.max(F.quickest, this.toBall / Math.max(1 - f.u, 0.1));
+            if (stepLeft(f) > due) f.dur = due / (1 - f.u);
             // where it comes down: ahead of where the body will be, by half its way back from there
             const along = lerp(0.5 * duty * C - speed * F.behind, Cs / 4, sw);
             // (stopping for a pass, the feet come down as wide as its base)
@@ -1590,6 +1598,7 @@ export class AthleteView {
         }
         // (a dig on the run that ends in a fall catches a foot in mid-stride: it comes down, it is not put there)
         if (this.pm.fallW > 0) f.plant.y = Math.max(f.plant.y, wasY - CHARACTER.dig.footDown * dt);
+        if (f.stepping && !other.stepping) this.wentFirst = i;
         if (f.stepping || wasUp) goRound(f, other, d, s, _n1.x, _n1.z, dt);
         this.offNet(f.plant, f.yaw);
         setAnkle(f, d);
@@ -1612,8 +1621,9 @@ export class AthleteView {
     // ---- however it got its new place, a foot goes there no faster than a leg swings (`CHARACTER.limbs`)
     this.feet.forEach((f, i) => {
       const was = this.footWas[i];
-      const go =
-        st === 'dive' ? Infinity : Math.max(this.steps.feetOn ? CHARACTER.limbs.cross : CHARACTER.limbs.foot, 2.6 * a.vel.length()) * dt;
+      // (a blocker's crossover is quicker, and the steps that plant for a jump)
+      const swing = this.steps.feetOn ? CHARACTER.limbs.cross : st === 'load' ? CHARACTER.footing.fastest : CHARACTER.limbs.foot;
+      const go = st === 'dive' ? Infinity : Math.max(swing, 2.6 * a.vel.length()) * dt;
       const l = f.cur.distanceTo(was);
       if (l > go && was.lengthSq() > 0 && this.rootMove.lengthSq() < 0.09) f.cur.lerpVectors(was, f.cur, go / l);
       was.copy(f.cur);
