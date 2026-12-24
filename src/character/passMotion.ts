@@ -694,17 +694,9 @@ export class PassMotion {
         if (down.way !== 'front') f.lat -= o.moved.x;
         if (down.way === 'back') f.fwd -= o.moved.z;
       }
-      this.stepTime = fallFeet(
-        down,
-        this.ts,
-        o.d,
-        this.fall,
-        this.fallW,
-        this.pose,
-        this.feet,
-        o.moved,
-        this.high.wing > 0 ? o.stood : null,
-      );
+      // (caught standing: with a foot still in the air, the other does not wait for it to come down to step back)
+      this.hop = this.high.wing > 0 && down.way === 'back' && this.ts <= D.feet.second;
+      this.stepTime = fallFeet(down, this.ts, o.d, this.fall, this.fallW, this.pose, this.feet, o.moved);
       if (down.way === 'side') this.over = this.feet[down.side > 0 ? 1 : 0].lat;
     }
   }

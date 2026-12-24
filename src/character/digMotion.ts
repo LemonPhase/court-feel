@@ -153,6 +153,15 @@ export function wingArm(ball: V, vin: V, shoulder: V, chest: V, d: RigDims, up: 
     elbow.sub(shoulder).setLength(d.upperArm).add(shoulder);
     fore.lerp(on.subVectors(fist, elbow).normalize(), up).normalize();
   }
+  // (an elbow folds so far and no further: the forearm opens as much as it takes)
+  const most = (d.upperArm ** 2 * (1 - W.closed ** 2) + d.foreArm ** 2) / (2 * d.upperArm * d.foreArm);
+  const back = on.subVectors(shoulder, elbow).normalize();
+  const shut = fore.dot(back);
+  if (shut > most)
+    fore
+      .addScaledVector(back, -shut)
+      .setLength(Math.sqrt(1 - most ** 2))
+      .addScaledVector(back, most);
   wrist.copy(elbow).addScaledVector(fore, d.foreArm);
   palm.copy(n).negate();
   palm.addScaledVector(fore, -palm.dot(fore)).normalize();
@@ -379,7 +388,6 @@ export function fallFeet(
   hips: { drop: number; lat: number },
   feet: readonly [PassFoot, PassFoot],
   gone: V,
-  stood: readonly [V, V] | null,
 ): number {
   const F = D.feet;
   const H = d.H;
@@ -420,11 +428,6 @@ export function fallFeet(
       foot.lat = G.away * (f.off ?? 0) * f.amount - gone.x + (foot === feet[0] ? -1 : 1) * D.base.foot * H;
       foot.toes = D.base.toes;
     };
-    // (caught standing, `stood`, the front one stays where it is till then, or comes down there: he does not go on stepping up to the ball)
-    if (stood && t <= F.second) {
-      front.lat = stood[ahead].x;
-      front.fwd = stood[ahead].z;
-    }
     if (k) {
       if (t > up) [back.fwd, front.fwd] = [-0.03 * H, 0];
     } else {
