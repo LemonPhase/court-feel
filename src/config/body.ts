@@ -198,6 +198,56 @@ export const PLAYER = {
   setJump: { height: 0.7, near: 0.35, maxDrift: 1.5, late: 0.05 },
   landRecover: 0.2,
   /**
+   * Out of a forearm pass, yours and the AI's: the legs are bent, the weight is on both feet and the eyes
+   * are on the ball, so nobody is off in the same step. For `still` s after the touch the feet stay (a run is
+   * only slowed, by `brake` m/s²), then they pick up speed, all of it by `by` s: a walk first, then a run. Two
+   * numbers each: after an easy ball, and after a hard one (`speed`, m/s as it came), which takes longer to
+   * get up from. On film (Japan against Italy, frame by frame) the first real step comes 0.8 to 1.1 s after the
+   * touch, 0.3 s for one the ball pushed that way, and a front-row passer starts the approach at 1.1 s;
+   * the pass is in the air for longer than that ("stick your pass before moving on to your next contact",
+   * USA Volleyball). Before, the AI was at 3.1 m/s 0.2 s after the ball, faster than anyone gets out of a squat.
+   *
+   * Your own player is `yours` s ahead of that. An AI player knows where it goes next in the step it plays the
+   * ball; you see your pass first and then press, so with the AI's times the wait came on top of your own, and
+   * it felt like being stuck (MatusGib, 2026-12-22, with 0.4 s still and all your speed at 1.05 s).
+   */
+  afterPass: { still: [0.3, 0.45], by: [0.9, 1.1], speed: [14, 24], brake: 8, yours: 0.2 } as Record<
+    'still' | 'by' | 'speed',
+    [number, number]
+  > & { brake: number; yours: number },
+  /**
+   * Out of a dig: whether a defender keeps their feet (`src/game/digForm.ts`). How much of a fall there is, 0 to 1, is worked out
+   * from the reach and how little time there was (`speed`, m/s as it came: none under the first, all of it from the second):
+   * - to a side: the arms out past the near foot (`from` to `full` body heights), further down (`height`), and the
+   *   player's own run that way (`run` for each m/s);
+   * - back: a ball at the chest or the face (`height`), unless they were coming forward (`run`). One beside the body
+   *   (`off`, body heights: none of it to all of it) sends them away from it as well: it pushes one shoulder, not the chest;
+   * - forward: a ball low in front, further than the feet got (`from` to `full`, under `height`).
+   * `own`: some go to the floor for a ball another stays up for. From `down` up it ends on the floor: an AI player is on
+   * the pass until it is up again (`still`, `by`, s, in place of `afterPass`). Yours never is: press a way and you
+   * scramble up and go (being held there is what "feels like you're stuck" was, MatusGib, 2026-12-22).
+   *
+   * On film a digger's hands are on the floor 0.25 to 0.45 s after the touch, the hip or the chest 0.4 to 0.6 s, and he
+   * stands 1.3 to 1.9 s after it (Yamamoto, the Osaka Bluteon's own reels, frame by frame).
+   */
+  digFall: {
+    speed: [12, 21],
+    side: { from: 0.34, full: 0.58, near: 0.7, reach: 0.62, low: 0.3, height: [0.16, 0.34], run: 0.12 },
+    back: { height: [0.44, 0.68], high: 0.46, run: 0.15, off: [0.1, 0.22] },
+    front: { from: 0.3, full: 0.48, height: [0.14, 0.26], reach: 0.6, run: 0.1 },
+    own: 0.2,
+    least: 0.2,
+    down: 0.55,
+    still: 1.05,
+    by: 1.55,
+    /**
+     * A lunge is not taken back: the body goes on over the foot it reached with, `share` of the way out to the ball beyond
+     * `from` m, `most` m at most, over `time` s, unless the player goes somewhere else. A body knocked onto its heels stumbles
+     * `back` m, for all of a fall, and `away` m from a ball met beside it.
+     */
+    goOn: { from: 0.35, share: 0.7, most: 0.45, time: 0.5, back: 0.65, away: 0.35 },
+  },
+  /**
    * A dive (at a ball the platform can't reach on foot; the player's is a double press,
    * `TIMING.doublePress`): the body goes hands-first along the floor at the speed the player runs
    * into it. From standing or slower than `diveSpeed` m/s the leg pushes it on at `divePush` m/s²

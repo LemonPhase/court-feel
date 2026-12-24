@@ -39,8 +39,9 @@ export function moveTo(
  * facing `face` turns the hips to `back` off the way: a side step, or a cross step with the eyes
  * still on the ball. Of the two sides it takes the one nearer `face` and the body (`yaw`) together,
  * so a move straight away from what it watches keeps the side it opened to rather than flipping
- * every step. Over the last `square` m to two of it they square up to `face` as they settle (no
- * snap on arrival).
+ * every step. The hips open as far as the move is long: all the way for one of `open` m or more, not
+ * at all for the last `square` m, so they square up to `face` as they settle (no snap on arrival, and
+ * no throwing the hips out and back for one step).
  */
 export function stepFacing(F: AiTuning['footwork'], face: number, dx: number, dz: number, d = Math.hypot(dx, dz), yaw = face): number {
   if (d <= F.square) return face;
@@ -50,7 +51,7 @@ export function stepFacing(F: AiTuning['footwork'], face: number, dx: number, dz
   const left = wrapAngle(way + F.back);
   const right = wrapAngle(way - F.back);
   const hips = cost(left) <= cost(right) ? left : right;
-  return wrapAngle(face + wrapAngle(hips - face) * smooth01((d - F.square) / F.square));
+  return wrapAngle(face + wrapAngle(hips - face) * smooth01((d - F.square) / (F.open - F.square)));
 }
 
 /** `from` turned towards `to`, by at most `max` rad either way */

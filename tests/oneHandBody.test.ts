@@ -64,6 +64,16 @@ describe('the one-hand set, as the body shows it', () => {
       }
   });
 
+  it('one that ends up played with both hands: the arm that was out for balance comes in as an arm does, not in a frame', () => {
+    for (const id of IDS) {
+      const { frames } = runSet({ out: OUT.quick, oneHand: 'front', both: true, id });
+      for (let i = 1; i < frames.length; i++)
+        expect(frames[i].wristL.distanceTo(frames[i - 1].wristL) / (frames[i].t - frames[i - 1].t), `setter ${id}`).toBeLessThan(20);
+      const f = at(frames, 0.1);
+      expect(f.wristL.y, `setter ${id}`).toBeGreaterThan(f.shoulderL.y);
+    }
+  });
+
   it('one setter draws a one-hand set the same way every time', () => {
     for (const kind of KINDS) expect(run(kind, 5).map((f) => f.pose)).toEqual(run(kind, 5).map((f) => f.pose));
   });

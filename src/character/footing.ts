@@ -34,6 +34,10 @@ export interface FootState {
   pitch: number;
   /** how high (m) the step under way lifts the foot */
   lift: number;
+  /** how far (rad) the toes are turned out beyond a standing foot's */
+  out: number;
+  /** how far up (rad) a pass has its heel, its ankle bent as far as it goes */
+  bent: number;
   /** the step under way is a step on the spot (`CHARACTER.rhythm`): drawn only, never heard, and it keeps its own small offset */
   onSpot: boolean;
   /** it is not heard */

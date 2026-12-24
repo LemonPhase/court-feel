@@ -1,5 +1,5 @@
 import { CHARACTER } from '../config';
-import { clamp01, easeOutCubic, lerp, smooth01, smoothstep } from '../core/mathx';
+import { clamp01, easeOutCubic, hash01, lerp, smooth01, smoothstep, spread2 } from '../core/mathx';
 
 /**
  * The hand set's timing, as the body shows it (issue #132; the numbers are `CHARACTER.set`). Pure:
@@ -44,23 +44,6 @@ export interface SetStyle {
   window: number;
   /** this setter's elbows: wider or narrower (a habit) */
   elbows: number;
-}
-
-/**
- * A number in [0, 1) from three integers, the same every time (the picture is traced: two runs of
- * the same play must be drawn the same, so no `Math.random` here).
- */
-function hash01(a: number, b: number, k: number): number {
-  let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1) ^ Math.imul(k + 1, 0x9e3779b1);
-  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
-  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
-  h ^= h >>> 16;
-  return (h >>> 0) / 4294967296;
-}
-
-/** -1..1, leaning to the middle (the sum of two draws: most sets are near the book, few at the edges) */
-function spread2(a: number, b: number, k: number): number {
-  return hash01(a, b, k) + hash01(a, b, k + 101) - 1;
 }
 
 /**
