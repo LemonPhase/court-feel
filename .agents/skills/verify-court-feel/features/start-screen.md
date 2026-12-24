@@ -15,7 +15,7 @@ The start screen has four sections, switched from the top bar: Home, Train, Play
 - `start-continue` shows the last played drill, position and view on Home after a reload, with `CONTINUE`.
 - `start-calls` lists your setter's calls in the Mini Rally's panel (Play), each word in its bubble's colour: `GO!` blue (in system, your call), `GO!` gold (semi-system, the set the pass allows: `HUT!`, `SHOOT!`, `BIC!`...), `HIGH!` and `HELP!` orange.
 - `start-first-play` declines the tutorial offer when a first-time visitor starts a drill without `Skip to the drills`.
-- `start-whats-new` pops up the What's new sheet once after an update for a player who has been here before, with `Try it` into each highlight's drill, and opens it again from the Beta note.
+- `start-whats-new` pops up the What's new sheet once after an update for a player who has been here before, with `Try it` into each highlight's drill, and opens it again from Home or the Beta note.
 
 ## How to get to it (user POV)
 
@@ -55,8 +55,9 @@ The notes of an update (`src/ui/whatsNew.ts`), in a sheet over the start screen:
 - **Pop it up as a returning player.** Run `court open --fresh`, then `court eval '(()=>{localStorage.setItem("courtfeel.menu",JSON.stringify({mode:"spike",pos:"OH",played:true})); localStorage.setItem("courtFeel.tutorial.v1","done"); localStorage.setItem("courtfeel.whatsNew","0.2.0")})()'` and `court open`. The state line shows `"screen":"settings"`, and `court state` gives `sheet` `"news"`. `court eval 'document.activeElement.textContent'` is `GOT IT`: the keyboard is on it, not on the first Try it. `court shot whats-new`. Then `court key Escape` (or `court click '.sheet .play-btn'`): `"screen":"start"`, and `court eval 'localStorage.getItem("courtfeel.whatsNew")'` is the build's version. `court open` again: it does not come back.
 - **A first visit.** `court open --fresh`: the welcome, no sheet, and `courtfeel.whatsNew` is the build's version.
 - **Try it.** Pop it up again (the step above), then `court click '.news-try >> nth=0'`. The state line shows `"screen":"play"` and `"title":"Block Drill"`; `court state` gives `game.mode` `block`, `game.position` `MB` and `saved.menu` `{"mode":"block","pos":"MB","played":true}`: Try it starts the drill the way PLAY does, so after a reload Home's `CONTINUE` offers it. For a first-timer who opened the sheet by hand it also declines the lesson (`saved.tutorial` is `"skipped"`).
+- **Again by hand, from Home.** Under the tagline, on every visit (the first one and a phone held upright too), a pill says `What's new`, the version and the update's title (`.home-news`). `court click '.home-news'`: `sheet` is `"news"`, showing every release up to the build. Esc closes it with the focus back on the pill.
 - **Again by hand, from the Beta note.** The note under the `BETA` tag has a `What's new` button (`.beta-news`) when the build has notes. Mouse: `court click '.beta-tag'`, `court click '.beta-news'`: `sheet` is `"news"`, showing every release up to the build. Keyboard: Tab to the tag, then Tab again: the note opens and the focus is on `What's new` (`court eval 'document.activeElement.className'` contains `beta-news`); Enter opens the sheet, and Esc closes it with the focus back on the tag. Esc on the button puts the note away and the focus back on the tag. Touch (`launch --touch`): `court tap '.beta-tag'`, then `court tap '.beta-news'`: the sheet opens.
-- **Phone.** In a touch session at 844×390 and at 390×844, the sheet scrolls and `GOT IT` stays at the top. The Beta tag (and so the way back to the notes) is hidden below 520 px wide.
+- **Phone.** In a touch session at 844×390 and at 390×844, the sheet scrolls and `GOT IT` stays at the top. The Beta tag is hidden below 520 px wide: Home's pill is the way back to the notes there.
 
 ## Gotchas
 

@@ -415,8 +415,7 @@ export class Menu {
       const news = btn('ghost-btn quiet beta-news', "What's new");
       news.onclick = () => {
         open(false);
-        this.news = releasesUpTo(BUILD.version);
-        this.openSheet('news', tag);
+        this.openNews(tag);
       };
       tip.append(news);
       // Tab on the tag opens the note before the focus moves, so it lands on What's new. Shown by :focus-visible
@@ -615,6 +614,19 @@ export class Menu {
     const view = h('section', 'view view-home');
     const col = h('div', 'home-col');
     col.append(h('div', 'logo', '<span>COURT</span><b>FEEL</b>'), txt('div', 'tagline', 'Approach. Plant. Explode. Feel every contact.'));
+
+    // the update's notes, in sight on every visit: under the Beta tag alone nobody found them, and a phone held upright has no tag
+    const latest = releasesUpTo(BUILD.version)[0];
+    const news = btn('home-news');
+    news.append(
+      txt('span', 'home-news-tag', "What's new"),
+      txt('span', 'home-news-v', `v${latest.version}`),
+      txt('span', 'home-news-t', latest.title),
+      txt('span', 'home-news-go', '›'),
+    );
+    news.lastElementChild!.setAttribute('aria-hidden', 'true');
+    news.onclick = () => this.openNews(news);
+    col.append(news);
 
     // the first visit: the lesson offered on its own, with one way past it
     const w = h('div', 'welcome');
@@ -1279,6 +1291,12 @@ export class Menu {
     if (!list.length) return;
     this.news = list;
     this.openSheet('news');
+  }
+
+  /** every release up to this build, opened by hand (from Home or the Beta note) */
+  private openNews(opener: HTMLElement): void {
+    this.news = releasesUpTo(BUILD.version);
+    this.openSheet('news', opener);
   }
 
   // ---------------------------------------------------------------- sheets
