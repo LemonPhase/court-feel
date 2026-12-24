@@ -220,7 +220,8 @@ export const PLAYER = {
    * from the reach and how little time there was (`speed`, m/s as it came: none under the first, all of it from the second):
    * - to a side: the arms out past the near foot (`from` to `full` body heights), further down (`height`), and the
    *   player's own run that way (`run` for each m/s);
-   * - back: a ball at the chest or the face (`height`), unless they were coming forward (`run`);
+   * - back: a ball at the chest or the face (`height`), unless they were coming forward (`run`). One beside the body
+   *   (`off`, body heights: none of it to all of it) sends them away from it as well: it pushes one shoulder, not the chest;
    * - forward: a ball low in front, further than the feet got (`from` to `full`, under `height`).
    * `own`: some go to the floor for a ball another stays up for. From `down` up it ends on the floor: an AI player is on
    * the pass until it is up again (`still`, `by`, s, in place of `afterPass`). Yours never is: press a way and you
@@ -232,7 +233,7 @@ export const PLAYER = {
   digFall: {
     speed: [12, 21],
     side: { from: 0.34, full: 0.58, near: 0.7, reach: 0.62, low: 0.3, height: [0.16, 0.34], run: 0.12 },
-    back: { height: [0.44, 0.68], high: 0.46, run: 0.15 },
+    back: { height: [0.44, 0.68], high: 0.46, run: 0.15, off: [0.1, 0.22] },
     front: { from: 0.3, full: 0.48, height: [0.14, 0.26], reach: 0.6, run: 0.1 },
     own: 0.2,
     least: 0.2,
@@ -242,9 +243,9 @@ export const PLAYER = {
     /**
      * A lunge is not taken back: the body goes on over the foot it reached with, `share` of the way out to the ball beyond
      * `from` m, `most` m at most, over `time` s, unless the player goes somewhere else. A body knocked onto its heels stumbles
-     * `back` m, for all of a fall.
+     * `back` m, for all of a fall, and `away` m from a ball met beside it.
      */
-    goOn: { from: 0.35, share: 0.7, most: 0.45, time: 0.5, back: 0.65 },
+    goOn: { from: 0.35, share: 0.7, most: 0.45, time: 0.5, back: 0.65, away: 0.35 },
   },
   /**
    * A dive (at a ball the platform can't reach on foot; the player's is a double press,

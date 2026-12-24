@@ -989,21 +989,34 @@ export const CHARACTER = {
      */
     base: { foot: 0.115, ahead: 0.085, toes: 0.16, short: 0.32 },
     /**
-     * The folded forearms (a chicken wing): he sits (`drops`) until the ball is `under` the line of his shoulders, the hips
-     * `fwd` (back) and the trunk `lean` back with them, going `slide` of the way over to the ball. The forearms lie across the
-     * chest, tipped up by `face`, the wrists `apart` from the middle, one hand `behind` the other.
+     * One bent arm beside the chest (a chicken wing), by eye off men's beach film: a coach's lesson ("imagine flexing at the gym,
+     * and rotate the arm down... contact right around the elbow... don't leave a gap in here", 693i4KRG04I) and three rallies
+     * (9NuattUcu5Q at 125 and 160 s in slow motion, APz7Hj4iBxg). The elbow comes up out to the side, level with the shoulder
+     * (`hang` under it), the forearm folds back in front of the chest to a closed fist (`fist`: up from the shoulders' line, ahead of the
+     * chest). The ball lands on top of the forearm, `grip` of the way along it from the elbow, a little on the side it comes from
+     * (`face`). He sits (`drops`) under it, that shoulder forward (`turn`), the trunk tipped away from it (`tip`) and the hips as far
+     * over as the elbow needs (`most`), or as far ahead (`fwd`), `out` of the upper arm going to the side. The other arm hangs out for balance.
+     * Then the ball knocks him: the shoulder goes back (`twist` rad) and the trunk back and away (`back`, `away` rad), all of a hard spike's,
+     * most of it at `at` s. The arm follows the ball, the elbow up past the ear (`lift`, by `by` s), and is let go of from `hold` s.
      */
     wing: {
-      under: 0.06,
-      drops: [0.06, 0.17] as const,
-      slide: 0.5,
-      fwd: -0.04,
-      lean: -0.06,
-      turn: 0.3,
-      face: 0.35,
-      apart: 0.012,
-      behind: 0.022,
-      fingers: 0.05,
+      hang: 0.02,
+      fist: [-0.045, 0.085] as const,
+      grip: 0.3,
+      face: 0.55,
+      drops: [0.02, 0.23] as const,
+      turn: 0.32,
+      tip: 0.13,
+      most: 0.2,
+      fwd: [-0.02, 0.09] as const,
+      out: 0.72,
+      twist: 0.34,
+      back: 0.12,
+      away: 0.16,
+      at: 0.1,
+      lift: 0.17,
+      by: 0.24,
+      hold: 0.32,
     },
     /**
      * The open hands: he sits until the ball is `at` his forehead, the hands behind it and a little `under` it, `apart` round it, the
@@ -1024,7 +1037,7 @@ export const CHARACTER = {
       inward: 0.22,
       back: 0.12,
     },
-    /** the arms give to it by `give` at `at` s; the open hands then go on after the ball, `after` of the way it leaves, by `by` s; they let go from `hold` */
+    /** the arms give to it by `give` at `at` s; the open hands (`hold`: a chicken wing has its own) then go on after the ball, `after` of the way it leaves, by `by` s; they let go from `hold` */
     give: 0.03,
     at: 0.05,
     after: 0.1,

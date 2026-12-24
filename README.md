@@ -1254,10 +1254,11 @@ contact rules do not know it is there.
   crouch.
 * **A ball over the platform.** A hard ball that comes at you above the waist has no
   platform to land on, so the arms go up to it by themselves (the same button):
-  the folded forearms in front of the chest (**Chicken wing**), the open hands at
-  the face and beside a shoulder (**Overhand dig**), and between the waist and the
-  shoulder beside you the platform swung out to it (**Side dig**).
-  It is a reflex: Good at best, and it spreads more than a side dig. One over
+  the open hands, palms to the ball, in front of the chest or the face and beside a
+  shoulder (**Overhand dig**), one bent arm for a ball beside the chest, the elbow
+  out under it (**Chicken wing**), and lower or further out the platform swung out
+  to it (**Side dig**). It is a reflex: Good at best, and it spreads more than a side
+  dig. A chicken wing only pops the ball up, near you, not to the setter. One over
   the head goes by, and a ball that only drops on you is let down to the platform.
 * **Out of a hard dig.** The body goes where the dig took it. A ball far out to a side
   is lunged for: the near foot out first, the hips inside it, the arms on to where the

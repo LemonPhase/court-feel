@@ -725,16 +725,33 @@ export const CONTACT = {
   /**
    * A hard ball too high for a platform (over `from` of the digger's height, coming at them at `speed` m/s or more
    * along the floor: one that drops on them comes down to the platform): the arms
-   * come up to it. In front of the chest the ball goes off the folded forearms (a chicken wing); from `face` up, off
-   * the open hands (an overhand dig, FIVB 9.2.3.1 allows it on a first ball). Beside the body (further out than `beside`
-   * of a height) it is the same overhand dig from the `shoulder` up, and lower down the platform swung out level: a defender takes a
-   * ball by the ear with the hands, wherever the ear is (MatusGib, 2026-12-22). All three meet it `ahead` m in front of the
+   * come up to it. In front of the body it goes off the open hands, the palms to the ball, at the chest as at the face (an
+   * overhand dig, FIVB 9.2.3.1 allows it on a first ball): nobody plays a ball with the backs of their hands (MatusGib,
+   * 2026-12-24). Beside the body (further out than `beside` of a height) it is the same dig from the `shoulder` up. Between
+   * the `rib` and there, no further out than an `elbow` gets, there is no room for two hands: it goes off one bent arm, the elbow
+   * out level (a chicken wing). Lower or further out it is the platform swung out level. All three meet it `ahead` m in front of the
    * chest, up to `side` m to its side with the feet where they are, no higher than `top`. A reflex: never
    * Perfect, and harder to send than a side dig (`firstTouch.form`). Before, no arms could play a ball
    * over 0.75 of a height: 25 of 821 hard balls into the court in 48 all-AI games came at a defender there, and 17 of
    * them were points for that alone (MatusGib, 2026-12-22: "defence where the ball isn't on the platform").
+   *
+   * A chicken wing pops the ball up: an elbow does not pass to a setter. It comes down `stays` of the way back from where
+   * the pass was meant to go to where it was met. (Men's beach film: up over the digger, three or four metres.)
    */
-  highDig: { speed: 12, from: 0.52, ahead: 0.35, side: 0.25, beside: 0.2, shoulder: 0.7, face: 0.81, low: 0.55, high: 0.95, top: 1.06 },
+  highDig: {
+    speed: 12,
+    from: 0.52,
+    ahead: 0.35,
+    side: 0.25,
+    beside: 0.16,
+    shoulder: 0.7,
+    rib: 0.56,
+    elbow: 0.33,
+    low: 0.55,
+    high: 0.95,
+    top: 1.06,
+    stays: 0.6,
+  },
   diveLow: 0.25,
   /** a ball this close (m) to the middle of the platform or the hands is met at once, not waited for to come nearer: it is in the middle (a dive's control counts from here, `diveOut`) */
   centred: 0.08,
