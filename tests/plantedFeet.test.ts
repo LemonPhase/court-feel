@@ -1,10 +1,11 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { SIM } from '../src/config';
+import { BALL, SIM } from '../src/config';
 import { Athlete } from '../src/game/athlete';
 import { AthleteView } from '../src/character/athleteView';
 import { makeKit } from '../src/character/kits';
 import { headlessGame } from './headlessGame';
+import { scene } from './scene';
 
 /** a sole's ends, as drawn */
 interface Sole {
@@ -155,4 +156,91 @@ describe('a foot on the floor stays where it is (CHARACTER.gait)', () => {
     // (a run's own flight is about 0.12 s)
     expect(Math.max(...[...all.values()].map((o) => o.feet.longest))).toBeLessThan(0.2);
   }, 30000);
+});
+
+/** what the ankles did, 60 frames a second */
+interface Leg {
+  speed: number;
+  /** off the floor */
+  up: boolean;
+}
+
+/** in mid-swing a foot stops dead for a frame, or is thrown on by one: how often it is suddenly less than `least` of its speed, or over 1/`least` of it */
+const jerks = (legs: Leg[], least = 0.6) =>
+  legs.filter((l, i) => {
+    const [a, b] = [legs[i - 1]?.speed ?? 0, legs[i + 1]?.speed ?? 0];
+    return (Math.min(a, b) > 4 && l.speed < least * Math.min(a, b)) || l.speed > Math.max(a, b, 4) / least;
+  }).length;
+
+/** your player, from `from` s on running this way with the look ahead; `pass`: the ball is on their arms at 0. Each foot's frames, from the start of the run on */
+function run(x: number, z: number, o: { pass: boolean; from?: number; sprint?: boolean }) {
+  const s = scene({ seed: 3, dice: { roll: 0.6 } });
+  const a = s.athlete('OH', 1, { x: -2.5 * Math.sign(x), z: z < 0 ? 7 : 3.5, yaw: 0 }, { user: true });
+  const v = new AthleteView(a, makeKit(0, true, 1));
+  const { sim } = s;
+  const [T, fly, from] = [1, 0.35, o.from ?? 0];
+  const legs: Leg[][] = [[], []];
+  const was = [new THREE.Vector3(), new THREE.Vector3()];
+  let sent = false;
+  while (sim.simTime < T + from + 1.3) {
+    for (let k = 0; k < 2; k++) {
+      const t = sim.simTime;
+      if (o.pass && !sent && t >= T - fly) {
+        sent = true;
+        const to = { x: a.pos.x + 0.05, y: 0.75, z: a.pos.z - 0.45 };
+        const up = 3 - BALL.gravity * fly;
+        const start = { x: to.x, y: to.y + up * fly + 0.5 * BALL.gravity * fly * fly, z: to.z - 14 * fly };
+        s.send({ from: start, to, time: fly }, { kind: 'serve', side: -1, athlete: null });
+      }
+      if (o.pass && !a.action && !s.touches.length && t >= T - 0.2) a.startAction('pass', t);
+      if (a.action && !a.action.resolved) sim.contact.tryPass(a, a.action);
+      const on = t >= T + from;
+      const n = Math.hypot(x, z);
+      Object.assign(a.cmd, { moveX: on ? x / n : 0, moveZ: on ? z / n : 0, sprint: on && !!o.sprint, faceYaw: 0 });
+      s.step();
+    }
+    a.interpolate(1);
+    sim.ball.interpolate(1, false);
+    a.ballPos = sim.ball.active ? sim.ball.rpos : null;
+    a.ballVel = sim.ball.active ? sim.ball.state.v : null;
+    v.passZone = sim.contact.platformPoint(a, v.passZone ?? new THREE.Vector3());
+    v.update(1 / 60, sim.simTime);
+    v.root.updateMatrixWorld(true);
+    (['footL', 'footR'] as const).forEach((b, i) => {
+      const p = v.rig.bones[b].getWorldPosition(new THREE.Vector3());
+      if (sim.simTime > T + from) legs[i].push({ speed: 60 * p.distanceTo(was[i]), up: p.y > v.rig.dims.ankleY + 0.04 });
+      was[i].copy(p);
+    });
+  }
+  expect(s.touches.length).toBe(o.pass ? 1 : 0);
+  return legs;
+}
+
+describe('a foot in the air goes where it is going (CHARACTER.footing)', () => {
+  const ways: [string, number, number][] = [
+    ['ahead', 0.01, -1],
+    ['to the right on the diagonal', 1, -1],
+    ['to the left on the diagonal', -1, -1],
+    ['back on the diagonal', 1, 1],
+    ['to the side', 1, 0],
+  ];
+
+  it.each(ways)('at a sprint %s no foot stops in mid-swing as the other one leaves the floor', (_, x, z) => {
+    // (before: once a step, for one frame, from 9 m/s to 1)
+    for (const legs of run(x, z, { pass: false, sprint: true })) expect(jerks(legs)).toBe(0);
+  });
+
+  it.each(ways)('you pass and run off %s: the legs run at once, the pass does not hold them', (_, x, z) => {
+    // (MatusGib, 2026-12-24: "after you receive a ball and you sprint and move diagonally, your legs kind of just twitch".
+    // The feet were kept for the pass until the arms had finished it, and pulled along behind a body at 5 m/s)
+    for (const from of [0.05, 0.3])
+      for (const sprint of [true, false]) {
+        const both = run(x, z, { pass: true, from, sprint });
+        for (const legs of both) {
+          expect(jerks(legs)).toBeLessThanOrEqual(1);
+          // (a stride each and back on the floor, twice, in 1.3 s)
+          expect(legs.filter((l, i) => l.up && !legs[i - 1]?.up).length).toBeGreaterThanOrEqual(2);
+        }
+      }
+  });
 });

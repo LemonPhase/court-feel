@@ -359,7 +359,8 @@ export const CHARACTER = {
    *   stance ahead of the body, less `behind` s of its way (a runner lands nearer under the body than
    *   that), and `early` s of its way short of as far as the leg reaches, or it would hang there. It
    *   goes after a new spot at `aim` (1/s) half way through, quicker before and slower after, and is
-   *   over it `over` of the way through: coming down, it no longer moves along the floor. `push`: how
+   *   over it `over` of the way through: coming down, it no longer moves along the floor. A spot that
+   *   changes takes the foot with it at `shift` m/s at the most: no step stops in mid-air. `push`: how
    *   quickly it goes off the floor. A foot the body has left behind goes after it in `late` s, and the
    *   other one, if it is still in the air, is down within `drop` s or a run's own flight, the longer of
    *   the two, as far as a leg is quick enough: the body does not hang in the air.
@@ -387,6 +388,7 @@ export const CHARACTER = {
     early: 0.02,
     aim: 14,
     over: 0.96,
+    shift: 4,
     push: 0.6,
     late: 0.16,
     drop: 0.08,

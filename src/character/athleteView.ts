@@ -1272,8 +1272,10 @@ export class AthleteView {
       const SH = CHARACTER.shuffle;
       const shuffleOn = smoothstep(SH.from, SH.full, Math.abs(dirLat)) * (1 - a.sprint);
       const F = CHARACTER.footing;
-      // (in a pass its own feet carry the body, until the run has it: a lunge, a step back or a fall is not a walk)
-      const moving = this.pm.stance ? this.runs : speed > (this.moving ? F.still : F.go);
+      // (in a pass its own feet carry the body, until the run has it: a lunge, a step back or a fall is not a walk;
+      // the ball played, one who is off somewhere is off with the first step)
+      const off = this.pm.touched && !a.carried && this.pm.fallW < 0.5 && Math.hypot(a.cmd.moveX, a.cmd.moveZ) > 0.1;
+      const moving = this.pm.stance && !off ? this.runs : speed > (this.moving ? F.still : F.go);
       // (from a stand there is no run to go over from)
       this.shuffleW = lerp(this.shuffleW, shuffleOn, moving && !this.moving ? 1 : damp(SH.rate, dt));
       const Cs = clamp(speed / SH.hz, SH.min * H, SH.max * H);
@@ -1298,6 +1300,8 @@ export class AthleteView {
       if (Math.abs(dirFwd) > F.across) this.ahead = Math.sign(dirFwd);
       if (moving && !sided) this.bodyToWorld(dirFwd * this.ahead, 0, -dirLat * this.ahead, _n1);
       else this.bodyToWorld(1, 0, 0, _n1);
+      // the ball to pass is still to come: once it is played, a run is a run again, however long the arms still have it
+      const toPass = this.pm.stance && !this.pm.touched;
       // stepping on the spot, waiting for the ball (not you, not in a set's stance or a cover's crouch)
       const Rh = CHARACTER.rhythm;
       const Lo = CHARACTER.loose;
@@ -1313,10 +1317,10 @@ export class AthleteView {
         // a pass's own feet (passMotion.ts): out into the base with a hop, a step out under a wide ball
         const pf = !moving && this.pm.stance ? this.pm.feet[i] : null;
         // (the last step of a run into a dig is that step out too: the knee makes room for the arms)
-        const last = this.pm.stance && this.toBall < CHARACTER.pass.step.before;
+        const last = toPass && this.toBall < CHARACTER.pass.step.before;
         f.out = lerp(f.out, pf || last ? this.pm.feet[i].toes : 0, damp(12, dt));
         // (and with no time left for another step, the leg behind stays behind: it is not brought up under the arms)
-        const stays = !!pf || (this.pm.stance && this.toBall < (this.pm.outTo === -s ? CHARACTER.pass.step.time : F.quickest));
+        const stays = !!pf || (toPass && this.toBall < (this.pm.outTo === -s ? CHARACTER.pass.step.time : F.quickest));
         const way = this.footYaw(s);
         const hip = this.hipJoint(i, _f1);
         const wasY = f.plant.y;
@@ -1404,7 +1408,7 @@ export class AthleteView {
             const stand = this.standFoot(i, s, _t3).sub(a.rpos);
             _t4.lerp(stand, 1 - smoothstep(F.still, F.stride, speed));
             // (into a dig the body goes on only until the ball is there, and a little after: it stops over this foot)
-            const goes = this.pm.stance ? Math.min(stepLeft(f), this.toBall + CHARACTER.pass.step.brakes) : stepLeft(f);
+            const goes = toPass ? Math.min(stepLeft(f), this.toBall + CHARACTER.pass.step.brakes) : stepLeft(f);
             _t4.add(a.rpos).addScaledVector(a.vel, goes);
             // (a side step's feet close up, and stay apart)
             if (sided && !other.stepping) {

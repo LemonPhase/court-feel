@@ -178,13 +178,20 @@ export function swingFoot(f: FootState, d: RigDims, hip: V, vel: V, want: V, way
   const before = stepLeft(f);
   f.u = before < 1.5 * dt ? 1 : f.u + ((1 - f.u) * dt) / before;
   const s = clamp01(f.u / F.over);
+  // off the floor at once, and slowing down onto it
+  const k = s * s * (3 - 2 * s) + F.push * s * (1 - s) * (1 - s);
+  const [x, z] = [f.to.x, f.to.z];
   // (it goes after a new spot more slowly the further it is: coming down it is committed)
   f.to.lerp(want, damp((F.aim * (1 - s)) / Math.max(s, 1e-3), dt));
   const reach = footReach(d, hip.y);
   const left = stepLeft(f);
   within(f.to, hip.x + vel.x * left, hip.z + vel.z * left, reach - F.early * Math.hypot(vel.x, vel.z));
-  // off the floor at once, and slowing down onto it
-  const k = s * s * (3 - 2 * s) + F.push * s * (1 - s) * (1 - s);
+  // (its step cut short, the foot in the air is not stopped for it: it is brought to its new spot in the time it has left)
+  const moved = k * Math.hypot(f.to.x - x, f.to.z - z);
+  if (f.u < 1 && moved > F.shift * dt) {
+    f.to.x = x + ((f.to.x - x) * F.shift * dt) / moved;
+    f.to.z = z + ((f.to.z - z) * F.shift * dt) / moved;
+  }
   f.plant.x = lerp(f.from.x, f.to.x, k);
   f.plant.z = lerp(f.from.z, f.to.z, k);
   if (s >= 1) within(f.plant, hip.x, hip.z, reach);
