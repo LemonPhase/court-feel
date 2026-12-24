@@ -618,7 +618,8 @@ describe('where the hands, the feet and the weight are', () => {
   });
 
   it('a chicken wing is one bent arm: the elbow out level, the ball on top of it, the fist closed at the chest, the other arm out of the way', () => {
-    for (const d of wings) {
+    // (every digger moves a little in their own way: two of them to a ball)
+    for (const d of [...wings, ...wings]) {
       const [near, far] = d.at[0] < 0 ? [L, R] : [R, L];
       const e = touch(d, (v, ball) => {
         const what = JSON.stringify(d);
@@ -635,7 +636,8 @@ describe('where the hands, the feet and the weight are', () => {
         expect(Math.abs(wrist.y - elbow.y) / H, `${what}: the forearm`).toBeLessThan(0.07);
         expect(Math.abs(elbow.x) - Math.abs(shoulder.x), `${what}: out`).toBeGreaterThan(0.12);
         const chest = p(v, `upperArm${L}`).lerp(p(v, `upperArm${R}`), 0.5);
-        expect(wrist.distanceTo(chest) / H, `${what}: the fist at the chest`).toBeLessThan(0.17);
+        // (level with a lower ball it is lower on the chest)
+        expect(wrist.distanceTo(chest) / H, `${what}: the fist at the chest`).toBeLessThan(d.at[1] > 0.78 * H ? 0.17 : 0.19);
         expect(p(v, `littleTip${near}`).distanceTo(wrist), `${what}: closed`).toBeLessThan(v.rig.dims.hand * 0.72);
         const free = p(v, `hand${far}`);
         expect((p(v, `upperArm${far}`).y - free.y) / H, `${what}: the other arm hangs`).toBeGreaterThan(0.12);
@@ -667,8 +669,10 @@ describe('where the hands, the feet and the weight are', () => {
       const near = d.at[0] < 0 ? L : R;
       const out = Math.sign(d.at[0]);
       let was: { chest: THREE.Vector3; turn: number; tilt: number } | null = null;
-      const m = { back: 0, away: 0, turn: 0, tilt: 0, elbow: -9, fist: 0 };
+      const m = { back: 0, away: 0, turn: 0, tilt: 0, elbow: -9, fist: 0, folded: 9 };
       dig({ ...d, watch: 0.3 }, (t, v) => {
+        const [shoulder, elbow, wrist] = [p(v, `upperArm${near}`), p(v, `lowerArm${near}`), p(v, `hand${near}`)];
+        if (t > -0.05) m.folded = Math.min(m.folded, shoulder.sub(elbow).angleTo(wrist.sub(elbow)));
         if (t < 0) return;
         const chest = p(v, 'neck');
         const line = p(v, 'upperArmR').sub(p(v, 'upperArmL'));
@@ -691,6 +695,8 @@ describe('where the hands, the feet and the weight are', () => {
       expect(m.tilt, what).toBeGreaterThan(0.05);
       expect(m.elbow, what).toBeGreaterThan(0.04);
       expect(m.fist, what).toBeLessThan(0.22);
+      // (an elbow folds to about 145 degrees and no further, not under the knock either)
+      expect(m.folded, what).toBeGreaterThan(0.64);
     }
   });
 

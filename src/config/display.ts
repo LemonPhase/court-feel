@@ -994,25 +994,27 @@ export const CHARACTER = {
      * rallies (9NuattUcu5Q at 125 and 160 s in slow motion, APz7Hj4iBxg). The elbow comes up out to the side, level with the
      * shoulder (`hang` under it; for a lower ball it hangs lower), the forearm folds back in front of the chest to a closed
      * fist (`fist`: up from the shoulders' line, ahead of the chest; no more than `level` over the ball's spot on the arm: it
-     * lies level). The ball lands on top of the forearm, `grip` of the way along it from the elbow, a little on the side it
-     * comes from (`face`). He is caught standing and stays up (`drops`), that shoulder forward (`turn`), the trunk tipped away
-     * from it (`tip`) and the hips as far over as the elbow needs (`most`), or as far ahead (`fwd`), `out` of the upper arm
-     * going to the side. The other arm hangs out for balance. Then the ball knocks him: the shoulder goes back (`twist` rad)
-     * and the trunk back and away (`back`, `away` rad), all of a hard spike's, most of it at `at` s. The arm follows the ball,
-     * the elbow up past the ear (`lift` over the shoulder, by `by` s), and is let go of from `hold` s.
+     * lies level; the wrist no nearer than `closed` of an upper arm to its shoulder: an elbow folds to about 145 degrees). The
+     * ball lands on top of the forearm, `grip` of the way along it from the elbow, a little on the side it comes from (`face`).
+     * He is caught standing and stays up (`drops`), that shoulder forward (`turn`), the trunk tipped away from it (`tip`) and
+     * the hips as far over as the elbow needs (`most`), or as far ahead (`fwd`), `out` of the upper arm going to the side. The
+     * other arm hangs out for balance. Then the ball knocks him: the shoulder goes back (`twist` rad) and the trunk back and
+     * away (`back`, `away` rad), all of a hard spike's, most of it at `at` s. The arm follows the ball, the elbow up past the
+     * ear (`lift` over the shoulder, by `by` s), and is let go of from `hold` s.
      */
     wing: {
       hang: 0.06,
-      fist: [-0.045, 0.097] as const,
+      fist: [-0.02, 0.103] as const,
       grip: 0.15,
       face: 0.55,
       level: 0.03,
+      closed: 0.64,
       drops: [-0.01, 0.04] as const,
       turn: 0.32,
       tip: 0.13,
       most: 0.2,
       fwd: [-0.02, 0.09] as const,
-      out: 0.72,
+      out: 0.7,
       twist: 0.34,
       back: 0.12,
       away: 0.16,
