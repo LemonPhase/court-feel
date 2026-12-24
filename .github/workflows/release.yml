@@ -6,8 +6,9 @@
 # So releasing means moving `release` to the tagged commit, which is all this workflow does,
 # after checking that the tag is one we want in production.
 #
-# To release: bump "version" in package.json in a pull request, merge it, then tag that commit
-# v<version> and push the tag (or publish a GitHub release that creates the tag).
+# To release: bump "version" in package.json in a pull request with that version's What's new in
+# src/ui/whatsNew.ts (players see it once after the update; a test fails without it), merge it,
+# then tag that commit v<version> and push the tag (or publish a GitHub release that creates the tag).
 #
 # The push uses a deploy key (secret RELEASE_DEPLOY_KEY: the private half of a deploy key that
 # has write access to this repository). Turned down:
