@@ -240,6 +240,8 @@ function enterMenu(): void {
   menu.showStart(true);
   game.input.exitLock();
   game.startAttract();
+  // a link that opened a drill straight away left the update's notes for the menu
+  if (booted) menu.showWhatsNewIfDue();
 }
 
 // pointer lock delivers clicks to the canvas; Skip is hit from the integrated travel instead
@@ -354,3 +356,5 @@ canvas.addEventListener('webglcontextlost', (e) => {
 });
 game.start();
 booted = true;
+// the update's notes, once, on the start screen (not over a drill a link opened)
+menu.showWhatsNewIfDue();
