@@ -29,6 +29,8 @@ interface Dig {
   lead?: number;
   /** how long to watch after the touch (s) */
   watch?: number;
+  /** caught standing up: they were not getting down for a ball */
+  stand?: boolean;
   /** still running as the ball gets there: which way (to their right, ahead), as hard as they can go */
   run?: [side: number, ahead: number];
 }
@@ -57,7 +59,7 @@ function dig(d: Dig, see?: (t: number, v: AthleteView, a: Athlete) => void) {
     }
     if (!a.action && !s.touches.length && t >= T - (d.lead ?? 0.14)) a.startAction('pass', t);
     if (!d.you && a.action && !a.action.resolved) sim.contact.tryPass(a, a.action);
-    a.low = t < T ? 1 : 0;
+    a.low = t < T && !d.stand ? 1 : 0;
     // (its team has sent it to the ball)
     a.sent = !d.you && t < T;
     const touch = s.touches[0];
@@ -92,26 +94,61 @@ const at = (
 ) => v.rig.bones[bone].getWorldPosition(new THREE.Vector3());
 
 describe('a hard ball over the platform (`CONTACT.highDig`)', () => {
-  it('in front of the body it is the open hands, at the chest as at the face; a chicken wing is for one at the chest beside the body', () => {
+  it('in front of the body it is the open hands, at the chest as at the face; beside the chest the platform swung out, from the shoulder up the hands', () => {
     for (let up = CONTACT.highDig.from; up < CONTACT.highDig.top; up += 0.02)
-      for (const lat of [-0.1, 0, 0.1]) expect(highDig(lat, up), `${lat} ${up.toFixed(2)}`).toBe('hands');
+      for (const down of [0, 1]) for (const lat of [-0.1, 0, 0.1]) expect(highDig(lat, up, down), `${lat} ${up.toFixed(2)}`).toBe('hands');
     for (const side of [-1, 1]) {
-      expect(highDig(side * 0.25, 0.75)).toBe('hands');
-      expect(highDig(side * 0.25, 0.63)).toBe('wing');
-      // (lower than an elbow gets, or further out than one: the platform, swung out to it)
-      expect(highDig(side * 0.25, 0.53)).toBe('side');
-      expect(highDig(side * 0.45, 0.63)).toBe('side');
+      expect(highDig(side * 0.25, 0.75, 1)).toBe('hands');
+      expect(highDig(side * 0.25, 0.68, 1)).toBe('side');
+      expect(highDig(side * 0.25, 0.56, 1)).toBe('side');
     }
     const digs = [dig({ at: [0, 0.6 * H] }), dig({ at: [0, 0.92 * H] }), dig({ at: [0.5, 0.76 * H] }), dig({ at: [0.45, 0.62 * H] })];
     expect(digs.map((e) => e?.form)).toEqual(['high', 'high', 'high', 'high']);
-    expect(digs.map((e) => e?.note)).toEqual(['Overhand dig', 'Overhand dig', 'Overhand dig', 'Chicken wing']);
+    expect(digs.map((e) => e?.note)).toEqual(['Overhand dig', 'Overhand dig', 'Overhand dig', 'Side dig']);
+  });
+
+  it('a chicken wing is the last resort of one caught standing, beside them between the chest and the top of the shoulders', () => {
+    for (const side of [-1, 1]) {
+      for (const up of [0.71, 0.76, 0.82]) {
+        expect(highDig(side * 0.25, up, 0), `${up}`).toBe('wing');
+        // (down in the stance the same ball is over the shoulder)
+        expect(highDig(side * 0.25, up, 1), `${up}`).toBe('hands');
+      }
+      // over the shoulder it is the hands, under the chest or further out than an elbow the others
+      expect(highDig(side * 0.25, 0.88, 0)).toBe('hands');
+      expect(highDig(side * 0.25, 0.65, 0)).toBe('side');
+      expect(highDig(side * 0.4, 0.76, 0)).toBe('hands');
+      const ball: Dig['at'] = [side * 0.45, 0.76 * H];
+      expect(dig({ at: ball, stand: true })?.note).toBe('Chicken wing');
+      expect(dig({ at: ball })?.note).toBe('Overhand dig');
+      expect(dig({ at: [side * 0.45, 0.65 * H], stand: true })?.note).toBe('Side dig');
+      // you: standing there waiting for it you are down, still on the run you are not
+      expect(dig({ at: ball, you: {} })?.note).toBe('Overhand dig');
+      expect(dig({ at: ball, you: {}, run: [0, 0.6] })?.note).toBe('Chicken wing');
+    }
+  });
+
+  it('getting down takes a moment: a ball there before it is over catches them standing', () => {
+    const s = scene({ seed: 3 });
+    const a = s.athlete('L', 1, { x: 0, z: Z, yaw: 0 });
+    a.low = 1;
+    const at = a.downIn(0.15);
+    s.run(0.05);
+    expect(a.down).toBeLessThan(CONTACT.highDig.stands);
+    s.run(0.1);
+    // (and what is drawn before the touch knew it: the arms do not change their mind)
+    expect(a.down).toBeCloseTo(at, 2);
+    expect(a.down).toBeGreaterThan(CONTACT.highDig.stands);
+    a.jumpPress();
+    s.run(0.4);
+    expect(a.down).toBeLessThan(CONTACT.highDig.stands);
   });
 
   it('a chicken wing goes up, over the digger, and not to the setter: a ball the open hands take goes on to where it was meant for', () => {
     /** how far off where it was met a ball comes down again to the same height, and how high it goes over it (m) */
-    const flight = (at: Dig['at']) => {
+    const flight = (at: Dig['at'], stand = false) => {
       let v: THREE.Vector3 | null = null;
-      const e = dig({ at, watch: 0.03 }, (t, view) => {
+      const e = dig({ at, stand, watch: 0.03 }, (t, view) => {
         if (t >= 0 && view.athlete.ballVel) v ??= new THREE.Vector3().copy(view.athlete.ballVel);
       })!;
       expect(v).not.toBeNull();
@@ -121,7 +158,7 @@ describe('a hard ball over the platform (`CONTACT.highDig`)', () => {
     const hands = flight([0, 0.62 * H]);
     expect(hands.note).toBe('Overhand dig');
     for (const side of [-0.42, 0.42]) {
-      const wing = flight([side, 0.62 * H]);
+      const wing = flight([side, 0.76 * H], true);
       expect(wing.note).toBe('Chicken wing');
       expect(wing.high).toBeGreaterThan(1.5);
       expect(wing.far).toBeLessThan(hands.far * 0.75);
@@ -216,7 +253,8 @@ describe('a hard ball over the platform (`CONTACT.highDig`)', () => {
 
 describe('whether a digger keeps their feet (`digFall`)', () => {
   const F = PLAYER.digFall;
-  const reach = (d: Partial<DigReach>) => digFall({ lat: 0, up: 0.35, fwd: 0.2, speed: 26, runLat: 0, runFwd: 0, own: 0, ...d });
+  const reach = (d: Partial<DigReach>) =>
+    digFall({ lat: 0, up: 0.35, fwd: 0.2, speed: 26, runLat: 0, runFwd: 0, arms: null, own: 0, ...d });
 
   it('a ball in front of them at the knees knocks nobody over: 0.27 kg moves no one', () => {
     expect(reach({}).amount).toBeLessThan(0.05);
@@ -238,14 +276,17 @@ describe('whether a digger keeps their feet (`digFall`)', () => {
     expect(reach({ up: 0.7, runFwd: 2 }).amount).toBeLessThan(chest.amount);
   });
 
-  it('one beside the chest sends them away from it as well: it hits a shoulder, not the middle of them', () => {
+  it('one off a hand or an arm beside the body sends them away from it as well; a platform is square to it, and goes straight back', () => {
     for (const side of [-1, 1]) {
-      const wing = reach({ lat: side * 0.25, up: 0.63 });
-      expect(wing.way).toBe('back');
-      expect(wing.amount).toBeGreaterThan(F.least);
-      expect(wing.off! * side).toBeLessThan(-0.9);
+      for (const arms of ['wing', 'hands'] as const) {
+        const d = reach({ lat: side * 0.25, up: 0.75, arms });
+        expect(d.way).toBe('back');
+        expect(d.amount).toBeGreaterThan(F.least);
+        expect(d.off! * side).toBeLessThan(-0.9);
+      }
+      expect(Math.abs(reach({ lat: side * 0.25, up: 0.63, arms: 'side' }).off!)).toBe(0);
     }
-    expect(Math.abs(reach({ up: 0.63 }).off!)).toBeLessThan(0.01);
+    expect(Math.abs(reach({ up: 0.63, arms: 'hands' }).off!)).toBeLessThan(0.01);
   });
 
   it('a ball low and far in front is gone down after, forward', () => {
@@ -481,8 +522,10 @@ describe('where the hands, the feet and the weight are', () => {
     ...[0.56, 0.62, 0.68, 0.78, 0.9].map((up): Dig => ({ at: [0, up * H] })),
     ...[-0.55, -0.4, 0.4, 0.55].flatMap((x) => [0.76, 0.86, 0.94].map((up): Dig => ({ at: [x, up * H] }))),
   ];
-  /** beside the chest, near and further out, low on it and up by the shoulder: a chicken wing */
-  const wings: Dig[] = [-0.55, -0.42, -0.33, 0.36, 0.42, 0.55].flatMap((x) => [0.6, 0.66].map((up): Dig => ({ at: [x, up * H] })));
+  /** caught standing, beside the top of the chest and up by the shoulder, near and further out: a chicken wing */
+  const wings: Dig[] = [-0.55, -0.46, -0.4, 0.4, 0.46, 0.55].flatMap((x) =>
+    [0.73, 0.76, 0.8].map((up): Dig => ({ at: [x, up * H], stand: true })),
+  );
   /** a lunge out to either side, at the shins, the thighs and the waist, from standing and on the run, and a run forward */
   const lunges: Dig[] = [
     ...[-0.95, -0.67, -0.4, 0.4, 0.67, 0.95].flatMap((x) => [0.35, 0.6, 0.85, 0.9].map((y): Dig => ({ at: [x, y, 0.35] }))),
@@ -534,7 +577,7 @@ describe('where the hands, the feet and the weight are', () => {
   });
 
   it('at the chest, at the face and beside a shoulder it is one dig: both palms behind the ball, the fingers up, the thumbs in', () => {
-    for (const d of over) expect(highDig(d.at[0] / H, d.at[1] / H), JSON.stringify(d)).toBe('hands');
+    for (const d of over) expect(highDig(d.at[0] / H, d.at[1] / H, 1), JSON.stringify(d)).toBe('hands');
     for (const d of over)
       touch(d, (v, ball) => {
         for (const s of [L, R]) {
@@ -559,6 +602,21 @@ describe('where the hands, the feet and the weight are', () => {
       });
   });
 
+  it('nobody kneels to a chicken wing: they are as tall as the platform beside them has them, and more', () => {
+    const tall = (d: Dig) => {
+      let hips = 9;
+      dig({ ...d, watch: 0.05 }, (t, v) => {
+        if (t > -0.1) hips = Math.min(hips, p(v, 'hips').y / H);
+      });
+      return hips;
+    };
+    for (const d of wings) {
+      const what = JSON.stringify(d);
+      expect(tall(d), what).toBeGreaterThan(0.45);
+      expect(tall(d), what).toBeGreaterThan(tall({ at: [d.at[0], 0.6 * H] }) + 0.03);
+    }
+  });
+
   it('a chicken wing is one bent arm: the elbow out level, the ball on top of it, the fist closed at the chest, the other arm out of the way', () => {
     for (const d of wings) {
       const [near, far] = d.at[0] < 0 ? [L, R] : [R, L];
@@ -572,7 +630,9 @@ describe('where the hands, the feet and the weight are', () => {
         expect(on.distanceTo(ball) - BALL.radius, what).toBeGreaterThan(0.02);
         expect(on.distanceTo(elbow), `${what}: from the elbow`).toBeLessThan(0.12);
         expect((ball.y - on.y) / on.distanceTo(ball), `${what}: on top of it`).toBeGreaterThan(0.6);
-        expect(Math.abs(elbow.y - shoulder.y) / H, `${what}: level`).toBeLessThan(0.11);
+        // (nobody sits to it: for a lower ball the elbow hangs a little lower, and the forearm still lies level)
+        expect(Math.abs(elbow.y - shoulder.y) / H, `${what}: level`).toBeLessThan(d.at[1] > 0.78 * H ? 0.11 : 0.16);
+        expect(Math.abs(wrist.y - elbow.y) / H, `${what}: the forearm`).toBeLessThan(0.07);
         expect(Math.abs(elbow.x) - Math.abs(shoulder.x), `${what}: out`).toBeGreaterThan(0.12);
         const chest = p(v, `upperArm${L}`).lerp(p(v, `upperArm${R}`), 0.5);
         expect(wrist.distanceTo(chest) / H, `${what}: the fist at the chest`).toBeLessThan(0.17);

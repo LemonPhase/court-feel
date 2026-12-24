@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { BALL, CHARACTER } from '../config';
 import { approach, clamp, clamp01, damp, hash01, lerp, smooth01, smoothstep, spread2 } from '../core/mathx';
-import { type DigFall, highDig } from '../game/digForm';
+import { type DigFall, highDig, type HighDig } from '../game/digForm';
 import type { RigDims } from '../game/proportions';
 import { fallFeet, fallPose, fallTime, type HighForm, newFallPose, solveHigh } from './digMotion';
 
@@ -204,7 +204,7 @@ export interface PassInput {
   tr: number;
   d: RigDims;
   /** the pass under way, or the one just over (null: none, or the body is not on its feet) */
-  act: { t0: number; resolved: boolean; contactT: number; fall?: DigFall | null } | null;
+  act: { t0: number; resolved: boolean; contactT: number; fall?: DigFall | null; high?: HighDig | null } | null;
   /** the body is on its feet: not in the air, nor diving */
   feet: boolean;
   id: number;
@@ -229,6 +229,8 @@ export interface PassInput {
   tBall: number;
   /** it is a hard one over the platform (`CONTACT.highDig`): seen to be, or it was */
   over: boolean;
+  /** 0..1: how far down in their stance they will be when it gets here (`Athlete.down`) */
+  down: number;
   /** a hard ball that is this AI defender's: the arms are on their way before the press */
   early: boolean;
   /** the ball's velocity as it comes, and as it goes: where it is meant to until it has */
@@ -429,9 +431,10 @@ export class PassMotion {
     // (the moment it is there and not yet played, it is still the ball it was)
     if (this.act && this.saw && !o.seen && !o.over) return;
     const H = o.d.H;
-    // (once it is played it is played: the body is knocked away from there)
-    const at = this.touched ? this.met : o.ball;
-    const way = o.over && (!o.seen || o.tBall < D.stay[1]) ? highDig(at.x / H, at.y / H) : null;
+    const at = o.ball;
+    // (once it is played it is played, from the touch on: the body is knocked away from there, and they are getting up)
+    const now = this.act?.high ?? highDig(at.x / H, at.y / H, o.down);
+    const way = o.over && (!o.seen || o.tBall < D.stay[1]) ? now : null;
     const step = this.set > 0 || this.touched ? o.dt / D.change : 1;
     const { high } = this;
     if (way === 'wing' && high.wing <= 0) high.side = at.x < 0 ? -1 : 1;
@@ -635,8 +638,8 @@ export class PassMotion {
     this.stance = waiting || (!!act && (!this.touched || this.ts < Math.max(this.by(P.finish.out), down ? fallTime(down) : 0)));
     if (!this.stance) return;
     const B = P.base;
-    // (behind a ball for the open hands he stands up, one foot ahead: there is nothing to get low and wide for)
-    const over = act || this.read ? this.high.hands : 0;
+    // (behind a ball for the open hands, or caught standing with one arm, he is up, one foot ahead: there is nothing to get low and wide for)
+    const over = act || this.read ? this.high.hands + this.high.wing : 0;
     const wide = (lerp(this.by(B.foot), D.base.foot, over) + this.own!.foot) * H;
     const long = lerp(this.by(B.ahead), D.base.ahead, over) * H;
     const off = act || this.read ? Math.abs(this.ball.x) : 0;
@@ -691,7 +694,17 @@ export class PassMotion {
         if (down.way !== 'front') f.lat -= o.moved.x;
         if (down.way === 'back') f.fwd -= o.moved.z;
       }
-      this.stepTime = fallFeet(down, this.ts, o.d, this.fall, this.fallW, this.pose, this.feet, o.moved);
+      this.stepTime = fallFeet(
+        down,
+        this.ts,
+        o.d,
+        this.fall,
+        this.fallW,
+        this.pose,
+        this.feet,
+        o.moved,
+        this.high.wing > 0 ? o.stood : null,
+      );
       if (down.way === 'side') this.over = this.feet[down.side > 0 ? 1 : 0].lat;
     }
   }

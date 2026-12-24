@@ -6,15 +6,16 @@ import { clamp01, smoothstep } from '../core/mathx';
 // Pure: the contact system asks once, at the touch, and the animator before it, so what is drawn on
 // the way to the ball is what the ball is met with.
 
-/** a hard ball too high for a platform in front: off the open hands, off one bent arm beside the chest (a chicken wing), or the platform swung out level beside the ribs */
-export type HighDig = 'hands' | 'wing' | 'side';
+/** a hard ball too high for a platform in front: off the open hands, the platform swung out level beside the ribs, or off one bent arm (a chicken wing) */
+export type HighDig = 'hands' | 'side' | 'wing';
 
-/** which of them, by where the ball is met: to the defender's side and up from their feet (body heights) */
-export function highDig(lat: number, up: number): HighDig {
+/** which of them, by where the ball is met, to the defender's side and up from their feet (body heights), and how far `down` in their stance they are (0..1) */
+export function highDig(lat: number, up: number, down: number): HighDig {
   const K = CONTACT.highDig;
   const out = Math.abs(lat);
-  if (out <= K.beside || up > K.shoulder) return 'hands';
-  return out < K.elbow && up > K.rib ? 'wing' : 'side';
+  if (out <= K.beside) return 'hands';
+  if (up <= K.shoulder) return 'side';
+  return down < K.stands && out < K.elbow && up < K.wing ? 'wing' : 'hands';
 }
 
 /** whether a ball going at `v` m/s comes at a defender hard enough to be played over the platform (one that drops on them comes down to it) */
@@ -36,7 +37,8 @@ export type FallWay = 'side' | 'back' | 'front';
 
 /**
  * `amount`: 0 they are up at once, `PLAYER.digFall.down` and more they end on the floor. `side`: the way of a fall
- * to a side, to their right (1) or left (-1). `off`: one met beside the body knocks them back and away from it, -1..1 (to their right)
+ * to a side, to their right (1) or left (-1). `off`: one met beside the body off the hands or one arm knocks them back and away from it, -1..1
+ * (to their right); a platform is square to the ball, and is pushed straight back
  */
 export interface DigFall {
   way: FallWay;
@@ -53,6 +55,8 @@ export interface DigReach {
   speed: number;
   runLat: number;
   runFwd: number;
+  /** a ball over the platform: which arms have it */
+  arms: HighDig | null;
   /** -1..1: this player, this time: some go to the floor for a ball another stays up for */
   own: number;
 }
@@ -80,5 +84,6 @@ export function digFall(d: DigReach): DigFall {
   const most = Math.max(over, back, front);
   const way: FallWay = most === over ? 'side' : most === back ? 'back' : 'front';
   const amount = clamp01(hurry * (most + (most > F.least ? F.own * d.own : 0)));
-  return { way, amount, side, off: way === 'back' ? -side * smoothstep(F.back.off[0], F.back.off[1], out) : 0 };
+  const aside = way === 'back' && (d.arms === 'hands' || d.arms === 'wing');
+  return { way, amount, side, off: aside ? -side * smoothstep(F.back.off[0], F.back.off[1], out) : 0 };
 }
