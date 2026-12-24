@@ -940,8 +940,8 @@ describe('moving with the play: the situations (Mini Rally)', () => {
     t.touch('pass', 1, { x: L.pos.x, y: 0.8, z: L.pos.z }, { x: -2.5, y: 2.4, z: 3.8 }, 4.8, L);
     t.run(AI.setterRead + 0.2);
     expect(t.team.read?.call).toBe('out');
-    const lane = laneFor('OPP', 1);
-    expect(t.brain('OPP').hitter!.holdSpot!.z).toBeCloseTo(lane.sz + AI.sit.outDeep, 9);
+    const h = t.brain('OPP').hitter!;
+    expect(h.holdSpot!.z).toBeCloseTo(h.start.z + AI.sit.outDeep, 9);
     // in system they wait at their approach start
     const good = homeTeam();
     good.team.place('offense');

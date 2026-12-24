@@ -65,13 +65,14 @@ export class BlockDrill extends Mode {
     for (const pos of ['OH', 'MB', 'OPP'] as const) {
       const a = new Athlete(pos, -1);
       const lane = laneFor(pos, -1);
-      a.place(lane.sx, lane.sz, Math.PI);
+      const brain = new HitterBrain(a, lane);
+      a.place(brain.start.x, brain.start.z, Math.PI);
       g.addAthlete(a, seed++);
       this.spawned.push(a);
-      const brain = new HitterBrain(a, lane);
       brain.isMySet = () => this.target === a && this.g.ball.lastTouch?.kind === 'set';
       brain.blockers = () => [this.g.me];
       // their middle runs a quick on every ball (a decoy when the set goes wide)
+      brain.setAt = (gm) => this.feedToSetter(gm)?.t ?? null;
       if (pos === 'MB') brain.passToSetter = (gm) => this.feedToSetter(gm);
       g.setBrain(a, brain);
       this.hitters.push({ a, brain, pos });
@@ -225,8 +226,7 @@ export class BlockDrill extends Mode {
     g.ball.hide();
     for (const h of this.hitters) {
       h.brain.reset();
-      const lane = laneFor(h.pos, -1);
-      h.a.place(lane.sx, lane.sz, Math.PI);
+      h.a.place(h.brain.start.x, h.brain.start.z, Math.PI);
     }
     this.setter.place(-SETTER_SPOT.x, -SETTER_SPOT.z, -Math.PI / 2);
     this.target = null;

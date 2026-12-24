@@ -90,6 +90,7 @@ export class ReceiveDrill extends Mode {
     g.setBrain(this.oppSetter, osb);
     this.oppHitter = this.spawn('OH', -1, laneFor('OH', -1).sx, laneFor('OH', -1).sz, cast.seed.theirHitter);
     this.oppHitterBrain = new HitterBrain(this.oppHitter, laneFor('OH', -1));
+    this.oppHitter.place(this.oppHitterBrain.start.x, this.oppHitterBrain.start.z, Math.PI);
     this.oppHitterBrain.isMySet = () => this.g.ball.lastTouch?.kind === 'set' && this.g.ball.lastTouch.side === -1;
     this.oppHitterBrain.tipChance = RECEIVE_DRILL.attack.tipChance;
     this.oppHitterBrain.chooseAim = () => {
@@ -123,6 +124,7 @@ export class ReceiveDrill extends Mode {
       this.hitter = this.spawn('OPP', 1, laneFor('OPP', 1).sx, laneFor('OPP', 1).sz, cast.seed.hitter);
     }
     const hb = new HitterBrain(this.hitter, laneFor(this.hitter.role === 'OH' ? 'OH' : 'OPP', 1));
+    this.hitter.place(hb.start.x, hb.start.z, 0);
     hb.isMySet = () => this.g.ball.lastTouch?.kind === 'set' && this.g.ball.lastTouch.side === 1;
     if (this.hitter.role === 'OPP') {
       sb.call = () => {
@@ -302,13 +304,12 @@ export class ReceiveDrill extends Mode {
     this.server.endAction();
     this.server.place(RECEIVE_DRILL.cast.server.x, RECEIVE_DRILL.cast.server.z, Math.PI);
     this.oppHitterBrain.reset();
-    this.oppHitter.place(laneFor('OH', -1).sx, laneFor('OH', -1).sz, Math.PI);
+    this.oppHitter.place(this.oppHitterBrain.start.x, this.oppHitterBrain.start.z, Math.PI);
     this.oppSetter.place(-SETTER_SPOT.x, -SETTER_SPOT.z, -Math.PI / 2);
     this.setter.place(SETTER_SPOT.x, SETTER_SPOT.z, Math.PI / 2);
     const hb = g.brains.get(this.hitter) as HitterBrain | undefined;
     hb?.reset();
-    const lane = laneFor(this.hitter.role === 'OH' ? 'OH' : 'OPP', 1);
-    this.hitter.place(lane.sx, lane.sz, 0);
+    if (hb) this.hitter.place(hb.start.x, hb.start.z, 0);
     const spot = RECEIVE_SPOT[this.position];
     const me = g.me;
     if (Math.hypot(me.pos.x - spot.x, me.pos.z - spot.z) > RECEIVE_DRILL.slack) g.returnUser(spot.x, spot.z, 0);

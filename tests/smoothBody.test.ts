@@ -98,7 +98,7 @@ describe('from one animation to the next nothing jumps (`CHARACTER.limbs`)', () 
   // the last ones found, by their moment: a hand past its own shoulder (2, 3, 5, 9), the free arm of a one-hand set (8)
   const moments = [
     [11, 0, 40],
-    [2, 33, 40],
+    [2, 32, 40],
     [3, 55, 60],
     [5, 10, 40],
     [8, 48, 54],

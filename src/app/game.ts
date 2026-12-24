@@ -45,6 +45,7 @@ import { DebugGizmos } from '../fx/debugGizmos';
 import { SceneMarkers } from '../fx/drillMarkers';
 import type { BallEnv } from '../physics/ball';
 import { AthleteView } from '../character/athleteView';
+import { castHitStyle, yourHitStyle } from '../character/hitCast';
 import { makeKit } from '../character/kits';
 import type { Kit } from '../character/rig';
 import { wheelPlays } from '../game/playbook';
@@ -472,6 +473,7 @@ export class Game implements AiHost {
     let kit: Kit = makeKit(a.team, a.role === 'L', seed);
     if (kitKind === 'coach') kit = { ...kit, jersey: 0x4a4f5c, jerseyTrim: 0x9aa0ad, shorts: 0x2a2d35, socks: 0x2a2d35, pads: 0x2a2d35 };
     const v = new AthleteView(a, kit);
+    this.castHit(a, v);
     this.views.set(a, v);
     v.rig.mesh.layers.enable(REFLECT_LAYER);
     this.scene.add(v.root);
@@ -486,6 +488,21 @@ export class Game implements AiHost {
   private disposeView(v: AthleteView): void {
     this.scene.remove(v.root);
     v.rig.dispose();
+  }
+
+  /** which game this is, for how everyone else hits in it (hitCast.ts): the looks only, so not off the simulation's dice */
+  private gameLooks = 0;
+
+  /** how this athlete hits: yours as you picked it, anyone else's dealt out for this game */
+  private castHit(a: Athlete, v: AthleteView): void {
+    const { hand, hitStyles } = this.settings;
+    if (a === this.me) v.hit.technique = yourHitStyle(a.role, hand, hitStyles);
+    else
+      v.hit.technique = castHitStyle(
+        a.role,
+        this.athletes.filter((x) => x !== this.me && x !== a && x.role === a.role).length,
+        this.gameLooks,
+      );
   }
 
   removeAthlete(a: Athlete): void {
@@ -568,6 +585,8 @@ export class Game implements AiHost {
     const me = this.me;
     me.hand = handSign(this.settings.hand);
     this.rig.shoulderSide = me.hand;
+    const view = this.views.get(me);
+    if (view) this.castHit(me, view);
     const st = bodyStats(me.role, this.settings.bodies[me.role]);
     if (st.height === me.stats.height && st.jump === me.stats.jump && st.power === me.stats.power) return;
     const h = me.height;
@@ -583,6 +602,7 @@ export class Game implements AiHost {
     if (!old) return;
     this.disposeView(old);
     const v = new AthleteView(a, old.kit);
+    this.castHit(a, v);
     v.onFootstep = old.onFootstep;
     v.rig.mesh.layers.enable(REFLECT_LAYER);
     this.views.set(a, v);
@@ -596,6 +616,7 @@ export class Game implements AiHost {
   startMode(id: ModeId, pos: PositionId): void {
     if (this.rewind.active) this.leaveRewind();
     this.mode?.teardown();
+    this.gameLooks = Math.floor(Math.random() * 2 ** 31);
     this.bot = null;
     this.ballLive = false;
     this.serveKind = 'float';

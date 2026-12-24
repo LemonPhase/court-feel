@@ -15,11 +15,12 @@ import {
   riseTime,
   runDir,
   runFace,
+  runPace,
   type ApproachPlan,
   type ArcRun,
 } from '../game/approach';
 import { semiArcStart } from '../game/semiSystem';
-import { moveTo, netYaw, stop } from './brain';
+import { faceToward, moveTo, netYaw, stop } from './brain';
 import { blockHands, ContactSystem, type SetResult } from '../game/contact';
 import { netClearance, solveSpeedToFloor } from '../physics/solve';
 import type { V3 } from '../physics/ball';
@@ -69,6 +70,8 @@ export class HitterBrain implements Brain {
    * If the set goes elsewhere the run was a decoy.
    */
   passToSetter: ((g: AiHost) => { t: number; x: number; z?: number } | null) | null = null;
+  /** when our setter touches the ball now on its way to them (null: none is), for the drift in (`AI.approach.drift`) */
+  setAt: ((g: AiHost) => number | null) | null = null;
   /** a middle's call: how far along the net in front of the setter the quick is hit (shoot, back quick) */
   inFront: number | undefined = undefined;
   /**
@@ -81,6 +84,8 @@ export class HitterBrain implements Brain {
   /** going round the setter: not before this time is its quick planned again (see 'ready') */
   private arcRetryT = 0;
   private quickFor: unknown = null;
+  /** where the setter plays the ball this run is for (the animator only) */
+  private setFrom: { x: number; z: number } | null = null;
   /** this approach is a pin hitter's fast set, run before the setter touches the ball */
   tempo = false;
   enabled = true;
@@ -108,6 +113,22 @@ export class HitterBrain implements Brain {
     this.tipChance = athlete.ai.tipChance;
   }
 
+  /** where it waits for its run-up: by the set it is for, and the hand it hits with (`AI.approach.start`) */
+  get start(): { x: number; z: number } {
+    const { athlete: a, lane: l } = this;
+    const S = this.ai.approach.start;
+    const deep = this.backRow ? S.back : l.quick ? S.quick : l.tempo ? S.tempo : S.high;
+    // (the right-hand side of a team facing the net is +x at home)
+    const side = Math.sign(l.sx * a.side);
+    const out = l.quick || this.backRow ? 0 : side === a.hand ? -S.narrow : S.wide;
+    return { x: l.sx + Math.sign(l.sx) * out, z: l.sz + a.side * deep };
+  }
+
+  /** pulled up at the plant, and not upright again yet (`AI.decoy.up`): nobody runs off out of a plant */
+  standingUp(now: number): boolean {
+    return this.pulledUp && this.phase === 'recover' && !!this.plan && now < this.plan.tPress + this.ai.decoy.up;
+  }
+
   /** how this hitter plays: its team's level (docs/adr/0018) */
   private get ai(): AiTuning {
     return this.athlete.ai;
@@ -127,9 +148,17 @@ export class HitterBrain implements Brain {
     this.settle();
   }
 
+  /** the jump is over: the next plant is an ordinary one (a block's too: this brain may not be stepped again before it) */
+  private planted(): void {
+    this.athlete.plantCarry = PLAYER.plantCarry;
+    this.athlete.plantEven = false;
+  }
+
   /** back to an ordinary plant and swing (after a run inside: AI.insideRun) */
   private settle(): void {
-    this.athlete.plantCarry = PLAYER.plantCarry;
+    this.planted();
+    this.athlete.hitting = null;
+    this.setFrom = null;
     this.athlete.swingCarry = 0;
   }
 
@@ -137,6 +166,7 @@ export class HitterBrain implements Brain {
   private take(plan: ApproachPlan): void {
     this.plan = plan;
     this.athlete.plantCarry = plan.carry;
+    this.athlete.plantEven = plan.hurry !== null;
     this.athlete.swingCarry = plan.inside ? this.ai.insideRun.swing : 0;
   }
 
@@ -181,6 +211,7 @@ export class HitterBrain implements Brain {
    */
   runPlan(plan: ApproachPlan, g: AiHost): void {
     this.take(plan);
+    this.setFrom = null;
     this.tempo = false;
     this.phase = 'approach';
     this.swung = false;
@@ -248,8 +279,8 @@ export class HitterBrain implements Brain {
   }
 
   /**
-   * On its plant, up to the moment it leaves the floor: has this hitter seen the set go to someone
-   * else? Our set is out (the last touch), not to it, and it left the setter's hands at least
+   * Has this hitter seen the set go to someone else? (On its plant, up to the moment it leaves the
+   * floor, it then stays down.) Our set is out (the last touch), not to it, and it left the setter's hands at least
    * `AI.decoy.read` s ago. Before that (the setter still has the ball, or it has only just let it
    * go) the hitter can't tell: it jumps.
    */
@@ -266,15 +297,36 @@ export class HitterBrain implements Brain {
     return r && lt?.kind === 'set' && lt.athlete === r.athlete && lt.t === r.t ? r : null;
   }
 
+  /** at its start as the setter gets to the ball: the first slow step in, towards where its set will be hit */
+  private drift(g: AiHost): void {
+    const a = this.athlete;
+    const { drift: D } = this.ai.approach;
+    const at = this.lane.quick || a.state !== 'ground' || !g.ball.active ? null : (this.setAt?.(g) ?? null);
+    const lt = g.ball.lastTouch;
+    // (and on with it while it reads the set)
+    const on = at !== null ? g.simTime > at - D.from : this.isMySet(g) && lt !== null && g.simTime - lt.t < D.from;
+    const s = this.start;
+    if (!on || Math.hypot(a.pos.x - s.x, a.pos.z - s.z) > this.ai.transitionReady) return;
+    const d = _run.set(this.lane.x - a.pos.x, 0, this.lane.z - a.pos.z).normalize();
+    a.cmd.moveX = d.x * D.pace;
+    a.cmd.moveZ = d.z * D.pace;
+    a.cmd.sprint = true;
+  }
+
   step(_dt: number, g: AiHost): void {
     const a = this.athlete;
     const now = g.simTime;
     if (!this.enabled) return;
     const face = netYaw(a.side);
+    // (for the picture: hitMotion.ts)
+    a.hitting =
+      this.plan && this.phase !== 'ready'
+        ? { at: now, plan: this.plan, meets: null, from: this.setFrom, lost: this.pulledUp || this.decoy(g) }
+        : null;
     switch (this.phase) {
       case 'ready': {
         const arc = this.semiArc(g);
-        const spot = this.holdSpot ?? arc?.start ?? { x: this.lane.sx, z: this.lane.sz };
+        const spot = this.holdSpot ?? arc?.start ?? this.start;
         // (walked to on a moment there is time for; else a run, and the footwork never runs it backwards)
         // (going with the setter it faces them, and watches them and the ball, and gets there at a run:
         // it has the flight of the pass to do it in)
@@ -286,6 +338,7 @@ export class HitterBrain implements Brain {
           sprintDist: arc ? 0 : pace < 1 ? Infinity : undefined,
         });
         const lt = g.ball.lastTouch;
+        this.drift(g);
         // a called run: off the net first, then the approach
         const run = this.pendingRun;
         // (a ball that went somewhere else, or a run there is no longer time for, is dropped)
@@ -344,6 +397,7 @@ export class HitterBrain implements Brain {
             this.quickFor = lt;
             if (plan && plan.error < this.ai.approachMiss) {
               this.take(plan);
+              this.setFrom = { x: ps.x, z: ps.z ?? SETTER_SPOT.z * a.side };
               this.plannedAround = this.around;
               this.tempo = !this.lane.quick;
               this.phase = 'approach';
@@ -376,10 +430,14 @@ export class HitterBrain implements Brain {
           const airYaw = this.insideYaw(pred.land.x, pred.land.z) ?? yawFromDir(aim.x - this.lane.x, aim.z - this.lane.z);
           const plan = planApproach(a, pred, now, face, airYaw, undefined, this.behind, true);
           // a set they can't get to (or one on its way over the net) is not jumped for: nobody goes
-          // up beside a ball they can't touch (the team keeps it in play if it can)
-          if (plan && (plan.error >= this.ai.approachMiss || plan.contact.z * a.side < 0)) this.outOfReach = lt;
+          // up beside a ball they can't touch (the team keeps it in play if it can). Nor does a back-row hitter
+          // caught in front of the line run back behind it for one: nobody jumps away from the net to hit
+          const back = plan && this.backRow ? plan.dir.z * a.side * plan.total : 0;
+          if (plan && (plan.error >= this.ai.approachMiss || plan.contact.z * a.side < 0 || back > this.ai.backRow.retreat))
+            this.outOfReach = lt;
           else if (plan) {
             this.take(plan);
+            this.setFrom = lt?.athlete ? { x: lt.athlete.pos.x, z: lt.athlete.pos.z } : null;
             this.tempo = false;
             this.phase = 'approach';
             this.swung = false;
@@ -406,8 +464,9 @@ export class HitterBrain implements Brain {
         // the setter faces them on the way (runFace)
         const d = runDir(p, a.pos, _run);
         if (running) {
-          a.cmd.moveX = d.x;
-          a.cmd.moveZ = d.z;
+          const pace = runPace(p, now);
+          a.cmd.moveX = d.x * pace;
+          a.cmd.moveZ = d.z * pace;
           a.cmd.sprint = true;
         } else stop(a);
         a.cmd.faceYaw = runFace(p, d);
@@ -422,10 +481,11 @@ export class HitterBrain implements Brain {
         const p = this.plan!;
         stop(a, runFace(p, runDir(p, a.pos, _run)));
         // a decoy: the set went to someone else, and it saw that by the time it would leave the floor.
-        // The whole approach, a plant, and no jump; a hitter in the air as the setter has it (a
-        // first-tempo hitter) can't stop, and jumps
-        if (a.state === 'load' && this.decoy(g)) {
+        // The whole approach, both steps of the plant, which stop the run, and no jump: it stands up out
+        // of it. A hitter in the air as the setter has it (a first-tempo hitter) can't stop, and jumps
+        if (a.state === 'load' && now >= p.tPress + this.ai.decoy.plant && this.decoy(g)) {
           a.pullUp();
+          this.planted();
           this.pulledUp = true;
           this.phase = 'recover';
           break;
@@ -444,6 +504,7 @@ export class HitterBrain implements Brain {
         // (a quick hitter jumps before the set: swing only if it came to us)
         if (!this.swung && a.state === 'air' && this.isMySet(g)) {
           const info = g.contact.ideal(a, now, 0.6);
+          if (info && a.hitting) a.hitting.meets = info.t;
           const w = a.action?.kind === 'windup' ? a.action : null;
           const lead = ContactSystem.swingLead(w ? ContactSystem.chargeFor(now - w.t0) : 1);
           // off your set: a green one is swung perfectly; a bad one is harder to time and gets tipped or rolled more
@@ -484,14 +545,17 @@ export class HitterBrain implements Brain {
             this.swung = true;
           }
         }
-        if (a.state !== 'air' && this.swung) this.phase = 'recover';
-        if (a.state === 'ground' && !this.swung && a.stateT > 0.3) this.phase = 'recover';
+        if ((a.state !== 'air' && this.swung) || (a.state === 'ground' && !this.swung && a.stateT > 0.3)) {
+          this.planted();
+          this.phase = 'recover';
+        }
         break;
       }
       case 'recover': {
-        stop(a, face);
-        if (this.pulledUp && a.state === 'ground' && a.speed < this.ai.decoy.still) {
-          // pulled up, and stopped: on with the play
+        // (up out of its plant it turns to the ball)
+        stop(a, this.pulledUp && g.ball.active ? faceToward(a, g.ball.pos.x, g.ball.pos.z) : face);
+        if (this.pulledUp && a.state === 'ground' && a.speed < this.ai.decoy.still && now >= this.plan!.tPress + this.ai.decoy.up) {
+          // pulled up, stopped and upright again: on with the play
           this.pulledUp = false;
           this.phase = 'ready';
           this.plan = null;

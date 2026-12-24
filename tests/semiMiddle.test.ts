@@ -134,7 +134,7 @@ describe('semi-system: the middle goes with the setter', () => {
     brain.inFront = 2.4;
     brain.around = { x: 1.1, z: 2.4 };
     s.run(1);
-    expect(Math.hypot(a.pos.x - lane.sx, a.pos.z - lane.sz)).toBeLessThan(0.1);
+    expect(Math.hypot(a.pos.x - brain.start.x, a.pos.z - brain.start.z)).toBeLessThan(0.1);
   });
 
   it('in system the middle still runs the 1 from its own start, facing the net', () => {

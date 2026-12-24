@@ -208,7 +208,7 @@ describe('the steps to a block (CHARACTER.blockRun)', () => {
 
   // the leg that trails, 0.35 s up: the mean of several blocks (no two are the same)
   const trail = (dist: number, time: number) => {
-    const n = 5;
+    const n = 12;
     let sum = 0;
     for (let i = 0; i < n; i++) sum += block(dist, time, { from: 1 + i * 0.7 }).when(0.35).far.trail;
     return sum / n;

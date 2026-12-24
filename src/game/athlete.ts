@@ -14,6 +14,7 @@ import {
   type ServeKind,
 } from '../config';
 import { BOARD_X, BOARD_Z } from '../physics/ball';
+import type { ApproachPlan } from './approach';
 import type { HandPlate } from '../physics/handContact';
 import { standingReach } from './proportions';
 import { bodyStats, type CustomBody } from './body';
@@ -53,6 +54,19 @@ export interface ServeCue {
   held: number;
   /** the run-up under the toss: when it starts, plants, leaves the floor and meets the ball (sim time), and which way it goes (null: not planned) */
   run: ServeRun | null;
+}
+
+/** the run-up and the jump an AI hitter is on, for the animator (hitMotion.ts) */
+export interface HitCue {
+  /** the step (sim time) it was last said */
+  at: number;
+  plan: ApproachPlan;
+  /** in the air, with the set on its way: when the ball is there to hit (s; null: not known yet, or not its set) */
+  meets: number | null;
+  /** where our setter plays the ball it is running for (null: not known) */
+  from: { x: number; z: number } | null;
+  /** they have seen that the set is not theirs */
+  lost: boolean;
 }
 
 export interface Action {
@@ -243,6 +257,8 @@ export class Athlete {
   lastAction: Action | null = null;
   /** the ball is in their hands for a serve, or the serve is under way (the animator only) */
   serving: ServeCue | null = null;
+  /** the approach to a hit it is on (its brain says, every step; the animator only) */
+  hitting: HitCue | null = null;
   /** time this athlete last touched the ball */
   lastTouchT = -10;
   /** how long (s) the feet have been still on the floor (below TIMING.setStillSpeed): a setter who beat the ball to the spot */
@@ -297,6 +313,8 @@ export class Athlete {
   readonly airNudge = new THREE.Vector3();
   /** fraction of the run's speed kept through the plant (an AI pin hitter going inside keeps more: AI.insideRun) */
   plantCarry: number = PLAYER.plantCarry;
+  /** the plant slows the run evenly up to the take-off (an AI hitter's run-up), not all at once */
+  plantEven = false;
   /**
    * a run that goes on through its jump (a serve's: `SERVE.run`): it brakes evenly over the plant, at `brake` m/s², and
    * keeps `land` of its speed as it lands. null: a spike's hard plant. It is over once the landing is
@@ -646,7 +664,8 @@ export class Athlete {
       const target = this.loadApproach * this.plantCarry;
       const sp = this.speed;
       if (sp > target) {
-        const ns = Math.max(target, sp - (this.through?.brake ?? PLAYER.plantBrake) * dt);
+        const even = this.plantEven ? (this.loadApproach - target) / PLAYER.loadMax : PLAYER.plantBrake;
+        const ns = Math.max(target, sp - (this.through?.brake ?? even) * dt);
         const k = sp > 1e-5 ? ns / sp : 0;
         this.vel.x *= k;
         this.vel.z *= k;
