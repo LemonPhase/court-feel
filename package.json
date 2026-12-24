@@ -1,7 +1,7 @@
 {
   "name": "court-feel",
   "private": true,
-  "version": "0.2.0",
+  "version": "0.3.0",
   "type": "module",
   "description": "Court Feel - a 3D volleyball feel sandbox in the browser",
   "engines": {
