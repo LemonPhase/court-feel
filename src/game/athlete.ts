@@ -314,7 +314,10 @@ export class Athlete {
     if (fall?.way === 'side') {
       const on = smoothstep(F.speed[0], F.speed[1], speed) * Math.min(G.most, G.share * Math.max(0, Math.abs(lat) - G.from));
       rightFromYaw(this.yaw, this.goesOn).multiplyScalar((Math.sign(lat) * 2 * on) / G.time);
-    } else if (fall?.way === 'back') dirFromYaw(this.yaw, this.goesOn).multiplyScalar((-2 * G.back * fall.amount) / G.time);
+    } else if (fall?.way === 'back') {
+      dirFromYaw(this.yaw, this.goesOn).multiplyScalar((-2 * G.back * fall.amount) / G.time);
+      if (fall.off) this.goesOn.addScaledVector(rightFromYaw(this.yaw, _r), (2 * G.away * fall.off * fall.amount) / G.time);
+    }
   }
 
   /** 0..1: how far out of the last pass the legs are at `t`: 0 still on it, 1 free to run (`PLAYER.afterPass`) */

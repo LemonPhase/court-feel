@@ -1,19 +1,20 @@
 import { CONTACT, PLAYER, SIM } from '../config';
 import { clamp01, smoothstep } from '../core/mathx';
 
-// A dig that is not on the platform: which of the three ways a hard ball above it is played
+// A dig that is not on the platform in front: which of the three ways a hard ball above it is played
 // (`CONTACT.highDig`), and whether a defender keeps their feet through a dig (`PLAYER.digFall`).
 // Pure: the contact system asks once, at the touch, and the animator before it, so what is drawn on
 // the way to the ball is what the ball is met with.
 
-/** a hard ball too high for a platform in front: off the folded forearms, the platform swung out level beside the ribs, or the open hands */
-export type HighDig = 'wing' | 'side' | 'hands';
+/** a hard ball too high for a platform in front: off the open hands, off one bent arm beside the chest (a chicken wing), or the platform swung out level beside the ribs */
+export type HighDig = 'hands' | 'wing' | 'side';
 
 /** which of them, by where the ball is met: to the defender's side and up from their feet (body heights) */
 export function highDig(lat: number, up: number): HighDig {
   const K = CONTACT.highDig;
-  if (Math.abs(lat) > K.beside) return up > K.shoulder ? 'hands' : 'side';
-  return up > K.face ? 'hands' : 'wing';
+  const out = Math.abs(lat);
+  if (out <= K.beside || up > K.shoulder) return 'hands';
+  return out < K.elbow && up > K.rib ? 'wing' : 'side';
 }
 
 /** whether a ball going at `v` m/s comes at a defender hard enough to be played over the platform (one that drops on them comes down to it) */
@@ -35,12 +36,13 @@ export type FallWay = 'side' | 'back' | 'front';
 
 /**
  * `amount`: 0 they are up at once, `PLAYER.digFall.down` and more they end on the floor. `side`: the way of a fall
- * to a side, to their right (1) or left (-1)
+ * to a side, to their right (1) or left (-1). `off`: one met beside the body knocks them back and away from it, -1..1 (to their right)
  */
 export interface DigFall {
   way: FallWay;
   amount: number;
   side: 1 | -1;
+  off?: number;
 }
 
 /** the dig, for `digFall`: where it is met (body heights, in the defender's own frame), how fast it came and how they ran (m/s) */
@@ -77,5 +79,6 @@ export function digFall(d: DigReach): DigFall {
     F.front.run * Math.max(0, d.runFwd);
   const most = Math.max(over, back, front);
   const way: FallWay = most === over ? 'side' : most === back ? 'back' : 'front';
-  return { way, amount: clamp01(hurry * (most + (most > F.least ? F.own * d.own : 0))), side };
+  const amount = clamp01(hurry * (most + (most > F.least ? F.own * d.own : 0)));
+  return { way, amount, side, off: way === 'back' ? -side * smoothstep(F.back.off[0], F.back.off[1], out) : 0 };
 }
