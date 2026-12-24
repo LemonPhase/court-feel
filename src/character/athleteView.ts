@@ -2870,6 +2870,7 @@ export class AthleteView {
       ball: at,
       tBall,
       over: (seen || resolved) && this.overIt,
+      down: a.downIn(tBall),
       early,
       vin,
       vout,

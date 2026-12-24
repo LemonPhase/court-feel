@@ -85,19 +85,15 @@ export function solveHigh(ball: V, d: RigDims, f: HighForm, eyes: boolean, out: 
     const shoulder = (d.hipY + d.spineY + d.spineLen + d.clavY) / H;
     const elbow = underWing(_e.copy(ball), _n.set(0, 1, W.face).normalize(), _f.set(-s, 0, -0.2).normalize(), d);
     // (`out` of the upper arm's length goes to the side: the rest is as far ahead as it gets, the hips go the rest of the way)
-    const across = W.out * (d.upperArm / H);
-    const fwd = elbow.z / H - Math.sqrt((d.upperArm / H) ** 2 - across ** 2 - W.hang ** 2);
+    const arm = d.upperArm / H;
+    const under = shoulder + (tip * d.shoulderX) / H - elbow.y / H;
+    // (he stays up: for a lower ball the elbow hangs lower, not the hips)
+    const drop = clamp(under - W.hang, W.drops[0], W.drops[1]);
+    const level = Math.sqrt(arm ** 2 - clamp(under - drop, -arm, arm) ** 2);
+    const across = W.out * level;
+    const fwd = elbow.z / H - Math.sqrt(level ** 2 - across ** 2);
     const over = (s * elbow.x) / H - across - (d.shoulderX * Math.cos(W.turn)) / H + tip * ((d.spineLen + d.clavY) / H);
-    const drop = shoulder + (tip * d.shoulderX) / H - elbow.y / H - W.hang;
-    mix(
-      f.wing,
-      clamp(drop, W.drops[0], W.drops[1]),
-      s * clamp(over, 0, W.most) * H,
-      clamp(fwd, W.fwd[0], W.fwd[1]),
-      0,
-      s * tip,
-      s * W.turn,
-    );
+    mix(f.wing, drop, s * clamp(over, 0, W.most) * H, clamp(fwd, W.fwd[0], W.fwd[1]), 0, s * tip, s * W.turn);
   }
   const turn = Math.atan2(ball.x, Math.max(0.15, ball.z));
   const rest = 1 - f.wing;
@@ -137,7 +133,7 @@ export function wingArm(ball: V, vin: V, shoulder: V, chest: V, d: RigDims, up: 
   const on = _g.copy(ball).addScaledVector(n, -(BALL.radius + CHARACTER.forearmRadius * d.H));
   const fist = _f
     .copy(chest)
-    .setY(chest.y + W.fist[0] * d.H)
+    .setY(Math.min(chest.y + W.fist[0] * d.H, on.y + W.level * d.H))
     .setZ(chest.z + W.fist[1] * d.H);
   fore.subVectors(fist, on).normalize();
   // the elbow as near to where it should be as the upper arm lets it, and the forearm from there past under the ball
@@ -153,7 +149,7 @@ export function wingArm(ball: V, vin: V, shoulder: V, chest: V, d: RigDims, up: 
     .sub(elbow)
     .normalize();
   if (up > 0) {
-    elbow.y += W.lift * up * d.H;
+    elbow.y = lerp(elbow.y, shoulder.y + W.lift * d.H, up);
     elbow.sub(shoulder).setLength(d.upperArm).add(shoulder);
     fore.lerp(on.subVectors(fist, elbow).normalize(), up).normalize();
   }
@@ -383,6 +379,7 @@ export function fallFeet(
   hips: { drop: number; lat: number },
   feet: readonly [PassFoot, PassFoot],
   gone: V,
+  stood: readonly [V, V] | null,
 ): number {
   const F = D.feet;
   const H = d.H;
@@ -423,6 +420,11 @@ export function fallFeet(
       foot.lat = G.away * (f.off ?? 0) * f.amount - gone.x + (foot === feet[0] ? -1 : 1) * D.base.foot * H;
       foot.toes = D.base.toes;
     };
+    // (caught standing, `stood`, the front one stays where it is till then, or comes down there: he does not go on stepping up to the ball)
+    if (stood && t <= F.second) {
+      front.lat = stood[ahead].x;
+      front.fwd = stood[ahead].z;
+    }
     if (k) {
       if (t > up) [back.fwd, front.fwd] = [-0.03 * H, 0];
     } else {

@@ -229,6 +229,7 @@ describe('receiving a serve, as the body shows it', () => {
         stood: STOOD,
         moved: new THREE.Vector3(),
         over: false,
+        down: 1,
         early: false,
         leaving: false,
       };
@@ -352,6 +353,7 @@ describe('the hit', () => {
         stood: STOOD,
         moved: new THREE.Vector3(),
         over: false,
+        down: 1,
         early: false,
         leaving: false,
       };
@@ -455,6 +457,7 @@ describe('the hit', () => {
         stood: STOOD,
         moved: new THREE.Vector3(),
         over: false,
+        down: 1,
         early: false,
         leaving: false,
       };
