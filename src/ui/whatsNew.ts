@@ -26,56 +26,119 @@ export interface Release {
   fixed?: string[];
 }
 
-/** the last release before the notes began: it has none */
-export const NOTES_BEGIN_AFTER = '0.2.0';
-
 /** newest first. A release bumps package.json's version and writes its entry here (a test checks). */
 export const RELEASES: readonly Release[] = [
   {
     version: '0.3.0',
-    title: 'Blocks, sets and passes that play like the court',
+    title: 'Levels of play, a rewind, and blocks you shape',
     highlights: [
       {
-        title: 'Shape your block, and block with your whole body',
-        why: 'A real block takes a shot away: line, cross, or the seam. Keys 1 to 4, or a slide on BLOCK, pick left, right, a wide Y or hidden hands.',
-        tryIt: { mode: 'block', pos: 'MB' },
-      },
-      {
-        title: 'Each hitter runs the set the pass allows',
-        why: 'Off the net a setter cannot run a quick, so the calls change with the pass. The setter jumps more, and saves a ball over the tape with one hand.',
+        title: 'Pick your level: Rec, Club, College or Pro',
+        why: 'A rec league and a pro league are different games. The level sets how hard they serve, hit, block and dig in the Mini Rally. You start at Club.',
         tryIt: { mode: 'rally', pos: 'OH' },
       },
       {
-        title: 'Passes change with the ball',
-        why: 'A 100 km/h jump serve is not passed like a float. AI serves now come at every speed, now and then up to 125 km/h.',
-        tryIt: { mode: 'receive', pos: 'L' },
+        title: 'Rewind the rally with X',
+        why: 'The fastest way to learn a ball is to play it again. Go back up to 10 seconds and play on from there (REWIND on a phone).',
+        tryIt: { mode: 'rally', pos: 'OH' },
+      },
+      {
+        title: 'Shape your block',
+        why: 'A real block takes a shot away. While you block, keys 1 to 4, or a slide on BLOCK, pick left, right, a wide Y or hidden hands.',
+        tryIt: { mode: 'block', pos: 'MB' },
       },
     ],
     added: [
-      "Press pass twice to dive for a ball you can't reach on your feet.",
-      'Approach help and timing rings for your run (Settings, off by default).',
-      'Hold R to replay the whole point, and watch it on TV, from behind you or through your eyes.',
-      "When you set and can't reach the pass, HELP is called for you.",
-      'Chase your first ball out wide under the net or round the post, and play it back outside the antenna.',
-      'Players chasing a ball over the boards hurdle them.',
+      "Dive: press pass twice for a ball you can't reach on your feet.",
+      'Timing rings show when to start your run and when to jump.',
+      'Approach assist helps you run your approach (Settings, off by default).',
+      'Hold R to replay the whole point: on TV, from behind you or through your eyes.',
+      "HELP is called for you when you set and can't reach the pass.",
+      'Chase a wide first ball under the net or round the post, and hurdle the boards.',
     ],
     changed: [
-      'The AI moves like volleyball players: footwork, a split step, eyes on the ball, defence at full speed.',
-      'AI blockers line up on your hitting arm and go up after your plant, with the same hands for you as for anyone.',
-      'The ball comes off the block the way it met the hands, and fewer balls fall off a late block.',
-      'Sets from deep go higher and miss more; fast sets keep one speed.',
-      'Blocked and covered, your next set is a high ball, so you have time to run in again.',
-      "The setter's hands and body move like a real set.",
-      'The libero digs a tip into the middle and calls you off it.',
-      'Esc and RESUME play on at once; a live rally counts 3, 2, 1 first.',
+      'Off the net, each hitter runs the set the pass allows. HIGH! is only for the worst passes.',
+      'Passes vary with the ball: a float comes off neat, a hard jump serve sprays.',
+      'AI serves come at every speed, on rare occasions up to 125 km/h.',
+      'Fast sets fly at one speed. Sets from deep go higher and miss more.',
+      'AI players move like volleyball players: footwork, a split step, eyes on the ball.',
+      'AI blockers line up on the hitter and jump after the plant.',
+      'The ball comes off a block the way it met the hands.',
+      'Blocked and covered? Your next set is a high ball.',
+      'RESUME plays on at once. A live rally counts 3, 2, 1 first.',
+      'Changing venue is quicker.',
     ],
     fixed: [
-      'Players stop at the boards instead of running through them.',
-      'Running diagonally is no faster than a straight sprint.',
-      'In first person your own body stays solid.',
+      'Players no longer run through the boards.',
+      'Running diagonally is no faster than running straight.',
+      'Blockers no longer get stuck at the net after a triple block.',
       'A pass the setter can reach at the tape is set, not sent over.',
+      'Your own body stays solid in first person.',
       'No PERFECT appears beside a point the ball had already lost.',
-      'On phones the replay tag and the set marker stay clear of the buttons.',
+      'On phones, the replay tag and set marker stay clear of the buttons.',
+    ],
+  },
+  {
+    version: '0.2.0',
+    title: 'Run the offence',
+    highlights: [
+      {
+        title: 'Set like a setter',
+        why: 'A setter picks the hitter, then times the touch. Keys 1 to 4 pick who hits. Catch the ball and let go in the green.',
+        tryIt: { mode: 'setter', pos: 'S' },
+      },
+      {
+        title: 'Call your own route',
+        why: 'Hitters tell the setter what they want before the pass. Keys 1 to 5 call your route, and C shows it on the court.',
+        tryIt: { mode: 'spike', pos: 'OH' },
+      },
+    ],
+    added: [
+      'The play wheel: hold C as the setter to call a play for every hitter. Make your own under Plays.',
+      'AI setters run combination plays.',
+      'Graphics levels, from Very low to Very high, or Auto.',
+    ],
+    changed: [
+      'AI teams still attack off a bad pass, and call the free ball early.',
+      'Their block scouts you: lean on one shot and they take it away.',
+      'The libero takes every ball it can reach in defence, and calls MINE!',
+      'Dives slide and reach further, but only just keep the ball up.',
+      'The ball comes off the tape by its angle, speed and spin. The net and antennae shake.',
+      'Phones show more court: one thin top bar, and buttons sized for your position.',
+    ],
+    fixed: [
+      'A ball out wide is called where it lands, not as an antenna touch.',
+      'On phones, a jump set is no longer called a lift.',
+      'Auto graphics goes back up after a slow moment.',
+    ],
+  },
+  {
+    version: '0.1.0',
+    title: 'The first version',
+    highlights: [
+      {
+        title: 'Six drills, five positions',
+        why: 'Each skill is graded on what a coach would look at: spike, serve, receive, set and block, or anything you like in Free Play.',
+        tryIt: { mode: 'spike', pos: 'OH' },
+      },
+      {
+        title: 'Mini Rally: six against six',
+        why: 'A skill counts when it wins a point. Play your position in a full team, and call the set you want.',
+        tryIt: { mode: 'rally', pos: 'OH' },
+      },
+      {
+        title: 'Three serves of your own',
+        why: 'Every serve is a trade between risk and pressure. Pick a standing float, a jump float or a jump serve.',
+        tryIt: { mode: 'serve', pos: 'OH' },
+      },
+    ],
+    added: [
+      'A tutorial that teaches the spike in three balls.',
+      'First and third person: V switches at any time.',
+      'R replays your last attempt, misses too.',
+      'Touch controls for phones.',
+      'Your athlete: height, jump, spike power, and left-handed or right-handed.',
+      'Five venues: Club hall, Games arena, Seaside, After hours and Rooftop.',
     ],
   },
 ];

@@ -1,15 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import pkg from '../package.json';
-import {
-  compareVersions,
-  NOTES_BEGIN_AFTER,
-  RELEASES,
-  releasesToShow,
-  releasesUpTo,
-  whatsNewDue,
-  type NewsState,
-  type Release,
-} from '../src/ui/whatsNew';
+import { compareVersions, RELEASES, releasesToShow, releasesUpTo, whatsNewDue, type NewsState, type Release } from '../src/ui/whatsNew';
 
 const note = (version: string): Release => ({ version, title: `v${version}`, highlights: [{ title: 'x', why: 'y' }] });
 /** newest first, as RELEASES is written */
@@ -110,6 +101,10 @@ describe("What's new: the notes as written", () => {
     for (let i = 1; i < RELEASES.length; i++) expect(compareVersions(RELEASES[i - 1].version, RELEASES[i].version)).toBeGreaterThan(0);
   });
 
+  it('go back to the first version, so the whole history opens from the Beta note', () => {
+    expect(versions(releasesUpTo('0.3.0'))).toEqual(['0.3.0', '0.2.0', '0.1.0']);
+  });
+
   it('lead with one to three highlights, each saying why it changed', () => {
     for (const r of RELEASES) {
       expect(r.title.length, r.version).toBeGreaterThan(0);
@@ -120,7 +115,6 @@ describe("What's new: the notes as written", () => {
   });
 
   it("a released version has its notes: bump package.json's version, write its entry in src/ui/whatsNew.ts", () => {
-    if (compareVersions(pkg.version, NOTES_BEGIN_AFTER) <= 0) return;
     expect(RELEASES.map((r) => r.version)).toContain(pkg.version);
   });
 });
