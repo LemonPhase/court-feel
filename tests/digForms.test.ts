@@ -653,7 +653,9 @@ describe('where the hands, the feet and the weight are', () => {
   });
 
   it('out of a low dig on the run the hands do not come up to the face: they go on after the ball, or down to the floor', () => {
-    for (const d of lunges.filter((q) => q.run && q.at[1] < 0.6)) {
+    // (every digger moves a little in their own way: eight of them)
+    const eight = lunges.filter((q) => q.run && q.at[1] < 0.6).flatMap((d) => Array.from({ length: 8 }, () => d));
+    for (const d of eight) {
       let folded = 9;
       let up = 0;
       dig({ ...d, watch: 0.35 }, (t, v) => {
@@ -665,7 +667,7 @@ describe('where the hands, the feet and the weight are', () => {
         }
       });
       expect(folded, `${JSON.stringify(d)}: an elbow folds (rad; one met close in front has it bent at the touch)`).toBeGreaterThan(
-        Math.abs(d.at[0]) > 0.5 ? 2 : 1.5,
+        Math.abs(d.at[0]) > 0.5 ? 2.2 : 1.5,
       );
       expect(up, `${JSON.stringify(d)}: a hand over its shoulder`).toBeLessThan(0.01);
     }
