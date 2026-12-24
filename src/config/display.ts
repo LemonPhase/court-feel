@@ -1107,7 +1107,7 @@ export const CHARACTER = {
     },
     /**
      * Where a hand goes to the floor: `side`, out from the foot he reached with (near and far hand); `back`, behind him; `front`, ahead (to the
-     * side, ahead). Between the two an arm swings `round` its shoulder: out to its own side, up and ahead. A hand going under `elbow[0]` off
+     * side, ahead). Between the two an arm swings `round` its shoulder: out to its own side, up and ahead (over the knee: any lower and it brushed the leg, which folded the elbow). A hand going under `elbow[0]` off
      * the floor has its elbow over it, all of the way by `elbow[1]`. Out of a lunge on the run after a ball no higher than `soon.height` the
      * hands part at once and the near one goes on down past the knee, there `soon.by` s after the ball, the other `soon.far` of the way
      */
@@ -1120,7 +1120,7 @@ export const CHARACTER = {
       front: [0.13, 0.46] as const,
       elbow: [0.3, 0.12] as const,
       soon: { height: 0.32, from: 0.06, by: 0.17, until: 0.36, far: 0.5 },
-      round: { back: [0.8, 0.15, 0.6] as const, ahead: [0.1, -0.4, 0.8] as const },
+      round: { back: [0.8, 0.15, 0.6] as const, ahead: [0.3, -0.2, 0.8] as const },
     },
   },
   /**
