@@ -289,4 +289,6 @@ export const HIT_FORM = {
   },
   /** the hips are turned along the run once it goes further than this (degrees) off the way the technique has them */
   along: 25,
+  /** waiting for the run with the right foot less than this (body heights) to the right of the left one, a foot steps out of it, in `time` s */
+  uncross: { apart: 0.04, time: 0.18 },
 };

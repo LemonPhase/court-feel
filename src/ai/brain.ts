@@ -5,13 +5,14 @@ import type { Athlete } from '../game/athlete';
 
 /**
  * Steering helper: walk/run towards (x,z) with an arrive radius so the
- * athlete decelerates (no snapping), optionally facing a fixed yaw.
+ * athlete decelerates (no snapping), optionally facing a fixed yaw. `open`: with the hips to be
+ * turned off that yaw (`stepFacing`), to the side nearer this one, not the side it opened to last.
  */
 export function moveTo(
   a: Athlete,
   x: number,
   z: number,
-  opts: { face?: number | null; sprintDist?: number; arrive?: number; urgency?: number } = {},
+  opts: { face?: number | null; open?: number; sprintDist?: number; arrive?: number; urgency?: number } = {},
 ): number {
   const dx = x - a.pos.x;
   const dz = z - a.pos.z;
@@ -29,7 +30,7 @@ export function moveTo(
   a.cmd.sprint = d > (opts.sprintDist ?? 2.2);
   // (the side it opened to is the one it last meant to face, not where the body has turned to so far)
   if (opts.face !== undefined)
-    a.cmd.faceYaw = opts.face === null ? null : stepFacing(a.ai.footwork, opts.face, dx, dz, d, a.cmd.faceYaw ?? a.yaw);
+    a.cmd.faceYaw = opts.face === null ? null : stepFacing(a.ai.footwork, opts.face, dx, dz, d, opts.open ?? a.cmd.faceYaw ?? a.yaw);
   else if (d > 1.2) a.cmd.faceYaw = yawFromDir(dx, dz);
   return d;
 }

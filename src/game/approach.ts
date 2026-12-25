@@ -134,6 +134,14 @@ export function runFace(p: { runYaw: number; open: number; bend: number }, d: { 
   return yawFromDir(d.x * c - d.z * s * k, d.z * c + d.x * s * k);
 }
 
+/** how a run round a setter starts from `from`, on to `to`: the way its body faces then (`runFace`), so one waiting there is not turned by setting off */
+export function arcFace(from: { x: number; z: number }, to: { x: number; z: number }, arc: ArcRun): number {
+  const bend = arcBend(from, to, arc.around);
+  const dir = new THREE.Vector3(to.x - from.x, 0, to.z - from.z).normalize();
+  const d = runDir({ dir, from: new THREE.Vector3(from.x, 0, from.z), total: 1, bend }, from, _d);
+  return runFace({ runYaw: yawFromDir(d.x, d.z), open: arc.open, bend }, d);
+}
+
 /** where between `lo` and `hi` `below` stops being so, by halving: the last value it was so at, the first it was not */
 function halve(lo: number, hi: number, below: (x: number) => boolean): [number, number] {
   for (let i = 0; i < 11; i++) {

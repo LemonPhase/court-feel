@@ -69,6 +69,10 @@ export class HitMotion extends BodyMotion {
   /** a middle's quick: how far (m) to the hitting side its setter is, and how far that turns the feet and the hips (degrees) */
   private aside: number | null = null;
   private turned = 0;
+  /** a middle's run round its setter (`ApproachPlan.open`): the play has the body open to them already */
+  private round = false;
+  /** the way the body is drawn, which comes round after the way the play has it (rad; the view puts it here) */
+  root = 0;
   /** a broad jump from behind the 3 m line: how much of one (`HIT_FORM.deep`) */
   private deep = 0;
   /** up in the air and not set: how far (0..1) the arm has been let go */
@@ -92,6 +96,7 @@ export class HitMotion extends BodyMotion {
     this.next = -1;
     this.unset = this.stay = 0;
     this.aside = null;
+    this.round = false;
     this.deep = 0;
     this.now = -Infinity;
   }
@@ -121,6 +126,7 @@ export class HitMotion extends BodyMotion {
     if (!this.mine && !other && (goes || own)) this.begin(now);
     if (!this.style) return;
     if (this.mine) this.over(cue, other, now);
+    const first = this.fresh;
     this.moments(cue, now, dt);
     const e = F.ease;
     this.w = clamp01(this.w + dt / (this.mine ? e.in : -this.leaving));
@@ -130,8 +136,9 @@ export class HitMotion extends BodyMotion {
       return;
     }
     this.facing(dt, now);
-    this.heading(dt);
-    this.posed(dt, now);
+    // (it starts at its first pose, eased in: it does not run up to it from nothing)
+    this.posed(first ? Infinity : dt, now);
+    this.heading(first ? Infinity : dt);
     this.loosen(dt, now, speed);
     this.forecast(now);
     this.step(now, dt, speed);
@@ -206,7 +213,8 @@ export class HitMotion extends BodyMotion {
     } else {
       to('hit', cue?.meets ?? (p ? p.tc : T.off + up), 14);
       // (a hitter set waits for the ball, the arm laid back; for one not set the top of the jump goes by: letGo)
-      if (!(cue && cue.meets === null && a.state !== 'ground' && a.state !== 'load')) T.hit = Math.max(T.hit, now + LEAD);
+      // (nor does it wait once they are down again: the hit is over, and does not come back)
+      if (this.landAt === Infinity && !(cue && cue.meets === null && a.state === 'air')) T.hit = Math.max(T.hit, now + LEAD);
     }
     if (this.landAt < Infinity) to('down', this.landAt, 40);
     else if (a.state === 'air') to('down', now + this.fallTime(), 20);
@@ -355,11 +363,15 @@ export class HitMotion extends BodyMotion {
     for (const c of [LEGS + 1, LEGS + 4]) p[c] += by(Q.apart) * k;
   }
 
-  /** open to the setter, wherever that is (a middle: a pin hitter's technique has its setter in it) */
+  /**
+   * Open to the setter, wherever that is (a middle: a pin hitter's technique has its setter in it). Off the net, as the
+   * technique's own turn is: on a run round the setter the body the play has is turned to them too, and that is not added.
+   */
   private facing(dt: number, now: number): void {
     const a = this.a;
     const Q = HIT_FORM.quick;
     if (hitRole(a.role) !== 'MB') return;
+    if (this.cue) this.round = this.cue.plan.open > 0;
     // (nobody says where yours comes from: the ball is about there as you plant, and until it is on its way)
     const from = this.cue ? this.cue.from : now < this.T.off + TICK ? a.ballPos : null;
     if (from) {
@@ -371,7 +383,9 @@ export class HitMotion extends BodyMotion {
     const by = (v: readonly number[]) => through1(Q.aside, v, aside);
     const T = this.T;
     const air = lerp(by(Q.floor), by(Q.air), smooth01((now - T.off) / Math.max(TICK, (T.hit - T.off) * 0.5)));
-    this.turned = lerp(air, by(Q.hit), smooth01((now - T.hit + 0.16) / 0.16)) * (1 - smooth01((now - T.hit - 0.1) / 0.3));
+    // (not set, they do not turn into a hit that is not coming: they stay open to the setter to the top of the jump)
+    const into = smooth01((now - T.hit + 0.16) / 0.16) * (1 - smooth01(this.unset));
+    this.turned = lerp(air, by(Q.hit), into) * (1 - smooth01((now - T.hit - 0.1) / 0.3));
   }
 
   /** how far the hips turn past the technique's own to go along the run (off the way the body faces), until they come round for the plant */
@@ -383,12 +397,18 @@ export class HitMotion extends BodyMotion {
       const cue = this.cue;
       const d = cue && this.now < cue.plan.tPress ? runDir(cue.plan, a.pos, _d) : _d.set(a.vel.x, 0, a.vel.z);
       if (cue || v > 0.5) {
-        const off = clamp(wrapAngle(Math.atan2(-d.x, -d.z) - a.ryaw), -1.2, 1.2) - (this.pose[0] - this.turned) * RAD * a.hand;
+        const off = clamp(wrapAngle(Math.atan2(-d.x, -d.z) - this.faces), -1.2, 1.2) - (this.pose[0] - this.turned) * RAD * a.hand;
         to = Math.sign(off) * Math.max(0, Math.abs(off) - HIT_FORM.along * RAD);
       }
       to *= 1 - smooth01((this.now - this.T.plant + 0.36) / 0.28);
     }
     this.way = lerp(this.way, to, damp(16, dt));
+  }
+
+  /** the way the turns of the hit are off (rad): the body's, or on a run round the setter the net's */
+  private get faces(): number {
+    const a = this.a;
+    return this.round ? (a.side === 1 ? 0 : Math.PI) : a.ryaw;
   }
 
   private loosen(dt: number, now: number, speed: number): void {
@@ -408,7 +428,7 @@ export class HitMotion extends BodyMotion {
     const hs = this.a.hand;
     // (the shoulders go only part of the way with hips turned along the run: the eyes are on the ball)
     return {
-      hips: (p[0] - this.turned) * RAD * hs + this.way,
+      hips: (p[0] - this.turned) * RAD * hs + this.way + (this.round ? wrapAngle(this.faces - this.root) : 0),
       twist: p[1] * RAD * hs - 0.35 * this.way,
       arch: p[2] * RAD,
       side: p[3] * RAD * hs,
@@ -587,6 +607,7 @@ export class HitMotion extends BodyMotion {
     if (!this.running) {
       if (!load && now < this.T.go) {
         this.feetOn = a.speed < 0.6;
+        if (this.feetOn) this.uncross(now);
         return;
       }
       this.paces(now);
@@ -615,6 +636,17 @@ export class HitMotion extends BodyMotion {
       );
       f.strike = -(j === 1 ? F.foot.heel.long : j === 0 ? 0 : F.foot.heel.stride) * RAD;
     }
+  }
+
+  /** come to a stop with the legs crossed (a crossover on the way to where the run starts): the foot further from its own side steps back to it, before the run */
+  private uncross(now: number): void {
+    const a = this.a;
+    const U = HIT_FORM.uncross;
+    const [, r] = this.frame();
+    const [L, R] = this.feet;
+    if (!L.down || !R.down || (R.x - L.x) * r.x + (R.z - L.z) * r.z > U.apart * this.H) return;
+    const far = this.feet.map((f) => Math.hypot(a.rpos.x - f.x, a.rpos.z - f.z));
+    this.lift(far[0] > far[1] ? 0 : 1, now, now + U.time, -1, HIT_FORM.foot.lift.close);
   }
 
   /** stopped on the plant, not set: the foot left behind is drawn in under them as they stand up */
@@ -689,7 +721,7 @@ export class HitMotion extends BodyMotion {
         const S = this.style!.feet;
         const long = o.j === 1;
         at = this.bodyAt(this.T.off);
-        const face = a.ryaw - hs * (S.open + this.turned) * 0.5 * RAD;
+        const face = this.faces - hs * (S.open + this.turned) * 0.5 * RAD;
         f = { x: -Math.sin(face), z: -Math.cos(face) };
         r = { x: Math.cos(face), z: -Math.sin(face) };
         ahead =
@@ -700,7 +732,7 @@ export class HitMotion extends BodyMotion {
           V.stride * m.stride +
           this.deep * F.deep.ahead;
         out = S.apart / 4 + V.width * m.width;
-        yaw = a.ryaw - hs * ((long ? S.toes[0] : S.toes[1]) + this.turned + V.toes * m.toes) * RAD;
+        yaw = this.faces - hs * ((long ? S.toes[0] : S.toes[1]) + this.turned + V.toes * m.toes) * RAD;
       }
     }
     let x = at.x + f.x * ahead * H + r.x * out * H * s;

@@ -745,6 +745,7 @@ export class AthleteView {
     }
     this.setNow(tr);
     this.passNow(dt, tr);
+    this.hit.root = this.yaw;
     // a serve: the feet are its own from where they are drawn now
     for (const m of [this.serve, this.hit]) {
       if (!m.feetOn) m.take(this.feet);

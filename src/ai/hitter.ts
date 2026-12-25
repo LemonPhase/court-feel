@@ -7,6 +7,7 @@ import type { AiHost, Brain } from '../game/brains';
 import { attackHeight, quickSpot, SETTER_SPOT, type AttackLane } from '../game/plays';
 import { setTime } from '../game/setFlight';
 import {
+  arcFace,
   bendFor,
   isInsideRun,
   planApproach,
@@ -260,16 +261,19 @@ export class HitterBrain implements Brain {
 
   /**
    * A middle going with the setter off a semi-system pass (`around`): the run round them to its
-   * quick (`AI.semiMiddle`) and where it waits for it. Null: in system, not running a quick, or no
+   * quick (`AI.semiMiddle`), where it waits for it and the way it faces there. Null: in system, not running a quick, or no
    * first ball of ours in the air (the set made, the rally over: that setter is gone).
    */
-  private semiArc(g: AiHost): (ArcRun & { start: { x: number; z: number } }) | null {
+  private semiArc(g: AiHost): (ArcRun & { start: { x: number; z: number }; face: number }) | null {
     const at = this.around;
     const side = this.athlete.side;
     const lt = g.ball.lastTouch;
     const first = g.ball.active && !!lt && lt.side === side && (lt.kind === 'pass' || lt.kind === 'dig' || lt.kind === 'free');
     if (!at || !first || !this.lane.quick || this.inFront === undefined) return null;
-    return { around: at, open: this.ai.semiMiddle.open, start: semiArcStart(at, quickSpot(at.x, side, this.inFront), side) };
+    const arc = { around: at, open: this.ai.semiMiddle.open };
+    const spot = quickSpot(at.x, side, this.inFront);
+    const start = semiArcStart(at, spot, side);
+    return { ...arc, start, face: arcFace(start, spot, arc) };
   }
 
   /** off the net and at the approach start (AI.transitionReady), or out of time to get there before taking off at `tTakeoff` */
@@ -328,11 +332,13 @@ export class HitterBrain implements Brain {
         const arc = this.semiArc(g);
         const spot = this.holdSpot ?? arc?.start ?? this.start;
         // (walked to on a moment there is time for; else a run, and the footwork never runs it backwards)
-        // (going with the setter it faces them, and watches them and the ball, and gets there at a run:
-        // it has the flight of the pass to do it in)
+        // (going with the setter it is open to them, as it will be when its run starts, and watches them and
+        // the ball; it does not turn after them as it goes past, nor its back to the net. It gets there at a
+        // run: it has the flight of the pass to do it in)
         const pace = arc ? 1 : this.readyPace;
         moveTo(a, spot.x, spot.z, {
-          face: arc ? yawFromDir(arc.around.x - a.pos.x, arc.around.z - a.pos.z) : (this.readyFace ?? face),
+          face: arc?.face ?? this.readyFace ?? face,
+          open: arc ? face : undefined,
           arrive: 0.5,
           urgency: pace,
           sprintDist: arc ? 0 : pace < 1 ? Infinity : undefined,
