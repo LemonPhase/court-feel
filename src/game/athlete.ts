@@ -159,6 +159,17 @@ export interface AthleteCmd {
   faceYaw: number | null;
 }
 
+/** a body on its feet, part-way through a wait (`Athlete.standing`) */
+export interface StandingBody {
+  pos: THREE.Vector3;
+  prevPos: THREE.Vector3;
+  vel: THREE.Vector3;
+  rest: Pick<
+    Athlete,
+    'yaw' | 'prevYaw' | 'state' | 'stateT' | 'stillT' | 'down' | 'spun' | 'duck' | 'gaitPhase' | 'sprint' | 'carried' | 'time'
+  >;
+}
+
 let nextId = 1;
 
 /**
@@ -374,6 +385,21 @@ export class Athlete {
     this.hand = from.hand;
   }
 
+  /** what standing (or slowing to a stand) changes in this body, to go on from later (`standAs`) */
+  standing(): StandingBody {
+    const { yaw, prevYaw, state, stateT, stillT, down, spun, duck, gaitPhase, sprint, carried, time } = this;
+    const rest = { yaw, prevYaw, state, stateT, stillT, down, spun, duck, gaitPhase, sprint, carried, time };
+    return { pos: this.pos.clone(), prevPos: this.prevPos.clone(), vel: this.vel.clone(), rest };
+  }
+
+  /** go on from there. Everything a jump, a dive or a hurdle left behind stays as it is */
+  standAs(b: StandingBody): void {
+    this.pos.copy(b.pos);
+    this.prevPos.copy(b.prevPos);
+    this.vel.copy(b.vel);
+    Object.assign(this, b.rest);
+  }
+
   /** running on the floor, or sliding along it in a dive: a body that can go under the net */
   get canDuck(): boolean {
     return this.state === 'ground' || this.state === 'land' || this.state === 'dive';
@@ -406,6 +432,7 @@ export class Athlete {
 
   /** 0..1: how far out of the last pass the legs are at `t`: 0 still on it, 1 free to run (`PLAYER.afterPass`) */
   outOfPass(t: number): number {
+    if (this.passT === -Infinity) return 1;
     const { still, by } = PLAYER.afterPass;
     const F = PLAYER.digFall;
     const down = this.passDown;
@@ -596,7 +623,9 @@ export class Athlete {
     this.spun = (this.spun + wrapAngle(this.yaw - this.prevYaw)) * Math.exp(-dt / CONTACT.highSet.pressure.spunFor);
     this.prevYaw = this.yaw;
     this.stateT += dt;
-    this.stillT = this.state === 'ground' && this.speed < TIMING.setStillSpeed ? this.stillT + dt : 0;
+    // (read once: nothing changes the velocity before the move below does)
+    const speed = this.speed;
+    this.stillT = this.state === 'ground' && speed < TIMING.setStillSpeed ? this.stillT + dt : 0;
     this.down = this.downIn(dt);
     const st = this.stats;
     const cmd = this.cmd;
@@ -648,7 +677,7 @@ export class Athlete {
       if (this.state === 'land' && !this.through) topSpeed *= 0.45 + 0.55 * clamp01(this.stateT / PLAYER.landRecover);
       topSpeed *= lerp(1, PLAYER.duck.speed, this.duck);
       const free = this.outOfPass(time);
-      if (free < 1) topSpeed = Math.min(topSpeed, Math.max(topSpeed * free, this.speed - PLAYER.afterPass.brake * dt));
+      if (free < 1) topSpeed = Math.min(topSpeed, Math.max(topSpeed * free, speed - PLAYER.afterPass.brake * dt));
       // (out of a lunge the body goes on over the foot it reached with, slower and slower: `PLAYER.digFall.goOn`)
       const on = mlen > 0 && free > 0 ? 0 : Math.max(0, 1 - (time - this.goesT) / PLAYER.digFall.goOn.time);
       this.carried = on > 0 && this.goesOn.lengthSq() > 0;
@@ -657,7 +686,7 @@ export class Athlete {
       const dvx = wx - this.vel.x;
       const dvz = wz - this.vel.z;
       const want = Math.hypot(wx, wz);
-      const accel = want > this.speed + 0.05 ? st.accel : PLAYER.decel;
+      const accel = want > speed + 0.05 ? st.accel : PLAYER.decel;
       const dl = Math.hypot(dvx, dvz);
       const maxD = accel * dt;
       if (dl > maxD) {
@@ -676,7 +705,7 @@ export class Athlete {
       this.loadT += dt;
       // plant: brake hard down to the carried fraction of approach speed
       const target = this.loadApproach * this.plantCarry;
-      const sp = this.speed;
+      const sp = speed;
       if (sp > target) {
         const even = this.plantEven ? (this.loadApproach - target) / PLAYER.loadMax : PLAYER.plantBrake;
         const ns = Math.max(target, sp - (this.through?.brake ?? even) * dt);
@@ -689,7 +718,7 @@ export class Athlete {
     } else if (this.state === 'dive') {
       // hands-first to the floor and along it: the slide brakes to a stop, then the player gets up
       // (or stops where the body meets the boards or a post: `keepDiverClear`)
-      const sp = this.speed;
+      const sp = speed;
       const ns = this.diveBlocked ? 0 : diveSpeedAfter(sp, this.stateT, dt);
       // (a slow one is pushed on the way the body faces: there may be no speed yet to go by)
       const d = sp > 1e-5 ? _f.set(this.vel.x / sp, 0, this.vel.z / sp) : dirFromYaw(this.yaw, _f);

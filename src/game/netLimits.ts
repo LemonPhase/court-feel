@@ -108,6 +108,8 @@ function keepOffPosts(a: NetBody): void {
   const r = COURT.padRadius + BODY;
   for (const sx of [-1, 1]) {
     const dx = p.x - sx * COURT.postX;
+    // (further off than that along the net alone: nowhere near it)
+    if (Math.abs(dx) > r) continue;
     const d = Math.hypot(dx, p.z);
     if (d >= r) continue;
     // (dead centre: out the way it came from)

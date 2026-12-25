@@ -1,7 +1,7 @@
 import * as THREE from 'three';
-import { AI, BALL, PLAYER, SIM } from '../config';
+import { AI, BALL, COURT, PLAYER, SIM } from '../config';
 import { yawFromDir } from '../core/mathx';
-import { Athlete } from './athlete';
+import { Athlete, type StandingBody } from './athlete';
 import type { BallPredictor } from '../physics/predict';
 import type { V3 } from '../physics/ball';
 
@@ -152,6 +152,13 @@ function halve(lo: number, hi: number, below: (x: number) => boolean): [number, 
   return [lo, hi];
 }
 
+/** the first simulation step at or after `t`, counted from `now` as a run is stepped: one that starts at `t` starts there */
+function firstStep(now: number, t: number): number {
+  let at = now;
+  while (at < t) at += 1 / SIM.hz;
+  return at;
+}
+
 /** how fast a plan's run goes at `t`, as a share of the sprint (`AI.approach.pace`) */
 export function runPace(p: { tStart: number; tPress: number; hurry: number | null }, t: number): number {
   if (p.hurry === null) return 1;
@@ -182,6 +189,26 @@ export function runDir(
 }
 
 /**
+ * A plan tries a dozen starts of one run, and until a run starts the body only stands there: the same
+ * for all of them. `at` is that body, the latest it was still waiting in a run that started too soon,
+ * and the next try goes on from it. `next` is the same of the run being tried. The body is only ever
+ * one on its feet and inside the boards (`canWait`), where a wait depends on nothing but the body.
+ */
+interface Waiting {
+  at: { t: number; body: StandingBody } | null;
+  next: { t: number; body: StandingBody } | null;
+}
+
+/** can the wait of a run by `me` be shared (`Waiting`)? Not one in the air, down in a dive or past the boards: how that goes on is not all in `StandingBody` */
+function canWait(me: Athlete): boolean {
+  return (
+    (me.state === 'ground' || me.state === 'land' || me.state === 'load') &&
+    Math.abs(me.pos.x) < COURT.halfWidth + COURT.freeZoneSide &&
+    Math.abs(me.pos.z) < COURT.halfLength + COURT.freeZoneEnd
+  );
+}
+
+/**
  * Forward-simulate an approach with the athlete's own kinematics: stand until
  * tStart, sprint along dir (curving by `bend` over `total` m: see runDir), plant at tPress,
  * hold the load, then fly until tc.
@@ -202,6 +229,7 @@ export function simulateApproach(
   open = 0,
   hurry: number | null = null,
   track?: GhostSample[],
+  waiting?: Waiting,
 ): Athlete {
   const key = me.role + me.side;
   let a = _sim.get(key);
@@ -227,15 +255,21 @@ export function simulateApproach(
   let released = false;
   // (a broad jump leaves the floor sooner: the turn is done sooner too)
   const run = { dir, from: me.pos, total, bend, ground: groundFor(carry), runYaw, open, tStart, tPress, hurry };
+  if (waiting?.at) {
+    a.standAs(waiting.at.body);
+    t = waiting.at.t;
+  }
   while (t < tc - 1e-9) {
     const running = t >= tStart && !pressed;
+    const planting = !pressed && t >= tPress - 1e-9;
+    if (waiting && !waiting.next && (running || planting)) waiting.next = { t, body: a.standing() };
     runDir(run, a.pos, _d);
-    const pace = runPace(run, t);
+    const pace = running ? runPace(run, t) : 0;
     a.cmd.moveX = running ? _d.x * pace : 0;
     a.cmd.moveZ = running ? _d.z * pace : 0;
     a.cmd.sprint = running;
     a.cmd.faceYaw = a.state === 'air' ? airYaw : runFace(run, _d);
-    if (!pressed && t >= tPress - 1e-9) {
+    if (planting) {
       a.jumpPress();
       pressed = true;
     }
@@ -347,9 +381,20 @@ function planTo(
         inside = curved === true && isInsideRun(dir, me.side, total);
         carry = inside ? AI.insideRun.carry : behind > 0 && dir.z * me.side < 0 ? AI.backRow.carry : PLAYER.plantCarry;
       }
+      const waiting: Waiting | undefined = canWait(me) ? { at: null, next: null } : undefined;
+      // (a run at one pace that starts between two steps starts on the later one: the steps already tried, and whether they got there)
+      const tried = new Map<number, boolean>();
       const gets = (t: number, h: number | null): boolean => {
-        const s = simulateApproach(me, now, t, tPress, hold, dir, runYaw, airYaw, tc, bend, total, carry, open, h);
-        return (s.pos.x - me.pos.x) * dir.x + (s.pos.z - me.pos.z) * dir.z > total;
+        const step = waiting && h === null ? firstStep(now, t) : null;
+        const known = step === null ? undefined : tried.get(step);
+        if (known !== undefined) return known;
+        if (waiting) waiting.next = null;
+        const s = simulateApproach(me, now, t, tPress, hold, dir, runYaw, airYaw, tc, bend, total, carry, open, h, undefined, waiting);
+        const there = (s.pos.x - me.pos.x) * dir.x + (s.pos.z - me.pos.z) * dir.z > total;
+        // (one that got there started too soon: every later try waits at least as long)
+        if (there && waiting?.next) waiting.at = waiting.next;
+        if (step !== null) tried.set(step, there);
+        return there;
       };
       lo = now;
       hurry = curved === true ? (inside ? AI.approach.pace.inside : 0) : null;
@@ -357,7 +402,7 @@ function planTo(
         // (no time to build up: off now, and as hard as it takes)
         hurry = halve(hurry!, 1, (h) => !gets(now, h))[1];
       } else lo = halve(now, tPress, (t) => gets(t, hurry))[0];
-      r = simulateApproach(me, now, lo, tPress, hold, dir, runYaw, airYaw, tc, bend, total, carry, open, hurry);
+      r = simulateApproach(me, now, lo, tPress, hold, dir, runYaw, airYaw, tc, bend, total, carry, open, hurry, undefined, waiting);
       const mx = r.pos.x - feet.x;
       const mz = r.pos.z - feet.z;
       if ((!bend && curved !== 'bend') || Math.hypot(mx, mz) < 0.04) break;
