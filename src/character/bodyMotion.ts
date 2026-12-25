@@ -114,6 +114,10 @@ export abstract class BodyMotion {
   /** it has the body; and how much of it (0..1: it comes in and goes over a moment) */
   mine = false;
   w = 0;
+  /** ...and of the trunk */
+  get trunkW(): number {
+    return this.w;
+  }
   /** the pose, and the one at the hit */
   protected readonly pose: number[] = new Array(ROW).fill(0);
   protected readonly struck: number[] = new Array(ROW).fill(0);
@@ -341,9 +345,12 @@ export abstract class BodyMotion {
 
   /** how far a foot on the floor comes up onto its ball (rad) for the leg to reach it */
   protected heelUp(i: number): number {
+    return this.pitchFor(this.feet[i], this.hip(i));
+  }
+
+  /** ...of one at `f`, from the hip joint `h` */
+  protected pitchFor(f: P2 & { y: number; yaw: number }, h: { x: number; y: number; z: number }): number {
     const G = this.G;
-    const f = this.feet[i];
-    const h = this.hip(i);
     const long = (this.d.thigh + this.d.shin) * G.straight;
     const n = 14;
     for (let k = 0; k < n; k++) {

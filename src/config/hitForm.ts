@@ -264,8 +264,13 @@ export const HIT_FORM = {
   /** a foot in the air points its toes this far off square to its shin (degrees), and as it comes down, from `before` s before */
   toes: { point: 38, land: 12, before: 0.16 },
 
-  /** the run-up in time (s): the long step comes down this long after the plant begins, an early step to the next */
-  steps: { long: -0.045, every: 0.3 },
+  /**
+   * The run-up in time (s): the long step comes down this long after the plant begins, an early step to the next. Come into it on the
+   * move (faster than `moves`, m/s), or with both feet off the floor for longer than `hangs` in the usual steps, they take the number
+   * (up to `most`) that leaves them off it the least: none quicker than `quick` or longer than `slow`, each down ahead of the hips by
+   * where those are `over` later
+   */
+  steps: { long: -0.045, every: 0.3, most: 6, quick: 0.24, slow: 0.5, over: 0.05, moves: 1, hangs: 0.12 },
   /** the most any joint turns (degrees a second; the hips up: body heights a second) however late the jump: as `SERVE_FORM.most` */
   most: { swing: 3000, trunk: 560, arm: 1350, rise: 1, leg: 1000 },
   foot: {
@@ -296,8 +301,8 @@ export const HIT_FORM = {
   loose: { swing: 24, most: 12, gives: 0.35, from: 0.12, over: 0.3, rate: 9 },
   /** how it comes in over what the body was doing, and goes (s): into the run, out of it, out into another action, once it is landed */
   ease: { in: 0.18, yours: 0.03, out: 0.25, cut: 0.1, done: 0.24 },
-  /** the hand goes onto the ball over this share of the swing, and comes off it in this long (s) */
-  onBall: { from: 0.3, off: 0.16 },
+  /** the hand goes onto the ball over this share of the swing, and comes off it in this long (s); not onto one further than `reach` (m: all of it, none) from where they hit best. The elbow turns as fast as the arm likes until `whips` after it (s) */
+  onBall: { from: 0.3, off: 0.16, reach: [0.55, 1] as const, whips: 0.03 },
   openHand: { from: 0.4, over: 0.2, after: 0.14, ease: 0.25 },
   /** how far the hand is from the net at the hit (m) for the short follow-through, and for a full one */
   room: [0.35, 0.95],

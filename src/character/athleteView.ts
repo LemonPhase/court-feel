@@ -610,6 +610,9 @@ export class AthleteView {
       this.footWas[i].copy(f.cur);
     }
     this.footed = true;
+    // (nor do the steps of a serve or a hit have them any more)
+    this.serve.reset();
+    this.hit.reset();
     this.lastPos.copy(a.rpos);
     this.velS.set(0, 0, 0);
   }
@@ -1095,7 +1098,7 @@ export class AthleteView {
     if (sv.w > 0) {
       const S = sv.trunk;
       const V = CHARACTER.serve;
-      const w = smooth01(sv.w);
+      const w = smooth01(sv.trunkW);
       bd.drop = lerp(bd.drop, S.drop, w);
       // (it arches back along its length, and bends forward at the hips)
       const [atHips, atChest] = S.arch < 0 ? V.fold : [V.hips, V.chest];
@@ -2642,7 +2645,7 @@ export class AthleteView {
       const upper = B[`upperArm${L}` as BoneName];
       const lower = B[`lowerArm${L}` as BoneName];
       const hand = B[`hand${L}` as BoneName];
-      this.swingElbow(i, target, whips ? Infinity : CHARACTER.limbs.elbow * (1 + onFloor), dt);
+      this.swingElbow(i, target, whips && !this.hit.through ? Infinity : CHARACTER.limbs.elbow * (1 + onFloor), dt);
       twoBoneIK(upper, lower, hand.position, target, _pole);
       this.worldToBody(lower.getWorldPosition(_c1).sub(this.shoulderWorld(s, _c2)), this.elbowTo[i]);
       // hand: fingers continue the forearm, palm faces forward when hitting/blocking

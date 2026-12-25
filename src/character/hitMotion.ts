@@ -1,5 +1,17 @@
 import * as THREE from 'three';
-import { BALL, CHARACTER, COURT, HIT_FORM, PLAYER, hitRole, SERVE_FORM, type HitKey, type HitMoment, type HitStyle } from '../config';
+import {
+  BALL,
+  BLOCK,
+  CHARACTER,
+  COURT,
+  HIT_FORM,
+  PLAYER,
+  hitRole,
+  SERVE_FORM,
+  type HitKey,
+  type HitMoment,
+  type HitStyle,
+} from '../config';
 import { clamp, clamp01, damp, lerp, smooth01, smoothstep, spread2, wrapAngle } from '../core/mathx';
 import { riseTime, runDir, runPace } from '../game/approach';
 import type { Action, HitCue } from '../game/athlete';
@@ -29,6 +41,7 @@ type Moments = Record<HitMoment, number>;
 
 const _d = new THREE.Vector3();
 const _top = new THREE.Vector3();
+const _at = new THREE.Vector3();
 
 /** `v` at `x`, on straight lines between the points `at` */
 function through1(at: readonly number[], v: readonly number[], x: number): number {
@@ -80,8 +93,11 @@ export class HitMotion extends BodyMotion {
   /** ...and the same on the floor: not set, they stand up out of the plant (`HIT_FORM.stay`) */
   private stay = 0;
   private landed = false;
-  /** a player's own: it begins with the plant, nobody knew of it before */
+  /** a player's own: it begins with the plant, nobody knew of it before. Its arms go at once, the trunk comes round into it (`eased`: 0..1) */
   private own = false;
+  private eased = 0;
+  /** the ball it swings at is one it can reach (0..1): the hand goes onto no other */
+  private meets = 1;
   /** the last cue, for the forecast */
   private cue: HitCue | null = null;
   readonly ball = null;
@@ -96,7 +112,7 @@ export class HitMotion extends BodyMotion {
     this.swing = this.cue = this.style = null;
     this.plantAt = this.landAt = Infinity;
     this.next = -1;
-    this.unset = this.stay = 0;
+    this.unset = this.stay = this.eased = 0;
     this.aside = null;
     this.round = false;
     this.deep = 0;
@@ -124,7 +140,7 @@ export class HitMotion extends BodyMotion {
       !!cue &&
       (a.state === 'load' ||
         (a.state === 'ground' && now >= cue.plan.tStart - F.ease.in && now < cue.plan.tc && !(cue.lost && now > cue.plan.tPress)));
-    const own = !cue && up && a.isUser && a.airIntent === 'attack' && a.serving === null && a.lastAction?.kind !== 'toss';
+    const own = !cue && up && !this.blocks() && a.isUser && a.airIntent === 'attack' && a.serving === null && a.lastAction?.kind !== 'toss';
     if (!this.mine && !other && (goes || own)) this.begin(now);
     if (!this.style) return;
     if (this.mine) this.over(cue, other, now);
@@ -133,6 +149,7 @@ export class HitMotion extends BodyMotion {
     this.moments(cue, now, dt);
     const e = F.ease;
     this.w = clamp01(this.w + dt / (this.mine ? (this.own ? e.yours : e.in) : -this.leaving));
+    this.eased = clamp01(this.eased + dt / e.in);
     if (!this.mine && this.w <= 0) {
       this.reset();
       this.now = now;
@@ -144,6 +161,19 @@ export class HitMotion extends BodyMotion {
     this.loosen(dt, now, speed);
     this.forecast(now);
     this.step(now, dt, speed);
+  }
+
+  override get trunkW(): number {
+    return Math.min(this.w, this.eased);
+  }
+
+  /** a jump of yours that is a block's: at the net under a ball that is theirs, as `AthleteView.stepToBlock` has it, and to the floor once you have blocked in it */
+  private blocks(): boolean {
+    const a = this.a;
+    const last = a.lastAction;
+    if (a.action) return a.action.kind === 'block';
+    if (a.state === 'air' && last?.kind === 'block' && Math.max(last.releaseT, last.contactT) >= a.takeoffT) return true;
+    return Math.abs(a.pos.z) < BLOCK.netMax && a.lookAt.z * a.side < 0;
   }
 
   private begin(now: number): void {
@@ -158,6 +188,8 @@ export class HitMotion extends BodyMotion {
     const ms = Math.round(now * 1000);
     MANNER.forEach((k, i) => (this.m[k] = vary.habit * spread2(a.id, 3, 10 + i) + (1 - vary.habit) * spread2(a.id, ms, 40 + i)));
     this.own = !this.cue;
+    // (from nothing, not from how the last one ended)
+    if (this.own) this.pose.fill(0);
     if (this.own) HIT_FORM.yours.arm.forEach((x, c) => (this.pose[HIT + c] = this.pose[OFF + c] = x));
     this.style = this.technique;
     this.compose();
@@ -192,6 +224,8 @@ export class HitMotion extends BodyMotion {
     if (p && this.plantAt === Infinity) to('go', p.tStart, 30);
     else if (this.fresh) T.go = now - 1;
     if (a.state === 'load' && this.plantAt === Infinity) this.plantAt = now - a.loadT;
+    // (a jump to block that turned into a hit: it is up already)
+    if (a.state === 'air' && this.plantAt === Infinity) this.plantAt = a.takeoffT - PLAYER.loadMax;
     if (a.state === 'land' && this.plantAt < Infinity && this.landAt === Infinity) this.landAt = now;
     const act = a.action;
     const up = riseTime(a.state === 'air' ? a.jumpH : a.computeJumpHeight());
@@ -211,6 +245,7 @@ export class HitMotion extends BodyMotion {
     }
     if (this.swing) {
       const s = this.swing;
+      if (!s.resolved) this.meets = this.reaches(s, now);
       // (an arm that is early or late makes it up while it is laid back: the strike itself goes at its own speed)
       const whip = s.contactT - F.whip;
       T.hit = s.contactT + this.slip * clamp01((whip - now) / Math.max(TICK, whip - s.t0));
@@ -224,6 +259,16 @@ export class HitMotion extends BodyMotion {
     else if (a.state === 'air') to('down', now + this.fallTime(), 20);
     else to('down', T.hit + F.guess.fall, 14);
     this.fresh = false;
+  }
+
+  /** how much of a ball in reach the one it swings at will be (0..1), from where the body will be then (`HIT_FORM.onBall.reach`) */
+  private reaches(s: Action, now: number): number {
+    const a = this.a;
+    const left = Math.max(0, s.contactT - now);
+    _at.copy(a.rpos).addScaledVector(a.vel, left);
+    if (a.state === 'air') _at.y -= 0.5 * BALL.gravity * left * left;
+    const [near, far] = HIT_FORM.onBall.reach;
+    return 1 - smoothstep(near, far, a.idealContact(_top, _at).distanceTo(s.contactPoint));
   }
 
   /** until the feet are down (s), in the air */
@@ -289,8 +334,10 @@ export class HitMotion extends BodyMotion {
       const v = drawn[2];
       arm.splice(arm.indexOf(drawn) + 1, 0, ['hit', D.until, [v[0], v[1] - D.more, v[2], v[3] + D.more, v[4]]]);
     }
+    const onBall = F.strike.find(([, t]) => t === 0)![2];
     const strike = F.strike.map(([, t, v]): HitKey => {
-      const u = t > 0 ? v.map((x, c) => lerp(x, F.short[0][c], tight)) : v;
+      // (close to the net it is on its way to the short finish by then, not there: it would stand still)
+      const u = t > 0 ? v.map((x, c) => lerp(x, (onBall[c] + F.short[0][c]) / 2, tight)) : v;
       return ['hit', t, S.longArm && t <= 0 ? [u[0], u[1], u[2], Math.min(u[3], SERVE_FORM.straight), u[4]] : u];
     });
     const [at, end] = [arm.findIndex(([w, t]) => (w === 'hit' && t > 0) || w === 'down'), arm.findIndex(([w]) => w === 'down')];
@@ -525,8 +572,13 @@ export class HitMotion extends BodyMotion {
     const s = this.swing;
     if (!s) return 0;
     const B = HIT_FORM.onBall;
-    if (this.now <= s.contactT) return smooth01(((this.now - s.t0) / Math.max(TICK, s.contactT - s.t0) - B.from) / (1 - B.from));
-    return 1 - smooth01((this.now - s.contactT) / B.off);
+    if (this.now <= s.contactT)
+      return this.meets * smooth01(((this.now - s.t0) / Math.max(TICK, s.contactT - s.t0) - B.from) / (1 - B.from));
+    return this.meets * (1 - smooth01((this.now - s.contactT) / B.off));
+  }
+  /** the ball is gone, the arm on its way down */
+  get through(): boolean {
+    return this.mine && !!this.swing && this.now > this.swing.contactT + HIT_FORM.onBall.whips;
   }
   get swinging(): Action | null {
     return this.swing;
@@ -611,6 +663,45 @@ export class HitMotion extends BodyMotion {
     this.every = n > 0 ? clamp((lead - 0.2) / n, 0.22, 0.45) : C.every;
   }
 
+  /** already on the move, or with a foot left behind: as many steps as leave them the least time with both feet off the floor, begun with the foot that leaves it so */
+  private goesOn(now: number): void {
+    const own = this.hangs(now, 1 + this.before, this.every);
+    if (this.a.speed < HIT_FORM.steps.moves && own < HIT_FORM.steps.hangs) return;
+    let best = Infinity;
+    for (let k = 1; k <= HIT_FORM.steps.most; k++) {
+      const every = k > 2 ? (this.landOf(2) - now) / (k - 1) : this.every;
+      const cost = this.hangs(now, k, every);
+      if (cost >= best) continue;
+      best = cost;
+      this.before = k - 1;
+      if (k > 2) this.every = every;
+    }
+  }
+
+  /** the longest (s) a run-up of `k` steps from here has both feet off the floor: each is down as long as its leg reaches back to it. A step that is too quick, or too long, counts as much */
+  private hangs(now: number, k: number, every: number): number {
+    const C = HIT_FORM.steps;
+    const all = this.G.most * RAD;
+    /** when a foot of side `i`, down since `t`, has to leave the floor */
+    const leaves = (i: number, f: P2 & { y: number; yaw: number }, t: number) => {
+      const h = this.hip(i);
+      const [x, z] = [h.x - this.a.rpos.x, h.z - this.a.rpos.z];
+      for (; t < this.T.off; t += TICK) {
+        const b = this.bodyAt(t);
+        if (this.pitchFor(f, { x: b.x + x, y: h.y, z: b.z + z }) >= all) break;
+      }
+      return t;
+    };
+    const stands = 1 - this.footOf(k);
+    let [was, down, most] = [now, leaves(stands, this.feet[stands], now), 0];
+    for (let j = k; j > 0; j--) {
+      const land = j > 2 ? this.landOf(2) - every * (j - 2) : this.landOf(j);
+      most = Math.max(most, land - down, C.quick - (land - was), land - was - C.slow);
+      [was, down] = [land, leaves(this.footOf(j), { ...this.bodyAt(land + C.over), y: 0, yaw: this.a.ryaw }, land)];
+    }
+    return most;
+  }
+
   private swingOf(j: number): number {
     const [, stride, long, walk] = HIT_FORM.foot.swing;
     return j === 1 ? long : j > 1 ? lerp(stride, walk, this.walking) : stride;
@@ -675,12 +766,8 @@ export class HitMotion extends BodyMotion {
         return;
       }
       this.paces(now);
+      if (!load) this.goesOn(now);
       this.next = load ? 1 : 1 + this.before;
-      // (already moving, the foot that is behind goes first)
-      const [f] = this.frame();
-      const ahead = (k: 0 | 1) => this.feet[k].x * f.x + this.feet[k].z * f.z;
-      const i = this.footOf(this.next);
-      if (!load && a.speed > 1 && this.next > 1 && ahead(i) > ahead((1 - i) as 0 | 1) + 0.12) this.next--;
       this.running = this.feetOn = true;
     }
     if (load) this.next = Math.min(this.next, 1);
@@ -688,7 +775,7 @@ export class HitMotion extends BodyMotion {
     const i = this.footOf(this.next);
     const f = this.feet[i];
     if (!f.down) return;
-    if (now >= this.liftOf(this.next, 1 + this.before) || (this.next < 1 + this.before && this.gone(i))) {
+    if (now >= this.liftOf(this.next, 1 + this.before) || this.gone(i)) {
       const j = this.next--;
       const L = F.foot.lift;
       this.lift(
