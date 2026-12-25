@@ -169,6 +169,12 @@ export class Replay {
     return this.frames / RECORD_FPS;
   }
 
+  /** the same athlete is drawn by another body from now on: it takes over the slot, and what is on the tape */
+  swapView(v: AthleteView, by: AthleteView): void {
+    const i = this.views.indexOf(v);
+    if (i >= 0) this.views[i] = by;
+  }
+
   /** an athlete added while the drill runs: recorded from the next frame on, the buffer is kept */
   addView(v: AthleteView): void {
     if (this.views.includes(v) || this.nAthletes >= this.maxAthletes) return;
