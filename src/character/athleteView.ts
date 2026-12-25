@@ -573,6 +573,8 @@ export class AthleteView {
       f.yaw = this.footYaw(s);
       f.pitch = 0;
       f.stepping = false;
+      // (they were put there with the body: no leg swings over from the last spot)
+      this.footWas[i].copy(f.cur);
     }
     this.footed = true;
     this.lastPos.copy(a.rpos);
@@ -655,9 +657,11 @@ export class AthleteView {
     this.rootMove.subVectors(a.rpos, this.lastPos);
     const inst = _t1.subVectors(a.rpos, this.lastPos).divideScalar(Math.max(dt, 1e-4));
     inst.y = 0;
-    // (put on a spot between rallies, not moved there: faster than anyone runs, it starts still)
-    if (inst.lengthSq() > CHARACTER.loose.placed ** 2) this.settle();
-    else this.velS.lerp(inst, damp(14, dt));
+    // (put on a spot between rallies, not moved there: faster than anyone runs, it starts still, its feet under it)
+    if (inst.lengthSq() > CHARACTER.loose.placed ** 2) {
+      this.resetFeet();
+      this.settle();
+    } else this.velS.lerp(inst, damp(14, dt));
     this.lastPos.copy(a.rpos);
     const speed = Math.hypot(this.velS.x, this.velS.z);
     const vLocal = this.worldToBody(this.velS, _t2);
