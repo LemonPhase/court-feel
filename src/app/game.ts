@@ -73,6 +73,7 @@ import { pixelRatioFor, QualityGovernor } from './quality';
 import { BlockBot, isBotQuality, ServeBot, SpikeBot, TouchBot, type BotQuality } from './bot';
 import { BallPath } from '../fx/ballPath';
 import { Effects } from '../fx/effects';
+import { outsideChannel } from '../fx/replay';
 import { tapeMarks } from '../fx/tapeMarks';
 import { reached, Tutorial, type Lesson, type TutorialBegin } from '../game/tutorial';
 import type { Chase } from '../game/wideChase';
@@ -110,6 +111,8 @@ export class Game implements AiHost {
   readonly ballView: BallView;
   readonly gizmos: DebugGizmos;
   readonly views = new Map<Athlete, AthleteView>();
+  /** your body as the others see it, from the first time you play in first person: only ever recorded (`outsideChannel`) */
+  private outside: AthleteView | null = null;
   get actions(): UserActions {
     return this.seat.actions;
   }
@@ -391,6 +394,15 @@ export class Game implements AiHost {
       write: (o, i) => (o[i] = heldMask(this.user.intent, this.settings.autoSprint)),
       read: (d, a) => (this.tapeHeld = d[a]),
     });
+    // ...your body as the others see it, for a replay that looks at you
+    const mine = () => this.views.get(this.me);
+    this.fx.replay.addChannel(
+      outsideChannel(
+        () => this.outside ?? mine(),
+        mine,
+        () => this.fx.fromOutside,
+      ),
+    );
     // ...and the antennae and the net's top, which the ball moves (through `this.arena`: a new venue builds a new one)
     this.fx.replay.addChannel({
       size: this.arena.shapeSize,
@@ -485,6 +497,9 @@ export class Game implements AiHost {
   private disposeView(v: AthleteView): void {
     this.scene.remove(v.root);
     v.rig.dispose();
+    if (v !== this.views.get(this.me)) return;
+    this.outside?.rig.dispose();
+    this.outside = null;
   }
 
   removeAthlete(a: Athlete): void {
@@ -501,7 +516,8 @@ export class Game implements AiHost {
    * objects and the page are held as they are.
    */
   snapshot(state: readonly object[], keep: readonly object[]): Snapshot {
-    return snapshotGame([this.sim, ...state, ...this.views.values(), this.steadyEye], [this, ...keep]);
+    const outside = this.outside ? [this.outside] : [];
+    return snapshotGame([this.sim, ...state, ...this.views.values(), ...outside, this.steadyEye], [this, ...keep]);
   }
 
   setBrain(a: Athlete, b: Brain): void {
@@ -1446,7 +1462,12 @@ export class Game implements AiHost {
     const tr = this.simTime - step * (1 - alpha);
     const animDt = Math.max(0, tr - this.lastRenderSimT);
     this.lastRenderSimT = tr;
-    for (const [a, v] of this.views) {
+    const ownEyes = this.rig.mode === 'fp' && !this.inMenu;
+    const mine = this.views.get(this.me);
+    if (ownEyes && mine) this.outside ??= new AthleteView(this.me, mine.kit);
+    const drawn = [...this.views];
+    if (this.outside) drawn.push([this.me, this.outside]);
+    for (const [a, v] of drawn) {
       a.ballPos = this.ball.active ? this.ball.rpos : null;
       a.ballVel = this.ball.active ? this.ball.state.v : null;
       v.passZone = this.contact.platformPoint(a, v.passZone ?? new THREE.Vector3());
@@ -1457,7 +1478,7 @@ export class Game implements AiHost {
       if (a.gaze) a.lookAt.set(a.gaze.x, a.gaze.y, a.gaze.z);
       else if (this.ball.active) a.lookAt.copy(this.ball.rpos);
       a.alert = this.ball.active && !this.ball.state.rest ? 1 : 0;
-      v.setFirstPerson(a.isUser && this.rig.mode === 'fp' && !this.inMenu);
+      v.setFirstPerson(ownEyes && a.isUser && v !== this.outside);
       v.netTop = this.env.netTop;
       v.update(animDt, tr);
     }
