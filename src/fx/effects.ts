@@ -94,6 +94,10 @@ export class Effects {
   private replayFrom = 0;
   private replayTo = 0;
   replaying = false;
+  /** what is on record is looked at from outside your body: not through your eyes, nor back in first person (`tapeStep`) */
+  get fromOutside(): boolean {
+    return this.replaying ? this.replayView !== 'eyes' : !this.g.settings.firstPerson;
+  }
   /** the camera the replay is watched through: R cycles it, V goes to your eyes and back */
   replayView: ReplayView = 'tv';
   private viewBeforeEyes: ReplayView = 'tv';

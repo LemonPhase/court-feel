@@ -21,8 +21,8 @@ import type { AthleteView } from '../character/athleteView';
  * A replay plays at one slow speed, or (`start` with `marks`) at real speed
  * that slows to it around the moments in `marks`: the whole point, like TV.
  */
-const BONES = BONE_ORDER.length;
-const PER_ATHLETE = 4 + 3 + BONES * 4; // root xyz + yaw, hips position, bone quats
+const POSE = 3 + BONE_ORDER.length * 4; // hips position, bone quats
+const PER_ATHLETE = 4 + POSE; // root xyz + yaw, the pose
 /** frames a second the buffer is sized for: the most `record` keeps (one every 1/RECORD_FPS s), so `seconds` holds on any display */
 const RECORD_FPS = 70;
 
@@ -40,6 +40,51 @@ export interface ReplayChannel {
   /** pose the scene `u` of the way from the frame at `a` to the frame at `b` */
   read(d: Float32Array, a: number, b: number, u: number): void;
 }
+
+/** how a body stands, into `out` from `o` */
+function writePose({ bones }: AthleteView['rig'], out: Float32Array, o: number): void {
+  const { x, y, z } = bones.hips.position;
+  out.set([x, y, z], o);
+  o += 3;
+  for (const n of BONE_ORDER) {
+    bones[n].quaternion.toArray(out, o);
+    o += 4;
+  }
+}
+
+/** ...and posed back, `u` of the way from the frame at `a` to the frame at `b` */
+function readPose({ bones }: AthleteView['rig'], d: Float32Array, a: number, b: number, u: number): void {
+  bones.hips.position.set(lerp(d[a], d[b], u), lerp(d[a + 1], d[b + 1], u), lerp(d[a + 2], d[b + 2], u));
+  let k = 3;
+  for (const n of BONE_ORDER) {
+    bones[n].quaternion.slerpQuaternions(_qa.fromArray(d, a + k), _qb.fromArray(d, b + k), u);
+    k += 4;
+  }
+}
+
+/**
+ * Your body as the others see it. First person draws a simpler one with arms of its own, and that is what was recorded:
+ * seen from outside, the replay showed it in place of the hit, the serve or the block you made. `body`: the one to
+ * record; `mine`: the one a replay poses, when it is `seen` from outside
+ */
+export const outsideChannel = (
+  body: () => AthleteView | undefined,
+  mine: () => AthleteView | undefined,
+  seen: () => boolean,
+): ReplayChannel => ({
+  size: POSE,
+  write: (out, o) => {
+    const v = body();
+    if (v) writePose(v.rig, out, o);
+  },
+  read: (d, a, b, u) => {
+    const v = mine();
+    if (!v || !seen()) return;
+    readPose(v.rig, d, a, b, u);
+    v.root.updateMatrixWorld(true);
+    v.updateFxAnchors();
+  },
+});
 
 /** the ball at one recorded moment */
 export interface BallPoint {
@@ -152,17 +197,8 @@ export class Replay {
       this.data[o++] = r.position.y;
       this.data[o++] = r.position.z;
       this.data[o++] = r.rotation.y;
-      const hp = v.rig.bones.hips.position;
-      this.data[o++] = hp.x;
-      this.data[o++] = hp.y;
-      this.data[o++] = hp.z;
-      for (const n of BONE_ORDER) {
-        const bq = v.rig.bones[n].quaternion;
-        this.data[o++] = bq.x;
-        this.data[o++] = bq.y;
-        this.data[o++] = bq.z;
-        this.data[o++] = bq.w;
-      }
+      writePose(v.rig, this.data, o);
+      o += POSE;
     }
     for (const { c, off } of this.channels) c.write(this.extra, f * this.extraSize + off);
     // forget events that fell out of the buffer
@@ -325,18 +361,7 @@ export class Replay {
       v.root.position.set(this.lerp(d[oa], d[ob], u), this.lerp(d[oa + 1], d[ob + 1], u), this.lerp(d[oa + 2], d[ob + 2], u));
       // (the short way round: the team facing +z stands on the seam of the angles, and span right round between two frames of it)
       v.root.rotation.y = angleLerp(d[oa + 3], d[ob + 3], u);
-      v.rig.bones.hips.position.set(
-        this.lerp(d[oa + 4], d[ob + 4], u),
-        this.lerp(d[oa + 5], d[ob + 5], u),
-        this.lerp(d[oa + 6], d[ob + 6], u),
-      );
-      let k = 7;
-      for (const n of BONE_ORDER) {
-        _qa.set(d[oa + k], d[oa + k + 1], d[oa + k + 2], d[oa + k + 3]);
-        _qb.set(d[ob + k], d[ob + k + 1], d[ob + k + 2], d[ob + k + 3]);
-        v.rig.bones[n].quaternion.slerpQuaternions(_qa, _qb, u);
-        k += 4;
-      }
+      readPose(v.rig, d, oa + 4, ob + 4, u);
       v.rig.bones.head.scale.setScalar(1);
       v.root.updateMatrixWorld(true);
       // hand flashes follow the replayed hands

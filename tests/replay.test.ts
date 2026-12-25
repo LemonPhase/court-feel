@@ -2,9 +2,10 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { Athlete } from '../src/game/athlete';
 import { AthleteView } from '../src/character/athleteView';
+import { BONE_ORDER } from '../src/character/rig';
 import { makeKit } from '../src/character/kits';
 import { FX } from '../src/config';
-import { Replay } from '../src/fx/replay';
+import { outsideChannel, Replay } from '../src/fx/replay';
 import { headlessGame } from './headlessGame';
 
 const DT = 1 / 60;
@@ -238,6 +239,55 @@ describe('what else a replay plays back (the antennae, the net, where you looked
       const want = swing(r.cursor);
       expect(posed[1]).toBeCloseTo(want[1], 2);
       expect(posed[0]).toBeCloseTo(want[0], 1);
+    }
+  });
+});
+
+describe('a replay of a point you played in first person', () => {
+  it('shows the block you made, body and all, from outside, and what you saw through your own eyes', () => {
+    const a = new Athlete('MB', 1);
+    a.place(0, 0.6, 0);
+    const [eyes, whole] = [true, false].map((fp) => {
+      const v = new AthleteView(a, makeKit(0, false, 1));
+      v.setFirstPerson(fp);
+      return v;
+    });
+    let seen = true;
+    const r = new Replay(4);
+    r.setViews([eyes]);
+    r.addChannel(
+      outsideChannel(
+        () => whole,
+        () => eyes,
+        () => seen,
+      ),
+    );
+    const ball = new THREE.Object3D();
+    const poses: { t: number; eyes: THREE.Quaternion[]; whole: THREE.Quaternion[] }[] = [];
+    const turns = (v: AthleteView) => BONE_ORDER.map((n) => v.rig.bones[n].quaternion.clone());
+    for (let t = 0; t < 2.5; t += DT) {
+      if (t >= 0.5 && a.canJump() && !a.action && a.takeoffT <= 0) {
+        a.startAction('block', t);
+        a.jumpPress();
+        a.jumpRelease();
+      }
+      for (let k = 0; k < 2; k++) a.step(DT / 2, t);
+      a.interpolate(1);
+      for (const v of [eyes, whole]) v.update(DT, t);
+      r.record(t, ball, true);
+      poses.push({ t, eyes: turns(eyes), whole: turns(whole) });
+    }
+    const off = (p: THREE.Quaternion[], q: THREE.Quaternion[]) => Math.max(...p.map((x, i) => x.angleTo(q[i])));
+    // (they are two different bodies in the air)
+    const up = poses.reduce((x, y) => (off(y.eyes, y.whole) > off(x.eyes, x.whole) ? y : x));
+    expect(off(up.eyes, up.whole)).toBeGreaterThan(0.3);
+    for (const [from, want] of [
+      [true, up.whole],
+      [false, up.eyes],
+    ] as const) {
+      seen = from;
+      expect(r.poseAt(up.t, ball)).toBe(true);
+      expect(off(turns(eyes), want)).toBeLessThan(0.01);
     }
   });
 });
