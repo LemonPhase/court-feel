@@ -2109,7 +2109,8 @@ export class ContactSystem {
     const f = dirFromYaw(a.yaw, _f);
     // the toss goes up in front of the hitting shoulder (a lefty tosses with the right hand to the left)
     const r = a.hitSide(_r);
-    const p = { x: a.pos.x + f.x * 0.3 + r.x * 0.12, y: a.pos.y + a.height * 0.82, z: a.pos.z + f.z * 0.3 + r.z * 0.12 };
+    const { ahead, out, up } = SERVE.release;
+    const p = { x: a.pos.x + f.x * ahead + r.x * out, y: a.pos.y + a.height * up, z: a.pos.z + f.z * ahead + r.z * out };
     // up over the standing reach, drifting forward into the run-up of a jump float or a jump serve
     const apex = a.standReach + above;
     const vy = Math.sqrt(2 * BALL.gravity * (apex - p.y));

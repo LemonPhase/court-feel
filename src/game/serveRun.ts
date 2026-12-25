@@ -1,5 +1,5 @@
 import { BALL, COURT, SERVE, SIM, type ServeKind } from '../config';
-import { clamp, dirFromYaw } from '../core/mathx';
+import { clamp, clamp01, dirFromYaw, lerp } from '../core/mathx';
 import { flyUntilY } from '../physics/solve';
 import { riseTime } from './approach';
 import type { Athlete } from './athlete';
@@ -49,11 +49,17 @@ const COVERS = SERVE.run.peak / (SERVE.run.late + 1) + 1 - SERVE.run.peak;
 
 /** how fast (m/s) the run goes at `t` */
 export function paceAt(r: Pick<ServeRun, 'go' | 'plant' | 'from' | 'top'>, t: number): number {
-  return r.from + (r.top - r.from) * quickens((t - r.go) / Math.max(1e-3, r.plant - r.go));
+  return r.from + (r.top - r.from) * quickens((t - r.go) / (r.plant - r.go));
 }
 
 /** how far (m) a plant of `hold` s takes a body that comes into it at `top` m/s */
 const plantDist = (top: number, { carry, hold }: ServeRunStyle): number => ((top * (1 + carry)) / 2) * hold;
+
+/** how high (m over the standing reach) a player's toss goes, the button held `hold` s: a tap's to the highest (`SERVE.hold`), up to `SERVE.run.highest` */
+export function tossHeight(S: ServeRunStyle, hold: number): number {
+  const H = SERVE.hold;
+  return S.toss * Math.min(SERVE.run.highest, lerp(H.low, H.high, clamp01(hold / H.full)));
+}
 
 /** the toss for a run-up, and what the run will be */
 export interface ServePlan {
@@ -67,30 +73,32 @@ export interface ServePlan {
  * leaves less time, so a slower run and a lower jump.
  */
 export function planServe(a: Athlete, now: number, high: number, S: ServeRunStyle, from = 0): ServePlan {
+  const { release } = SERVE;
+  const { least, line, tries, meets, soonest, accel } = SERVE.run;
   const f = dirFromYaw(a.yaw, _f);
   const at = a.idealContact(_c, ZERO);
   const reach = at.y;
   const ahead = at.x * f.x + at.z * f.z;
-  const y0 = a.height * 0.82;
+  const y0 = a.height * release.up;
   const vy = Math.sqrt(2 * BALL.gravity * (a.standReach + high - y0));
-  const room = Math.max(0.4, Math.abs(a.pos.z) - COURT.halfLength - SERVE.foot - SERVE.run.line) / Math.max(0.5, Math.abs(f.z));
+  const room = Math.max(least, Math.abs(a.pos.z) - COURT.halfLength - SERVE.foot - line) / Math.max(0.5, Math.abs(f.z));
   let top = Math.min(a.stats.approachSpeed, S.top * a.stats.approachSpeed);
   let run: ServeRun | null = null;
   // (how fast the toss goes forward: as far as the body does by the hit, the air holding it back)
   let fwd = 1;
-  for (let i = 0; i < 8; i++) {
+  for (let i = 0; i < tries; i++) {
     const H = a.jumpHeightFor(top, S.hold) * S.high;
-    const y = reach + H * 0.97;
+    const y = reach + H * meets;
     const hit = now + flyUntilY({ x: 0, y: y0, z: 0 }, { x: fwd, y: vy, z: 0 }, ZERO, y, _c);
     const went = _c.x;
     const off = hit - riseTime(H);
-    const plant = Math.max(now + 0.12, off - S.hold);
-    const go = Math.max(now + 0.02, plant - S.time);
+    const plant = Math.max(now + soonest.plant, off - S.hold);
+    const go = Math.max(now + soonest.go, plant - S.time);
     run = { go, plant, off, hit, x: f.x, z: f.z, from, top, carry: S.carry, brake: (top * (1 - S.carry)) / S.hold, land: S.land, high: H };
     const ground = from * (go - now) + (plant - go) * (from + (top - from) * COVERS) + plantDist(top, S);
-    fwd *= (ground + top * S.carry * riseTime(H) + ahead - 0.3) / went;
+    fwd *= (ground + top * S.carry * riseTime(H) + ahead - release.ahead) / went;
     // (no quicker than the legs can get there, and no further than the line)
-    const most = Math.min(S.top * a.stats.approachSpeed, from + SERVE.run.accel * (plant - go));
+    const most = Math.min(S.top * a.stats.approachSpeed, from + accel * (plant - go));
     const fits = ground > room ? top * Math.sqrt(room / ground) : most;
     top = Math.min(most, fits);
   }
@@ -101,7 +109,7 @@ export function planServe(a: Athlete, now: number, high: number, S: ServeRunStyl
 /** where a server of this serve stands, m behind the line, for their whole run-up to end just behind it */
 export function serveRoom(a: Athlete, S: ServeRunStyle, from = 0): number {
   const top = S.top * a.stats.approachSpeed;
-  return S.time * (from + (top - from) * COVERS) + plantDist(top, S) + SERVE.foot + SERVE.run.line + 0.1;
+  return S.time * (from + (top - from) * COVERS) + plantDist(top, S) + SERVE.foot + SERVE.run.line + SERVE.run.spare;
 }
 
 /** a server goes on into the court after the hit and slows to a stop (1..0, `t` s after it) */
@@ -117,12 +125,12 @@ export function driveRun(a: Athlete, r: ServeRun, t: number): void {
   };
   a.cmd.moveX = a.cmd.moveZ = 0;
   a.cmd.sprint = false;
-  if (a.state === 'ground' && t < r.plant - 1e-6) go(paceAt(r, t));
+  if (a.state === 'ground' && t < r.plant) go(paceAt(r, t));
   else if (a.state === 'ground' && t < r.off) {
     a.plantCarry = r.carry;
     a.through = { brake: r.brake, land: r.land };
     a.jumpPress();
-  } else if (a.state === 'load' && t >= r.off - 1e-6) {
+  } else if (a.state === 'load' && t >= r.off) {
     a.hopH = r.high;
     a.jumpRelease();
   } else if ((a.state === 'land' || a.state === 'ground') && t > r.hit)

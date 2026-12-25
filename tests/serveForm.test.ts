@@ -119,9 +119,13 @@ function steps(r: Run) {
   const out: { side: Side; t: number; at: THREE.Vector3 }[] = [];
   for (const side of ['hitting', 'other'] as const) {
     let was = true;
+    let stood = r.frames[0].soles[side][0];
     for (const f of r.frames) {
       const is = onFloor(f.soles[side]);
-      if (is && !was && f.t > r.tossT - 0.6 && f.t < r.offT) out.push({ side, t: f.t, at: f.soles[side][0].clone() });
+      const at = f.soles[side][0].clone();
+      // (a foot that rolls from its heel onto its ball is a centimetre or two off the floor in between: the same spot, the same step)
+      if (is && !was && at.distanceTo(stood) > 0.05 && f.t > r.tossT - 0.6 && f.t < r.offT) out.push({ side, t: f.t, at });
+      if (is) stood = at;
       was = is;
     }
   }
@@ -174,17 +178,19 @@ describe("a server's steps", () => {
     for (const [kind, n] of [
       ['jump', 4],
       ['jumpFloat', 3],
-    ] as const) {
-      const r = serve({ kind });
-      // (once the server is under way: before that they settle into their stance)
-      const run = steps(r).filter((s) => s.t > r.tossT - (kind === 'jump' ? 0.3 : 0));
-      expect(run.length, kind).toBe(n);
-      // one foot after the other
-      run.forEach((s, i) => i && expect(s.side, kind).not.toBe(run[i - 1].side));
-    }
-    const s = steps(serve({ kind: 'jump' })).slice(-4);
-    const stride = s.slice(1).map((x, i) => s[i].at.z - x.at.z);
-    expect(Math.max(...stride)).toBe(stride[stride.length - 2]);
+    ] as const)
+      for (const turn of [0, 1, 2, 3]) {
+        const r = serve({ kind, turn });
+        const say = `${kind} turn ${turn}`;
+        // (from the toss on: before it they settle into their stance, or walk into a jump float. A jump server used to walk
+        // into the toss too, and was counted from 0.3 s before it; now they stand, toss, and run under it, SERVE.run)
+        const run = steps(r).filter((s) => s.t > r.tossT);
+        expect(run.length, say).toBe(n);
+        // one foot after the other
+        run.forEach((s, i) => i && expect(s.side, say).not.toBe(run[i - 1].side));
+        const stride = run.slice(1).map((x, i) => run[i].at.z - x.at.z);
+        expect(Math.max(...stride), say).toBe(stride[stride.length - 2]);
+      }
   });
 
   it('a foot on the floor stays where it stands, from the ball in the hands to the take-off and off the landing', () => {
@@ -317,8 +323,10 @@ describe("a server's hands and arms", () => {
         const say = `${kind} ${turn}: ${[shoulder, elbow, palm].map((x) => `${x.v.toFixed(1)} at ${x.t.toFixed(3)}`)}`;
         expect(elbow.v, say).toBeGreaterThan(shoulder.v * 1.3);
         expect(palm.v, say).toBeGreaterThan(elbow.v * 1.3);
-        // (no more than a hitter's hand does, and not over before it gets there)
-        expect(palm.v, say).toBeLessThan(26);
+        // (no more than a hitter's hand does, and not over before it gets there. Over what the body does: a jump server
+        // flies on at 3.1 m/s, where the plant used to leave them 1.9 and this was 26 with the body in it)
+        const i = r.frames.indexOf(r.hit);
+        expect(palm.v - r.hit.body.distanceTo(r.frames[i - 1].body) / DT, say).toBeLessThan(24);
         expect(palm.t, say).toBeGreaterThan(-0.045);
       }
   });
@@ -402,19 +410,20 @@ describe('not everybody serves the same way', () => {
   });
 
   it('the techniques look different: the arm is somewhere else on its way back', () => {
-    // the elbow and the hand, off the shoulder, halfway through the draw
+    // the elbow and the hand, off the shoulder, halfway through the draw (everybody leaves the floor with both arms
+    // straight up now, 0.42 s before the hit, and at 0.3, as it was here, the arms have only just started down from there)
     const draws = new Map<string, THREE.Vector3>();
     for (let turn = 0; turn < 24; turn++) {
       const draw = serveStyle(1, turn, 'jump', false, 1).draw;
       if (draws.has(draw)) continue;
       const r = serve({ turn });
-      const f = r.frames.find((x) => x.t >= r.hitT - 0.3)!;
+      const f = r.frames.find((x) => x.t >= r.hitT - 0.25)!;
       draws.set(draw, f.palms.hitting.clone().sub(f.shoulder));
     }
     const all = [...draws.values()];
     expect(all.length).toBeGreaterThanOrEqual(4);
     const apart = all.flatMap((p, i) => all.slice(i + 1).map((q) => p.distanceTo(q)));
-    expect(apart.reduce((x, y) => x + y) / apart.length).toBeGreaterThan(0.25);
+    expect(apart.reduce((x, y) => x + y) / apart.length).toBeGreaterThan(0.3);
   });
 
   it('the same serve is drawn the same way every time', () => {
