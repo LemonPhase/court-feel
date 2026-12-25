@@ -3960,7 +3960,6 @@ const _hq0 = new THREE.Quaternion();
 const _hq1 = new THREE.Quaternion();
 const _hm = new THREE.Matrix4();
 const _hx = v3();
-/** the hand's facing (`_handFore`/`_handPalm`) `t` of the way from one (fingers, palm) to another, turned as one */
 /** turning on past `to` the way it came from `from`, by `k` times as much again */
 function turnOn(from: THREE.Quaternion, to: THREE.Quaternion, k: number, out: THREE.Quaternion): THREE.Quaternion {
   out.copy(from).invert().premultiply(to);
@@ -3970,6 +3969,7 @@ function turnOn(from: THREE.Quaternion, to: THREE.Quaternion, k: number, out: TH
   return out.set(out.x * s, out.y * s, out.z * s, Math.cos(half * k)).multiply(to);
 }
 
+/** the hand's facing (`_handFore`/`_handPalm`) `t` of the way from one (fingers, palm) to another, turned as one */
 function turnHand(fore0: V, palm0: V, fore1: V, palm1: V, t: number): void {
   _hq0.setFromRotationMatrix(_hm.makeBasis(fore0, palm0, _hx.crossVectors(fore0, palm0)));
   _hq1.setFromRotationMatrix(_hm.makeBasis(fore1, palm1, _hx.crossVectors(fore1, palm1)));

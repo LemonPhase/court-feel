@@ -29,6 +29,7 @@ const STALE = 0.05;
 const LEAD = 0.08;
 
 /** how this serve differs from the book, -1 to 1 each (`SERVE_FORM.vary`) */
+/** what a server does their own way, each drawn by its place here (`land` is not used, and keeps the place of the one after it) */
 const MANNER = ['turn', 'arch', 'lift', 'fore', 'bend', 'early', 'sink', 'legs', 'width', 'toes', 'stride', 'land', 'hold'] as const;
 type Manner = Record<(typeof MANNER)[number], number>;
 
