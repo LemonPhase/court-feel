@@ -22,8 +22,10 @@ import { clearBlockShape, plainShape, type BlockShape, type ShapeTravel } from '
 import type { DigFall, HighDig } from './digForm';
 import { diveSpeedAfter, diveStop } from './dive';
 import { diveFront, diverClear } from './diveRoom';
+import type { JoustForm } from './joust';
 import { duckAt, keepToNet } from './netLimits';
 import type { ServeRun } from './serveRun';
+import type { SoftShot } from './softShot';
 import type { SetTouch } from './setTiming';
 import { angleLerp, clamp, clamp01, damp, dirFromYaw, lerp, rightFromYaw, smoothstep, wrapAngle, yawFromDir } from '../core/mathx';
 
@@ -94,6 +96,13 @@ export interface Action {
   grade: Grade | null;
   /** extra info (tip, power, etc.) */
   tip: boolean;
+  /** which soft shot a tip is: over the block (the default) or rolled (src/game/softShot.ts) */
+  shot?: SoftShot;
+  /** both buttons: a joust, and how the hands go to it (src/game/joust.ts) */
+  joust?: JoustForm;
+  /** a joust: when both players had the ball (-1: it never came to that), and whether this one won it */
+  heldT?: number;
+  won?: boolean;
   /** a soft push straight into the block's hands, to play it off them (a tip with a flat arc) */
   push: boolean;
   /** whiffed swing */

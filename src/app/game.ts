@@ -853,9 +853,12 @@ export class Game implements AiHost {
       // the lesson's together rep: the coach aims it too (deep, down the hitter's line). Aiming comes later.
       if (this.tutorial.ownsButtons())
         return out.set(a.pos.x, 0, -a.side * (this.tutorial.serving ? TUTORIAL.serveAimDepth : TUTORIAL.aimDepth));
-      const from = a.action && a.action.kind === 'swing' ? a.action.contactPoint : a.pos;
+      const swing = a.action?.kind === 'swing' ? a.action : null;
+      const from = swing ? swing.contactPoint : a.pos;
+      // (a serve tapped is still a serve)
+      const soft = swing?.tip && this.contact.serving !== a ? swing.shot : undefined;
       const look = this.sim.seatOf(a)?.intent ?? this.user.intent;
-      return aimTargetFromLook(from.x, from.z, look.yaw, look.pitch, look.firstPerson, a.side, out);
+      return aimTargetFromLook(from.x, from.z, look.yaw, look.pitch, look.firstPerson, a.side, out, soft);
     }
     return out.copy(a.aiAim);
   }

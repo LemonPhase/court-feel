@@ -1,0 +1,165 @@
+import { describe, expect, it } from 'vitest';
+import * as THREE from 'three';
+import { CONTACT, COURT, SIM, TIMING } from '../src/config';
+import type { Athlete } from '../src/game/athlete';
+import { idleIntent, type UserAction } from '../src/game/intent';
+import { swipes, winChance } from '../src/game/joust';
+import { scene, type Scene } from './scene';
+
+// The joust: a ball on top of the net that both teams have a hand on (FIVB 9.1.2.2, 9.1.2.3), and the
+// lift that the same push is anywhere else (9.2.2). The player asks for it with both buttons.
+
+const FRAME = 1 / 60;
+const STEPS = Math.round(FRAME * SIM.hz);
+const JUMP = 0.2;
+/** when the hands go up for the ball, after the jump button (s): the ball is timed to be there then */
+const MEET = 0.62;
+
+interface Play {
+  /** where along the net, and how far (m) off its plane on our side, the ball comes down */
+  x?: number;
+  off?: number;
+  /** the buttons, in the order pressed: the second one `apart` s after the first */
+  first?: UserAction;
+  apart?: number;
+  /** the second press, this long (s) before the ball is there */
+  before?: number;
+  /** a blocker across from it (false: nobody) */
+  block?: boolean;
+  /** every roll of the dice */
+  roll?: number;
+  /** where the player looks: along the net (x) and over it (z < 0) */
+  look?: { x: number; z: number };
+}
+
+/** our own set coming down at the net, the player up for it with both buttons, a blocker up across from them */
+function play(o: Play = {}) {
+  const { x = 0, off = 0.05, first = 'attack', apart = 0.05, before = 0.12, block = true, roll = 0.5, look = { x: 0, z: -1 } } = o;
+  const s: Scene = scene({
+    dice: { roll },
+    hooks: { aimTargetFor: (a: Athlete, out: THREE.Vector3) => out.set(a.pos.x + look.x * 3, 0, a.pos.z + look.z * 3) },
+  });
+  const me = s.athlete('OH', 1, { x, z: off + 0.55, yaw: 0 }, { user: true });
+  const them = block ? s.athlete('MB', -1, { x, z: -0.35, yaw: Math.PI }) : null;
+  const setter = s.athlete('S', 1, { x: x + 4, z: 2 });
+  const seat = s.sim.seats[0];
+  const at = JUMP + MEET;
+  s.send({ from: { x: x + 1, y: 2.4, z: off + 0.3 }, to: { x, y: 2.95, z: off }, time: at }, { athlete: setter, kind: 'set', side: 1 });
+  const second = Math.round((at - before) / FRAME);
+  const one = second - Math.round(apart / FRAME);
+  const other: UserAction = first === 'attack' ? 'block' : 'attack';
+  let held = 0;
+  let lowest = 9;
+  for (let f = 0; f < 170; f++) {
+    const hands = idleIntent();
+    if (f === Math.round(JUMP / FRAME)) {
+      hands.pressed.push('jump');
+      them?.jumpPress();
+    }
+    if (f === Math.round((JUMP + 0.3) / FRAME)) {
+      hands.released.push('jump');
+      them?.jumpRelease();
+    }
+    if (them?.state === 'air' && !them.action) them.startAction('block', s.sim.simTime);
+    if (f >= one) hands.held.push(first);
+    if (f >= second) hands.held.push(other);
+    if (f === one) hands.pressed.push(first);
+    if (f === second) hands.pressed.push(other);
+    seat.hear(FRAME, hands);
+    for (let i = 0; i < STEPS; i++) {
+      s.step();
+      const c = s.sim.contact;
+      if (c.joust) {
+        held += 1 / SIM.hz;
+        lowest = Math.min(lowest, s.sim.ball.pos.y);
+      }
+    }
+  }
+  const ev = s.touches.find((t) => t.ev.athlete === me)?.ev;
+  return { s, me, them, ev, held, lowest, out: s.outcomes[0]?.o };
+}
+
+describe('a joust: both buttons, a ball on top of the net', () => {
+  it('with a hand across from it the ball is held between them a quarter to a third of a second, then one of them wins it', () => {
+    const { ev, held, lowest } = play();
+    expect(ev?.shot).toBe('joust');
+    expect(ev?.fault).toBeUndefined();
+    expect(held).toBeGreaterThan(CONTACT.joust.hold[0] - 0.02);
+    expect(held).toBeLessThan(CONTACT.joust.hold[1] + 0.02);
+    // on top of the net the whole time
+    expect(lowest).toBeGreaterThan(COURT.netHeightMen);
+  });
+
+  it('either button first is the same joust', () => {
+    expect(play({ first: 'attack' }).ev?.shot).toBe('joust');
+    expect(play({ first: 'block' }).ev?.shot).toBe('joust');
+  });
+
+  it('won, the ball drops on their side close to the net; lost, on ours, and out of play it is never our second touch', () => {
+    const won = play({ roll: 0.3 });
+    expect(won.ev?.note).toContain('Won');
+    expect(won.out?.side).toBe(-1);
+    expect(Math.abs(won.out!.z)).toBeLessThan(2);
+    expect(won.out?.winner).toBe(1);
+    const lost = play({ roll: 0.99 });
+    expect(lost.ev?.note).toContain('Lost');
+    expect(lost.out?.side).toBe(1);
+    expect(lost.out?.winner).toBe(-1);
+    // it came off them: our side has three hits of its own
+    expect(lost.s.sim.ball.lastTouch?.side).toBe(-1);
+  });
+
+  it('looking out along the net near the sideline, a won joust is swept out past the antenna: their ball out', () => {
+    const { me, ev, out } = play({ x: -3.6, look: { x: -1, z: -0.2 }, roll: 0.3 });
+    expect(me.lastAction?.joust ?? me.action?.joust).toBe('swipe');
+    expect(ev?.note).toContain('Won');
+    expect(out?.kind).toBe('out');
+    expect(out?.x).toBeLessThan(-COURT.halfWidth);
+    expect(out?.winner).toBe(1);
+  });
+
+  it('there is no sweeping it out from the middle of the net', () => {
+    expect(swipes(0.5, 1, -0.1)).toBe(false);
+    expect(swipes(-3.6, -1, -0.1)).toBe(true);
+    // (inwards)
+    expect(swipes(-3.6, 1, -0.1)).toBe(false);
+  });
+
+  it('the same push off the net is a lift: nobody to push against, the ball goes with the hands', () => {
+    const { ev, held } = play({ off: 0.8 });
+    expect(ev?.fault).toBe('lift');
+    expect(ev?.note).toContain('LIFT');
+    expect(held).toBeGreaterThan(0.1);
+    expect(held).toBeLessThan(0.2);
+  });
+
+  it('on the net with nobody across from it, it goes over short: no lift', () => {
+    const { ev, out } = play({ block: false });
+    expect(ev?.fault).toBeUndefined();
+    expect(ev?.kind).toBe('tip');
+    expect(out?.side).toBe(-1);
+    expect(out?.kind).toBe('in');
+  });
+
+  it('the push that is on the ball as it gets there beats the hands that went up long before it', () => {
+    const push = (before: number) => {
+      // the dice at which the push stops winning is how likely it was to win
+      let lo = 0;
+      let hi = 1;
+      for (let i = 0; i < 7; i++) {
+        const mid = (lo + hi) / 2;
+        if (play({ before, roll: mid }).ev?.note.startsWith('Won')) lo = mid;
+        else hi = mid;
+      }
+      return lo;
+    };
+    const onTime = push(TIMING.joustArm + 0.05);
+    expect(onTime).toBeGreaterThan(push(0.4) + 0.1);
+    expect(onTime).toBeGreaterThan(0.6);
+  });
+
+  it('even pushes are a coin toss, and a much stronger one nearly always wins', () => {
+    expect(winChance(0.6, 0.6)).toBe(0.5);
+    expect(winChance(1, 0.4)).toBeGreaterThan(0.95);
+  });
+});

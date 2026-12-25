@@ -87,6 +87,13 @@ export class UserActions {
     const me = g.me;
     if (me.state === 'dive') return false;
     const act = me.action;
+    // the right button is down too: a joust (a block with no ball there to joust stays a block)
+    if (g.user.isHeld('block') && act && (act.kind === 'block' || (act.kind === 'set' && !act.absorbing)) && me.state === 'air') {
+      if (g.contact.canJoust(me)) g.contact.startJoust(me);
+      return true;
+    }
+    // tapped twice: the tip is a roll shot
+    if (g.contact.tapAgain(me)) return true;
     // already mid-swing: buffer the press
     if (act && act.kind === 'swing' && !act.resolved) return false;
     if (act && act.kind === 'swing' && g.simTime - act.contactT < 0.25) return false;
@@ -100,6 +107,12 @@ export class UserActions {
     const g = this.g;
     const me = g.me;
     if (me.state === 'dive') return false;
+    // the left button is down too, or has just been tapped: a joust
+    const arm = me.action;
+    if (arm && (arm.kind === 'windup' || (arm.kind === 'swing' && arm.tip && !arm.resolved && !arm.joust)) && g.contact.canJoust(me)) {
+      g.contact.startJoust(me);
+      return true;
+    }
     if (me.action && me.action.kind === 'swing' && !me.action.resolved) return false;
     if (me.action && me.action.kind === 'windup') return false;
     if (g.contact.wantsSet(me)) {

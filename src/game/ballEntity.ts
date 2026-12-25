@@ -27,6 +27,8 @@ export interface Touch {
   green?: boolean;
   /** a block the ball came back off to the hitter's side and stayed up, for their cover (recycled: slower off the hands than `BLOCK.stuffSpeed`) */
   recycle?: boolean;
+  /** it came out of a joust (src/game/joust.ts) */
+  joust?: boolean;
 }
 
 /**

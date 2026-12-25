@@ -10,7 +10,6 @@ import {
   makeBall,
   R,
   stepBall,
-  topspinFor,
   type CollisionEvent,
   type V3,
 } from '../physics/ball';
@@ -19,6 +18,7 @@ import { flyUntilY, netClearance, solveApex, solveFixedTime, solveSpeedToFloor }
 import { Athlete, FEET_OFF_NET, type Action, type Grade, type PassForm } from './athlete';
 import type { BallEntity, Touch, TouchKind } from './ballEntity';
 import { blockPose, handGive, handPlates, handsHalfSpan, sideLean, type BlockHand, type HandsContext } from './blockHands';
+import { inJoustReach, joustRelease, pushStrength, pushTiming, swipes, winChance, type Joust } from './joust';
 import { crossingAt } from './netLimits';
 import { DEFAULT_PICK, type SetPick } from './setterCalls';
 import {
@@ -40,6 +40,7 @@ import { offNet, passZone } from './passZone';
 import { oneHandBall, oneHandKind } from './oneHand';
 import { highMiss, setPressure, setSpread } from './setFlight';
 import { dimsFor } from './proportions';
+import { softDepth, softLaunch, softTime, type HandsUp, type SoftShot } from './softShot';
 import { HANDS_FWD, HANDS_UP, planSetJump, TAPE_TOUCH, type SetJumpPlan } from './setJump';
 import {
   gradeRelease,
@@ -66,6 +67,8 @@ export interface ContactEvent {
   quality: number;
   perfect: boolean;
   tip: boolean;
+  /** a soft attack (`tip`): over the block, or rolled; a ball played by both buttons: a joust */
+  shot?: SoftShot | 'joust';
   /** intended target (floor) */
   target: THREE.Vector3;
   /** swing power 0..1 from the wind-up hold (spikes / serves) */
@@ -291,6 +294,17 @@ export function blockHands(a: Athlete): { x: number; top: number } {
   const { hipY } = dimsFor(a.height);
   return { x: a.pos.x + a.reachX, top: a.pos.y + hipY + (a.standReach + BLOCK.reachTop - hipY) * Math.cos(sideLean(a)) };
 }
+
+/** how high (m) those hands will be `t` s from now, with nothing but this jump: on the way up or down, or about to leave the floor */
+export function handsTop(a: Athlete, t: number): number {
+  const top = blockHands(a).top - a.pos.y;
+  if (a.state === 'air') return top + Math.max(0, a.pos.y + a.vel.y * t - (BALL.gravity * t * t) / 2);
+  // (in the plant: up off the floor as soon as it is done)
+  if (a.state !== 'load') return top;
+  const up = t - Math.max(0, PLAYER.loadMin - a.stateT);
+  return top + Math.max(0, Math.sqrt(2 * BALL.gravity * a.jumpMax) * up - (BALL.gravity * up * up) / 2) * (up > 0 ? 1 : 0);
+}
+
 export class ContactSystem {
   constructor(private host: ContactHost) {}
 
@@ -383,14 +397,27 @@ export class ContactSystem {
    * moment it can still reach (graded on this release). A hold shorter than
    * a tap becomes a tip; longer holds hit harder up to full charge.
    */
-  releaseWindup(a: Athlete, opts: { aiErr?: number; tip?: boolean; push?: boolean } = {}): Action | null {
+  releaseWindup(a: Athlete, opts: { aiErr?: number; tip?: boolean; push?: boolean; shot?: SoftShot } = {}): Action | null {
     const act = a.action;
     if (!act || act.kind !== 'windup') return null;
     const hold = this.host.simTime - act.t0;
     const tip = opts.tip ?? hold < TIMING.tapThreshold;
     // the closest approach the wind-up saw for this ball (it may already be behind a late release)
     const seen = act.idealFor === this.host.ball.lastTouch && act.idealT > 0 ? { t: act.idealT, d: act.idealD } : undefined;
-    return this.startSwing(a, { aiErr: opts.aiErr, charge: tip ? 0 : ContactSystem.chargeFor(hold), tip, push: opts.push, seen });
+    return this.startSwing(a, { aiErr: opts.aiErr, charge: tip ? 0 : ContactSystem.chargeFor(hold), tip, push: opts.push, shot: opts.shot, seen });
+  }
+
+  /**
+   * The attack button tapped again with the tip's hand still on its way to the ball: a roll shot.
+   * Two taps can't both be on time, so the better timed of them counts.
+   */
+  tapAgain(a: Athlete): boolean {
+    const act = a.action;
+    if (!act || act.kind !== 'swing' || act.resolved || !act.tip || act.push || act.shot === 'roll' || this.serving === a) return false;
+    act.shot = 'roll';
+    const err = this.host.simTime + ContactSystem.swingLead(0) - act.idealT;
+    if (Math.abs(err) < Math.abs(act.err)) act.err = err;
+    return true;
   }
 
   /** during a wind-up: remember the closest approach of the ball to the ideal contact point */
@@ -415,7 +442,15 @@ export class ContactSystem {
   /** begin a spike/serve swing now (the release of the wind-up) */
   startSwing(
     a: Athlete,
-    opts: { aiErr?: number; charge?: number; tip?: boolean; push?: boolean; seen?: { t: number; d: number }; pace?: number } = {},
+    opts: {
+      aiErr?: number;
+      charge?: number;
+      tip?: boolean;
+      push?: boolean;
+      shot?: SoftShot;
+      seen?: { t: number; d: number };
+      pace?: number;
+    } = {},
   ): Action {
     const h = this.host;
     const t = h.simTime;
@@ -424,6 +459,7 @@ export class ContactSystem {
     act.pace = opts.pace;
     act.tip = opts.tip ?? false;
     act.push = act.tip && (opts.push ?? false);
+    if (act.tip) act.shot = opts.shot ?? 'tip';
     const lead = ContactSystem.swingLead(act.tip ? 0 : act.charge);
     const info = this.ideal(a, t + TIMING.swingMin * 0.5);
     let tStar = t + lead;
@@ -438,11 +474,14 @@ export class ContactSystem {
     // AI hitters "release" with a skill-based error instead of reading input
     const clickT = opts.aiErr !== undefined ? idealT - lead + opts.aiErr : t;
     act.err = clickT + lead - idealT;
-    act.contactT = clamp(tStar, t + TIMING.swingMin, t + TIMING.swingMax);
+    act.idealT = idealT;
+    // (a soft hand is up before the ball and waits for it; an arm that swings cannot)
+    const most = act.tip ? TIMING.softMax : TIMING.swingMax;
+    act.contactT = clamp(tStar, t + TIMING.swingMin, t + most);
     // (an AI hitter's mistimed swing still meets the ball: see CONTACT.aiSwingShift)
     if (opts.aiErr !== undefined) {
       const shift = clamp(opts.aiErr * 0.5, -CONTACT.aiSwingShift, CONTACT.aiSwingShift);
-      act.contactT = clamp(tStar + shift, t + TIMING.swingMin, t + TIMING.swingMax + 0.1);
+      act.contactT = clamp(tStar + shift, t + TIMING.swingMin, t + most + 0.1);
     }
     // provisional contact point for the animator (refined every step)
     h.ball.ensurePrediction(h.env).posAt(act.contactT, this._b);
@@ -460,6 +499,7 @@ export class ContactSystem {
     const lt = h.ball.lastTouch;
     if (this.serving && (!h.ball.inPlay || lt?.athlete !== this.serving || lt.kind !== 'feed' || h.ball.pos.y <= R + 0.02))
       this.serving = null;
+    if (this.joust) this.holdJoust(this.joust);
     for (const a of athletes) {
       if (a.isUser) this.watchOneHand(a);
       const act = a.action;
@@ -479,14 +519,300 @@ export class ContactSystem {
         continue;
       }
       if (!act || act.kind !== 'swing' || act.resolved) continue;
+      if (act.joust) {
+        this.stepJoust(a, act, athletes);
+        continue;
+      }
       // keep the animator's target on the real ball path
       const pred = h.ball.ensurePrediction(h.env);
       pred.posAt(act.contactT, this._b);
       act.contactPoint.set(this._b.x, this._b.y, this._b.z);
       h.aimTargetFor(a, this._a);
       act.aim.copy(this._a).sub(act.contactPoint).normalize();
-      if (t + 1e-6 >= act.contactT) this.resolveSwing(a, act);
+      if (t + 1e-6 >= act.contactT) this.resolveSwing(a, act, athletes);
     }
+  }
+
+  // ------------------------------------------------------------ jousts
+  /** the ball held over the net between two players, while it is */
+  joust: Joust | null = null;
+
+  /**
+   * When a joust's hands reach the ball, if the jump `a` is in takes them there: as it comes over the
+   * net's top if it does, else as soon as it is in reach (away from the net, a lift).
+   */
+  joustAt(a: Athlete): { t: number; at: V3; onNet: boolean } | null {
+    const h = this.host;
+    if (!h.ball.inPlay || a.state !== 'air') return null;
+    const pred = h.ball.ensurePrediction(h.env);
+    const feet = { x: a.pos.x, y: a.pos.y, z: a.pos.z };
+    const at = { x: 0, y: 0, z: 0 };
+    let vy = a.vel.y;
+    let off: { t: number; at: V3; onNet: boolean } | null = null;
+    const dt = pred.dt;
+    for (let t = h.simTime; feet.y > 0 || vy > 0; t += dt) {
+      if (pred.landT > 0 && t > pred.landT) break;
+      pred.posAt(t, at);
+      if (inJoustReach(a, at, feet)) {
+        if (Math.abs(at.z) <= CONTACT.joust.net) return { t, at: { ...at }, onNet: true };
+        if (at.z * a.side > 0) off ??= { t, at: { ...at }, onNet: false };
+      }
+      vy -= Athlete.gravityAt(vy) * dt;
+      feet.x += a.vel.x * dt;
+      feet.y += vy * dt;
+      feet.z += a.vel.z * dt;
+    }
+    return off;
+  }
+
+  /** is there a ball for `a` to joust: our own set, or a slow one coming over the net's top within reach */
+  canJoust(a: Athlete): boolean {
+    const { ball } = this.host;
+    if (a.state !== 'air' || !ball.inPlay || this.joust || this.serving === a) return false;
+    if (ball.lastTouch?.side === a.side) return true;
+    return ball.speed() < CONTACT.joust.fast && !!this.joustAt(a)?.onNet;
+  }
+
+  /** both buttons: the hands go up to the ball and wait for it, one arm if it was drawn already or the ball is out to the side */
+  startJoust(a: Athlete): Action {
+    const h = this.host;
+    const t = h.simTime;
+    const was = a.action;
+    const drawn = was?.kind === 'windup' && t - was.t0 > TIMING.tapThreshold;
+    const act = a.startAction('swing', t);
+    act.tip = true;
+    const to = this.joustAt(a);
+    const wide = !!to && Math.abs(to.at.x - a.pos.x) > CONTACT.joust.side / 2;
+    act.joust = drawn || wide ? 'one' : 'two';
+    act.heldT = -1;
+    act.contactT = Math.max(to?.t ?? 0, t + TIMING.joustArm);
+    // (already within reach: how long ago it came down to the hands)
+    if (to) act.idealT = to.t > t ? to.t : t - clamp((a.pos.y + a.standReach - to.at.y) / Math.max(1, -h.ball.vel.y), 0, TIMING.contactLookahead);
+    const at = to?.at ?? h.ball.pos;
+    act.contactPoint.set(at.x, at.y, at.z);
+    return act;
+  }
+
+  private stepJoust(a: Athlete, act: Action, athletes: readonly Athlete[]): void {
+    const h = this.host;
+    const t = h.simTime;
+    if (this.joust?.by === a || this.joust?.rival === a) return;
+    // down again, and it never came to them
+    if (a.state !== 'air') {
+      a.endAction();
+      return;
+    }
+    const to = this.joustAt(a);
+    if (!to || this.joust || h.ball.speed() > CONTACT.joust.fast) return;
+    if (act.idealT < 0) act.idealT = to.t;
+    act.contactT = Math.max(to.t, act.t0 + TIMING.joustArm);
+    act.contactPoint.set(to.at.x, to.at.y, to.at.z);
+    if (t + 1e-6 < act.contactT) return;
+    const lt = h.ball.lastTouch;
+    if (lt?.athlete === a && t - lt.t < 1) return;
+    act.err = act.t0 + TIMING.joustArm - act.idealT;
+    const bp = h.ball.pos;
+    const J = CONTACT.joust;
+    if (!to.onNet) {
+      // nobody to push against: the ball goes with the hands
+      act.heldT = t;
+      this.joust = { by: a, rival: null, t0: t, end: t + J.carry.time, won: a.side, out: { x: 0, y: 0, z: -a.side * J.carry.speed } };
+      return;
+    }
+    const rival = athletes.find((b) => b.side !== a.side && this.onBall(b));
+    if (rival) this.lock(a, act, rival);
+    // (nobody there: over it goes, short, unless it is theirs already)
+    else if (bp.z * a.side > -R) this.poke(a, act, athletes);
+  }
+
+  /** has this player a hand on the ball at the net: a block's, a joust's, or an arm swinging at it */
+  private onBall(b: Athlete): boolean {
+    const bp = this.host.ball.pos;
+    const act = b.action;
+    if (b.state !== 'air' || !act) return false;
+    if (act.kind === 'block') return !!act.hands?.some((p) => Math.hypot(p.c.x - bp.x, p.c.y - bp.y, p.c.z - bp.z) < CONTACT.joust.rival);
+    return act.kind === 'swing' && !!act.joust && inJoustReach(b, bp);
+  }
+
+  /** how well timed a player's push is: yours by your buttons (hands only held up push late), an AI's by its league (`AI.joust`) */
+  private pushOf(b: Athlete, act: Action): number {
+    if (!b.isUser) return clamp01(b.ai.joust.timing + gauss(this.host.rand) * b.ai.joust.spread);
+    if (!act.joust) return CONTACT.joust.still;
+    return pushTiming(-(act.joust && act.idealT > 0 ? act.t0 + TIMING.joustArm - act.idealT : 0));
+  }
+
+  /** both have it: who will win the push, and how the ball comes out when they do */
+  private lock(a: Athlete, act: Action, rival: Athlete): void {
+    const h = this.host;
+    const J = CONTACT.joust;
+    const t = h.simTime;
+    const bp = h.ball.pos;
+    const theirs = rival.action!;
+    const look = h.aimTargetFor(a, new THREE.Vector3());
+    const dx = look.x - bp.x;
+    const dz = look.z - bp.z;
+    const len = Math.hypot(dx, dz) || 1;
+    if (swipes(bp.x, dx, dz)) act.joust = 'swipe';
+    const ours = pushStrength(a, this.pushOf(a, act), bp, act.joust === 'one' ? 1 : 2);
+    const other = pushStrength(rival, this.pushOf(rival, theirs), bp, theirs.joust === 'one' ? 1 : 2);
+    const won = h.rand() < winChance(ours, other) ? a.side : rival.side;
+    const clear = clamp01(Math.abs(ours - other) * 2 + h.rand() * 0.5);
+    const out = { x: 0, y: 0, z: 0 };
+    const form = won === a.side ? act.joust! : (theirs.joust ?? 'two');
+    joustRelease(won, clear, form, bp.x, won === a.side ? dx / len : 0, h.rand(), out);
+    this.joust = { by: a, rival, t0: t, end: t + lerp(J.hold[0], J.hold[1], h.rand()), won, out };
+    for (const x of [act, theirs]) {
+      x.heldT = t;
+      x.won = x === act ? won === a.side : won === rival.side;
+    }
+  }
+
+  /** per fixed step, the ball between the hands: it sinks with them and moves to the side it will come out on, then out */
+  private holdJoust(j: Joust): void {
+    const h = this.host;
+    const t = h.simTime;
+    const { ball } = h;
+    const J = CONTACT.joust;
+    const still = { x: 0, y: 0, z: 0 };
+    // (the whistle went, or the ball was taken away)
+    if (!ball.inPlay) {
+      this.joust = null;
+      return;
+    }
+    const left = j.end - t;
+    if (left > 1e-6) {
+      const to = Math.sign(j.out.z) * J.through;
+      ball.hit(j.rival ? { x: 0, y: -J.sink, z: (to - ball.pos.z) / left } : j.out, still, 0, t);
+      return;
+    }
+    this.joust = null;
+    if (!j.rival) this.liftJoust(j.by);
+    else this.release(j, j.rival);
+  }
+
+  /** the push is won: the ball comes out, and the team it falls to has three hits of its own */
+  private release(j: Joust, rival: Athlete): void {
+    const h = this.host;
+    const t = h.simTime;
+    const { ball } = h;
+    const to = Math.sign(j.out.z);
+    // out, it is the fault of the team across from where it lands, so that team has the last touch
+    const last = j.by.side === to ? rival : j.by;
+    const speed = Math.hypot(j.out.x, j.out.y, j.out.z);
+    ball.hit(j.out, { x: 0, y: 0, z: 0 }, 0, t);
+    ball.lastTouch = { athlete: last, kind: 'block', t, side: last.side, joust: true, recycle: speed < BLOCK.stuffSpeed };
+    const act = j.by.action;
+    for (const a of [j.by, rival]) {
+      a.lastTouchT = t;
+      if (!a.action) continue;
+      a.action.resolved = true;
+      a.action.contactT = t;
+      a.action.contactPoint.set(ball.pos.x, ball.pos.y, ball.pos.z);
+    }
+    // (told of the player in it, if there is one: the grade is theirs)
+    const who = rival.isUser ? rival : j.by;
+    const mine = who === j.by ? act : rival.action;
+    const won = j.won === who.side;
+    const timing = !mine?.joust ? 0 : mine.err;
+    const grade: Grade = won ? (speed > CONTACT.joust.strong ? 'Perfect' : 'Good') : timing > 0 ? 'Late' : 'Early';
+    const note = won ? 'Won the joust' : !mine?.joust ? 'Lost the joust · push with both buttons' : timing > 0 ? 'Lost the joust · pushed late' : 'Lost the joust · pushed early';
+    if (mine) {
+      mine.grade = grade;
+      mine.note = note;
+    }
+    h.emitContact({
+      athlete: who,
+      kind: 'block',
+      grade,
+      note,
+      speed,
+      point: new THREE.Vector3(ball.pos.x, ball.pos.y, ball.pos.z),
+      quality: won ? 0.7 : 0.3,
+      perfect: false,
+      tip: false,
+      shot: 'joust',
+      target: new THREE.Vector3(ball.pos.x, 0, ball.pos.z),
+    });
+  }
+
+  /** carried away from the net: a lift. The ball drops into the net out of the hands */
+  private liftJoust(a: Athlete): void {
+    const h = this.host;
+    const t = h.simTime;
+    const { ball } = h;
+    const bp = ball.pos;
+    const fall = Math.sqrt((2 * Math.max(0.1, bp.y - h.env.netTop + CONTACT.joust.carry.under)) / BALL.gravity);
+    ball.hit({ x: 0, y: 0, z: -bp.z / fall }, { x: 0, y: 0, z: 0 }, 0, t);
+    ball.lastTouch = { athlete: a, kind: 'tip', t, side: a.side };
+    a.lastTouchT = t;
+    const note = 'LIFT · too far off the net to joust';
+    const act = a.action;
+    if (act) {
+      act.resolved = true;
+      act.contactT = t;
+      act.contactPoint.set(bp.x, bp.y, bp.z);
+      act.grade = 'Miss';
+      act.note = note;
+    }
+    h.emitContact({
+      athlete: a,
+      kind: 'tip',
+      grade: 'Miss',
+      note,
+      speed: 0,
+      point: new THREE.Vector3(bp.x, bp.y, bp.z),
+      quality: 0,
+      perfect: false,
+      tip: true,
+      shot: 'joust',
+      target: new THREE.Vector3(bp.x, 0, 0),
+      fault: 'lift',
+    });
+  }
+
+  /** at the net with nobody across from it: a short push over, a tip */
+  private poke(a: Athlete, act: Action, athletes: readonly Athlete[]): void {
+    act.joust = undefined;
+    act.shot = 'tip';
+    act.heldT = undefined;
+    const h = this.host;
+    const t = h.simTime;
+    const target = h.aimTargetFor(a, new THREE.Vector3());
+    const bp = h.ball.pos;
+    const at = new THREE.Vector3(bp.x, bp.y, bp.z);
+    const speed = this.sendSoft(a, 'tip', target, 1, 0, athletes);
+    h.ball.lastTouch = { athlete: a, kind: 'tip', t, side: a.side };
+    a.lastTouchT = t;
+    act.resolved = true;
+    act.contactT = t;
+    act.contactPoint.copy(at);
+    act.grade = 'Good';
+    h.emitContact({
+      athlete: a,
+      kind: 'tip',
+      grade: 'Good',
+      note: 'Pushed over',
+      speed,
+      point: at,
+      quality: 0.2,
+      perfect: false,
+      tip: true,
+      shot: 'tip',
+      target,
+      power: 0,
+    });
+  }
+
+  /** a tip or a roll shot from where the ball is: the quickest soft ball to `target` over the tape and the hands in its way. Its speed */
+  private sendSoft(a: Athlete, shot: SoftShot, target: THREE.Vector3, room: number, hang: number, athletes: readonly Athlete[]): number {
+    const h = this.host;
+    const p0 = { x: h.ball.pos.x, y: h.ball.pos.y, z: h.ball.pos.z };
+    const out = { x: 0, y: 0, z: 0 };
+    const w = { x: 0, y: 0, z: 0 };
+    const T = softTime(shot, p0, target.x, target.z, h.env.netTop, this.handsAgainst(a.side, athletes), room, hang);
+    softLaunch(shot, p0, target.x, target.z, T, out, w);
+    h.ball.hit(out, w, 0, h.simTime);
+    return Math.hypot(out.x, out.y, out.z);
   }
 
   /** air magnet: nudge an airborne hitter towards the ball's path (assist strength) */
@@ -517,7 +843,15 @@ export class ContactSystem {
     a.airNudge.set(clamp(ex / dt, -max, max), 0, clamp(ez / dt, -max, max));
   }
 
-  private resolveSwing(a: Athlete, act: Action): void {
+  /** the hands of the other team's block, as a hitter of `side` sees them over the net */
+  handsAgainst(side: 1 | -1, athletes: readonly Athlete[]): HandsUp[] {
+    const near = CONTACT.soft.blockNear;
+    return athletes
+      .filter((b) => b.side !== side && Math.abs(b.pos.z) < near && (b.state === 'air' || b.state === 'load' || b.action?.kind === 'block'))
+      .map((b) => ({ x: blockHands(b).x, half: this.blockHalfSpan(b), top: (t: number) => handsTop(b, t) }));
+  }
+
+  private resolveSwing(a: Athlete, act: Action, athletes: readonly Athlete[]): void {
     const h = this.host;
     act.resolved = true;
     const ball = h.ball;
@@ -603,14 +937,15 @@ export class ContactSystem {
     const target = h.aimTargetFor(a, new THREE.Vector3());
     const rank = GRADE_RANK[grade];
     const side = -a.side; // the opponent court
-    const spread = rank === 3 ? 0 : rank === 2 ? 0.45 : 1.3;
+    const soft = CONTACT.soft;
+    const spread = rank === 3 ? 0 : tip ? (rank === 2 ? soft.spread : soft.wild) : rank === 2 ? 0.45 : 1.3;
     target.x += (h.rand() * 2 - 1) * spread;
     target.z += (h.rand() * 2 - 1) * spread * 0.6;
     // the AI never misses a serve: a mistimed one is just slower and easier, well inside the lines
     const safeServe = serve && !a.isUser;
     // contact under the ball: sails long (a jump serve keeps its line and loses its topspin below)
-    if (grade === 'Early' && !serve) target.z += side * 2.2;
-    if (grade === 'Late' && !safeServe) target.z -= side * 1.8; // over the top: drives down into the net
+    if (grade === 'Early' && !serve) target.z += side * (tip ? soft.long : 2.2);
+    if (grade === 'Late' && !safeServe) target.z -= side * (tip ? soft.short : 1.8); // over the top: drives down into the net
     // (an AI's tip is placed, not driven: mistimed it drops short behind the tape, never back into
     // the tipper's own court. Yours is graded like any swing: late, over the top, into the net)
     if (tip && !a.isUser) target.z = side * Math.max(CONTACT.tipOver, target.z * side);
@@ -636,15 +971,8 @@ export class ContactSystem {
       speed = Math.hypot(out.x, out.y, out.z);
       ball.hit(out, w, 0, h.simTime);
     } else if (tip) {
-      // tip / roll shot: short = tip over the block, deep = topspin roll
-      const depth = Math.abs(target.z);
-      const roll = depth > 4.5;
-      const apex = bp.y + (roll ? 0.9 : 0.45);
-      const dir = { x: target.x - bp.x, z: target.z - bp.z };
-      if (roll) topspinFor(dir.x, dir.z, CONTACT.rollSpin, w);
-      solveApex({ x: bp.x, y: bp.y, z: bp.z }, { x: target.x, y: R, z: target.z }, apex, w, out);
-      speed = Math.hypot(out.x, out.y, out.z);
-      ball.hit(out, w, 0, h.simTime);
+      // a tip or a roll shot: the quickest soft ball to its spot over the tape and the hands in its way
+      speed = this.sendSoft(a, act.shot ?? 'tip', target, rank === 3 ? 1 : soft.tight, grade === 'Early' ? soft.hang : 0, athletes);
     } else if (serve && !SERVE[kind].spin) {
       // float serve: no spin, knuckles. Off a jump it is hit harder the more run-up went into the
       // jump (a hop off the spot adds height, not pace), and from higher up it flies flatter
@@ -746,6 +1074,7 @@ export class ContactSystem {
       quality: tip ? 0.2 : quality,
       perfect: grade === 'Perfect' && !tip && charge >= 0.5,
       tip,
+      shot: tip && !act.push ? act.shot : undefined,
       target,
       power: tip ? 0 : charge,
       serve: serve ? kind : undefined,
@@ -2159,7 +2488,7 @@ export class ContactSystem {
   tryBlock(a: Athlete, act: Action): boolean {
     const h = this.host;
     const ball = h.ball;
-    if (!ball.inPlay || ball.state.rest || act.resolved) return false;
+    if (!ball.inPlay || ball.state.rest || act.resolved || this.joust) return false;
     const lt = ball.lastTouch;
     if (!lt || lt.athlete === a) return false;
     const t = h.simTime;
@@ -2413,19 +2742,22 @@ export function aimTargetFromLook(
   fp: boolean,
   side: 1 | -1,
   out: THREE.Vector3,
+  soft?: SoftShot,
 ): THREE.Vector3 {
   const [lo, hi] = aimPitchRange(fp);
   const t = clamp01((pitch - lo) / (hi - lo));
   const dx = -Math.sin(yaw);
   const dz = -Math.cos(yaw);
-  const depth = lerp(AIM_DEPTH[0], AIM_DEPTH[1], t);
+  const spike = lerp(AIM_DEPTH[0], AIM_DEPTH[1], t);
+  // (a tip or a roll goes the same way, and lands short)
+  const depth = soft ? softDepth(soft, spike, AIM_DEPTH) : spike;
   const zT = -side * depth;
   if (dz * -side > 0.08 && (zT - fromZ) * dz > 0) {
     const s = (zT - fromZ) / dz;
     out.set(fromX + dx * s, R, zT);
   } else {
     // looking sideways or backwards: just along the look direction
-    const dist = lerp(2.4, 11.5, t);
+    const dist = lerp(2.4, 11.5, t) * (depth / spike);
     out.set(fromX + dx * dist, R, fromZ + dz * dist);
   }
   out.x = clamp(out.x, -COURT.halfWidth - 3, COURT.halfWidth + 3);

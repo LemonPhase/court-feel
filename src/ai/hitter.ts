@@ -1,11 +1,12 @@
 import * as THREE from 'three';
 import { BALL, CONTACT, COURT, PLAYER, SIM, TIMING, type AiTuning } from '../config';
-import { clamp, yawFromDir } from '../core/mathx';
+import { clamp, lerp, yawFromDir } from '../core/mathx';
 import type { Athlete } from '../game/athlete';
 import type { Touch } from '../game/ballEntity';
 import type { AiHost, Brain } from '../game/brains';
 import { attackHeight, quickSpot, SETTER_SPOT, type AttackLane } from '../game/plays';
 import { setTime } from '../game/setFlight';
+import type { SoftShot } from '../game/softShot';
 import {
   arcFace,
   bendFor,
@@ -22,10 +23,11 @@ import {
 } from '../game/approach';
 import { semiArcStart } from '../game/semiSystem';
 import { faceToward, moveTo, netYaw, stop } from './brain';
-import { blockHands, ContactSystem, type SetResult } from '../game/contact';
+import { blockHands, ContactSystem, handsTop, type SetResult } from '../game/contact';
 import { netClearance, solveSpeedToFloor } from '../physics/solve';
 import type { V3 } from '../physics/ball';
 import { openShot, type BlockHands, type Digger } from './openShot';
+import { softSpot } from './softSpot';
 
 const _run = new THREE.Vector3();
 
@@ -512,6 +514,16 @@ export class HitterBrain implements Brain {
           const info = g.contact.ideal(a, now, 0.6);
           if (info && a.hitting) a.hitting.meets = info.t;
           const w = a.action?.kind === 'windup' ? a.action : null;
+          // on top of the net with a hand across from it: no arm swings there, both hands go to it and push
+          const top = g.contact.joustAt(a);
+          if (top?.onNet && this.facesHands(g, top.at.x)) {
+            if (now >= top.t - TIMING.joustArm - 1e-4) {
+              g.contact.startJoust(a);
+              this.lastShot = 'joust';
+              this.swung = true;
+            }
+            break;
+          }
           const lead = ContactSystem.swingLead(w ? ContactSystem.chargeFor(now - w.t0) : 1);
           // off your set: a green one is swung perfectly; a bad one is harder to time and gets tipped or rolled more
           const us = this.userSet(g);
@@ -523,10 +535,10 @@ export class HitterBrain implements Brain {
             // plays it off-speed, or swings through it hard (and it sails long)
             const under = err < -TIMING.spikeGood;
             const adjust = under && g.rng.next() < this.ai.offSpeed.adjust;
-            const aim = adjust ? this.offSpeedAim(g, info.ball.x) : this.chooseAim(g, info.ball.x, info.ball, info.t, us);
+            const aim = adjust ? this.offSpeedAim(g, info.ball.x, info.ball, info.t) : this.chooseAim(g, info.ball.x, info.ball, info.t, us);
             if (adjust) err *= this.ai.offSpeed.timing;
             a.aiAim.copy(aim);
-            // a roll shot over a closed block is a soft swing (the contact rolls it when it goes deep)
+            // a roll shot over a closed block is a soft swing
             let roll = this.lastShot === 'roll';
             const push = this.lastShot === 'recycle' || this.lastShot === 'wipe';
             const chosen = roll || push || this.lastShot === 'tip';
@@ -539,15 +551,18 @@ export class HitterBrain implements Brain {
             }
             const tip = chosen || roll || r < tipChance;
             if (tip && !roll && !push) {
-              // tips go short, just over the block
-              a.aiAim.set(clamp(aim.x * 0.5, -3.5, 3.5), aim.y, -a.side * (1.5 + g.rng.next() * 1.5));
+              // (one that was not chosen for its spot yet)
+              if (this.lastShot !== 'tip') a.aiAim.copy(this.softAim(g, 'tip', info.ball, info.t));
               this.lastShot = 'tip';
             }
             // release the wind-up (AI holds long enough for full power); no wind-up = full swing.
             // (Swinging through a ball it is under is a full swing too: the early release must not
             // make it a light one)
             if (under && !adjust && !tip) g.contact.startSwing(a, { aiErr: err });
-            else if (!g.contact.releaseWindup(a, { aiErr: err, tip, push })) g.contact.startSwing(a, { aiErr: err, tip, push });
+            else {
+              const soft = { aiErr: err, tip, push, shot: roll ? ('roll' as const) : undefined };
+              if (!g.contact.releaseWindup(a, soft)) g.contact.startSwing(a, soft);
+            }
             this.swung = true;
           }
         }
@@ -659,13 +674,14 @@ export class HitterBrain implements Brain {
     return a.vel.x / toNet;
   }
 
-  /**
-   * The open spot for a full-speed spike from `from` (see openShot), against the defence as it
-   * stands: they can move `read` s after the hit (a blocker in the air comes down first).
-   */
-  private openSpot(g: AiHost, from: V3, tHit: number, read: number, misread: boolean) {
-    const a = this.athlete;
-    const diggers: Digger[] = this.defenders().map((d) => {
+  /** a blocker is up across the net from a ball at `x` */
+  private facesHands(g: AiHost, x: number): boolean {
+    return this.blockers().some((b) => b.state === 'air' && Math.abs(blockHands(b).x - x) < g.contact.blockHalfSpan(b));
+  }
+
+  /** everyone on the other side who could dig it, able to move `read` s after the hit */
+  private diggers(read: number): Digger[] {
+    return this.defenders().map((d) => {
       // a blocker in the air comes down first
       let down = 0;
       if (d.state === 'air') {
@@ -674,6 +690,39 @@ export class HitterBrain implements Brain {
       } else if (d.state === 'land') down = Math.max(0, PLAYER.landRecover - d.stateT);
       return { x: d.pos.x, z: d.pos.z, ready: Math.max(read, down), speed: d.stats.approachSpeed };
     });
+  }
+
+  /** the open floor for a tip or a roll shot from `from`, met at `tHit`, over the block as it will be (src/ai/softSpot.ts) */
+  private softPlan(g: AiHost, shot: SoftShot, from: V3, tHit: number) {
+    const lead = Math.max(0, tHit - g.simTime);
+    const hands = this.blockers()
+      .filter((b) => Math.abs(b.pos.z) < CONTACT.soft.blockNear)
+      .map((b) => ({ x: blockHands(b).x, half: g.contact.blockHalfSpan(b), top: (t: number) => handsTop(b, t + lead) }));
+    const opp = -this.athlete.side as 1 | -1;
+    return softSpot(this.ai, shot, from, opp, g.env.netTop, this.diggers(this.ai.defence.hitReact), hands, () => g.rng.next());
+  }
+
+  /**
+   * Where a tip or a roll shot goes: to the open floor, for a hitter who has looked (`AI.softShot.eye`
+   * of the time); one who has not drops it over the block in front of them, or rolls it at the middle.
+   */
+  private softAim(g: AiHost, shot: SoftShot, from: V3, tHit: number): THREE.Vector3 {
+    const S = this.ai.softShot;
+    if (g.rng.next() < S.eye) {
+      const spot = this.softPlan(g, shot, from, tHit);
+      return new THREE.Vector3(spot.x, 0, spot.z);
+    }
+    const [near, far] = S.blind[shot];
+    return new THREE.Vector3(from.x * S.blind.across, 0, -this.athlete.side * lerp(near, far, g.rng.next()));
+  }
+
+  /**
+   * The open spot for a full-speed spike from `from` (see openShot), against the defence as it
+   * stands: they can move `read` s after the hit (a blocker in the air comes down first).
+   */
+  private openSpot(g: AiHost, from: V3, tHit: number, read: number, misread: boolean) {
+    const a = this.athlete;
+    const diggers = this.diggers(read);
     // each blocker at the net: where their hands will be as the ball crosses, and how high: in the
     // air, the top of this jump; still on the floor, rising from a jump taken right now
     const blocks: BlockHands[] = this.blockers()
@@ -716,13 +765,10 @@ export class HitterBrain implements Brain {
   /**
    * A hitter under the ball doesn't take a weak swing at the deep court: it plays the ball off-speed
    * (`AI.offSpeed`): pushed at the outer edge of the outside hand of a block in front (a wipe: off
-   * it and out), tipped short over the block, or rolled to the spot their nearest player is
-   * furthest from.
+   * it and out), or tipped or rolled over it onto the open floor.
    */
-  offSpeedAim(g: AiHost, hitX: number): THREE.Vector3 {
-    const a = this.athlete;
-    const opp = -a.side;
-    const hw = COURT.halfWidth;
+  offSpeedAim(g: AiHost, hitX: number, from = this.hitPoint(g, hitX), tHit = g.simTime): THREE.Vector3 {
+    const opp = -this.athlete.side;
     const O = this.ai.offSpeed;
     const up = this.blockers().filter((b) => Math.abs(b.pos.z) < 1.4 && Math.abs(blockHands(b).x - hitX) < O.blockNear);
     let r = g.rng.next() * (O.roll + O.tip + (up.length ? O.wipe : 0));
@@ -735,32 +781,13 @@ export class HitterBrain implements Brain {
         return new THREE.Vector3(hx + Math.sign(hx || 1) * g.contact.blockHalfSpan(outer) * O.wipeEdge, 0, opp * O.wipeZ);
       }
     }
-    if (r < O.tip) {
-      // (the swing aims a tip short, just over the block)
-      this.lastShot = 'tip';
-      return new THREE.Vector3(hitX, 0, opp * O.tipZ);
-    }
-    const lineX = clamp(hitX, -hw + O.lineIn, hw - O.lineIn);
-    const crossX = -Math.sign(hitX || 1) * (hw - O.crossIn);
-    const spots = [
-      { x: lineX, z: O.deep },
-      { x: crossX, z: O.deep },
-      { x: hitX * 0.3, z: O.middle },
-      { x: crossX * 0.9, z: O.short },
-    ];
-    let best = spots[0];
-    let bestScore = -Infinity;
-    for (const sp of spots) {
-      let near = Infinity;
-      for (const d of this.defenders()) near = Math.min(near, Math.hypot(d.pos.x - sp.x, d.pos.z - opp * sp.z));
-      const score = (near === Infinity ? 0 : near) + g.rng.next() * O.guess;
-      if (score > bestScore) {
-        bestScore = score;
-        best = sp;
-      }
-    }
-    this.lastShot = 'roll';
-    return new THREE.Vector3(best.x, 0, opp * best.z);
+    this.lastShot = r < O.tip ? 'tip' : 'roll';
+    return this.softAim(g, this.lastShot as SoftShot, from, tHit);
+  }
+
+  /** about where this hitter meets a ball at `hitX` along the net, when the ball itself is not known yet */
+  private hitPoint(g: AiHost, hitX: number): V3 {
+    return { x: hitX, y: g.env.netTop + this.ai.softShot.over, z: this.athlete.pos.z };
   }
 
   /**
@@ -805,6 +832,15 @@ export class HitterBrain implements Brain {
       if (open && (green || open.margin >= -this.ai.openShotStretch)) {
         this.lastShot = 'open';
         return new THREE.Vector3(open.x, 0, open.z);
+      }
+    }
+    // nothing open for a hard swing, and the floor behind the block is: a tip, because it scores there
+    const S = this.ai.softShot;
+    if (from && !badSet && !green && g.rng.next() < S.eye * S.take) {
+      const tip = this.softPlan(g, 'tip', from, tHit);
+      if (tip.margin >= S.open) {
+        this.lastShot = 'tip';
+        return new THREE.Vector3(tip.x, 0, tip.z);
       }
     }
     // line = straight down our sideline; cross = to the far corner
@@ -923,6 +959,7 @@ export class HitterBrain implements Brain {
       r -= o.w;
       if (r <= 0) {
         this.lastShot = o.name;
+        if (o.name === 'roll') return this.softAim(g, 'roll', from ?? this.hitPoint(g, hitX), tHit);
         // (a push at the hands is aimed finely, just behind the net)
         const n = o.name === 'recycle' ? 0.1 : 0.4;
         const x = o.x + g.rng.gauss() * n;
