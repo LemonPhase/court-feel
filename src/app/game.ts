@@ -540,8 +540,11 @@ export class Game implements AiHost {
     this.eyes = !this.eyes;
   }
 
-  /** which game this is, for how everyone else hits in it (hitCast.ts): the looks only, so not off the simulation's dice */
-  private gameLooks = 0;
+  /**
+   * Which game this is, for how everyone else hits in it (hitCast.ts): the looks only, so not off the simulation's dice.
+   * Dealt by whoever starts a game for a person (main.ts), never here: the same play is drawn the same (scripts/trace.mjs).
+   */
+  gameLooks = 0;
 
   /** how this athlete hits: yours as you picked it, anyone else's dealt out for this game */
   private castHit(a: Athlete, v: AthleteView): void {
@@ -669,7 +672,6 @@ export class Game implements AiHost {
   startMode(id: ModeId, pos: PositionId): void {
     if (this.rewind.active) this.leaveRewind();
     this.mode?.teardown();
-    this.gameLooks = Math.floor(Math.random() * 2 ** 31);
     this.bot = null;
     this.ballLive = false;
     this.serveKind = 'float';
