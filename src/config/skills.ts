@@ -676,8 +676,10 @@ export const CONTACT = {
    * Mistimed: `under` the ball (early) it hangs `hang` s longer and lands `long` m further; over the
    * top of it (late) it comes down `short` m shorter, into the net (an AI's is kept over, `tipOver`).
    * A Good one lands within `spread` m of its spot (any other `wild`) and has `tight` of the room.
+   * The hand is up there waiting, with no whip to time: every window of a spike's is `steady` times as wide.
    */
   soft: {
+    steady: 1.6,
     tip: { speed: 5.6, spin: 3, aim: [0.8, 4] as [number, number] },
     roll: { speed: 8.6, spin: 32, aim: [2.4, 7] as [number, number] },
     tape: 0.1,

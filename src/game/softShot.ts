@@ -1,4 +1,4 @@
-import { BALL, CONTACT, COURT } from '../config';
+import { BALL, CONTACT } from '../config';
 import { clamp, lerp } from '../core/mathx';
 import { R, topspinFor, type V3 } from '../physics/ball';
 import { flyFor, solveFixedTime } from '../physics/solve';
@@ -90,9 +90,4 @@ export function softPeak(p0: V3, v: V3, w: V3, T: number): number {
 export function softDepth(shot: SoftShot, spike: number, range: readonly [number, number]): number {
   const [lo, hi] = CONTACT.soft[shot].aim;
   return lerp(lo, hi, clamp((Math.abs(spike) - range[0]) / (range[1] - range[0]), 0, 1));
-}
-
-/** a spot kept inside their lines by `inside` m */
-export function keepIn(x: number, inside: number): number {
-  return clamp(x, -COURT.halfWidth + inside, COURT.halfWidth - inside);
 }

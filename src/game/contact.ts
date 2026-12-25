@@ -896,11 +896,16 @@ export class ContactSystem {
       });
       return;
     }
+    // a serve only if this is still the ball you tossed (nobody touched it since)
+    const lt0 = ball.lastTouch;
+    const serve = this.serving === a && !!lt0 && lt0.athlete === a && lt0.kind === 'feed';
+    this.serving = null;
     // ---- grade
     const err = act.err;
     let grade: Grade;
     let note = '';
-    const ae = Math.abs(err);
+    // (a tip has no whip to time: the hand is up there, and the ball comes to it)
+    const ae = Math.abs(err) / (act.tip && !serve ? CONTACT.soft.steady : 1);
     const late = err > 0;
     if (ae <= (late ? TIMING.spikePerfectLate : TIMING.spikePerfect)) grade = 'Perfect';
     else if (ae <= (late ? TIMING.spikeGoodLate : TIMING.spikeGood)) grade = 'Good';
@@ -925,10 +930,6 @@ export class ContactSystem {
     act.note = note;
     act.contactPoint.set(bp.x, bp.y, bp.z);
 
-    // a serve only if this is still the ball you tossed (nobody touched it since)
-    const lt0 = ball.lastTouch;
-    const serve = this.serving === a && !!lt0 && lt0.athlete === a && lt0.kind === 'feed';
-    this.serving = null;
     // the serve picked before the toss gives the ball its spin; the body gives it its height and pace
     const kind = this.serveKind;
     const inAir = a.state === 'air';

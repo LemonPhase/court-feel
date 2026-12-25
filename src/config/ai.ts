@@ -1801,7 +1801,7 @@ export const LEVELS: Record<LevelId, Level> = {
         hitterSkill: 0.65,
         attackErr: 0.035,
         tipChance: 0.1,
-        softShot: { eye: 0.4 },
+        softShot: { eye: 0.65 },
         joust: { timing: 0.5 },
         lightHit: { share: 0.15 },
         openShotIn: 0,

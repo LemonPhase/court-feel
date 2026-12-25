@@ -3124,8 +3124,9 @@ export class AthleteView {
           .normalize();
       else _n1.subVectors(shoulder, ball).normalize();
       const palmPoint = _n2.copy(ball).addScaledVector(_n1, BALL.radius + d.palmThick);
-      // the fingers lie along the arm as far as the palm's facing allows
-      _n3.subVectors(palmPoint, shoulder).normalize();
+      // the fingers lie along the arm as far as the palm's facing allows (up behind it, in a soft hit reached for ahead)
+      if (soft) _n3.copy(_up);
+      else _n3.subVectors(palmPoint, shoulder).normalize();
       _n3.addScaledVector(_n1, -_n3.dot(_n1));
       if (_n3.lengthSq() < 1e-6) _n3.copy(_up).addScaledVector(_n1, -_n1.y);
       _n3.normalize();
@@ -4089,7 +4090,7 @@ let reachBlend = 1;
 
 /** how many lower spots on the ball a spiking palm tries before it faces the ball straight from the shoulder */
 const PALM_TRIES = 4;
-const SOFT_TRIES = 10;
+const SOFT_TRIES = 2;
 
 /**
  * A palm on the ball, in the body frame (lat towards the hand's own side, up, forward): where it

@@ -232,7 +232,7 @@ including while the mouse is locked. It is remembered in this browser
 (`courtFeel.tutorial.v1`: `done`, `skipped`, or `in_progress:` plus the step);
 taking it again once it is done or skipped changes nothing. The lesson is
 under **Learn** on the start screen (**Take it again**). The lesson does
-not teach the tip (a tap of the attack button) or aiming. First and third
+not teach the tip (a tap of the attack button), the roll shot (two), the joust or aiming. First and third
 person both stay available (V).
 
 ### Serve lessons
@@ -264,7 +264,8 @@ Settings → **Spike timing collar** turns it off (on by default).
 | W A S D | Move (accelerates and decelerates; forward is fastest, backpedal slowest) |
 | Shift | Approach / sprint (Settings → Controls → **Auto sprint** on: you always sprint, and Shift walks) |
 | Space | Plant and jump. **Hold** to load a stronger jump, release to take off (auto at 0.3 s) |
-| Left mouse | Attack. **Press and hold** to wind up (the arm draws back and a ring around the crosshair fills: the longer you hold, the harder the hit, full power at ~0.3 s), **release** to swing — timing is graded on the release: Perfect from about 0.12 s to 0.025 s before the ball reaches your hand (a fully drawn arm comes through a touch faster), Good on either side, and the late side is the forgiving one: releasing just as the ball arrives is still Good. A quick **tap** = tip (short) or roll shot (deep). Landing without releasing drops the swing. Also hits your serve: release as the toss comes down (a toss still on its way up cannot be hit). |
+| Left mouse | Attack. **Press and hold** to wind up (the arm draws back and a ring around the crosshair fills: the longer you hold, the harder the hit, full power at ~0.3 s), **release** to swing — timing is graded on the release: Perfect from about 0.12 s to 0.025 s before the ball reaches your hand (a fully drawn arm comes through a touch faster), Good on either side, and the late side is the forgiving one: releasing just as the ball arrives is still Good. A quick **tap** = a **tip**: a push off the finger pads, just over the hands in front of you or short behind the net, to where you look. **Tap it twice quickly** = a **roll shot**: the wrist goes over the ball and it drops 3 to 7 m deep. The hand is up there waiting for the ball in both, so their timing is easier than a spike's. Landing without releasing drops the swing. Also hits your serve: release as the toss comes down (a toss still on its way up cannot be hit). |
+| Both mouse buttons | In the air, with the ball on top of the net: the **joust**. Both hands (one, if your arm was drawn already or the ball is out to the side) go onto the ball and push it against the blocker's. Keep both buttons held and look where you want it to go: straight ahead pushes through the block, to the side **wipes** it off their hands. Who pushes later, higher and squarer wins it. The ball has to be on the net (**ON THE NET** shows when it will be): away from it, holding the ball is a **lift**, and the point is theirs. See "Tips, roll shots and jousts" below. |
 | Right mouse | Block (hands up, they press over the net in the air). When the ball is dropping onto you from your own side it **sets** instead: press as the ball reaches your hands (the catch), hold while the bar beside the ball fills, release in the green (the push). One press per ball. Off a pass in system or semi-system your body jumps for it by itself (the jump set; Settings: **Auto jump set**). See "The timed set" below. Away from the net, a ball from the other team coming down at head height is taken **with the hands only**: press early, as for a pass. Under your chin you miss it, and one too hard for the fingers is the overhand dig. |
 | 1 2 3 4 | **While you block**, the shape of it: both hands left, both hands right, a wide **Y** (more net, with a hole in the middle), or the hands hidden (a ball on its way out goes out). The same key again is the plain block. The hands take as long to get there as arms do, so a late change is a late block. Out of a block these keys are your calls, as below. |
 | E | Bump / pass / dig (press early so the platform is ready; hold it). Where the ball comes picks what you play it with: a float at head height is taken with the hands, a lower one on the platform, a hard one over the platform as an overhand dig. **Press it twice quickly to dive** for a ball you can't reach on your feet: you go the way you are moving (or straight ahead), further the faster you are running, and you are on the floor for a second and a half or more. Aim assist turns the dive at the ball, up to 30° to either side, and holds back one that is a bit early until your hands get there with it. |
@@ -284,6 +285,7 @@ Settings → **Spike timing collar** turns it off (on by default).
 | B | Spike Drill: opposing block off / single / double, with its shadow drawn on their floor (see below) |
 | Esc | Pause / settings |
 | F3 | Debug overlay: FPS, physics step time, ball state, timing window, contact gizmos; in the Mini Rally, the situation each team is in |
+| J | Spike Drill: every set comes down on top of the net, with a blocker up for it: tip it over the hands, or joust for it. The same key turns it off |
 | Free Play only | 1-4 feed type (set / free ball / float serve / hard attack), F feed now, T auto-feed |
 
 ### Touch (phone / tablet)
@@ -299,7 +301,7 @@ Hold the phone sideways.
 | Left thumb | A joystick appears where you touch. Deflection = speed; push it out to the ring (it turns gold, **RUN**) to approach / sprint. |
 | Right thumb, drag anywhere | Look / aim, exactly like the mouse (Settings → Touch aim sensitivity). |
 | **JUMP** | Hold to load, release to take off (auto at 0.3 s). Roll the thumb from JUMP onto HIT without lifting: you take off and the wind-up starts. |
-| **HIT** | Hold to wind up (the ring around your thumb fills), release to swing, tap = tip. Drag while holding to aim. While you are loading or in the air, **the whole right half of the screen is HIT**, so the thumb does not have to find the button after the jump. |
+| **HIT** | Hold to wind up (the ring around your thumb fills), release to swing, tap = tip, tap twice = roll shot. Holding HIT and BLOCK together in the air is the joust. Drag while holding to aim. While you are loading or in the air, **the whole right half of the screen is HIT**, so the thumb does not have to find the button after the jump. |
 | **BLOCK** | Hands up and load a jump; release to take off. The hands stay up until you land. When the ball is dropping onto you from your side the button reads **SET** and sets instead (it loads no jump: off a pass in system or semi-system your body goes up by itself, the jump set): press as the ball reaches your hands, release in the green. Let go of SET in a jump set and the ball goes at once, in the air. **Holding BLOCK, slide your finger to shape the block:** left or right for both hands that way, up for a wide Y, down to hide the hands, back to the middle for the plain block. It stays as it is when you let go, and the button says which it is. For their ball coming down at head height away from the net it reads **HANDS**: press early to take it with the hands (it loads no jump). |
 | **PASS** | Hold: ready to pass, with the hands or on the platform by where the ball comes. Tap it twice quickly to dive. |
 | **TOSS** | Serve toss (Serve Drill, Free Play). Hold it longer for a higher toss. |
@@ -1238,6 +1240,23 @@ jump, the touch on their hands and the block shadow from your contact point.
   where and how it hits decides how far and which way) and pull the side of the
   net with them, posts. 2.43 m or
   2.24 m net, 21 cm / 270 g ball.
+
+### Tips, roll shots and jousts
+
+* **A tip** leaves the fingers at 4 to 6 m/s (15 to 22 km/h) and comes down
+  1 to 3.5 m behind the net about 0.8 s later. It goes as low over the hands in
+  front of you as it can. The ball is on the hand for one touch: nothing in the
+  game catches it, carries it or throws it, which the rules call a fault.
+* **A roll shot** is hit at 6 to 9 m/s with topspin, over the block, 3 to 7 m
+  deep.
+* **How the AI uses them.** A hitter with no open floor for a hard swing looks
+  for a spot no digger can reach in time (`src/ai/softSpot.ts`), and tips or
+  rolls there; how often it has seen where the defence stands goes by the
+  level (`AI.softShot`). The defence plays as it did.
+* **A joust** ([decision record 0019](docs/adr/0019-a-joust-is-a-held-ball-only-on-the-net.md))
+  is a ball held between two players over the net. The push lasts a moment, the
+  better one wins, and the ball falls on the other side, where that team has
+  its three touches. The AI jousts as well, on both teams.
 
 ## How it looks
 
