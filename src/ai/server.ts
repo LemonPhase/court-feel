@@ -28,7 +28,7 @@ export class ServerBrain implements Brain {
   /** where the server starts, m behind the end line, and how far they walk into the toss from there */
   back: number = SERVE.float.back;
   walkIn = 0;
-  /** the toss: the serve's own, or the AI's lower and longer one for its jump serve (`AI.serve`) */
+  /** the toss: its run-up's (`SERVE.run`), or the serve's own when there is none */
   toss: { toss: number; tossHigh: number } = SERVE.float;
   private run: ServeRun | null = null;
   /** whose turn it is to serve (`ServeCue.turn`) */

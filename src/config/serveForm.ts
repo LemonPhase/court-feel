@@ -548,7 +548,6 @@ export const SERVE_FORM = {
     width: 0.02,
     toes: 9,
     stride: 0.02,
-    land: 0.035,
     hold: 0.02,
   },
 };
