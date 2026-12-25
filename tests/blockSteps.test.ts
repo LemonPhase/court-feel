@@ -7,6 +7,7 @@ import { makeKit } from '../src/character/kits';
 import type { BoneName } from '../src/character/rig';
 import { moveTo, netYaw } from '../src/ai/brain';
 import { headlessGame } from './headlessGame';
+import { wrapAngle } from '../src/core/mathx';
 
 const DT = 1 / SIM.hz;
 
@@ -312,7 +313,7 @@ describe('what a blocker means to do (Athlete.blockPlan)', () => {
 
 describe("a blocker's feet, every frame of a rally", () => {
   // the drawn soles of everyone at the net, from the first step to the block to well after the landing
-  const faults = { under: 0, slides: 0, snaps: 0, through: 0, bent: 0 };
+  const faults = { under: 0, slides: 0, snaps: 0, through: 0, bent: 0, flips: 0 };
   let frames = 0;
   const g = headlessGame('rally', 'OPP', 7, { level: 'pro', autoUser: true });
   interface Sole {
@@ -321,7 +322,7 @@ describe("a blocker's feet, every frame of a rally", () => {
     way: THREE.Vector3;
     low: number;
   }
-  const views = new Map<Athlete, { v: AthleteView; was: Sole[] | null; on: number; x: number; z: number }>();
+  const views = new Map<Athlete, { v: AthleteView; was: Sole[] | null; on: number; x: number; z: number; hips: number }>();
   while (g.sim.simTime < 180) {
     g.frame();
     const now = g.sim.simTime;
@@ -331,7 +332,7 @@ describe("a blocker's feet, every frame of a rally", () => {
       if (a.role === 'L') continue;
       a.interpolate(1);
       a.lookAt.copy(ball.rpos);
-      const o = views.get(a) ?? { v: new AthleteView(a, makeKit(0, false, 1)), was: null, on: -9, x: 0, z: 0 };
+      const o = views.get(a) ?? { v: new AthleteView(a, makeKit(0, false, 1)), was: null, on: -9, x: 0, z: 0, hips: 0 };
       views.set(a, o);
       o.v.update(1 / 60, now);
       if (o.v.steps.feetOn) o.on = now;
@@ -345,9 +346,14 @@ describe("a blocker's feet, every frame of a rally", () => {
       // (put somewhere else between rallies, it is not a step)
       const put = Math.hypot(a.pos.x - o.x, a.pos.z - o.z) > 0.25;
       [o.was, o.x, o.z] = [soles, a.pos.x, a.pos.z];
+      const right = new THREE.Vector3(1, 0, 0).applyQuaternion(o.v.rig.bones.hips.getWorldQuaternion(new THREE.Quaternion()));
+      const hips = Math.atan2(-right.z, right.x);
+      const turned = Math.abs(wrapAngle(hips - o.hips)) * 60;
+      o.hips = hips;
       if (!was || put || now - o.on > 0.4) continue;
       frames++;
       const stepped = o.v.steps.feetOn;
+      if (stepped && a.state === 'ground' && turned > 12) faults.flips++;
       soles.forEach((s, i) => {
         if (stepped && s.low < -0.008) faults.under++;
         if (s.way.angleTo(was[i].way) > 0.5) faults.snaps++;
@@ -382,5 +388,6 @@ describe("a blocker's feet, every frame of a rally", () => {
   // (a foot in the air still brushes past the other for a frame now and then: 0 to 1.3 in a thousand over eight rallies of
   // this length, and 1.7 to 2.1 over four when it goes straight on)
   it('one foot goes round the other, not through it', () => expect(faults.through / frames).toBeLessThan(0.0015));
+  it('sent back the other way, the hips come round, they do not flip', () => expect(faults.flips).toBe(0));
   it('the heel comes up before the ankle bends too far', () => expect(faults.bent / frames).toBeLessThan(0.005));
 });
