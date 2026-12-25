@@ -20,10 +20,12 @@ describe('menu: where each mode lives', () => {
     for (const id of ['spike', 'block', 'receive', 'setter', 'serve', 'free'] as ModeId[]) expect(TRAIN_MODES).toContain(id);
   });
 
-  it('the Serve Drill names its three serves, the toss, and the run-up, jump and swing of a spike', () => {
-    const keys = DRILL_INFO.serve.keys.map((k) => k.k);
-    expect(keys).toEqual(expect.arrayContaining(['1  2  3', 'Q', 'Shift + W', 'Space', 'Left mouse']));
-    expect(DRILL_INFO.serve.touch.map((k) => k.k)).toEqual(expect.arrayContaining(['SERVE', 'TOSS', 'JUMP', 'HIT']));
+  it('the Serve Drill names its three serves, the toss and the run-up and jump it sets off, and the swing', () => {
+    // (the keys of a run of your own were here: from the toss to the hit they do nothing now, `Game.autoRun`)
+    const { keys, touch } = DRILL_INFO.serve;
+    expect(keys.map((k) => k.k)).toEqual(['1  2  3', 'Q', 'Left mouse']);
+    expect(touch.map((k) => k.k)).toEqual(['SERVE', 'TOSS', 'HIT']);
+    for (const list of [keys, touch]) expect(list[1].a).toMatch(/run in and jump/);
   });
 
   it('every mode says what it is and lists its own keys, for the keyboard and for touch', () => {
