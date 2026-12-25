@@ -726,7 +726,8 @@ export class BlockSteps {
           const [near, across] = lead ? [f, o] : [o, f];
           const { footLen, heel } = this.d;
           const apart = C.stance.round * H + (footLen - heel) * Math.abs(Math.cos(near.yaw)) + heel * Math.abs(Math.cos(across.yaw));
-          f.round = lerp(f.round, out * Math.max(0, apart - (f.z - o.z) * out) * close, damp(C.stance.steer * free, dt));
+          const round = lerp(f.round, out * Math.max(0, apart - (f.z - o.z) * out) * close, damp(C.stance.steer * free, dt));
+          f.round += clamp(round - f.round, -C.stance.rush * dt, C.stance.rush * dt);
           f.z += f.round;
         }
         const yaw = f.fromYaw + wrapAngle(f.toYaw - f.fromYaw) * smooth01(f.u * C.swingTurn);
