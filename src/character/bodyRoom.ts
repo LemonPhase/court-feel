@@ -30,7 +30,7 @@ const _bend = new THREE.Vector3();
  * How far something `r` thick at `p` has to go to be clear of `rod` (m; 0: it is), towards `prefer` as nearly as square to
  * the rod allows: into `out`, a unit vector. Always the same way out, so an arm deep in a leg is never sent out behind it
  */
-export function wayOut(p: V, r: number, rod: Rod, prefer: V, out: V): number {
+function wayOut(p: V, r: number, rod: Rod, prefer: V, out: V): number {
   _ab.subVectors(rod.b, rod.a);
   const l2 = _ab.lengthSq();
   const u = _p.subVectors(p, rod.a).dot(_ab) / l2;
@@ -47,7 +47,7 @@ export function wayOut(p: V, r: number, rod: Rod, prefer: V, out: V): number {
 }
 
 /** where the elbow is of an arm from `shoulder` to `wrist` that bends towards `pole` (`upper` and `fore` m long) */
-export function elbowOf(shoulder: V, wrist: V, pole: V, upper: number, fore: number, out: V): V {
+function elbowOf(shoulder: V, wrist: V, pole: V, upper: number, fore: number, out: V): V {
   out.subVectors(wrist, shoulder);
   const l = Math.min(Math.max(out.length(), Math.abs(upper - fore) + 1e-3), upper + fore);
   out.normalize();
