@@ -198,7 +198,7 @@ export function diveKeys(speed: number): DiveKeys {
 }
 
 /** where a row of keys is at `u`: a smooth curve through them all (its slope at a key is the one between its neighbours) */
-function curve(keys: readonly (readonly number[])[], u: number, col: number): number {
+export function curve(keys: readonly (readonly number[])[], u: number, col: number): number {
   const n = keys.length;
   if (u <= keys[0][0]) return keys[0][col];
   if (u >= keys[n - 1][0]) return keys[n - 1][col];

@@ -1450,6 +1450,8 @@ export class Game implements AiHost {
       a.ballPos = this.ball.active ? this.ball.rpos : null;
       a.ballVel = this.ball.active ? this.ball.state.v : null;
       v.passZone = this.contact.platformPoint(a, v.passZone ?? new THREE.Vector3());
+      v.passHelp = this.contact.passHelp(a);
+      v.flight = this.ball.active ? this.ball.ensurePrediction(this.env) : null;
       v.setZone = this.contact.handsPoint(a, v.setZone ?? new THREE.Vector3());
       // (the eyes between points, yours too: `TeamAI.gazeAt`)
       if (a.gaze) a.lookAt.set(a.gaze.x, a.gaze.y, a.gaze.z);

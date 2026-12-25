@@ -1,9 +1,8 @@
 import { CHARACTER, PLAYER } from '../config';
-import { angleLerp, approach, clamp, clamp01, damp, lerp, smooth01, smoothstep, wrapAngle, yawFromDir } from '../core/mathx';
+import { angleLerp, approach, clamp, clamp01, damp, lerp, smooth01, smoothstep, spread2, wrapAngle, yawFromDir } from '../core/mathx';
 import { moveScale, type Athlete } from '../game/athlete';
 import { sideLean } from '../game/blockHands';
 import { dimsFor } from '../game/proportions';
-import { spread2 } from './setMotion';
 
 /**
  * How a blocker gets to its block and off the floor (`CHARACTER.blockRun`): its feet, the turn and the

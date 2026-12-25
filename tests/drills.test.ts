@@ -69,7 +69,8 @@ describe('every drill plays with nobody watching', () => {
       const other = play(id, pos, 30, 8);
       expect(other.path, `${id}/${pos} with another seed`).not.toEqual(first.path);
     }
-  });
+    // nine 30 s plays: 3 to 3.6 s in CI, and past Vitest's 5 s on a slow runner
+  }, 30_000);
 
   it('plays whole rallies between two teams of brains in the Mini Rally', () => {
     const { game } = play('rally', 'OH', 60);

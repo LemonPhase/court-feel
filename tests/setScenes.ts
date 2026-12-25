@@ -81,6 +81,8 @@ export interface SetOpts {
   again?: number;
   /** a one-hand set (a ball over the net): the net hand meets it above the net shoulder, a push in front or a flick back */
   oneHand?: 'front' | 'back';
+  /** it was to be a one-hand set, and at the touch it is played with both hands after all */
+  both?: boolean;
 }
 
 /**
@@ -207,6 +209,7 @@ export function runSet(opts: SetOpts): { frames: Frame[]; a: Athlete; v: Athlete
     for (const fr of frames) fr.t -= tc - act.arriveT;
   }
   act.resolved = true;
+  if (opts.both) act.oneHand = undefined;
   act.held = false;
   act.contactT = t;
   act.contactPoint.copy(ball);

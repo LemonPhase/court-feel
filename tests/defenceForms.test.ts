@@ -177,9 +177,12 @@ const OVER = { x: 0, y: 0.5, z: -6.5, apex: 5.2 };
 describe('a dive (PLAYER.dive*, CONTACT.diveOut)', () => {
   it('the reach these tests place the ball by is the reach the contact system gives a diving defender', () => {
     // (`ASSIST_PASS_REACH` is a copy of an inline number: when it moves, or gets a name, read it from there)
+    expect(contactSource).toContain(`return this.host.aimAssist(a) * ${ASSIST_PASS_REACH};`);
     expect(contactSource).toContain(
-      `CONTACT.passRadius) + assist * ${ASSIST_PASS_REACH} + hard * CONTACT.digLunge + (diving ? CONTACT.diveOut.reach : 0);`,
+      'return CONTACT.passRadius + this.passHelp(a) + clamp01((this.host.ball.speed() - 14) / 10) * CONTACT.digLunge;',
     );
+    expect(contactSource).toContain('const r = this.passReach(a) +');
+    expect(contactSource).toContain('+ (diving ? CONTACT.diveOut.reach : 0);');
   });
 
   it('goes as far as the run into it: from a sprint three times as far as from standing, and the diver is up only once the slide has stopped', () => {

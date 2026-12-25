@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { describe, expect, it } from 'vitest';
 import { COURT, PLAYER, SIM } from '../src/config';
 import { Athlete } from '../src/game/athlete';
-import { BOARD_X, BOARD_Z } from '../src/physics/ball';
+import { BOARD_H, BOARD_X, BOARD_Z, R } from '../src/physics/ball';
 import { scene } from './scene';
 
 // The boards round the free zone are a wall to a player as they are to the ball: someone who runs
@@ -232,7 +232,10 @@ describe('over the boards, in a rally', () => {
       [BOARD_X - 0.3, false],
     ] as const) {
       S.place(-(BOARD_X - ROOM), -7, Math.PI / 2);
-      sc.send({ v: { x: 0, y: -1, z: 0 }, from: { x: -x, y: 1.2, z: -7 } }, { athlete: away.players.get('OH2')!, kind: 'dig', side: -1 });
+      sc.send(
+        { v: { x: 0, y: -1, z: 0 }, from: { x: -x, y: BOARD_H + R - 0.01, z: -7 } },
+        { athlete: away.players.get('OH2')!, kind: 'dig', side: -1 },
+      );
       const act = S.startAction('pass', sc.sim.simTime);
       let touched = false;
       for (let i = 0; i < 60 && !touched && sc.sim.ball.pos.y > 0.15; i++) {
@@ -255,7 +258,10 @@ describe('over the boards, in a rally', () => {
       [BOARD_X + 0.3, false],
     ] as const) {
       S.place(-(BOARD_X + ROOM), -7, -Math.PI / 2);
-      sc.send({ v: { x: 0, y: -1, z: 0 }, from: { x: -x, y: 1.2, z: -7 } }, { athlete: away.players.get('OH2')!, kind: 'dig', side: -1 });
+      sc.send(
+        { v: { x: 0, y: -1, z: 0 }, from: { x: -x, y: BOARD_H + R - 0.01, z: -7 } },
+        { athlete: away.players.get('OH2')!, kind: 'dig', side: -1 },
+      );
       const act = S.startAction('pass', sc.sim.simTime);
       let touched = false;
       for (let i = 0; i < 60 && !touched && sc.sim.ball.pos.y > 0.15; i++) {
