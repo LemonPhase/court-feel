@@ -1288,7 +1288,8 @@ export const CHARACTER = {
    *   over the legs, the hips at their lowest (`through`); the plant, still half turned, the hands
    *   coming up in front (`plant`); a crouch from a stand (`dip`); off the floor (`off`, `up`); moving
    *   sideways at `sideSpeed` m/s (`side`); braking to a stop (`stop`).
-   * - `lean`: the hips' share of the trunk's lean (the back and the chest take the rest).
+   * - `lean`: the hips' share of the trunk's lean (the back and the chest take the rest). `turns` (rad/s): the
+   *   hips and the shoulders turn no faster than this, sent back the other way too.
    * - `pump`: running, before the arms go back, they go as a runner's, the hand ahead on the side whose
    *   foot is back: `fwd` and `up` for each body height that foot is behind the hips (`foot` at most),
    *   coming `in` s into the run and gone between `out` s before the crossover lands.
@@ -1399,6 +1400,7 @@ export const CHARACTER = {
       up: { hips: 0, chest: 0, along: 0, over: 0, sink: -0.005, hand: [-0.01, 0.29, 0.1], elbow: [0.5, -0.3, 0.8] },
     } as const,
     lean: 0.45,
+    turns: 10,
     fly: {
       drift: 0.25,
       lean: 1.6,
