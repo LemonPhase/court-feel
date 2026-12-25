@@ -68,7 +68,6 @@ export function serveStyle(id: number, turn: number, kind: ServeKind, yours: boo
     open: yours ? Y.open : hash01(id, turn, 6),
     recoil: hash01(id, turn, 5) ** 2,
     m,
-    ...(SERVE_FORM as { force?: Partial<ServeStyle> }).force,
   };
 }
 
