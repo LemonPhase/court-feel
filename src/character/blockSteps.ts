@@ -485,7 +485,10 @@ export class BlockSteps {
   private face(way: 1 | -1): void {
     this.way = way;
     const net = this.a.side === 1 ? 0 : Math.PI;
-    this.turn = wrapAngle(yawFromDir(way, 0) - net) > 0 ? 1 : -1;
+    const turn = wrapAngle(yawFromDir(way, 0) - net) > 0 ? 1 : -1;
+    // (sent back the other way, the trunk goes on from how it stands: its turn and its lean are kept along the way it goes)
+    if (turn !== this.turn) for (const c of [0, 1, 2]) this.at[c] = -this.at[c];
+    this.turn = turn;
   }
 
   /** decide the steps: a run begun or ended, the next foot lifted, and where and when each one comes down */
@@ -517,9 +520,9 @@ export class BlockSteps {
         this.t0 = now;
         this.x0 = a.rpos.x;
         this.hard = 0;
-        this.from = [...this.at];
         this.into = into;
         this.face(going as 1 | -1);
+        this.from = [...this.at];
         this.crossing = time && (way > C.crossover || Math.abs(vx) > C.crossSpeed);
         this.tCross = this.tPlant = Infinity;
         for (const f of this.feet) f.as = f.down ? 'side' : 'run';
@@ -908,6 +911,8 @@ export class BlockSteps {
     const want = read(now);
     // the drive: the hips come up faster and faster, and leave the floor at the jump's own speed
     if (Number.isFinite(low) && now > low && now < T) want[4] = lerp(lowSink, POSE.off[4], clamp01((now - low) / (T - low)) ** 2);
+    const was = this.at.slice(0, 2);
     ease(this.at, want, 0);
+    was.forEach((v, c) => (this.at[c] = clamp(this.at[c], v - C.turns * dt, v + C.turns * dt)));
   }
 }
