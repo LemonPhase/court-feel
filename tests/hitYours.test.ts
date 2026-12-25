@@ -15,7 +15,7 @@ const F = 1 / 120;
 
 /** you, `z` m off the net, drawn 120 times a second */
 function you(z: number, style = 'bow') {
-  const s = scene({ seed: 3, hooks: { aimTargetFor: (_a, out) => out.set(1, 0, -7) } });
+  const s = scene({ seed: 3, hooks: { aimTargetFor: (_a, out) => out.set(1, 0, -7), aimAssist: () => 1 } });
   const a = s.athlete('OH', 1, { x: 0, z }, { user: true });
   const v = new AthleteView(a, makeKit(0, false, 1));
   v.hit.technique = HIT_STYLES.OH.find((x) => x.id === style)!;
@@ -105,6 +105,65 @@ describe('your own hits, which nobody knows of before you press', () => {
       });
       expect(block, `hands ${from}`).not.toBeNull();
       expect(drawn, `hands ${from}`).toBe(0);
+    }
+  });
+
+  it('...and it stays a block when the ball comes over: with your hands never asked for, or let go before you leave the floor', () => {
+    for (const asked of [false, true]) {
+      const y = you(0.5);
+      y.a.lookAt.set(0, 3, -2);
+      let drawn = 0;
+      let block: Action | null = null;
+      jump(y, (t, up) => {
+        if (asked && !block) block = y.a.startAction('block', y.s.sim.simTime);
+        if (block?.held && t > 0.1) [block.held, block.releaseT] = [false, y.s.sim.simTime];
+        if (up > 0.1) y.a.lookAt.set(0, 3, 1);
+        drawn = Math.max(drawn, y.v.hit.w);
+      });
+      expect(drawn, asked ? 'let go' : 'never asked for').toBe(0);
+    }
+  });
+
+  it('a ball of theirs coming over, wound up for in the air: the arm is drawn back from where it is, not by way of the side', () => {
+    const y = you(0.75);
+    y.a.lookAt.set(0, 3, -2);
+    let wound = 0;
+    let side = -1;
+    jump(y, (_, up) => {
+      if (up >= 0.08 && !wound) {
+        wound = y.s.sim.simTime;
+        y.s.sim.contact.beginWindup(y.a);
+      }
+      if (wound && y.s.sim.simTime < wound + 0.12) side = Math.max(side, reach(y).x);
+    });
+    expect(y.v.hit.style).not.toBeNull();
+    expect(side).toBeLessThan(0.12);
+  });
+
+  it('on a ball you only just get to, the hand is on it', () => {
+    // where they hit best, as the swing meets the ball
+    const best = new THREE.Vector3();
+    let y = you(2.6);
+    hit(y, 0.25, (act) => act && !act.resolved && y.a.idealContact(best));
+    for (const [dx, dy] of [
+      [0, -0.95],
+      [-0.6, -0.6],
+    ]) {
+      y = you(2.6);
+      const to = { x: best.x + dx, y: best.y + dy, z: best.z };
+      let gap = Infinity;
+      let short = 0;
+      let swung: Action | null = null;
+      y.s.send({ from: { x: to.x - 3, y: 2.6, z: to.z }, to, time: 0.7 }, { athlete: null, kind: 'set', side: 1 });
+      hit(y, 0.25, (act) => {
+        if (!act?.resolved || swung) return;
+        swung = act;
+        short = y.a.idealContact(new THREE.Vector3()).distanceTo(act.contactPoint);
+        gap = y.v.rig.bones.handR.localToWorld(new THREE.Vector3(0, -y.v.rig.dims.palm, 0)).distanceTo(act.contactPoint);
+      });
+      expect(swung!.miss).toBeFalsy();
+      expect(short).toBeGreaterThan(0.65);
+      expect(gap, `${dx} ${dy}`).toBeLessThan(0.16);
     }
   });
 

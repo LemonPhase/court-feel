@@ -2467,7 +2467,8 @@ export class AthleteView {
           this.shrug(s, _a.y);
           const shoulder = this.shoulderWorld(s, _f1);
           _cq1.copy(_q).invert();
-          if (tr <= swung.contactT + V.meet) {
+          // (missed, it goes on the way it was going: the play has the point it swung at in the hand now, not at the ball)
+          if (tr <= swung.contactT + V.meet && !swung.miss) {
             // (from where the shoulder will be by then, the way the trunk is going: aimed from where it is now, the
             // arm rushes ahead to the ball, waits for the body there, and has no speed left at the hit)
             const was = this.serveWas;

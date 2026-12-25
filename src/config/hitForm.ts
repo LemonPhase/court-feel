@@ -301,8 +301,8 @@ export const HIT_FORM = {
   loose: { swing: 24, most: 12, gives: 0.35, from: 0.12, over: 0.3, rate: 9 },
   /** how it comes in over what the body was doing, and goes (s): into the run, out of it, out into another action, once it is landed */
   ease: { in: 0.18, yours: 0.03, out: 0.25, cut: 0.1, done: 0.24 },
-  /** the hand goes onto the ball over this share of the swing, and comes off it in this long (s); not onto one further than `reach` (m: all of it, none) from where they hit best. The elbow turns as fast as the arm likes until `whips` after it (s) */
-  onBall: { from: 0.3, off: 0.16, reach: [0.55, 1] as const, whips: 0.03 },
+  /** the hand goes onto the ball over this share of the swing, and comes off it in this long (s); not onto one `beyond` m further than any they can hit. The elbow turns as fast as the arm likes until `whips` after it (s) */
+  onBall: { from: 0.3, off: 0.16, beyond: 0.12, whips: 0.03 },
   openHand: { from: 0.4, over: 0.2, after: 0.14, ease: 0.25 },
   /** how far the hand is from the net at the hit (m) for the short follow-through, and for a full one */
   room: [0.35, 0.95],

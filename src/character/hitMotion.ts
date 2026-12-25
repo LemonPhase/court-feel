@@ -1,8 +1,10 @@
 import * as THREE from 'three';
 import {
+  ASSIST,
   BALL,
   BLOCK,
   CHARACTER,
+  CONTACT,
   COURT,
   HIT_FORM,
   PLAYER,
@@ -96,6 +98,10 @@ export class HitMotion extends BodyMotion {
   /** a player's own: it begins with the plant, nobody knew of it before. Its arms go at once, the trunk comes round into it (`eased`: 0..1) */
   private own = false;
   private eased = 0;
+  /** ...or only in the air (a ball of theirs coming over, wound up for off the floor): it comes in where it would be by then */
+  private aloft = false;
+  /** the jump they are in is one to block (`blocks`) */
+  private blocking = false;
   /** the ball it swings at is one it can reach (0..1): the hand goes onto no other */
   private meets = 1;
   /** the last cue, for the forecast */
@@ -140,15 +146,16 @@ export class HitMotion extends BodyMotion {
       !!cue &&
       (a.state === 'load' ||
         (a.state === 'ground' && now >= cue.plan.tStart - F.ease.in && now < cue.plan.tc && !(cue.lost && now > cue.plan.tPress)));
-    const own = !cue && up && !this.blocks() && a.isUser && a.airIntent === 'attack' && a.serving === null && a.lastAction?.kind !== 'toss';
+    this.blocking = up && this.blocks(now);
+    const own = !cue && up && !this.blocking && a.isUser && a.airIntent === 'attack' && a.serving === null && a.lastAction?.kind !== 'toss';
     if (!this.mine && !other && (goes || own)) this.begin(now);
     if (!this.style) return;
     if (this.mine) this.over(cue, other, now);
     // (a run-up starts at its first pose, eased in: it does not run up to it from nothing. Yours comes out of your run)
-    const first = this.fresh && !this.own;
+    const first = this.fresh && (!this.own || this.aloft);
     this.moments(cue, now, dt);
     const e = F.ease;
-    this.w = clamp01(this.w + dt / (this.mine ? (this.own ? e.yours : e.in) : -this.leaving));
+    this.w = clamp01(this.w + dt / (this.mine ? (this.aloft ? e.cut : this.own ? e.yours : e.in) : -this.leaving));
     this.eased = clamp01(this.eased + dt / e.in);
     if (!this.mine && this.w <= 0) {
       this.reset();
@@ -167,12 +174,18 @@ export class HitMotion extends BodyMotion {
     return Math.min(this.w, this.eased);
   }
 
-  /** a jump of yours that is a block's: at the net under a ball that is theirs, as `AthleteView.stepToBlock` has it, and to the floor once you have blocked in it */
-  private blocks(): boolean {
+  /**
+   * A jump of yours that is a block's: your hands are asked for in it, or it is loaded at the net under a ball that is
+   * theirs (as `AthleteView.stepToBlock` has it). It stays one until they are down, whatever the ball does, unless you wind up to hit.
+   */
+  private blocks(now: number): boolean {
     const a = this.a;
+    const act = a.action;
+    if (act?.kind === 'windup' || act?.kind === 'swing') return false;
+    if (this.blocking || act?.kind === 'block') return true;
     const last = a.lastAction;
-    if (a.action) return a.action.kind === 'block';
-    if (a.state === 'air' && last?.kind === 'block' && Math.max(last.releaseT, last.contactT) >= a.takeoffT) return true;
+    const since = a.state === 'load' ? now - a.loadT : a.takeoffT - PLAYER.loadMax;
+    if (last?.kind === 'block' && Math.max(last.releaseT, last.contactT) >= since) return true;
     return Math.abs(a.pos.z) < BLOCK.netMax && a.lookAt.z * a.side < 0;
   }
 
@@ -188,6 +201,7 @@ export class HitMotion extends BodyMotion {
     const ms = Math.round(now * 1000);
     MANNER.forEach((k, i) => (this.m[k] = vary.habit * spread2(a.id, 3, 10 + i) + (1 - vary.habit) * spread2(a.id, ms, 40 + i)));
     this.own = !this.cue;
+    this.aloft = this.own && a.state === 'air';
     // (from nothing, not from how the last one ended)
     if (this.own) this.pose.fill(0);
     if (this.own) HIT_FORM.yours.arm.forEach((x, c) => (this.pose[HIT + c] = this.pose[OFF + c] = x));
@@ -231,7 +245,7 @@ export class HitMotion extends BodyMotion {
     const up = riseTime(a.state === 'air' ? a.jumpH : a.computeJumpHeight());
     if (act?.kind === 'swing' && act !== this.swing && this.plantAt < Infinity) {
       this.swing = act;
-      this.slip = T.hit - act.contactT;
+      this.slip = this.fresh ? 0 : T.hit - act.contactT;
       this.room = smoothstep(F.room[0], F.room[1], Math.abs(act.contactPoint.z));
       this.compose();
     }
@@ -261,14 +275,14 @@ export class HitMotion extends BodyMotion {
     this.fresh = false;
   }
 
-  /** how much of a ball in reach the one it swings at will be (0..1), from where the body will be then (`HIT_FORM.onBall.reach`) */
+  /** how much of a ball in reach the one it swings at will be (0..1), from where the body will be then: all of it if the play can hit it (`HIT_FORM.onBall.beyond`) */
   private reaches(s: Action, now: number): number {
     const a = this.a;
     const left = Math.max(0, s.contactT - now);
     _at.copy(a.rpos).addScaledVector(a.vel, left);
     if (a.state === 'air') _at.y -= 0.5 * BALL.gravity * left * left;
-    const [near, far] = HIT_FORM.onBall.reach;
-    return 1 - smoothstep(near, far, a.idealContact(_top, _at).distanceTo(s.contactPoint));
+    const most = CONTACT.spikeReachStretch + ASSIST.reachBonus;
+    return 1 - smoothstep(most, most + HIT_FORM.onBall.beyond, a.idealContact(_top, _at).distanceTo(s.contactPoint));
   }
 
   /** until the feet are down (s), in the air */
