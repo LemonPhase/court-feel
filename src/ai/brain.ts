@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { AiTuning } from '../config';
+import { PLAYER, type AiTuning } from '../config';
 import { clamp, smooth01, wrapAngle, yawFromDir } from '../core/mathx';
 import type { Athlete } from '../game/athlete';
 
@@ -39,8 +39,9 @@ export function moveTo(
  * facing `face` turns the hips to `back` off the way: a side step, or a cross step with the eyes
  * still on the ball. Of the two sides it takes the one nearer `face` and the body (`yaw`) together,
  * so a move straight away from what it watches keeps the side it opened to rather than flipping
- * every step. Over the last `square` m to two of it they square up to `face` as they settle (no
- * snap on arrival).
+ * every step. The hips open as far as the move is long: all the way for one of `open` m or more, not
+ * at all for the last `square` m, so they square up to `face` as they settle (no snap on arrival, and
+ * no throwing the hips out and back for one step).
  */
 export function stepFacing(F: AiTuning['footwork'], face: number, dx: number, dz: number, d = Math.hypot(dx, dz), yaw = face): number {
   if (d <= F.square) return face;
@@ -50,7 +51,7 @@ export function stepFacing(F: AiTuning['footwork'], face: number, dx: number, dz
   const left = wrapAngle(way + F.back);
   const right = wrapAngle(way - F.back);
   const hips = cost(left) <= cost(right) ? left : right;
-  return wrapAngle(face + wrapAngle(hips - face) * smooth01((d - F.square) / F.square));
+  return wrapAngle(face + wrapAngle(hips - face) * smooth01((d - F.square) / (F.open - F.square)));
 }
 
 /** `from` turned towards `to`, by at most `max` rad either way */
@@ -77,6 +78,22 @@ export function faceToward(a: Athlete, x: number, z: number): number {
 
 /** near enough to the net to go up and block (`AI.blockNet`): nobody blocks from out in the court */
 export const atNet = (a: Athlete) => Math.abs(a.pos.z) <= a.ai.blockNet;
+
+/**
+ * When a blocker `d` m from its spot along the net leaves the floor, if it means to press at `press`:
+ * not before now, and not before it has run within `reach` m of the spot (Infinity: only once the
+ * attack at `tc` is hit, so it stays down). For the animator (`BlockPlan`).
+ */
+export function upAt(a: Athlete, now: number, press: number, d: number, reach: number, tc: number): number {
+  // (up to speed from what it has, then at a run)
+  const { accel, approachSpeed: top } = a.stats;
+  const s = Math.max(0, d - reach);
+  const v = Math.min(a.speed, top);
+  const ramp = (top * top - v * v) / (2 * accel);
+  const near = now + (s < ramp ? (Math.sqrt(v * v + 2 * accel * s) - v) / accel : (top - v) / accel + (s - ramp) / top);
+  const at = Math.max(press, near);
+  return at > tc ? Infinity : at + PLAYER.loadMin;
+}
 
 /** the yaw facing the net from a side */
 export const netYaw = (side: 1 | -1) => (side === 1 ? 0 : Math.PI);

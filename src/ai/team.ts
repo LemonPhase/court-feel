@@ -9,6 +9,7 @@ import type { AiHost, Brain } from '../game/brains';
 import { applyCalls, callOptions, runCalls, sideLane, syncRuns, type CallHitters } from '../game/callRuns';
 import { COMBOS, type Combo } from '../game/combos';
 import { diveReach } from '../game/dive';
+import { platformArrival } from '../game/firstTouch';
 import { routeVia, steerVia } from '../game/netRoute';
 import type { TeamPlayView } from '../game/routes';
 import { clashes, clashWith, SETTER_KEYS, SetterCalls, type SetterKey } from '../game/setterCalls';
@@ -198,6 +199,8 @@ export class TeamPlayer implements Brain {
   readonly server: ServerBrain;
   /** this ball's platform timing error, a standard normal draw: one a ball, drawn with the form */
   private errDraw = 0;
+  /** this ball will be met up where an easy one is (`CONTACT.passHeight`): there is time to be under it there */
+  private waist = false;
   /** the high ball this hitter sets back over with the hands (out of system: `AI.outOfSystemFree`) */
   setOverFor: Touch | null = null;
   /** this ball, out of reach, is dived for anyway (decided once a ball) */
@@ -217,6 +220,11 @@ export class TeamPlayer implements Brain {
   private look: number | null = null;
   /** turned to run to its spot in play (`AI.footwork.keep`) */
   private running = false;
+  /** the spot it turned to run to: another one is looked at afresh */
+  private readonly ranTo: Spot = { x: 0, z: 0 };
+  /** turned to run at the ball it is sent to (`AI.chase`), and the touch it was sent off */
+  private turned = false;
+  private turnedFor: Touch | null = null;
   /** turned to jog back to its spot between points (`AI.between`) */
   private jogging = false;
   /** their hit it is to be stopped for, split step loaded, wherever it has got to (the middle back on a seam: `TeamAI.readBlockSeam`); 0: none */
@@ -381,6 +389,7 @@ export class TeamPlayer implements Brain {
     // (a player running a ball down is up and going flat out, never low)
     const chasing = (this.job === 'receive' || this.job === 'free' || this.job === 'set') && a.cmd.sprint;
     const passing = (this.job === 'receive' || this.job === 'free') && !this.hands;
+    a.sent = this.job === 'receive' || this.job === 'free';
     a.low = !chasing && (passing || g.simTime - this.coverT < this.ai.cover.react + 0.3) ? 1 : 0;
     // a platform put out for a ball this player is no longer sent to (someone else took it, it never
     // came, the rally is over) comes back in: nobody runs around in a passing crouch
@@ -395,6 +404,12 @@ export class TeamPlayer implements Brain {
       g.simTime - open.t0 > this.ai.passDrop
     )
       a.endAction();
+    // a passer stays on the pass until the ball is on its way: nobody plays a ball and is gone in the same step
+    // (`PLAYER.afterPass`)
+    if ((a.state === 'ground' || a.state === 'land') && a.outOfPass(g.simTime) <= 0) {
+      stop(a, a.yaw);
+      return;
+    }
     // given the ball to play while running in for a set that isn't coming: the approach is broken off
     if (this.hitter?.phase === 'approach' && (this.job === 'receive' || this.job === 'free')) this.hitter.reset();
     // an attack in progress always finishes, whatever the coordinator says
@@ -526,7 +541,12 @@ export class TeamPlayer implements Brain {
     // further than a shuffle is worth (#133: "they walk, because there is time"); once turned,
     // they keep running until nearly there (`AI.footwork.keep`)
     const turnAt = hurry ? this.ai.chase.turn : this.ai.footwork.run;
-    this.running = !dig && pace >= 1 && d > turnAt + (this.running ? -this.ai.footwork.keep : this.ai.footwork.keep);
+    // (to that spot: sent to another one, it looks at that way afresh)
+    const F = this.ai.footwork;
+    const on = this.running && Math.hypot(this.spot.x - this.ranTo.x, this.spot.z - this.ranTo.z) < F.open;
+    this.running = !dig && pace >= 1 && d > (on ? Math.min(F.until, turnAt - F.keep) : turnAt + F.keep);
+    this.ranTo.x = this.spot.x;
+    this.ranTo.z = this.spot.z;
     if (pace < 1) moveTo(a, this.spot.x, this.spot.z, { face: look, arrive: 0.6, sprintDist: Infinity, urgency: pace });
     else if (this.running) moveTo(a, this.spot.x, this.spot.z, { arrive: 0.6, sprintDist: turnAt });
     // nearer, a shuffle or a side step, facing the ball (a defender reading their set: at full
@@ -559,7 +579,10 @@ export class TeamPlayer implements Brain {
     // resolve first: the closest approach happens as the ball drops past the platform
     if (a.action?.kind === 'pass' && !a.action.resolved) {
       g.contact.tryPass(a, a.action);
-      if (now - a.action.t0 > 1.2) a.endAction();
+      const out = now - a.action.t0;
+      // (one that has gone by is let go: the arms come in, and the eyes follow it)
+      const gone = a.action.form === 'platform' && out > this.ai.passDrop && g.contact.passGap(a, this.ai.goFor.past) > this.ai.goFor.short;
+      if (out > 1.2 || gone) a.endAction();
     }
     // committed to a dive: the slide does the rest
     if (a.state === 'dive') return;
@@ -599,6 +622,7 @@ export class TeamPlayer implements Brain {
       const deep = this.team.touches >= 2 && this.b.z * a.side > this.ai.freeOver.bumpFrom;
       this.hands = ok && (over || (!deep && g.rng.next() < this.ai.overhand.share));
       this.errDraw = g.rng.gauss();
+      this.waist = false;
     }
     // our ball out wide in their free zone (FIVB 10.1.2): played back with the platform, from over there
     const chase = g.chase;
@@ -607,12 +631,27 @@ export class TeamPlayer implements Brain {
     let tArr = hands ? pred.descendThrough(a.height + 0.17, now) : -1;
     if (tArr > 0) pred.posAt(tArr, this.b);
     else hands = false;
+    // when the ball is on the arms, for the platform to go out by
+    let tMet = tArr;
     if (!hands) {
-      tArr = pred.descendThrough(a.height * 0.34 + 0.05, now);
-      if (tArr > 0) pred.posAt(tArr, this.b);
-      else if (pred.landT > now) {
+      tArr = tMet = platformArrival(pred, a.height, now);
+      if (tArr > 0) {
+        pred.posAt(tArr, this.b);
+        // an easy ball there is no time to be under at the waist is taken lower, a moment later
+        // (settled by the time the platform goes out)
+        const { slack, pace, settled } = this.ai.pick.waist;
+        const left = tArr - TIMING.passLead - now;
+        const run = Math.hypot(this.b.x - a.pos.x, this.b.z + 0.45 * a.side - a.pos.z);
+        if (left > settled) this.waist = run < slack + left * a.stats.shuffleSpeed * pace;
+        if (!this.waist) {
+          tArr = platformArrival(pred, a.height, now, false);
+          pred.posAt(tArr, this.b);
+          // (still on the way there, it is met anywhere from the waist down)
+          tMet = (tMet + tArr) / 2;
+        }
+      } else if (pred.landT > now) {
         // already under platform height (a dribble off the tape, a low deflection): dig it where it lands
-        tArr = pred.landT;
+        tArr = tMet = pred.landT;
         this.b.x = pred.land.x;
         this.b.z = pred.land.z;
       } else {
@@ -732,9 +771,14 @@ export class TeamPlayer implements Brain {
         sz = to.z;
       }
     } else sz = a.side * Math.max(this.ai.dive.net * 0.5, sz * a.side);
-    // far from the spot: turn and run (no backpedalling after a tip), face the net again on arrival;
+    // far from the spot with no time for a side step: turn and run (no backpedalling after a tip), facing the ball
+    // again on arrival. With the time, or near, a side step with the chest to the ball. Once turned it stays turned
+    // until it is near: the hips don't go out and back over one step
     // sprint whenever a shuffle would not get there with the platform ready in time
-    const d = moveTo(a, sx, sz, { face: dist < 1.1 ? face : undefined, arrive: 0.35, sprintDist: 1e9 });
+    if (this.turnedFor !== lt) this.turned = false;
+    this.turnedFor = lt;
+    this.turned = dist > this.ai.chase.near && (this.turned || (dist > this.ai.chase.turn && needSpeed > a.stats.shuffleSpeed));
+    const d = moveTo(a, sx, sz, { face: this.turned ? undefined : face, arrive: 0.35, sprintDist: 1e9 });
     a.cmd.sprint = dist > 0.9 && needSpeed > a.stats.shuffleSpeed * 0.75;
     // (one draw a ball: drawn again every step, the press came on the first step whose draw was early
     // enough, so the AI's platform was nearly always early, and more so the faster the ball)
@@ -743,7 +787,14 @@ export class TeamPlayer implements Brain {
     const pressure = lt?.kind === 'serve' ? this.ai.passPressure : this.ai.digPressure;
     const drawn = this.errDraw * (0.03 + (1 - skill) * 0.12) * (1 + pressure * fast) - (d > 0.8 ? 0.1 : 0);
     const err = Math.min(drawn, lead - this.ai.passLatest);
-    if (!busy && !(act?.kind === 'pass' && !act.resolved) && now >= tArr - lead + err && onFoot) {
+    if (
+      !busy &&
+      !(act?.kind === 'pass' && !act.resolved) &&
+      now >= tMet - lead + err &&
+      onFoot &&
+      // (nobody puts a platform out for a ball that is not coming anywhere near it)
+      (hands || g.contact.passGap(a, Math.max(tMet - now, 0) + this.ai.goFor.past) <= this.ai.goFor.short)
+    ) {
       const p = a.startAction('pass', now);
       p.form = hands ? 'hands' : 'platform';
     }
@@ -2643,12 +2694,16 @@ export class TeamAI {
         }
       }
     }
+    // (our own set is read a moment after it, `AI.cover.read`: until then nobody leaves the spot they are on, for a base
+    // spot they would be called off again to cover the hitter)
+    const setSeen = !(live && lt?.kind === 'set' && lt.side === this.side && now - lt.t < this.ai.cover.read);
     // assign everyone else to the formation (hitters get 'attack' in offense)
     const attackFlying = live && lt && lt.side !== this.side && (lt.kind === 'spike' || lt.kind === 'tip');
     for (const [slot, a] of this.players) {
       if (a.isUser || jobs.has(a)) continue;
       const held = attackFlying ? this.brains.get(a)?.readSpot : null;
-      const spot = held ?? this.anchor(form, slot, a);
+      const b = this.brains.get(a);
+      const spot = held ?? (!setSeen && b?.job === 'base' ? b.spot : this.anchor(form, slot, a));
       if (form === 'offense' && (slot === 'OH1' || slot === 'MB' || slot === 'OPP' || slot === 'OH2')) setJob(a, 'attack', spot);
       else setJob(a, 'base', spot);
     }

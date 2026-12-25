@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { FX } from '../config';
-import { lerp, smooth01 } from '../core/mathx';
+import { angleLerp, lerp, smooth01 } from '../core/mathx';
 import { BONE_ORDER } from '../character/rig';
 import type { AthleteView } from '../character/athleteView';
 
@@ -323,7 +323,8 @@ export class Replay {
       const ob = (b * this.maxAthletes + i) * PER_ATHLETE;
       const d = this.data;
       v.root.position.set(this.lerp(d[oa], d[ob], u), this.lerp(d[oa + 1], d[ob + 1], u), this.lerp(d[oa + 2], d[ob + 2], u));
-      v.root.rotation.y = this.lerp(d[oa + 3], d[ob + 3], u);
+      // (the short way round: the team facing +z stands on the seam of the angles, and span right round between two frames of it)
+      v.root.rotation.y = angleLerp(d[oa + 3], d[ob + 3], u);
       v.rig.bones.hips.position.set(
         this.lerp(d[oa + 4], d[ob + 4], u),
         this.lerp(d[oa + 5], d[ob + 5], u),

@@ -619,13 +619,15 @@ describe('a league against your team (all-AI Mini Rally, 900 s a level, your slo
   });
 
   it('against a Rec side a decent hit scores: their block is small and soft and their diggers shank it', () => {
-    // (your slot is a Pro stand-in: it hits as well as it can)
-    expect(share(rec.you.kills, rec.you.attacks)).toBeGreaterThan(0.6);
-    expect(share(rec.you.kills, rec.you.attacks)).toBeGreaterThan(share(pro.you.kills, pro.you.attacks));
-    // (hardly ever stuffed: about 20 attacks of yours a run, so one stuff is 5%. The level card has
-    // Rec at about 2%: a block that is late and soft still meets a ball now and then)
-    expect(rec.you.stuffed / rec.you.attacks).toBeLessThan(0.1);
-  });
+    // (your slot is a Pro stand-in: it hits as well as it can. You attack about 15 to 20 times in one
+    // run, and one run in six or so then kills under 60% by luck. Over 48 runs it is 71% to 73%, so an hour)
+    const you = poolCards([rec, ...[2024, 11, 99].map((seed) => playLevel('rec', 900, seed))]).you;
+    expect(share(you.kills, you.attacks)).toBeGreaterThan(0.6);
+    expect(share(you.kills, you.attacks)).toBeGreaterThan(share(pro.you.kills, pro.you.attacks));
+    // (hardly ever stuffed. The level card has Rec at about 2%: a block that is late and soft still meets
+    // a ball now and then)
+    expect(you.stuffed / you.attacks).toBeLessThan(0.1);
+  }, 60_000);
 
   it('at Rec both teams pass well: most sets are in system', () => {
     expect(share(rec.yours.inSystem, rec.yours.sets)).toBeGreaterThan(0.6);

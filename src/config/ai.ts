@@ -253,7 +253,9 @@ export const AI = {
    * received in lanes: a passer's run forward, to a ball coming down in front of them, counts only
    * `lane` of its length when choosing who takes it, so a serve short of the middle passer is theirs
    * and not the passer's two metres to the side of it (MatusGib, 2026-11-15: "it is right in front
-   * of them").
+   * of them"). An easy ball is met up at the waist (`CONTACT.passHeight`) by a player who can be under it in
+   * time at `waist.pace` of their shuffling speed, but for the last `waist.slack` m; any other is taken lower,
+   * a moment later. Which of the two is settled `waist.settled` s before the platform goes out.
    */
   pick: {
     seam: 0.15,
@@ -266,6 +268,7 @@ export const AI = {
     call: 0.4,
     dive: 0.5,
     lane: 0.3,
+    waist: { slack: 0.15, pace: 0.6, settled: 0.05 },
   },
   /**
    * An AI free ball over (a third ball nobody can attack) goes where it is hard to play: deep to a
@@ -763,8 +766,17 @@ export const AI = {
     net: 0.6,
     along: 0.3,
   },
-  /** a platform put out for a ball the player is no longer sent to is dropped after this long (s) */
+  /** a platform put out for a ball the player is no longer sent to, or that has gone by them, is dropped after this long (s) */
   passDrop: 0.35,
+  /**
+   * Which balls a player puts the platform out for: one that stays at most `short` m out of reach of the arms, on the way there
+   * and `past` s after it goes by. That is a near miss. Any further out they run for it, pull up and watch it. Before, the
+   * platform went out on the clock alone, wherever the ball was: 123 of the 441 put out on the feet in eight all-AI games of five
+   * minutes met nothing, half of them for a ball half a metre or more out of reach and some for one 7 m away. Of the 318 that
+   * did meet it, 314 were within 0.3 m of it (MatusGib, 2026-12-23: "players attempt to play the ball with unnaturally quick
+   * movements but don't reach").
+   */
+  goFor: { short: 0.3, past: 0.15 },
   /**
    * Situations (src/ai/situation.ts; F3 shows the one each team is in). Players with no job of
    * their own move with the play instead of waiting on a fixed formation spot:
@@ -822,16 +834,21 @@ export const AI = {
    * a player turns and runs, facing where they are going, flat out and upright; nearer, they
    * square up to the net (or to their set). Shuffling sideways at the net's angle is for short
    * moves ("turn and run" beyond a couple of steps: blocking and defence footwork, section 8 of
-   * the AI movement notes).
+   * the AI movement notes). A passer or a digger turns for a ball that far off only if a side step
+   * would be late for it, and stays turned to `near` m of it: they turned to run for every ball more
+   * than 1.1 m away and straight back, 100° out and in within half a second for one step across
+   * (MatusGib, 2026-12-23: "a lot of micro adjustments with their entire body rotating last second").
    */
-  chase: { turn: 1.5 },
+  chase: { turn: 1.5, near: 1.1 },
   /**
    * Footwork: nobody runs backwards (MatusGib, 2026-12-03: "running backwards on serve receive
    * should not be a thing, and in serve receive + defence lateral and slight backwards movement
    * should be done with a side step"). A player moving to a spot whose way is more than `back` rad
    * (about 100°) from where they want to face turns the hips just enough to side-step or cross-step
-   * it, eyes still on the ball, on the side nearer that facing; over the last `square` m to twice that
-   * they square up to it, and settle (Japanese coaching sources: for a ball one or two steps
+   * it, eyes still on the ball, on the side nearer that facing. The longer the way, the further the hips
+   * open: all of that for `open` m or more, none for the last `square` m, so they square up as they
+   * settle and a single step back is taken facing the ball (before, the hips were thrown out and back
+   * for it: MatusGib, 2026-12-23, "hard rotations") (Japanese coaching sources: for a ball one or two steps
    * back, small steps with the chest to the front; further back, "turn diagonally and cross-step,
    * eyes on the ball", get behind it, stop and face it to play it; a lateral move of about 2 m is
    * side-stepped, faster than a crossover: abc-volleyball.com back-pedal-technique,
@@ -841,9 +858,10 @@ export const AI = {
    * One that has turned to run keeps running until `keep` m short of where it turned (and one
    * shuffling keeps shuffling until it is that much past it), so a spot sliding to and fro across the
    * line doesn't flip the body between its run and the ball every few ticks (MatusGib, 2026-12-03:
-   * "players seem to teleport in place"). Our number: half a stride either side.
+   * "players seem to teleport in place"). Our number: half a stride either side. It never runs on past
+   * `until` m from the spot, and sent to another spot, `open` m or more away, it looks at that way afresh.
    */
-  footwork: { back: 1.75, square: 0.5, run: 4.0, keep: 0.5 },
+  footwork: { back: 1.75, square: 0.5, open: 2.0, run: 4.0, keep: 0.5, until: 1.5 },
   /**
    * Eyes on the ball (MatusGib, 2026-12-03: "players should always look at the ball, unless that is
    * physically unrealistic"). A player with no reason to face anywhere else turns the body towards

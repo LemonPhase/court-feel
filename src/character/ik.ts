@@ -85,6 +85,16 @@ export function twoBoneIK(
   return over;
 }
 
+/**
+ * How far a limb of length `max` goes for something `d` away: all of the way up to `soft` of its length, then less and less of
+ * the rest, so it never locks. (In the last centimetre before it is straight, the joint in its middle moves ten times as far.)
+ */
+export function softReach(d: number, max: number, soft: number): number {
+  const from = soft * max;
+  const rest = max - from;
+  return d <= from ? d : from + rest * (1 - Math.exp(-(d - from) / rest));
+}
+
 const _m = new THREE.Matrix4();
 const _x = new THREE.Vector3();
 const _y = new THREE.Vector3();

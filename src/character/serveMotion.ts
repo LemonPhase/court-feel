@@ -1,11 +1,10 @@
 import * as THREE from 'three';
 import { BALL, PLAYER, SERVE_FORM, type ServeDraw, type ServeKey, type ServeKind, type ServeMoment, type ServeTossHand } from '../config';
-import { clamp, clamp01, damp, lerp, smooth01, smoothstep, wrapAngle } from '../core/mathx';
+import { clamp, clamp01, damp, hash01, lerp, smooth01, smoothstep, spread2, wrapAngle } from '../core/mathx';
 import { riseTime } from '../game/approach';
 import { paceAt, runStyle } from '../game/serveRun';
 import type { Action, Athlete, ServeCue } from '../game/athlete';
 import { dimsFor, type RigDims } from '../game/proportions';
-import { hash01, spread2 } from './setMotion';
 
 /**
  * A serve as the body does it, from the ball in the hands to walking on into the court (`SERVE_FORM`).

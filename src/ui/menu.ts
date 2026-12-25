@@ -25,7 +25,7 @@ import {
   type Settings,
   type VenueId,
 } from '../config';
-import { BUILD_LABEL } from '../core/build';
+import { BUILD, BUILD_LABEL } from '../core/build';
 import { isCustomBody, resolveBody, setBodyValue, spikeReach, topSpikeKmh } from '../game/body';
 import { isModeId, MODE_INFO, type ModeId } from '../game/modes/mode';
 import type { Lesson } from '../game/tutorial';
@@ -34,12 +34,15 @@ import { athleteStats } from './athleteStats';
 import { ALL_CONTROLS, COMING_FORMATS, DRILL_INFO, HITTERS, PLAY_MODES, SETTER_CALLS, TRAIN_MODES, type KeyHint } from './drillInfo';
 import { ICONS, type IconName } from './icons';
 import { buildPlayDesigner } from './playDesigner';
+import { releasesUpTo, whatsNewDue, type Release } from './whatsNew';
 
 /** the start screen's sections */
 type View = 'home' | 'train' | 'play' | 'learn';
 /** the full-screen sheets that open over the start screen or the pause menu */
-type SheetId = 'settings' | 'athlete' | 'plays';
-const SHEET_NAME: Record<SheetId, string> = { settings: 'Settings', athlete: 'Athlete', plays: 'Plays' };
+type SheetId = 'settings' | 'athlete' | 'plays' | 'news';
+const SHEET_NAME: Record<SheetId, string> = { settings: 'Settings', athlete: 'Athlete', plays: 'Plays', news: "What's new" };
+/** the version whose What's new was last shown in this browser */
+const NEWS_KEY = 'courtfeel.whatsNew';
 
 const NAV: readonly { id: View; label: string }[] = [
   { id: 'home', label: 'Home' },
@@ -220,6 +223,8 @@ export class Menu {
   private serveGo = new Map<ServeKind, HTMLButtonElement>();
 
   private settingsOpen = false;
+  /** the releases the What's new sheet shows when it opens */
+  private news: Release[] = [];
   /** the Settings group in view: it is kept while the menu lives, so Settings reopens where it was left */
   private settingsTab = 0;
   /** the open Settings sheet's rows that show more than their own setting (the help level): redrawn on every change */
@@ -401,12 +406,27 @@ export class Menu {
     tag.setAttribute('aria-expanded', 'false');
     const tip = h('div', 'beta-tip');
     tip.id = 'beta-tip';
-    tip.setAttribute('role', 'tooltip');
     tip.append(
       txt('b', '', 'Really early beta'),
       txt('span', '', 'Court Feel is still being built: expect rough edges, and things will change.'),
     );
+    // the notes of this build and the ones before, opened again by hand
+    if (releasesUpTo(BUILD.version).length) {
+      const news = btn('ghost-btn quiet beta-news', "What's new");
+      news.onclick = () => {
+        open(false);
+        this.openNews(tag);
+      };
+      tip.append(news);
+      // Tab on the tag opens the note before the focus moves, so it lands on What's new. Shown by :focus-visible
+      // alone, the note hid as the focus left the tag, before the button could take it, and the focus fell to the page
+      tag.addEventListener('keydown', (e) => {
+        if (e.key === 'Tab' && !e.shiftKey) open(true);
+      });
+    }
+    // a disclosure, not a tooltip: the note holds a button
     tag.setAttribute('aria-describedby', tip.id);
+    tag.setAttribute('aria-controls', tip.id);
     const open = (on: boolean) => {
       wrap.classList.toggle('open', on);
       tag.setAttribute('aria-expanded', String(on));
@@ -416,9 +436,15 @@ export class Menu {
     window.addEventListener('pointerdown', (e) => {
       if (wrap.classList.contains('open') && !wrap.contains(e.target as Node)) open(false);
     });
-    wrap.addEventListener('focusout', () => open(false));
+    // only when the focus leaves the note too: a tap or a Tab onto What's new moves it from the tag to the button
+    wrap.addEventListener('focusout', (e) => {
+      if (e.relatedTarget && !wrap.contains(e.relatedTarget as Node)) open(false);
+    });
     wrap.addEventListener('keydown', (e) => {
-      if (e.key === 'Escape') open(false);
+      if (e.key !== 'Escape') return;
+      open(false);
+      // the note is kept up while its button has the focus: Esc takes it back to the tag
+      if (tip.contains(document.activeElement)) tag.focus({ preventScroll: true });
     });
     wrap.append(tag, tip);
     return wrap;
@@ -588,6 +614,19 @@ export class Menu {
     const view = h('section', 'view view-home');
     const col = h('div', 'home-col');
     col.append(h('div', 'logo', '<span>COURT</span><b>FEEL</b>'), txt('div', 'tagline', 'Approach. Plant. Explode. Feel every contact.'));
+
+    // the update's notes, in sight on every visit: under the Beta tag alone nobody found them, and a phone held upright has no tag
+    const latest = releasesUpTo(BUILD.version)[0];
+    const news = btn('home-news');
+    news.append(
+      txt('span', 'home-news-tag', "What's new"),
+      txt('span', 'home-news-v', `v${latest.version}`),
+      txt('span', 'home-news-t', latest.title),
+      txt('span', 'home-news-go', '›'),
+    );
+    news.lastElementChild!.setAttribute('aria-hidden', 'true');
+    news.onclick = () => this.openNews(news);
+    col.append(news);
 
     // the first visit: the lesson offered on its own, with one way past it
     const w = h('div', 'welcome');
@@ -1226,6 +1265,40 @@ export class Menu {
     return this.settingsOpen;
   }
 
+  /**
+   * What's new, once per version: on the start screen only (never over a drill, which a link can
+   * open straight away; it waits for the menu), and never on a first visit, where the lesson comes
+   * first. Who sees what, and what is written down, is `whatsNewDue`'s (src/ui/whatsNew.ts).
+   */
+  showWhatsNewIfDue(): void {
+    if (this.start.style.display === 'none' || this.settingsOpen) return;
+    let lastSeen: string | null = null;
+    try {
+      lastSeen = localStorage.getItem(NEWS_KEY);
+    } catch {
+      /* storage blocked: read as none yet. The write below fails too, so nothing shows */
+    }
+    const remember = (version: string): boolean => {
+      try {
+        localStorage.setItem(NEWS_KEY, version);
+        return true;
+      } catch {
+        // storage full or blocked: unwritten notes would show on every visit, so whatsNewDue shows none
+        return false;
+      }
+    };
+    const list = whatsNewDue({ lastSeen, build: BUILD.version, played: this.played, lesson: this.cb.tutorialOffer() }, remember);
+    if (!list.length) return;
+    this.news = list;
+    this.openSheet('news');
+  }
+
+  /** every release up to this build, opened by hand (from Home or the Beta note) */
+  private openNews(opener: HTMLElement): void {
+    this.news = releasesUpTo(BUILD.version);
+    this.openSheet('news', opener);
+  }
+
   // ---------------------------------------------------------------- sheets
 
   openSettings(opener?: HTMLElement): void {
@@ -1237,15 +1310,25 @@ export class Menu {
     if (!this.settingsOpen) this.settingsOpener = opener ?? null;
     this.sheet.dataset.sheet = id;
     this.sheet.setAttribute('aria-label', SHEET_NAME[id]);
-    this.sheet.replaceChildren(id === 'settings' ? this.buildSettings() : id === 'athlete' ? this.buildAthlete() : this.buildPlays());
+    this.sheet.replaceChildren(
+      id === 'settings'
+        ? this.buildSettings()
+        : id === 'athlete'
+          ? this.buildAthlete()
+          : id === 'news'
+            ? this.buildNews()
+            : this.buildPlays(),
+    );
     this.sheet.style.display = 'flex';
     this.settingsOpen = true;
     // the screens underneath are out of reach while it is open (Tab stays in the sheet)
     this.start.inert = true;
     this.pause.inert = true;
-    const first = [...this.sheet.querySelectorAll<HTMLElement>('.sheet-body input, .sheet-body button')].find(
-      (e) => e.offsetParent !== null,
-    );
+    // What's new is read, not set: GOT IT takes the keyboard, not the first Try it
+    const first =
+      id === 'news'
+        ? undefined
+        : [...this.sheet.querySelectorAll<HTMLElement>('.sheet-body input, .sheet-body button')].find((e) => e.offsetParent !== null);
     (first ?? this.sheet.querySelector<HTMLElement>('.sheet-head .play-btn'))?.focus({ preventScroll: true });
   }
 
@@ -1263,6 +1346,59 @@ export class Menu {
     const o = this.settingsOpener;
     this.settingsOpener = null;
     if (o?.isConnected && o.offsetParent !== null) o.focus();
+  }
+
+  /**
+   * The What's new sheet: each release's title, its highlights with why and a Try it into the
+   * drill, then New, Changed and Fixed (a group with nothing in it is left out).
+   */
+  private buildNews(): HTMLElement {
+    const box = h('div', 'sheet-box');
+    const head = h('div', 'sheet-head');
+    const done = btn('play-btn', 'GOT IT');
+    done.onclick = () => this.closeSettings();
+    head.append(txt('h1', 'view-t', "What's new"), h('span', 'foot-gap'), done);
+    const body = h('div', 'sheet-body news-body');
+    for (const r of this.news) {
+      const rel = h('section', 'news-rel');
+      rel.append(txt('p', 'eyebrow', `v${r.version}`), txt('h2', 'news-title', r.title));
+      const hl = h('div', 'news-highlights');
+      for (const x of r.highlights) {
+        const card = h('div', 'news-hl');
+        card.append(txt('div', 'news-hl-t', x.title), txt('div', 'news-hl-why', x.why));
+        if (x.tryIt) {
+          const { mode, pos } = x.tryIt;
+          const go = btn('ghost-btn news-try', `Try it: ${MODE_INFO[mode].title} · ${POSITIONS[pos].short}`);
+          // the way PLAY goes: the drill is remembered for CONTINUE, and a first-timer has chosen it over the lesson
+          go.onclick = () => {
+            this.closeSettings();
+            this.selectPos(pos);
+            this.selectMode(mode);
+            this.go(mode);
+          };
+          card.append(go);
+        }
+        hl.append(card);
+      }
+      rel.append(hl);
+      const groups: [string, string[] | undefined][] = [
+        ['New', r.added],
+        ['Changed', r.changed],
+        ['Fixed', r.fixed],
+      ];
+      for (const [name, lines] of groups) {
+        if (!lines?.length) continue;
+        const g = h('div', 'news-group');
+        const ul = h('ul');
+        for (const l of lines) ul.append(txt('li', '', l));
+        g.append(txt('h3', 'news-group-t', name), ul);
+        rel.append(g);
+      }
+      body.append(rel);
+    }
+    body.append(txt('p', 'news-foot', 'Played it? Tell us how it felt.'));
+    box.append(head, body);
+    return box;
   }
 
   /** a sheet's top row: its name, the way to the other sheet, and DONE */

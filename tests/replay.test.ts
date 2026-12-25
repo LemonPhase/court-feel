@@ -65,6 +65,22 @@ describe('replay', () => {
     expect(r.playing).toBe(false);
   });
 
+  it('a player facing their own end line does not spin round between two frames: they turn the short way', () => {
+    // (the far side faces ±180°: 3.1 rad and -3.1 rad are five degrees apart. Before: once a second somebody there went all the way round)
+    const r = new Replay(4);
+    const ball = new THREE.Object3D();
+    const far = makeView(2);
+    r.setViews([far]);
+    for (let i = 0; i < 30; i++) {
+      far.root.rotation.y = i % 2 ? 3.1 : -3.1;
+      r.record(i * DT, ball, true);
+    }
+    for (let t = 0.05; t < 0.4; t += DT / 5) {
+      r.poseAt(t, ball);
+      expect(Math.cos(far.root.rotation.y), `at ${t.toFixed(3)}`).toBeLessThan(-0.99);
+    }
+  });
+
   it("gives the ball's flight between two moments, broken where there was no ball", () => {
     const r = new Replay(4);
     const ball = new THREE.Object3D();
