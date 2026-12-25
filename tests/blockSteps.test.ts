@@ -366,8 +366,8 @@ describe("a blocker's feet, every frame of a rally", () => {
               .lerp(soles[0].toe, i / 6)
               .distanceTo(soles[1].heel.clone().lerp(soles[1].toe, j / 6)),
           );
-      // (nearer than a shoe is wide)
-      if (near < 0.075) faults.through++;
+      // (nearer than a heel is wide)
+      if (near < 0.07) faults.through++;
       for (const [i, L] of (['L', 'R'] as const).entries()) {
         const at = (b: string) => o.v.rig.bones[`${b}${L}` as BoneName].getWorldPosition(new THREE.Vector3());
         // (the shin leaning over a flat foot: some 40 degrees is as far as an ankle bends)
@@ -379,8 +379,8 @@ describe("a blocker's feet, every frame of a rally", () => {
   it('no foot goes through the floor', () => expect(faults.under).toBe(0));
   it('a foot on the floor stays where it is', () => expect(faults.slides / frames).toBeLessThan(0.005));
   it('no foot snaps round, not leaving the floor and not walking away', () => expect(faults.snaps).toBe(0));
-  // (a foot in the air brushes past the other one for a frame now and then: 0.2 to 1.6 in a thousand over eight rallies of
-  // this length, and 2.6 to 3.1 when it goes straight on. In half the length it was two or three frames either way)
-  it('one foot goes round the other, not through it', () => expect(faults.through / frames).toBeLessThan(0.002));
+  // (a foot in the air still brushes past the other for a frame now and then: 0 to 1.3 in a thousand over eight rallies of
+  // this length, and 1.7 to 2.1 over four when it goes straight on)
+  it('one foot goes round the other, not through it', () => expect(faults.through / frames).toBeLessThan(0.0015));
   it('the heel comes up before the ankle bends too far', () => expect(faults.bent / frames).toBeLessThan(0.005));
 });
