@@ -311,6 +311,33 @@ describe('what a blocker means to do (Athlete.blockPlan)', () => {
   }, 30_000);
 });
 
+it('sent back the other way in the middle of a run, no foot is thrown round the other', () => {
+  // (as a ball played on, not set, sends the middle back to the middle of the net and out again)
+  const F = 1 / 60;
+  let most = 0;
+  for (const way of [1, -1] as const)
+    for (let turn = 0.2; turn < 1; turn += 0.02) {
+      const a = new Athlete('MB', 1);
+      a.place(way * 2, 0.45, netYaw(1));
+      const v = new AthleteView(a, makeKit(0, false, 1));
+      let was: THREE.Vector3[] = [];
+      for (let k = 0; k * F < turn + 0.5; k++) {
+        const to = k * F < turn ? 0 : way * 3.3;
+        a.blockPlan = { x: to, t: k * F < turn ? Infinity : turn + 0.9 };
+        moveTo(a, to, 0.45, { face: netYaw(1), arrive: (a.speed * a.speed) / (2 * PLAYER.decel), sprintDist: 0 });
+        for (let i = 0; i < SIM.hz * F; i++) a.step(DT, k * F + i * DT);
+        a.interpolate(1);
+        v.update(F, k * F);
+        v.root.updateMatrixWorld(true);
+        const at = (['footL', 'footR', 'hips'] as const).map((b) => v.rig.bones[b].getWorldPosition(new THREE.Vector3()));
+        if (k > 5) for (const i of [0, 1]) most = Math.max(most, (at[i].distanceTo(was[i]) - at[2].distanceTo(was[2])) / F);
+        was = at;
+      }
+    }
+  // (a leg comes through at 9 to 10 m/s)
+  expect(most).toBeLessThan(10);
+});
+
 describe("a blocker's feet, every frame of a rally", () => {
   // the drawn soles of everyone at the net, from the first step to the block to well after the landing
   const faults = { under: 0, slides: 0, snaps: 0, through: 0, bent: 0, flips: 0 };
