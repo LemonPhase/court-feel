@@ -389,6 +389,15 @@ export class ServeMotion extends BodyMotion {
     if (p[4] > 0) p[4] *= (1 + V.sink * m.sink) * (landed ? 1 : S.kind === 'jump' ? lerp(F.deep[0], F.deep[1], S.stop) : 1);
     // (a jump sooner than planned: the trunk and the arms still go no quicker than they do; the hit is as quick as it is)
     this.behind = false;
+    // (an arm that goes up, round and straight at once makes one movement of it, no quicker than any of them alone)
+    if (this.w > 0 && !this.swing)
+      for (const at of [HIT, OFF]) {
+        const by = [0, 1, 2, 3].map((c) => p[at + c] - this.was[at + c]);
+        const over = Math.hypot(by[0], by[1] * Math.sin(p[at] * RAD), by[3]) / (F.most.arm * dt);
+        if (over <= 1) continue;
+        by.forEach((d, c) => (p[at + c] = this.was[at + c] + d / over));
+        this.behind = true;
+      }
     if (this.w > 0)
       for (let c = this.swing ? LEGS : 0; c < ROW; c++) {
         const most = (c < HIT - 1 ? F.most.trunk : c < HIT ? F.most.rise : c < LEGS ? F.most.arm : F.most.leg) * dt;

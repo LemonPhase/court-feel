@@ -242,6 +242,7 @@ export const HIT_FORM = {
     /** the middle of the plant, ahead of where the body leaves the floor; further ahead for one that stops the run, behind for one that glides on */
     plant: { ahead: 0.005, stop: 0.025, glide: 0.07 },
     lift: { stride: 0.065, long: 0.055, close: 0.035, walk: 0.04 },
+    hurry: 12,
     heel: { long: 22, stride: 6, walk: 12 },
     leave: 42,
     flatten: 0.06,

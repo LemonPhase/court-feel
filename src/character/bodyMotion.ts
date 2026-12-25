@@ -105,7 +105,7 @@ const foot = (): BodyFoot => ({
 /** the numbers a motion's steps go by: `SERVE_FORM.foot` says what each is */
 export type StepForm = Pick<
   { [K in keyof (typeof SERVE_FORM)['foot']]: (typeof SERVE_FORM)['foot'][K] },
-  'swing' | 'straight' | 'lift' | 'leave' | 'touch' | 'push' | 'up' | 'heel' | 'flatten' | 'rise' | 'most'
+  'swing' | 'straight' | 'lift' | 'leave' | 'touch' | 'push' | 'up' | 'heel' | 'hurry' | 'flatten' | 'rise' | 'most'
 >;
 
 export abstract class BodyMotion {
@@ -286,7 +286,10 @@ export abstract class BodyMotion {
     const f = this.feet[i];
     if (!f.down) {
       // (the plant may come sooner or later than it looked)
-      if (f.j >= 0) f.land = Math.max(this.landOf(f.j), Math.min(f.land, Math.max(f.gone + G.swing[0], now + TICK)));
+      if (f.j >= 0) {
+        const soonest = now + Math.max(TICK, Math.hypot(f.to.x - f.x, f.to.z - f.z) / G.hurry);
+        f.land = Math.max(this.landOf(f.j), Math.min(f.land, Math.max(f.gone + G.swing[0], soonest)));
+      }
       const left = f.land - now;
       f.u = Math.min(1, f.u + (left > 0 ? ((1 - f.u) * dt) / (left + dt) : 1));
       // (coming down it is committed)

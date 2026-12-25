@@ -96,7 +96,7 @@ export const SERVE_FORM = {
    * ball this long (s) before it goes, over `leaves` s. `after`: the palm goes on up with it that long.
    */
   toss: {
-    sink: { float: 0.05, jumpFloat: 0.08, jump: 0.16 },
+    sink: { float: 0.05, jumpFloat: 0.08, jump: 0.13 },
     load: 0.3,
     lift: { float: 0.14, jumpFloat: 0.2, jump: 0.185 },
     off: 0.42,
@@ -119,7 +119,8 @@ export const SERVE_FORM = {
   trunk: {
     jump: keys(
       ['toss', -0.7, [-8, -4, -8, 0, 0.045]],
-      ['toss', -0.24, [-10, -6, -25, 0, 0.07]],
+      // (still bent over the ball at its lowest, or the hands do not reach it, and up with the lift)
+      ['toss', -0.19, [-10, -6, -25, 0, 0.07]],
       // (tall under the ball, the eyes on it)
       ['toss', 0, [-6, -4, -4, 0, 0.01]],
       ['toss', 0.2, [-6, -2, 1, 0, 0.005]],
@@ -178,9 +179,9 @@ export const SERVE_FORM = {
   turn: { circular: 1.2, snap: 1, bowLow: 0.92, bowHigh: 0.82, straight: 1.05 },
 
   /**
-   * However soon a player jumps, or late: before the swing the trunk and the joints of an arm turn no quicker than
-   * this (degrees a second) and the hips come up no quicker (body heights a second), and no joint of a leg at any
-   * time. A little over what a full run-up asks of them (measured: 390, 1160, 0.8 and 850)
+   * However soon a player jumps, or late: before the swing the trunk and an arm (its joints together, not each) turn no
+   * quicker than this (degrees a second) and the hips come up no quicker (body heights a second), and no joint of a leg
+   * at any time. About what a full run-up asks of them (measured: 390, 1160 to 1290, 0.8 and 850)
    */
   most: { trunk: 450, arm: 1250, rise: 1, leg: 950 },
   /** the arms up to the take-off, by who tosses: the hitting arm's, then the other's */
@@ -450,6 +451,8 @@ export const SERVE_FORM = {
     /** toes up as the long step lands on its heel, and on a stride; the heel up as a foot leaves the floor (degrees) */
     heel: { long: 24, stride: 6, walk: 12 },
     leave: 42,
+    /** a jump sooner than the steps were planned for: the foot in the air gets to its spot at this pace (m/s, half as fast again at its quickest), and is down when it is there */
+    hurry: 12,
     /** heel down to flat (s), and how quickly a heel comes up (degrees a second) */
     flatten: 0.07,
     rise: 700,

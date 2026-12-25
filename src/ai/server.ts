@@ -116,7 +116,8 @@ export class ServerBrain implements Brain {
           break;
         }
         if (this.t > this.ai.serve.wait) {
-          const S = runStyle(this.kind);
+          // (a jump serve can be hit off the floor: no run-up then)
+          const S = this.jump ? runStyle(this.kind) : null;
           const plan = S && g.contact.canToss(a) ? planServe(a, now, this.toss.tossHigh, S, a.speed) : null;
           if (g.contact.serveToss(a, this.kind, plan?.toss ?? this.toss)) {
             this.run = plan?.run ?? null;
