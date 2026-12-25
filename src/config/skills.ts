@@ -650,6 +650,8 @@ export const CONTACT = {
     hold: [0.25, 0.35] as [number, number],
     sink: 0.35,
     through: 0.17,
+    /** a blocker's hands on their way to the ball are waited for until it is this far (m) over the tape */
+    wait: 0.25,
     window: [0.1, 0.07] as [number, number],
     fade: 2.5,
     still: 0.35,
@@ -677,9 +679,9 @@ export const CONTACT = {
    */
   soft: {
     tip: { speed: 5.6, spin: 3, aim: [0.8, 4] as [number, number] },
-    roll: { speed: 8, spin: 32, aim: [2.4, 7] as [number, number] },
+    roll: { speed: 8.6, spin: 32, aim: [2.4, 7] as [number, number] },
     tape: 0.1,
-    hands: 0.1,
+    hands: 0.03,
     blockNear: 1.4,
     band: 0.3,
     time: [0.4, 1.5] as [number, number],

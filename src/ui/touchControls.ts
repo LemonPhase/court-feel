@@ -37,6 +37,7 @@ export const TOUCH_KEY_LABELS: Record<string, string> = {
   N: 'RESET',
   R: 'REPLAY',
   B: 'VS BLOCK',
+  J: 'TIGHT',
   C: 'PLAY',
   G: 'ROW',
   H: 'HELP',
@@ -742,7 +743,7 @@ export class TouchControls {
 
   private buildChips(picks: readonly SetPick[] | null): void {
     const g = this.g;
-    for (const id of ['feed', 'auto', 'vsblock', 'play', 'row', 'help', 'd1', 'd2', 'd3', 'd4', 'd5'] as PadButton[])
+    for (const id of ['feed', 'auto', 'vsblock', 'tight', 'play', 'row', 'help', 'd1', 'd2', 'd3', 'd4', 'd5'] as PadButton[])
       this.buttons.delete(id);
     this.chips.innerHTML = '';
     this.callChips = [];
@@ -775,7 +776,10 @@ export class TouchControls {
     }
     this.labels = setter ? SETTER_KEY_LABELS : calls ? HITTER_KEY_LABELS : TOUCH_KEY_LABELS;
     if (this.enabled) this.g.hud.keyLabels = this.labels;
-    if (g.modeId === 'spike' && !g.tutorial.active) chip('vsblock', 'VS BLOCK');
+    if (g.modeId === 'spike' && !g.tutorial.active) {
+      chip('vsblock', 'VS BLOCK');
+      chip('tight', 'TIGHT');
+    }
     // a serve lesson teaches one serve: no chips to pick another
     if (g.modeId === 'serve' && !g.tutorial.active) {
       el('span', 't-chip-l', this.chips, 'SERVE');

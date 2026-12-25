@@ -78,7 +78,8 @@ export const copyIntent = (i: Intent): Intent => ({
 
 /**
  * The keys that are commands to the game, not to the athlete: 1 to 9 (a drill's calls: the set, the
- * serve, the feed, the play), B (their block), G (the setter's second row), H (ask for help), N
+ * serve, the feed, the play), B (their block), G (the setter's second row), H (ask for help), J (sets
+ * tight on the net), N
  * (the next rep), F and T (Free Play's feed). The play wheel and the lesson's "any key" are not
  * here: they are this machine's only, and a shared session has neither (docs/adr/0011).
  */
@@ -87,6 +88,7 @@ export const COMMAND_KEYS: readonly string[] = [
   'KeyB',
   'KeyG',
   'KeyH',
+  'KeyJ',
   'KeyN',
   'KeyF',
   'KeyT',

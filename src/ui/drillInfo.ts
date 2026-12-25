@@ -46,18 +46,22 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
     keys: [
       { k: 'Shift + W', a: 'Approach' },
       { k: 'Space', a: 'Plant and jump. Hold to load.' },
-      { k: 'Left mouse', a: 'Hold to wind up, release to swing. A tap is a tip.' },
+      { k: 'Left mouse', a: 'Hold to wind up, release to swing. A tap is a tip, two quick taps a roll shot.' },
+      { k: 'Left + right mouse', a: 'Joust: push a ball that is on top of the net. Off the net it is a lift.' },
       { k: '1 to 5', a: 'Call your route', hitters: true },
       { k: 'C', a: 'Your routes: where each one runs and is hit', hitters: true },
       { k: 'B', a: 'Opposing block: off, single, double' },
+      { k: 'J', a: 'Tight sets: every ball on top of the net, to tip or joust' },
     ],
     touch: [
       STICK_RUN,
       { k: 'JUMP', a: 'Hold to load, release to take off' },
-      { k: 'HIT', a: 'Hold to wind up, release to swing. A tap is a tip.' },
+      { k: 'HIT', a: 'Hold to wind up, release to swing. A tap is a tip, two quick taps a roll shot.' },
+      { k: 'HIT + BLOCK', a: 'Joust: push a ball that is on top of the net. Off the net it is a lift.' },
       { k: 'HIGH  GO …', a: 'Top left: tap a route to call it (underlined = on)', hitters: true },
       { k: 'ROUTES', a: 'Top left: where each route runs and is hit', hitters: true },
       { k: 'VS BLOCK', a: 'Top left: opposing block off, single, double' },
+      { k: 'TIGHT', a: 'Top left: every set on top of the net, to tip or joust' },
     ],
   },
   block: {
@@ -234,7 +238,8 @@ export const ALL_CONTROLS: { kb: KeyGroup[]; touch: KeyGroup[] } = {
       title: 'Attack and serve',
       rows: [
         { k: 'Space', a: 'Plant and jump. Hold to load.' },
-        { k: 'Left mouse', a: 'Hold to wind up, release to spike. Longer is harder; a tap is a tip.' },
+        { k: 'Left mouse', a: 'Hold to wind up, release to spike. Longer is harder; a tap is a tip, two quick taps a roll shot.' },
+        { k: 'Left + right mouse', a: 'Joust: push a ball that is on top of the net. Off the net it is a lift.' },
         { k: 'Q', a: 'Serve toss: hold longer for a higher toss. Then run, jump and swing as for a spike.' },
       ],
     },
@@ -294,7 +299,8 @@ export const ALL_CONTROLS: { kb: KeyGroup[]; touch: KeyGroup[] } = {
       title: 'Attack and serve',
       rows: [
         { k: 'JUMP', a: 'Hold to load, release to take off' },
-        { k: 'HIT', a: 'Hold to wind up (longer is harder), release to swing. A tap is a tip. In the air the whole right half is HIT.' },
+        { k: 'HIT', a: 'Hold to wind up (longer is harder), release to swing. A tap is a tip, two quick taps a roll shot. In the air the whole right half is HIT.' },
+        { k: 'HIT + BLOCK', a: 'Joust: push a ball that is on top of the net. Off the net it is a lift.' },
       ],
     },
     {

@@ -346,6 +346,8 @@ export const RECEIVE_DRILL = {
  *   their floor is drawn for hands reaching `handsAboveNet` m over the tape.
  * - `feed.setterApexAbove`: as the setter you attack the coach's toss, which tops out this much
  *   higher than a set to that lane would.
+ * - `tight`: with tight sets on (key J), how far (m) off the net's plane every set is aimed: a ball
+ *   to tip over the hands or to joust (`CONTACT.joust.net`), the setter's own miss on top.
  * - `guide`: a set that tops out less than `fastSetApex` m over your contact needs the run to
  *   start before the set, so its run is planned from the pass (729d7bb, 2026-11-02, with the set
  *   calls). The rings show only for a run that ends within `RUN_RINGS.miss` m of the spot (the
@@ -392,6 +394,7 @@ export const SPIKE_DRILL = {
     handsAboveNet: 0.35,
   },
   feed: { setterApexAbove: 0.6 },
+  tight: 0.08,
   guide: { fastSetApex: 1 },
   timing: { intro: 1.2, lessonIntro: 0.45, toss: 0.35, release: 0.62, liveMax: 7, result: 1.9 },
   points: { perfect: 100, good: 60, other: 30, tooled: 50, speedOver: 70, kill: 50, onTarget: 100 },

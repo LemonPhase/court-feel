@@ -518,6 +518,8 @@ export class HitterBrain implements Brain {
           const top = g.contact.joustAt(a);
           if (top?.onNet && this.facesHands(g, top.at.x)) {
             if (now >= top.t - TIMING.joustArm - 1e-4) {
+              // (pushed straight over, short, if the hands are gone by then)
+              a.aiAim.copy(this.softAim(g, 'tip', info?.ball ?? this.hitPoint(g, top.at.x), top.t));
               g.contact.startJoust(a);
               this.lastShot = 'joust';
               this.swung = true;

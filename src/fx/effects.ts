@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BALL, FX, type Settings } from '../config';
+import { AUDIO, BALL, FX, type Settings } from '../config';
 import { clamp, clamp01, damp, lerp, smooth01, wrapAngle, yawFromDir } from '../core/mathx';
 import type { Emitter } from '../core/events';
 import type { Input } from '../core/input';
@@ -396,10 +396,20 @@ export class Effects {
         break;
       }
       case 'tip':
-        this.audio.tip();
+        if (e.fault) this.audio.whistle();
+        // (a roll shot is the palm and the fingers over the ball: duller than fingertips)
+        this.audio.tip(e.shot === 'roll' ? AUDIO.softTouch.roll : 1);
         this.trail.ignite(0, 0.25, g.ball.rpos);
         break;
       case 'block': {
+        // a joust: the ball squeezed out from between the hands, no slap
+        if (e.shot === 'joust') {
+          this.audio.tip(AUDIO.softTouch.joust);
+          this.trail.ignite(0, 0.25, g.ball.rpos);
+          if (user) g.rig.addTrauma(FX.shakeGood * e.quality);
+          if (e.grade === 'Perfect' || e.grade === 'Good') g.crowd(user ? 1.0 : 0.5, true);
+          break;
+        }
         const stuff = e.quality >= 0.7;
         const v = g.views.get(e.athlete);
         // a block of their serve: the referee's whistle, at once
@@ -724,6 +734,9 @@ export class Effects {
 
   // ------------------------------------------------------------ per frame
   private tension = 0;
+  /** a joust was on in the last frame */
+  private jousting = false;
+
   update(dt: number): void {
     const g = this.g;
     // the crowd murmur rises while the ball is in the air near the action
@@ -732,6 +745,10 @@ export class Effects {
     this.audio.setCrowdTension(this.tension);
     // your set loading in your hands: the tone rises with the bar
     this.audio.setLoad(g.setLoading());
+    // a joust: the slap of the hands meeting on the ball
+    const joust = g.contact.joust !== null;
+    if (joust && !this.jousting) this.audio.tip(AUDIO.softTouch.meet);
+    this.jousting = joust;
     this.sparks.update(dt);
     this.dust.update(dt);
     this.glow.update(dt);

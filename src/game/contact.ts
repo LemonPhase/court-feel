@@ -621,8 +621,15 @@ export class ContactSystem {
     }
     const rival = athletes.find((b) => b.side !== a.side && this.onBall(b));
     if (rival) this.lock(a, act, rival);
+    // (a blocker is up for it: the hands meet on the ball as it comes down between them)
+    else if (bp.y > h.env.netTop + R + J.wait && athletes.some((b) => this.upFor(b, a, bp.x))) return;
     // (nobody there: over it goes, short, unless it is theirs already)
     else if (bp.z * a.side > -R) this.poke(a, act, athletes);
+  }
+
+  /** is `b` a blocker of the other team in the air across from a ball at `x` */
+  private upFor(b: Athlete, a: Athlete, x: number): boolean {
+    return b.side !== a.side && b.state === 'air' && b.action?.kind === 'block' && Math.abs(blockHands(b).x - x) < this.blockHalfSpan(b);
   }
 
   /** has this player a hand on the ball at the net: a block's, a joust's, or an arm swinging at it */

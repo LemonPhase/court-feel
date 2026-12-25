@@ -382,8 +382,8 @@ export const AI = {
   /**
    * Tips and roll shots that are meant (src/ai/softSpot.ts). A hitter with no open spot for a hard
    * swing looks for one behind the block, `take` of the time, and tips when the quickest digger
-   * misses it by `open` s or more (counting everyone at full speed from a standing start, so a
-   * little under 0 is already a ball nobody gets to cleanly). `eye`: how often it has seen where the
+   * misses it by `open` s or more, counting everyone at full speed from a standing start (measured, all-AI
+   * at Pro: 40% of those score, 18% of the ones within 0.05 s of being reached, 5% of the rest). `eye`: how often it has seen where the
    * defence stands at all; if not, the ball goes over the block in front of it (`blind`: how deep,
    * and `across` of the way out it is). Spots `inside` m in from the lines, up to `reach` m along
    * the net from the hitter, `near` s from the best one, at the depths (m) of each shot; `across` and
@@ -391,8 +391,8 @@ export const AI = {
    */
   softShot: {
     eye: 1,
-    take: 0.25,
-    open: -0.05,
+    take: 0.35,
+    open: 0.08,
     inside: 0.35,
     reach: 5,
     near: 0.05,
@@ -1341,6 +1341,13 @@ export const AI = {
    */
   setError: { perM: 0.25, perLong: 0.15, short: 5.5 },
   /**
+   * ...and this share of an AI setter's sets comes down on top of the net, within about `off` m (1 sd)
+   * of its plane: the ball a hitter tips over the block, or jousts for with a blocker's hands on it
+   * (src/game/joust.ts). Every setter gives some; without them no ball ever came down there (4 of
+   * 1980 sets). Judgement: nobody publishes how often.
+   */
+  tightSet: { share: 0.03, off: 0.15 },
+  /**
    * Out of system the user setter can still ask a hitter for their fast set, if they hear it in
    * time: a quick this long (s) before the ball leaves the setter's hands, a second-tempo run
    * (a go, a fast back) this long. Later than that they stay for the high ball.
@@ -1575,6 +1582,7 @@ export const FACETS = {
   /** the setter: who gets the ball, the tempo, plays, the jump set, the look across the net */
   set: [
     'setterAccuracy',
+    'tightSet',
     'setWeight',
     'quickWeight',
     'middleRoute',
@@ -1702,6 +1710,7 @@ export const LEVELS: Record<LevelId, Level> = {
       },
       set: {
         setterAccuracy: 0.3,
+        tightSet: { share: 0.05 },
         setWeight: { outside: 3 },
         // (the middle hits its 1, as in the game before the levels: MatusGib, 2026-12-17; the pins and
         // the pipe only high balls)
@@ -1777,6 +1786,7 @@ export const LEVELS: Record<LevelId, Level> = {
       },
       set: {
         setterAccuracy: 0.22,
+        tightSet: { share: 0.04 },
         setWeight: { outside: 2.5 },
         middleRoute: { one: 0.8, push: 0.1, shoot: 0.1, back: 0 },
         tempo: { share: 0.35, semi: 0.2 },

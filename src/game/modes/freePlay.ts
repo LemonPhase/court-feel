@@ -197,6 +197,7 @@ export class FreePlay extends Mode {
     this.score += pts;
     this.bumpStreak(ev.grade === 'Perfect' || ev.grade === 'Good');
     this.updateScore();
+    if (ev.fault === 'lift') this.g.hud.showBanner('LIFT', 'bad');
   }
 
   onOutcome(o: Outcome): void {

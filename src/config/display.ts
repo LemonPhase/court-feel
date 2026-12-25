@@ -1878,4 +1878,6 @@ export const AUDIO = {
    * `over` of the load again.
    */
   setLoad: { f0: 392, f1: 784, gain: 0.035, start: 0.35, over: 0.4 },
+  /** a tip's sound at another pitch (1: the tip's): a roll shot's palm, the hands meeting on a joust's ball, and the ball squeezed out of it */
+  softTouch: { roll: 0.75, meet: 0.55, joust: 0.85 },
 };
