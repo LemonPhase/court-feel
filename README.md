@@ -1393,6 +1393,8 @@ folder (`import { AI } from '../config'`), which is its [`index.ts`](src/config/
 | [`drills.ts`](src/config/drills.ts) | `SERVE_DRILL`, `COACH_TOSS`, `RUN_UP_GO`, `SET_PICK`, `BLOCK_DRILL`, `FREE_PLAY`, `SETTER_DRILL`, `RECEIVE_DRILL`, `SPIKE_DRILL`, `MINI_RALLY`, `TUTORIAL` | The drills: each drill's own numbers, and the lessons' |
 | [`display.ts`](src/config/display.ts) | `CAMERA`, `BALL_LOOK`, `ARENA`, `CHARACTER`, `FX`, `AUDIO` | The display: the camera, the ball, the hall, the athletes, the effects, the sound |
 | [`serveForm.ts`](src/config/serveForm.ts) | `SERVE_FORM` | The display: how a serve is drawn: the steps, the trunk, the arms, the landing, and how servers differ |
+| [`hitForm.ts`](src/config/hitForm.ts) | `HIT_FORM`, `HIT_DEFAULTS` | The display: how every hit is drawn: the steps, the plant, the order of the body, the landing, a middle by its set, a hitter not set |
+| [`hitStyles.ts`](src/config/hitStyles.ts) | `HIT_STYLES` | The display: the fifteen ways to hit, five for each position |
 | [`venues.ts`](src/config/venues.ts) | `VENUES`, `VENUE_IDS` | The display: the five venues, looks and sound, except for the open sky |
 | [`app.ts`](src/config/app.ts) | `GRAPHICS_LEVEL_IDS`, `GRAPHICS_SETTINGS`, `QUALITY`, `RESUME`, `DEFAULT_SETTINGS`, `HELP_LEVELS`, `HELP_LEVEL_IDS`, `SETTING_RANGES`, `TOUCH_CONTROL_MODES` | The app: the count back into a live rally, the graphics levels and their governor, the player's stored settings, and the help levels that set every assist at once |
 
