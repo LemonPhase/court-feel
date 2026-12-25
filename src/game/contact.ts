@@ -1044,7 +1044,7 @@ export class ContactSystem {
         form = 'side';
       }
     }
-    // a hard ball over the platform: the arms come up to it (a chicken wing, the open hands)
+    // a hard ball over the platform: the arms come up to it (the open hands, a chicken wing)
     const HD = CONTACT.highDig;
     const up = (bp.y - a.pos.y) / a.height;
     if ((form === 'platform' || form === 'side') && up > HD.from && comesAt(ball.state.v)) {
@@ -1139,8 +1139,9 @@ export class ContactSystem {
     // where it was met, in the digger's own frame (shares of their height)
     const right = rightFromYaw(a.yaw, _r);
     const lat = ((bp.x - a.pos.x) * right.x + (bp.z - a.pos.z) * right.z) / a.height;
-    if (form !== 'platform')
-      note = form === 'side' ? 'Side dig' : form === 'high' ? HIGH_NOTE[highDig(lat, up)] : form === 'dive' ? 'Dive' : note || 'Overhand';
+    const arms = form === 'high' ? highDig(lat, up, a.down) : null;
+    act.high = arms;
+    if (form !== 'platform') note = form === 'side' ? 'Side dig' : arms ? HIGH_NOTE[arms] : form === 'dive' ? 'Dive' : note || 'Overhand';
     if (covered) {
       if (grade === 'Perfect') grade = 'Good';
       note = 'Covered';
@@ -1161,6 +1162,7 @@ export class ContactSystem {
         speed: incoming,
         runLat: a.vel.x * right.x + a.vel.z * right.z,
         runFwd: a.vel.x * ahead.x + a.vel.z * ahead.z,
+        arms,
         own: spread2(Math.round(t * SIM.hz), Math.round(bp.x * SIM.hz), 0),
       });
       a.passed(t, incoming, act.fall, lat * a.height);
@@ -1175,7 +1177,10 @@ export class ContactSystem {
     const read = this.firstTouchRead(a, form, dBest / r);
     const hardness = firstTouchDifficulty(read);
     const sp = passSpread(grade, hardness, ballDifficulty(read), a.stats.ballControl, form, normals(h.rand), this._spread);
-    const T = h.passTarget(a);
+    const to = h.passTarget(a);
+    // (off an elbow it goes up, not to the setter)
+    const pops = arms === 'wing' && to.z * a.side > 0 ? HD.stays : 0;
+    const T = { ...to, x: lerp(to.x, bp.x, pops), z: lerp(to.z, bp.z, pops) };
     const target = { x: T.x, y: T.y, z: T.z };
     const out = { x: 0, y: 0, z: 0 };
     const from = { x: bp.x, y: bp.y, z: bp.z };

@@ -19,7 +19,7 @@ import type { HandPlate } from '../physics/handContact';
 import { standingReach } from './proportions';
 import { bodyStats, type CustomBody } from './body';
 import { clearBlockShape, plainShape, type BlockShape, type ShapeTravel } from './blockShape';
-import type { DigFall } from './digForm';
+import type { DigFall, HighDig } from './digForm';
 import { diveSpeedAfter, diveStop } from './dive';
 import { diveFront, diverClear } from './diveRoom';
 import { duckAt, keepToNet } from './netLimits';
@@ -132,6 +132,8 @@ export interface Action {
   form: PassForm;
   /** a dig: how the digger goes out of it (`PLAYER.digFall`; null: up again, like out of any pass) */
   fall?: DigFall | null;
+  /** a dig over the platform: which arms had it */
+  high?: HighDig | null;
   /** a toss: which serve it is for */
   serve?: ServeKind;
   /** a set with the net hand (a ball over the net: src/game/oneHand.ts): a push in front or a flick back */
@@ -263,6 +265,8 @@ export class Athlete {
   lastTouchT = -10;
   /** how long (s) the feet have been still on the floor (below TIMING.setStillSpeed): a setter who beat the ball to the spot */
   stillT = 0;
+  /** how far down in the stance for a pass the legs are, 0..1: it takes a moment (`CONTACT.highDig.sinks`). An AI player is on the way down when `low`, yours when standing still */
+  down = 0;
   /** the last forearm pass on the feet: when, and how hard the ball came (0..1): `outOfPass` */
   private passT = -Infinity;
   private passHard = 0;
@@ -388,7 +392,16 @@ export class Athlete {
     if (fall?.way === 'side') {
       const on = smoothstep(F.speed[0], F.speed[1], speed) * Math.min(G.most, G.share * Math.max(0, Math.abs(lat) - G.from));
       rightFromYaw(this.yaw, this.goesOn).multiplyScalar((Math.sign(lat) * 2 * on) / G.time);
-    } else if (fall?.way === 'back') dirFromYaw(this.yaw, this.goesOn).multiplyScalar((-2 * G.back * fall.amount) / G.time);
+    } else if (fall?.way === 'back') {
+      dirFromYaw(this.yaw, this.goesOn).multiplyScalar((-2 * G.back * fall.amount) / G.time);
+      if (fall.off) this.goesOn.addScaledVector(rightFromYaw(this.yaw, _r), (2 * G.away * fall.off * fall.amount) / G.time);
+    }
+  }
+
+  /** how far down in the stance the legs will be in `t` s, as it is going now (`down`) */
+  downIn(t: number): number {
+    const to = this.state === 'ground' ? (this.isUser ? (this.stillT > 0 ? 1 : 0) : this.low) : 0;
+    return lerp(this.down, to, damp(CONTACT.highDig.sinks, t));
   }
 
   /** 0..1: how far out of the last pass the legs are at `t`: 0 still on it, 1 free to run (`PLAYER.afterPass`) */
@@ -584,6 +597,7 @@ export class Athlete {
     this.prevYaw = this.yaw;
     this.stateT += dt;
     this.stillT = this.state === 'ground' && this.speed < TIMING.setStillSpeed ? this.stillT + dt : 0;
+    this.down = this.downIn(dt);
     const st = this.stats;
     const cmd = this.cmd;
 

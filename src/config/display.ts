@@ -359,9 +359,11 @@ export const CHARACTER = {
    *   stance ahead of the body, less `behind` s of its way (a runner lands nearer under the body than
    *   that), and `early` s of its way short of as far as the leg reaches, or it would hang there. It
    *   goes after a new spot at `aim` (1/s) half way through, quicker before and slower after, and is
-   *   over it `over` of the way through: coming down, it no longer moves along the floor. `push`: how
-   *   quickly it goes off the floor. A foot the body has left behind goes after it in `late` s, and the other one,
-   *   if it is still in the air, is down `drop` s later at the most (or as soon after as in a run): nobody hangs in the air.
+   *   over it `over` of the way through: coming down, it no longer moves along the floor. A spot that
+   *   changes takes the foot with it at `shift` m/s at the most: no step stops in mid-air. `push`: how
+   *   quickly it goes off the floor. A foot the body has left behind goes after it in `late` s, and the
+   *   other one, if it is still in the air, is down within `drop` s or a run's own flight, the longer of
+   *   the two, as far as a leg is quick enough: the body does not hang in the air.
    * - In the air: up and down at `raise` m/s at most, never lower than `clear` body heights (walkers
    *   clear the floor by 1-2 cm), the toes turning to where they should be at `roll` (1/s).
    * - Turning: the body turns up to `give` rad over a foot before the foot goes with it, on its ball at
@@ -386,6 +388,7 @@ export const CHARACTER = {
     early: 0.02,
     aim: 14,
     over: 0.96,
+    shift: 4,
     push: 0.6,
     late: 0.16,
     drop: 0.08,
@@ -882,7 +885,9 @@ export const CHARACTER = {
      * further from a foot than the `leg` (this share of its length) is long: the far one is pulled along the floor after it.
      * To a ball at the shins the foot lands `low` short of it instead: that one is played inside the knee, not over the thigh.
      * Down low on the run a foot swings through `skim` of its height off the floor: there is no room for more under the hips.
-     * Run into, the body has stopped `brakes` s after the touch
+     * Run into, the steps are short, a foot no further than `trail` body heights behind the hips. No foot leaves the floor in the
+     * `last` s before the ball (less and less of that as the run is `straight` ahead, from the first cosine to the second), the feet
+     * end no more than `wide` body heights apart, and the body has stopped `brakes` s after the touch
      */
     step: {
       time: 0.17,
@@ -897,6 +902,10 @@ export const CHARACTER = {
       home: 0.28,
       leg: 0.985,
       skim: 0.3,
+      trail: 0.26,
+      last: 0.18,
+      straight: [0.75, 0.95] as const,
+      wide: 0.58,
       brakes: 0.06,
     },
     /**
@@ -1084,21 +1093,39 @@ export const CHARACTER = {
      */
     base: { foot: 0.115, ahead: 0.085, toes: 0.16, short: 0.32 },
     /**
-     * The folded forearms (a chicken wing): he sits (`drops`) until the ball is `under` the line of his shoulders, the hips
-     * `fwd` (back) and the trunk `lean` back with them, going `slide` of the way over to the ball. The forearms lie across the
-     * chest, tipped up by `face`, the wrists `apart` from the middle, one hand `behind` the other.
+     * One bent arm beside the chest (a chicken wing), by eye off men's beach film: a coach's lesson ("imagine flexing at the
+     * gym, and rotate the arm down... contact right around the elbow... don't leave a gap in here", 693i4KRG04I) and three
+     * rallies (9NuattUcu5Q at 125 and 160 s in slow motion, APz7Hj4iBxg). The elbow comes up out to the side, level with the
+     * shoulder (`hang` under it; for a lower ball it hangs lower), the forearm folds back in front of the chest to a closed
+     * fist (`fist`: up from the shoulders' line, ahead of the chest; no more than `level` over the ball's spot on the arm: it
+     * lies level; the wrist no nearer than `closed` of an upper arm to its shoulder: an elbow folds to about 145 degrees). The
+     * ball lands on top of the forearm, `grip` of the way along it from the elbow, a little on the side it comes from (`face`).
+     * He is caught standing and stays up (`drops`), that shoulder forward (`turn`), the trunk tipped away from it (`tip`) and
+     * the hips as far over as the elbow needs (`most`), or as far ahead (`fwd`), `out` of the upper arm going to the side. The
+     * other arm hangs out for balance. Then the ball knocks him: the shoulder goes back (`twist` rad) and the trunk back and
+     * away (`back`, `away` rad), all of a hard spike's, most of it at `at` s. The arm follows the ball, the elbow up past the
+     * ear (`lift` over the shoulder, by `by` s), and is let go of from `hold` s.
      */
     wing: {
-      under: 0.06,
-      drops: [0.06, 0.17] as const,
-      slide: 0.5,
-      fwd: -0.04,
-      lean: -0.06,
-      turn: 0.3,
-      face: 0.35,
-      apart: 0.012,
-      behind: 0.022,
-      fingers: 0.05,
+      hang: 0.06,
+      fist: [-0.02, 0.103] as const,
+      grip: 0.15,
+      face: 0.55,
+      level: 0.03,
+      closed: 0.64,
+      drops: [-0.01, 0.04] as const,
+      turn: 0.32,
+      tip: 0.13,
+      most: 0.2,
+      fwd: [-0.02, 0.09] as const,
+      out: 0.7,
+      twist: 0.34,
+      back: 0.12,
+      away: 0.16,
+      at: 0.1,
+      lift: 0.1,
+      by: 0.24,
+      hold: 0.32,
     },
     /**
      * The open hands: he sits until the ball is `at` his forehead, the hands behind it and a little `under` it, `apart` round it, the
@@ -1119,7 +1146,7 @@ export const CHARACTER = {
       inward: 0.22,
       back: 0.12,
     },
-    /** the arms give to it by `give` at `at` s; the open hands then go on after the ball, `after` of the way it leaves, by `by` s; they let go from `hold` */
+    /** the arms give to it by `give` at `at` s; the open hands (`hold`: a chicken wing has its own) then go on after the ball, `after` of the way it leaves, by `by` s; they let go from `hold` */
     give: 0.03,
     at: 0.05,
     after: 0.1,
@@ -1160,7 +1187,7 @@ export const CHARACTER = {
     },
     /**
      * Where a hand goes to the floor: `side`, out from the foot he reached with (near and far hand); `back`, behind him; `front`, ahead (to the
-     * side, ahead). Between the two an arm swings `round` its shoulder: out to its own side, up and ahead. A hand going under `elbow[0]` off
+     * side, ahead). Between the two an arm swings `round` its shoulder: out to its own side, up and ahead (over the knee: any lower and it brushed the leg, which folded the elbow). A hand going under `elbow[0]` off
      * the floor has its elbow over it, all of the way by `elbow[1]`. Out of a lunge on the run after a ball no higher than `soon.height` the
      * hands part at once and the near one goes on down past the knee, there `soon.by` s after the ball, the other `soon.far` of the way
      */
@@ -1173,7 +1200,7 @@ export const CHARACTER = {
       front: [0.13, 0.46] as const,
       elbow: [0.3, 0.12] as const,
       soon: { height: 0.32, from: 0.06, by: 0.17, until: 0.36, far: 0.5 },
-      round: { back: [0.8, 0.15, 0.6] as const, ahead: [0.1, -0.4, 0.8] as const },
+      round: { back: [0.8, 0.15, 0.6] as const, ahead: [0.3, -0.2, 0.8] as const },
     },
   },
   /**

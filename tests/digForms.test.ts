@@ -29,8 +29,12 @@ interface Dig {
   lead?: number;
   /** how long to watch after the touch (s) */
   watch?: number;
+  /** caught standing up: they were not getting down for a ball */
+  stand?: boolean;
   /** still running as the ball gets there: which way (to their right, ahead), as hard as they can go */
   run?: [side: number, ahead: number];
+  /** and how long before the ball they set off (s) */
+  off?: number;
 }
 
 /** a hard ball from over the net dug by a real contact, the body drawn every step: `see` is told of each, `t` s after the touch */
@@ -57,12 +61,12 @@ function dig(d: Dig, see?: (t: number, v: AthleteView, a: Athlete) => void) {
     }
     if (!a.action && !s.touches.length && t >= T - (d.lead ?? 0.14)) a.startAction('pass', t);
     if (!d.you && a.action && !a.action.resolved) sim.contact.tryPass(a, a.action);
-    a.low = t < T ? 1 : 0;
+    a.low = t < T && !d.stand ? 1 : 0;
     // (its team has sent it to the ball)
     a.sent = !d.you && t < T;
     const touch = s.touches[0];
     if (d.run) {
-      const on = t > T - 0.5 && !touch;
+      const on = t > T - (d.off ?? 0.5) && !touch;
       a.cmd.moveX = on ? runX : 0;
       a.cmd.moveZ = on ? runZ : 0;
       a.cmd.faceYaw = 0;
@@ -92,17 +96,76 @@ const at = (
 ) => v.rig.bones[bone].getWorldPosition(new THREE.Vector3());
 
 describe('a hard ball over the platform (`CONTACT.highDig`)', () => {
-  it('at the chest it is dug off the folded forearms, at the face off the open hands, and beside the shoulder off them too', () => {
-    expect(highDig(0, 0.65)).toBe('wing');
-    expect(highDig(0, 0.9)).toBe('hands');
-    // (beside the body it is the shoulder that counts: a ball lower than that is the platform's, swung out to it)
+  it('in front of the body it is the open hands, at the chest as at the face; beside the chest the platform swung out, from the shoulder up the hands', () => {
+    for (let up = CONTACT.highDig.from; up < CONTACT.highDig.top; up += 0.02)
+      for (const down of [0, 1]) for (const lat of [-0.1, 0, 0.1]) expect(highDig(lat, up, down), `${lat} ${up.toFixed(2)}`).toBe('hands');
     for (const side of [-1, 1]) {
-      expect(highDig(side * 0.25, 0.75)).toBe('hands');
-      expect(highDig(side * 0.25, 0.6)).toBe('side');
+      expect(highDig(side * 0.25, 0.75, 1)).toBe('hands');
+      expect(highDig(side * 0.25, 0.68, 1)).toBe('side');
+      expect(highDig(side * 0.25, 0.56, 1)).toBe('side');
     }
-    const digs = [dig({ at: [0, 0.66 * H] }), dig({ at: [0, 0.92 * H] }), dig({ at: [0.5, 0.76 * H] }), dig({ at: [0.5, 0.6 * H] })];
+    const digs = [dig({ at: [0, 0.6 * H] }), dig({ at: [0, 0.92 * H] }), dig({ at: [0.5, 0.76 * H] }), dig({ at: [0.45, 0.62 * H] })];
     expect(digs.map((e) => e?.form)).toEqual(['high', 'high', 'high', 'high']);
-    expect(digs.map((e) => e?.note)).toEqual(['Chicken wing', 'Overhand dig', 'Overhand dig', 'Side dig']);
+    expect(digs.map((e) => e?.note)).toEqual(['Overhand dig', 'Overhand dig', 'Overhand dig', 'Side dig']);
+  });
+
+  it('a chicken wing is the last resort of one caught standing, beside them between the chest and the top of the shoulders', () => {
+    for (const side of [-1, 1]) {
+      for (const up of [0.71, 0.76, 0.82]) {
+        expect(highDig(side * 0.25, up, 0), `${up}`).toBe('wing');
+        // (down in the stance the same ball is over the shoulder)
+        expect(highDig(side * 0.25, up, 1), `${up}`).toBe('hands');
+      }
+      // over the shoulder it is the hands, under the chest or further out than an elbow the others
+      expect(highDig(side * 0.25, 0.88, 0)).toBe('hands');
+      expect(highDig(side * 0.25, 0.65, 0)).toBe('side');
+      expect(highDig(side * 0.4, 0.76, 0)).toBe('hands');
+      const ball: Dig['at'] = [side * 0.45, 0.76 * H];
+      expect(dig({ at: ball, stand: true })?.note).toBe('Chicken wing');
+      expect(dig({ at: ball })?.note).toBe('Overhand dig');
+      expect(dig({ at: [side * 0.45, 0.65 * H], stand: true })?.note).toBe('Side dig');
+      // you: standing there waiting for it you are down, still on the run you are not
+      expect(dig({ at: ball, you: {} })?.note).toBe('Overhand dig');
+      expect(dig({ at: ball, you: {}, run: [0, 0.6] })?.note).toBe('Chicken wing');
+    }
+  });
+
+  it('getting down takes a moment: a ball there before it is over catches them standing', () => {
+    const s = scene({ seed: 3 });
+    const a = s.athlete('L', 1, { x: 0, z: Z, yaw: 0 });
+    a.low = 1;
+    const at = a.downIn(0.15);
+    s.run(0.05);
+    expect(a.down).toBeLessThan(CONTACT.highDig.stands);
+    s.run(0.1);
+    // (and what is drawn before the touch knew it: the arms do not change their mind)
+    expect(a.down).toBeCloseTo(at, 2);
+    expect(a.down).toBeGreaterThan(CONTACT.highDig.stands);
+    a.jumpPress();
+    s.run(0.4);
+    expect(a.down).toBeLessThan(CONTACT.highDig.stands);
+  });
+
+  it('a chicken wing goes up, over the digger, and not to the setter: a ball the open hands take goes on to where it was meant for', () => {
+    /** how far off where it was met a ball comes down again to the same height, and how high it goes over it (m) */
+    const flight = (at: Dig['at'], stand = false) => {
+      let v: THREE.Vector3 | null = null;
+      const e = dig({ at, stand, watch: 0.03 }, (t, view) => {
+        if (t >= 0 && view.athlete.ballVel) v ??= new THREE.Vector3().copy(view.athlete.ballVel);
+      })!;
+      expect(v).not.toBeNull();
+      const over = v!.y / 9.81;
+      return { note: e.note, far: Math.hypot(v!.x, v!.z) * 2 * over, high: (v!.y * over) / 2 };
+    };
+    const hands = flight([0, 0.62 * H]);
+    expect(hands.note).toBe('Overhand dig');
+    for (const side of [-0.42, 0.42]) {
+      const wing = flight([side, 0.76 * H], true);
+      expect(wing.note).toBe('Chicken wing');
+      expect(wing.high).toBeGreaterThan(1.5);
+      expect(wing.far).toBeLessThan(hands.far * 0.75);
+      expect(wing.far).toBeLessThan(wing.high * 2);
+    }
   });
 
   it('it is kept up, never better than Good: nobody passes to the setter off the chest', () => {
@@ -192,7 +255,8 @@ describe('a hard ball over the platform (`CONTACT.highDig`)', () => {
 
 describe('whether a digger keeps their feet (`digFall`)', () => {
   const F = PLAYER.digFall;
-  const reach = (d: Partial<DigReach>) => digFall({ lat: 0, up: 0.35, fwd: 0.2, speed: 26, runLat: 0, runFwd: 0, own: 0, ...d });
+  const reach = (d: Partial<DigReach>) =>
+    digFall({ lat: 0, up: 0.35, fwd: 0.2, speed: 26, runLat: 0, runFwd: 0, arms: null, own: 0, ...d });
 
   it('a ball in front of them at the knees knocks nobody over: 0.27 kg moves no one', () => {
     expect(reach({}).amount).toBeLessThan(0.05);
@@ -212,6 +276,19 @@ describe('whether a digger keeps their feet (`digFall`)', () => {
     expect(chest.way).toBe('back');
     expect(chest.amount).toBeGreaterThan(F.least);
     expect(reach({ up: 0.7, runFwd: 2 }).amount).toBeLessThan(chest.amount);
+  });
+
+  it('one off a hand or an arm beside the body sends them away from it as well; a platform is square to it, and goes straight back', () => {
+    for (const side of [-1, 1]) {
+      for (const arms of ['wing', 'hands'] as const) {
+        const d = reach({ lat: side * 0.25, up: 0.75, arms });
+        expect(d.way).toBe('back');
+        expect(d.amount).toBeGreaterThan(F.least);
+        expect(d.off! * side).toBeLessThan(-0.9);
+      }
+      expect(Math.abs(reach({ lat: side * 0.25, up: 0.63, arms: 'side' }).off!)).toBe(0);
+    }
+    expect(Math.abs(reach({ up: 0.63, arms: 'hands' }).off!)).toBeLessThan(0.01);
   });
 
   it('a ball low and far in front is gone down after, forward', () => {
@@ -261,6 +338,12 @@ describe('out of a dig: the play', () => {
     expect(drift('side', 0.6, -0.9).x).toBeLessThan(-0.2);
     expect(Math.abs(drift('side', 0.6, 0.9).x)).toBeLessThanOrEqual(PLAYER.digFall.goOn.most + 0.02);
     expect(drift('back', 0.5, 0).z).toBeGreaterThan(Z + 0.15);
+    // (and one beside the chest back and away from it)
+    const a = scene({ seed: 3 }).athlete('L', 1, { x: 0, z: Z, yaw: 0 });
+    a.passed(0, 25, { way: 'back', amount: 0.5, side: 1, off: -1 }, 0.4);
+    for (let u = 0; u < 1; u += DT) a.step(DT, u);
+    expect(a.pos.z).toBeGreaterThan(Z + 0.15);
+    expect(a.pos.x).toBeLessThan(-0.08);
     // (one met in front of the body leaves it where it is)
     expect(Math.abs(drift('side', 0, 0.1).x)).toBeLessThan(0.01);
   });
@@ -438,12 +521,17 @@ describe('where the hands, the feet and the weight are', () => {
   const [L, R] = ['L', 'R'] as const;
   /** a ball over the platform: at the chest, at the face, and beside either shoulder */
   const over: Dig[] = [
-    ...[0.62, 0.68, 0.78, 0.9].map((up): Dig => ({ at: [0, up * H] })),
+    ...[0.56, 0.62, 0.68, 0.78, 0.9].map((up): Dig => ({ at: [0, up * H] })),
     ...[-0.55, -0.4, 0.4, 0.55].flatMap((x) => [0.76, 0.86, 0.94].map((up): Dig => ({ at: [x, up * H] }))),
   ];
+  /** caught standing, beside the top of the chest and up by the shoulder, near and further out: a chicken wing */
+  const wings: Dig[] = [-0.55, -0.46, -0.4, 0.4, 0.46, 0.55].flatMap((x) =>
+    [0.73, 0.76, 0.8].map((up): Dig => ({ at: [x, up * H], stand: true })),
+  );
   /** a lunge out to either side, at the shins, the thighs and the waist, from standing and on the run, and a run forward */
   const lunges: Dig[] = [
-    ...[-0.95, -0.67, -0.4, 0.4, 0.67, 0.95].flatMap((x) => [0.35, 0.6, 0.85, 1.05].map((y): Dig => ({ at: [x, y, 0.35] }))),
+    ...[-0.95, -0.67, -0.4, 0.4, 0.67, 0.95].flatMap((x) => [0.35, 0.6, 0.85, 0.9].map((y): Dig => ({ at: [x, y, 0.35] }))),
+    ...[-0.95, 0.95].map((x): Dig => ({ at: [x, 1.05, 0.35] })),
     ...[-1, 1].flatMap((x) => [0.35, 0.7, 1].map((y): Dig => ({ at: [0.7 * x, y, 0.3], run: [x, 0] }))),
     { at: [0.1, 0.4, 0.6], run: [0, 1] },
     { at: [0.6, 0.5, 0.35], run: [0.7, 0.7] },
@@ -478,7 +566,7 @@ describe('where the hands, the feet and the weight are', () => {
   });
 
   it('the arms see where it will be, spin and all: over the last 0.03 s they settle, they do not jump to it', () => {
-    for (const d of [...over, ...lunges.filter((q) => !q.run)]) {
+    for (const d of [...over, ...wings, ...lunges.filter((q) => !q.run)]) {
       const mid = (v: AthleteView) => p(v, 'handL').lerp(p(v, 'handR'), 0.5).sub(v.athlete.rpos);
       let before = new THREE.Vector3();
       let end: THREE.Vector3 | null = null;
@@ -490,10 +578,9 @@ describe('where the hands, the feet and the weight are', () => {
     }
   });
 
-  it('beside a shoulder it is the dig in front of the face: both palms behind the ball, the fingers up, the thumbs in', () => {
-    const hands = over.filter((d) => highDig(d.at[0] / H, d.at[1] / H) === 'hands');
-    expect(hands.length).toBe(13);
-    for (const d of hands)
+  it('at the chest, at the face and beside a shoulder it is one dig: both palms behind the ball, the fingers up, the thumbs in', () => {
+    for (const d of over) expect(highDig(d.at[0] / H, d.at[1] / H, 1), JSON.stringify(d)).toBe('hands');
+    for (const d of over)
       touch(d, (v, ball) => {
         for (const s of [L, R]) {
           const q = v.rig.bones[`hand${s}`].getWorldQuaternion(new THREE.Quaternion());
@@ -508,14 +595,135 @@ describe('where the hands, the feet and the weight are', () => {
           expect(palm.y, what).toBeGreaterThan(0.2);
           expect(palm.z, what).toBeLessThan(-0.4);
         }
+        // (beside a shoulder the head goes to the ball, not away from it)
+        const lean = Math.sign(ball.x) * (p(v, 'neck').x - p(v, 'hips').x);
+        if (Math.abs(ball.x) > 0.3) expect(lean, JSON.stringify(d)).toBeGreaterThan(0.02);
         const apart = (b: 'thumb' | 'little') => p(v, `${b}TipL`).distanceTo(p(v, `${b}TipR`));
         expect(apart('thumb'), JSON.stringify(d)).toBeLessThan(0.08);
         expect(apart('little'), JSON.stringify(d)).toBeGreaterThan(0.15);
       });
   });
 
+  it('nobody kneels to a chicken wing: they are as tall as the platform beside them has them, and more', () => {
+    const tall = (d: Dig) => {
+      let hips = 9;
+      dig({ ...d, watch: 0.05 }, (t, v) => {
+        if (t > -0.1) hips = Math.min(hips, p(v, 'hips').y / H);
+      });
+      return hips;
+    };
+    for (const d of wings) {
+      const what = JSON.stringify(d);
+      expect(tall(d), what).toBeGreaterThan(0.45);
+      expect(tall(d), what).toBeGreaterThan(tall({ at: [d.at[0], 0.6 * H] }) + 0.03);
+    }
+  });
+
+  it('a chicken wing is one bent arm: the elbow out level, the ball on top of it, the fist closed at the chest, the other arm out of the way', () => {
+    // (every digger moves a little in their own way: two of them to a ball)
+    for (const d of [...wings, ...wings]) {
+      const [near, far] = d.at[0] < 0 ? [L, R] : [R, L];
+      const e = touch(d, (v, ball) => {
+        const what = JSON.stringify(d);
+        const [shoulder, elbow, wrist] = [p(v, `upperArm${near}`), p(v, `lowerArm${near}`), p(v, `hand${near}`)];
+        const arm = new THREE.Line3(elbow, wrist);
+        const on = arm.closestPointToPoint(ball, true, new THREE.Vector3());
+        // (the bone is 3 cm under the skin)
+        expect(on.distanceTo(ball) - BALL.radius, what).toBeLessThan(0.09);
+        expect(on.distanceTo(ball) - BALL.radius, what).toBeGreaterThan(0.02);
+        expect(on.distanceTo(elbow), `${what}: from the elbow`).toBeLessThan(0.12);
+        expect((ball.y - on.y) / on.distanceTo(ball), `${what}: on top of it`).toBeGreaterThan(0.6);
+        // (nobody sits to it: for a lower ball the elbow hangs a little lower, and the forearm still lies level)
+        expect(Math.abs(elbow.y - shoulder.y) / H, `${what}: level`).toBeLessThan(d.at[1] > 0.78 * H ? 0.11 : 0.16);
+        expect(Math.abs(wrist.y - elbow.y) / H, `${what}: the forearm`).toBeLessThan(0.07);
+        expect(Math.abs(elbow.x) - Math.abs(shoulder.x), `${what}: out`).toBeGreaterThan(0.12);
+        const chest = p(v, `upperArm${L}`).lerp(p(v, `upperArm${R}`), 0.5);
+        // (level with a lower ball it is lower on the chest)
+        expect(wrist.distanceTo(chest) / H, `${what}: the fist at the chest`).toBeLessThan(d.at[1] > 0.78 * H ? 0.17 : 0.19);
+        expect(p(v, `littleTip${near}`).distanceTo(wrist), `${what}: closed`).toBeLessThan(v.rig.dims.hand * 0.72);
+        const free = p(v, `hand${far}`);
+        expect((p(v, `upperArm${far}`).y - free.y) / H, `${what}: the other arm hangs`).toBeGreaterThan(0.12);
+        expect(free.distanceTo(ball), what).toBeGreaterThan(0.5);
+      });
+      expect(e?.note, JSON.stringify(d)).toBe('Chicken wing');
+    }
+  });
+
+  it('nobody plays a ball with the back of a hand: one that is on the ball has its palm to it', () => {
+    let on = 0;
+    for (const d of [...over, ...wings])
+      touch(d, (v, ball) => {
+        for (const s of [L, R]) {
+          const q = v.rig.bones[`hand${s}`].getWorldQuaternion(new THREE.Quaternion());
+          const palm = new THREE.Vector3(s === L ? 1 : -1, 0, 0).applyQuaternion(q);
+          const hand = p(v, `hand${s}`).addScaledVector(new THREE.Vector3(0, -1, 0).applyQuaternion(q), v.rig.dims.hand * 0.5);
+          if (hand.distanceTo(ball) - BALL.radius > 0.07) continue;
+          on++;
+          expect(palm.angleTo(ball.clone().sub(hand)), `${s} ${JSON.stringify(d)}`).toBeLessThan(0.8);
+        }
+      });
+    // (both of every open-handed dig, and neither of a wing's)
+    expect(on).toBe(over.length * 2);
+  });
+
+  it('a hard ball on one arm drives that shoulder back and the trunk away from it, the elbow up past the ear', () => {
+    for (const d of wings) {
+      const near = d.at[0] < 0 ? L : R;
+      const out = Math.sign(d.at[0]);
+      let was: { chest: THREE.Vector3; turn: number; tilt: number } | null = null;
+      const m = { back: 0, away: 0, turn: 0, tilt: 0, elbow: -9, fist: 0, folded: 9 };
+      dig({ ...d, watch: 0.3 }, (t, v) => {
+        const [shoulder, elbow, wrist] = [p(v, `upperArm${near}`), p(v, `lowerArm${near}`), p(v, `hand${near}`)];
+        if (t > -0.05) m.folded = Math.min(m.folded, shoulder.sub(elbow).angleTo(wrist.sub(elbow)));
+        if (t < 0) return;
+        const chest = p(v, 'neck');
+        const line = p(v, 'upperArmR').sub(p(v, 'upperArmL'));
+        const turn = -out * Math.atan2(line.z, line.x);
+        const hips = p(v, 'hips');
+        const tilt = (out * (hips.x - chest.x)) / (chest.y - hips.y);
+        was ??= { chest, turn, tilt };
+        m.back = Math.max(m.back, chest.z - was.chest.z);
+        m.away = Math.max(m.away, out * (was.chest.x - chest.x));
+        // (while the ball is what moves him: then the legs take over)
+        if (t < 0.15) m.turn = Math.max(m.turn, was.turn - turn);
+        if (t < 0.15) m.tilt = Math.max(m.tilt, tilt - was.tilt);
+        m.elbow = Math.max(m.elbow, (p(v, `lowerArm${near}`).y - p(v, `upperArm${near}`).y) / H);
+        m.fist = Math.max(m.fist, p(v, `hand${near}`).distanceTo(p(v, 'upperArmL').lerp(p(v, 'upperArmR'), 0.5)) / H);
+      });
+      const what = `${JSON.stringify(d)}: ${JSON.stringify(m)}`;
+      expect(m.back, what).toBeGreaterThan(0.2);
+      expect(m.away, what).toBeGreaterThan(0.05);
+      expect(m.turn, what).toBeGreaterThan(0.35);
+      expect(m.tilt, what).toBeGreaterThan(0.05);
+      expect(m.elbow, what).toBeGreaterThan(0.04);
+      expect(m.fist, what).toBeLessThan(0.22);
+      // (an elbow folds to about 145 degrees and no further, not under the knock either)
+      expect(m.folded, what).toBeGreaterThan(0.64);
+    }
+  });
+
+  it('a hard ball on the open hands at the chest knocks the chest back, more than an easy one', () => {
+    const knocked = (up: number, speed: number) => {
+      let was: number | null = null;
+      let back = 0;
+      dig({ at: [0, up * H], speed, watch: 0.4 }, (t, v) => {
+        if (t < 0) return;
+        const z = p(v, 'neck').z;
+        was ??= z;
+        back = Math.max(back, z - was);
+      });
+      return back;
+    };
+    for (const up of [0.62, 0.68, 0.74]) {
+      expect(knocked(up, 26), `${up}`).toBeGreaterThan(0.2);
+      expect(knocked(up, 26), `${up}`).toBeGreaterThan(knocked(up, 16) + 0.04);
+    }
+  });
+
   it('out of a low dig on the run the hands do not come up to the face: they go on after the ball, or down to the floor', () => {
-    for (const d of lunges.filter((q) => q.run && q.at[1] < 0.6)) {
+    // (every digger moves a little in their own way: eight of them)
+    const eight = lunges.filter((q) => q.run && q.at[1] < 0.6).flatMap((d) => Array.from({ length: 8 }, () => d));
+    for (const d of eight) {
       let folded = 9;
       let up = 0;
       dig({ ...d, watch: 0.35 }, (t, v) => {
@@ -527,10 +735,31 @@ describe('where the hands, the feet and the weight are', () => {
         }
       });
       expect(folded, `${JSON.stringify(d)}: an elbow folds (rad; one met close in front has it bent at the touch)`).toBeGreaterThan(
-        Math.abs(d.at[0]) > 0.5 ? 2 : 1.5,
+        Math.abs(d.at[0]) > 0.5 ? 2.2 : 1.5,
       );
       expect(up, `${JSON.stringify(d)}: a hand over its shoulder`).toBeLessThan(0.01);
     }
+  });
+
+  it('whichever foot is next as a low one is dug on the run, no knee comes through and knocks the hands off the ball', () => {
+    // (set off at any time, so the ball comes at any point of a stride: a leg brought up late put the hands 10 cm higher at the touch)
+    let knocked = 0;
+    let digs = 0;
+    for (const d of lunges.filter((q) => q.run && q.at[1] < 0.6))
+      for (let off = 0.35; off < 0.8; off += 0.04) {
+        let was: THREE.Vector3[] | null = null;
+        let quick = 0;
+        dig({ ...d, off }, (t, v) => {
+          if (t < -0.05 || t > 0.04) return;
+          const now = [L, R].map((s) => p(v, `hand${s}`).sub(p(v, 'chest')));
+          if (was) quick = Math.max(quick, ...now.map((q, i) => q.distanceTo(was![i]) / DT));
+          was = now;
+        });
+        digs++;
+        if (quick > 9) knocked++;
+      }
+    expect(digs).toBe(60);
+    expect(knocked, `${knocked} of ${digs}`).toBeLessThan(5);
   });
 
   /** the feet and the legs from just before the touch until he is up again */
@@ -555,7 +784,7 @@ describe('where the hands, the feet and the weight are', () => {
     return m;
   };
 
-  it('nobody does the splits: out of a ball over the platform the feet are a step apart, out of the longest lunge a leg', () => {
+  it('nobody does the splits: out of a ball over the platform the feet are a step apart', () => {
     for (const d of over) {
       const m = legs(d);
       const what = `${JSON.stringify(d)}: ${JSON.stringify(m)}`;
@@ -564,25 +793,32 @@ describe('where the hands, the feet and the weight are', () => {
       expect(m.toes, what).toBeLessThan(0.75);
       expect(m.up, `one foot is on the floor: ${what}`).toBeLessThan(0.1);
     }
-    for (const d of lunges) {
-      const m = legs(d);
-      const what = `${JSON.stringify(d)}: ${JSON.stringify(m)}`;
-      expect(m.wide, what).toBeLessThan(0.72);
-      expect(m.split, what).toBeLessThan(2);
-      expect(m.up, `one foot is on the floor: ${what}`).toBeLessThan(0.1);
-    }
   });
+
+  for (const [name, balls] of [
+    ['out of the longest lunge they are a leg apart', lunges],
+    ['nor are they further under a chicken wing', wings],
+  ] as const)
+    it(name, () => {
+      for (const d of balls) {
+        const m = legs(d);
+        const what = `${JSON.stringify(d)}: ${JSON.stringify(m)}`;
+        expect(m.wide, what).toBeLessThan(0.72);
+        expect(m.split, what).toBeLessThan(2);
+        expect(m.up, `one foot is on the floor: ${what}`).toBeLessThan(0.1);
+      }
+    });
 
   it('nothing holds a digger up: knocked back, there is a foot under their weight or they sit down', () => {
     let sat = 0;
-    for (const d of over) {
+    for (const d of [...over, ...wings]) {
       const m = legs(d);
       if (m.hips < 0.16) sat++;
       else expect(m.back, `${JSON.stringify(d)}: ${JSON.stringify(m)}`).toBeLessThan(0.03);
     }
     // (some do, most step back)
     expect(sat).toBeGreaterThan(0);
-    expect(sat).toBeLessThan(over.length / 2);
+    expect(sat).toBeLessThan((over.length + wings.length) / 2);
   });
 
   it('a lunge is a step: the near foot goes first, it is down at the touch, and the knee is over it, not out past it', () => {
@@ -638,6 +874,7 @@ describe('an arm in a dig is an arm', () => {
     { at: [0.85, 0.35, 0.3], fall: { way: 'side', amount: 1 } },
     { at: [-0.85, 0.6, 0.3], fall: { way: 'side', amount: 1 } },
     { at: [0, 0.68 * H], fall: { way: 'back', amount: 1 } },
+    { at: [0.45, 0.63 * H], fall: { way: 'back', amount: 1 } },
     { at: [0.1, 0.32, 0.75], fall: { way: 'front', amount: 1 } },
     // (and out of a run at it, forward and to a side)
     { at: [0.1, 0.4, 0.6], run: [0, 1] },

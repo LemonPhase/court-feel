@@ -12,9 +12,9 @@ import type { PassFoot, PassPose } from './passMotion';
  * a ball is dug, and whether the digger goes down, is the simulation's (digForm.ts).
  *
  * Two things live here:
- *  - the bodies that get behind a hard ball above the platform: sat behind folded forearms, or upright with
- *    the head behind the open hands, in front of the face or beside the shoulder. Each is worked out from where the
- *    ball is, like the platform's. Which of them it is, is one or the other (digForm.ts): there is no arm between two of them;
+ *  - the bodies that get behind a hard ball above the platform: upright with the head behind the open hands, in front of
+ *    the chest or the face or beside the shoulder, or sat under one bent arm beside the chest (a chicken wing). Each is worked out from
+ *    where the ball is, like the platform's. Which of them it is, is one or the other (digForm.ts): there is no arm between two of them;
  *  - the ways out of a hard dig: over the leg he reached with, back on the heels, forward over a low one.
  *    Each is two rows of poses, one for a body that saves itself and one for a body that goes to the
  *    floor: from `PLAYER.digFall.down` up it is the second. Nobody hangs in between.
@@ -25,10 +25,11 @@ import type { PassFoot, PassPose } from './passMotion';
 type V = THREE.Vector3;
 const D = CHARACTER.dig;
 
-/** 0..1 each: how much of the ball is played off the folded forearms and off the open hands (none: the platform) */
+/** 0..1 each: how much of the ball is played off one bent arm (`side`: 1 the right, -1 the left) and off the open hands (none: the platform) */
 export interface HighForm {
   wing: number;
   hands: number;
+  side: 1 | -1;
 }
 
 type P3 = { x: number; y: number; z: number };
@@ -64,7 +65,6 @@ export function highMeet(p: P3, v: P3, at: P3, yaw: number, height: number, out:
 export function solveHigh(ball: V, d: RigDims, f: HighForm, eyes: boolean, out: PassPose): void {
   const H = d.H;
   const h = ball.y / H;
-  const shoulder = (d.hipY + d.spineY + d.spineLen + d.clavY) / H;
   const mix = (w: number, drop: number, lat: number, fwd: number, lean: number, tip: number, yaw: number) => {
     if (w <= 0) return;
     out.drop = lerp(out.drop, drop * H, w);
@@ -76,15 +76,31 @@ export function solveHigh(ball: V, d: RigDims, f: HighForm, eyes: boolean, out: 
     out.yaw = lerp(out.yaw, yaw, w);
   };
   // (shares of what is left, so that the two and the platform add up to one)
-  const W = D.wing;
   const N = D.hands;
+  if (f.wing > 0) {
+    // the shoulder goes where the arm needs it: an upper arm from an elbow that is under the ball
+    const W = D.wing;
+    const s = f.side;
+    const tip = eyes ? 0 : W.tip;
+    const shoulder = (d.hipY + d.spineY + d.spineLen + d.clavY) / H;
+    const elbow = underWing(_e.copy(ball), _n.set(0, 1, W.face).normalize(), _f.set(-s, 0, -0.2).normalize(), d);
+    // (`out` of the upper arm's length goes to the side: the rest is as far ahead as it gets, the hips go the rest of the way)
+    const arm = d.upperArm / H;
+    const under = shoulder + (tip * d.shoulderX) / H - elbow.y / H;
+    // (he stays up: for a lower ball the elbow hangs lower, not the hips)
+    const drop = clamp(under - W.hang, W.drops[0], W.drops[1]);
+    const level = Math.sqrt(arm ** 2 - clamp(under - drop, -arm, arm) ** 2);
+    const across = W.out * level;
+    const fwd = elbow.z / H - Math.sqrt(level ** 2 - across ** 2);
+    const over = (s * elbow.x) / H - across - (d.shoulderX * Math.cos(W.turn)) / H + tip * ((d.spineLen + d.clavY) / H);
+    mix(f.wing, drop, s * clamp(over, 0, W.most) * H, clamp(fwd, W.fwd[0], W.fwd[1]), 0, s * tip, s * W.turn);
+  }
   const turn = Math.atan2(ball.x, Math.max(0.15, ball.z));
-  mix(f.wing, clamp(shoulder - W.under - h, W.drops[0], W.drops[1]), ball.x * W.slide, W.fwd, eyes ? 0 : W.lean, 0, -turn * W.turn);
   const rest = 1 - f.wing;
   if (rest <= 1e-3) return;
   // the head goes to the ball, whichever side it comes by: the hips most of the way, the chest over them after it
   const lat = ball.x * N.slide;
-  const tip = clamp((ball.x - lat) / ((d.spineLen + d.clavY) * 1.5), -N.tip, N.tip);
+  const tip = clamp((lat - ball.x) / ((d.spineLen + d.clavY) * 1.5), -N.tip, N.tip);
   mix(
     f.hands / rest,
     clamp(N.at - h, N.drops[0], N.drops[1]),
@@ -96,28 +112,66 @@ export function solveHigh(ball: V, d: RigDims, f: HighForm, eyes: boolean, out: 
   );
 }
 
-/**
- * Where a wrist goes for a high ball, from the ball at `ball` that comes along `vin`, both in the body's
- * frame: into `wrist`, with the way the fingers run (`fore`) and the palm faces (`palm`). `s`: 1 the right arm, -1 the left;
- * `front`: this hand lies in front of the other.
- */
-export function wingWrist(ball: V, vin: V, d: RigDims, s: number, front: boolean, wrist: V, fore: V, palm: V): void {
-  const W = D.wing;
-  const H = d.H;
-  // the forearms lie across the ball's way in, tipped back a little so that it goes up
-  palm
-    .copy(vin)
-    .setX(vin.x * 0.5)
-    .normalize();
-  palm.y -= W.face;
-  palm.normalize();
-  wrist.copy(ball).addScaledVector(palm, BALL.radius + (CHARACTER.forearmRadius + (front ? 0 : W.behind)) * H);
-  wrist.x += s * W.apart * H;
-  fore.set(-s, W.fingers, 0.25);
-  fore.addScaledVector(palm, -fore.dot(palm)).normalize();
+const [_e, _n, _f, _g] = Array.from({ length: 4 }, () => new THREE.Vector3());
+
+/** the elbow of a wing under a ball at `ball` (into it): `n` the way from the arm to the ball, `fore` from the elbow to the fist */
+function underWing(ball: V, n: V, fore: V, d: RigDims): V {
+  return ball.addScaledVector(n, -(BALL.radius + CHARACTER.forearmRadius * d.H)).addScaledVector(fore, -D.wing.grip * d.foreArm);
 }
 
-/** ...and an open hand behind the ball: the heel of it low, the fingers up beside the ball, the palm on it */
+/**
+ * One bent arm under a ball at `ball` that comes along `vin`, from its `shoulder` and in front of the `chest` (the middle of the shoulders'
+ * line), all in the body's frame: into `wrist`, with the elbow (`elbow`), the way the fist points (`fore`) and the palm faces (`palm`: down, to
+ * the chest: the ball is on the other side of the arm, and never on the hand). `up`, 0..1: the elbow gone on after the ball, up past the ear,
+ * the fist still at the chest
+ */
+export function wingArm(ball: V, vin: V, shoulder: V, chest: V, d: RigDims, up: number, wrist: V, elbow: V, fore: V, palm: V): void {
+  const W = D.wing;
+  const n = _n.copy(vin).normalize().multiplyScalar(-W.face);
+  n.y = 1;
+  n.normalize();
+  const on = _g.copy(ball).addScaledVector(n, -(BALL.radius + CHARACTER.forearmRadius * d.H));
+  const fist = _f
+    .copy(chest)
+    .setY(Math.min(chest.y + W.fist[0] * d.H, on.y + W.level * d.H))
+    .setZ(chest.z + W.fist[1] * d.H);
+  fore.subVectors(fist, on).normalize();
+  // the elbow as near to where it should be as the upper arm lets it, and the forearm from there past under the ball
+  elbow
+    .copy(on)
+    .addScaledVector(fore, -W.grip * d.foreArm)
+    .sub(shoulder)
+    .setLength(d.upperArm)
+    .add(shoulder);
+  fore
+    .multiplyScalar(W.grip * d.foreArm)
+    .add(on)
+    .sub(elbow)
+    .normalize();
+  if (up > 0) {
+    elbow.y = lerp(elbow.y, shoulder.y + W.lift * d.H, up);
+    elbow.sub(shoulder).setLength(d.upperArm).add(shoulder);
+    fore.lerp(on.subVectors(fist, elbow).normalize(), up).normalize();
+  }
+  // (an elbow folds so far and no further: the forearm opens as much as it takes)
+  const most = (d.upperArm ** 2 * (1 - W.closed ** 2) + d.foreArm ** 2) / (2 * d.upperArm * d.foreArm);
+  const back = on.subVectors(shoulder, elbow).normalize();
+  const shut = fore.dot(back);
+  if (shut > most)
+    fore
+      .addScaledVector(back, -shut)
+      .setLength(Math.sqrt(1 - most ** 2))
+      .addScaledVector(back, most);
+  wrist.copy(elbow).addScaledVector(fore, d.foreArm);
+  palm.copy(n).negate();
+  palm.addScaledVector(fore, -palm.dot(fore)).normalize();
+}
+
+/**
+ * Where a wrist goes for a high ball, from the ball at `ball` that comes along `vin`, both in the body's
+ * frame: into `wrist`, with the way the fingers run (`fore`) and the palm faces (`palm`). `s`: 1 the right arm, -1 the left.
+ * An open hand behind the ball: the heel of it low, the fingers up beside the ball, the palm on it
+ */
 export function handWrist(ball: V, vin: V, d: RigDims, s: number, wrist: V, fore: V, palm: V): void {
   const N = D.hands;
   // from the ball's middle to the palm: on the far side of where it comes from, a little under it, out to the hand's own side
@@ -322,7 +376,8 @@ export function fallTime(f: DigFall): number {
 
 /**
  * The feet under a fall, into `feet` (left and right, in m, which have the dig's own), for the body `p` it has `w` of now
- * and the dig's own hips (`down` from standing, `lat` to the right, m) the rest; `moved`: how far the body has come back since the touch (m). Returns how long a step of theirs takes (s)
+ * and the dig's own hips (`down` from standing, `lat` to the right, m) the rest; `gone`: how far the body has come since the touch (m).
+ * Returns how long a step of theirs takes (s)
  */
 export function fallFeet(
   f: DigFall,
@@ -332,7 +387,7 @@ export function fallFeet(
   w: number,
   hips: { drop: number; lat: number },
   feet: readonly [PassFoot, PassFoot],
-  moved: number,
+  gone: V,
 ): number {
   const F = D.feet;
   const H = d.H;
@@ -366,15 +421,17 @@ export function fallFeet(
     // and the foot goes to where it will be. Then the front one after it. One who sits down has no time for either
     const back = feet[1 - ahead];
     const front = feet[ahead];
+    const G = PLAYER.digFall.goOn;
+    const moved = -gone.z;
     // (each lands under its own hip: he does not come to rest with the feet still out where he reached for the ball)
     const under = (foot: PassFoot) => {
-      foot.lat = (foot === feet[0] ? -1 : 1) * D.base.foot * H;
+      foot.lat = G.away * (f.off ?? 0) * f.amount - gone.x + (foot === feet[0] ? -1 : 1) * D.base.foot * H;
       foot.toes = D.base.toes;
     };
     if (k) {
       if (t > up) [back.fwd, front.fwd] = [-0.03 * H, 0];
     } else {
-      const to = -PLAYER.digFall.goOn.back * f.amount;
+      const to = -G.back * f.amount;
       if (t > F.first) {
         back.fwd = moved + lerp(back.fwd - moved, to - F.back * H, much);
         under(back);
