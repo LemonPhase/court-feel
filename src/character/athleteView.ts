@@ -17,6 +17,7 @@ import { fallKnee, fallTime, handWrist, highMeet, toFloor, wingArm } from './dig
 import { DIVE, diveClock, diveKeys, divePose, newDivePose } from './diveMotion';
 import {
   clearance,
+  footReach,
   goRound,
   rolled,
   rollToReach,
@@ -27,6 +28,7 @@ import {
   takeFoot,
   turnFoot,
   type FootState,
+  within,
 } from './footing';
 import { ankleFloor, hurdleArm, hurdleFoot, hurdleLean, trailOut, type HurdleFoot } from './hurdleMotion';
 import { duckPose } from './duckMotion';
@@ -1300,8 +1302,9 @@ export class AthleteView {
       if (Math.abs(dirFwd) > F.across) this.ahead = Math.sign(dirFwd);
       if (moving && !sided) this.bodyToWorld(dirFwd * this.ahead, 0, -dirLat * this.ahead, _n1);
       else this.bodyToWorld(1, 0, 0, _n1);
-      // the ball to pass is still to come: once it is played, a run is a run again, however long the arms still have it
-      const toPass = this.pm.stance && !this.pm.touched;
+      // the feet are the pass's: the ball is still to come, or it has been played and they stop there. Off somewhere else, a run is a run
+      // again, however long the arms still have it
+      const toPass = this.pm.stance && !off;
       // stepping on the spot, waiting for the ball (not you, not in a set's stance or a cover's crouch)
       const Rh = CHARACTER.rhythm;
       const Lo = CHARACTER.loose;
@@ -1319,8 +1322,10 @@ export class AthleteView {
         // (the last step of a run into a dig is that step out too: the knee makes room for the arms)
         const last = toPass && this.toBall < CHARACTER.pass.step.before;
         f.out = lerp(f.out, pf || last ? this.pm.feet[i].toes : 0, damp(12, dt));
-        // (and with no time left for another step, the leg behind stays behind: it is not brought up under the arms)
-        const stays = !!pf || (toPass && this.toBall < (this.pm.outTo === -s ? CHARACTER.pass.step.time : F.quickest));
+        // (and with no time left for another step, the leg behind stays behind: its knee would come through where the arms are. Not
+        // straight ahead: there the arms are out in front of both knees)
+        const [side, ahead] = CHARACTER.pass.step.straight;
+        const stays = !!pf || (toPass && this.toBall < CHARACTER.pass.step.last * (1 - smoothstep(side, ahead, dirFwd)));
         const way = this.footYaw(s);
         const hip = this.hipJoint(i, _f1);
         const wasY = f.plant.y;
@@ -1410,6 +1415,13 @@ export class AthleteView {
             // (into a dig the body goes on only until the ball is there, and a little after: it stops over this foot)
             const goes = toPass ? Math.min(stepLeft(f), this.toBall + CHARACTER.pass.step.brakes) : stepLeft(f);
             _t4.add(a.rpos).addScaledVector(a.vel, goes);
+            // (no longer a lunge than legs make, from the foot left behind, as far as that is pulled along)
+            if (toPass && !other.stepping) {
+              _f2.copy(hip).addScaledVector(a.vel, goes);
+              const back = _t3.copy(other.plant);
+              within(back, _f2.x, _f2.z, footReach(d, hip.y));
+              within(_t4, back.x, back.z, CHARACTER.pass.step.wide * H);
+            }
             // (a side step's feet close up, and stay apart)
             if (sided && !other.stepping) {
               const apart = s * ((_t4.x - other.plant.x) * _n1.x + (_t4.z - other.plant.z) * _n1.z);
@@ -1450,7 +1462,9 @@ export class AthleteView {
         if (!f.stepping) {
           f.plant.y = lerp(f.plant.y, ankleY, damp(25, dt));
           turnFoot(f, d, way, dt);
-          if (!rollToReach(f, d, hip, dt) && !stays) {
+          // (running down to a low ball the steps are short: a foot trails no further than `trail` body heights behind the hips)
+          const trails = toPass && moving && !sided && Math.hypot(f.plant.x - hip.x, f.plant.z - hip.z) > CHARACTER.pass.step.trail * H;
+          if ((!rollToReach(f, d, hip, dt) || trails) && !stays) {
             // the body has gone on too far for this foot: it goes after it (in a pass it is pulled along, below)
             startStep(f);
             f.dur = F.late;
@@ -3075,7 +3089,9 @@ export class AthleteView {
       _s4.set((SETTER_TARGET.x * a.side - from.x) / time, Math.sqrt(2 * g * up), (SETTER_TARGET.z * a.side - from.z) / time);
       this.worldToBody(_s4, vout);
     }
-    this.toBall = this.pm.touched ? 0 : tBall;
+    // (all but there it is lost from sight for a frame or two before the touch: the feet still know when it comes)
+    const lost = !seen && !!cur && this.toBall < P.step.last && this.toBall - dt > -P.step.brakes;
+    this.toBall = resolved || this.pm.touched ? 0 : lost ? this.toBall - dt : tBall;
     this.pm.update({
       dt,
       tr,

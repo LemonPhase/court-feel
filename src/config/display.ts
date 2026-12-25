@@ -882,7 +882,9 @@ export const CHARACTER = {
      * further from a foot than the `leg` (this share of its length) is long: the far one is pulled along the floor after it.
      * To a ball at the shins the foot lands `low` short of it instead: that one is played inside the knee, not over the thigh.
      * Down low on the run a foot swings through `skim` of its height off the floor: there is no room for more under the hips.
-     * Run into, the body has stopped `brakes` s after the touch
+     * Run into, the steps are short, a foot no further than `trail` body heights behind the hips. No foot leaves the floor in the
+     * `last` s before the ball (less and less of that as the run is `straight` ahead, from the first cosine to the second), the feet
+     * end no more than `wide` body heights apart, and the body has stopped `brakes` s after the touch
      */
     step: {
       time: 0.17,
@@ -897,6 +899,10 @@ export const CHARACTER = {
       home: 0.28,
       leg: 0.985,
       skim: 0.3,
+      trail: 0.26,
+      last: 0.18,
+      straight: [0.75, 0.95] as const,
+      wide: 0.58,
       brakes: 0.06,
     },
     /**

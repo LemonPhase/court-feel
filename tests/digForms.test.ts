@@ -33,6 +33,8 @@ interface Dig {
   stand?: boolean;
   /** still running as the ball gets there: which way (to their right, ahead), as hard as they can go */
   run?: [side: number, ahead: number];
+  /** and how long before the ball they set off (s) */
+  off?: number;
 }
 
 /** a hard ball from over the net dug by a real contact, the body drawn every step: `see` is told of each, `t` s after the touch */
@@ -64,7 +66,7 @@ function dig(d: Dig, see?: (t: number, v: AthleteView, a: Athlete) => void) {
     a.sent = !d.you && t < T;
     const touch = s.touches[0];
     if (d.run) {
-      const on = t > T - 0.5 && !touch;
+      const on = t > T - (d.off ?? 0.5) && !touch;
       a.cmd.moveX = on ? runX : 0;
       a.cmd.moveZ = on ? runZ : 0;
       a.cmd.faceYaw = 0;
@@ -737,6 +739,27 @@ describe('where the hands, the feet and the weight are', () => {
       );
       expect(up, `${JSON.stringify(d)}: a hand over its shoulder`).toBeLessThan(0.01);
     }
+  });
+
+  it('whichever foot is next as a low one is dug on the run, no knee comes through and knocks the hands off the ball', () => {
+    // (set off at any time, so the ball comes at any point of a stride: a leg brought up late put the hands 10 cm higher at the touch)
+    let knocked = 0;
+    let digs = 0;
+    for (const d of lunges.filter((q) => q.run && q.at[1] < 0.6))
+      for (let off = 0.35; off < 0.8; off += 0.04) {
+        let was: THREE.Vector3[] | null = null;
+        let quick = 0;
+        dig({ ...d, off }, (t, v) => {
+          if (t < -0.05 || t > 0.04) return;
+          const now = [L, R].map((s) => p(v, `hand${s}`).sub(p(v, 'chest')));
+          if (was) quick = Math.max(quick, ...now.map((q, i) => q.distanceTo(was![i]) / DT));
+          was = now;
+        });
+        digs++;
+        if (quick > 9) knocked++;
+      }
+    expect(digs).toBe(60);
+    expect(knocked, `${knocked} of ${digs}`).toBeLessThan(5);
   });
 
   /** the feet and the legs from just before the touch until he is up again */

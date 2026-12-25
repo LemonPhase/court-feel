@@ -150,7 +150,7 @@ export function clearance(f: FootState, H: number): number {
 }
 
 /** no further than `reach` from (x, z) along the floor */
-function within(p: V, x: number, z: number, reach: number): void {
+export function within(p: V, x: number, z: number, reach: number): void {
   const near = Math.min(1, Math.max(0, reach) / Math.max(Math.hypot(p.x - x, p.z - z), 1e-3));
   p.x = x + (p.x - x) * near;
   p.z = z + (p.z - z) * near;
