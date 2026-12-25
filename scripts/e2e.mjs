@@ -391,6 +391,10 @@ for (const [mode, pos, call = 0] of runs) {
       // has come anywhere from 7 to 136 s in, over 20 seeds; the L run's first rally has lasted 30 s)
       const played = () => window.log.some((l) => l.who === 'me') && window.log.some((l) => l.outcome);
       for (let i = 0; mode === 'rally' && i < 60 * 210 && !played(); i++) g.play(1 / 60);
+      // the block drill plays on (up to 2 min in all) until the bot has touched three: 30 s has only one or two
+      // of its blocks in it, and the odd one is Late (2 of 80 over 24 minutes)
+      const blocks = () => window.log.filter((l) => l.who === 'me' && l.kind === 'block').length;
+      for (let i = 0; mode === 'block' && i < 60 * 90 && blocks() < 3; i++) g.play(1 / 60);
       const mine = window.log.filter((l) => l.who === 'me');
       const grades = {};
       for (const m of mine) grades[m.kind + ':' + m.grade] = (grades[m.kind + ':' + m.grade] || 0) + 1;
