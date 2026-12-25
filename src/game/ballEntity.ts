@@ -132,6 +132,7 @@ export class BallEntity {
     s.onTape = false;
     this.floatRead.reset();
     this.breaking = 0;
+    this.inHands = Infinity;
     copyBall(s, this.prev);
     this.prevQ.copy(this.q);
     this.look();
@@ -158,6 +159,8 @@ export class BallEntity {
     s.rest = false;
     this.floatRead.reset();
     this.breaking = 0;
+    this.inHands = this.cradling ? 0 : Infinity;
+    this.cradling = false;
     this.look();
     this.lastLaunchT = t;
   }
@@ -256,6 +259,7 @@ export class BallEntity {
     const breaking = floatBreaking(this.state);
     this.broke = breaking > 0 && this.breaking === 0 ? breaking : 0;
     this.breaking = breaking;
+    this.inHands += dt;
     // integrate visual rotation
     const w = this.state.w;
     const wm = Math.hypot(w.x, w.y, w.z);
@@ -280,10 +284,31 @@ export class BallEntity {
     (this.held ??= new THREE.Vector3()).set(x, y, z);
   }
 
+  /** how long ago (s) fingers sent it on (`BALL.inHands`), and how it came to them (m/s) */
+  private inHands = Infinity;
+  private came: V3 = { x: 0, y: 0, z: 0 };
+
+  /** the fingers have it: the next `hit` sends it on */
+  cradle(): void {
+    Object.assign(this.came, this.state.v);
+    this.cradling = true;
+  }
+  private cradling = false;
+
   /** `frozen`: a hit-stop is holding this frame */
   interpolate(alpha: number, frozen = false): void {
     if (!frozen) this.held = null;
     drawnBallPos(this.prev.p, this.state.p, alpha, this.held, this.rpos);
+    const t = this.inHands - (1 - alpha) / SIM.hz;
+    if (t > 0 && t < BALL.inHands.time && !this.held) {
+      const v = this.state.v;
+      const c = this.came;
+      const late = cradled(t, BALL.inHands.time);
+      const on = cradled(t, BALL.inHands.give);
+      this.rpos.x += c.x * on - v.x * late;
+      this.rpos.y += c.y * on - v.y * late - (BALL.gravity * late * late) / 2;
+      this.rpos.z += c.z * on - v.z * late;
+    }
     this.rquat.slerpQuaternions(this.prevQ, this.q, alpha);
   }
 
@@ -295,6 +320,9 @@ export class BallEntity {
     this.onHide?.();
   }
 }
+
+/** `t` s dying away to nothing by `over`: how far behind the way it went (s) a ball is drawn, or on along the way it came (`BALL.inHands`) */
+const cradled = (t: number, over: number) => (t < over ? t * (1 - t / over) ** 2 : 0);
 
 /**
  * Where the ball is drawn: between its last two simulated positions, or, on a frame a hit-stop

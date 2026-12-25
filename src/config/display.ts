@@ -1088,10 +1088,13 @@ export const CHARACTER = {
    *   They reach out for it, up the way it comes, by `give` m, and bring it in to the forehead over `giveLead` s ("we need to make sure
    *   we're picking up the ball early", Four Athletes, Tips for Hand Passing a Volleyball: close up, from the front).
    *   `elbows`: how wide they are, of a set's. They come up past each other `apart` to their own sides, and hands the ball gets
-   *   to too early go on up through the touch over `catchUp` s. The push starts fast and dies away (`ease`: 1 is even).
+   *   to too early go on up through the touch at `catchUp` m/s. They have the ball for `held` s and go with it
+   *   (`BALL.inHands`: where it is drawn then). The push starts fast and dies away (`ease`: 1 is even).
+   * - `wait`: the hands do not wait for the press. They come most of the way `up` as the ball comes over, between `from` and `by` s
+   *   before it is there (eased at `rate`), higher for one to be met over the head (`over` at most), as every passer in the film has them; so one who is late has only the last bit to go.
    * - `trunk`: how far it leans forward at the touch, for a ball at the chin and for one over the head (`heights`); `ahead` more
-   *   for one that is short (he lunges to it upright), `run` more on the run, over the front leg, and `behind` less for one that is
-   *   deep (each from none to all of it by where the ball is, `short`, `deep`).
+   *   for one that is short (he lunges to it upright), `run` more on the run, over the front leg, and `behind` less, a little, for one that is
+   *   deep: his weight goes on back and a step catches it (`PLAYER.handsFall`), nobody hangs there leaning (each from none to all of it by where the ball is, `short`, `deep`).
    * - `drops`, `hips`: how far up and down, and back and ahead, the legs take the hips. `slide`: the hips' part of the way over
    *   to a ball at a side (`most` at most), the trunk tipping after it for the rest (`tip` at most); `turn`: the chest round to
    *   where the ball is to go (`turnMax`).
@@ -1101,26 +1104,27 @@ export const CHARACTER = {
    *   (`rest`, by `easy` s) with the trunk `after` forward, his weight `on` ahead of his feet.
    * - `base`: the feet, `foot` out to each side, one `ahead` of the other and both under his weight, `weight` of the way from the
    *   hips to the shoulders (`at` from his spot at most), turned out `toes`; the one behind `heel` up as he
-   *   pushes. To a short ball the front foot goes to `under` behind it; from a deep one the back foot goes `back` behind it, and the
-   *   front leg swings up in front as he leans away (`swing`: up, ahead, from and until when, for a ball how deep, and how fast the
-   *   foot goes with it), what keeps him from falling over.
+   *   pushes. To a short ball the front foot goes to `under` behind it; from a deep one the back foot goes `back` behind it, under
+   *   his weight.
    * - `soft`: how much of the hit of a platform there is: fingers give, they are not knocked away.
    */
   fingers: {
     change: 0.14,
     window: { up: 0.25, fwd: 0.14, raise: 0.23, raiseYours: 0.17, out: 0.3 },
+    wait: { from: 0.6, by: 0.3, up: 0.9, over: 0.12, rate: 14 },
     elbows: 0.55,
     palm: {
       at: [0.7, -0.3, -0.7] as const,
       fingers: [-0.8, 1, 0] as const,
-      off: 0.02,
+      off: 0.008,
       load: [-0.05, -0.05, 0.03] as const,
     },
     wrist: { backFace: 0.2, inward: 0.3, max: [0.95, 1.2] as const },
     meet: { from: 0.1, by: 0.01 },
     along: 0.6,
     apart: 0.07,
-    catchUp: 0.12,
+    catchUp: 6,
+    held: 0.05,
     give: 0.11,
     giveLead: 0.07,
     reach: [0.16, 0.3] as const,
@@ -1138,11 +1142,11 @@ export const CHARACTER = {
     heights: [0.88, 1.06] as const,
     ahead: -0.04,
     run: 0.26,
-    behind: 0.3,
+    behind: 0.08,
     short: [0.12, 0.32] as const,
     deep: [0.06, -0.2] as const,
     drops: [-0.02, 0.265] as const,
-    hips: [-0.12, 0.13] as const,
+    hips: [-0.135, 0.13] as const,
     slide: 0.8,
     most: 0.4,
     tip: 0.32,
@@ -1159,8 +1163,7 @@ export const CHARACTER = {
     easy: 0.9,
     after: 0.06,
     on: 0.03,
-    base: { foot: 0.125, ahead: 0.1, weight: 0.5, at: [-0.14, 0.06] as const, toes: 0.16, heel: 0.5, under: 0.05, back: 0.17 },
-    swing: { up: 0.15, ahead: 0.16, from: 0.04, until: 0.52, only: [0.15, 0.55] as const, rate: 22 },
+    base: { foot: 0.125, ahead: 0.1, weight: 0.5, at: [-0.155, 0.06] as const, toes: 0.16, heel: 0.5, under: 0.05, back: 0.17 },
     soft: 0.5,
   },
   /**
@@ -1256,7 +1259,7 @@ export const CHARACTER = {
     /**
      * The feet in a fall: up again from `up` s (saved, to the floor). To a side: the near foot no nearer than `under`, its toes
      * turned out, the far leg `straight` at the most, its `heel` up, then `stand` from the other. Back: a step
-     * to `back` behind where the body comes to rest (`hands` times it for one who was running back) at `first` s and the other foot after it at `second`, to stand `stagger` apart. Forward: the front foot a step ahead (`front`), the shins `shin` back
+     * to `back` behind where the body comes to rest (`hands` times it out of a ball taken with the hands) at `first` s and the other foot after it at `second`, to stand `stagger` apart. Forward: the front foot a step ahead (`front`), the shins `shin` back
      * from the hips, the feet up on their toes (`toe`). A step takes `step` s; a foot pulled along the floor follows at `drag` (1/s).
      */
     feet: {
@@ -1269,7 +1272,7 @@ export const CHARACTER = {
       first: 0.02,
       second: 0.4,
       back: 0.18,
-      hands: 1.6,
+      hands: 1.1,
       stagger: 0.05,
       front: 0.12,
       shin: 0.235,

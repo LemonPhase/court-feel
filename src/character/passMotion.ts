@@ -179,13 +179,12 @@ export function knock(t: number, at: number): number {
   return t <= 0 ? 0 : (t / at) * Math.exp(1 - t / at);
 }
 
-/** where a foot stands in a pass: out to its side and ahead (m), its toes turned out and its heel up (rad), how far it is off the floor (m), and whether it is dragged there */
+/** where a foot stands in a pass: out to its side and ahead (m), its toes turned out and its heel up (rad), and whether it is dragged there */
 export interface PassFoot {
   lat: number;
   fwd: number;
   toes: number;
   heel: number;
-  up: number;
   drag: boolean;
 }
 
@@ -269,8 +268,8 @@ export class PassMotion {
   /** both feet may go at once: the hop out into the base */
   hop = false;
   readonly feet: [PassFoot, PassFoot] = [
-    { lat: 0, fwd: 0, toes: 0, heel: 0, up: 0, drag: false },
-    { lat: 0, fwd: 0, toes: 0, heel: 0, up: 0, drag: false },
+    { lat: 0, fwd: 0, toes: 0, heel: 0, drag: false },
+    { lat: 0, fwd: 0, toes: 0, heel: 0, drag: false },
   ];
   /** a hard ball over the platform: how much of it each other way of meeting it has (digMotion.ts) */
   readonly high: HighForm = { wing: 0, hands: 0, side: 1 };
@@ -554,7 +553,6 @@ export class PassMotion {
     const leg = (d.thigh + d.shin) * 0.985;
     for (let i = 0; i < 2; i++) {
       const f = o.stood[i];
-      if (this.feet[i].up > 0) continue;
       const out = (1 - o.run) * (1 - this.fallW) * Math.hypot(f.x - p.lat - (i === 0 ? -1 : 1) * d.hipJointX, f.z - p.fwd);
       p.drop = Math.max(p.drop, d.hipJointY - d.ankleY - Math.sqrt(Math.max(0, leg * leg - out * out)));
     }
@@ -686,7 +684,7 @@ export class PassMotion {
       f.lat = s * wide;
       f.fwd = (back ? -1 : 1) * long + this.feetAt * w;
       f.toes = lerp(lerp(this.by(B.toes), D.base.toes, over), N.base.toes, w);
-      f.heel = f.up = 0;
+      f.heel = 0;
       f.drag = false;
       const near = s === side;
       if (stepping) {

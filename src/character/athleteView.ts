@@ -409,6 +409,10 @@ export class AthleteView {
   private runs = false;
   /** how long (s) until the ball a pass is for is met (0: it has been) */
   private toBall = Infinity;
+  /** 0..1 the hands up already for a first ball they are going to take (`CHARACTER.fingers.wait`) */
+  private waitUp = 0;
+  /** ...and how much higher than in front of the forehead (m): the ball is to be met over the head */
+  private waitOver = 0;
   private sided = false;
   /** the foot that left the floor before the other one, while both are in the air */
   private wentFirst = 0;
@@ -1505,13 +1509,7 @@ export class AthleteView {
           const dist = Math.hypot(desired.x - f.plant.x, desired.z - f.plant.z);
           const may = pf ? !other.stepping || this.pm.hop : !other.stepping;
           const off = dist > (pf ? CHARACTER.pass.step.off : this.setStep ? CHARACTER.set.step : 0.2);
-          if (pf && pf.up > 0) {
-            // (swung up in front of him, off the floor)
-            f.stepping = false;
-            const k = damp(CHARACTER.fingers.swing.rate, dt);
-            f.plant.x = lerp(f.plant.x, desired.x, k);
-            f.plant.z = lerp(f.plant.z, desired.z, k);
-          } else if (pf?.drag) {
+          if (pf?.drag) {
             // (pulled along the floor after the body, not picked up)
             f.stepping = false;
             f.plant.lerp(desired, damp(CHARACTER.dig.feet.drag, dt));
@@ -1632,7 +1630,7 @@ export class AthleteView {
           );
         }
         if (!f.stepping) {
-          f.plant.y = lerp(f.plant.y, ankleY + (pf?.up ?? 0), damp(25, dt));
+          f.plant.y = lerp(f.plant.y, ankleY, damp(25, dt));
           turnFoot(f, d, way, dt);
           // (running down to a low ball the steps are short: a foot trails no further than `trail` body heights behind the hips)
           const trails = toPass && moving && !sided && Math.hypot(f.plant.x - hip.x, f.plant.z - hip.z) > CHARACTER.pass.step.trail * H;
@@ -2129,6 +2127,12 @@ export class AthleteView {
           _a.set(0.005 * H, y * H, z * H);
           w.lerp(_a, g);
           pole.lerp(_b.set(0.25, -0.1, -1), g);
+        }
+        if (this.waitUp > 0.001) {
+          this.key('setPrep', _a, _b);
+          _a.y += this.waitOver;
+          w.lerp(_a, this.waitUp);
+          pole.lerp(_b, this.waitUp);
         }
         if (st === 'land' || tSinceLand < 0.35) {
           const k = Math.exp(-Math.max(0, tSinceLand) * 6);
@@ -3478,7 +3482,7 @@ export class AthleteView {
     this.overIt = resolved && cur!.form === 'high';
     const hands = cur ? cur.form === 'hands' : a.sentHands;
     if (resolved) this.worldToBody(_s3.subVectors(cur!.contactPoint, a.rpos), at);
-    else if (a.ballPos && a.ballVel && (cur || a.isUser || a.low > 0 || hard)) {
+    else if (a.ballPos && a.ballVel && (cur || hands || a.isUser || a.low > 0 || hard)) {
       const zone = hands
         ? this.handsZone(_s4)
         : this.passZone
@@ -3515,6 +3519,11 @@ export class AthleteView {
     // (all but there it is lost from sight for a frame or two before the touch: the feet still know when it comes)
     const lost = !seen && !!cur && this.toBall < P.step.last && this.toBall - dt > -P.step.brakes;
     this.toBall = resolved || this.pm.touched ? 0 : lost ? this.toBall - dt : tBall;
+    // (not yours in first person: they would be between your eyes and the ball)
+    const W = CHARACTER.fingers.wait;
+    const waits = hands && !resolved && !this.hideHead ? W.up * (1 - smoothstep(W.by, W.from, this.toBall)) : 0;
+    this.waitUp = lerp(this.waitUp, waits, damp(W.rate, dt));
+    if (waits > 0) this.waitOver = lerp(this.waitOver, clamp(at.y - H, 0, W.over * H), damp(W.rate, dt));
     this.pm.update({
       dt,
       tr,
@@ -3616,6 +3625,9 @@ export class AthleteView {
       return;
     }
     sm.ts = tr - cur.contactT;
+    // (a first ball is in the fingers a moment first, and they go with it)
+    this.since = this.firstBall ? sm.ts : Infinity;
+    if (this.firstBall) sm.ts = Math.max(0, sm.ts - CHARACTER.fingers.held);
     this.worldToBody(this.ballOut, _s1);
     setPush(_s1.z, this.ballOutSpeed, sm.style, sm.push, S);
     // a ball that did not go up (a lift: it drops out of the hands) is not pushed: the arms just come down
@@ -3635,6 +3647,8 @@ export class AthleteView {
     return out.set(a.rpos.x + f.x * HANDS_FWD, a.rpos.y + a.height + HANDS_UP, a.rpos.z + f.z * HANDS_FWD);
   }
 
+  /** how long ago (s) a first ball got to the fingers: they have it for `CHARACTER.fingers.held` */
+  private since = Infinity;
   /** the hands' touch is a first ball's (`CHARACTER.fingers`), not a set's */
   private firstBall = false;
   private get touchOf(): HandTouch {
@@ -3828,6 +3842,7 @@ export class AthleteView {
       if (one) this.placeOneHand(i, s, this.oneHandWindow(s, _s2), one);
       else this.placePalm(i, s, this.setWin, 1);
     }
+    if (this.since <= CHARACTER.fingers.held && a.ballPos) this.placePalm(i, s, a.ballPos, 1);
     const lag = V.lag * sty.lag;
     const af = setAfter(sm.ts, sm.push, sty, _aft, s * lag > 0 ? Math.abs(lag) : 0, sm.floor, S);
     // the way the arms go: the ball's, but a back set's arms go up over the head (the arched back does the rest)
@@ -3909,7 +3924,7 @@ export class AthleteView {
         this.lateFor[i] = sm.act;
         this.late[i].add(a.rpos).sub(o.at);
       }
-      const still = 1 - smooth01(sm.ts / CHARACTER.fingers.catchUp);
+      const still = 1 - smooth01((this.since * CHARACTER.fingers.catchUp) / Math.max(1e-3, this.late[i].length()));
       o.at.addScaledVector(this.late[i], still);
       o.hand *= lerp(1, this.lateHand[i], still);
       o.reach *= 1 - still;

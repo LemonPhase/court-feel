@@ -23,6 +23,12 @@ export const BALL = {
   spinDecayTime: 3.0,
   floorRestitution: 0.66,
   floorFriction: 0.32,
+  /**
+   * Fingers have a ball for about a twentieth of a second; the simulation turns it round in one step. So out of a first ball taken with
+   * the hands it is drawn behind where it is, less and less for `inHands.time` s, as it goes on into them for `inHands.give` s and is
+   * sent out again (`cradled`, ballEntity.ts). Only where it is drawn: nothing in the play reads it.
+   */
+  inHands: { time: 0.35, give: 0.03 },
   /** The net is a soft mesh: the ball sinks into it, dies and drops down the net, as a ball
    * driven into a real net does (it comes out within about a metre of it, not bounced back off a
    * wall). The give is kept within the ball's radius; the drawn mesh goes in with the ball

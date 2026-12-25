@@ -705,8 +705,23 @@ export const AI = {
    * take a float, `CONTACT.firstTouch.floatOn`, a passer hurries a little more to be under one)
    * It is met anywhere from `low` body heights (out of a squat) up to standing height, where it is the least way to go; `lower` m of a run
    * further is worth it to take it standing (looked at in `looks` steps between the two).
+   * A float serve is decided at the toss, by its kind: `floats` of the passers mean to take it with the hands, and only they step up
+   * for it (`sit.floatUp`). Up there they do (`up`: harder balls, further and faster than the others would for one), forwards or back
+   * under one that is over them: nobody steps up and then goes back more than `up.back` m to take it on the platform after all.
+   * One too flat and quick for that is met where they stand, up to `up.chest` body heights: the open hands. Their timing is `up.press` x as far
+   * off as with the platform (a ball that floats is hard to time with the fingers): the AI passes a float as well as it did before it used them.
    */
-  overhand: { share: 0.5, maxSpeed: 15, maxRun: 2.6, pace: 0.8, low: 0.93, lower: 0.25, looks: 4 },
+  overhand: {
+    share: 0.5,
+    maxSpeed: 15,
+    maxRun: 2.6,
+    pace: 0.8,
+    low: 0.93,
+    lower: 0.25,
+    looks: 4,
+    floats: { float: 0.9, jumpFloat: 0.8, jump: 0 } as Record<ServeKind, number>,
+    up: { maxSpeed: 18, maxRun: 3.6, pace: 1, back: 0.3, chest: 0.72, press: 1.6 },
+  },
   /**
    * an AI defender runs at a ball and dives for it when the platform would need over `late` x their
    * top speed to get there in time and it is over `minDist` m away (closer, the platform swings out to it).
