@@ -95,6 +95,32 @@ describe('from one animation to the next nothing jumps (`CHARACTER.limbs`)', () 
     }
   });
 
+  it('put on a new spot between rallies, a player stands there with their feet under them, however far it was', () => {
+    for (const far of [0.6, 1.5, 4.4, 9]) {
+      const a = new Athlete('MB', 1);
+      a.place(0, 5 + far / 2, 0);
+      const v = new AthleteView(a, makeKit(0, false, 1));
+      const step = (t: number) => {
+        a.step(DT, t);
+        a.interpolate(1);
+        v.update(DT, t);
+        v.root.updateMatrixWorld(true);
+      };
+      let t = 0;
+      for (; t < 0.5; t += DT) step(t);
+      a.place(far * 0.6, 5 + far / 2 - far * 0.8, 0);
+      for (let k = 0; k < 90; k++, t += DT) {
+        step(t);
+        for (const b of ['footL', 'footR'] as const) {
+          const p = v.rig.bones[b].getWorldPosition(new THREE.Vector3());
+          const what = `${b}, put ${far} m away, ${(k * DT).toFixed(2)} s after`;
+          expect(p.y, what).toBeLessThan(v.rig.dims.ankleY + 0.02);
+          expect(Math.hypot(p.x - a.pos.x, p.z - a.pos.z), what).toBeLessThan(0.35);
+        }
+      }
+    }
+  });
+
   // the last ones found, by their moment: a hand past its own shoulder (2, 3, 5, 9), the free arm of a one-hand set (8)
   const moments = [
     [11, 0, 40],
