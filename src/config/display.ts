@@ -1263,7 +1263,8 @@ export const CHARACTER = {
    * - `stance`: half the feet's width waiting, at a jump and at a flying one; how far the hips are past
    *   the feet as that one leaves (`past`); how near side steps close (`apart`); the feet's distance off
    *   the line of the run (`track`), and clear of the other foot as they pass (`round`, from `pass[1]` to
-   *   `pass[0]` apart along the net, `steer` 1/s: the trail leg comes across the front of the body).
+   *   `pass[0]` apart along the net, at `steer` 1/s and `rush` m/s at most: the trail leg comes across the
+   *   front of the body, and does not jump there).
    *   `reachOut`: how far ahead of the hips a foot lands at most; `reach`: how far behind them one can
    *   stay, peeling off the floor from `peel` of that. `off`: a foot this far out of place steps (moving or about to jump, and waiting).
    * - `toes`: the way the feet point off the net: running, the crossover's, the plant's ("like a hockey
@@ -1359,6 +1360,7 @@ export const CHARACTER = {
       round: 0.05,
       pass: [0.1, 0.26] as [number, number],
       steer: 40,
+      rush: 6,
     },
     reachOut: 0.27,
     reach: 0.36,
