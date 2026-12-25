@@ -334,6 +334,25 @@ for (const fp of [false, true]) {
   }
 }
 
+// ---- V in the middle of a hit: the body that comes into view is where it would be had you watched it all along
+{
+  const off = await page.evaluate(() => {
+    const g = window.__court;
+    const body = (fp) => {
+      window.start('spike', 'OH', fp);
+      window.until(() => g.me.state === 'air', 1500);
+      g.play(0.25);
+      if (fp) g.toggleCamera();
+      g.play(1 / 60);
+      const { bones } = g.views.get(g.me).rig;
+      return Object.values(bones).map((b) => b.getWorldPosition(g.me.pos.clone()).sub(g.me.pos));
+    };
+    const [seen, own] = [body(false), body(true)];
+    return Math.max(...seen.map((p, i) => p.distanceTo(own[i])));
+  });
+  check(off < 0.15, 'spike drill: V in mid-air shows the hit you are in the middle of', off);
+}
+
 // ---- every drill with its bot (and the rally both all-AI and with the user)
 phase('drills');
 const runs = [
