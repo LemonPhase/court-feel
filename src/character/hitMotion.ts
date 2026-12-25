@@ -45,6 +45,10 @@ const _d = new THREE.Vector3();
 const _top = new THREE.Vector3();
 const _at = new THREE.Vector3();
 
+/** the same keys of two poses, `u` of the way from one to the other */
+const mixed = (a: readonly HitKey[], b: readonly HitKey[], u: number): HitKey[] =>
+  a.map(([w, t, v], i): HitKey => [w, t, v.map((x, c) => lerp(x, b[i][2][c], u))]);
+
 /** `v` at `x`, on straight lines between the points `at` */
 function through1(at: readonly number[], v: readonly number[], x: number): number {
   let i = 1;
@@ -69,7 +73,12 @@ export class HitMotion extends BodyMotion {
   private landAt = Infinity;
   private fresh = true;
   private swing: Action | null = null;
+  /** the soft shot it is, or the way it pushes at the net */
+  private form: Action['joust'] | Action['shot'];
   private slip = 0;
+  /** a soft hit goes on from the pose it was in when it was asked for: that, and since when */
+  private readonly left = new Float32Array(ROW);
+  private leftAt = -Infinity;
   /** the room there is for the follow-through (0..1: `HIT_FORM.room`) */
   private room = 1;
   /** made whole and never written to: frozen, so a flashback's snapshot does not go into it */
@@ -249,6 +258,14 @@ export class HitMotion extends BodyMotion {
       this.slip = this.fresh ? 0 : T.hit - act.contactT;
       this.room = smoothstep(F.room[0], F.room[1], Math.abs(act.contactPoint.z));
       this.compose();
+      this.form = act.joust ?? act.shot;
+      if (act.tip) this.leave(now);
+    }
+    // (a tip tapped again into a roll, a push that turns into a sweep)
+    if (this.swing && (this.swing.joust ?? this.swing.shot) !== this.form) {
+      this.form = this.swing.joust ?? this.swing.shot;
+      this.leave(now);
+      this.compose();
     }
     if (this.plantAt < Infinity) to('plant', this.plantAt, 40);
     else to('plant', p ? p.tPress : now + 0.3, 14);
@@ -261,9 +278,10 @@ export class HitMotion extends BodyMotion {
     if (this.swing) {
       const s = this.swing;
       if (!s.resolved) this.meets = this.reaches(s, now);
+      const contact = this.contactOf(s);
       // (an arm that is early or late makes it up while it is laid back: the strike itself goes at its own speed)
-      const whip = s.contactT - F.whip;
-      T.hit = s.contactT + this.slip * clamp01((whip - now) / Math.max(TICK, whip - s.t0));
+      const whip = contact - F.whip;
+      T.hit = contact + this.slip * clamp01((whip - now) / Math.max(TICK, whip - s.t0));
     } else {
       to('hit', cue?.meets ?? (p ? p.tc : T.off + up), 14);
       // (a hitter set waits for the ball, the arm laid back; for one not set the top of the jump goes by: letGo)
@@ -274,6 +292,11 @@ export class HitMotion extends BodyMotion {
     else if (a.state === 'air') to('down', now + this.fallTime(), 20);
     else to('down', T.hit + F.guess.fall, 14);
     this.fresh = false;
+  }
+
+  /** when the hand is on the ball: a joust holds it, from here on */
+  private contactOf(s: Action): number {
+    return s.joust && s.heldT !== undefined && s.heldT > 0 ? s.heldT : s.contactT;
   }
 
   /** how much of a ball in reach the one it swings at will be (0..1), from where the body will be then: all of it if the play can hit it (`HIT_FORM.onBall.beyond`) */
@@ -344,6 +367,7 @@ export class HitMotion extends BodyMotion {
       return [w, t, v.map((x, c) => lerp(c === 0 ? x - down : x, s?.[c] ?? x, tight))];
     });
     const tip = !!this.swing?.tip;
+    const soft = tip ? this.softKeys(this.swing!) : null;
     const drawn = arm.filter(([w, t]) => w === 'hit' && t < 0).pop();
     if (drawn && !tip) {
       const v = drawn[2];
@@ -355,27 +379,68 @@ export class HitMotion extends BodyMotion {
       const u = t > 0 ? v.map((x, c) => lerp(x, (onBall[c] + F.short[0][c]) / 2, tight)) : v;
       return ['hit', t, S.longArm && t <= 0 ? [u[0], u[1], u[2], Math.min(u[3], SERVE_FORM.straight), u[4]] : u];
     });
-    const [at, end] = [arm.findIndex(([w, t]) => (w === 'hit' && t > 0) || w === 'down'), arm.findIndex(([w]) => w === 'down')];
-    const fold = tip ? F.tip.fold : F.snap * lerp(F.roomFold, 1, this.room);
+    const at = arm.findIndex(([w, t]) => (w === 'hit' && t > 0) || w === 'down');
+    const fold = F.snap * lerp(F.roomFold, 1, this.room);
+    /** a soft hit: the technique's own keys as far as they are a spike's, then its own, then the technique's landing */
+    const into = (ks: readonly HitKey[], own: readonly HitKey[]): HitKey[] => {
+      const end = ks.findIndex(([w]) => w === 'down');
+      return [...ks.filter(([w, t], i) => i < end && !(w === 'hit' && t > F.soft.from)), ...own, ...ks.slice(end)];
+    };
     this.keys = Object.freeze([
       {
         at: TRUNK,
-        ks: S.trunk.map(([w, t, v]): HitKey => [
+        ks: (soft ? into(S.trunk, soft.trunk) : S.trunk).map(([w, t, v]): HitKey => [
           w,
           t,
           [
             v[0] * turn,
             v[1] * turn,
-            v[2] > 0 ? v[2] * arch * (w === 'hit' && t > F.bow.from ? F.bow.deeper : 1) : w === 'hit' && t > 0 ? v[2] * fold : v[2],
+            v[2] > 0
+              ? v[2] * arch * (!soft && w === 'hit' && t > F.bow.from ? F.bow.deeper : 1)
+              : !soft && w === 'hit' && t > 0
+                ? v[2] * fold
+                : v[2],
             v[3],
             v[4] > 0 ? v[4] * sink : v[4],
           ],
         ]),
       },
-      { at: HIT, ks: tip ? [...arm.slice(0, at), ...F.tip.reach, ...arm.slice(end)] : [...arm.slice(0, at), ...strike, ...arm.slice(at)] },
-      { at: OFF, ks: this.thrown(S.off).map(([w, t, v]): HitKey => [w, w === 'hit' && t < 0 ? t * F.hold : t, v]) },
-      { at: LEGS, ks: S.legs.map(([w, t, v]): HitKey => [w, t, v.map((x, c) => (c % 3 === 2 ? x * kick : x))]) },
+      { at: HIT, ks: soft ? into(arm, soft.hit) : [...arm.slice(0, at), ...strike, ...arm.slice(at)] },
+      {
+        at: OFF,
+        ks: soft
+          ? into(this.thrown(S.off), soft.off)
+          : this.thrown(S.off).map(([w, t, v]): HitKey => [w, w === 'hit' && t < 0 ? t * F.hold : t, v]),
+      },
+      {
+        at: LEGS,
+        ks: (soft ? into(S.legs, soft.legs) : S.legs).map(([w, t, v]): HitKey => [w, t, v.map((x, c) => (c % 3 === 2 ? x * kick : x))]),
+      },
     ]);
+  }
+
+  /** the keys of a tip, a roll shot or a push at the net, as this hitter does it (`HIT_FORM.soft`) */
+  private softKeys(s: Action): Record<'trunk' | 'hit' | 'off' | 'legs', readonly HitKey[]> {
+    const F = HIT_FORM.soft;
+    const { m } = this;
+    if (s.joust) {
+      const P = F.push;
+      if (s.joust !== 'swipe') return { ...P, trunk: s.joust === 'two' ? P.square : P.trunk };
+      // (the body goes round with the sweep, to the side it goes)
+      const way = Math.sign(s.contactPoint.x) * this.a.side * this.a.hand;
+      return { ...P, trunk: P.sweep.map(([w, t, v]): HitKey => [w, t, [v[0] * way, v[1] * way, v[2], v[3] * way, v[4]]]) };
+    }
+    const off = mixed(F.off, F.out, clamp01(0.5 + m.width));
+    if (s.shot === 'roll') return { trunk: F.roll.trunk, hit: mixed(F.roll.hit, F.roll.fold, clamp01(0.5 + m.bend)), off, legs: F.legs };
+    const up = clamp01(smoothstep(F.early[0], F.early[1], s.contactT - s.t0) + F.habit * m.early);
+    const front = clamp01(1 - smoothstep(F.room[0], F.room[1], Math.abs(s.contactPoint.z)) + F.habit * Math.min(0, m.lift));
+    const hit = mixed(mixed(F.tip.hit, F.tip.up, up), F.tip.front, front);
+    return { trunk: F.tip.trunk, hit: front > 0.5 ? [...hit, F.away] : hit, off, legs: F.legs };
+  }
+
+  private leave(now: number): void {
+    this.left.set(this.pose);
+    this.leftAt = now;
   }
 
   private posed(dt: number, now: number): void {
@@ -386,6 +451,11 @@ export class HitMotion extends BodyMotion {
     for (let c = 0; c < ROW; c++) this.was[c] = p[c];
     for (const k of this.keys) through(k.ks, k.at === TRUNK || k.at === LEGS ? this.falling : this.T, now, p, k.at);
     this.chain(now);
+    const gone = now - this.leftAt;
+    if (this.swing?.tip && gone < F.soft.over) {
+      const u = smooth01(gone / clamp(this.contactOf(this.swing) - this.leftAt, F.soft.over * 0.5, F.soft.over));
+      for (let c = 0; c < ROW; c++) p[c] = lerp(this.left[c], p[c], u);
+    }
     if (this.swing) through(this.keys[1].ks, this.T, this.T.hit, this.struck, HIT);
     this.bySet(now);
     this.fromDeep(now);
@@ -413,7 +483,7 @@ export class HitMotion extends BodyMotion {
     const t = now - this.falling.hit;
     // (yours waits loaded for as long as you do, and goes when you swing)
     const go = !this.own ? 1 : this.swing ? smooth01((now - this.swing.t0) / C.yours) : 0;
-    const ahead = go * smooth01((t + C.from) / C.over) * (1 - smooth01(t / C.off));
+    const ahead = (this.swing?.tip ? HIT_FORM.soft.chain : 1) * go * smooth01((t + C.from) / C.over) * (1 - smooth01(t / C.off));
     if (ahead <= 0) return;
     C.trunk.forEach((s, c) => {
       through(this.keys[0].ks, this.falling, now + s * ahead, this.idle, TRUNK);
@@ -585,7 +655,8 @@ export class HitMotion extends BodyMotion {
   /** how far the hitting hand is onto the ball (0..1) */
   get onBall(): number {
     const s = this.swing;
-    if (!s) return 0;
+    // (a joust's hands are put on it by the view)
+    if (!s || s.joust) return 0;
     const B = HIT_FORM.onBall;
     if (this.now <= s.contactT)
       return this.meets * smooth01(((this.now - s.t0) / Math.max(TICK, s.contactT - s.t0) - B.from) / (1 - B.from));
@@ -595,8 +666,12 @@ export class HitMotion extends BodyMotion {
   get through(): boolean {
     return this.mine && !!this.swing && this.now > this.swing.contactT + HIT_FORM.onBall.whips;
   }
+  /** ...and it was a soft one: the hand is let down, it does not whip */
+  get lets(): boolean {
+    return this.through && this.swing!.tip;
+  }
   get swinging(): Action | null {
-    return this.swing;
+    return this.swing?.joust ? null : this.swing;
   }
   get wide(): number {
     const O = HIT_FORM.openHand;
@@ -604,7 +679,7 @@ export class HitMotion extends BodyMotion {
     return smooth01((t + O.from) / O.over) * (1 - smooth01((t - O.after) / O.ease));
   }
   get overTop(): number {
-    return HIT_FORM.over;
+    return this.swing?.tip ? -CHARACTER.softHand.under : HIT_FORM.over;
   }
 
   // ------------------------------------------------------------ the feet

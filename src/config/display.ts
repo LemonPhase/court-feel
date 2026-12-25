@@ -504,6 +504,48 @@ export const CHARACTER = {
    * finger, and the two then end at the edges of the simulation's hand.
    */
   blockPose: { hips: 0.6, follow: 90, letGoOut: 0.12, wristOut: 0.01 },
+  /**
+   * A tip's or a roll shot's hand from your own eyes (the drawn body has `HIT_FORM.soft`): up at the ball within `up` s of the tap and
+   * waiting, the wrist laid back by `laid` (rad); after it the hand `stays` s, going on `after` (up, ahead: body heights), then `falls`;
+   * the wrist goes over in `wrist` s, a little for a tip and right over the ball for a roll (rad). In both views: a tip's ball is met by
+   * the finger pads, this share of the hand up from the wrist (`pads`), and a soft hand is behind the ball and `under` its middle
+   * by this much (a spike's is over it: `palmOverTop`)
+   */
+  softHand: {
+    pads: 0.82,
+    under: 0.5,
+    up: 0.13,
+    laid: 0.3,
+    stays: 0.12,
+    falls: 0.24,
+    after: [0.01, 0.03] as [number, number],
+    wrist: 0.12,
+    tip: 0.25,
+    roll: 1.05,
+  },
+  /**
+   * A joust's hands (src/game/joust.ts): they lie on the ball for as long as the simulation has it held. Where a palm is
+   * on it, from its middle: `out` to its own side with two hands, up (`y`) and back towards the body (`z`). At first
+   * `under` and behind it; from `turn` (the share of the hold) whoever wins it turns the hands over the top (`over`), whoever loses is
+   * bent back (`back`), a sweep goes round to the ball's inner side (`sweep`: `in` from the middle of the court), and a ball
+   * carried is in a palm below it (`carry`). The fingers point up, and ahead by `ahead` once the hand is over. They
+   * are up there `up` s after the buttons. After it, `follow`: how far (m) they go on with the push, a sweep or against
+   * a lost one, over `time`; the hands let go from `off[0]` to `off[1]` s after
+   */
+  joust: {
+    up: 0.12,
+    out: 0.55,
+    under: { y: -0.35, z: 1 },
+    over: { y: 0.8, z: 0.5 },
+    back: { y: -0.1, z: 1 },
+    sweep: { in: 0.95, y: 0.2, z: 0.45 },
+    carry: { y: -0.8, z: 0.6 },
+    turn: [0.35, 1] as [number, number],
+    ahead: 0.7,
+    follow: { won: 0.24, down: 0.8, sweep: 0.4, lost: 0.14, time: 0.18 },
+    off: [0.08, 0.34] as [number, number],
+    elbow: [0.75, -0.55, -0.3] as [number, number, number],
+  },
   /** a pass meets the forearms this far up from the wrists (fraction of the forearm); forearm thickness in body heights */
   platformContact: 0.42,
   forearmRadius: 0.018,

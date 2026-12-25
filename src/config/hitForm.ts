@@ -249,17 +249,162 @@ export const HIT_FORM = {
       ['down', 0, [30, 9, 36, 12, 8, 24]],
     ],
   } as { yours: number; over: number; habit: number } & Record<'trunk' | 'hit' | 'off' | 'legs', readonly HitKey[]>,
-  /** a tip: drawn like any hit, then the arm slows, reaches up and stays there (before the ball, at it, after it), and the trunk folds this share as far */
-  tip: {
-    reach: [
-      ['hit', -0.1, [116, -6, 148, 84, -14]],
-      ['hit', -0.045, [131, 7, 128, 54, -8]],
-      ['hit', 0, [140, 16, 114, 34, 0]],
-      ['hit', 0.05, [141, 24, 106, 25, 12]],
-      ['hit', 0.12, [133, 36, 94, 20, 18]],
-      ['hit', 0.25, [92, 62, 82, 30, 10]],
-    ] as readonly HitKey[],
-    fold: 0.45,
+  /**
+   * The soft hits: a tip, a roll shot and a push at the net (a joust). Off film (offspeed study, 2026-12-25: men's Nations League
+   * and club matches; angles by eye, 15 or so either way). Drawn like any hit, so a blocker sees a spike, until `from` s before the ball.
+   *
+   * A tip has no whip: the elbow opens and the hand goes up, the wrist still, the ball off the finger pads; then the arm stays up there
+   * and the trunk tall, where a spike has its hand at the hip 0.13 s on. `up`: the hand up there early and waiting; `front`: a ball
+   * close to the net, pushed from in front of the face with the elbow bent, the hand staying over the tape until it is drawn back. A hitter is somewhere between the three, by how
+   * long the hand has (`early`, s) and how much room (`room`), and a little by habit (`habit`).
+   *
+   * A roll: the same wind-up, one even lift that is slowing already at the ball, the hand up its back and over the top (the wrist
+   * after it), the arm left up; some fold it (`fold`). Neither has the hips and shoulders thrown ahead of the arm: only `chain` of it. Asked for at any
+   * moment of a wind-up, the arm goes on from where it is and is into the new hit within `over` s.
+   */
+  soft: {
+    from: -0.2,
+    over: 0.14,
+    chain: 0.35,
+    early: [0.14, 0.26],
+    room: [0.3, 0.6],
+    habit: 0.3,
+    tip: {
+      trunk: [
+        ['hit', -0.1, [14, 10, 10, 6, 0]],
+        ['hit', 0, [5, 2, 4, 8, 0]],
+        ['hit', 0.12, [3, 0, 0, 6, 0]],
+        ['hit', 0.25, [2, 0, -3, 3, 0]],
+      ],
+      hit: [
+        ['hit', -0.1, [145, 15, 85, 45, -20]],
+        ['hit', -0.05, [160, 20, 75, 20, -20]],
+        ['hit', 0, [168, 22, 70, 10, -15]],
+        ['hit', 0.05, [168, 28, 70, 5, 10]],
+        ['hit', 0.12, [165, 32, 65, 10, 15]],
+        ['hit', 0.25, [130, 40, 50, 50, 10]],
+      ],
+      up: [
+        ['hit', -0.1, [168, 20, 70, 5, -20]],
+        ['hit', -0.05, [170, 21, 70, 4, -20]],
+        ['hit', 0, [172, 22, 70, 3, -15]],
+        ['hit', 0.05, [171, 25, 68, 4, 0]],
+        ['hit', 0.12, [168, 28, 65, 5, 10]],
+        ['hit', 0.25, [150, 40, 60, 15, 10]],
+      ],
+      front: [
+        ['hit', -0.1, [115, 55, 60, 90, -30]],
+        ['hit', -0.05, [120, 60, 60, 75, -30]],
+        ['hit', 0, [125, 65, 55, 50, -25]],
+        ['hit', 0.05, [146, 74, 50, 16, 0]],
+        ['hit', 0.12, [142, 78, 45, 14, 10]],
+        ['hit', 0.25, [112, 62, 40, 60, 5]],
+      ],
+    },
+    roll: {
+      trunk: [
+        ['hit', -0.1, [12, 10, 10, 8, 0]],
+        ['hit', 0, [0, 0, -2, 10, 0]],
+        ['hit', 0.12, [-5, -4, -5, 8, 0]],
+        ['hit', 0.25, [-5, -4, -8, 4, 0]],
+      ],
+      hit: [
+        ['hit', -0.1, [125, 15, 125, 95, -25]],
+        ['hit', -0.05, [145, 30, 110, 55, -30]],
+        ['hit', 0, [165, 40, 90, 20, -25]],
+        ['hit', 0.05, [168, 45, 85, 10, 20]],
+        ['hit', 0.12, [160, 55, 80, 15, 60]],
+        ['hit', 0.25, [115, 65, 60, 35, 45]],
+      ],
+      fold: [
+        ['hit', -0.1, [125, 15, 125, 95, -25]],
+        ['hit', -0.05, [145, 30, 110, 55, -30]],
+        ['hit', 0, [165, 40, 90, 20, -25]],
+        ['hit', 0.05, [156, 48, 80, 25, 25]],
+        ['hit', 0.12, [125, 60, 65, 60, 50]],
+        ['hit', 0.25, [72, 60, 45, 80, 30]],
+      ],
+    },
+    /** ...and close to the net the hand comes back to its own shoulder before it goes down: there is no room for it in front */
+    away: ['hit', 0.34, [62, 28, 45, 105, 0]],
+    /** the other arm: down by the ribs, or out to the side for balance (`out`) */
+    off: [
+      ['hit', -0.1, [52, 65, 80, 50, 0]],
+      ['hit', 0, [22, 60, 75, 62, 0]],
+      ['hit', 0.12, [26, 45, 65, 55, 0]],
+      ['hit', 0.25, [32, 40, 65, 45, 0]],
+    ],
+    out: [
+      ['hit', -0.1, [72, 32, 75, 35, 0]],
+      ['hit', 0, [56, 16, 65, 28, 0]],
+      ['hit', 0.12, [48, 10, 62, 28, 0]],
+      ['hit', 0.25, [40, 25, 65, 35, 0]],
+    ],
+    /** they sink under it, one knee more bent than the other: no snap */
+    legs: [
+      ['hit', -0.1, [-12, 7, 55, -2, 7, 42]],
+      ['hit', 0, [-3, 7, 32, 6, 7, 18]],
+      ['hit', 0.12, [2, 7, 26, 9, 7, 16]],
+      ['hit', 0.25, [10, 7, 26, 13, 7, 20]],
+    ],
+    /**
+     * A push at the net: the hands are put on the ball by the view (`CHARACTER.joust`), the body is here. Upright, no swing: both arms up, or
+     * the drawn one with the other hand at the belly, the pushing shoulder coming through as they push, and the trunk
+     * leaning back out of it. Seconds from when the ball is on the hands
+     */
+    push: {
+      trunk: [
+        ['hit', -0.08, [10, 8, 5, 5, 0]],
+        ['hit', 0.05, [5, 5, 0, 6, 0]],
+        ['hit', 0.25, [-12, -22, 0, 6, 0]],
+        ['hit', 0.45, [-14, -24, 6, 4, 0]],
+      ],
+      square: [
+        ['hit', -0.08, [0, 0, 3, 0, 0]],
+        ['hit', 0.05, [0, 0, 0, 0, 0]],
+        ['hit', 0.25, [0, 0, -6, 0, 0]],
+        ['hit', 0.45, [0, 4, -10, 0, 0]],
+      ],
+      /** swept out along the net: turned and bent the way it goes (given for the hitting side) */
+      sweep: [
+        ['hit', -0.08, [4, 4, 5, 0, 0]],
+        ['hit', 0.05, [2, 2, 0, 0, 0]],
+        ['hit', 0.25, [20, 16, -2, -8, 0]],
+        ['hit', 0.45, [26, 22, -4, -14, 0]],
+      ],
+      hit: [
+        ['hit', -0.08, [165, 80, 40, 15, -20]],
+        ['hit', 0.05, [152, 88, 25, 15, -20]],
+        ['hit', 0.25, [130, 90, 20, 20, 0]],
+        ['hit', 0.45, [105, 35, 40, 80, 10]],
+      ],
+      off: [
+        ['hit', -0.08, [42, 50, 20, 85, 0]],
+        ['hit', 0.05, [30, 40, 15, 85, 0]],
+        ['hit', 0.25, [35, -20, 20, 35, 0]],
+        ['hit', 0.45, [36, -10, 30, 35, 0]],
+      ],
+      legs: [
+        ['hit', -0.08, [-14, 7, 38, 8, 7, 22]],
+        ['hit', 0.05, [-12, 7, 36, 10, 7, 20]],
+        ['hit', 0.25, [-4, 7, 30, 12, 7, 24]],
+        ['hit', 0.45, [6, 7, 30, 18, 7, 34]],
+      ],
+    },
+  } as {
+    from: number;
+    over: number;
+    chain: number;
+    early: [number, number];
+    room: [number, number];
+    habit: number;
+    tip: Record<'trunk' | 'hit' | 'up' | 'front', readonly HitKey[]>;
+    roll: Record<'trunk' | 'hit' | 'fold', readonly HitKey[]>;
+    away: HitKey;
+    off: readonly HitKey[];
+    out: readonly HitKey[];
+    legs: readonly HitKey[];
+    push: Record<'trunk' | 'square' | 'sweep' | 'hit' | 'off' | 'legs', readonly HitKey[]>;
   },
   /** a foot in the air points its toes this far off square to its shin (degrees), and as it comes down, from `before` s before */
   toes: { point: 38, land: 12, before: 0.16 },
