@@ -80,6 +80,8 @@ export class HitMotion extends BodyMotion {
   /** ...and the same on the floor: not set, they stand up out of the plant (`HIT_FORM.stay`) */
   private stay = 0;
   private landed = false;
+  /** a player's own: it begins with the plant, nobody knew of it before */
+  private own = false;
   /** the last cue, for the forecast */
   private cue: HitCue | null = null;
   readonly ball = null;
@@ -126,17 +128,17 @@ export class HitMotion extends BodyMotion {
     if (!this.mine && !other && (goes || own)) this.begin(now);
     if (!this.style) return;
     if (this.mine) this.over(cue, other, now);
-    const first = this.fresh;
+    // (a run-up starts at its first pose, eased in: it does not run up to it from nothing. Yours comes out of your run)
+    const first = this.fresh && !this.own;
     this.moments(cue, now, dt);
     const e = F.ease;
-    this.w = clamp01(this.w + dt / (this.mine ? e.in : -this.leaving));
+    this.w = clamp01(this.w + dt / (this.mine ? (this.own ? e.yours : e.in) : -this.leaving));
     if (!this.mine && this.w <= 0) {
       this.reset();
       this.now = now;
       return;
     }
     this.facing(dt, now);
-    // (it starts at its first pose, eased in: it does not run up to it from nothing)
     this.posed(first ? Infinity : dt, now);
     this.heading(first ? Infinity : dt);
     this.loosen(dt, now, speed);
@@ -155,6 +157,8 @@ export class HitMotion extends BodyMotion {
     this.cue = a.hitting;
     const ms = Math.round(now * 1000);
     MANNER.forEach((k, i) => (this.m[k] = vary.habit * spread2(a.id, 3, 10 + i) + (1 - vary.habit) * spread2(a.id, ms, 40 + i)));
+    this.own = !this.cue;
+    if (this.own) HIT_FORM.yours.arm.forEach((x, c) => (this.pose[HIT + c] = this.pose[OFF + c] = x));
     this.style = this.technique;
     this.compose();
   }
@@ -231,6 +235,30 @@ export class HitMotion extends BodyMotion {
 
   // ------------------------------------------------------------ the pose
 
+  /** an arm's keys up to the jump: quiet on the run, then thrown back at once */
+  private thrown(ks: readonly HitKey[]): HitKey[] {
+    const { quiet: Q, yours: Y } = HIT_FORM;
+    const plant = ks.filter(([w]) => w === 'plant');
+    const least = Math.min(...plant.map(([, , v]) => v[0]));
+    // (yours goes back once you have pressed, from the arm of the run, and has the rest of the plant to come up)
+    if (this.own) {
+      const back = plant.find(([, , v]) => v[0] === least)![2].map((x, c) => (c === 0 ? x * Y.share : x));
+      return [
+        ['plant', Y.from, Y.arm],
+        ['plant', Y.back, back],
+        ...ks.filter(([w, t]) => w !== 'go' && w !== 'plant' && !(w === 'off' && t < 0)),
+      ];
+    }
+    const back = plant.find(([, , v]) => v[0] <= Math.max(least, Q.behind))![1];
+    const run = ks.filter(([w, t]) => w === 'go' || (w === 'plant' && t < back - Q.back));
+    const calm = run.map(([w, t, v]): HitKey => [w, t, v.map((x, c) => lerp(x, Q.arm[c], Q.share))]);
+    // (it waits there until it goes)
+    const wait = Math.min(back - Q.back, ks[run.length][1] - Q.out);
+    const [w, t, v] = calm[calm.length - 1];
+    if (w === 'go' || t < wait) calm.push(['plant', wait, v]);
+    return [...calm, ...ks.slice(run.length)];
+  }
+
   /** this hitter's own keys: their technique's, each a little off it */
   private compose(): void {
     const F = HIT_FORM;
@@ -241,21 +269,32 @@ export class HitMotion extends BodyMotion {
     const early = V.early * m.early;
     const tight = 1 - this.room;
     let after = 0;
-    const arm = S.hit.map(([w, t, v]): HitKey => {
+    const D = F.draw;
+    const arm = this.thrown(S.hit).map(([w, t, v]): HitKey => {
       // (drawn in the air)
-      if (w === 'hit' && t < 0) return [w, t - early, [v[0] + V.lift * m.lift, v[1], v[2], v[3] + V.bend * m.bend, v[4]]];
+      if (w === 'hit' && t < 0)
+        return [
+          w,
+          Math.min(t, Math.max(t - D.sooner, D.first)) - early,
+          [v[0] + V.lift * m.lift, v[1], v[2], v[3] + V.bend * m.bend, v[4]],
+        ];
       if (w !== 'hit') return [w, t, v];
-      const s = F.short[after++];
-      return [w, t, v.map((x, c) => lerp(x, s[c], tight))];
+      const s = F.short[after];
+      const down = F.lower[after++] ?? 0;
+      return [w, t, v.map((x, c) => lerp(c === 0 ? x - down : x, s?.[c] ?? x, tight))];
     });
     const tip = !!this.swing?.tip;
-    const strike = SERVE_FORM.strike.jump.map(([, t, v]): HitKey => [
-      'hit',
-      t,
-      S.longArm ? [v[0], v[1], v[2], Math.min(v[3], SERVE_FORM.straight), v[4]] : v,
-    ]);
+    const drawn = arm.filter(([w, t]) => w === 'hit' && t < 0).pop();
+    if (drawn && !tip) {
+      const v = drawn[2];
+      arm.splice(arm.indexOf(drawn) + 1, 0, ['hit', D.until, [v[0], v[1] - D.more, v[2], v[3] + D.more, v[4]]]);
+    }
+    const strike = F.strike.map(([, t, v]): HitKey => {
+      const u = t > 0 ? v.map((x, c) => lerp(x, F.short[0][c], tight)) : v;
+      return ['hit', t, S.longArm && t <= 0 ? [u[0], u[1], u[2], Math.min(u[3], SERVE_FORM.straight), u[4]] : u];
+    });
     const [at, end] = [arm.findIndex(([w, t]) => (w === 'hit' && t > 0) || w === 'down'), arm.findIndex(([w]) => w === 'down')];
-    const fold = tip ? F.tip.fold : lerp(F.roomFold, 1, this.room);
+    const fold = tip ? F.tip.fold : F.snap * lerp(F.roomFold, 1, this.room);
     this.keys = [
       {
         at: TRUNK,
@@ -265,14 +304,14 @@ export class HitMotion extends BodyMotion {
           [
             v[0] * turn,
             v[1] * turn,
-            v[2] > 0 ? v[2] * arch : w === 'hit' && t > 0 ? v[2] * fold : v[2],
+            v[2] > 0 ? v[2] * arch * (w === 'hit' && t > F.bow.from ? F.bow.deeper : 1) : w === 'hit' && t > 0 ? v[2] * fold : v[2],
             v[3],
             v[4] > 0 ? v[4] * sink : v[4],
           ],
         ]),
       },
       { at: HIT, ks: tip ? [...arm.slice(0, at), ...F.tip.reach, ...arm.slice(end)] : [...arm.slice(0, at), ...strike, ...arm.slice(at)] },
-      { at: OFF, ks: S.off },
+      { at: OFF, ks: this.thrown(S.off).map(([w, t, v]): HitKey => [w, w === 'hit' && t < 0 ? t * F.hold : t, v]) },
       { at: LEGS, ks: S.legs.map(([w, t, v]): HitKey => [w, t, v.map((x, c) => (c % 3 === 2 ? x * kick : x))]) },
     ];
   }
@@ -284,16 +323,41 @@ export class HitMotion extends BodyMotion {
     if (this.a.state !== 'ground') this.falling.hit = Math.min(this.T.hit, this.T.down - F.guess.lands);
     for (let c = 0; c < ROW; c++) this.was[c] = p[c];
     for (const k of this.keys) through(k.ks, k.at === TRUNK || k.at === LEGS ? this.falling : this.T, now, p, k.at);
+    this.chain(now);
     if (this.swing) through(this.keys[1].ks, this.T, this.T.hit, this.struck, HIT);
     this.bySet(now);
     this.fromDeep(now);
     this.letGo(dt, now);
     if (this.w > 0)
-      for (let c = this.swing ? LEGS : 0; c < ROW; c++) {
-        const most = (c < HIT - 1 ? F.most.trunk : c < HIT ? F.most.rise : c < LEGS ? F.most.arm : F.most.leg) * dt;
+      for (let c = 0; c < ROW; c++) {
+        const most =
+          (this.swing && c < LEGS
+            ? F.most.swing
+            : c < HIT - 1
+              ? F.most.trunk
+              : c < HIT
+                ? F.most.rise
+                : c < LEGS
+                  ? F.most.arm
+                  : F.most.leg) * dt;
         const by = p[c] - this.was[c];
         if (Math.abs(by) > most) p[c] = this.was[c] + Math.sign(by) * most;
       }
+  }
+
+  /** the body ahead of its arm for the hit, from the floor up (`HIT_FORM.chain`) */
+  private chain(now: number): void {
+    const C = HIT_FORM.chain;
+    const t = now - this.falling.hit;
+    // (yours waits loaded for as long as you do, and goes when you swing)
+    const go = !this.own ? 1 : this.swing ? smooth01((now - this.swing.t0) / C.yours) : 0;
+    const ahead = go * smooth01((t + C.from) / C.over) * (1 - smooth01(t / C.off));
+    if (ahead <= 0) return;
+    C.trunk.forEach((s, c) => {
+      through(this.keys[0].ks, this.falling, now + s * ahead, this.idle, TRUNK);
+      this.pose[TRUNK + c] = this.idle[TRUNK + c];
+    });
+    through(this.keys[3].ks, this.falling, now + C.legs * ahead, this.pose, LEGS);
   }
 
   /** in the air for a ball set to someone else (or never swung at): the arm is let go, no swing */

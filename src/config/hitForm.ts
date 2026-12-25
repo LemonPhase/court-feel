@@ -37,7 +37,7 @@ export interface HitStyle {
   };
   /** the arm is drawn long and slung over, its elbow hardly bent */
   longArm: boolean;
-  /** the poses: the trunk's, the hitting arm's (the strike itself is everyone's: `SERVE_FORM.strike`), the other arm's, the legs' off the floor */
+  /** the poses: the trunk's, the hitting arm's (the strike itself is everyone's: `HIT_FORM.strike`), the other arm's, the legs' off the floor */
   trunk: readonly HitKey[];
   hit: readonly HitKey[];
   off: readonly HitKey[];
@@ -77,6 +77,44 @@ export const HIT_FORM = {
   ],
   /** the strike itself (s before the ball): the arm is on time by then */
   whip: 0.045,
+  /**
+   * Still, then fast (MatusGib, 2026-12-25: "very sloshy, where the hands move a lot, but don't feel that power"). The hands were
+   * never at rest, and already slowing when they came to the ball. From here to `yours` is what every technique has in common.
+   *
+   * On the run the hands are quiet: this `share` of the way to hanging beside the body (`arm`). They wait there until `back` s
+   * before they are up behind (`behind` degrees), or `out` s before the first pose on the way, and then go at once.
+   */
+  quiet: { share: 0.6, back: 0.2, behind: -55, out: 0.15, arm: [5, 85, 90, 45, 0] },
+  /**
+   * The arm is drawn `sooner` (s) than its keys have it, no sooner than `first` from the ball, and waits there loaded until `until`,
+   * the elbow going `more` degrees further back and closing by as much
+   */
+  draw: { sooner: 0.06, first: -0.36, more: 5, until: -0.13 },
+  /** the other arm stays up longer, then comes down at once: its keys in the air come this share of their time before the ball */
+  hold: 0.9,
+  /**
+   * The strike: the elbow comes ahead with the forearm laid back, then the forearm goes through the ball. It is still going 0.02 s
+   * past it, so the hand is at its quickest on the ball (top men: 16 m/s, Serrien and others), not slowing onto it
+   */
+  strike: [
+    ['hit', -0.055, [120, -12, 164, 102, -32]],
+    ['hit', -0.02, [137, 6, 140, 72, -20]],
+    ['hit', 0, [135, 18, 110, 33, 0]],
+    ['hit', 0.02, [122, 25, 90, 14, 20]],
+  ] as readonly HitKey[],
+  /**
+   * The body hits from the floor up: ahead of its keys by this long (s) the hips come round, then the shoulders on them, and the legs
+   * down. The fold is not ahead: that takes the shoulder away from the ball. It comes in over `over` s from `from` s before the
+   * ball, and is gone `off` s after. Yours comes in from when you swing, over `yours` s: until then you wait loaded
+   */
+  chain: { trunk: [0.055, 0.03, 0, 0.03, 0], legs: 0.05, from: 0.2, over: 0.1, off: 0.16, yours: 0.05 },
+  /** the bow is kept until the arm goes: its keys in the last `from` s before the ball are this much deeper... */
+  bow: { deeper: 1.5, from: -0.1 },
+  /** ...and past the ball the trunk snaps down this much further, the arm with it: lower by this (degrees) 0.05, 0.12 and 0.25 s after */
+  snap: 1.3,
+  lower: [20, 6, 0],
+  /** yours begins with your press, an AI hitter's before it: from the running arm (`arm`), your arms are right back this long (s) into the plant */
+  yours: { arm: [25, 88, 90, 60, 0], from: 0.01, back: 0.12, share: 0.8 },
   /**
    * A middle's quick by where it is set from: the setter this far (m) along the net to the hitting side of where it is
    * hit (`aside`; less than 0: behind the other shoulder, a right-hander's back quick and a left-hander's front one).
@@ -229,7 +267,7 @@ export const HIT_FORM = {
   /** the run-up in time (s): the long step comes down this long after the plant begins, an early step to the next */
   steps: { long: -0.045, every: 0.3 },
   /** the most any joint turns (degrees a second; the hips up: body heights a second) however late the jump: as `SERVE_FORM.most` */
-  most: { trunk: 560, arm: 1350, rise: 1, leg: 1000 },
+  most: { swing: 3000, trunk: 560, arm: 1350, rise: 1, leg: 1000 },
   foot: {
     /** a step takes this long in the air (s): the shortest, a running stride, the long one, a walking one; and it is a walk below, a run above (m/s) */
     swing: [0.1, 0.24, 0.3, 0.34],
@@ -255,11 +293,11 @@ export const HIT_FORM = {
   },
   /** walking on after the landing (`second`: how high a foot that comes down second is brought through), and the arms loose with it: as `SERVE_FORM.walk` and `.loose` */
   walk: { wait: 0.12, second: 0.02, behind: 0.07, first: 0.2, step: [0.28, 0.38], ahead: 0.12, fast: [1.8, 2.3], through: 1.6 },
-  loose: { swing: 56, most: 30, gives: 0.35, from: 0.12, over: 0.3, rate: 9 },
+  loose: { swing: 24, most: 12, gives: 0.35, from: 0.12, over: 0.3, rate: 9 },
   /** how it comes in over what the body was doing, and goes (s): into the run, out of it, out into another action, once it is landed */
-  ease: { in: 0.18, out: 0.25, cut: 0.1, done: 0.24 },
+  ease: { in: 0.18, yours: 0.03, out: 0.25, cut: 0.1, done: 0.24 },
   /** the hand goes onto the ball over this share of the swing, and comes off it in this long (s) */
-  onBall: { from: 0.3, off: 0.12 },
+  onBall: { from: 0.3, off: 0.16 },
   openHand: { from: 0.4, over: 0.2, after: 0.14, ease: 0.25 },
   /** how far the hand is from the net at the hit (m) for the short follow-through, and for a full one */
   room: [0.35, 0.95],
