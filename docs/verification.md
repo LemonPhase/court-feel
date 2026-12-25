@@ -237,6 +237,10 @@ Ask these in order and stop at the first yes.
   `#private` field is not in the snapshot and raises nothing (below), and a
   weak one only the app reaches, through the drawn bodies, fails in the
   browser, not in Node.
+  A snapshot goes on from the last one, and all through a Mini Rally each is
+  held to be exactly what one taken afresh would be. It does not go into a
+  frozen object (the pose tables of `src/character/`, which are made whole):
+  that nobody writes to what is inside one rests on review.
 - **A planned run-up is the one the body will run** (`tests/runUpPlan.test.ts`).
   The plan stands through the wait before the run once and shares it among the
   starts it tries, so what waiting changes in a body is all in

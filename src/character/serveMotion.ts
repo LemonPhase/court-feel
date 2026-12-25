@@ -107,7 +107,8 @@ export class ServeMotion extends BodyMotion {
   private slip = 0;
   /** tossed for a jump and hit off the floor */
   private grounded = false;
-  private keys: { at: number; ks: readonly ServeKey[] }[] = [];
+  /** made whole and never written to: frozen, so a flashback's snapshot does not go into it */
+  private keys: readonly { at: number; ks: readonly ServeKey[] }[] = [];
   /** what is left of the pose before (a change of serve eases over) */
   private readonly rest: number[] = new Array(ROW).fill(0);
   private readonly was: number[] = new Array(ROW).fill(0);
@@ -356,7 +357,7 @@ export class ServeMotion extends BodyMotion {
         ? F.legs.jump.map(([w, t, v], i): ServeKey => [w, t, v.map((x, c) => lerp(x, F.legs.split[i][2][c], S.open))])
         : F.legs.jumpFloat;
     const L = 1 + V.legs * m.legs;
-    this.keys = [
+    this.keys = Object.freeze([
       { at: TRUNK, ks: F.trunk[kind] },
       { at: HIT, ks: [...arms.hit, ...draw, ...strike, ...hand] },
       { at: OFF, ks: [...arms.off, ...F.pull, ...after.off] },
@@ -364,7 +365,7 @@ export class ServeMotion extends BodyMotion {
         at: LEGS,
         ks: legs.map(([w, t, v]): ServeKey => [w, t, w === 'down' ? v : [v[0] * L, v[1] * L, v[2] * L, v[3] * L, v[4] * L, v[5] * L]]),
       },
-    ];
+    ]);
   }
 
   private posed(dt: number, now: number): void {

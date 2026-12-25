@@ -19,11 +19,11 @@ export class Flashback {
   private shots: { t: number; snap: Snapshot }[] = [];
 
   /** the game at `now` (sim time): kept when the last one kept is old enough, and the ones too old go */
-  keep(now: number, take: () => Snapshot): void {
+  keep(now: number, take: (last: Snapshot | null) => Snapshot): void {
     const F = MINI_RALLY.flashback;
     const s = this.shots;
     // (to the nearest step: the clock is a sum of steps, and its rounding must not make one later than the rest)
-    if (!s.length || now - s[s.length - 1].t > F.every - 0.5 / SIM.hz) s.push({ t: now, snap: take() });
+    if (!s.length || now - s[s.length - 1].t > F.every - 0.5 / SIM.hz) s.push({ t: now, snap: take(s.at(-1)?.snap ?? null) });
     while (now - s[0].t > F.tape) s.shift();
   }
 

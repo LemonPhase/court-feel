@@ -91,9 +91,10 @@ export interface DrillHost extends AiHost {
   /**
    * The whole game as it is now (the simulation: athletes, brains, ball, clock, random stream), and
    * the drill's own `state`, to be put back later (`Snapshot.restore`). Nothing drawn is in it, and
-   * what `keep` names is held as it is, never put back.
+   * what `keep` names is held as it is, never put back. `last`: the one taken before it, whose
+   * unchanged parts it shares.
    */
-  snapshot(state: readonly object[], keep: readonly object[]): Snapshot;
+  snapshot(state: readonly object[], keep: readonly object[], last?: Snapshot | null): Snapshot;
 
   // ---- the user's seat
   readonly me: Athlete;
