@@ -404,6 +404,21 @@ export class Game implements AiHost {
         () => this.fx.fromOutside,
       ),
     );
+    // ...with the ball in your hands before a serve, which first person doesn't draw
+    const { mesh } = this.ballView;
+    this.fx.replay.addChannel({
+      size: 4,
+      write: (o, i) => {
+        const h = this.outside && this.holds(this.me, this.outside);
+        o.set(h ? [h.x, h.y, h.z, 1] : [0, 0, 0, 0], i);
+      },
+      read: (d, a, b, u) => {
+        if (!d[a + 3] || !this.fx.fromOutside) return;
+        const to = d[b + 3] ? b : a;
+        mesh.position.set(lerp(d[a], d[to], u), lerp(d[a + 1], d[to + 1], u), lerp(d[a + 2], d[to + 2], u));
+        mesh.visible = true;
+      },
+    });
     // ...and the antennae and the net's top, which the ball moves (through `this.arena`: a new venue builds a new one)
     this.fx.replay.addChannel({
       size: this.arena.shapeSize,
@@ -1458,10 +1473,15 @@ export class Game implements AiHost {
   /** the ball in a server's hands (null: in nobody's, or the simulation's is in play) */
   private inHands(): { x: number; y: number; z: number } | null {
     for (const [a, v] of this.views) {
-      const h = v.heldBall;
-      if (h && (!this.ball.active || this.ball.state.rest || a.action?.kind === 'toss')) return h;
+      const h = this.holds(a, v);
+      if (h) return h;
     }
     return null;
+  }
+
+  /** ...in this one's */
+  private holds(a: Athlete, v: AthleteView): { x: number; y: number; z: number } | null {
+    return !this.ball.active || this.ball.state.rest || a.action?.kind === 'toss' ? v.heldBall : null;
   }
 
   render(realDt: number, draw = true): void {
