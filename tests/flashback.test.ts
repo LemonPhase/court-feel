@@ -160,7 +160,8 @@ describe('a flashback in the Mini Rally (#62)', () => {
   it('a button down at that moment and up now is let go: your hands do not stay up in a block', () => {
     const game = headlessGame('rally', 'OH', 3);
     const me = game.seat.athlete;
-    for (let f = 0; f < 60 * 6; f++) game.frame();
+    // (before the serve: with one on its way to a passer the button is the hands, `ContactSystem.wantsHands`)
+    for (let f = 0; f < 60 * 5.5; f++) game.frame();
     const idle = { ...game.seat.intent, pressed: [], released: [], held: [], keys: [] };
     game.frame({ ...idle, pressed: ['block'], held: ['block', 'set'] });
     expect(me.action?.kind).toBe('block');

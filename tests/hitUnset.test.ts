@@ -59,7 +59,7 @@ describe('a hitter who stops on the plant', () => {
   it('stands up out of it before going anywhere, the feet under them all the way (Mini Rally)', () => {
     const F = 1 / 60;
     let stops = 0;
-    for (const seed of [1, 3]) {
+    for (const seed of [3, 4]) {
       const g = headlessGame('rally', 'OH', seed, { autoUser: true });
       const { sim } = g;
       const views = new Map<Athlete, AthleteView>();

@@ -27,6 +27,8 @@ export interface FirstTouchRead {
   form: PassForm;
   /** how far out on the arms (or hands) it is met: 0 the middle, 1 the rim of the reach */
   off: number;
+  /** a `high` dig off the open hands (not one arm, or the platform beside the ribs) */
+  open?: boolean;
 }
 
 /** how high off the feet a standing passer this tall (m) meets a ball coming at `speed` m/s (`CONTACT.passHeight`) */
@@ -56,19 +58,23 @@ export function ballDifficulty(r: FirstTouchRead): number {
   return (
     F.speedW * clamp((r.speed - F.speed[0]) / (F.speed[1] - F.speed[0]), 0, F.speedTop) +
     F.topspinW * clamp01(r.topspin / F.topspinFull) * clamp01((r.speed - F.topspinSpeed[0]) / (F.topspinSpeed[1] - F.topspinSpeed[0])) +
-    clamp01(r.float) * (F.floatW + F.floatBreakW * clamp01(r.breaking ?? 0))
+    clamp01(r.float) * (F.floatW + F.floatBreakW * clamp01(r.breaking ?? 0)) * (r.form === 'hands' ? F.floatOn.hands : F.floatOn.arms)
   );
 }
 
 /** how hard the ball is to pass: 0 an easy ball, about 1 the hardest serve a passer meets, more off a dive (`CONTACT.firstTouch`) */
 export function firstTouchDifficulty(r: FirstTouchRead): number {
   const F = CONTACT.firstTouch;
+  const H = CONTACT.handsPass;
   return (
     ballDifficulty(r) +
     F.forwardW * clamp01(r.forward) +
     F.sidewaysW * clamp01(r.sideways) +
     F.lowW * clamp01(r.low) +
     F.form[r.form] +
+    (r.open ? F.openHands : 0) +
+    // (fingers give on a ball harder than they hold)
+    (r.form === 'hands' ? H.hard * clamp01((r.speed - CONTACT.handsMaxSpeed) / (H.gone - CONTACT.handsMaxSpeed)) : 0) +
     F.offW * clamp01(r.off)
   );
 }

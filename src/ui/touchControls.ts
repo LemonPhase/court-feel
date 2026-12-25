@@ -112,7 +112,7 @@ export interface TouchHost {
   readonly settings: Settings;
   readonly simTime: number;
   readonly me: Athlete;
-  readonly contact: Pick<ContactSystem, 'wantsSet'>;
+  readonly contact: Pick<ContactSystem, 'wantsSet' | 'wantsHands'>;
   readonly mode: Pick<Mode, 'setterPicks' | 'rewinds'> | null;
   readonly modeId: ModeId;
   readonly position: PositionId;
@@ -446,7 +446,7 @@ export class TouchControls {
     const input = this.g.input;
     this.pad = new TouchPad(input, {
       airborne: () => this.g.me.state === 'air' || this.g.me.state === 'load',
-      wantsSet: () => this.g.contact.wantsSet(this.g.me),
+      wantsSet: () => this.g.contact.wantsSet(this.g.me) || this.g.contact.wantsHands(this.g.me),
       blockKey: () => {
         const me = this.g.me;
         if (me.action?.kind !== 'block') return undefined;
@@ -657,10 +657,9 @@ export class TouchControls {
     // (a serve lesson teaches the toss: it stays lit)
     if (g.tutorial.quiet()) for (const id of g.tutorial.serving ? ['block', 'pass'] : ['block', 'pass', 'toss']) dim.add(id);
     for (const [id, e] of this.buttons) if (e.classList.contains('t-btn')) e.classList.toggle('dim', dim.has(id));
-    // BLOCK reads SET when a press would set, and the shape of your block while it has one
+    // BLOCK reads SET when a press would set, HANDS when it would take their ball with the hands, and the shape of your block while it has one
     const blockLabel = this.buttons.get('block')!.querySelector('.t-label')!;
-    const wantsSet = g.contact.wantsSet(me);
-    const want = me.blockShape ? SHAPE_LABEL[me.blockShape] : wantsSet ? 'SET' : 'BLOCK';
+    const want = me.blockShape ? SHAPE_LABEL[me.blockShape] : g.contact.wantsSet(me) ? 'SET' : g.contact.wantsHands(me) ? 'HANDS' : 'BLOCK';
     if (blockLabel.textContent !== want) blockLabel.textContent = want;
     // the last attempt (a tap) or the whole point (held) can be replayed once the ball is dead; in a replay it is CAM
     const replaying = g.fx.replaying;

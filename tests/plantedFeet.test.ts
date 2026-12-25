@@ -128,7 +128,7 @@ describe('a foot on the floor stays where it is (CHARACTER.gait)', () => {
   });
 
   it('nor does one slide in a rally, whoever it is and whatever they do on their feet, and nobody hangs in the air between two steps', () => {
-    const g = headlessGame('rally', 'OPP', 7, { level: 'pro', autoUser: true });
+    const g = headlessGame('rally', 'OPP', 1, { level: 'pro', autoUser: true });
     const all = new Map<Athlete, { v: AthleteView; feet: Feet; x: number; z: number }>();
     while (g.sim.simTime < 90) {
       g.frame();

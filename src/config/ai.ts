@@ -701,9 +701,12 @@ export const AI = {
    * can get under it: within `maxRun` m, at no more than `pace` x their top speed. A float serve comes
    * down through head height a couple of metres in front of where it would be dug, so the passer steps
    * up to it and takes it high (legal: FIVB rule 9.2.3.2 lets a team's first hit touch the body more
-   * than once in one action). Harder or further balls take the platform.
+   * than once in one action). Harder or further balls take the platform. (`pace` was 0.6: with the hands the better way to
+   * take a float, `CONTACT.firstTouch.floatOn`, a passer hurries a little more to be under one)
+   * It is met anywhere from `low` body heights (out of a squat) up to standing height, where it is the least way to go; `lower` m of a run
+   * further is worth it to take it standing (looked at in `looks` steps between the two).
    */
-  overhand: { share: 0.7, maxSpeed: 15, maxRun: 2.6, pace: 0.6 },
+  overhand: { share: 0.5, maxSpeed: 15, maxRun: 2.6, pace: 0.8, low: 0.93, lower: 0.25, looks: 4 },
   /**
    * an AI defender runs at a ball and dives for it when the platform would need over `late` x their
    * top speed to get there in time and it is over `minDist` m away (closer, the platform swings out to it).
@@ -791,7 +794,8 @@ export const AI = {
    *   `backUpKeep` m) to back it up (not when it is the user's ball: nobody steps at a ball that
    *   is yours). Before that, their server's toss for a jump serve is read: the three passers
    *   step `jumpBack` m back for it (a jump serve comes in hard and deep, and it is easier to
-   *   move forward to a ball than back; the size is inferred);
+   *   move forward to a ball than back; the size is inferred). One for a float, and they step `floatUp` m up, to take it
+   *   high with the hands before it drops (`AI.overhand`; the size is inferred too);
    * - `ourFirstBall`: the back row follows the pass, `follow` of the way towards where it comes
    *   down (at most `followMax` m); called out of system, the hitters wait `outDeep` m deeper for
    *   the high ball (a full approach);
@@ -808,6 +812,7 @@ export const AI = {
     frontMax: 3.9,
     serveRead: 0.35,
     jumpBack: 1.0,
+    floatUp: 1.3,
     backUp: 0.3,
     backUpMax: 1.5,
     backUpKeep: 1.5,

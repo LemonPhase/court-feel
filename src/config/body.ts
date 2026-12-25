@@ -248,6 +248,33 @@ export const PLAYER = {
     goOn: { from: 0.35, share: 0.7, most: 0.45, time: 0.5, back: 0.65, away: 0.35 },
   },
   /**
+   * The same out of a ball taken with the hands (`CONTACT.handsPass`), as film has it. It is never the ball that knocks a passer
+   * over here: it is where the weight was, because the hands only play a ball in front of the forehead and the feet did not get there:
+   * - back: the ball is `behind` where the hands want it (from none to all of it, body heights ahead of the feet), or the passer
+   *   is still on the way back (`run` for each m/s). Up at the hands' height he gets away with a step back (`tall` of it); one squatting for
+   *   a low ball (`low`, body heights) with the weight behind the feet sits down and rolls onto the back;
+   * - forward: a `short` ball coming down low: a knee on the floor (`knee`: never flat out), unless the run carries them on (`on` for each m/s).
+   *   One right `under` it (body heights) goes down to a knee as well, or squats: some do, some don't (`some`: the middle one goes half as far);
+   * - to a side: a low ball `wide` of the face: a side lunge, saved (`lunge`).
+   * Only going back does he end up on the floor: the other two are `saved` at most, just short of `digFall.down`.
+   */
+  handsFall: {
+    behind: [0.05, -0.17],
+    run: 0.24,
+    low: [1.04, 0.9],
+    tall: 0.4,
+    back: 0.85,
+    short: [0.17, 0.29],
+    knee: 0.5,
+    under: [0.94, 0.88],
+    some: 0.5,
+    on: 0.12,
+    wide: [0.14, 0.27],
+    lunge: 0.45,
+    saved: 0.54,
+    own: 0.12,
+  },
+  /**
    * A dive (at a ball the platform can't reach on foot; the player's is a double press,
    * `TIMING.doublePress`): the body goes hands-first along the floor at the speed the player runs
    * into it. From standing or slower than `diveSpeed` m/s the leg pushes it on at `divePush` m/s²

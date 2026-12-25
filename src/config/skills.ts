@@ -111,8 +111,6 @@ export const TIMING = {
   digLead: 0.13,
   digPerfect: 0.07,
   digGood: 0.15,
-  /** an AI's overhand first ball: ideal lead between starting the touch and the ball reaching the hands */
-  setLead: 0.18,
   /**
    * Sets: one press per ball. Press RMB as the ball reaches your hands (the catch), hold while it
    * loads in your hands (the bar fills), release at the top of the bar (the push). The ball sits
@@ -450,6 +448,14 @@ export const CONTACT = {
   passHeight: { easy: 0.57, hard: 0.34, speed: [9, 16] as [number, number], over: 0.05 },
   setRadius: 0.48,
   /**
+   * A ball under the platform counts this share of its height under it (`tryPass`): the platform reaches down to
+   * a low ball, the arms dropping and the knees bending. The hands get none of it: an overhand touch is on the
+   * fingers over the forehead, and a ball lower than that is off them by as far as it is from them (LemonPhase, #235).
+   */
+  lowReach: 0.6,
+  /** no platform plays a ball over this share of a standing height: over it the arms come up (`highDig`) or the hands take it (`handsPass`) */
+  platformTop: 0.75,
+  /**
    * A tight pass: one that would be within `setTight` m of the net (or over it) by the time it is
    * down at a setter's hands. The setter does not wait for it at the forehead: the arms go up and
    * it is played as it comes within `setReachUp` m above the hands point, before it gets to the
@@ -740,6 +746,9 @@ export const CONTACT = {
    * replacement for it (MatusGib, 2026-12-24: "a last ditch chicken wing", "not very widely used"): about 1 in 24 all-AI games.
    * It pops the ball up: an elbow does not pass to a setter. It comes down `stays` of the way back from where the pass was
    * meant to go to where it was met. Getting down takes a moment (`sinks`, 1/s: half of the way in 0.12 s, as it is drawn).
+   *
+   * Off the open hands it pops up near the digger too, anything between the two of `open` of that way back: the palms are
+   * thrown back by it, nobody sends it anywhere (MatusGib, 2026-12-25: "the accuracy is still good, and it's very weird").
    */
   highDig: {
     speed: 12,
@@ -756,6 +765,7 @@ export const CONTACT = {
     high: 0.95,
     top: 1.06,
     stays: 0.6,
+    open: [0, 0.5] as [number, number],
   },
   diveLow: 0.25,
   /** a ball this close (m) to the middle of the platform or the hands is met at once, not waited for to come nearer: it is in the middle (a dive's control counts from here, `diveOut`) */
@@ -806,6 +816,26 @@ export const CONTACT = {
    */
   playBack: { out: 0.9, depth: 3.5, near: 1.5, edge: 1.5, y: 2.4, apex: 5.0 },
   handsMaxSpeed: 15,
+  /**
+   * The first ball taken with the hands (an overhand receive, legal on a team's first hit: FIVB 9.2.3.2), on LemonPhase's
+   * overhand pass (#235). The pass button picks it by where the ball will be: at the forehead the hands, lower
+   * the platform, and between the two whichever has the ball nearer its middle, `stick` (a share of the reach) in favour of
+   * the one already going out to it. The right button is the hands only: nothing under them is played.
+   *
+   * - `chin`: nothing under this share of standing height is played overhand (the chin is at about 0.87 of it, Drillis &
+   *   Contini 1966): the fingers can't get under a ball that low.
+   * - `squat`: the hands meet it in front of the forehead, and the legs take that place down to a lower ball: under their height
+   *   standing only this share of the way counts as off their middle. By eye, off men's film: most are taken out of a squat, the
+   *   knees at about 100 degrees, and are as good; a little harder than one that comes to the forehead by itself.
+   * - `gone`: up to `handsMaxSpeed` m/s (54 km/h, a hard float) the fingers hold it. Harder than that they give, never Perfect
+   *   and `hard` more difficult to pass by `gone` m/s (65 km/h): from there on it is a reflex dig off the open hands
+   *   (`highDig`). Nobody sets a jump serve (MatusGib, 2026-12-25).
+   * - `look`: how far ahead (s) the pass button reads the ball.
+   * - `netClear`, `near`: the right button is the hands with you and the ball further than `netClear` m off the net and the ball
+   *   coming down through the hands' height within `near` m of you (a serve: wherever you are). Nearer the net it blocks:
+   *   a blocker stands about 0.3 to 0.5 m off it.
+   */
+  handsPass: { chin: 0.87, squat: 0.35, gone: 18, hard: 0.7, stick: 0.15, look: 0.9, netClear: 1.0, near: 2.5 },
   /**
    * Shanks: a ball arriving at 22 m/s or more (from 12 m/s up) off a mistimed platform (Late / Early;
    * `shankGood` as likely off a Good one), or off the edge of it, is shanked `shank` of the time: it
@@ -920,6 +950,16 @@ export const CONTACT = {
    * time to get there and a dig off the net does not go over. A slow attack (a tip, a roll shot)
    * is played like a free ball: at the setter's target up to `slow` m/s at the platform, the dig
    * target from `hard`, in between part way.
+   *
+   * Hands or platform for a float (MatusGib, 2026-12-25: "you want to receive a float with your hands, and receiving a
+   * float with your platform is less likely to be successful"): what makes a float hard, its late moves, counts `floatOn`
+   * times as much on the `arms` as it did and as much on the `hands`. Fingers feel the ball and follow it; forearms are where
+   * they are. On the same standing float (11.5 m/s) the hands are on target 96% Perfect, 72% Good, the platform 77% and
+   * 50%; before, it was 93, 65, 84 and 59. AI passers take 46% of the standing floats and 31% of the
+   * jump floats with the hands (`AI.overhand`), so a team passes a standing float 90% in system and a jump float 74% (87 and 77 before),
+   * 82% over all of them as before (908 serves).
+   * The open hands of a reflex dig are `openHands` harder than the other digs over the platform (`highDig`): Good on a
+   * float they are on target 8%, not 48%. `handsSpread` is how much of a platform's spread the fingers have, whatever the ball.
    */
   firstTouch: {
     speed: [12, 21] as [number, number],
@@ -930,11 +970,13 @@ export const CONTACT = {
     topspinSpeed: [15, 20] as [number, number],
     floatW: 0.15,
     floatBreakW: 0.2,
+    floatOn: { arms: 2, hands: 0.5 },
     forwardW: 0.6,
     sidewaysW: 0.35,
     lowW: 0.25,
     form: { platform: 0, side: 0.3, high: 0.4, dive: 0.5, hands: 0 },
-    handsSpread: 0.7,
+    openHands: 0.15,
+    handsSpread: 0.75,
     offW: 0.35,
     spread: {
       Perfect: { depth: 0.5, side: 0.35, apex: 0.3 },

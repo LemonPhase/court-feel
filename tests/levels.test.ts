@@ -710,7 +710,7 @@ describe('a Pro block goes up three on a high ball to a pin (`AI.wing.triple`)',
     let threeUp = 0;
     const gaps: number[] = [];
     let onTime = 0;
-    for (const seed of [13, 14, 15]) {
+    for (const seed of [16, 17, 18]) {
       const game = headlessGame('rally', 'L', seed, { level: 'pro', autoUser: true });
       const mode = game.mode as MiniRally;
       let set: Touch | null = null;

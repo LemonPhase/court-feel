@@ -2403,11 +2403,16 @@ describe('a jump serve is read off the toss (Mini Rally)', () => {
     for (const slot of ['S', 'MB', 'OPP'] as const) expect(t.brain(slot).spot, slot).toEqual(t.team.formSpot('receive', slot));
   });
 
-  it('for a float they stay where they are, and for a jump float too: it is a float off a run-up', () => {
+  it('for a float they step up, to take it high with the hands, and for a jump float too: it is a float off a run-up', () => {
     for (const kind of ['float', 'jumpFloat'] as const) {
       const t = tossed(kind);
       expect(t.team.jumpServe, kind).toBe(false);
-      for (const slot of SLOTS) expect(t.brain(slot).spot, `${kind} ${slot}`).toEqual(t.team.formSpot('receive', slot));
+      for (const slot of SLOTS) {
+        const book = t.team.formSpot('receive', slot);
+        const up = slot === 'OH1' || slot === 'OH2' || slot === 'L' ? AI.sit.floatUp : 0;
+        expect(t.brain(slot).spot.x, `${kind} ${slot}`).toBeCloseTo(book.x, 6);
+        expect(t.brain(slot).spot.z, `${kind} ${slot}`).toBeCloseTo(book.z - up, 6);
+      }
     }
   });
 });

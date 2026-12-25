@@ -152,7 +152,7 @@ describe('how a defender plays the first ball', () => {
     // a free ball: 8 m/s, coming down onto the forehead / the platform in front
     const T = 1.1;
     const from = { x: 0, y: 3.0, z: -3 };
-    const hands = play({ from, to: { x: 0, y: H + 0.17 + 0.2, z: 6 - 0.14 }, T, lead: TIMING.setLead, form: 'hands' });
+    const hands = play({ from, to: { x: 0, y: H + 0.17 + 0.2, z: 6 - 0.14 }, T, lead: TIMING.passLead, form: 'hands' });
     const platform = play({ from, to: { x: 0, y: H * 0.34, z: 6 - 0.45 }, T: T + 0.12, lead: TIMING.passLead });
     expect(hands.e?.form).toBe('hands');
     expect(hands.e.note).toBe('Overhand');

@@ -121,6 +121,26 @@ describe('first touch: how hard the ball is to pass', () => {
     }
   });
 
+  it('a float is easier on the hands than on the platform, and the more it moves the more so', () => {
+    const gap = (breaking: number) => {
+      const float = { ...easy, float: 1, breaking };
+      return firstTouchDifficulty(float) - firstTouchDifficulty({ ...float, form: 'hands' });
+    };
+    expect(gap(0)).toBeGreaterThan(0.1);
+    expect(gap(1)).toBeGreaterThan(2 * gap(0));
+    // (a ball that does not float moves for nobody)
+    expect(firstTouchDifficulty({ ...easy, form: 'hands' })).toBeCloseTo(firstTouchDifficulty(easy), 6);
+  });
+
+  it('the hands are no way to pass a hard serve: the fingers give, and the open palms of a reflex send it anywhere', () => {
+    const hands = { ...easy, form: 'hands' as const };
+    const hard = CONTACT.handsPass.gone - 0.5;
+    expect(firstTouchDifficulty({ ...hands, speed: hard })).toBeGreaterThan(firstTouchDifficulty({ ...easy, speed: hard }) + 0.4);
+    const high = { ...easy, speed: 20, form: 'high' as const };
+    expect(firstTouchDifficulty({ ...high, open: true })).toBeGreaterThan(firstTouchDifficulty(high));
+    expect(firstTouchDifficulty(high)).toBeGreaterThan(firstTouchDifficulty({ ...easy, speed: 20 }) + 0.3);
+  });
+
   it('running forward or back to the ball costs more than the same run sideways (Paulo 2016)', () => {
     expect(firstTouchDifficulty({ ...easy, forward: 0.5 })).toBeGreaterThan(firstTouchDifficulty({ ...easy, sideways: 0.5 }));
   });

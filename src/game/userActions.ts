@@ -62,7 +62,7 @@ export class UserActions {
     u.handlers.block = () => (this.g.tutorial.quiet() ? true : this.rightButton());
     u.releaseHandlers.block = () => {
       const act = this.g.me.action;
-      if (act && (act.kind === 'block' || act.kind === 'set') && act.held) {
+      if (act && (act.kind === 'block' || act.kind === 'set' || act.handsOnly) && act.held) {
         act.held = false;
         // the set's push is timed to the frame you saw (the bar fills in slow-mo)
         act.releaseT = act.kind === 'set' ? this.g.inputTime() : this.g.simTime;
@@ -71,7 +71,7 @@ export class UserActions {
     u.handlers.pass = () => (this.g.tutorial.quiet() ? true : this.pass());
     u.releaseHandlers.pass = () => {
       const act = this.g.me.action;
-      if (act && act.kind === 'pass' && act.held) {
+      if (act && act.kind === 'pass' && !act.handsOnly && act.held) {
         act.held = false;
         act.releaseT = this.g.simTime;
       }
@@ -95,7 +95,7 @@ export class UserActions {
     return true;
   }
 
-  /** right mouse: set when the ball is dropping onto you, otherwise block */
+  /** right mouse, the hands: set a ball dropping onto you from your side, receive one from theirs off the net, otherwise block */
   private rightButton(): boolean {
     const g = this.g;
     const me = g.me;
@@ -104,6 +104,15 @@ export class UserActions {
     if (me.action && me.action.kind === 'windup') return false;
     if (g.contact.wantsSet(me)) {
       g.contact.pressSet(me, g.inputTime());
+      return true;
+    }
+    if (g.contact.wantsHands(me)) {
+      // (the pass button is down already: the same touch, now with the hands and nothing else)
+      const out = me.action?.kind === 'pass' && !me.action.resolved ? me.action : null;
+      const act = out ?? me.startAction('pass', g.simTime);
+      act.form = 'hands';
+      act.auto = false;
+      act.handsOnly = act.held = true;
       return true;
     }
     me.startAction('block', g.simTime);
@@ -137,6 +146,11 @@ export class UserActions {
     const double = g.user.realTime - this.passAt <= TIMING.doublePress;
     this.passAt = g.user.realTime;
     if (me.action && me.action.kind === 'pass' && !me.action.resolved) {
+      // (the hands were up for it, off the right button: now the ball picks)
+      if (me.action.handsOnly) {
+        me.action.handsOnly = false;
+        me.action.auto = me.action.held = true;
+      }
       // pressed twice, the platform still waiting for the ball: dive for it
       if (double && !this.diving) {
         const { moveX, moveZ } = me.cmd;
@@ -146,7 +160,7 @@ export class UserActions {
       }
       return true;
     }
-    me.startAction('pass', g.simTime);
+    me.startAction('pass', g.simTime).auto = true;
     return true;
   }
 
@@ -259,6 +273,8 @@ export class UserActions {
     stepBlockShape(g.me, dt);
     this.tellServe();
     this.dive();
+    const me = g.me;
+    if (me.isUser) me.sentHands = !me.action && me.state === 'ground' && g.contact.takesHands(me, me.sentHands);
     // AI brains resolve their own touches; this handles the user's held actions
     for (const a of [g.me]) {
       const act = a.action;
