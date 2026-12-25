@@ -1,8 +1,8 @@
 import { ASSIST, COURT, PLAYER, SERVE, TIMING } from '../config';
-import { clamp01, lerp, yawFromDir } from '../core/mathx';
+import { clamp01, yawFromDir } from '../core/mathx';
 import { tossFor } from './contact';
 import { planDive } from './dive';
-import { driveRun, planServe, runStyle, type ServeRun } from './serveRun';
+import { driveRun, planServe, runStyle, tossHeight, type ServeRun } from './serveRun';
 import type { ServeKind } from '../config';
 import type { Athlete } from './athlete';
 import { SHAPE_KEYS, stepBlockShape, type BlockShape } from './blockShape';
@@ -212,8 +212,7 @@ export class UserActions {
       return;
     }
     // the toss commits them: their run-up and jump are planned with it, as long and as quick as its height gives time for
-    const high = S.toss * Math.min(SERVE.run.highest, lerp(SERVE.hold.low, SERVE.hold.high, clamp01(hold / SERVE.hold.full)));
-    const { toss, run } = planServe(g.me, g.simTime, high, S);
+    const { toss, run } = planServe(g.me, g.simTime, tossHeight(S, hold), S);
     if (g.contact.serveToss(g.me, g.serveKind, toss)) this.run = run;
   }
 
@@ -233,7 +232,7 @@ export class UserActions {
     const { cmd } = g.me;
     if (g.simTime > r.hit + SERVE.run.gone || g.me.state === 'dive') this.run = null;
     // (down again, the feet are theirs as soon as they ask for them)
-    else if (this.running() || Math.hypot(cmd.moveX, cmd.moveZ) < 0.1) driveRun(g.me, r, g.simTime);
+    else if (this.running() || Math.hypot(cmd.moveX, cmd.moveZ) < SERVE.run.asks) driveRun(g.me, r, g.simTime);
     else this.run = null;
   }
 

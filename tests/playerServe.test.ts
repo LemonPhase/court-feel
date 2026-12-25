@@ -2,12 +2,18 @@ import { describe, expect, it } from 'vitest';
 import { AI, COURT, SERVE, SERVE_DRILL, SERVE_KINDS, type ServeKind } from '../src/config';
 import { ContactSystem, tossFor, tossGroove, type ContactEvent } from '../src/game/contact';
 import { rateServe, type ServeDrill } from '../src/game/modes/serveDrill';
+import { tossHeight } from '../src/game/serveRun';
 import { headlessGame } from './headlessGame';
 import { scene } from './scene';
-import { serveRun } from './serveRun';
+import { ownServe, serveRun } from './serveRun';
+
+// A player's jump serve is played one of two ways (`Game.autoRun`). Their toss sets off the run-up and the jump under it
+// (`serve` here), and they time the swing and aim; or all of it is their own keys (`ownServe`), as in a serve lesson and
+// with `?run=mine`. The run-up under a toss is the AI servers' (`SERVE.run`): a jump serve's starts slowly and takes longer,
+// under a higher toss than the player's own keys have.
 
 /** the player's serve from where the Serve drill stands them, with a full run-up and a clean (or `sd` off) swing */
-const serve = (kind: ServeKind, sd = 0, back: number = SERVE[kind].back) => serveRun({ kind, sd, user: { back } });
+const serve = (kind: ServeKind, sd = 0, back?: number) => serveRun({ kind, sd, user: { back } });
 
 describe("the player's three serves (keys 1-3)", () => {
   it('each one is faster off the hand and gives the passers less time than the one before', () => {
@@ -52,7 +58,10 @@ describe("the player's three serves (keys 1-3)", () => {
     const j = serve('jump');
     expect(jf.jumpH).toBeGreaterThan(0.5);
     expect(j.jumpH).toBeGreaterThan(0.5);
-    expect(jf.contactY).toBeGreaterThan(serve('float').contactY + 0.5);
+    // (0.55 m of jump, less than the 0.83 a jump float took off a full spike jump: it is a quick, small one,
+    // about half a jump serve's in men's play. So the ball is met 0.49 m over a standing float, not 0.76)
+    expect(jf.contactY).toBeGreaterThan(serve('float').contactY + 0.4);
+    expect(j.jumpH).toBeGreaterThan(jf.jumpH + 0.2);
   });
 
   it('each serve has its own toss: low for the floats, high and far ahead for the jump serve', () => {
@@ -62,33 +71,42 @@ describe("the player's three serves (keys 1-3)", () => {
     expect(float.tossApex - float.contactY).toBeLessThan(1.0);
     expect(jumpFloat.tossApex - jumpFloat.contactY).toBeGreaterThan(0.5);
     expect(jumpFloat.tossApex - jumpFloat.contactY).toBeLessThan(1.1);
-    expect(jump.tossApex - jump.contactY).toBeGreaterThan(1.4);
-    expect(jump.tossApex - jump.contactY).toBeLessThan(2.2);
+    // (2.3 m, where it was 1.8: men's tosses are in the air 1.45-1.8 s before the hit, SERVE.run)
+    expect(jump.tossApex - jump.contactY).toBeGreaterThan(1.8);
+    expect(jump.tossApex - jump.contactY).toBeLessThan(2.6);
     expect(jump.hitT - jump.tossT).toBeGreaterThan(jumpFloat.hitT - jumpFloat.tossT + 0.2);
     // the jump serve's run-up is the long one: a full spike approach against a step and a half
-    const run = (r: typeof jump, back: number) => back - (r.takeoffZ - COURT.halfLength);
-    expect(run(jumpFloat, SERVE.jumpFloat.back)).toBeGreaterThan(0.7);
-    expect(run(jump, SERVE.jump.back)).toBeGreaterThan(run(jumpFloat, SERVE.jumpFloat.back) + 1);
+    const run = (r: typeof jump) => r.back - (r.takeoffZ - COURT.halfLength);
+    expect(run(jumpFloat)).toBeGreaterThan(0.7);
+    expect(run(jump)).toBeGreaterThan(run(jumpFloat) + 1);
   });
 
-  it('a person has time to see the toss before the run-up has to start (the AI goes on the same step)', () => {
-    expect(serve('jumpFloat').runAt).toBeGreaterThan(0.1);
-    expect(serve('jump').runAt).toBeGreaterThan(0.2);
+  it('a person has time to see the toss before the run-up has to start, when they run themselves (a run the toss sets off goes on the same step)', () => {
+    expect(ownServe('jumpFloat').runAt).toBeGreaterThan(0.1);
+    expect(ownServe('jump').runAt).toBeGreaterThan(0.2);
+    for (const k of ['jumpFloat', 'jump'] as const) expect(serve(k).runAt, k).toBeLessThan(0.05);
   });
 
   it('from where the drill stands you, a clean jump float or jump serve takes off behind the end line', () => {
     for (const k of ['jumpFloat', 'jump'] as const) {
       const r = serve(k);
-      expect(r.takeoffZ - COURT.halfLength, k).toBeGreaterThan(0.8);
+      // (planned with the toss, the run ends just behind the line: the toes clear it by `SERVE.run.line` at least)
+      expect(r.takeoffZ - COURT.halfLength, k).toBeGreaterThan(SERVE.foot + SERVE.run.line);
       expect(r.e!.footFault, k).toBe(false);
+      // (your own run-up has room to be a step long)
+      const own = ownServe(k);
+      expect(own.e!.grade, k).toBe('Perfect');
+      expect(own.takeoffZ - COURT.halfLength, k).toBeGreaterThan(0.8);
+      expect(own.e!.footFault, k).toBe(false);
     }
     // the jump serve carries the server into the court (FIVB rule 12.4.3 allows the landing)
     expect(serve('jump').landZ).toBeLessThan(COURT.halfLength);
+    expect(ownServe('jump').landZ).toBeLessThan(COURT.halfLength);
   });
 
   it('a hop on the spot under a float toss adds height, not pace: the pace of a jump float comes from its run-up', () => {
-    const standing = serve('float');
-    const hop = serveRun({ kind: 'float', jump: true, user: { back: SERVE.float.back } });
+    const standing = ownServe('float');
+    const hop = ownServe('float', { hop: true });
     const run = serve('jumpFloat');
     expect(hop.e?.serve).toBe('float');
     expect(hop.jumpH).toBeGreaterThan(0.3);
@@ -139,13 +157,26 @@ describe('the foot fault (FIVB rule 12.4.3)', () => {
   });
 
   it('a jump serve is judged where the feet leave the floor: starting too close takes off on the line or in the court', () => {
-    const close = serve('jump', 0, SERVE.jump.back - 1.2);
+    const close = ownServe('jump', { back: SERVE.jump.back - 1.2 });
     expect(close.takeoffZ).toBeLessThan(COURT.halfLength + SERVE.foot);
     expect(close.e!.footFault).toBe(true);
     // landing in the court after the hit is no fault
+    for (const clean of [serve('jump'), ownServe('jump')]) {
+      expect(clean.landZ).toBeLessThan(COURT.halfLength);
+      expect(clean.e!.footFault).toBe(false);
+    }
+  });
+
+  it('a run-up the toss sets off is as long as the room behind the line: from closer in it is a shorter one, and with no room it is a fault', () => {
     const clean = serve('jump');
-    expect(clean.landZ).toBeLessThan(COURT.halfLength);
-    expect(clean.e!.footFault).toBe(false);
+    const run = (r: typeof clean) => r.back - (r.takeoffZ - COURT.halfLength);
+    const near = serve('jump', 0, clean.back - 1.2);
+    expect(near.e!.footFault).toBe(false);
+    expect(run(near)).toBeLessThan(run(clean) - 0.8);
+    expect(near.jumpH).toBeLessThan(clean.jumpH);
+    const on = serve('jump', 0, 0.3);
+    expect(on.takeoffZ).toBeLessThan(COURT.halfLength + SERVE.foot);
+    expect(on.e!.footFault).toBe(true);
   });
 
   it('serving from outside the service zone (wide of the court) is a fault', () => {
@@ -261,19 +292,50 @@ describe('the toss button is held: the longer, the higher the toss', () => {
   });
 
   it('the highest jump serve toss gives the longest run-up, still taking off behind the end line from where the drill stands you', () => {
-    const run = (hold: number) => {
-      const r = serveRun({ kind: 'jump', toss: tossFor('jump', hold), user: { back: SERVE.jump.back } });
-      expect(r.e?.grade, `hold ${hold}`).toBe('Perfect');
-      expect(r.e?.footFault, `hold ${hold}`).toBe(false);
-      return SERVE.jump.back - (r.takeoffZ - COURT.halfLength);
+    const run = (r: { back: number; takeoffZ: number; e: ContactEvent | null }, what: string) => {
+      expect(r.e?.grade, what).toBe('Perfect');
+      expect(r.e?.footFault, what).toBe(false);
+      return r.back - (r.takeoffZ - COURT.halfLength);
     };
-    const tap = run(0);
-    const own = run(tossGroove());
-    const high = run(SERVE.hold.full);
+    const holds = [0, tossGroove(), SERVE.hold.full];
+    const [tap, own, high] = holds.map((hold) => run(ownServe('jump', { hold }), `your own run, hold ${hold}`));
     expect(tap).toBeLessThan(own - 0.5);
     expect(high).toBeGreaterThan(own + 0.5);
     // a real jump server's approach is three or four steps
     expect(high).toBeLessThan(4);
+    // a run the toss sets off is a full one under the serve's own toss already, and a higher one (`SERVE.run.highest`
+    // times as high at the most) only takes it closer to the line: 0.15 m here
+    const under = (hold: number) => serveRun({ kind: 'jump', toss: { toss: 0, tossHigh: tossHeight(SERVE.run.jump, hold) }, user: {} });
+    const [low, full, most] = holds.map((hold) => run(under(hold), `hold ${hold}`));
+    expect(low).toBeLessThan(full - 0.5);
+    expect(most).toBeGreaterThan(full + 0.1);
+    expect(most).toBeLessThan(4);
+  });
+});
+
+describe('the toss sets off the run-up (`Game.autoRun`)', () => {
+  it('a player times the toss and the swing: the run-up and the jump are done for them, as an AI server does them', () => {
+    for (const k of ['jumpFloat', 'jump'] as const) {
+      const you = ownServe(k, { auto: true });
+      const ai = serve(k);
+      expect(you.e!.serve, k).toBe(k);
+      expect(you.e!.grade, k).toBe('Perfect');
+      expect(you.e!.footFault, k).toBe(false);
+      expect(you.jumpH, k).toBeCloseTo(ai.jumpH, 1);
+      expect(Math.abs(you.takeoffZ - ai.takeoffZ), k).toBeLessThan(0.1);
+      expect(Math.abs(you.hitT - you.tossT - (ai.hitT - ai.tossT)), k).toBeLessThan(0.03);
+    }
+  });
+
+  it("until the ball is hit their feet are the serve's, whatever keys are held; down in the court they are the player's again", () => {
+    const left = { moveX: -1, sprint: true, steering: true };
+    const [still, steered] = [{}, left].map((keys) => ownServe('jump', { auto: true, keys }));
+    expect(steered.e!.grade).toBe('Perfect');
+    const at = (r: typeof still, t: number) => r.path.find((p) => p.t >= t)!;
+    const hit = still.hitT - still.tossT;
+    expect(at(steered, hit).x).toBeCloseTo(at(still, hit).x, 1);
+    expect(at(steered, hit).z).toBeCloseTo(at(still, hit).z, 1);
+    expect(at(steered, hit + 1).x).toBeLessThan(at(still, hit + 1).x - 1);
   });
 });
 
