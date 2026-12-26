@@ -80,7 +80,7 @@ describe('planning a run-up tries many starts and stands through the wait before
       ...['id', 'role', 'side', 'team', 'isUser', 'hand', 'jersey', 'name', 'number', 'ai', 'stats', 'height', 'standReach', 'jumpMax'],
       // what others tell it, and what it is doing with its hands and eyes
       ...['cmd', 'action', 'lastAction', 'serving', 'hitting', 'lastTouchT', 'reachUp', 'readyAmount', 'lookAt', 'gaze', 'airIntent'],
-      ...['aiAim', 'ballPos', 'ballVel', 'alert', 'low', 'sent', 'splitT', 'swingCarry', 'blockShape', 'shapeTravel', 'blockPlan'],
+      ...['aiAim', 'ballPos', 'ballVel', 'alert', 'low', 'sent', 'sentHands', 'splitT', 'swingCarry', 'blockShape', 'shapeTravel', 'blockPlan'],
       ...['onStep', 'onLand', 'onTakeoff', 'rpos', 'ryaw'],
       // its jump, its dive, its hurdle and its last pass (a wait ends before the plant, and starts none of them)
       ...['loadT', 'loadApproach', 'loadRelease', 'jumpH', 'takeoffT', 'takeoffY', 'takeoffYaw', 'takeoffPos', 'peakY', 'airT'],
