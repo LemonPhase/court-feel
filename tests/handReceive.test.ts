@@ -77,6 +77,31 @@ describe('the pass button picks the hands or the platform by where the ball is',
     }
   });
 
+  it('a high free ball coming down at their feet is played on the platform, not left for its bounce', () => {
+    // 5 m up and more, down nearer them than where the platform waits: they press as for any pass
+    for (const [ahead, time] of [
+      [-0.3, 1.5],
+      [-0.6, 1.7],
+      [-0.45, 1.7],
+      [-0.45, 2.1],
+    ]) {
+      const s = scene({ dice: { roll: 0.5 }, hooks: { aimAssist: () => ASSIST.aim } });
+      const me = s.athlete('L', 1, { x: 0, z: 6, yaw: 0 }, { user: true });
+      const at = { x: 0.6, y: 0.6, z: 6 - 0.45 - ahead };
+      s.send({ from: { x: 0, y: 2.6, z: -4 }, to: at, time }, { athlete: null, kind: 'free', side: -1 });
+      const arrive = Math.round(time / FRAME);
+      for (let f = 0; f < arrive + 40 && !s.touches.length && !s.sim.ball.dead; f++) {
+        const hands = idleIntent();
+        if (f === arrive - ON_TIME) hands.pressed.push('pass');
+        if (f === arrive - ON_TIME) hands.held.push('pass');
+        s.sim.seats[0].hear(FRAME, hands);
+        for (let i = 0; i < STEPS; i++) s.step();
+      }
+      expect(s.touches[0]?.ev.athlete, `${ahead} m in front, ${time} s up`).toBe(me);
+      expect(s.touches[0]?.ev.form, `${ahead} m in front, ${time} s up`).not.toBe('hands');
+    }
+  });
+
   it('a jump serve at the face is not one for the fingers: a reflex dig, never Perfect', () => {
     const r = receive({ time: 0.5, below: 0.3 });
     expect(r.touch?.incoming).toBeGreaterThan(CONTACT.handsPass.gone);

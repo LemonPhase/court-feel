@@ -949,8 +949,9 @@ export class ContactSystem {
     let met = 0;
     let under = Infinity;
     for (let u = 0; u <= K.look; u += 1 / SIM.hz) {
+      // (down: what it does after the bounce is nobody's first ball)
+      if (pred.landT >= 0 && h.simTime + u >= pred.landT) break;
       pred.posAt(h.simTime + u, at);
-      if (at.y < BALL.radius) break;
       at.x -= a.vel.x * u;
       at.z -= a.vel.z * u;
       const up = (at.y - a.pos.y) / a.height;
