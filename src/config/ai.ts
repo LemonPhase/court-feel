@@ -1390,9 +1390,10 @@ export const AI = {
      * Where an AI hitter waits for its run-up, off the start its set is called from (`AttackLane`): this much
      * deeper (m) for a high ball, a fast set to a pin, a quick, from the back row. A hitter whose hitting arm is
      * the near one to the setter (a right-hander on the left, a left-hander on the right) comes in from wider
-     * by `wide`; one whose arm is the far one runs straighter, from `narrow` further inside.
+     * by `wide`; one whose arm is the far one runs straighter, from `narrow` further inside. Only as much of it as
+     * there is time for before the set, and none for a set over `inside` m in from where they start (`HitterBrain.roomFor`).
      */
-    start: { high: 0.95, tempo: 0.5, quick: 0.3, back: 0.4, wide: 1.1, narrow: 0.4 },
+    start: { high: 0.95, tempo: 0.5, quick: 0.3, back: 0.4, wide: 1.1, narrow: 0.4, inside: 1.5 },
     /** ...and drifts in from it, at `pace` of the full sprint, from `from` s before our setter touches the ball: the first, slow step */
     drift: { from: 0.28, pace: 0.2 },
   },

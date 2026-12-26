@@ -6,6 +6,7 @@ import { attackHeight, laneFor } from '../src/game/plays';
 import { HitterBrain } from '../src/ai/hitter';
 import { AI, COURT, PLAYER } from '../src/config';
 import { headlessGame } from './headlessGame';
+import { DT, scene } from './scene';
 
 /** a hitter of ours waiting where its run-up starts, and its plan to a ball at its lane's spot at `tc` */
 function runUp(pos: 'OH' | 'MB' | 'OPP', tc = 2.4, hand: 1 | -1 = 1, curved = true) {
@@ -69,6 +70,35 @@ describe('the run-up of an AI hitter (AI.approach)', () => {
     const fast = new HitterBrain(a, { ...laneFor('OH', 1), tempo: true }).start.z;
     expect(high).toBeGreaterThan(fast);
     expect(fast).toBeGreaterThan(runUp('MB').start.z);
+  });
+
+  it('an outside takes only the room there is time for before the set: one still on the way out to their start gets back to it', () => {
+    /** in from a block at (`x`, `z`), our pass up for `wait` s and then a high set to the pin: how far they had got from the pin's plain start, and the hit */
+    const play = (x: number, z: number, wait: number) => {
+      const s = scene({ seed: 4 });
+      const lane = laneFor('OH', 1);
+      let brain!: HitterBrain;
+      const a = s.athlete('OH', 1, { x, z, yaw: 0 }, { brain: (me) => (brain = new HitterBrain(me, lane)) });
+      let set = false;
+      brain.setAt = () => (set ? null : wait);
+      brain.isMySet = () => set;
+      s.send({ from: { x: 0, y: 1, z: 6 }, to: { x: 1.6, y: 2.4, z: 0.6 }, time: wait }, { kind: 'pass', side: 1, athlete: null });
+      s.run(wait, () => s.sim.simTime >= wait - DT);
+      const at = { x: a.pos.x, z: a.pos.z };
+      set = true;
+      const from = { x: 1.6, y: 2.4, z: 0.6 };
+      s.send({ from, to: { x: lane.x, y: attackHeight(a), z: lane.z }, time: 1.2 }, { kind: 'set', side: 1, athlete: null });
+      s.run(1.8, () => s.touches.length > 0 || s.sim.ball.dead);
+      return { out: Math.abs(at.x) - Math.abs(lane.sx), hit: s.touches[0]?.ev.kind === 'spike' };
+    };
+    // caught by the set on the way out; with all the time there is, out wide
+    // (with the whole of the room to go for, whatever the time, 7 of these 8 sets went by them)
+    for (const x of [-2, -3])
+      for (const z of [3, 5])
+        for (const wait of [0.4, 0.7]) expect(play(x, z, wait).hit, `${wait} s before the set at ${x}, ${z}`).toBe(true);
+    const early = play(-3.4, 1.5, 3);
+    expect(early.out).toBeGreaterThan(0.6);
+    expect(early.hit).toBe(true);
   });
 
   it('from the back row the jump is a broad one: off the floor behind the 3 m line, going forward half as fast again as from the front row, and met at full height', () => {
