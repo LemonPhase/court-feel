@@ -235,6 +235,8 @@ export class AthleteView {
   /** the way the body is drawn facing, how fast it is turning (rad/s), and whether its feet have let go of the way they stood (`CHARACTER.turn`) */
   private yaw = 0;
   private turnV = 0;
+  /** the way a blocker's hips are drawn facing (world yaw) */
+  private hipsWay = 0;
   private turning = false;
   private headYaw = 0;
   private headPitch = 0;
@@ -1159,7 +1161,7 @@ export class AthleteView {
     this.passLat = lerp(this.passLat, passLat, k);
     this.passTip = lerp(this.passTip, passTip, k);
     // a blocker on its way to its block and off the floor: the steps have the trunk
-    const stepW = this.blockTrunk();
+    const stepW = this.blockTrunk(dt);
     // a serve has the trunk as it is: its keys are smooth already
     if (sv.w > 0) {
       const S = sv.trunk;
@@ -1907,12 +1909,14 @@ export class AthleteView {
   }
 
   /** the trunk as the steps have it, put on the body's own channels (so whatever comes next goes on from there); how much of it */
-  private blockTrunk(): number {
+  private blockTrunk(dt: number): number {
     const S = this.steps;
     const a = this.athlete;
     const w = S.trunkW;
-    if (w <= 0) return 0;
     const bd = this.body;
+    const was = this.hipsWay;
+    this.hipsWay = this.yaw + bd.hipsY;
+    if (w <= 0) return 0;
     const [hips, chest, along, over, sink] = S.at;
     const net = a.side === 1 ? 0 : Math.PI;
     const hipsY = wrapAngle(net + S.turn * hips - this.yaw);
@@ -1923,7 +1927,10 @@ export class AthleteView {
     const lat = right * (along * Math.cos(hips) - over * Math.sin(hips));
     const [a0, b0] = [CHARACTER.blockRun.lean, 1 - CHARACTER.blockRun.lean];
     bd.drop = lerp(bd.drop, sink * this.H, w);
-    bd.hipsY = lerp(bd.hipsY, hipsY, w);
+    // (they turn with the body and in it at once: both the same way, no faster than hips turn)
+    const most = CHARACTER.blockRun.hips * dt;
+    this.hipsWay = was + clamp(wrapAngle(this.yaw + lerp(bd.hipsY, hipsY, w) - was), -most, most);
+    bd.hipsY = wrapAngle(this.hipsWay - this.yaw);
     bd.chestY = lerp(bd.chestY, chestY, w);
     bd.hipsX = lerp(bd.hipsX, -fwd * a0, w);
     bd.spineX = lerp(bd.spineX, -fwd * b0, w);

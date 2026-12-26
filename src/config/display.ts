@@ -1430,6 +1430,7 @@ export const CHARACTER = {
    *   before one foot lands the other is already off the floor (`bound`). A leg comes through at `fastest`
    *   (m/s, over the whole step) at most, and is over its spot `over` of the way through it. `snap`: a step
    *   whose moment has passed is over within this; `aim` (1/s): how fast a step in the air goes to a new spot;
+   *   `hips` (rad/s): the fastest the hips come round, turning with the body and in it at once;
    *   `drag` (m/s): how fast the far foot, its leg run out, comes off the floor before the jump.
    * - `stance`: half the feet's width waiting, at a jump and at a flying one; how far the hips are past
    *   the feet as that one leaves (`past`); how near side steps close (`apart`); the feet's distance off
@@ -1520,6 +1521,7 @@ export const CHARACTER = {
     cross: { slow: 0.4, fast: 0.29, last: 0.26 },
     step: { run: 0.21, close: 0.19, quickest: 0.12, longest: 0.26, fastest: 9, over: 0.92, bound: 0.045, snap: 0.09 },
     aim: 14,
+    hips: 11,
     drag: 1.2,
     stance: {
       wait: 0.15,
