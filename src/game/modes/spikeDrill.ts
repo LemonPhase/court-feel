@@ -640,6 +640,7 @@ export class SpikeDrill extends Mode {
         }
       }
     } else if (ev || this.whiffed) {
+      // (`ev` here is a set held too long, a lift: a swing that met nothing is `whiffed`)
       label = 'WHIFF';
     }
     this.score += pts;

@@ -785,7 +785,7 @@ export class Game implements AiHost {
    * the ball still on its way from you, is no touch: the grade you earned stays up.
    */
   private showTouch(ev: ContactEvent): void {
-    if (ev.grade === 'Miss' && !ev.fault && this.ball.justPlayedBy(ev.athlete)) return;
+    if (ev.grade === 'Miss' && !ev.fault && this.ball.justPlayedBy(ev.athlete, this.simTime)) return;
     if (ev.athlete.isUser) {
       if (ev.grade) {
         const kmh = ev.speed * 3.6;

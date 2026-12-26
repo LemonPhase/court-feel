@@ -199,10 +199,10 @@ export class FreePlay extends Mode {
     this.updateScore();
   }
 
-  /** a swing that met nothing ends the streak only if the ball was there to hit (`CONTACT.attemptRange`), and you had not just played it */
+  /** a swing that met nothing ends the streak only if the ball was there to hit (within `CONTACT.attemptRange` of the hand as it went through), and you had not just played it */
   onMiss(ev: ContactEvent): void {
     const b = this.g.ball;
-    if (ev.athlete !== this.g.me || !b.active || b.state.rest || b.justPlayedBy(ev.athlete)) return;
+    if (ev.athlete !== this.g.me || !b.active || b.state.rest || b.justPlayedBy(ev.athlete, this.g.simTime)) return;
     if (ev.point.distanceTo(b.pos) <= CONTACT.attemptRange) this.bumpStreak(false);
   }
 

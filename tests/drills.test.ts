@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AI, PLAYER, type PositionId } from '../src/config';
+import { AI, CONTACT, PLAYER, type PositionId } from '../src/config';
 import type { TeamAI } from '../src/ai/team';
 import { idleIntent, type Intent } from '../src/game/intent';
 import type { ModeId } from '../src/game/modes/mode';
@@ -409,16 +409,74 @@ describe('a swing that finds no ball is not a touch', () => {
     const game = headlessGame('free', 'OH');
     const me = game.seat.athlete;
     const { ball, simTime: t } = game.sim;
+    // still up on your side
+    ball.launch({ x: 0, y: 3, z: 3 }, { x: 0, y: 5, z: 0 }, { x: 0, y: 0, z: 0 }, 0, t);
     ball.lastTouch = null;
-    expect(ball.justPlayedBy(me)).toBe(false);
+    expect(ball.justPlayedBy(me, t)).toBe(false);
     for (const kind of ['tip', 'spike', 'pass', 'dig', 'set', 'block', 'serve'] as const) {
       ball.lastTouch = { athlete: me, kind, t, side: 1 };
-      expect(ball.justPlayedBy(me), kind).toBe(true);
+      expect(ball.justPlayedBy(me, t + 0.2), kind).toBe(true);
+      // the contact rules let you play it again by now (a pass to yourself): it is there to be hit
+      expect(ball.justPlayedBy(me, t + CONTACT.ownBallGap), kind).toBe(false);
     }
+    // over the net it is gone, however long it hangs
+    ball.launch({ x: 0, y: 3, z: -3 }, { x: 0, y: 5, z: 0 }, { x: 0, y: 0, z: 0 }, 0, t);
+    ball.lastTouch = { athlete: me, kind: 'tip', t, side: 1 };
+    expect(ball.justPlayedBy(me, t + 2)).toBe(true);
     ball.lastTouch = { athlete: me, kind: 'feed', t, side: 1 };
-    expect(ball.justPlayedBy(me)).toBe(false);
+    expect(ball.justPlayedBy(me, t)).toBe(false);
     ball.lastTouch = { athlete: null, kind: 'set', t, side: 1 };
-    expect(ball.justPlayedBy(me)).toBe(false);
+    expect(ball.justPlayedBy(me, t)).toBe(false);
+  });
+
+  it('Free Play: a swing at your own pass is a miss once you may hit it, and a click right after the pass is not', () => {
+    /** you pass the ball up to yourself and swing `after` that many seconds, the ball out of reach beside you */
+    const streak = (after: number): number => {
+      const game = headlessGame('free', 'OH');
+      const drill = game.mode as unknown as { streak: number };
+      const { sim, seat } = game;
+      game.mode.onContact(swing(game, 'Perfect'));
+      expect(drill.streak).toBe(1);
+      seat.place(0, 4, 0);
+      sim.ball.launch({ x: 1.8, y: 1.5, z: 4 }, { x: 0, y: 8, z: 0 }, { x: 0, y: 0, z: 0 }, 0, sim.simTime);
+      sim.ball.lastTouch = { athlete: seat.athlete, kind: 'pass', t: sim.simTime, side: 1 };
+      const at = Math.round(after * 60) - 6;
+      for (let f = 0; f <= at + 20; f++) game.frame(click(f, at));
+      expect(missed(game)).toBe(true);
+      expect(sim.ball.state.rest).toBe(false);
+      return drill.streak;
+    };
+    expect(streak(0.2)).toBe(1);
+    expect(streak(1.3)).toBe(0);
+  });
+
+  it('Block Drill: your own swing at nothing is not their attack; their hitter’s miss is their go', () => {
+    const game = headlessGame('block', 'MB');
+    const drill = game.mode as unknown as { phase: string; attacked: boolean };
+    until(game, () => drill.phase === 'live');
+    const hitter = game.sim.athletes.find((a) => a.side === -1)!;
+    const sim = game.sim as unknown as { touched(ev: unknown): void };
+    sim.touched(swing(game, 'Miss'));
+    expect(drill.attacked).toBe(false);
+    sim.touched(swing(game, 'Miss', 'spike', hitter));
+    expect(drill.attacked).toBe(true);
+  });
+
+  it('Receive Drill: their hitter swings and misses, and the ring stays where you dig', () => {
+    const game = headlessGame('receive', 'L');
+    const { digRing } = game.mode as unknown as { digRing: { place(x: number, z: number): void } };
+    let moved = 0;
+    const place = digRing.place.bind(digRing);
+    digRing.place = (x, z) => {
+      moved++;
+      place(x, z);
+    };
+    const hitter = game.sim.athletes.find((a) => a.side === -1)!;
+    const sim = game.sim as unknown as { touched(ev: unknown): void };
+    sim.touched(swing(game, 'Miss', 'spike', hitter));
+    expect(moved).toBe(0);
+    sim.touched(swing(game, 'Perfect', 'spike', hitter));
+    expect(moved).toBe(1);
   });
 
   it('Setter Drill: your hitter swings and misses, so nobody dug it and it is no kill', () => {

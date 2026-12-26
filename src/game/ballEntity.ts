@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BALL, SIM } from '../config';
+import { BALL, CONTACT, SIM } from '../config';
 import { lerp } from '../core/mathx';
 import {
   copyBall,
@@ -93,11 +93,14 @@ export class BallEntity {
   }
 
   /**
-   * `a` touched it last: until someone else does it is not theirs to hit, so a swing of theirs that
-   * meets nothing missed nothing. (Not their own toss, which is there to be served.)
+   * `a` touched it last, and it is not theirs to hit again: too soon after their touch
+   * (`CONTACT.ownBallGap`, when a swing is no contact either), or it has gone over the net. A swing
+   * of theirs that meets nothing then missed nothing. (Not their own toss, which is there to be served.)
    */
-  justPlayedBy(a: Athlete): boolean {
-    return this.lastTouch?.athlete === a && this.lastTouch.kind !== 'feed';
+  justPlayedBy(a: Athlete, now: number): boolean {
+    const lt = this.lastTouch;
+    if (lt?.athlete !== a || lt.kind === 'feed') return false;
+    return now - lt.t < CONTACT.ownBallGap || this.pos.z * a.side < 0;
   }
 
   /**
