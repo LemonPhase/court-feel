@@ -383,7 +383,8 @@ export const AI = {
    * Tips and roll shots that are meant (src/ai/softSpot.ts). A hitter with no open spot for a hard
    * swing looks for one behind the block, `take` of the time, and tips when the quickest digger
    * misses it by `open` s or more, counting everyone at full speed from a standing start (measured, all-AI
-   * at Pro, before `lob`: 40% of those score, 18% of the ones within 0.05 s of being reached, 5% of the rest). `eye`: how often it has seen where the
+   * at Pro, before `lob`: 40% of those score, 18% of the ones within 0.05 s of being reached, 5% of the rest; with `take` at 0.35 Pro played soft on 22% of its attacks, against 17% before there
+   * were meant tips, and Rec has to do so twice as often). `eye`: how often it has seen where the
    * defence stands at all; if not, the ball goes over the block in front of it (`blind`: how deep,
    * and `across` of the way out it is). Spots `inside` m in from the lines, up to `reach` m along
    * the net from the hitter, `near` s from the best one, at the depths (m) of each shot; `across` and
@@ -395,7 +396,7 @@ export const AI = {
    */
   softShot: {
     eye: 1,
-    take: 0.35,
+    take: 0.27,
     open: 0.08,
     inside: 0.35,
     reach: 5,
