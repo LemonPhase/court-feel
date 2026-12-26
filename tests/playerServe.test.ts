@@ -350,9 +350,9 @@ describe('a serve called off with the toss up', () => {
     for (let i = 0; i < 20 || !drill.canServe(me); i++) game.frame();
     const press = { ...idleIntent(), pressed: ['toss' as const], held: ['toss' as const] };
     game.frame(press);
-    for (const t = game.sim.simTime; game.sim.simTime - t < tossGroove(); ) game.frame();
+    for (const t = game.sim.simTime; game.sim.simTime - t < tossGroove();) game.frame();
     game.frame({ ...idleIntent(), released: ['toss'] });
-    for (const t = game.sim.simTime; game.sim.simTime - t < after; ) game.frame();
+    for (const t = game.sim.simTime; game.sim.simTime - t < after;) game.frame();
     return { game, me, drill };
   };
 
