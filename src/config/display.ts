@@ -224,6 +224,37 @@ export const CHARACTER = {
     placed: 15,
   },
   /**
+   * How fast a drawn hand moves on its body at most (m/s), and an elbow goes round its arm (rad/s). One animation hands over to the
+   * next with the arms anywhere, and the hands were there in a frame: up to 66 cm as a block left the floor, 50 cm out of a wind-up on
+   * landing, and the elbow over on the other side of the arm (MatusGib, 2026-12-23: smoother "in between animations"). A setter's or
+   * a blocker's hands go up at 5 to 8 m/s. The arm that hits the ball is not held to it, and neither are your own hands at your camera.
+   * A folded elbow stops with the wrist `fold` of an upper arm from the shoulder (150 degrees): a hand going past closer than that threw
+   * the elbow across. A shoulder blade is lifted at `shoulder` rad/s: it went up 11 cm in a frame for a block. A foot swings through at
+   * `foot` m/s at least, faster with the run: one setting off slid 27 cm to its place in the stride in a frame. A leg goes easy from
+   * `knee` of its length on and never locks
+   */
+  limbs: { hand: 14, elbow: 14, folded: [0.5, 0.85], fold: 0.56, shoulder: 9, foot: 7, knee: 0.97 },
+  /**
+   * How an AI player's body is drawn turning. The play turns it at once, at full speed from the first step (`PLAYER.bodyTurnMax`),
+   * and changes its mind: 22 times a minute a player went one way and straight back, and started or stopped a turn dead 75 times
+   * (MatusGib, 2026-12-23: "a lot of micro adjustments with their entire body rotating last second"). A body has to push itself
+   * round: it gathers speed at `push` rad/s² up to `most` rad/s, and slows into the facing at `brake` of that push and at `ease`
+   * times what is left of the turn (1/s). `calm` for a player with time, `quick` for one sprinting, on the ball or sent to it (a half
+   * turn takes it about half a second), `dive` for one throwing itself. One that stands (under `still` m/s, nothing in hand) keeps its
+   * feet where they are until it is `slack` rad off, and then goes all of the way, to within `done`: the head and the chest follow the
+   * ball before that. Drawn only (docs/adr/0008).
+   */
+  turn: {
+    calm: { push: 28, most: 5 },
+    quick: { push: 60, most: 8 },
+    dive: { push: 160, most: 14 },
+    brake: 0.7,
+    ease: 11,
+    still: 0.4,
+    slack: 0.3,
+    done: 0.03,
+  },
+  /**
    * The side step (shuffle), for a move across the body: the lead foot steps out, the trail foot
    * closes to it, and the feet never cross (the run's legs swing past each other; a side step's
    * don't). It takes over as the way of travel goes from `from` to `full` of the way sideways
@@ -746,8 +777,6 @@ export const CHARACTER = {
     straight: 0.992,
     up: 0.35,
     between: 0.024,
-    /** an elbow goes round its arm (between the shoulder and the wrist) this fast at most (rad/s) */
-    elbow: 14,
     /**
      * A ball outside the body (m to its side). Up to `reach` the arms and shoulders do it: the hips slide
      * `slide` of the way, the near knee bending. Further, the near foot steps out under it and the hips go
