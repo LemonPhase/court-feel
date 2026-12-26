@@ -766,8 +766,17 @@ export const AI = {
     net: 0.6,
     along: 0.3,
   },
-  /** a platform put out for a ball the player is no longer sent to is dropped after this long (s) */
+  /** a platform put out for a ball the player is no longer sent to, or that has gone by them, is dropped after this long (s) */
   passDrop: 0.35,
+  /**
+   * Which balls a player puts the platform out for: one that stays at most `short` m out of reach of the arms, on the way there
+   * and `past` s after it goes by. That is a near miss. Any further out they run for it, pull up and watch it. Before, the
+   * platform went out on the clock alone, wherever the ball was: 123 of the 441 put out on the feet in eight all-AI games of five
+   * minutes met nothing, half of them for a ball half a metre or more out of reach and some for one 7 m away. Of the 318 that
+   * did meet it, 314 were within 0.3 m of it (MatusGib, 2026-12-23: "players attempt to play the ball with unnaturally quick
+   * movements but don't reach").
+   */
+  goFor: { short: 0.3, past: 0.15 },
   /**
    * Situations (src/ai/situation.ts; F3 shows the one each team is in). Players with no job of
    * their own move with the play instead of waiting on a fixed formation spot:

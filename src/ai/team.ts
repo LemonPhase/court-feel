@@ -199,6 +199,8 @@ export class TeamPlayer implements Brain {
   readonly server: ServerBrain;
   /** this ball's platform timing error, a standard normal draw: one a ball, drawn with the form */
   private errDraw = 0;
+  /** when the ball this player last put the arms out for is on them (sim time) */
+  private metAt = 0;
   /** this ball will be met up where an easy one is (`CONTACT.passHeight`): there is time to be under it there */
   private waist = false;
   /** the high ball this hitter sets back over with the hands (out of system: `AI.outOfSystemFree`) */
@@ -384,6 +386,7 @@ export class TeamPlayer implements Brain {
     // (a player running a ball down is up and going flat out, never low)
     const chasing = (this.job === 'receive' || this.job === 'free' || this.job === 'set') && a.cmd.sprint;
     const passing = (this.job === 'receive' || this.job === 'free') && !this.hands;
+    a.sent = this.job === 'receive' || this.job === 'free';
     a.low = !chasing && (passing || g.simTime - this.coverT < this.ai.cover.react + 0.3) ? 1 : 0;
     // a platform put out for a ball this player is no longer sent to (someone else took it, it never
     // came, the rally is over) comes back in: nobody runs around in a passing crouch
@@ -568,7 +571,12 @@ export class TeamPlayer implements Brain {
     // resolve first: the closest approach happens as the ball drops past the platform
     if (a.action?.kind === 'pass' && !a.action.resolved) {
       g.contact.tryPass(a, a.action);
-      if (now - a.action.t0 > 1.2) a.endAction();
+      const out = now - a.action.t0;
+      // (one that has gone by is let go: the arms come in, and the eyes follow it. One still on its way
+      // has not: put out too soon the platform stays out, and the pass is an early one)
+      const past = Math.max(this.metAt - now, 0) + this.ai.goFor.past;
+      const gone = a.action.form === 'platform' && out > this.ai.passDrop && g.contact.passGap(a, past) > this.ai.goFor.short;
+      if (out > 1.2 || gone) a.endAction();
     }
     // committed to a dive: the slide does the rest
     if (a.state === 'dive') return;
@@ -768,9 +776,17 @@ export class TeamPlayer implements Brain {
     const pressure = lt?.kind === 'serve' ? this.ai.passPressure : this.ai.digPressure;
     const drawn = this.errDraw * (0.03 + (1 - skill) * 0.12) * (1 + pressure * fast) - (d > 0.8 ? 0.1 : 0);
     const err = Math.min(drawn, lead - this.ai.passLatest);
-    if (!busy && !(act?.kind === 'pass' && !act.resolved) && now >= tMet - lead + err && onFoot) {
+    if (
+      !busy &&
+      !(act?.kind === 'pass' && !act.resolved) &&
+      now >= tMet - lead + err &&
+      onFoot &&
+      // (nobody puts a platform out for a ball that is not coming anywhere near it)
+      (hands || g.contact.passGap(a, Math.max(tMet - now, 0) + this.ai.goFor.past) <= this.ai.goFor.short)
+    ) {
       const p = a.startAction('pass', now);
       p.form = hands ? 'hands' : 'platform';
+      this.metAt = tMet;
     }
   }
   /** how this player plays: its team's level (docs/adr/0018) */
@@ -2037,7 +2053,7 @@ export class TeamAI {
     } else if (a.state === 'land') t += Math.max(0, PLAYER.landRecover - a.stateT);
     else if (a.state === 'dive') t += Math.max(0, a.diveUpT - a.stateT) + PLAYER.landRecover;
     else if (a.state === 'load') t += 0.7;
-    return t;
+    return t + a.downFor(a.time);
   }
 
   /**

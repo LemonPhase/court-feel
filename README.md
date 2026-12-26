@@ -497,8 +497,8 @@ screen show them. Only your player uses them; AI players keep the defaults.
    rating comes up, the ball is dead and the next serve is yours a moment
    later, so you can serve rep after rep.
 7. **Mini Rally** — 6 v 6 with you in your position. The AI receives, sets
-   (often to you), attacks, blocks and digs: AI defenders also dig to the side,
-   pass slow balls overhand and dive for balls they can't reach on foot. A dive
+   (often to you), attacks, blocks and digs: AI defenders also dig to the side
+   and over the platform, pass slow balls overhand and dive for balls they can't reach on foot. A dive
    reaches further than the platform (one arm out at full stretch) and goes as
    far as the run into it: about 1.2 m from standing, 3.6 m from a sprint, half
    of that sliding (less where the boards or a post stop the slide); the diver gets up only once the slide has stopped. It only keeps the ball alive: met on the middle of the
@@ -1252,6 +1252,24 @@ contact rules do not know it is there.
   Each player has their own habits on top: how wide and how low they wait, which
   foot is ahead, how long the arms stay out, whether they stand up or stay in a
   crouch.
+* **A ball over the platform.** A hard ball that comes at you above the waist has no
+  platform to land on, so the arms go up to it by themselves (the same button):
+  the open hands, palms to the ball, in front of the chest or the face and beside a
+  shoulder (**Overhand dig**), and the platform swung out to one beside the chest or
+  the ribs (**Side dig**). It is a reflex: Good at best, and it spreads more than a side
+  dig. Caught standing up, not down in your stance (still running, or just landed), with
+  the ball beside you between the chest and the top of the shoulders, one bent arm is the
+  last resort (**Chicken wing**): it only pops the ball up, near you, not to the setter.
+  One over the head goes by, and a ball that only drops on you is let down to the platform.
+* **Out of a hard dig.** The body goes where the dig took it. A ball far out to a side
+  is lunged for: the near foot out first, the hips inside it, the arms on to where the
+  ball will be. The lunge carries on over that foot, down onto the hip at full
+  stretch. A ball at the chest puts a defender back a step, one leg behind to save
+  it, or sitting;
+  one low and far in front is followed down onto the hands and a knee. How far it goes
+  comes from the reach, the ball's speed and the run into it, a little different for
+  each dig. An AI player who goes down is up again before running (about 1.5 s);
+  yours gets up the moment you press a direction.
 * **At the net.** Below the tape, wrists and fingers stay on their own side
   (a hand may reach across only above it, as a block does), a landing lean
   stops short of the net, and toes and knees stay behind the centre line. The

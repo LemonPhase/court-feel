@@ -723,6 +723,46 @@ export const CONTACT = {
   floatSafeCut: 0.5,
   floatSafeMin: 0.1,
   sideReach: 0.6,
+  /** the platform in front is this far ahead of the feet (m) */
+  platformAhead: 0.45,
+  /** the one at a side `sideFwd` ahead of them. A hard ball is met `sideAhead` in front of them: in front of the knee that goes out under it, not beside it */
+  sideFwd: 0.2,
+  sideAhead: 0.35,
+  /**
+   * A hard ball too high for a platform (over `from` of the digger's height, coming at them at `speed` m/s or more along the
+   * floor: one that drops on them comes down to the platform): the arms come up to it. In front of the body it goes off the
+   * open hands, the palms to the ball, at the chest as at the face (an overhand dig, FIVB 9.2.3.1 allows it on a first ball):
+   * nobody plays a ball with the backs of their hands (MatusGib, 2026-12-24). Beside the body (further out than `beside` of a
+   * height) it is the same dig from the `shoulder` up, and lower down the platform swung out level: a player who is down in
+   * their stance moves the body out of the way. All of them meet it `ahead` m in front of the chest, up to `side` m to its side
+   * with the feet where they are, no higher than `top`. A reflex: never Perfect, and harder to send than a side dig
+   * (`firstTouch.form`). Before, no arms could play a ball over 0.75 of a height: 25 of 821 hard balls into the court in 48
+   * all-AI games came at a defender there, and 17 of them were points for that alone (MatusGib, 2026-12-22: "defence where the
+   * ball isn't on the platform").
+   *
+   * One bent arm (a chicken wing) is the last resort of a player caught standing up (less than `stands` of the way down,
+   * `Athlete.down`), for a ball beside them over the chest (`shoulder`: his when he is down in it) and under the top of the
+   * shoulders he stands with (`wing`), no further out than an `elbow` gets. It has less control than the platform, so it is no
+   * replacement for it (MatusGib, 2026-12-24: "a last ditch chicken wing", "not very widely used"): about 1 in 24 all-AI games.
+   * It pops the ball up: an elbow does not pass to a setter. It comes down `stays` of the way back from where the pass was
+   * meant to go to where it was met. Getting down takes a moment (`sinks`, 1/s: half of the way in 0.12 s, as it is drawn).
+   */
+  highDig: {
+    speed: 12,
+    from: 0.52,
+    ahead: 0.35,
+    side: 0.25,
+    beside: 0.2,
+    shoulder: 0.7,
+    wing: 0.83,
+    elbow: 0.33,
+    stands: 0.5,
+    sinks: 6,
+    low: 0.55,
+    high: 0.95,
+    top: 1.06,
+    stays: 0.6,
+  },
   diveLow: 0.25,
   /** a ball this close (m) to the middle of the platform or the hands is met at once, not waited for to come nearer: it is in the middle (a dive's control counts from here, `diveOut`) */
   centred: 0.08,
@@ -899,7 +939,7 @@ export const CONTACT = {
     forwardW: 0.6,
     sidewaysW: 0.35,
     lowW: 0.25,
-    form: { platform: 0, side: 0.3, dive: 0.5, hands: 0 },
+    form: { platform: 0, side: 0.3, high: 0.4, dive: 0.5, hands: 0 },
     handsSpread: 0.7,
     offW: 0.35,
     spread: {

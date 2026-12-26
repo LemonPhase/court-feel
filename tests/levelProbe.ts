@@ -72,7 +72,13 @@ const blank = (): TeamCard => ({
  * kept otherwise (the other side dug it, whoever won the rally).
  */
 export function playLevel(level: LevelId, seconds: number, seed = 2024): LevelCard {
-  const game = headlessGame('rally', 'OPP', seed, { level, autoUser: true });
+  // when a ball hit a net post
+  const posts: number[] = [];
+  const game = headlessGame('rally', 'OPP', seed, {
+    level,
+    autoUser: true,
+    watch: { ballEvent: (e) => e.kind === 'post' && posts.push(game.sim.simTime) },
+  });
   const mode = game.mode as MiniRally;
   // you: a Pro in your team's slot (the AI plays it). Its brains read their numbers as they are made,
   // so it is added again with Pro's, not handed them after
@@ -160,11 +166,11 @@ export function playLevel(level: LevelId, seconds: number, seed = 2024): LevelCa
   });
   for (const o of overs) {
     const point = points.find((p) => p.t >= o.t);
-    // (a set that went under the net, over it, or into the antenna before the hitter could get to it
+    // (a set that went under the net, over it, or into the antenna or a post before the hitter could get to it
     // is the set's fault, not a set-over)
     if (!point || point.underNet || o.crossed) continue;
     const touched = events.some((x) => x.t >= o.t && x.t < point.t && x.side === o.side);
-    if (!touched && point.antenna) continue;
+    if (!touched && (point.antenna || posts.some((t) => t >= o.t && t <= point.t))) continue;
     card[o.side].setOvers++;
     if (!touched) card[o.side].setOverDrops++;
   }

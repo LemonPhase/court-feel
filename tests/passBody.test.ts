@@ -207,7 +207,7 @@ describe('receiving a serve, as the body shows it', () => {
         const on = arm.closestPointToPoint(r.touch.ev.point, true, new THREE.Vector3());
         // (its surface within a few centimetres of both arms, and not down on the hands)
         expect(on.distanceTo(r.touch.ev.point)).toBeLessThan(BALL.radius + 0.09);
-        expect(on.distanceTo(f.wrists[i])).toBeGreaterThan(0.04);
+        expect(on.distanceTo(f.wrists[i]), `${r.touch.ev.point.toArray().map((x) => x.toFixed(2))} arm ${i}`).toBeGreaterThan(0.04);
       }
     }
   });
@@ -215,7 +215,24 @@ describe('receiving a serve, as the body shows it', () => {
   it('the harder the ball that is on its way, the wider the base he hops out into', () => {
     const base = (speed: number) => {
       const pm = new PassMotion();
-      const o = { dt: DT, d: dimsFor(H), act: null, feet: true, id: 1, hand: 1, eyes: false, wait: 1, run: 0, speed, stood: STOOD };
+      const o = {
+        dt: DT,
+        d: dimsFor(H),
+        act: null,
+        feet: true,
+        id: 1,
+        hand: 1,
+        eyes: false,
+        wait: 1,
+        run: 0,
+        speed,
+        stood: STOOD,
+        moved: new THREE.Vector3(),
+        over: false,
+        down: 1,
+        early: false,
+        leaving: false,
+      };
       const [ball, vin, vout] = [new THREE.Vector3(0, 0.7, 0.45), new THREE.Vector3(0, -5, -speed), new THREE.Vector3(0, 8, 4)];
       for (let t = 0; t < 0.6; t += DT) pm.update({ ...o, tr: t, seen: true, ball, tBall: 1.2 - t, vin, vout });
       return pm.feet[1].lat - pm.feet[0].lat;
@@ -252,6 +269,20 @@ describe('receiving a serve, as the body shows it', () => {
     expect(f.hips.y).toBeGreaterThan(lowest.hips.y + 0.02);
     expect(r.when(0.05).hips.y).toBeGreaterThan(f.hips.y + 0.01);
     expect(r.when(0.45).hips.y).toBeGreaterThan(dimsFor(H).hipY - 0.04 * H);
+  });
+
+  it('down and up under an easy ball is one motion: he does not sit and wait for it', () => {
+    for (const r of [lift(), float()]) {
+      const f = r.frames.filter((x) => x.t > -0.9 && x.t < 0.4);
+      const low = Math.min(...f.map((x) => x.hips.y));
+      // (how long the hips are at the bottom, and how long they stand still on the way)
+      expect(f.filter((x) => x.hips.y < low + 0.012).length * DT).toBeLessThan(0.2);
+    }
+  });
+
+  it('one foot is clearly in front of the other under an easy ball', () => {
+    const [a, b] = lift().when(0).feet;
+    expect(Math.abs(a.z - b.z)).toBeGreaterThan(0.12);
   });
 
   it('the arms come up with the legs, on through a free ball to level and never past it, and go down together', () => {
@@ -307,7 +338,25 @@ describe('the hit', () => {
     for (let t = DT; t < T + 0.6; t += DT) {
       if (t >= T && !act.resolved) Object.assign(act, { resolved: true, contactT: t });
       const tBall = Math.max(T - t, 0);
-      const o = { dt: DT, tr: t, d: dimsFor(H), act, feet: true, id: 1, hand: 1, eyes: false, wait: 1, run: 0, speed, stood: STOOD };
+      const o = {
+        dt: DT,
+        tr: t,
+        d: dimsFor(H),
+        act,
+        feet: true,
+        id: 1,
+        hand: 1,
+        eyes: false,
+        wait: 1,
+        run: 0,
+        speed,
+        stood: STOOD,
+        moved: new THREE.Vector3(),
+        over: false,
+        down: 1,
+        early: false,
+        leaving: false,
+      };
       pm.update({ ...o, seen: !act.resolved, ball: at.clone(), tBall, vin: vin.clone(), vout });
       if (act.resolved) out.push({ t: t - act.contactT, arms: pm.turn, trunk: pm.hit.lean, hips: pm.hit.back });
     }
@@ -384,7 +433,8 @@ describe('the hit', () => {
       for (let id = 0; id < 12; id++) {
         const pm = new PassMotion();
         const act = { t0: 1, resolved: false, contactT: 1.26 };
-        const o = { dt: DT, d: dimsFor(H), feet: true, id, hand: 1, eyes: false, wait: 1, run: 0, speed, stood: STOOD };
+        const still = { leaving: false, moved: new THREE.Vector3(), over: false, down: 0, early: false };
+        const o = { dt: DT, d: dimsFor(H), feet: true, id, hand: 1, eyes: false, wait: 1, run: 0, speed, stood: STOOD, ...still };
         const [ball, vin, vout] = [new THREE.Vector3(0, 0.6, 0.45), new THREE.Vector3(0, -4, -speed), new THREE.Vector3(0, 8, 4)];
         let was = 0;
         for (let t = 0.5; t < 2.2; t += DT) {
@@ -415,7 +465,23 @@ describe('the hit', () => {
     const holds = (id: number, n: number) => {
       const pm = new PassMotion();
       const act = { t0: n, resolved: false, contactT: n + 0.2 };
-      const o = { dt: DT, d: dimsFor(H), feet: true, id, hand: 1, eyes: false, wait: 1, run: 0, speed: 15, stood: STOOD };
+      const o = {
+        dt: DT,
+        d: dimsFor(H),
+        feet: true,
+        id,
+        hand: 1,
+        eyes: false,
+        wait: 1,
+        run: 0,
+        speed: 15,
+        stood: STOOD,
+        moved: new THREE.Vector3(),
+        over: false,
+        down: 1,
+        early: false,
+        leaving: false,
+      };
       const [ball, vin, vout] = [new THREE.Vector3(0, 0.7, 0.45), new THREE.Vector3(0, -5, -14), new THREE.Vector3(0, 8, 4)];
       for (let t = n - 0.3; t < n + 1.5; t += DT) {
         act.resolved = t >= act.contactT;
@@ -435,7 +501,9 @@ describe('the hit', () => {
     const f = receive({ at: [-0.85, 0.5, 0.4], speed: 18 }).frames.filter((x) => x.touched);
     const out = Math.min(...f.map((x) => x.hips.x));
     expect(out).toBeLessThan(-0.25);
-    expect(Math.abs(f.at(-1)!.hips.x)).toBeLessThan(0.08);
+    // (over them where they are now: a lunge carries the body on a little, `PLAYER.digFall.goOn`)
+    const { hips, feet } = f.at(-1)!;
+    expect(Math.abs(hips.x - (feet[0].x + feet[1].x) / 2)).toBeLessThan(0.08);
     for (let i = 1; i < f.length; i++) expect(Math.abs(f[i].hips.x - f[i - 1].hips.x)).toBeLessThan(0.02);
   });
 });
@@ -495,13 +563,14 @@ describe('out of a pass (`PLAYER.afterPass`)', () => {
   });
 
   it('the AI, too: nobody plays a ball and turns and runs in the same step', () => {
-    const passes: { a: Athlete; t: number; still: number; most: number; yaw: number; turn: number }[] = [];
+    const { time } = PLAYER.digFall.goOn;
+    const passes: { a: Athlete; t: number; still: number; most: number; yaw: number; turn: number; on: number }[] = [];
     const g = headlessGame('rally', 'OH', 11, {
       autoUser: true,
       watch: {
         contact: (e) => {
           if ((e.kind === 'pass' || e.kind === 'dig') && (e.form === 'platform' || e.form === 'side'))
-            passes.push({ a: e.athlete, t: g.sim.simTime, still: Infinity, most: 0, yaw: e.athlete.yaw, turn: 0 });
+            passes.push({ a: e.athlete, t: g.sim.simTime, still: Infinity, most: 0, yaw: e.athlete.yaw, turn: 0, on: 0 });
         },
       },
     });
@@ -509,8 +578,9 @@ describe('out of a pass (`PLAYER.afterPass`)', () => {
       g.frame();
       for (const p of passes) {
         const dt = g.sim.simTime - p.t;
-        // (the feet of one who ran to it need a moment to stop)
-        if (dt > 0.12 && dt < still[0]) p.still = Math.min(p.still, p.a.speed);
+        // (the feet of one who ran to it need a moment to stop, and a lunge carries the body on after the ball: `goOn`)
+        p.on = Math.max(p.on, p.a['goesOn'].length() * (dt < 0.05 ? 1 : 0));
+        if (dt > 0.12 && dt < still[0]) p.still = Math.min(p.still, p.a.speed - p.on * (1 - dt / time));
         if (dt < still[0]) p.turn = Math.max(p.turn, Math.abs(wrapAngle(p.a.yaw - p.yaw)));
         if (dt > still[0] && dt < 1) p.most = Math.max(p.most, p.a.speed);
       }
