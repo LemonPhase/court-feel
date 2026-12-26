@@ -183,18 +183,21 @@ const STANDING: DiveKeys = {
   step: 0.06,
 };
 
-/** the dive's poses from a run of `speed` m/s: between the two, and on past the running one for a sprint (`DIVE.sprint`) */
-export function diveKeys(speed: number): DiveKeys {
+/**
+ * The dive's poses from a run of `speed` m/s: between the two, and on past the running one for a sprint
+ * (`DIVE.sprint`). Nobody writes to them: frozen, so a flashback's snapshot does not go into them.
+ */
+export function diveKeys(speed: number): Readonly<DiveKeys> {
   const k = Math.min(DIVE.sprint, speed / DIVE.run);
   const mix = (a: number, b: number) => a + (b - a) * k;
   const rows = <T extends number[]>(a: T[], b: T[]) => a.map((row, i) => row.map((x, j) => mix(x, b[i][j])) as T);
-  return {
+  return Object.freeze<DiveKeys>({
     body: rows(STANDING.body, RUNNING.body),
     legs: [rows(STANDING.legs[0], RUNNING.legs[0]), rows(STANDING.legs[1], RUNNING.legs[1])],
     under: RUNNING.under,
     off: mix(STANDING.off, RUNNING.off),
     step: Math.max(0, mix(STANDING.step, RUNNING.step)),
-  };
+  });
 }
 
 /** where a row of keys is at `u`: a smooth curve through them all (its slope at a key is the one between its neighbours) */

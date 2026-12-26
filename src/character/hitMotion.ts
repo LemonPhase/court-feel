@@ -72,7 +72,8 @@ export class HitMotion extends BodyMotion {
   private slip = 0;
   /** the room there is for the follow-through (0..1: `HIT_FORM.room`) */
   private room = 1;
-  private keys: { at: number; ks: readonly HitKey[] }[] = [];
+  /** made whole and never written to: frozen, so a flashback's snapshot does not go into it */
+  private keys: readonly { at: number; ks: readonly HitKey[] }[] = [];
   private readonly was: number[] = new Array(ROW).fill(0);
   private next = -1;
   private before = 1;
@@ -356,7 +357,7 @@ export class HitMotion extends BodyMotion {
     });
     const [at, end] = [arm.findIndex(([w, t]) => (w === 'hit' && t > 0) || w === 'down'), arm.findIndex(([w]) => w === 'down')];
     const fold = tip ? F.tip.fold : F.snap * lerp(F.roomFold, 1, this.room);
-    this.keys = [
+    this.keys = Object.freeze([
       {
         at: TRUNK,
         ks: S.trunk.map(([w, t, v]): HitKey => [
@@ -374,7 +375,7 @@ export class HitMotion extends BodyMotion {
       { at: HIT, ks: tip ? [...arm.slice(0, at), ...F.tip.reach, ...arm.slice(end)] : [...arm.slice(0, at), ...strike, ...arm.slice(at)] },
       { at: OFF, ks: this.thrown(S.off).map(([w, t, v]): HitKey => [w, w === 'hit' && t < 0 ? t * F.hold : t, v]) },
       { at: LEGS, ks: S.legs.map(([w, t, v]): HitKey => [w, t, v.map((x, c) => (c % 3 === 2 ? x * kick : x))]) },
-    ];
+    ]);
   }
 
   private posed(dt: number, now: number): void {

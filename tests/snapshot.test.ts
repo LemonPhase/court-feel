@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Snapshot } from '../src/game/snapshot';
 import { headlessGame } from './headlessGame';
+import { snapshotsApart } from './snapshotsApart';
 
 describe('a snapshot puts the game back as it was, in place', () => {
   it('every object keeps its identity and gets back its fields, items, entries and numbers; what came after is gone', () => {
@@ -47,6 +48,86 @@ describe('a snapshot puts the game back as it was, in place', () => {
     expect(root.host).toBe(host);
     expect(host.score).toBe(2);
     expect(root.n).toBe(1);
+  });
+
+  it('one taken after another shares what has not changed, and each still puts back what it saw', () => {
+    const table = { pose: [1, 2, 3], samples: new Float32Array([1, 2]) };
+    const body = { pos: { x: 1 }, table, seen: new Set(['a']), calls: new Map([['b', 1]]) };
+    const first = Snapshot.take([body]);
+    body.pos.x = 2;
+    body.seen.add('c');
+    body.calls.set('b', 2);
+    table.samples[0] = -0;
+    (body as Record<string, unknown>).late = 5;
+    const second = Snapshot.take([body], undefined, first);
+    body.pos.x = 3;
+    table.pose.push(4);
+    table.samples[0] = 0;
+    const third = Snapshot.take([body], undefined, second);
+    expect([first, second, third].map((s) => s.size)).toEqual([7, 7, 7]);
+
+    second.restore();
+    expect(body.pos.x).toBe(2);
+    expect([...body.seen]).toEqual(['a', 'c']);
+    expect(body.calls.get('b')).toBe(2);
+    expect(table.pose).toEqual([1, 2, 3]);
+    expect(table.samples[0]).toBe(-0);
+    expect((body as Record<string, unknown>).late).toBe(5);
+    first.restore();
+    expect(body.pos.x).toBe(1);
+    expect([...body.seen]).toEqual(['a']);
+    expect(body.calls.get('b')).toBe(1);
+    expect(table.samples[0]).toBe(1);
+    expect('late' in body).toBe(false);
+    third.restore();
+    expect(body.pos.x).toBe(3);
+    expect(table.pose).toEqual([1, 2, 3, 4]);
+  });
+
+  it('a Mini Rally kept again a step later writes down only what the step changed', () => {
+    const game = headlessGame('rally', 'L', 31, { autoUser: true });
+    for (let f = 0; f < 60 * 5; f++) game.frame();
+    const skip = (o: object) => o === game.host;
+    const first = Snapshot.take([game.sim, game.mode], skip);
+    game.frame();
+    const second = Snapshot.take([game.sim, game.mode], skip, first);
+    expect(second.size).toBeGreaterThan(500);
+    expect(second.sharedWith(first)).toBeGreaterThan(second.size / 2);
+  });
+
+  it('one that goes on from the last holds exactly what one taken afresh does, all through a Mini Rally', () => {
+    const game = headlessGame('rally', 'S', 12, { autoUser: true });
+    const roots = [game.sim, game.mode];
+    const skip = (o: object) => o === game.host;
+    let last: Snapshot | null = null;
+    let odd = 0;
+    let objects = 0;
+    for (let n = 0; n < 60; n++) {
+      for (let f = 0; f < 15; f++) game.frame();
+      last = Snapshot.take(roots, skip, last);
+      const d = snapshotsApart(last, Snapshot.take(roots, skip));
+      objects += d.objects;
+      odd += d.odd;
+    }
+    expect(odd).toBe(0);
+    expect(objects).toBeGreaterThan(30_000);
+  });
+
+  it('one that goes on from the last finds what is new, lets go of what is gone, and still refuses a WeakMap', () => {
+    const root: { on: object | null; list: object[] } = { on: { a: 1 }, list: [] };
+    const first = Snapshot.take([root]);
+    const late = { deep: { x: 1 } };
+    root.on = late;
+    const second = Snapshot.take([root], undefined, first);
+    expect(second.size).toBe(4);
+    late.deep.x = 2;
+    second.restore();
+    expect(late.deep.x).toBe(1);
+    root.on = null;
+    const third = Snapshot.take([root], undefined, second);
+    expect(third.size).toBe(2);
+    root.list.push({ seen: new WeakMap() });
+    expect(() => Snapshot.take([root], undefined, third)).toThrow(/WeakMap at Object\.list\[0\]\.seen/);
   });
 
   it('a WeakMap or WeakSet it can reach is one it cannot put back: it refuses, and says where it is', () => {
