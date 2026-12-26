@@ -9,6 +9,7 @@ import type { AiHost, Brain } from '../game/brains';
 import { applyCalls, callOptions, runCalls, sideLane, syncRuns, type CallHitters } from '../game/callRuns';
 import { COMBOS, type Combo } from '../game/combos';
 import { diveReach } from '../game/dive';
+import { lungeAt, planPancake } from '../game/pancake';
 import { platformArrival } from '../game/firstTouch';
 import { routeVia, steerVia } from '../game/netRoute';
 import type { TeamPlayView } from '../game/routes';
@@ -758,10 +759,24 @@ export class TeamPlayer implements Brain {
         // where the hands will be when the ball gets there if the dive starts now: the slide, plus the arms' stretch
         const T = tLow - now;
         const reach = diveReach((a.vel.x * dx + a.vel.z * dz) / (dl || 1), T);
+        // past where both arms get to at a run: on one, the hand under the ball as it comes down (a pancake)
+        const along = Math.max(0, (a.vel.x * dx + a.vel.z * dz) / (dl || 1));
+        const wait = Math.max(0, T - PLAYER.diveDown - this.ai.dive.early);
+        const floor = { x: pred.land.x, z: pred.land.z, t: pred.landT - now };
+        const far = dl - along * wait - diveReach(along, T - wait) > g.contact.pancakeFrom(a);
+        const flat =
+          reacted && far && floor.t >= PLAYER.pancake.down && floor.t <= this.ai.dive.flat
+            ? planPancake(a, a.yaw, floor, Math.PI, 0, 1)
+            : null;
+        const lunge = flat && lungeAt(flat, floor);
+        if (flat && flat.miss <= CONTACT.pancake.under / 2 && a.dive(flat.yaw, lunge)) {
+          a.startAction('pass', now);
+          return;
+        }
         // (one just beyond the hands: dived for at the last moment the arms still get all the way
         // out; one arm reaches further still, `CONTACT.diveOut.reach`, a scrape that barely keeps it up)
         const short = (T <= PLAYER.diveDown ? this.ai.dive.stretch : this.ai.dive.fit) + CONTACT.diveOut.reach;
-        if (reacted && T <= PLAYER.diveDown + 0.1 && reach - dl < this.ai.dive.fit && dl - reach < short) {
+        if (reacted && T <= PLAYER.diveDown + this.ai.dive.early && reach - dl < this.ai.dive.fit && dl - reach < short) {
           // (not into the boards or a post: then it plays it on its feet if it can)
           if (a.dive(yawFromDir(dx, dz))) {
             a.startAction('pass', now);
@@ -783,7 +798,7 @@ export class TeamPlayer implements Brain {
           dl - reach < this.ai.dive.anywayFar
         ) {
           // (not into the boards or a post: then it plays it on its feet if it can)
-          if (a.dive(yawFromDir(dx, dz))) {
+          if (a.dive(flat?.yaw ?? yawFromDir(dx, dz), lunge)) {
             a.startAction('pass', now);
             return;
           }
@@ -2704,16 +2719,10 @@ export class TeamAI {
           const hb = h ? this.brains.get(h) : null;
           // a set our hitter never went for (still up from a block, caught at the net): keep it in play
           const stranded =
-            lt?.kind === 'set' &&
-            hb?.hitter &&
-            hb.hitter.phase === 'ready' &&
-            !hb.hitter.plan &&
-            comingToUs &&
-            tDown > 0 &&
-            tDown - now < 0.9;
+            lt?.kind === 'set' && hb?.hitter && hb.hitter.phase === 'ready' && !hb.hitter.plan && comingToUs && tDown - now < 0.9;
           // a hitter who won't swing at this high ball out of system sets it back over themself, and
-          // goes for it now (`AI.outOfSystemFree`): the ball is theirs, nobody else is sent late
-          const setOver = !!h && !!hb && lt?.kind === 'set' && hb.hitter?.setOver === lt && comingToUs && tDown > 0;
+          // goes for it now (`AI.outOfSystemFree`): the ball is theirs until it is down, nobody else is sent late
+          const setOver = !!h && !!hb && lt?.kind === 'set' && hb.hitter?.setOver === lt && comingToUs;
           if (this.touches >= 3) {
             // out of touches: nobody plays it (a fourth touch is a fault either way). Our third ball
             // is on its way over: once it is read the team gets into defence for what comes back,
