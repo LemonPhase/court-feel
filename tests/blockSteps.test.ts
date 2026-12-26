@@ -1,13 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { PLAYER, SIM } from '../src/config';
+import { CHARACTER, PLAYER, SIM } from '../src/config';
 import { Athlete } from '../src/game/athlete';
 import { AthleteView } from '../src/character/athleteView';
 import { makeKit } from '../src/character/kits';
 import type { BoneName } from '../src/character/rig';
 import { moveTo, netYaw } from '../src/ai/brain';
 import { headlessGame } from './headlessGame';
-import { wrapAngle } from '../src/core/mathx';
+import { wrapAngle, yawFromDir } from '../src/core/mathx';
 
 const DT = 1 / SIM.hz;
 
@@ -336,6 +336,34 @@ it('sent back the other way in the middle of a run, no foot is thrown round the 
     }
   // (a leg comes through at 9 to 10 m/s)
   expect(most).toBeLessThan(10);
+});
+
+it('called to block in the middle of a run along the net, the hips come round no faster than hips turn', () => {
+  // (a pin player running out sideways: the body turns to the net and the crossover opens the hips, both the same way)
+  const F = 1 / 60;
+  let most = 0;
+  for (const way of [1, -1] as const)
+    for (let when = 0.4; when < 0.8; when += 0.05) {
+      const a = new Athlete('OH', 1);
+      a.place(-way * 1.5, 0.6, yawFromDir(way, 0));
+      const v = new AthleteView(a, makeKit(0, false, 1));
+      let was = 0;
+      for (let k = 0; k * F < when + 0.5; k++) {
+        const on = k * F >= when;
+        a.blockPlan = on ? { x: a.pos.x + way * 0.1, t: Infinity } : null;
+        const to = on ? a.pos.x + way * 0.1 : way * 4;
+        moveTo(a, to, 0.6, { face: on ? netYaw(1) : yawFromDir(way, 0), arrive: 0, sprintDist: 0 });
+        for (let i = 0; i < SIM.hz * F; i++) a.step(DT, k * F + i * DT);
+        a.interpolate(1);
+        v.update(F, k * F);
+        v.root.updateMatrixWorld(true);
+        const right = new THREE.Vector3(1, 0, 0).applyQuaternion(v.rig.bones.hips.getWorldQuaternion(new THREE.Quaternion()));
+        const hips = Math.atan2(-right.z, right.x);
+        if (k > 5) most = Math.max(most, Math.abs(wrapAngle(hips - was)) / F);
+        was = hips;
+      }
+    }
+  expect(most).toBeLessThan(12);
 });
 
 describe("a blocker's feet, every frame of a rally", () => {
