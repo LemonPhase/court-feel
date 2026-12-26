@@ -462,6 +462,7 @@ export class HitterBrain implements Brain {
         if (this.lane.quick && !this.tempo && !sameAround(this.ai, this.around, this.plannedAround) && !running) {
           this.phase = 'ready';
           this.plan = null;
+          this.planted();
           this.quickFor = null;
           this.plannedAround = null;
           break;
