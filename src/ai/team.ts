@@ -609,6 +609,10 @@ export class TeamPlayer implements Brain {
     const over = this.setOverFor === lt;
     if (this.formFor !== lt) {
       this.formFor = lt;
+      // (one who has stepped up for a float is there to take it high)
+      const up = lt?.kind === 'serve' && lt.side !== a.side ? this.high : null;
+      this.upFrom = up ? a.pos.z * a.side : null;
+      const O = up ? { ...this.ai.overhand, ...this.ai.overhand.up } : this.ai.overhand;
       // (setting a free ball over is a set: standing. A first ball is met where it is the least way to go)
       const top = a.height + HANDS_UP;
       this.handsAt = top;
@@ -634,16 +638,12 @@ export class TeamPlayer implements Brain {
         const run = Math.hypot(this.b.x - a.pos.x, this.b.z - a.pos.z);
         const left = tH - TIMING.passLead - now;
         // (a hitter setting their own high ball over runs to get under it, as far as the flight lets them)
-        ok =
-          vArr <= this.ai.overhand.maxSpeed &&
-          (over || run <= this.ai.overhand.maxRun) &&
-          left > 0 &&
-          run / left <= a.stats.approachSpeed * (over ? 1 : this.ai.overhand.pace);
+        ok = vArr <= O.maxSpeed && (over || run <= O.maxRun) && left > 0 && run / left <= a.stats.approachSpeed * (over ? 1 : O.pace);
       }
       // (a free ball over from deep in the court is bumped, never pushed with the fingers; a hitter
       // who won't swing at the high ball sets it over whenever they can get under it)
       const deep = this.team.touches >= 2 && this.b.z * a.side > this.ai.freeOver.bumpFrom;
-      this.hands = ok && (over || (!deep && g.rng.next() < this.ai.overhand.share));
+      this.hands = ok && (over || (!deep && (up ?? g.rng.next() < this.ai.overhand.share)));
       this.errDraw = g.rng.gauss();
       this.waist = false;
     }
@@ -672,6 +672,15 @@ export class TeamPlayer implements Brain {
           // (still on the way there, it is met anywhere from the waist down)
           tMet = (tMet + tArr) / 2;
         }
+        // (stepped up for a float too quick for the hands: it is taken where they stand, up to the chest, not from further back)
+        const U = this.ai.overhand.up;
+        const back = (from: number) => this.b.z * a.side + CONTACT.platformAhead - from;
+        for (let i = 1; this.upFrom !== null && back(this.upFrom) > U.back && i <= this.ai.overhand.looks; i++) {
+          const t = pred.descendThrough(lerp(CONTACT.passHeight.easy, U.chest, i / this.ai.overhand.looks) * a.height, now);
+          if (t < 0) break;
+          tArr = tMet = t;
+          pred.posAt(t, this.b);
+        }
       } else if (pred.landT > now) {
         // already under platform height (a dribble off the tape, a low deflection): dig it where it lands
         tArr = tMet = pred.landT;
@@ -699,7 +708,7 @@ export class TeamPlayer implements Brain {
     let lead = TIMING.passLead + (TIMING.digLead - TIMING.passLead) * fast;
     let dist = Math.hypot(sx - a.pos.x, sz - a.pos.z);
     // overhand is for a ball you are under: one you have to run for is played with the platform
-    if (hands && !over && dist > this.ai.overhand.maxRun) {
+    if (hands && !over && dist > (this.upFrom === null ? this.ai.overhand : this.ai.overhand.up).maxRun) {
       this.hands = false;
       return;
     }
@@ -808,7 +817,9 @@ export class TeamPlayer implements Brain {
     // (their attack and a ball off a block are dug as well as `digSkill`; a serve or a free ball is passed as well as `skill`)
     const skill = digsIt(lt, a.side) ? this.digSkill : this.skill;
     const pressure = lt?.kind === 'serve' ? this.ai.passPressure : this.ai.digPressure;
-    const drawn = this.errDraw * (0.03 + (1 - skill) * 0.12) * (1 + pressure * fast) - (d > 0.8 ? 0.1 : 0);
+    const drawn =
+      this.errDraw * (0.03 + (1 - skill) * 0.12) * (1 + pressure * fast) * (hands && this.upFrom !== null ? this.ai.overhand.up.press : 1) -
+      (d > 0.8 ? 0.1 : 0);
     const err = Math.min(drawn, lead - this.ai.passLatest);
     if (
       !busy &&
@@ -849,6 +860,10 @@ export class TeamPlayer implements Brain {
   }
   private formFor: unknown = null;
   private hands = false;
+  /** how this passer means to take their float: high, with the hands, or not. Made up at the toss (null: no float is coming) */
+  high: boolean | null = null;
+  /** a passer who stepped up for this ball: how far off the net (m) they stood when they saw where it goes */
+  private upFrom: number | null = null;
   private low: V3 = { x: 0, y: 0, z: 0 };
   private vin: V3 = { x: 0, y: 0, z: 0 };
 }
@@ -1068,8 +1083,8 @@ export class TeamAI {
   freeCall = false;
   /** their serve is a jump serve: read off the toss (the passers step back: `AI.sit.jumpBack`) */
   jumpServe = false;
-  /** ...a float, off either toss: the passers step up to take it high */
-  floatServe = false;
+  /** the serve their server's toss has told us of, and whether to use the hands on it is made up */
+  private tossed: ServeKind | null = null;
 
   /**
    * `ai`: how this team's AI players play (its level: `tuningFor`; a drill's team plays at `AI`,
@@ -1129,6 +1144,14 @@ export class TeamAI {
     }
   }
 
+  /** their server's toss tells the serve: a float is taken high by those who mean to (`AI.overhand.floats`), and they step up for it */
+  private readToss(kind: ServeKind): void {
+    if (this.tossed === kind) return;
+    this.tossed = kind;
+    this.jumpServe = kind === 'jump';
+    for (const b of this.brains.values()) b.high = !this.jumpServe ? this.g.rng.next() < b.athlete.ai.overhand.floats[kind] : null;
+  }
+
   /**
    * The team set up in `form` for the next serve. A player already within `keep` m of its spot, on
    * its feet, is left to walk the rest (no jump on screen: `AI.between`); anyone else is put there.
@@ -1142,11 +1165,13 @@ export class TeamAI {
     }
     for (const b of this.brains.values()) {
       b.reset();
+      b.high = null;
       const P = this.ai.sit.personal;
       b.personal = P > 0 ? { x: this.g.rng.gauss() * P, z: this.g.rng.gauss() * P } : { x: 0, z: 0 };
     }
     this.shadeX = 0;
-    this.jumpServe = this.floatServe = false;
+    this.jumpServe = false;
+    this.tossed = null;
     this.freeCall = false;
     this.theirTouches = 0;
     this.earlyFor = null;
@@ -2340,7 +2365,12 @@ export class TeamAI {
     for (const b of this.opponents?.brains.values() ?? []) {
       const sv = b.server;
       if (b.job === 'serve' && (sv.phase === 'toss' || sv.phase === 'approach' || sv.phase === 'load' || sv.phase === 'air'))
-        this.jumpServe = !(this.floatServe = sv.kind !== 'jump');
+        this.readToss(sv.kind);
+    }
+    // (yours too, a float: how deep they stand for your jump serve is as it was)
+    for (const a of g.athletes) {
+      const kind = a.isUser && a.side !== this.side && a.action?.kind === 'toss' ? a.action.serve : null;
+      if (kind && kind !== 'jump') this.readToss(kind);
     }
     if (this.receiverFor !== lt) this.receiver = null;
     // the rally is over for us: the whistle, or a ball read going clearly out (`AI.between`)
@@ -2973,7 +3003,8 @@ export class TeamAI {
     const sit = this.situation;
     const back = BACK_ROW.has(slot);
     // their serve, read off the toss: the passers start deeper for a jump serve, and nearer for a float
-    if (form === 'receive' && PASSERS.has(slot)) z += this.side * (this.jumpServe ? C.jumpBack : this.floatServe ? -C.floatUp : 0);
+    if (form === 'receive' && PASSERS.has(slot))
+      z += this.side * (this.jumpServe ? C.jumpBack : me?.high && this.tossed ? -C.floatUp[this.tossed] : 0);
     if (form === 'defense' && back) x += this.shadeX;
     else if (form === 'defense' && slot !== 'MB' && sit === 'theirFirstBall') {
       const h = this.opponents?.players.get(slot === 'OH1' ? 'OPP' : 'OH1');

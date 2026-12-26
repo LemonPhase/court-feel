@@ -342,7 +342,7 @@ describe("a blocker's feet, every frame of a rally", () => {
   // the drawn soles of everyone at the net, from the first step to the block to well after the landing
   const faults = { under: 0, slides: 0, snaps: 0, through: 0, bent: 0, flips: 0 };
   let frames = 0;
-  const g = headlessGame('rally', 'OPP', 7, { level: 'pro', autoUser: true });
+  const g = headlessGame('rally', 'OPP', 5, { level: 'pro', autoUser: true });
   interface Sole {
     toe: THREE.Vector3;
     heel: THREE.Vector3;
@@ -383,8 +383,7 @@ describe("a blocker's feet, every frame of a rally", () => {
       if (stepped && a.state === 'ground' && turned > 12) faults.flips++;
       soles.forEach((s, i) => {
         if (stepped && s.low < -0.008) faults.under++;
-        // (one who throws themselves after a tip as they land: those are a dive's feet, not a block's)
-        if (a.state !== 'dive' && s.way.angleTo(was[i].way) > 0.5) faults.snaps++;
+        if (s.way.angleTo(was[i].way) > 0.5) faults.snaps++;
         if (!stepped || s.low > 0.006 || was[i].low > 0.006) return;
         const end = s.toe.y < s.heel.y + 0.004 ? 'toe' : 'heel';
         if (s[end].distanceTo(was[i][end]) > 0.012) faults.slides++;

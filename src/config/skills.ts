@@ -1075,9 +1075,9 @@ export const CONTACT = {
    * float with your platform is less likely to be successful"): what makes a float hard, its late moves, counts `floatOn`
    * times as much on the `arms` as it did and as much on the `hands`. Fingers feel the ball and follow it; forearms are where
    * they are. On the same standing float (11.5 m/s) the hands are on target 96% Perfect, 72% Good, the platform 77% and
-   * 50%; before, it was 93, 65, 84 and 59. AI passers take 46% of the standing floats and 31% of the
-   * jump floats with the hands (`AI.overhand`), so a team passes a standing float 90% in system and a jump float 74% (87 and 77 before),
-   * 82% over all of them as before (908 serves).
+   * 50%; before, it was 93, 65, 84 and 59. AI passers take 87% of the standing
+   * floats and 73% of the jump floats with the hands (`AI.overhand`), so at Pro a team passes a standing float 91% in system and a
+   * jump float 77% (89 and 77 before), 84% over all of them (83 before; about 260 serves of each kind).
    * The open hands of a reflex dig are `openHands` harder than the other digs over the platform (`highDig`): Good on a
    * float they are on target 8%, not 48%. `handsSpread` is how much of a platform's spread the fingers have, whatever the ball.
    */

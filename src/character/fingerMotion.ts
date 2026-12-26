@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { CHARACTER } from '../config';
-import { clamp, clamp01, lerp, smooth01, smoothstep, through } from '../core/mathx';
+import { clamp, lerp, smooth01, smoothstep, through } from '../core/mathx';
 import type { RigDims } from '../game/proportions';
 import type { PassFoot, PassPose } from './passMotion';
 
@@ -58,9 +58,8 @@ export function riseThrough(p: PassPose, ball: V, d: RigDims, t: number): void {
   // (out of the deepest squat the legs take longer)
   const deepest = smoothstep(0.1, F.drops[1], met / H);
   const by = lerp(F.up, F.late, deepest);
-  const back = deepOf(ball, H);
   p.drop = through(t, -F.from, Math.min(met + F.dip * H, Math.max(met, most)), met, by, F.top * H, 1);
-  p.lean = through(t, -F.from, p.lean + F.bow, p.lean, by, lerp(F.after, -F.behind * 0.6, back), 1);
+  p.lean = through(t, -F.from, p.lean + F.bow, p.lean, by, F.after, 1);
   if (t <= 0) return;
   // (tall, he watches it a moment, and stands easy)
   const easy = smooth01((t - by) / (F.easy - by));
@@ -83,10 +82,4 @@ export function fingerFeet(ball: V, d: RigDims, w: number, hind: 0 | 1, t: numbe
   back.fwd = lerp(back.fwd, Math.min(back.fwd, ball.z - B.back * H), deep);
   // the push goes up through the back foot onto its toes, and down again as he settles
   back.heel = Math.max(back.heel, B.heel * still * smoothstep(-0.06, 0.12, t) * (1 - smoothstep(0.42, 0.7, t)) * (1 - deep));
-  // leaning away from a deep one, the front leg comes up in front of him
-  const S = F.swing;
-  const u = clamp01((t - S.from) / (S.until - S.from));
-  const swung = smoothstep(S.only[0], S.only[1], deep);
-  front.up = S.up * H * swung * Math.sin(Math.PI * u) ** 2;
-  front.fwd += S.ahead * H * swung * smooth01(u * 2.5) * (1 - smooth01(u * 2.5 - 1.5));
 }

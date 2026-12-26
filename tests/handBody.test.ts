@@ -33,6 +33,9 @@ interface Frame {
   t: number;
   v: AthleteView;
   ball: THREE.Vector3;
+  /** the ball as it is drawn (world, m), and how far that is from where the play has it */
+  drawn: THREE.Vector3;
+  behind: number;
   at: (bone: string) => THREE.Vector3;
   way: (bone: string, x: number, y: number, z: number) => THREE.Vector3;
 }
@@ -79,7 +82,9 @@ function take(d: Take, see: (f: Frame) => void) {
     see({
       t: touch ? sim.simTime - touch.t : Math.min(sim.simTime - T, -1e-6),
       v,
-      ball: own((touch && sim.simTime - touch.t < DT * 1.5 ? touch.ev.point : sim.ball.rpos).clone()),
+      drawn: sim.ball.rpos.clone(),
+      behind: sim.ball.rpos.distanceTo(sim.ball.pos as THREE.Vector3),
+      ball: own(sim.ball.rpos.clone()),
       at: (b) => own(bones[b]!.getWorldPosition(new THREE.Vector3())),
       way: (b, x, y, z) => {
         const w = new THREE.Vector3(x, y, z).applyQuaternion(bones[b]!.getWorldQuaternion(new THREE.Quaternion()));
@@ -101,6 +106,45 @@ function touch(d: Take, look: (f: Frame) => void) {
   return e!;
 }
 const middle = (f: Frame, s: 'L' | 'R') => f.at(`hand${s}`).addScaledVector(f.way(`hand${s}`, 0, -1, 0), f.v.rig.dims.hand * 0.5);
+
+/** the drawn skin of the left hand and of the right one */
+function handSkin(v: AthleteView): { mesh: THREE.SkinnedMesh; points: number[] }[] {
+  let mesh!: THREE.SkinnedMesh;
+  v.root.traverse((o) => {
+    if ((o as THREE.SkinnedMesh).isSkinnedMesh) mesh ??= o as THREE.SkinnedMesh;
+  });
+  const bone = mesh.geometry.getAttribute('skinIndex');
+  return ['L', 'R'].map((s) => {
+    const tips = new Set(
+      ['index', 'middle', 'ring', 'thumb'].map((n) => mesh.skeleton.bones.indexOf(v.rig.bones[`${n}Tip${s}` as 'handL'] as THREE.Bone)),
+    );
+    return { mesh, points: Array.from({ length: bone.count }, (_, i) => i).filter((i) => tips.has(bone.getX(i))) };
+  });
+}
+/** how far off the ball's surface the nearest of it is (m) */
+function nearest({ mesh, points }: { mesh: THREE.SkinnedMesh; points: number[] }, ball: THREE.Vector3): number {
+  const p = new THREE.Vector3();
+  return Math.min(...points.map((i) => mesh.getVertexPosition(i, p).applyMatrix4(mesh.matrixWorld).distanceTo(ball))) - BALL.radius;
+}
+/** the middle of the body's weight: each part's share of it, and where along the part it is (Winter, Biomechanics and Motor Control of Human Movement) */
+function weight(f: Frame): THREE.Vector3 {
+  const out = new THREE.Vector3();
+  const part = (a: THREE.Vector3, b: THREE.Vector3, along: number, share: number) => out.addScaledVector(a.clone().lerp(b, along), share);
+  const mean = (b: string) =>
+    f
+      .at(`${b}L`)
+      .add(f.at(`${b}R`))
+      .multiplyScalar(0.5);
+  part(mean('upperArm'), mean('thigh'), 0.5, 0.497);
+  part(f.at('head'), f.at('head'), 0, 0.081);
+  for (const s of ['L', 'R']) {
+    part(f.at(`upperArm${s}`), f.at(`lowerArm${s}`), 0.436, 0.028);
+    part(f.at(`lowerArm${s}`), f.at(`hand${s}`), 0.682, 0.022);
+    part(f.at(`thigh${s}`), f.at(`shin${s}`), 0.433, 0.1);
+    part(f.at(`shin${s}`), f.at(`foot${s}`), 0.606, 0.061);
+  }
+  return out;
+}
 
 const mid: Take = { at: [0, 1.06, 0.18] };
 const low: Take = { at: [0, 0.89, 0.25] };
@@ -130,6 +174,46 @@ describe('a float taken with the hands: the hands (`CHARACTER.fingers`)', () => 
         }
       });
       expect(e.form).toBe('hands');
+    }
+  });
+
+  it('the ball is in the fingers, not over them: they touch it as it gets there, and go with it before it leaves them', () => {
+    for (const d of all) {
+      let on = 0;
+      take({ ...d, watch: 0.12 }, (f) => {
+        if (f.t < 0) return;
+        const off = Math.max(...handSkin(f.v).map((side) => nearest(side, f.drawn)));
+        // (a real one is held for about a twentieth of a second; one over the head leaves as the arms get to their full length)
+        if (f.t > DT * 1.5 && f.t < 0.028) expect(off, `${f.t.toFixed(3)} ${JSON.stringify(d)}`).toBeLessThan(0.01);
+        if (off < 0.01) on += DT;
+      });
+      expect(on, JSON.stringify(d)).toBeGreaterThan(d === deep ? 0.025 : 0.04);
+    }
+  });
+
+  it('the hands are up before the press, so late as it is they still get to the ball while it is there', () => {
+    for (const d of [mid, low, deep, right])
+      for (const lead of [0.13, 0.08]) {
+        let near = 9;
+        take({ ...d, lead, watch: 0.08 }, (f) => {
+          if (f.t >= 0) near = Math.min(near, Math.max(...handSkin(f.v).map((side) => nearest(side, f.drawn))));
+        });
+        expect(near, `${lead} ${JSON.stringify(d)}`).toBeLessThan(0.02);
+      }
+  });
+
+  it('in the hands or out of them, the ball is never seen to jump, and it is soon where the play has it', () => {
+    for (const d of all) {
+      let was: THREE.Vector3 | null = null;
+      let far = 0;
+      let last = 9;
+      take({ ...d, watch: 0.4 }, (f) => {
+        if (f.t > -0.05 && was) far = Math.max(far, f.drawn.distanceTo(was) / DT);
+        was = f.drawn.clone();
+        last = f.behind;
+      });
+      expect(far, JSON.stringify(d)).toBeLessThan((d.speed ?? 12) * 1.2);
+      expect(last, JSON.stringify(d)).toBeLessThan(1e-6);
     }
   });
 
@@ -250,18 +334,34 @@ describe('a float taken with the hands: the legs and the weight', () => {
     expect(end).toBeGreaterThan(0.44);
   });
 
-  it('a ball behind him is taken leaning away, and the front leg comes up off the floor to keep him from falling', () => {
-    let up = 0;
-    let lean = 0;
-    take({ at: [0, 1.15, -0.4], watch: 0.6 }, (f) => {
-      if (f.t < 0) return;
-      // (how far the one in front is over the one he stands on)
-      const [l, r] = [f.at('footL'), f.at('footR')];
-      up = Math.max(up, l.z > r.z ? l.y - r.y : r.y - l.y);
-      lean = Math.max(lean, f.at('hips').z - f.at('neck').z);
-    });
-    expect(lean).toBeGreaterThan(0.08);
-    expect(up).toBeGreaterThan(0.06);
+  it('a ball over his head is taken upright, and his weight going back is caught by a step: nobody hangs there leaning, or is pulled up again', () => {
+    for (const at of [
+      [0, 1.22, 0.1],
+      [0, 1.17, -0.22],
+      [0, 1.15, -0.4],
+    ] as Take['at'][])
+      for (const id of [0, 1, 2]) {
+        let heel = 0;
+        let met = 0;
+        take({ at, id, watch: 1.2 }, (f) => {
+          const what = `${f.t.toFixed(3)} ${JSON.stringify(at)} ${id}`;
+          const feet = [f.at('footL'), f.at('footR')];
+          const back = Math.min(...feet.map((p) => p.z));
+          // (on the floor: he goes back himself)
+          const spot = back - f.v.athlete.rpos.z;
+          if (f.t < 0) return void (met = spot);
+          heel = Math.min(heel, spot - met);
+          // the trunk no more than about ten degrees back
+          expect(f.at('neck').sub(f.at('hips')).normalize().z, what).toBeGreaterThan(-0.18);
+          // the weight between the back heel and the front toes
+          const w = weight(f).z;
+          expect(w, what).toBeGreaterThan(back - 0.05);
+          expect(w, what).toBeLessThan(Math.max(...feet.map((p) => p.z)) + 0.17);
+          // a step, not a leg in the air
+          expect(Math.max(...feet.map((p) => p.y)), what).toBeLessThan(0.25);
+        });
+        expect(heel, `${JSON.stringify(at)} ${id}`).toBeLessThan(-0.1);
+      }
   });
 
   it('caught going back under a low one he gets it up, sits down on the floor, and is up again', () => {

@@ -295,6 +295,24 @@ const BACK: Fall = {
   ],
 };
 
+/**
+ * The step back of one who took the ball with the hands. The ball did not hit him, his weight was only going that way: he stays tall
+ * and upright over it, and it is a short one
+ */
+const BACK_TALL: Fall = {
+  ...BACK,
+  save: [
+    [0.08, 0, 0.485, -0.01, -0.02, 0, 0, -0.02, 0, 0, 0],
+    [0.2, 0, 0.468, -0.02, -0.05, 0, 0, -0.05, 0, 0, 0],
+    [0.32, 0, 0.462, -0.03, -0.08, 0, 0, -0.09, 0, 0, 0],
+    [0.46, 0, 0.466, -0.03, -0.1, 0, 0, -0.13, 0, 0, 0],
+    [0.62, 0, 0.474, -0.02, -0.1, 0, 0, -0.16, 0, 0, 0],
+    [0.82, 0, 0.482, -0.01, -0.09, 0, 0, -0.18, 0, 0, 0],
+    [1.0, 0, 0.485, 0, -0.08, 0, 0, -0.18, 0, 0, 0],
+    [1.5, 0, 0.49, 0, -0.08, 0, 0, -0.18, 0, 0, 0],
+  ],
+};
+
 /** forward, over a ball met low in front: onto a knee and up again, or down onto both knees and the hands */
 const FRONT: Fall = {
   on: [0.05, 0.26],
@@ -367,7 +385,8 @@ const LUNGE: Fall = {
   ],
   floor: [],
 };
-const fallOf = (f: DigFall): Fall => (f.hands && f.way === 'front' ? KNEE : f.hands && f.way === 'side' ? LUNGE : FALLS[f.way]);
+const HANDS_FALLS: Record<DigFall['way'], Fall> = { side: LUNGE, back: BACK_TALL, front: KNEE };
+const fallOf = (f: DigFall): Fall => (f.hands ? HANDS_FALLS : FALLS)[f.way];
 
 export const newFallPose = (): FallPose => ({
   lat: 0,
@@ -473,9 +492,11 @@ export function fallFeet(
       if (t > up) [back.fwd, front.fwd] = [-0.03 * H, 0];
     } else {
       const to = -G.back * f.amount;
-      // (out of a ball taken with the hands he was on his way back already: the foot goes further, to stop him)
+      // (out of a ball taken with the hands: `BACK_TALL`)
       if (t > F.first) {
         back.fwd = moved + lerp(back.fwd - moved, to - F.back * (f.hands ? F.hands : 1) * H, much);
+        // (his weight comes down on it: flat)
+        back.heel = 0;
         under(back);
       }
       if (t > F.second) {

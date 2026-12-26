@@ -1267,7 +1267,8 @@ jump, the touch on their hands and the block shadow from your contact point.
   rolls there; how often it has seen where the defence stands goes by the
   level (`AI.softShot`). It does not lob one up for the defence: a tip that
   would hang to get over the block is a swing instead, unless the set was so
-  bad that getting it over is all that is left. The defence plays as it did.
+  bad that getting it over is all that is left (a Rec side does float them).
+  The defence plays as it did.
 * **A joust** ([decision record 0019](docs/adr/0019-a-joust-is-a-held-ball-only-on-the-net.md))
   is a ball held between two players over the net. The push lasts a moment, the
   better one wins, and the ball falls on the other side, where that team has
@@ -1317,8 +1318,9 @@ contact rules do not know it is there.
   men's teams do: the hands meet it in one place, just in front of the forehead and over it,
   the palms behind the ball and nearer together than for a set. They reach out for it, bring it in and
   send it on, the arms near straight after it. The legs do the rest: a deep squat, or a
-  knee on the floor, for a low or a short one, a lunge for a wide one, leaning away with the front leg
-  coming up for one behind you. Caught going back under a low one, you play it and sit down.
+  knee on the floor, for a low or a short one, a lunge for a wide one, tall and then a step back
+  for one over your head. The ball is in the fingers for a moment. Caught going back under a low
+  one, you play it and sit down.
   It is the surer way to pass a float: on time it goes to the target more often than one off the
   platform. That lasts up to about 55 km/h; harder than that it is never Perfect, and from about 65 km/h
   the fingers can't hold it: it is an overhand dig.

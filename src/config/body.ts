@@ -262,7 +262,7 @@ export const PLAYER = {
     behind: [0.05, -0.17],
     run: 0.24,
     low: [1.04, 0.9],
-    tall: 0.4,
+    tall: 0.62,
     back: 0.85,
     short: [0.17, 0.29],
     knee: 0.5,
