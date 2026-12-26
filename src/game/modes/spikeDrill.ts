@@ -80,6 +80,8 @@ export class SpikeDrill extends Mode {
   };
   private lastGrade: ContactEvent | null = null;
   private userTouched = false;
+  /** you swung at this rep's set and have not met it */
+  private whiffed = false;
   private tossed = false;
   /** the approach line's run is one the timing rings show (it gets to the ball) */
   private cued = false;
@@ -564,6 +566,7 @@ export class SpikeDrill extends Mode {
     g.judge.arm(g.ball);
     this.userTouched = false;
     this.lastGrade = null;
+    this.whiffed = false;
   }
 
   onContact(ev: ContactEvent): void {
@@ -571,9 +574,18 @@ export class SpikeDrill extends Mode {
     this.userTouched = true;
     this.lastGrade = ev;
     if (ev.grade) this.g.tutorial.noteContact(ev.grade, ev.note ?? '');
-    if (ev.grade === 'Miss') {
-      this.score += 0;
-    }
+  }
+
+  /**
+   * A swing that met nothing counts only at a ball that was there for you to hit: the set (as the
+   * setter, the coach's pass), before you have played it. A click during the toss leaves the ball
+   * to the setter, and one after your hit leaves the hit as it was.
+   */
+  onMiss(ev: ContactEvent): void {
+    if (ev.athlete !== this.g.me || this.phase !== 'live' || this.userTouched) return;
+    if (this.g.ball.lastTouch?.kind !== (this.position === 'S' ? 'feed' : 'set')) return;
+    this.whiffed = true;
+    this.g.tutorial.noteContact('Miss', ev.note ?? '');
   }
 
   onOutcome(o: Outcome): void {
@@ -627,7 +639,8 @@ export class SpikeDrill extends Mode {
           good = ev.grade === 'Perfect' || ev.grade === 'Good';
         }
       }
-    } else if (ev && ev.grade === 'Miss') {
+    } else if (ev || this.whiffed) {
+      // (`ev` here is a set held too long, a lift: a swing that met nothing is `whiffed`)
       label = 'WHIFF';
     }
     this.score += pts;

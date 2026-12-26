@@ -329,7 +329,6 @@ export class ServeDrill extends Mode {
     const g = this.g;
     if (ev.athlete === g.me) {
       if (this.phase !== 'toss') return;
-      // (a swing at a toss still going up is a Miss, and the lesson hears about it too)
       if (ev.grade) g.tutorial.noteContact(ev.grade, ev.note ?? '');
       if (ev.kind !== 'serve') return;
       this.kmh = ev.speed * 3.6;
@@ -349,6 +348,11 @@ export class ServeDrill extends Mode {
       const r = rateServe(p.rating, p.over);
       this.finish(r.rating, r.label);
     }
+  }
+
+  /** a swing at your toss that met nothing (one still going up): the lesson hears about it too */
+  onMiss(ev: ContactEvent): void {
+    if (ev.athlete === this.g.me && this.phase === 'toss') this.g.tutorial.noteContact('Miss', ev.note ?? '');
   }
 
   onOutcome(o: Outcome): void {

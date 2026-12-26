@@ -51,8 +51,13 @@ export interface SimulationHooks {
 /** the drill being played, as the simulation sees it */
 export interface SimDrill {
   step(dt: number): void;
-  /** a touch was resolved (a missed swing too). A clean one has armed the judge by now */
+  /** a touch was resolved. A clean one has armed the judge by now */
   onContact?(ev: ContactEvent): void;
+  /**
+   * A swing met no ball, whoever's ball it was. It is not a touch: the ball goes on as if nobody had
+   * swung, so it is told apart from one, and a drill that hears only touches plays on through it.
+   */
+  onMiss?(ev: ContactEvent): void;
   onOutcome(o: Outcome): void;
   passTarget?(a: Athlete): { x: number; y: number; z: number; apex: number };
   setOptions?(a: Athlete): SetOption[];
@@ -155,7 +160,8 @@ export class Simulation implements AiHost {
   /**
    * A touch was resolved. A clean one puts the rally in the judge's hands, then the drill hears of
    * it, then whoever runs the game: nobody who builds a simulation has to remember to do either.
-   * A missed swing, or a touch the ball did not leave (a lift), arms nothing.
+   * A missed swing, or a touch the ball did not leave (a lift), arms nothing. A lift is graded a
+   * Miss too, but it is a touch, and a fault: the drill hears of it as one.
    */
   private touched(ev: ContactEvent): void {
     this.hooks.touched?.(ev);
@@ -163,7 +169,8 @@ export class Simulation implements AiHost {
       this.judge.played(this.ball);
       this.judge.arm(this.ball);
     }
-    this.drill?.onContact?.(ev);
+    if (ev.grade === 'Miss' && !ev.fault) this.drill?.onMiss?.(ev);
+    else this.drill?.onContact?.(ev);
     this.hooks.contact(ev);
   }
 

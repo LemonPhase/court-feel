@@ -1016,8 +1016,15 @@ export const AI = {
    * on its last steps by then). The transition to it goes at the pace that is there by the time the
    * free ball comes down: their third touch about `play` m up, then a free ball's `flight` s over
    * the net (a free ball arcs to about 5 m: about 1.5 s). Our numbers, from the court.
+   *
+   * One of theirs going up calls it off if the ball comes within `meet` m of where their hand would
+   * be. It is wider than `hitterRead.reach`, which is for an AI hitter, who takes off right at the
+   * ball: a player takes off up to about 1 m from it and the aim assist carries them onto it. Your
+   * hits off a run-up that they took for a free ball first: 24 of 39 with 0.8 m here, 3 of 44 with
+   * 1.2, none of 106 with this. Past 2 m, a jump that gets nowhere near the ball keeps them in
+   * defence again (2026-12-26).
    */
-  freeRead: { offNet: 4.5, late: 0.6, run: 2.5, play: 1.0, flight: 1.4 },
+  freeRead: { offNet: 4.5, late: 0.6, run: 2.5, play: 1.0, flight: 1.4, meet: 1.6 },
   /**
    * Hearing a call. A team-mate sent to a ball who hears the libero call it ("MINE!") lets it go
    * `hear` s later: an auditory reaction (about 0.15 s) and the decision to give way. The setter then

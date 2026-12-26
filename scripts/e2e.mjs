@@ -1058,6 +1058,16 @@ phase('probes');
   );
   check(typeof r.st.fov === 'number', 'a stored setting of the wrong type falls back to its default', r.st);
   await r.close();
+  // the update's notes are on Home on every visit, the first one too
+  r = await probe("What's new on Home", '');
+  const news = await r.p.evaluate(() => {
+    const pill = document.querySelector('.home-news');
+    const inSight = pill.checkVisibility();
+    pill.click();
+    return { inSight, sheet: document.querySelector('.sheet').dataset.sheet, releases: document.querySelectorAll('.news-rel').length };
+  });
+  check(news.inSight && news.sheet === 'news' && news.releases > 1, "Home's What's new opens the notes of every release", news);
+  await r.close();
   // keyboard: game keys are left to the browser in the menu, captured in play
   r = await probe('keyboard', '');
   const keys = await r.p.evaluate(() => {

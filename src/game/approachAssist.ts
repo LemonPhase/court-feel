@@ -1,4 +1,4 @@
-import type * as THREE from 'three';
+import * as THREE from 'three';
 import { ASSIST, SIM } from '../config';
 import { wrapAngle } from '../core/mathx';
 import type { BallPredictor } from '../physics/predict';
@@ -123,9 +123,10 @@ export class ApproachAssist {
   private track: GhostSample[] = [];
   /** the way the perfect run is going as it plants (unit, xz): past the plant, the run goes on this way */
   private onward: { x: number; z: number } | null = null;
-  /** from the plant to the ball at contact in the plan (xz, m) and from the press to contact (s) */
+  /** from the plant to the hitting hand at the top of the plan's jump (xz, m) and from the press to then (s) */
   private reach: { dx: number; dz: number; dt: number } | null = null;
   private readonly at = { x: 0, y: 0, z: 0 };
+  private readonly hit = new THREE.Vector3();
   private key: unknown = undefined;
   private plannedAt = -Infinity;
   /** the hitting hand the run was planned for (a hand changed in Settings mid-run plans it again) */
@@ -237,17 +238,25 @@ export class ApproachAssist {
     this.key = target.key;
     this.plannedAt = now;
     this.hand = me.hand;
-    this.plan = p && p.error < ASSIST.approach.miss ? p : null;
+    // a ball they can't get to is no run to start. But a hitter already on their run never stops for
+    // it (a set that comes sooner than the run was timed for, called while they were still getting to
+    // their start): they run on as near it as they can get
+    // (one still waiting for their run to begin is not on it)
+    const running = !!this.plan && now >= this.plan.tStart && now < this.plan.tc;
+    // (no plan at all, a set too low for a full jump: the run from before the set goes on, and past its
+    // plant that run's reach is what the new ball is chased with)
+    if (!p && running) return;
+    this.plan = p && (running || p.error < ASSIST.approach.miss) ? p : null;
     this.track = this.plan ? ghostTrack(me, this.plan, now) : [];
     // the run's last step before the plant: the way it goes on past it
     const last = [...this.track].reverse().find((g) => g.t < (this.plan?.tPress ?? 0) && (g.moveX !== 0 || g.moveZ !== 0));
     const l = last ? Math.hypot(last.moveX, last.moveZ) : 0;
     this.onward = last && l > 0 ? { x: last.moveX / l, z: last.moveZ / l } : null;
     const plant = this.plan ? this.ghostAt(this.plan.tPress) : null;
-    this.reach =
-      this.plan && plant
-        ? { dx: this.plan.contact.x - plant.x, dz: this.plan.contact.z - plant.z, dt: this.plan.tc - this.plan.tPress }
-        : null;
+    // (where the hand gets to, not the ball: a run that can't get there would count its own miss as reach
+    // and stop short of the ball by it)
+    if (this.plan) me.idealContact(this.hit, this.plan.feet);
+    this.reach = this.plan && plant ? { dx: this.hit.x - plant.x, dz: this.hit.z - plant.z, dt: this.plan.tc - this.plan.tPress } : null;
   }
 
   /** where the perfect hitter is at `now`, and what they are told (past the plant: where it ended) */

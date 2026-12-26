@@ -44,7 +44,7 @@ import { HitterBrain } from './hitter';
 import { blockJump, MiddleBlocker } from './middle';
 import { Scout } from './scout';
 import { situationOf, type Situation } from './situation';
-import { BallRead } from './read';
+import { BallRead, hitterContact, hitterSeenUp } from './read';
 import { ServerBrain } from './server';
 import { aiSetterRead, SetterBrain, TIGHT_TOUCH } from './setter';
 
@@ -3366,22 +3366,33 @@ export class TeamAI {
    * the libero and the back-row outside split the court behind them (`FREE_BACK`). They walk: each
    * goes at the pace that has them there as the free ball comes down (their third touch about
    * `AI.freeRead.play` m up, then `AI.freeRead.flight` s over the net), and runs only if it would
-   * not be. The setter goes flat out, as on every release (`earlyTransition`). One of theirs loading
-   * or in the air for it (a swing after all) and the call is off: we defend it.
+   * not be. The setter goes flat out, as on every release (`earlyTransition`). One of theirs seen
+   * going up to meet it (a swing after all) and the call is off: we defend it. One who jumps where
+   * they can never meet it (`AI.freeRead.meet`) is no attack, and one who swung and missed has had
+   * theirs. (Turned down: anyone of theirs off the floor calls it off. A player's hopeless jump at a ball on its way over
+   * then kept the other team at the net: player report, 2026-12-26.)
    */
   private freeBallDefence(t: Touch, setJob: SetJob): void {
     const g = this.g;
     const now = g.simTime;
+    const pred = g.ball.ensurePrediction(g.env);
     // (one of theirs going up is a swing after all, and calls it off; not the one who played this
     // ball, a setter still coming down from a jump set: it can't touch it again)
-    for (const o of this.opponents?.players.values() ?? [])
-      if (o !== t.athlete && (o.state === 'load' || o.state === 'air')) {
+    let planting = false;
+    let missed = false;
+    for (const o of this.opponents?.players.values() ?? []) {
+      if (o === t.athlete) continue;
+      if (this.swungPast(o, t)) missed = true;
+      else if (o.state !== 'load' && o.state !== 'air') continue;
+      // (only starting to plant: too soon to tell where they will meet the ball, so nothing new is called)
+      else if (!hitterSeenUp(this.ai, o)) planting = true;
+      else if (hitterContact(this.ai, o, pred, now, this.fp, this.ai.freeRead.meet) > 0) {
         this.freeCall = false;
         return;
       }
-    if (!this.freeCall && !this.freeRead(t)) return;
+    }
+    if (!this.freeCall && (planting || !this.freeRead(t, missed))) return;
     this.freeCall = true;
-    const pred = g.ball.ensurePrediction(g.env);
     const third = pred.descendThrough(this.ai.freeRead.play, now);
     const due = (third > now ? third : now) + this.ai.freeRead.flight;
     setJob(this.players.get('S'), 'base', this.formSpot('offense', 'S'), true);
@@ -3390,15 +3401,29 @@ export class TeamAI {
   }
 
   /**
+   * `o` swung at the ball since the touch `t` and missed it, and we have seen the arm go through
+   * (`AI.reactionTime`). An arm that went through before this plant or jump (a player's click on the
+   * run-up) is not their swing at it: they are going up to hit it now.
+   */
+  private swungPast(o: Athlete, t: Touch): boolean {
+    const now = this.g.simTime;
+    const a = o.action ?? o.lastAction;
+    if (!a || a.kind !== 'swing' || !a.miss || a.contactT <= t.t || now - a.contactT < this.ai.reactionTime) return false;
+    return o.state !== 'load' && (o.state !== 'air' || a.contactT >= now - o.stateT);
+  }
+
+  /**
    * Their second ball, seen `AI.transition.read` s after it: can it only come back as a free ball?
    * No set: yes. A set: if it comes down to where a hitter meets it (`AI.blocking.attackY`) further than
    * `offNet` m off the net, or it is less than `late` s from there with nobody of theirs on an
    * approach (running at `AI.freeRead.run` m/s or more towards the net). A set that never goes up to
    * `hitY` (its peak, read on the first look at it) is too low to hit: free. One already below it
-   * again, unhit, has had its moment: no new call. What a defender sees: where the ball is going,
-   * how high and how far off the net, and whether anyone is coming for it.
+   * again, unhit, has had its moment: no new call, unless their hitter swung at it and missed
+   * (`missed`: the arm going through is what we see). One who went up and came down without a swing
+   * brings no call, as before: they may still play it. What a defender sees: where the ball is
+   * going, how high and how far off the net, and whether anyone is coming for it.
    */
-  private freeRead(t: Touch): boolean {
+  private freeRead(t: Touch, missed: boolean): boolean {
     const g = this.g;
     const now = g.simTime;
     if (now - t.t < this.ai.transition.read) return false;
@@ -3411,7 +3436,7 @@ export class TeamAI {
     }
     if (this.fpPeak < this.ai.blocking.attackY) return true;
     const th = pred.descendThrough(this.ai.blocking.attackY, now);
-    if (th < 0) return false;
+    if (th < 0) return missed;
     pred.posAt(th, this.fp);
     if (Math.abs(this.fp.z) > F.offNet) return true;
     if (th - now > F.late) return false;
