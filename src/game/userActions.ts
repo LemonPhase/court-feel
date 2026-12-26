@@ -190,7 +190,7 @@ export class UserActions {
     const wait = ASSIST.dive.wait * help - (g.simTime - d.at);
     let plan = low ? planDive(me.pos, me.vel, d.yaw, low, turn, wait) : { yaw: d.yaw, wait: 0, miss: 0, short: false };
     let lunge: Lunge | null = null;
-    if (floor && plan.short && plan.miss > CONTACT.pancake.arms) {
+    if (floor && plan.short && plan.miss > g.contact.pancakeFrom(me)) {
       // past both arms: on one, if the hand gets under the ball, or the arms are well short of it (it may still be scraped up) and that gets nearer
       const flat = planPancake(me, d.yaw, floor, turn, wait, help);
       if (flat.miss <= CONTACT.pancake.under / 2 || (plan.miss > g.contact.diveArms(me) + CONTACT.pancake.arms && flat.miss < plan.miss)) {

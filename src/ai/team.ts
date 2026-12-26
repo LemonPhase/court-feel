@@ -763,7 +763,7 @@ export class TeamPlayer implements Brain {
         const along = Math.max(0, (a.vel.x * dx + a.vel.z * dz) / (dl || 1));
         const wait = Math.max(0, T - PLAYER.diveDown - this.ai.dive.early);
         const floor = { x: pred.land.x, z: pred.land.z, t: pred.landT - now };
-        const far = dl - along * wait - diveReach(along, T - wait) > CONTACT.pancake.arms;
+        const far = dl - along * wait - diveReach(along, T - wait) > g.contact.pancakeFrom(a);
         const flat =
           reacted && far && floor.t >= PLAYER.pancake.down && floor.t <= this.ai.dive.flat
             ? planPancake(a, a.yaw, floor, Math.PI, 0, 1)

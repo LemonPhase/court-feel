@@ -914,6 +914,14 @@ export class ContactSystem {
     return this.passReach(a) + CONTACT.diveOut.reach;
   }
 
+  /**
+   * A dive goes down on one hand instead for a ball further than this past the middle of both arms (m). A float only past
+   * all they reach: where it comes down is not known to a hand's breadth, and both arms take it a metre off.
+   */
+  pancakeFrom(a: Athlete): number {
+    return CONTACT.pancake.arms + (this.host.ball.floating ? this.diveArms(a) : 0);
+  }
+
   /** how far `a`'s arms reach a ball on the feet (m): a hard-driven one gives a little more (a lunge), the same for everyone */
   private passReach(a: Athlete): number {
     return CONTACT.passRadius + this.passHelp(a) + clamp01((this.host.ball.speed() - 14) / 10) * CONTACT.digLunge;
