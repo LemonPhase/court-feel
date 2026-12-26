@@ -92,7 +92,10 @@ export class UserActions {
     return true;
   }
 
-  /** right mouse: set when the ball is dropping onto you, otherwise block */
+  /**
+   * right mouse, the hands: set when the ball is dropping onto you from your side, take a first ball
+   * from the other side overhand when it comes down onto your hands away from the net, otherwise block
+   */
   private rightButton(): boolean {
     const g = this.g;
     const me = g.me;
@@ -101,6 +104,10 @@ export class UserActions {
     if (me.action && me.action.kind === 'windup') return false;
     if (g.contact.wantsSet(me)) {
       g.contact.pressSet(me, g.inputTime());
+      return true;
+    }
+    if (g.contact.wantsHands(me)) {
+      g.contact.pressHands(me, g.simTime);
       return true;
     }
     me.startAction('block', g.simTime);
