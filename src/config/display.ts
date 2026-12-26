@@ -261,12 +261,13 @@ export const CHARACTER = {
    * (the share of the speed across the body), and never in a sprint. Each step pair covers what
    * the speed needs at `hz` pairs a second, between `min` and `max` body heights; the stance is at
    * least `width` body heights each side of the middle, and wider when the stride needs it so the
-   * closing foot stops `gap` body heights short of the other. The feet stay low: `lift` body
-   * heights. `rate` (1/s) is how fast the legs change from one way of moving to the other.
+   * closing foot stops `gap` body heights short of the other, and never nearer than `close` when the
+   * speed changes on the way. The feet stay low: `lift` body heights. `rate` (1/s) is how fast the
+   * legs change from one way of moving to the other.
    * Coaching: a lateral move of a step or two is a side step with the chest to the ball (see
    * `AI.footwork`); cosmetic only, decision record 0008.
    */
-  shuffle: { from: 0.55, full: 0.85, hz: 3, min: 0.2, max: 0.5, width: 0.13, gap: 0.08, lift: 0.025, rate: 10 },
+  shuffle: { from: 0.55, full: 0.85, hz: 3, min: 0.2, max: 0.5, width: 0.13, gap: 0.08, close: 0.13, lift: 0.025, rate: 10 },
   /**
    * The crossover: a sprint across the body (a defender going flat out to its read, facing the
    * ball) is run with the legs crossing, so the hips open towards the way, up to `hips` rad, while
@@ -343,6 +344,72 @@ export const CHARACTER = {
     runTwist: 0.16,
     walkArm: { y: -0.3, swing: 0.045 },
     runArm: { y: -0.17, swing: 0.13, z: 0.03, up: 0.06 },
+  },
+  /**
+   * A foot on the floor stays where it is (`footing.ts`), walking, running, side-stepping, setting off,
+   * stopping and turning: it is put down ahead and the body goes over it. (Before, each foot followed a
+   * path drawn about the body: 11% of the time a foot was on the floor its sole moved faster than
+   * 0.45 m/s, in two all-AI Mini Rallies of 300 s.) How long and how often the steps are is `gait`'s
+   * and `shuffle`'s. By eye on film strips unless it says otherwise. Drawn only.
+   * - Setting off: a player is under way from `go` m/s, until slower than `still`. The foot left behind
+   *   goes first, and its first step, half as long, takes `first` of a step's time. Slower than `stride`
+   *   m/s the feet come down more and more as they will stand.
+   * - A step: over in `quickest` s at the least, or as long as the foot needs at `fastest` m/s (over the
+   *   whole step); one under way changes its time by `hurry` s a second at most. It comes down half a
+   *   stance ahead of the body, less `behind` s of its way (a runner lands nearer under the body than
+   *   that), and `early` s of its way short of as far as the leg reaches, or it would hang there. It
+   *   goes after a new spot at `aim` (1/s) half way through, quicker before and slower after, and is
+   *   over it `over` of the way through: coming down, it no longer moves along the floor. A spot that
+   *   changes takes the foot with it at `shift` m/s at the most: no step stops in mid-air. `push`: how
+   *   quickly it goes off the floor. A foot the body has left behind goes after it in `late` s (on
+   *   the move, in a step's own time), and the other one, if it is still in the air, is down within `drop` s or a run's own flight, the longer of
+   *   the two, as far as a leg is quick enough: the body does not hang in the air.
+   * - In the air: up and down at `raise` m/s at most, never lower than `clear` body heights (walkers
+   *   clear the floor by 1-2 cm), the toes turning to where they should be at `roll` (1/s).
+   * - Turning: the body turns up to `give` rad over a foot before the foot goes with it, on its ball at
+   *   `spin` rad/s at most with the heel `turnHeel` rad up. Standing, a foot `turnStep` rad off steps round.
+   * - The leg run out: straight from `straight` of its length (a hair short of locked), the heel comes
+   *   up from `soft` of it on, at `rise` rad/s (no more than `jerk` rad at once past that: sooner than
+   *   that the foot leaves the floor), as far as `toes` rad; a foot out in front, the toes up to `heel`.
+   *   Down from a jump on the balls of the feet, the heels come down at `landed` (1/s).
+   * - The other foot: passing it, a foot goes round, `apart` foot lengths from middle to middle, from
+   *   `pass[0]` foot lengths ahead or behind to `pass[1]`, at `round` m/s. Running across the body
+   *   the same leg goes on passing in front, until `across` of the way is ahead or back.
+   */
+  footing: {
+    go: 0.5,
+    still: 0.35,
+    first: 0.7,
+    stride: 1.1,
+    quickest: 0.12,
+    fastest: 9,
+    hurry: 0.4,
+    behind: 0.025,
+    early: 0.02,
+    aim: 14,
+    over: 0.96,
+    shift: 4,
+    push: 0.6,
+    late: 0.16,
+    drop: 0.08,
+    raise: 6,
+    clear: 0.012,
+    roll: 20,
+    give: 0.5,
+    spin: 14,
+    turnHeel: 0.12,
+    turnStep: 0.35,
+    straight: 0.995,
+    soft: 0.97,
+    rise: 14,
+    jerk: 0.15,
+    toes: 1.1,
+    heel: 0.25,
+    landed: 30,
+    apart: 0.33,
+    pass: [1.1, 0.5] as [number, number],
+    round: 3,
+    across: 0.2,
   },
   /**
    * Nobody waits flat-footed with a ball in play: an AI player standing in the ready stance takes
@@ -568,12 +635,11 @@ export const CHARACTER = {
      * After the touch the legs finish their drive `legsSlow` times as long as the arms' push (the legs
      * are slower than the arms). With the heels up the hips rise `heelHips` of the heels' lift: a hair
      * short of straight, the knees never lock. A heel goes up and down at `heelRate` (1/s), the foot
-     * pivoting on its ball, `toeLever` of the foot in front of the ankle. By eye.
+     * pivoting on its ball. By eye.
      */
     legsSlow: 1.3,
     heelHips: 0.9,
     heelRate: 25,
-    toeLever: 0.75,
     /**
      * The trunk: upright in the window, the chest up (`chest`, rad, back); on the push it leans `lean`
      * (rad) towards a long front set and the hips go `shift` (body heights) that way; a back set arches,
@@ -816,7 +882,9 @@ export const CHARACTER = {
      * further from a foot than the `leg` (this share of its length) is long: the far one is pulled along the floor after it.
      * To a ball at the shins the foot lands `low` short of it instead: that one is played inside the knee, not over the thigh.
      * Down low on the run a foot swings through `skim` of its height off the floor: there is no room for more under the hips.
-     * Off into a run it goes at `swing` m/s at the most
+     * Run into, the steps are short, a foot no further than `trail` body heights behind the hips. No foot leaves the floor in the
+     * `last` s before the ball (less and less of that as the run is `straight` ahead, from the first cosine to the second), the feet
+     * end no more than `wide` body heights apart, and the body has stopped `brakes` s after the touch
      */
     step: {
       time: 0.17,
@@ -831,7 +899,11 @@ export const CHARACTER = {
       home: 0.28,
       leg: 0.985,
       skim: 0.3,
-      swing: 9,
+      trail: 0.26,
+      last: 0.18,
+      straight: [0.75, 0.95] as const,
+      wide: 0.58,
+      brakes: 0.06,
     },
     /**
      * An ankle bends no further than `bend` (rad, the shin forward over the foot): from there on the heel comes up, at `rate`
