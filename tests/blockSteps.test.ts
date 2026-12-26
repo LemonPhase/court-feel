@@ -363,7 +363,7 @@ it('called to block in the middle of a run along the net, the hips come round no
         was = hips;
       }
     }
-  expect(most).toBeLessThan(12);
+  expect(most).toBeLessThan(CHARACTER.blockRun.hips + 1);
 });
 
 describe("a blocker's feet, every frame of a rally", () => {
