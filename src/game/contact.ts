@@ -536,7 +536,7 @@ export class ContactSystem {
     const dc = Math.hypot(bp.x - this._p.x, bp.y - this._p.y, bp.z - this._p.z);
     const reach = this.reach(a);
     const stretch = CONTACT.spikeReachStretch + h.aimAssist(a) * ASSIST.reachBonus;
-    const lastTouchedBySelf = ball.lastTouch?.athlete === a && h.simTime - ball.lastTouch.t < 1.0;
+    const lastTouchedBySelf = ball.lastTouch?.athlete === a && h.simTime - ball.lastTouch.t < CONTACT.ownBallGap;
     // a toss still on its way up: the hand goes through under it
     const tossRising = this.ownToss(a) && ball.vel.y > SERVE.tossRising;
     if (!ball.active || dc > stretch || lastTouchedBySelf || tossRising) {
