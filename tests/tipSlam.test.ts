@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { BLOCK, SIM } from '../src/config';
+import { BLOCK, SIM, TIMING } from '../src/config';
 import type { Athlete } from '../src/game/athlete';
 import { idleIntent } from '../src/game/intent';
 import { scene, type Scene } from './scene';
@@ -28,12 +28,29 @@ interface Play {
   /** where along the net (m) from your hands the ball comes, and how long (s) it is on its way down to the floor */
   x?: number;
   time?: number;
+  /** how you stand: off the net (m), and turned away from it (rad) */
+  z?: number;
+  yaw?: number;
+  /** the hands hidden, and when the block button goes down, after the jump (s) */
+  hide?: boolean;
+  blocks?: number;
 }
 
 function play(o: Play = {}) {
-  const { press = 0.06, again = Infinity, letGo = Infinity, kind = 'tip', x = 0, time = 0.9 } = o;
+  const {
+    press = 0.06,
+    again = Infinity,
+    letGo = Infinity,
+    kind = 'tip',
+    x = 0,
+    time = 0.9,
+    z = 0.45,
+    yaw = 0,
+    hide = false,
+    blocks = BLOCKS,
+  } = o;
   const s: Scene = scene({ dice: { roll: 0.5 }, hooks: { aimTargetFor: (a: Athlete, out: THREE.Vector3) => out.set(a.pos.x, 0, -4) } });
-  const me = s.athlete('MB', 1, { x: 0, z: 0.45, yaw: 0 }, { user: true });
+  const me = s.athlete('MB', 1, { x: 0, z, yaw }, { user: true });
   const hitter = s.athlete('OH', -1, { x, z: -1.3, yaw: Math.PI });
   s.send({ from: { x: x + 2, y: 2.4, z: -1 }, to: { x, y: 3, z: -0.8 }, time: 1.4 }, { athlete: null, kind: 'set', side: -1 });
   const seat = s.sim.seats[0];
@@ -46,9 +63,10 @@ function play(o: Play = {}) {
     const hands = idleIntent();
     if (f === at(JUMP)) hands.pressed.push('jump');
     if (f === at(JUMP + 0.3)) hands.released.push('jump');
-    if (f === at(JUMP + BLOCKS)) hands.pressed.push('block');
+    if (f === at(JUMP + blocks)) hands.pressed.push('block');
+    if (hide && f === at(JUMP + blocks) + 2) hands.keys.push('Digit4');
     const off = f >= at(HIT + press + letGo);
-    if (f >= at(JUMP + BLOCKS) && !off) hands.held.push('block');
+    if (f >= at(JUMP + blocks) && !off) hands.held.push('block');
     if (f === at(HIT + press + letGo)) hands.released.push('block');
     const since = f - at(HIT + press);
     if (since === 0 || (since > 0 && since % at(again) === 0 && me.state === 'air')) {
@@ -64,6 +82,7 @@ function play(o: Play = {}) {
       );
     seat.hear(FRAME, hands);
     for (let i = 0; i < STEPS; i++) {
+      if (yaw) me.yaw = yaw;
       s.step();
       const act = me.action;
       if (act?.slam && act.heldT !== undefined && !act.resolved) held += 1 / SIM.hz;
@@ -120,10 +139,21 @@ describe('a blocker hits a tip down', () => {
   });
 
   it('it ends the block: the hands are down by the shoulders by the time they land, where a plain block still has them up', () => {
-    const { me, folded } = play({ press: -0.3 });
-    expect(folded).toBeGreaterThan(0.9);
+    // (missed, or as late as a tip still leaves time to land from)
+    for (const press of [-0.3, 0.06, 0.12]) expect(play({ press }).folded, `pressed ${press}`).toBeGreaterThan(0.9);
+    const { me } = play({ press: -0.3 });
     expect(play({ press: 5 }).folded).toBe(0);
     expect(me.lastAction?.slam).toBeDefined();
     expect(me.lastAction?.miss).toBe(true);
+  });
+
+  it('it takes a block to do it: not from off the net, not turned away from it, not with the hands hidden or still down', () => {
+    for (const o of [{ z: 1.6 }, { yaw: Math.PI / 2 }, { hide: true }]) {
+      const r = play(o);
+      expect(r.me.lastAction?.slam, JSON.stringify(o)).toBeUndefined();
+    }
+    // (both buttons at once as the tip is there: the arms need their time to come up)
+    const late = play({ blocks: HIT - JUMP + 0.06, press: 0.06 });
+    expect(late.me.lastAction?.contactT ?? Infinity).toBeGreaterThan(HIT + 0.06 + TIMING.blockArmTime - 1e-6);
   });
 });

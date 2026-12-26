@@ -399,6 +399,8 @@ export class AthleteView {
   private netSit = 0;
   /** next arm update copies targets directly (camera toggle) */
   private snapArms = false;
+  /** how far each hand is on its way to a tip the block hits down */
+  private readonly slamW = [0, 0];
   onFootstep: ((a: Athlete, speed: number) => void) | null = null;
   /** height of the net's top edge (the game keeps it current): hands stay off the net below it */
   netTop: number = COURT.netHeightMen;
@@ -2359,6 +2361,11 @@ export class AthleteView {
             ikWorld.addScaledVector(_b.sub(a.pos).add(a.rpos).sub(this.shoulderWorld(s, _f3)), -p * hide);
             pole.lerp(_a, p * smooth01(hide / BLOCK.shape.hide.back));
             mixShape(shape, SH.relaxed, p * hide);
+            // (and the arms are down there when the block is over, not on their way from over the head)
+            _b.subVectors(ikWorld, this.shoulderWorld(s, _f3));
+            this.worldToBody(_b, _b);
+            _b.x *= s;
+            w.lerp(_b, p * hide);
           }
         } else mixShape(shape, SH.firm, p);
       }
@@ -2586,7 +2593,7 @@ export class AthleteView {
       }
 
       // a tip hit down by the block: the hands over the ball and down with it
-      const slam = act?.slam ? this.slamHand(act, s, tr, _g2) : 0;
+      const slam = this.slamHand(act, s, tr, dt, _g2);
       if (slam > 0) {
         ikBlend = ikWorld ? lerp(ikBlend, 1, slam) : slam;
         ikWorld = ikWorld ? _g2.lerp(ikWorld, 1 - slam) : _g2;
@@ -2671,7 +2678,7 @@ export class AthleteView {
       const whips =
         (plays && rate >= 80 && !this.hit.lets && !act?.joust) ||
         (joust >= 1 && !act?.resolved) ||
-        slam > 0 ||
+        slam >= 1 ||
         this.snapArms ||
         this.hideHead ||
         (this.sm.on && !!act?.resolved && !this.setFree[i]);
@@ -3217,13 +3224,19 @@ export class AthleteView {
    * A hand of a blocker that hits a tip down (`BLOCK.slam`): where its wrist goes (`out`), how much of the way there it is (0..1), and
    * `_handFore` and `_handPalm` turned that much too. Up behind the ball, over the top of it while it is on the hands, and down with it
    */
-  private slamHand(act: Action, s: number, tr: number, out: V): number {
+  private slamHand(act: Action | null, s: number, tr: number, dt: number, out: V): number {
     const S = CHARACTER.slam;
     const a = this.athlete;
-    if (act.contactT < 0 || act.miss || (act.slam !== 'two' && s !== (act.slam === 'left' ? -1 : 1))) return 0;
-    const gone = act.resolved ? tr - act.contactT : -1;
+    const i = s < 0 ? 0 : 1;
+    if (!act?.slam) return (this.slamW[i] = 0);
+    const gone = act.resolved && !act.miss ? tr - act.contactT : -1;
     const from = act.heldT ?? act.contactT;
-    const w = smooth01((tr - act.slamT!) / clamp(from - act.slamT!, 1 / SIM.hz, S.up)) * (1 - smoothstep(S.off[0], S.off[1], gone));
+    // on its way from the moment there is a ball for this hand (it may only be tipped after the press), and there with it
+    const its = act.contactT >= 0 && !act.miss && (act.slam === 'two' || s === (act.slam === 'left' ? -1 : 1));
+    const on = this.slamW[i];
+    if (!its) this.slamW[i] = approach(on, 0, dt / S.up);
+    else if (from - tr < S.up) this.slamW[i] = lerp(on, 1, clamp01(dt / Math.max(dt, from - tr)));
+    const w = smooth01(this.slamW[i]) * (1 - smoothstep(S.off[0], S.off[1], gone));
     if (w <= 0) return 0;
     out.copy(act.heldT !== undefined && gone < 0 && a.ballPos ? a.ballPos : act.contactPoint);
     const back = a.side;

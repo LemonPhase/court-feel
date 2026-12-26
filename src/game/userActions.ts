@@ -143,9 +143,10 @@ export class UserActions {
   /** once a frame, before the drill reads its calls: while you block, 1 to 4 are the block's shape (the same key again: the plain block) */
   shapeBlock(): void {
     const me = this.g.me;
-    if (me.action?.kind !== 'block' || me.action.slam) return;
+    if (me.action?.kind !== 'block') return;
+    // (a block that has gone for a tip has no shape any more, but the keys are still its own)
     const shape = this.shapeKey();
-    if (shape) me.blockShape = me.blockShape === shape ? null : shape;
+    if (shape && !me.action.slam) me.blockShape = me.blockShape === shape ? null : shape;
   }
 
   /** the shape whose key went down, if one did (all of them are taken) */

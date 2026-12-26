@@ -346,7 +346,7 @@ export const RECEIVE_DRILL = {
  *   their floor is drawn for hands reaching `handsAboveNet` m over the tape.
  * - `feed.setterApexAbove`: as the setter you attack the coach's toss, which tops out this much
  *   higher than a set to that lane would.
- * - `tight`: with tight sets on (key J), how far (m) off the net's plane every set is aimed: a ball
+ * - `tight`: with tight sets on (key T), how far (m) off the net's plane every set is aimed: a ball
  *   to tip over the hands or to joust (`CONTACT.joust.net`), the setter's own miss on top.
  * - `guide`: a set that tops out less than `fastSetApex` m over your contact needs the run to
  *   start before the set, so its run is planned from the pass (729d7bb, 2026-11-02, with the set

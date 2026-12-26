@@ -410,8 +410,10 @@ export class Effects {
           if (e.grade === 'Perfect' || e.grade === 'Good') g.crowd(user ? 1.0 : 0.5, true);
           break;
         }
-        const stuff = e.quality >= 0.7;
-        const v = g.views.get(e.athlete);
+        // (a tip hit down is no stuffed spike: a light slap, and no light on the palms, both of them on the ball you watch go down)
+        const slam = !!e.athlete.action?.slam;
+        const stuff = e.quality >= 0.7 && !slam;
+        const v = slam ? undefined : g.views.get(e.athlete);
         // a block of their serve: the referee's whistle, at once
         if (e.fault) this.audio.whistle();
         // the spray where the ball met the hand; the ball itself (held for the hit-stop) at its centre
@@ -432,7 +434,7 @@ export class Effects {
             g.ball.holdDrawn(p.x, p.y, p.z);
           }
         }
-        if (stuff) g.crowd(user ? 1.0 : 0.5, true);
+        if (stuff || slam) g.crowd(user ? 1.0 : 0.5, true);
         break;
       }
       case 'pass':

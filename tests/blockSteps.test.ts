@@ -383,7 +383,8 @@ describe("a blocker's feet, every frame of a rally", () => {
       if (stepped && a.state === 'ground' && turned > 12) faults.flips++;
       soles.forEach((s, i) => {
         if (stepped && s.low < -0.008) faults.under++;
-        if (s.way.angleTo(was[i].way) > 0.5) faults.snaps++;
+        // (one who throws themselves after a tip as they land: those are a dive's feet, not a block's)
+        if (a.state !== 'dive' && s.way.angleTo(was[i].way) > 0.5) faults.snaps++;
         if (!stepped || s.low > 0.006 || was[i].low > 0.006) return;
         const end = s.toe.y < s.heel.y + 0.004 ? 'toe' : 'heel';
         if (s[end].distanceTo(was[i][end]) > 0.012) faults.slides++;

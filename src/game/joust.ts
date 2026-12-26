@@ -27,6 +27,8 @@ export interface Joust {
   out: V3;
   /** how far off each one's push was (s, + late; null: they only held the hands up), `by` first */
   off: [number | null, number | null] | null;
+  /** carried by one player: it was too far off the net to begin with, not that nobody pushed back */
+  far?: boolean;
 }
 
 /** the ball is where a player in the air can get a joust's hands to it */
@@ -67,7 +69,15 @@ export function winChance(ours: number, theirs: number): number {
  * the net by a `swipe` that won (`dir` along x: out past the sideline it is nearer to), on to the
  * swiper's own side of the antenna; or, with nobody clearly stronger, squeezed up.
  */
-export function joustRelease(won: 1 | -1, clear: number, form: JoustForm, x: number, aimX: number, roll: number, out: V3): 'down' | 'swipe' | 'up' {
+export function joustRelease(
+  won: 1 | -1,
+  clear: number,
+  form: JoustForm,
+  x: number,
+  aimX: number,
+  roll: number,
+  out: V3,
+): 'down' | 'swipe' | 'up' {
   const J = CONTACT.joust;
   if (clear < J.squeeze) {
     out.x = (roll - 0.5) * J.up.side;

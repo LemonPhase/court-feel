@@ -11,24 +11,28 @@ const MEET = 0.62;
 // (the set comes nearly straight down: one still flying along the net is met on its way past the hitting hand)
 
 /** you tip a set that comes down `across` m to your hitting side of the middle of the body */
-function tip(across: number, hand: 1 | -1 = 1, o: { taps?: 1 | 2; hold?: number; roll?: number } = {}) {
-  const { taps = 1, hold = 0.034, roll = 0.5 } = o;
+function tip(across: number, hand: 1 | -1 = 1, o: { taps?: 1 | 2; hold?: number; roll?: number; late?: number } = {}) {
+  const { taps = 1, hold = 0.034, roll = 0.5, late = 0 } = o;
   const s = scene({ dice: { roll }, hooks: { aimTargetFor: (_, out) => out.set(0.5, 0, -2.4) } });
   const me = s.athlete('OH', 1, { x: 0, z: 1.05, yaw: 0 }, { user: true });
   me.hand = hand;
   const seat = s.sim.seats[0];
   const at = JUMP + MEET;
-  s.send({ from: { x: (across + 0.25) * hand, y: 2.4, z: 0.9 }, to: { x: across * hand, y: 3, z: 0.85 }, time: at }, { athlete: null, kind: 'set', side: 1 });
+  s.send(
+    { from: { x: (across + 0.25) * hand, y: 2.4, z: 0.9 }, to: { x: across * hand, y: 3, z: 0.85 }, time: at },
+    { athlete: null, kind: 'set', side: 1 },
+  );
   const F = 1 / SIM.hz;
   let other: boolean | undefined;
   let shot: string | undefined;
+  let err = 0;
   for (let f = 0; f < 200; f++) {
     const now = s.sim.simTime;
     const near = (t: number) => Math.abs(now - t) < F / 2 + 1e-9;
     const p = idleIntent();
     if (near(JUMP)) p.pressed.push('jump');
     if (near(JUMP + 0.3)) p.released.push('jump');
-    const press = at - 0.12 - hold;
+    const press = at - 0.12 - hold + late;
     for (let i = 0; i < taps; i++) {
       if (near(press - i * 0.08)) p.pressed.push('attack');
       if (near(press - i * 0.08 + hold)) p.released.push('attack');
@@ -36,9 +40,9 @@ function tip(across: number, hand: 1 | -1 = 1, o: { taps?: 1 | 2; hold?: number;
     if (now > press && now < press + hold) p.held.push('attack');
     seat.hear(F, p);
     s.step();
-    if (me.action?.kind === 'swing') [other, shot] = [!!me.action.other, me.action.shot];
+    if (me.action?.kind === 'swing') [other, shot, err] = [!!me.action.other, me.action.shot, me.action.err];
   }
-  return { other, shot, ev: s.touches.find((t) => t.ev.athlete === me)?.ev, target: s.outcomes[0]?.o };
+  return { other, shot, err, ev: s.touches.find((t) => t.ev.athlete === me)?.ev, target: s.outcomes[0]?.o };
 }
 
 describe('a tip with the other hand', () => {
@@ -75,8 +79,17 @@ describe('a tip with the other hand', () => {
     expect(tip(0.15, 1, { taps: 2 }).shot).toBe('roll');
   });
 
-  it('it reaches no further than the hand it stands in for, give or take a hand', () => {
-    expect(tip(-0.75).ev?.grade ?? 'Miss').toBe('Miss');
-    expect(CONTACT.soft.other.reach).toBeLessThan(CONTACT.spikeReach);
+  it('it reaches a ball just outside its own shoulder and no further', () => {
+    expect(tip(-0.42).ev?.grade).not.toBe('Miss');
+    expect(tip(-0.55).ev?.grade ?? 'Miss').toBe('Miss');
+  });
+
+  it('late is late with either hand', () => {
+    for (const late of [0.1, 0.13, 0.16]) {
+      const [off, own] = [tip(-0.2, 1, { late }), tip(0.17, 1, { late })];
+      expect(off.other).toBe(true);
+      expect(off.err, `${late} s`).toBeCloseTo(own.err, 2);
+    }
+    expect(tip(-0.2, 1, { late: 0.16 }).ev?.grade).not.toBe('Perfect');
   });
 });

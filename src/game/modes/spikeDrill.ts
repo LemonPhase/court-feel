@@ -139,7 +139,10 @@ export class SpikeDrill extends Mode {
     this.tight = !this.tight;
     if (this.tight && this.blockLevel === 0) this.setBlock(1);
     this.setTitle();
-    this.g.hud.message(this.tight ? `Tight sets: ${kbd('LMB')} + ${kbd('RMB')} on the ball to joust` : 'Tight sets off', SPIKE_DRILL.say.block);
+    this.g.hud.message(
+      this.tight ? `Tight sets: ${kbd('LMB')} + ${kbd('RMB')} on the ball to joust` : 'Tight sets off',
+      SPIKE_DRILL.say.block,
+    );
   }
 
   setBlock(level: BlockLevel): void {

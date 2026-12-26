@@ -15,14 +15,22 @@ const JUMP = 0.2;
 const HIT = 0.82;
 
 /** you block at the net and go for a tip `x` m from your hands, `press` s after it left theirs */
-function drawn(x = 0, press = 0.06) {
+function drawn(x = 0, press = 0.06, drift = 0) {
   const s = scene({ dice: { roll: 0.5 }, hooks: { aimTargetFor: (a, o) => o.set(a.pos.x, 0, -4) } });
   const me = s.athlete('MB', 1, { x: 0, z: 0.45, yaw: 0 }, { user: true });
   const hitter = s.athlete('OH', -1, { x, z: -1.3, yaw: Math.PI });
   s.send({ from: { x: x + 2, y: 2.4, z: -1 }, to: { x, y: 3, z: -0.8 }, time: 1.4 }, { athlete: null, kind: 'set', side: -1 });
   const v = new AthleteView(me, makeKit(0, false, 2));
   const bone = (n: 'handL' | 'handR' | 'upperArmL') => v.rig.bones[n].getWorldPosition(new THREE.Vector3());
-  const out: { t: number; hands: THREE.Vector3[]; shoulder: number; ball: THREE.Vector3; held: boolean; feet: THREE.Vector3 }[] = [];
+  const out: {
+    t: number;
+    hands: THREE.Vector3[];
+    shoulder: number;
+    ball: THREE.Vector3;
+    held: boolean;
+    feet: THREE.Vector3;
+    air: boolean;
+  }[] = [];
   let at = HIT + press + 0.1;
   for (let f = 0; f < 220; f++) {
     const now = s.sim.simTime;
@@ -37,6 +45,7 @@ function drawn(x = 0, press = 0.06) {
     if (near(HIT)) s.send({ from: { x, y: 3, z: -0.75 }, to: { x, y: 0.1, z: 2 }, time: 0.9 }, { athlete: hitter, kind: 'tip', side: -1 });
     s.sim.seats[0].hear(F, p);
     s.step();
+    if (me.state === 'air') me.vel.x = drift;
     const { ball } = s.sim;
     ball.interpolate(1, false);
     me.interpolate(1);
@@ -54,6 +63,7 @@ function drawn(x = 0, press = 0.06) {
       ball: ball.rpos.clone(),
       held,
       feet: me.rpos.clone(),
+      air: me.state === 'air',
     });
   }
   return { out: out.map((o) => ({ ...o, t: o.t - at })), me };
@@ -79,25 +89,30 @@ describe('a tip hit down, drawn', () => {
     expect(o.hands[0].distanceTo(o.ball)).toBeGreaterThan(0.35);
   });
 
-  it('that was the block: half a second later the hands are down at the shoulders, hit or missed', () => {
+  it('that was the block, hit or missed: the hands are down at the shoulders before the feet are on the floor, and stay down', () => {
     for (const press of [0.06, -0.24]) {
       const { out } = drawn(0, press);
-      const o = out.find((q) => q.t > 0.5)!;
-      for (const h of o.hands) expect(h.y).toBeLessThan(o.shoulder + 0.25);
+      const last = out.map((q) => q.air).lastIndexOf(true);
+      for (const o of out.slice(last, last + 30))
+        for (const h of o.hands) expect(h.y - o.shoulder, `pressed ${press}, at ${o.t.toFixed(3)}`).toBeLessThan(0.12);
     }
   });
 
   it('no arm jumps on the way, whichever hand it is', () => {
     // (the most a drawn hand does on its body, and 2 m/s for the body under it)
     const most = (CHARACTER.limbs.hand + 2) / SIM.hz;
-    for (const [x, press] of [
+    for (const [x, press, drift = 0] of [
       [0, 0.06],
       [0.36, 0.06],
       [-0.36, 0.06],
       [0, 0.12],
       [0, -0.24],
+      // (pressed before the tip, so the ball is only known on the way, and drifting past it)
+      [0, -0.06],
+      [0.36, -0.1],
+      [0.3, 0.06, 0.5],
     ]) {
-      const { out } = drawn(x, press);
+      const { out } = drawn(x, press, drift);
       for (let i = 60; i < out.length; i++)
         for (const j of [0, 1]) {
           const d = out[i].hands[j]

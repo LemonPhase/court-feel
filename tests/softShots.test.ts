@@ -21,7 +21,15 @@ function send(shot: SoftShot, off: number, depth: number, hands: HandsUp[] = [],
   const w = { x: 0, y: 0, z: 0 };
   softLaunch(shot, p0, across, -depth, T, v, w);
   const net = netClearance(p0, v, w)!;
-  return { T, v, w, speed: Math.hypot(v.x, v.y, v.z), rise: Math.atan2(v.y, Math.hypot(v.x, v.z)), net: net.y, peak: softPeak(p0, v, w, T) };
+  return {
+    T,
+    v,
+    w,
+    speed: Math.hypot(v.x, v.y, v.z),
+    rise: Math.atan2(v.y, Math.hypot(v.x, v.z)),
+    net: net.y,
+    peak: softPeak(p0, v, w, T),
+  };
 }
 
 /** a block across from the ball, its hands this high */
@@ -102,7 +110,8 @@ function tap(...taps: number[]) {
       const hands = idleIntent();
       if (f === 5) hands.pressed.push('jump');
       if (f === 41) hands.released.push('jump');
-      if (f === 30) s.send({ from: { x: 0.3, y: 3.4, z: 0.9 }, to: { x: 0.18, y: 3.05, z: 0.8 }, time: 0.62 }, { athlete: null, kind: 'set', side: 1 });
+      if (f === 30)
+        s.send({ from: { x: 0.3, y: 3.4, z: 0.9 }, to: { x: 0.18, y: 3.05, z: 0.8 }, time: 0.62 }, { athlete: null, kind: 'set', side: 1 });
       if (me.state === 'air' && ideal < 0) ideal = s.sim.contact.ideal(me, s.sim.simTime, 0.9)?.t ?? -1;
       const now = s.sim.simTime;
       for (const p of presses ?? []) {

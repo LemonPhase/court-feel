@@ -6,7 +6,7 @@ import { bounceOffHand, meetHand, touchAt, type HandHit } from '../physics/handC
 import { flyUntilY, netClearance, solveApex, solveFixedTime, solveSpeedToFloor } from '../physics/solve';
 import { Athlete, FEET_OFF_NET, type Action, type Grade, type PassForm } from './athlete';
 import type { BallEntity, Touch, TouchKind } from './ballEntity';
-import { blockPose, handGive, handPlates, handsHalfSpan, sideLean, type BlockHand, type HandsContext } from './blockHands';
+import { blockFacing, blockPose, handGive, handPlates, handsHalfSpan, sideLean, type BlockHand, type HandsContext } from './blockHands';
 import { inJoustReach, joustRelease, pushStrength, pushTiming, swipes, winChance, type Joust } from './joust';
 import { crossingAt } from './netLimits';
 import { DEFAULT_PICK, type SetPick } from './setterCalls';
@@ -320,7 +320,7 @@ export class ContactSystem {
   }
 
   /** search the next `horizon` seconds for the moment the ball is closest to the athlete's ideal point */
-  ideal(a: Athlete, from: number, horizon = TIMING.contactLookahead, out?: IdealInfo): IdealInfo | null {
+  ideal(a: Athlete, from: number, horizon = TIMING.contactLookahead, out?: IdealInfo, other?: boolean): IdealInfo | null {
     const h = this.host;
     if (!h.ball.inPlay) return null;
     const pred = h.ball.ensurePrediction(h.env);
@@ -353,7 +353,7 @@ export class ContactSystem {
       stepTo(t);
       const el = t - h.simTime;
       this._a.set(a.pos.x + a.vel.x * el, airborne ? y : a.pos.y, a.pos.z + a.vel.z * el);
-      a.idealContact(this._p, this._a);
+      a.idealContact(this._p, this._a, other);
       const d = Math.hypot(this._b.x - this._p.x, this._b.y - this._p.y, this._b.z - this._p.z);
       if (d < res.d) {
         res.d = d;
@@ -395,7 +395,7 @@ export class ContactSystem {
     const hold = this.host.simTime - act.t0;
     const tip = opts.tip ?? hold < TIMING.tapThreshold;
     // the closest approach the wind-up saw for this ball (it may already be behind a late release)
-    const seen = act.idealFor === this.host.ball.lastTouch && act.idealT > 0 ? { t: act.idealT, d: act.idealD } : undefined;
+    const seen = act.idealFor === this.host.ball.lastTouch && act.idealT > 0 ? act : undefined;
     return this.startSwing(a, {
       aiErr: opts.aiErr,
       charge: tip ? 0 : ContactSystem.chargeFor(hold),
@@ -427,15 +427,21 @@ export class ContactSystem {
     const lt = h.ball.lastTouch;
     if (act.idealFor !== lt) {
       act.idealFor = lt;
-      act.idealT = -1;
+      act.idealT = act.idealOtherT = -1;
       act.idealD = 1e9;
     }
     // only where the prediction is real: in the air, or standing under your own serve toss
     if (!h.ball.inPlay || !(a.state === 'air' || (a.state === 'ground' && this.serving === a))) return;
-    const info = this.ideal(a, h.simTime, 0.4, this._wi);
+    const ahead = 0.4;
+    const info = this.ideal(a, h.simTime, ahead, this._wi);
     if (info && info.d < act.idealD) {
       act.idealD = info.d;
       act.idealT = info.t;
+    }
+    const other = this.ideal(a, h.simTime, ahead, this._wi, true);
+    if (other && (act.idealOtherT < 0 || other.d < act.idealOtherD)) {
+      act.idealOtherD = other.d;
+      act.idealOtherT = other.t;
     }
   }
   private _wi: IdealInfo = { t: 0, d: 1e9, ball: new THREE.Vector3(), point: new THREE.Vector3() };
@@ -449,7 +455,7 @@ export class ContactSystem {
       tip?: boolean;
       push?: boolean;
       shot?: SoftShot;
-      seen?: { t: number; d: number };
+      seen?: Pick<Action, 'idealT' | 'idealD' | 'idealOtherT' | 'idealOtherD'>;
       pace?: number;
     } = {},
   ): Action {
@@ -464,9 +470,9 @@ export class ContactSystem {
     if (act.tip) act.shot = opts.shot ?? 'tip';
     const lead = ContactSystem.swingLead(act.tip ? 0 : act.charge);
     let info = this.ideal(a, t + TIMING.swingMin * 0.5);
-    if (act.tip && info && this.onOtherSide(a, info.ball, info.t - t)) {
+    // (a roll shot that was meant for its spot, an AI hitter's, is the hitting hand's)
+    if (act.shot === 'tip' && info && this.onOtherSide(a, info.ball, info.t - t)) {
       act.other = true;
-      act.shot = 'tip';
       info = this.ideal(a, t + TIMING.swingMin * 0.5);
     }
     let tStar = t + lead;
@@ -475,7 +481,9 @@ export class ContactSystem {
     // where the forward search would only find the edge of its window
     // (only when the forward search lands on the very start of its window: the ball is already past)
     let idealT = tStar;
-    const seen = opts.seen;
+    // (each hand has its own)
+    const saw = opts.seen;
+    const seen = saw && (act.other ? { t: saw.idealOtherT, d: saw.idealOtherD } : { t: saw.idealT, d: saw.idealD });
     const pastBest = !info || info.t <= t + TIMING.swingMin * 0.5 + 0.02;
     if (pastBest && seen && seen.t < tStar - 1e-3 && seen.t > t - 0.3 && (!info || seen.d <= info.d + 0.02)) idealT = seen.t;
     // AI hitters "release" with a skill-based error instead of reading input
@@ -635,7 +643,7 @@ export class ContactSystem {
     if (!to.onNet) {
       // nobody to push against: the ball goes with the hands
       act.heldT = t;
-      this.joust = this.carry(a, t);
+      this.joust = { ...this.carry(a, t), far: true };
       return;
     }
     const rival = athletes.find((b) => b.side !== a.side && this.onBall(b));
@@ -673,7 +681,8 @@ export class ContactSystem {
     const bp = this.host.ball.pos;
     const act = b.action;
     if (b.state !== 'air' || !act) return false;
-    if (act.kind === 'block') return !!act.hands?.some((p) => Math.hypot(p.c.x - bp.x, p.c.y - bp.y, p.c.z - bp.z) < CONTACT.joust.rival);
+    if (act.kind === 'block')
+      return !act.slam && !!act.hands?.some((p) => Math.hypot(p.c.x - bp.x, p.c.y - bp.y, p.c.z - bp.z) < CONTACT.joust.rival);
     return act.kind === 'swing' && !!act.joust && inJoustReach(b, bp);
   }
 
@@ -738,7 +747,7 @@ export class ContactSystem {
       return;
     }
     this.joust = null;
-    if (!j.rival) this.liftJoust(j.by);
+    if (!j.rival) this.liftJoust(j.by, !!j.far);
     else this.release(j, j.rival);
   }
 
@@ -795,7 +804,7 @@ export class ContactSystem {
   }
 
   /** carried away from the net: a lift. The ball drops into the net out of the hands */
-  private liftJoust(a: Athlete): void {
+  private liftJoust(a: Athlete, far: boolean): void {
     const h = this.host;
     const t = h.simTime;
     const { ball } = h;
@@ -804,7 +813,7 @@ export class ContactSystem {
     ball.hit({ x: 0, y: 0, z: -bp.z / fall }, { x: 0, y: 0, z: 0 }, 0, t);
     ball.lastTouch = { athlete: a, kind: 'tip', t, side: a.side };
     a.lastTouchT = t;
-    const note = Math.abs(bp.z) > CONTACT.joust.net ? 'LIFT · too far off the net to joust' : 'LIFT · nobody to push against';
+    const note = far ? 'LIFT · too far off the net to joust' : 'LIFT · nobody to push against';
     const act = a.action;
     if (act) {
       act.resolved = true;
@@ -866,7 +875,9 @@ export class ContactSystem {
   /** a blocker in the air goes for a tip, to hit it down: whatever comes of it, that was the block (`BLOCK.slam`) */
   startSlam(a: Athlete): boolean {
     const act = a.action;
-    if (act?.kind !== 'block' || act.resolved || act.slam || a.state !== 'air') return false;
+    if (act?.kind !== 'block' || act.resolved || act.slam || a.state !== 'air' || this.joust) return false;
+    // (only out of a block: at the net, facing it, the hands not hidden)
+    if (Math.abs(a.pos.z) > BLOCK.netMax || blockFacing(a).over < BLOCK.slam.facing || a.blockShape === 'hide') return false;
     act.slam = 'two';
     act.slamT = this.host.simTime;
     return true;
@@ -879,6 +890,7 @@ export class ContactSystem {
     return (
       Math.abs(at.x - feet.x - a.reachX) < this.blockHalfSpan(a) + S.side &&
       at.y > this.host.env.netTop + R &&
+      at.z * a.side < S.own &&
       at.y < feet.y + a.standReach + BLOCK.reachTop + S.over &&
       off < S.ahead &&
       off > -S.behind
@@ -896,9 +908,11 @@ export class ContactSystem {
     const feet = { x: a.pos.x, y: a.pos.y, z: a.pos.z };
     let vy = a.vel.y;
     const dt = pred.dt;
+    // (the arms have to be up before the hands can come over it)
+    const from = Math.max(act.slamT! + S.arm, act.t0 + TIMING.blockArmTime);
     for (let t = h.simTime; t <= act.slamT! + S.window; t += dt) {
       pred.posAt(t, at);
-      if (t + EPS >= act.slamT! + S.arm && this.inSlamReach(a, at, feet)) return { t, at };
+      if (t + EPS >= from && this.inSlamReach(a, at, feet)) return { t, at };
       vy -= Athlete.gravityAt(vy) * dt;
       feet.x += a.vel.x * dt;
       feet.y += vy * dt;
@@ -913,14 +927,15 @@ export class ContactSystem {
     const { ball } = h;
     const S = BLOCK.slam;
     if (a.state !== 'air') {
-      // (down: the hands are let go, and the next block is a new one)
+      // (down: the hands are let go of the ball, if they still have it, and the next block is a new one)
+      if (act.heldT !== undefined && !act.resolved && ball.inPlay && ball.lastTouch?.athlete === a) this.slamDown(a, act);
       act.held = false;
       act.releaseT = t;
       a.endAction();
       return;
     }
-    // (nothing folds before the hands have gone through the ball)
-    if (t > (act.resolved && !act.miss ? act.contactT + S.hold + S.turn : act.slamT! + S.breaks)) a.blockShape = 'hide';
+    // (nothing folds before the hands have gone through the ball, or past where it was not)
+    if (t > (act.resolved && !act.miss ? act.contactT : act.slamT! + S.breaks)) a.blockShape = 'hide';
     if (act.resolved) return;
     if (act.heldT !== undefined) {
       // (it went dead, or somebody else has it)
@@ -938,7 +953,7 @@ export class ContactSystem {
     act.contactT = to.t;
     act.contactPoint.set(to.at.x, to.at.y, to.at.z);
     // (beside the hands it is the near one's)
-    const wide = (to.at.x - a.pos.x - a.reachX) * a.side;
+    const wide = (to.at.x - a.pos.x - a.vel.x * (to.t - t) - a.reachX) * a.side;
     act.slam = Math.abs(wide) < this.blockHalfSpan(a) * S.wide ? 'two' : wide > 0 ? 'right' : 'left';
     if (t + EPS < to.t) return;
     act.heldT = t;

@@ -539,8 +539,13 @@ export class HitterBrain implements Brain {
             const under = err < -TIMING.spikeGood;
             const adjust = under && g.rng.next() < this.ai.offSpeed.adjust;
             this.lastShot = '';
-            const aim = adjust ? this.offSpeedAim(g, info.ball.x, info.ball, info.t) : this.chooseAim(g, info.ball.x, info.ball, info.t, us);
+            let aim = adjust ? this.offSpeedAim(g, info.ball.x, info.ball, info.t) : this.chooseAim(g, info.ball.x, info.ball, info.t, us);
             if (adjust) err *= this.ai.offSpeed.timing;
+            // (a tip that would float over the block is rolled over it instead, unless that is all they can do with this ball)
+            if (adjust && this.lastShot === 'tip' && !this.tipIsOn(g, info, aim)) {
+              aim = this.softAim(g, 'roll', info.ball, info.t);
+              this.lastShot = 'roll';
+            }
             a.aiAim.copy(aim);
             // a roll shot over a closed block is a soft swing
             let roll = this.lastShot === 'roll';
@@ -557,7 +562,7 @@ export class HitterBrain implements Brain {
             if (tip && !chosen && !roll) {
               // (not chosen for its spot yet: and if it has to be a lob, it is no tip, but for a hitter in trouble)
               const spot = this.softAim(g, 'tip', info.ball, info.t);
-              tip = this.inTrouble(g, info) || this.tipTime(g, info.ball, spot, info.t) <= this.ai.softShot.lob;
+              tip = this.tipIsOn(g, info, spot);
               if (tip) {
                 a.aiAim.copy(spot);
                 this.lastShot = 'tip';
@@ -695,7 +700,9 @@ export class HitterBrain implements Brain {
 
   /** a blocker is up across the net from a ball at `x`, the hands not taken away */
   private facesHands(g: AiHost, x: number): boolean {
-    return this.blockers().some((b) => b.state === 'air' && b.blockShape !== 'hide' && Math.abs(blockHands(b).x - x) < g.contact.blockHalfSpan(b));
+    return this.blockers().some(
+      (b) => b.state === 'air' && b.blockShape !== 'hide' && Math.abs(blockHands(b).x - x) < g.contact.blockHalfSpan(b),
+    );
   }
 
   /** everyone on the other side who could dig it, able to move `read` s after the hit */
@@ -730,6 +737,11 @@ export class HitterBrain implements Brain {
   /** how long (s) a tip from `from` is in the air to `to`, over the block as it will be */
   private tipTime(g: AiHost, from: V3, to: V3, tHit: number): number {
     return softTime('tip', from, to.x, to.z, g.env.netTop, this.handsUp(g, tHit));
+  }
+
+  /** a tip to `spot` would not float up for the defence (`AI.softShot.lob`), or getting it over is all this hitter can do */
+  private tipIsOn(g: AiHost, info: IdealInfo, spot: V3): boolean {
+    return this.inTrouble(g, info) || this.tipTime(g, info.ball, spot, info.t) <= this.ai.softShot.lob;
   }
 
   /** a ball this hitter only gets over the net: out of a comfortable reach, or met low */

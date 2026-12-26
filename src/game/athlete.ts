@@ -130,6 +130,9 @@ export interface Action {
   /** wind-up: the closest approach seen so far for the current ball (time, distance, which touch) */
   idealT: number;
   idealD: number;
+  /** ...and to where the other hand would tip it (`other`; the time is -1 until there is one) */
+  idealOtherT: number;
+  idealOtherD: number;
   idealFor: unknown;
   /** set: caught; the ball loads in the hands (the bar fills) until the push */
   absorbing: boolean;
@@ -996,6 +999,8 @@ export class Athlete {
       charge: 0,
       idealT: -1,
       idealD: 1e9,
+      idealOtherT: -1,
+      idealOtherD: 0,
       idealFor: null,
       absorbing: false,
       arriveT: -1,

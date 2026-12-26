@@ -37,7 +37,17 @@ interface Play {
 
 /** our own set coming down at the net, the player up for it with both buttons, a blocker up across from them */
 function play(o: Play = {}) {
-  const { x = 0, off = 0.05, first = 'attack', apart = 0.05, before = 0.12, block = true, pull = Infinity, roll = 0.5, look = { x: 0, z: -1 } } = o;
+  const {
+    x = 0,
+    off = 0.05,
+    first = 'attack',
+    apart = 0.05,
+    before = 0.12,
+    block = true,
+    pull = Infinity,
+    roll = 0.5,
+    look = { x: 0, z: -1 },
+  } = o;
   const s: Scene = scene({
     dice: { roll },
     hooks: { aimTargetFor: (a: Athlete, out: THREE.Vector3) => out.set(a.pos.x + look.x * 3, 0, a.pos.z + look.z * 3) },
@@ -135,6 +145,8 @@ describe('a joust: both buttons, a ball on top of the net', () => {
     const { ev, held } = play({ off: 0.8 });
     expect(ev?.fault).toBe('lift');
     expect(ev?.note).toContain('LIFT');
+    // (told what was wrong, however near the push took it)
+    for (const off of [0.45, 0.6, 0.8]) expect(play({ off }).ev?.note, `${off} m`).toContain('too far off the net');
     expect(held).toBeGreaterThan(0.1);
     expect(held).toBeLessThan(0.2);
   });
@@ -150,6 +162,46 @@ describe('a joust: both buttons, a ball on top of the net', () => {
     const { ev, held } = play({ pull: MEET + 0.02 });
     expect(ev?.fault).toBe('lift');
     expect(held).toBeGreaterThan(CONTACT.joust.carry.time);
+  });
+
+  it('your block is across from their push: the left button then does not turn it into a slam and fold it', () => {
+    const s = scene({ dice: { roll: 0.5 } });
+    const me = s.athlete('MB', 1, { x: 0, z: 0.5, yaw: 0 }, { user: true });
+    const them = s.athlete('OH', -1, { x: 0, z: -0.6, yaw: Math.PI });
+    const setter = s.athlete('S', -1, { x: 4, z: -2 });
+    const seat = s.sim.seats[0];
+    const at = JUMP + MEET;
+    s.send({ from: { x: 1, y: 2.4, z: -0.35 }, to: { x: 0, y: 2.95, z: -0.05 }, time: at }, { athlete: setter, kind: 'set', side: -1 });
+    let mine = 0;
+    let pressed = false;
+    for (let f = 0; f < 90; f++) {
+      const hands = idleIntent();
+      if (f === Math.round(JUMP / FRAME)) {
+        hands.pressed.push('jump');
+        them.jumpPress();
+      }
+      if (f === Math.round((JUMP + 0.3) / FRAME)) {
+        hands.released.push('jump');
+        them.jumpRelease();
+      }
+      if (f === Math.round((JUMP + 0.55) / FRAME)) hands.pressed.push('block');
+      if (f >= Math.round((JUMP + 0.55) / FRAME)) hands.held.push('block');
+      if (them.state === 'air' && !them.action && f * FRAME >= at - 0.12) s.sim.contact.startJoust(them);
+      if (s.sim.contact.joust?.rival === me && !pressed) {
+        hands.pressed.push('attack');
+        pressed = true;
+      }
+      seat.hear(FRAME, hands);
+      for (let i = 0; i < STEPS; i++) {
+        s.step();
+        if (s.sim.contact.joust?.rival === me) mine += 1 / SIM.hz;
+        expect(me.action?.slam).toBeUndefined();
+      }
+    }
+    expect(pressed).toBe(true);
+    // the whole push long: it was never left alone with the ball
+    expect(mine).toBeGreaterThan(CONTACT.joust.hold[0] - 0.02);
+    expect(s.touches.some((t) => t.ev.fault === 'lift')).toBe(false);
   });
 
   it('on the net with nobody across from it, it goes over short: no lift', () => {
