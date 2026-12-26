@@ -632,8 +632,9 @@ export class ContactSystem {
     // down again, and it never came to them
     if (a.state !== 'air') {
       const { lastTouch } = h.ball;
-      // (our own ball, and nobody else has had it: that was the attack, and the hands met nothing)
-      if (h.ball.active && lastTouch?.side === a.side && lastTouch.athlete !== a) {
+      // (our own ball, in play, and no team-mate has hit it over since: that was the attack, and the hands met nothing)
+      const ours = h.ball.inPlay && lastTouch?.side === a.side && lastTouch.athlete !== a;
+      if (ours && lastTouch.kind !== 'spike' && lastTouch.kind !== 'tip') {
         act.miss = true;
         act.grade = 'Miss';
         act.note = 'No ball to joust';

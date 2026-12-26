@@ -214,12 +214,14 @@ describe('a joust: both buttons, a ball on top of the net', () => {
     expect(play({ x: COURT.antennaX - 0.4 }).held).toBeGreaterThan(0);
   });
 
-  it('hands that go up and never get to the ball are a miss, told once', () => {
+  /** up at x = 0 with both buttons for a set to `x`; `then` once they are in the air. What they are told */
+  const upFor = (x: number, then?: (s: Scene, setter: Athlete) => void) => {
     const s = scene({ dice: { roll: 0.5 } });
     const me = s.athlete('OH', 1, { x: 0, z: 0.6, yaw: 0 }, { user: true });
     const setter = s.athlete('S', 1, { x: 4, z: 2 });
-    s.send({ from: { x: 4, y: 2.4, z: 1 }, to: { x: 2.4, y: 2.9, z: 0.1 }, time: 1.1 }, { athlete: setter, kind: 'set', side: 1 });
+    s.send({ from: { x: 4, y: 2.4, z: 1 }, to: { x, y: 2.9, z: 0.1 }, time: 1.1 }, { athlete: setter, kind: 'set', side: 1 });
     for (let f = 0; f < 90; f++) {
+      if (f === 40) then?.(s, setter);
       const hands = idleIntent();
       if (f === 6) hands.pressed.push('jump');
       if (f === 24) hands.released.push('jump');
@@ -228,10 +230,28 @@ describe('a joust: both buttons, a ball on top of the net', () => {
       s.sim.seats[0].hear(FRAME, hands);
       for (let i = 0; i < STEPS; i++) s.step();
     }
-    const mine = s.touches.filter((t) => t.ev.athlete === me).map((t) => `${t.ev.kind} ${t.ev.grade} ${t.ev.shot}`);
-    expect(mine).toEqual(['spike Miss joust']);
     // (no touch: the ball is still the setter's)
     expect(s.sim.ball.lastTouch?.athlete).toBe(setter);
+    return s.touches.filter((t) => t.ev.athlete === me).map((t) => `${t.ev.kind} ${t.ev.grade} ${t.ev.shot}`);
+  };
+
+  it('hands that go up and never get to the ball are a miss, told once', () => {
+    expect(upFor(2.4)).toEqual(['spike Miss joust']);
+  });
+
+  it('...but not for a ball the whistle has gone for, nor one a team-mate has hit by then', () => {
+    let dead = false;
+    const out = upFor(2.4, (s) => {
+      s.sim.ball.callDead(s.sim.simTime);
+      dead = s.sim.ball.dead;
+    });
+    expect(dead).toBe(true);
+    // before: MISS came up after the whistle
+    expect(out).toEqual([]);
+    const theirs = upFor(2.4, (s, setter) =>
+      s.send({ from: { x: 3, y: 2.6, z: 0.6 }, to: { x: 3, y: 0.2, z: -3 }, time: 0.9 }, { athlete: setter, kind: 'tip', side: 1 }),
+    );
+    expect(theirs).toEqual([]);
   });
 
   it('on the net with nobody across from it, it goes over short: no lift', () => {
