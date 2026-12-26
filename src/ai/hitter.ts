@@ -144,7 +144,7 @@ export class HitterBrain implements Brain {
     const far = this.start;
     const [dx, dz] = [far.x - l.sx, far.z - l.sz];
     const way = Math.hypot(dx, dz);
-    if (way < 1e-6) return 1;
+    if (!way) return 1;
     const has = clamp(((a.pos.x - l.sx) * dx + (a.pos.z - l.sz) * dz) / way ** 2, 0, 1);
     const left = (at - g.simTime) * a.stats.shuffleSpeed - Math.hypot(a.pos.x - l.sx, a.pos.z - l.sz);
     return Math.max(has, clamp(left / way, 0, 1));
