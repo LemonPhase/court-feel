@@ -233,7 +233,10 @@ export class ApproachAssist {
     // a ball they can't get to is no run to start. But a hitter already on their run never stops for
     // it (a set that comes sooner than the run was timed for, called while they were still getting to
     // their start): they run on as near it as they can get
-    const running = !!this.plan && now < this.plan.tc;
+    // (one still waiting for their run to begin is not on it)
+    const running = !!this.plan && now >= this.plan.tStart && now < this.plan.tc;
+    // (no plan at all, a set too low for a full jump: the run from before the set goes on, and past its
+    // plant that run's reach is what the new ball is chased with)
     if (!p && running) return;
     this.plan = p && (running || p.error < ASSIST.approach.miss) ? p : null;
     this.track = this.plan ? ghostTrack(me, this.plan, now) : [];

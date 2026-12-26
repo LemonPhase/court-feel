@@ -347,6 +347,18 @@ describe('the approach assist moves the body along the perfect run, never the ba
     expect(a.speed).toBeGreaterThan(a.stats.approachSpeed * 0.75);
   });
 
+  it('a hitter waiting at their start for their run is not run at a set they cannot reach', () => {
+    const a = hitter();
+    const assist = new ApproachAssist();
+    const cmd = { moveX: 0, moveZ: 0, sprint: false };
+    assist.frame(a, cmd, { kind: 'point', ...contactAt(a, -2.1, 3), key: 'pass' }, 1, 0, NO_BALL);
+    // (their run is planned, but not yet begun)
+    expect(assist.plan!.tStart).toBeGreaterThan(0.5);
+    const waiting = { moveX: 0, moveZ: 0, sprint: false };
+    expect(assist.frame(a, waiting, { kind: 'point', ...contactAt(a, 6, 0.8), key: 'set' }, 1, 0.1, NO_BALL)).toBe(false);
+    expect(waiting).toEqual({ moveX: 0, moveZ: 0, sprint: false });
+  });
+
   it('a pass already played is no reason to stand still: the assist runs you on', () => {
     const a = hitter();
     a.startAction('pass', 0).resolved = true;
