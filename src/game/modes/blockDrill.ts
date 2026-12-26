@@ -173,8 +173,10 @@ export class BlockDrill extends Mode {
   }
 
   onContact(ev: ContactEvent): void {
-    if (ev.kind === 'spike' || ev.kind === 'tip') this.attacked = true;
+    // (a joust is their attack and your block at once)
+    if (ev.kind === 'spike' || ev.kind === 'tip' || ev.shot === 'joust') this.attacked = true;
     if (ev.athlete === this.g.me && ev.kind === 'block') this.block = ev;
+    if (ev.fault === 'lift' && this.phase === 'live') this.finish(null, true);
   }
 
   onOutcome(o: Outcome): void {
@@ -182,7 +184,7 @@ export class BlockDrill extends Mode {
     this.finish(o);
   }
 
-  private finish(o: Outcome | null): void {
+  private finish(o: Outcome | null, lift = false): void {
     const g = this.g;
     this.toPhase('result');
     this.reps++;
@@ -193,9 +195,15 @@ export class BlockDrill extends Mode {
     let label: string;
     let good = false;
     const lastByMe = g.ball.lastTouch?.athlete === g.me;
-    if (b && o && o.kind === 'in' && o.side === -1) {
+    if (lift) {
+      pts = P.hitterError;
+      label = 'THEIR LIFT';
+      good = true;
+    } else if (b?.shot === 'joust' && o?.kind === 'in' && o.side === 1) {
+      label = 'JOUST LOST';
+    } else if (b && o && o.kind === 'in' && o.side === -1) {
       pts = b.grade === 'Perfect' ? P.stuff : P.block;
-      label = b.grade === 'Perfect' ? 'STUFF BLOCK!' : 'BLOCK POINT';
+      label = b.shot === 'joust' ? 'JOUST WON' : b.grade === 'Perfect' ? 'STUFF BLOCK!' : 'BLOCK POINT';
       good = true;
       g.crowd(b.grade === 'Perfect' ? C.stuff : C.block);
     } else if (b && (!o || o.kind === 'in')) {

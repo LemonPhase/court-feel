@@ -97,7 +97,7 @@ export class SpikeDrill extends Mode {
   earlyFor: unknown = null;
   /** opposing block (key B): off / single / double */
   blockLevel: BlockLevel = 0;
-  /** the setter gives every ball too tight (key J): tip it over the hands, or joust for it */
+  /** the setter gives every ball too tight (key T): tip it over the hands, or joust for it */
   tight = false;
   private blockers: { a: Athlete; brain: BlockerBrain }[] = [];
   /** the block's shadow on their floor: where a straight ball from your contact cannot go */
@@ -134,7 +134,7 @@ export class SpikeDrill extends Mode {
     this.setBlock(((this.blockLevel + 1) % 3) as BlockLevel);
   }
 
-  /** J: every set tight on the net, with a blocker up for it, or the sets as they were */
+  /** T: every set tight on the net, with a blocker up for it, or the sets as they were */
   toggleTight(): void {
     this.tight = !this.tight;
     if (this.tight && this.blockLevel === 0) this.setBlock(1);
@@ -373,7 +373,7 @@ export class SpikeDrill extends Mode {
       return `hold ${kbd('LMB')} = wind up (longer = harder) · release = hit · tap = tip · twice = roll shot · ${kbd('LMB')}+${kbd('RMB')} = joust`;
     if (me.state === 'load') return `release ${kbd('Space')} to jump`;
     const calls = this.plays ? ` · ${kbd('1')}-${kbd(String(this.plays.length))} route · ${kbd('C')} routes` : '';
-    const block = ` · ${kbd('B')} block: ${BLOCK_NAMES[this.blockLevel]} · ${kbd('J')} tight sets`;
+    const block = ` · ${kbd('B')} block: ${BLOCK_NAMES[this.blockLevel]} · ${kbd('T')} tight sets`;
     if (this.play?.inFront !== undefined)
       return `${kbd('Shift')}+${kbd('W')} run on the pass · ${kbd('Space')} jump with the setter's touch${calls}${block} · ${kbd('V')} camera · ${kbd('N')} reset rep`;
     return `${kbd('Shift')}+${kbd('W')} approach · ${kbd('Space')} plant & jump${calls}${block} · ${kbd('V')} camera · ${kbd('N')} reset rep`;
@@ -548,14 +548,14 @@ export class SpikeDrill extends Mode {
     if (this.g.tutorial.active) {
       if (this.plays) for (let i = 0; i < this.plays.length; i++) this.g.keyPressed('Digit' + (i + 1));
       this.g.keyPressed('KeyB');
-      this.g.keyPressed('KeyJ');
+      this.g.keyPressed('KeyT');
       return;
     }
     if (this.plays) {
       for (let i = 0; i < this.plays.length; i++) if (this.g.keyPressed('Digit' + (i + 1))) this.selectCall(i);
     }
     if (this.g.keyPressed('KeyB')) this.cycleBlock();
-    if (this.g.keyPressed('KeyJ')) this.toggleTight();
+    if (this.g.keyPressed('KeyT')) this.toggleTight();
   }
 
   private feedBall(): void {

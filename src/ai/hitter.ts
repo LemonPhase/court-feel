@@ -6,7 +6,7 @@ import type { Touch } from '../game/ballEntity';
 import type { AiHost, Brain } from '../game/brains';
 import { attackHeight, quickSpot, SETTER_SPOT, type AttackLane } from '../game/plays';
 import { setTime } from '../game/setFlight';
-import type { SoftShot } from '../game/softShot';
+import { softTime, type HandsUp, type SoftShot } from '../game/softShot';
 import {
   arcFace,
   bendFor,
@@ -23,7 +23,7 @@ import {
 } from '../game/approach';
 import { semiArcStart } from '../game/semiSystem';
 import { faceToward, moveTo, netYaw, stop } from './brain';
-import { blockHands, ContactSystem, handsTop, type SetResult } from '../game/contact';
+import { blockHands, ContactSystem, handsTop, type IdealInfo, type SetResult } from '../game/contact';
 import { netClearance, solveSpeedToFloor } from '../physics/solve';
 import type { V3 } from '../physics/ball';
 import { openShot, type BlockHands, type Digger } from './openShot';
@@ -507,19 +507,20 @@ export class HitterBrain implements Brain {
       case 'air': {
         const p = this.plan!;
         stop(a, p.airYaw);
+        // on top of the net with a hand across from it: no arm swings there, both hands go to it and push
+        // (one it could hit cleanly before it gets there, it hits)
+        const push = !this.swung && a.state === 'air' && this.isMySet(g) ? this.pushAt(g, now) : null;
         // draw the arm back early in the jump (a middle does it before the set arrives)
-        if (!this.swung && a.state === 'air' && a.stateT > 0.04 && !a.action) g.contact.beginWindup(a);
+        if (!this.swung && a.state === 'air' && a.stateT > 0.04 && !a.action && !push) g.contact.beginWindup(a);
         // (a quick hitter jumps before the set: swing only if it came to us)
         if (!this.swung && a.state === 'air' && this.isMySet(g)) {
           const info = g.contact.ideal(a, now, 0.6);
           if (info && a.hitting) a.hitting.meets = info.t;
           const w = a.action?.kind === 'windup' ? a.action : null;
-          // on top of the net with a hand across from it: no arm swings there, both hands go to it and push
-          const top = g.contact.joustAt(a);
-          if (top?.onNet && this.facesHands(g, top.at.x)) {
-            if (now >= top.t - TIMING.joustArm - 1e-4) {
-              // (pushed straight over, short, if the hands are gone by then)
-              a.aiAim.copy(this.softAim(g, 'tip', info?.ball ?? this.hitPoint(g, top.at.x), top.t));
+          if (push) {
+            if (now >= push.t - TIMING.joustArm - 1e-4) {
+              // (pushed straight over, short, if nobody gets a hand to it)
+              a.aiAim.copy(this.softAim(g, 'tip', info?.ball ?? this.hitPoint(g, push.at.x), push.t));
               g.contact.startJoust(a);
               this.lastShot = 'joust';
               this.swung = true;
@@ -537,13 +538,14 @@ export class HitterBrain implements Brain {
             // plays it off-speed, or swings through it hard (and it sails long)
             const under = err < -TIMING.spikeGood;
             const adjust = under && g.rng.next() < this.ai.offSpeed.adjust;
+            this.lastShot = '';
             const aim = adjust ? this.offSpeedAim(g, info.ball.x, info.ball, info.t) : this.chooseAim(g, info.ball.x, info.ball, info.t, us);
             if (adjust) err *= this.ai.offSpeed.timing;
             a.aiAim.copy(aim);
             // a roll shot over a closed block is a soft swing
             let roll = this.lastShot === 'roll';
-            const push = this.lastShot === 'recycle' || this.lastShot === 'wipe';
-            const chosen = roll || push || this.lastShot === 'tip';
+            const wipes = this.lastShot === 'recycle' || this.lastShot === 'wipe';
+            const chosen = roll || wipes || this.lastShot === 'tip';
             // (one draw: a tip, or in a lower league a light hit at a defender, `AI.lightHit`)
             const r = chosen ? 0 : g.rng.next();
             if (!chosen && !under && !us?.green && r >= tipChance && r < tipChance + this.ai.lightHit.share) {
@@ -551,18 +553,24 @@ export class HitterBrain implements Brain {
               this.lastShot = 'roll';
               roll = true;
             }
-            const tip = chosen || roll || r < tipChance;
-            if (tip && !roll && !push) {
-              // (one that was not chosen for its spot yet)
-              if (this.lastShot !== 'tip') a.aiAim.copy(this.softAim(g, 'tip', info.ball, info.t));
-              this.lastShot = 'tip';
+            let tip = chosen || roll || r < tipChance;
+            if (tip && !chosen && !roll) {
+              // (not chosen for its spot yet: and if it has to be a lob, it is no tip, but for a hitter in trouble)
+              const spot = this.softAim(g, 'tip', info.ball, info.t);
+              tip = this.inTrouble(g, info) || this.tipTime(g, info.ball, spot, info.t) <= this.ai.softShot.lob;
+              if (tip) {
+                a.aiAim.copy(spot);
+                this.lastShot = 'tip';
+              }
             }
+            // (a soft hand is up there and waits: there is little of its timing to get wrong)
+            if (tip && !adjust) err *= this.ai.offSpeed.timing;
             // release the wind-up (AI holds long enough for full power); no wind-up = full swing.
             // (Swinging through a ball it is under is a full swing too: the early release must not
             // make it a light one)
             if (under && !adjust && !tip) g.contact.startSwing(a, { aiErr: err });
             else {
-              const soft = { aiErr: err, tip, push, shot: roll ? ('roll' as const) : undefined };
+              const soft = { aiErr: err, tip, push: wipes, shot: roll ? ('roll' as const) : undefined };
               if (!g.contact.releaseWindup(a, soft)) g.contact.startSwing(a, soft);
             }
             this.swung = true;
@@ -676,9 +684,18 @@ export class HitterBrain implements Brain {
     return a.vel.x / toNet;
   }
 
-  /** a blocker is up across the net from a ball at `x` */
+  /** the moment to push a ball on top of the net against the hands across from it, if that is what this set has come to (null: it is one to hit or tip) */
+  private pushAt(g: AiHost, now: number) {
+    const top = g.contact.joustAt(this.athlete);
+    if (!top?.onNet || !this.facesHands(g, top.at.x)) return null;
+    const clean = g.contact.ideal(this.athlete, now, TIMING.contactLookahead);
+    const off = CONTACT.joust.net;
+    return clean && clean.t < top.t && clean.d < CONTACT.spikeReachStretch && Math.abs(clean.ball.z) > off ? null : top;
+  }
+
+  /** a blocker is up across the net from a ball at `x`, the hands not taken away */
   private facesHands(g: AiHost, x: number): boolean {
-    return this.blockers().some((b) => b.state === 'air' && Math.abs(blockHands(b).x - x) < g.contact.blockHalfSpan(b));
+    return this.blockers().some((b) => b.state === 'air' && b.blockShape !== 'hide' && Math.abs(blockHands(b).x - x) < g.contact.blockHalfSpan(b));
   }
 
   /** everyone on the other side who could dig it, able to move `read` s after the hit */
@@ -696,12 +713,28 @@ export class HitterBrain implements Brain {
 
   /** the open floor for a tip or a roll shot from `from`, met at `tHit`, over the block as it will be (src/ai/softSpot.ts) */
   private softPlan(g: AiHost, shot: SoftShot, from: V3, tHit: number) {
+    const opp = -this.athlete.side as 1 | -1;
+    return softSpot(this.ai, shot, from, opp, g.env.netTop, this.diggers(this.ai.defence.hitReact), this.handsUp(g, tHit), () =>
+      g.rng.next(),
+    );
+  }
+
+  /** the block as it will be from `tHit` on */
+  private handsUp(g: AiHost, tHit: number): HandsUp[] {
     const lead = Math.max(0, tHit - g.simTime);
-    const hands = this.blockers()
+    return this.blockers()
       .filter((b) => Math.abs(b.pos.z) < CONTACT.soft.blockNear)
       .map((b) => ({ x: blockHands(b).x, half: g.contact.blockHalfSpan(b), top: (t: number) => handsTop(b, t + lead) }));
-    const opp = -this.athlete.side as 1 | -1;
-    return softSpot(this.ai, shot, from, opp, g.env.netTop, this.diggers(this.ai.defence.hitReact), hands, () => g.rng.next());
+  }
+
+  /** how long (s) a tip from `from` is in the air to `to`, over the block as it will be */
+  private tipTime(g: AiHost, from: V3, to: V3, tHit: number): number {
+    return softTime('tip', from, to.x, to.z, g.env.netTop, this.handsUp(g, tHit));
+  }
+
+  /** a ball this hitter only gets over the net: out of a comfortable reach, or met low */
+  private inTrouble(g: AiHost, ball: IdealInfo): boolean {
+    return ball.d > CONTACT.spikeReach || ball.ball.y < g.env.netTop + this.ai.softShot.low;
   }
 
   /**
@@ -749,8 +782,7 @@ export class HitterBrain implements Brain {
 
   /**
    * A light hit (`AI.lightHit`): a soft roll shot at one of the defenders behind the 3 m line,
-   * landing about where they stand (`spread` m, 1 sd), never short of the roll's depth
-   * (`AI.offSpeed.deep` side of the court: deep enough to be rolled, not tipped). With nobody back
+   * landing about where they stand (`spread` m, 1 sd), never short of `short` m. With nobody back
    * there, at the middle of the court.
    */
   lightHitAim(g: AiHost): THREE.Vector3 {
@@ -836,11 +868,11 @@ export class HitterBrain implements Brain {
         return new THREE.Vector3(open.x, 0, open.z);
       }
     }
-    // nothing open for a hard swing, and the floor behind the block is: a tip, because it scores there
+    // it saw no open spot for a hard swing (or did not look), and the floor behind the block is open: a tip, because it scores there
     const S = this.ai.softShot;
     if (from && !badSet && !green && g.rng.next() < S.eye * S.take) {
       const tip = this.softPlan(g, 'tip', from, tHit);
-      if (tip.margin >= S.open) {
+      if (tip.margin >= S.open && tip.time <= S.lob) {
         this.lastShot = 'tip';
         return new THREE.Vector3(tip.x, 0, tip.z);
       }

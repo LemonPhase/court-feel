@@ -250,9 +250,11 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
   const back = smooth01(hide / BLOCK.shape.hide.back);
   // (and a blocker turned away from the net has nothing to press over)
   const facingNet = blockFacing(a);
+  // (going for a tip the arms go on down over the net, and the wrists with them)
+  const slam = act.slam ? smooth01((t - act.slamT!) / BLOCK.slam.turn) : 0;
   const press = blockPress(a, act, t) * (1 - back) * facingNet.over * (ai ? H.press : 1);
   const push = blockPush(a, act, t);
-  const flap = blockFlap(a, act, t) * (1 - back);
+  const flap = Math.max(blockFlap(a, act, t), slam) * (1 - back);
   const firm = (air ? 1 : BLOCK.floorFirm) * ext * (ai ? H.firm : 1) * lerp(1, BLOCK.shape.hide.firm, hide);
   // the arms and the shoulders go straight over the net; only the hands turn to face the attacker
   // (pressing along that facing slid the hands sideways toward the hitter: a free reach)
@@ -274,7 +276,7 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
   const hw = (BLOCK.handWidth / 2) * (ai ? H.width : 1) + (ctx.assist ?? 0) * BLOCK.assistWiden;
   const off = BLOCK.thumbGap / 2 + hw;
   const limb = (i: number, k: number): Limb => {
-    const phi = (BLOCK.press + BLOCK.push.angle * push.at) * press * k;
+    const phi = (BLOCK.press + BLOCK.push.angle * push.at + BLOCK.slam.angle * slam) * press * k;
     const out = { x: side.x * i, y: 0, z: side.z * i };
     const dArm = add({ x: h.x * Math.sin(phi), y: 0, z: h.z * Math.sin(phi) }, UP, Math.cos(phi));
     const nArm = add({ x: h.x * Math.cos(phi), y: 0, z: h.z * Math.cos(phi) }, UP, -Math.sin(phi));

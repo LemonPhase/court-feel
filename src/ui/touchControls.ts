@@ -37,7 +37,6 @@ export const TOUCH_KEY_LABELS: Record<string, string> = {
   N: 'RESET',
   R: 'REPLAY',
   B: 'VS BLOCK',
-  J: 'TIGHT',
   C: 'PLAY',
   G: 'ROW',
   H: 'HELP',
@@ -775,6 +774,8 @@ export class TouchControls {
       chip('play', 'ROUTES');
     }
     this.labels = setter ? SETTER_KEY_LABELS : calls ? HITTER_KEY_LABELS : TOUCH_KEY_LABELS;
+    // (T is Free Play's AUTO, and the Spike Drill's TIGHT)
+    if (g.modeId === 'spike') this.labels = { ...this.labels, T: 'TIGHT' };
     if (this.enabled) this.g.hud.keyLabels = this.labels;
     if (g.modeId === 'spike' && !g.tutorial.active) {
       chip('vsblock', 'VS BLOCK');

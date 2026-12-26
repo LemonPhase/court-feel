@@ -83,7 +83,7 @@ export const BUTTON_CODES: Record<PadButton, string[]> = {
   replay: ['KeyR'],
   rewind: ['KeyX'],
   vsblock: ['KeyB'],
-  tight: ['KeyJ'],
+  tight: ['KeyT'],
   feed: ['KeyF'],
   auto: ['KeyT'],
   play: ['KeyC'],

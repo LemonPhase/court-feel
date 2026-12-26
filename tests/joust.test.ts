@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { CONTACT, COURT, SIM, TIMING } from '../src/config';
 import type { Athlete } from '../src/game/athlete';
+import { stepBlockShape } from '../src/game/blockShape';
 import { idleIntent, type UserAction } from '../src/game/intent';
 import { swipes, winChance } from '../src/game/joust';
 import { scene, type Scene } from './scene';
@@ -26,6 +27,8 @@ interface Play {
   before?: number;
   /** a blocker across from it (false: nobody) */
   block?: boolean;
+  /** the blocker takes the hands away (hides them) this long (s) after the jump: before the ball is there, or while it is held */
+  pull?: number;
   /** every roll of the dice */
   roll?: number;
   /** where the player looks: along the net (x) and over it (z < 0) */
@@ -34,7 +37,7 @@ interface Play {
 
 /** our own set coming down at the net, the player up for it with both buttons, a blocker up across from them */
 function play(o: Play = {}) {
-  const { x = 0, off = 0.05, first = 'attack', apart = 0.05, before = 0.12, block = true, roll = 0.5, look = { x: 0, z: -1 } } = o;
+  const { x = 0, off = 0.05, first = 'attack', apart = 0.05, before = 0.12, block = true, pull = Infinity, roll = 0.5, look = { x: 0, z: -1 } } = o;
   const s: Scene = scene({
     dice: { roll },
     hooks: { aimTargetFor: (a: Athlete, out: THREE.Vector3) => out.set(a.pos.x + look.x * 3, 0, a.pos.z + look.z * 3) },
@@ -61,12 +64,15 @@ function play(o: Play = {}) {
       them?.jumpRelease();
     }
     if (them?.state === 'air' && !them.action) them.startAction('block', s.sim.simTime);
+    if (them && f * FRAME >= JUMP + pull) them.blockShape = 'hide';
     if (f >= one) hands.held.push(first);
     if (f >= second) hands.held.push(other);
     if (f === one) hands.pressed.push(first);
     if (f === second) hands.pressed.push(other);
     seat.hear(FRAME, hands);
     for (let i = 0; i < STEPS; i++) {
+      // (yours move in the player's own step: src/game/userActions.ts)
+      if (them) stepBlockShape(them, 1 / SIM.hz);
       s.step();
       const c = s.sim.contact;
       if (c.joust) {
@@ -131,6 +137,19 @@ describe('a joust: both buttons, a ball on top of the net', () => {
     expect(ev?.note).toContain('LIFT');
     expect(held).toBeGreaterThan(0.1);
     expect(held).toBeLessThan(0.2);
+  });
+
+  it('a blocker who takes the hands away before the ball is there leaves you holding it alone: a lift', () => {
+    const { ev, held } = play({ pull: 0.3 });
+    expect(ev?.fault).toBe('lift');
+    expect(ev?.note).toContain('nobody to push against');
+    expect(held).toBeLessThan(CONTACT.joust.hold[0]);
+  });
+
+  it('...and so does one who takes them away in the middle of the push', () => {
+    const { ev, held } = play({ pull: MEET + 0.02 });
+    expect(ev?.fault).toBe('lift');
+    expect(held).toBeGreaterThan(CONTACT.joust.carry.time);
   });
 
   it('on the net with nobody across from it, it goes over short: no lift', () => {

@@ -642,7 +642,8 @@ export class HitMotion extends BodyMotion {
 
   private get stretch(): number {
     const s = this.swing;
-    if (!s) return 0;
+    // (a joust's hands are put on the ball by the view, and it is held: nothing to rise into)
+    if (!s || s.joust) return 0;
     const most = HIT_FORM.stretch * this.H;
     const over = clamp(s.contactPoint.y - this.a.idealContact(_top, this.a.rpos).y, 0, most);
     return over * (this.now <= s.contactT ? this.onBall : 1 - smooth01((this.now - s.contactT) / 0.14));

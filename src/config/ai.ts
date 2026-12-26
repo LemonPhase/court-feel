@@ -388,6 +388,10 @@ export const AI = {
    * and `across` of the way out it is). Spots `inside` m in from the lines, up to `reach` m along
    * the net from the hitter, `near` s from the best one, at the depths (m) of each shot; `across` and
    * `along`: the grid. `over`: how high over the tape a ball is met when nobody knows yet (m).
+   *
+   * A tip that would be in the air longer than `lob` s has to climb over the block, and that is a free ball: they swing
+   * instead (MatusGib, 2026-12-26). Only a hitter in trouble sends one, to get the ball over: reaching for it, or
+   * meeting it less than `low` m over the tape.
    */
   softShot: {
     eye: 1,
@@ -398,8 +402,10 @@ export const AI = {
     near: 0.05,
     across: 12,
     along: 0.4,
-    tip: [1.2, 3.6] as [number, number],
-    roll: [2.8, 7] as [number, number],
+    tip: [1, 3.2] as [number, number],
+    lob: 0.95,
+    low: 0.4,
+    roll: [2.8, 6.8] as [number, number],
     blind: { across: 0.8, tip: [1.5, 3] as [number, number], roll: [4, 6.5] as [number, number] },
     over: 0.7,
   },
@@ -1342,11 +1348,12 @@ export const AI = {
   setError: { perM: 0.25, perLong: 0.15, short: 5.5 },
   /**
    * ...and this share of an AI setter's sets comes down on top of the net, within about `off` m (1 sd)
-   * of its plane: the ball a hitter tips over the block, or jousts for with a blocker's hands on it
+   * of its plane: the ball a hitter tips over the block, or jousts for with a blocker's hands on it. Only a set
+   * aimed less than `under` m off the net, never a pipe or a high ball from deep
    * (src/game/joust.ts). Every setter gives some; without them no ball ever came down there (4 of
    * 1980 sets). Judgement: nobody publishes how often.
    */
-  tightSet: { share: 0.03, off: 0.15 },
+  tightSet: { share: 0.03, off: 0.15, under: 1.6 },
   /**
    * Out of system the user setter can still ask a hitter for their fast set, if they hear it in
    * time: a quick this long (s) before the ball leaves the setter's hands, a second-tempo run

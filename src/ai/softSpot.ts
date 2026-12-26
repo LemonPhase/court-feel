@@ -9,6 +9,8 @@ export interface SoftSpot {
   x: number;
   z: number;
   margin: number;
+  /** how long the ball takes to get there (s) */
+  time: number;
 }
 
 /**
@@ -32,16 +34,19 @@ export function softSpot(
   const [near, far] = S[shot];
   const found: SoftSpot[] = [];
   const hw = COURT.halfWidth - S.inside;
-  for (let x = -hw; x <= hw + 1e-6; x += (2 * hw) / S.across) {
+  const deep = Math.round((far - near) / S.along);
+  for (let i = 0; i <= S.across; i++) {
+    const x = hw * ((2 * i) / S.across - 1);
     if (Math.abs(x - from.x) > S.reach) continue;
-    for (let z = near; z <= far + 1e-6; z += S.along) {
+    for (let k = 0; k <= deep; k++) {
+      const z = near + k * S.along;
       const T = softTime(shot, from, x, opp * z, netTop, hands);
       let margin = Infinity;
       for (const d of diggers) {
         const run = Math.max(0, Math.hypot(x - d.x, opp * z - d.z) - ai.digReach);
         margin = Math.min(margin, d.ready + run / d.speed - T);
       }
-      found.push({ shot, x, z: opp * z, margin });
+      found.push({ shot, x, z: opp * z, margin, time: T });
     }
   }
   const best = Math.max(...found.map((s) => s.margin));

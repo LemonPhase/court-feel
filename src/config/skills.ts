@@ -416,6 +416,39 @@ export const BLOCK = {
   sweepStep: 0.02,
   sweepIters: 10,
   stuffSpeed: 8,
+  /**
+   * A blocker who hits a tip down (the left button while blocking: `ContactSystem.startSlam`). The hands come over the ball
+   * `arm` s after the press and are through `window` s after it: the ball is there in between, or it was for nothing. Only
+   * a soft ball (up to `fast` m/s) they have just tipped, within `side` m of the hands along the net, up to `over` m above
+   * the fingertips, from `ahead` m in front of the feet to `behind` m. It is on the hands `hold` s, sinking (`sink` m/s): held for
+   * longer it would be a catch (FIVB 9.2.2). Then down, at `speed` m/s (late in the window, on time), as near the net as the tape
+   * lets it, from `land[0]` m, up to `look` m to the side you look.
+   * It costs the block, whether it came off or not: the arms turn down over the net (`angle` rad more than a press, over
+   * `turn` s), then fold at the shoulders from `breaks` s after the press on, and stay there until the feet are down.
+   * Times: seeing a tip and turning the hands takes 0.3-0.4 s, a tip is 0.06-0.33 s from the fingers to the block, so
+   * it is read off the arm that slows down. Coaches teach the hands to stay sealed because of what a miss gives away.
+   */
+  slam: {
+    arm: 0.06,
+    window: 0.24,
+    fast: 7.5,
+    side: 0.22,
+    over: 0.12,
+    ahead: 0.95,
+    behind: 0.1,
+    hold: 0.04,
+    sink: 1.2,
+    speed: [7, 10.5] as [number, number],
+    prime: 0.6,
+    land: [0.5, 5] as [number, number],
+    step: 0.25,
+    clear: 0.03,
+    look: 1.2,
+    angle: 0.35,
+    turn: 0.12,
+    breaks: 0.34,
+    wide: 0.5,
+  },
   shape: {
     speed: 3,
     accel: 40,
@@ -664,6 +697,8 @@ export const CONTACT = {
     swipe: { speed: [3.5, 6] as [number, number], down: 0.6, back: 1.3, near: 2.2, look: 1 },
     up: { speed: 3.4, over: 0.5, side: 1.6 },
     carry: { speed: 2.4, time: 0.14, under: 0.2 },
+    /** how good a touch it counts as (0-1) */
+    quality: { won: 0.7, lost: 0.3 },
   },
   /**
    * Tips and roll shots (src/game/softShot.ts). The ball takes the quickest flight to its spot that
@@ -677,6 +712,9 @@ export const CONTACT = {
    * top of it (late) it comes down `short` m shorter, into the net (an AI's is kept over, `tipOver`).
    * A Good one lands within `spread` m of its spot (any other `wild`) and has `tight` of the room.
    * The hand is up there waiting, with no whip to time: every window of a spike's is `steady` times as wide.
+   * `other`: the other hand tips a ball that is `from` m or more past the middle of the body on its side (USA Volleyball, "Teach
+   * off-hand hitting": reaching across the body for it costs the balance and the landing). It is a hand that is up there already,
+   * less sure of itself (`spread` m more), and only for a ball within `reach` m of it. A roll shot takes the hand that hits.
    */
   soft: {
     steady: 1.6,
@@ -694,6 +732,7 @@ export const CONTACT = {
     spread: 0.25,
     wild: 0.7,
     tight: 0.6,
+    other: { from: 0.12, reach: 0.3, spread: 0.3 },
   },
   /** an AI hitter's tip always goes over: however it was timed it is aimed at least this far (m) into the other court (the user's is graded like any swing) */
   tipOver: 0.6,

@@ -25,6 +25,8 @@ export interface Joust {
   /** the side that wins the push, and the ball's speed out of it */
   won: 1 | -1;
   out: V3;
+  /** how far off each one's push was (s, + late; null: they only held the hands up), `by` first */
+  off: [number | null, number | null] | null;
 }
 
 /** the ball is where a player in the air can get a joust's hands to it */

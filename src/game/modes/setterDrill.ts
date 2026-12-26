@@ -330,7 +330,8 @@ export class SetterDrill extends Mode {
       this.setFor = g.contact.lastSet?.hitter ?? null;
     }
     // (our attack: their spike off a ball you overset is not)
-    if ((ev.kind === 'spike' || ev.kind === 'tip') && ev.athlete.side === g.me.side) this.attacked = true;
+    // (a joust is both teams', whoever is told of it)
+    if (((ev.kind === 'spike' || ev.kind === 'tip') && ev.athlete.side === g.me.side) || ev.shot === 'joust') this.attacked = true;
     // their back row got a platform under your attack: no kill (unless it went round the antenna:
     // it was out already, and the judge calls it OUT (ANTENNA) in this same step)
     if (

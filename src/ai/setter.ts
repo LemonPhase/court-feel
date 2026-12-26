@@ -315,7 +315,9 @@ export class SetterBrain implements Brain {
     };
     if (far > 0) t.z = a.side * Math.max(H.netRoom, a.side * t.z);
     // now and then one gets away onto the top of the net: a tip over the block, or a joust
-    if (g.rng.next() < this.ai.tightSet.share * you) t.z = a.side * Math.abs(g.rng.gauss()) * this.ai.tightSet.off;
+    // (only a set for the net: not a pipe, nor a high ball from deep, which is aimed off it)
+    const tight = g.rng.next() < this.ai.tightSet.share * you;
+    if (tight && far === 0 && a.side * call.target.z < this.ai.tightSet.under) t.z = a.side * Math.abs(g.rng.gauss()) * this.ai.tightSet.off;
     let apex = call.apex;
     const miss = this.sloppy * you;
     if (miss > 0 && !call.time) {

@@ -48,10 +48,8 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
       { k: 'Space', a: 'Plant and jump. Hold to load.' },
       { k: 'Left mouse', a: 'Hold to wind up, release to swing. A tap is a tip, two quick taps a roll shot.' },
       { k: 'Left + right mouse', a: 'Joust: push a ball that is on top of the net. Off the net it is a lift.' },
-      { k: '1 to 5', a: 'Call your route', hitters: true },
-      { k: 'C', a: 'Your routes: where each one runs and is hit', hitters: true },
-      { k: 'B', a: 'Opposing block: off, single, double' },
-      { k: 'J', a: 'Tight sets: every ball on top of the net, to tip or joust' },
+      { k: '1 to 5  C', a: 'Call your route; C shows where each one runs and is hit', hitters: true },
+      { k: 'B  T', a: 'Opposing block: off, single, double; T: every set tight on the net, to tip or joust' },
     ],
     touch: [
       STICK_RUN,

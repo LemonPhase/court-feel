@@ -103,6 +103,11 @@ export interface Action {
   /** a joust: when both players had the ball (-1: it never came to that), and whether this one won it */
   heldT?: number;
   won?: boolean;
+  /** a tip (or a joust with one arm) with the hand they do not hit with: the ball is on that side of them */
+  other?: boolean;
+  /** a block that went for a tip to hit it down: when (s), and the hands it does it with (their own left and right) */
+  slamT?: number;
+  slam?: 'two' | 'left' | 'right';
   /** a soft push straight into the block's hands, to play it off them (a tip with a flat arc) */
   push: boolean;
   /** whiffed swing */
@@ -1010,11 +1015,11 @@ export class Athlete {
     this.action = null;
   }
 
-  /** world position of the ideal spike contact point for the current body position */
-  idealContact(out: THREE.Vector3, at?: THREE.Vector3): THREE.Vector3 {
+  /** world position of the ideal spike contact point for the current body position (`other`: for a tip with the hand they do not hit with) */
+  idealContact(out: THREE.Vector3, at?: THREE.Vector3, other = !!this.action?.other): THREE.Vector3 {
     const p = at ?? this.pos;
     const f = dirFromYaw(this.yaw, _f);
-    const r = this.hitSide(_r);
+    const r = this.hitSide(_r).multiplyScalar(other ? -1 : 1);
     const H = this.height;
     // ball centre in front of the hitting shoulder, a palm below full reach
     return out.set(p.x + r.x * 0.09 * H + f.x * 0.1 * H, p.y + this.standReach - 0.16, p.z + r.z * 0.09 * H + f.z * 0.1 * H);

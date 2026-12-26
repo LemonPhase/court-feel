@@ -12,6 +12,10 @@ wrong; and turning it into a tip, which hands out a free shot for the wrong deci
 
 Who wins leans on the push: how well it is timed first (hands that waited for the ball have little left
 to push with, as coaches teach), then how high and how square they are. The better push wins most of
-the time, not always. An AI player's timing varies, by its level (`AI.joust`). Looking to the side wipes the ball off their hands instead of going through them.
+the time, not always. An AI player's timing varies, by its level (`AI.joust`). Near a sideline, looking out past it wipes the ball off their
+hands instead of going through them.
+
+It takes two to hold a ball: a blocker who takes the hands away (hides them) from a joust leaves the
+other player carrying it alone, and that is a lift too (MatusGib, 2026-12-26).
 
 A tip never holds the ball, however it is timed. A tap waits with the hand up and meets the ball once.
