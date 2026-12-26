@@ -479,9 +479,9 @@ screen show them. Only your player uses them; AI players keep the defaults.
    The timing windows are the spike's. The toss is hit at its top or on
    its way down. The spin comes from the serve you picked, the height and pace
    from your body: a float hit off a hop is a small jump float, a jump serve
-   hit off the floor is a slow topspin serve. With **Run-up spot and timing** on
-   (Settings, on by default), a spot shows where your feet should be at the hit
-   and GO says when a full run-up starts.
+   hit off the floor is a slow topspin serve. When the run is yours, with
+   **Run-up spot and timing** on (Settings, on by default), a spot shows where
+   your feet should be at the hit and GO says when a full run-up starts.
 
    **A float floats.** A ball hit with no spin near its critical speed flies
    true, then breaks: its seams push it hard to the left, to the right or
