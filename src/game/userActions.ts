@@ -193,7 +193,7 @@ export class UserActions {
     if (floor && plan.short && plan.miss > g.contact.pancakeFrom(me)) {
       // past both arms: on one, if the hand gets under the ball, or the arms are well short of it (it may still be scraped up) and that gets nearer
       const flat = planPancake(me, d.yaw, floor, turn, wait, help);
-      if (flat.miss <= CONTACT.pancake.under / 2 || (plan.miss > g.contact.diveArms(me) + CONTACT.pancake.arms && flat.miss < plan.miss)) {
+      if (flat.miss <= CONTACT.pancake.under / 2 || (plan.miss > g.contact.diveArms(me) + CONTACT.pancake.past && flat.miss < plan.miss)) {
         plan = { ...flat, short: true };
         lunge = lungeAt(flat, floor);
       }
