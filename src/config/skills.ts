@@ -473,6 +473,12 @@ export const CONTACT = {
    * an attempt only if the ball came this close to where it would have met it (m, about one step and a reach)
    */
   attemptRange: 3,
+  /**
+   * How long after your own touch you cannot hit the ball again (s): until then a click is a habit
+   * (a double click), and after it a ball still up on your side is there to be hit, as a pass to
+   * yourself in Free Play is
+   */
+  ownBallGap: 1,
   /** how far ahead (s) a setter looks for the ball coming down onto the hands: a pass is in the air about 1-1.5 s */
   setLook: 1.6,
   /**
