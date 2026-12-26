@@ -73,6 +73,7 @@ import { pixelRatioFor, QualityGovernor } from './quality';
 import { BlockBot, isBotQuality, ServeBot, SpikeBot, TouchBot, type BotQuality } from './bot';
 import { BallPath } from '../fx/ballPath';
 import { Effects } from '../fx/effects';
+import { outsideChannel } from '../fx/replay';
 import { tapeMarks } from '../fx/tapeMarks';
 import { reached, Tutorial, type Lesson, type TutorialBegin } from '../game/tutorial';
 import type { Chase } from '../game/wideChase';
@@ -110,6 +111,13 @@ export class Game implements AiHost {
   readonly ballView: BallView;
   readonly gizmos: DebugGizmos;
   readonly views = new Map<Athlete, AthleteView>();
+  /**
+   * You have two bodies from the first time you play in first person: first person's (`eyes`), and the one the others see
+   * (`outsideChannel`). Both are drawn on, the camera's on screen and this one off it
+   */
+  private offScreen: AthleteView | null = null;
+  /** the one on screen is first person's */
+  private eyes = false;
   get actions(): UserActions {
     return this.seat.actions;
   }
@@ -391,6 +399,15 @@ export class Game implements AiHost {
       write: (o, i) => (o[i] = heldMask(this.user.intent, this.settings.autoSprint)),
       read: (d, a) => (this.tapeHeld = d[a]),
     });
+    // ...your body as the others see it, for a replay that looks at you
+    const mine = () => this.views.get(this.me);
+    this.fx.replay.addChannel(
+      outsideChannel(
+        () => (this.eyes ? this.offScreen : null) ?? mine(),
+        mine,
+        () => this.fx.fromOutside,
+      ),
+    );
     // ...and the antennae and the net's top, which the ball moves (through `this.arena`: a new venue builds a new one)
     this.fx.replay.addChannel({
       size: this.arena.shapeSize,
@@ -478,13 +495,40 @@ export class Game implements AiHost {
     this.fx?.replay.addView(v);
     a.onLand = (ath, impact) => this.events.emit('land', { athlete: ath, impact });
     a.onTakeoff = (ath) => this.events.emit('takeoff', { athlete: ath });
-    v.onFootstep = (ath, speed) => this.events.emit('step', { athlete: ath, speed });
+    this.hearSteps(v);
     return v;
+  }
+
+  /**
+   * Its footsteps are heard while it is the body on screen. (Said by the body itself, not handed from one of your two to
+   * the other: a flashback puts a body's fields back, and your steps went silent, or were heard twice.)
+   */
+  private hearSteps(v: AthleteView): void {
+    v.onFootstep = (athlete, speed) => {
+      if (this.views.get(athlete) === v) this.events.emit('step', { athlete, speed });
+    };
   }
 
   private disposeView(v: AthleteView): void {
     this.scene.remove(v.root);
     v.rig.dispose();
+    if (v !== this.views.get(this.me)) return;
+    this.offScreen?.rig.dispose();
+    this.offScreen = null;
+    this.eyes = false;
+  }
+
+  /** the camera went into your eyes, or out of them: your two bodies change places, each in the middle of what it was doing */
+  private swapBodies(mine: AthleteView): void {
+    const next = this.offScreen ?? new AthleteView(this.me, mine.kit);
+    if (!this.offScreen) this.hearSteps(next);
+    next.rig.mesh.layers.enable(REFLECT_LAYER);
+    this.scene.remove(mine.root);
+    this.scene.add(next.root);
+    this.views.set(this.me, next);
+    this.fx.replay.swapView(mine, next);
+    this.offScreen = mine;
+    this.eyes = !this.eyes;
   }
 
   removeAthlete(a: Athlete): void {
@@ -501,7 +545,8 @@ export class Game implements AiHost {
    * objects and the page are held as they are.
    */
   snapshot(state: readonly object[], keep: readonly object[]): Snapshot {
-    return snapshotGame([this.sim, ...state, ...this.views.values(), this.steadyEye], [this, ...keep]);
+    const off = this.offScreen ? [this.offScreen] : [];
+    return snapshotGame([this.sim, ...state, ...this.views.values(), ...off, this.steadyEye], [this, ...keep]);
   }
 
   setBrain(a: Athlete, b: Brain): void {
@@ -577,7 +622,7 @@ export class Game implements AiHost {
     if (!old) return;
     this.disposeView(old);
     const v = new AthleteView(a, old.kit);
-    v.onFootstep = old.onFootstep;
+    this.hearSteps(v);
     v.rig.mesh.layers.enable(REFLECT_LAYER);
     this.views.set(a, v);
     this.scene.add(v.root);
@@ -1448,7 +1493,12 @@ export class Game implements AiHost {
     const tr = this.simTime - step * (1 - alpha);
     const animDt = Math.max(0, tr - this.lastRenderSimT);
     this.lastRenderSimT = tr;
-    for (const [a, v] of this.views) {
+    const ownEyes = this.rig.mode === 'fp' && !this.inMenu;
+    const mine = this.views.get(this.me);
+    if (mine && ownEyes !== this.eyes) this.swapBodies(mine);
+    const drawn = [...this.views];
+    if (this.offScreen) drawn.push([this.me, this.offScreen]);
+    for (const [a, v] of drawn) {
       a.ballPos = this.ball.active ? this.ball.rpos : null;
       a.ballVel = this.ball.active ? this.ball.state.v : null;
       v.passZone = this.contact.platformPoint(a, v.passZone ?? new THREE.Vector3());
@@ -1459,7 +1509,7 @@ export class Game implements AiHost {
       if (a.gaze) a.lookAt.set(a.gaze.x, a.gaze.y, a.gaze.z);
       else if (this.ball.active) a.lookAt.copy(this.ball.rpos);
       a.alert = this.ball.active && !this.ball.state.rest ? 1 : 0;
-      v.setFirstPerson(a.isUser && this.rig.mode === 'fp' && !this.inMenu);
+      v.setFirstPerson(a === this.me && (v === this.offScreen) !== ownEyes);
       v.netTop = this.env.netTop;
       v.update(animDt, tr);
     }

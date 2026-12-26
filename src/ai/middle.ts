@@ -7,7 +7,7 @@ import { middleQuick, offNet, passZone } from '../game/passZone';
 import { laneFor, quickSpot } from '../game/plays';
 import type { V3 } from '../physics/ball';
 import { predictJump } from '../game/approach';
-import { atNet, moveTo, netYaw, stop } from './brain';
+import { atNet, moveTo, netYaw, stop, upAt } from './brain';
 import { pinShade } from './defence';
 import { decoyFor, dumpHeld, greenFools } from './greenBite';
 import { BallRead, hitterRelease, hitterSeenUp, watchHitter } from './read';
@@ -64,6 +64,8 @@ export class MiddleBlocker implements Brain {
   /** the attack the set is heading for: when and where the hitter meets it (tc < 0: not known yet) */
   private tc = -1;
   private attackX = 0;
+  /** when it means to leave the floor for this block (Infinity: it does not know yet, or is not going up) */
+  private upT = Infinity;
   /** where the hands go in the air: the spot it was running for (null: straight up) */
   private handsTo: number | null = null;
   /** the user's green set fooled it (null: it reads the set) */
@@ -122,6 +124,7 @@ export class MiddleBlocker implements Brain {
     }
     const lt = g.ball.lastTouch;
     const theirs = g.ball.active && lt && lt.side !== a.side;
+    this.upT = Infinity;
     if (theirs && (lt.kind === 'pass' || lt.kind === 'dig')) this.readPass(g, lt);
     else if (theirs && lt.kind === 'set') this.readSet(g, lt);
     else this.targetX = this.homeX;
@@ -134,6 +137,7 @@ export class MiddleBlocker implements Brain {
         ? clamp(this.handsTo - a.pos.x, -this.ai.middle.reach, this.ai.middle.reach)
         : 0;
     a.reachX += (want - a.reachX) * Math.min(1, dt / this.ai.middle.reachTime);
+    a.blockPlan = theirs && atNet(a) ? { x: this.targetX, t: this.upT } : null;
     if (a.state === 'ground' || a.state === 'land') {
       // a long way along the net is run (hips turned: a crossover), squaring up to the net to jump
       const d = Math.abs(this.targetX - a.pos.x);
@@ -219,7 +223,11 @@ export class MiddleBlocker implements Brain {
     if (!hitterSeenUp(this.ai, them)) return;
     // their hands meet the ball at the top of the jump (a planting hitter is taken to hold a full plant)
     const top = predictJump(them, now, hitterRelease(this.ai, them, now));
-    if (!top || now < this.pressFor(top.t + this.ai.blocking.commitAfter)) return;
+    const press = top ? this.pressFor(top.t + this.ai.blocking.commitAfter) : Infinity;
+    if (now < press) {
+      this.upT = press + PLAYER.loadMin;
+      return;
+    }
     this.handsTo = them.pos.x;
     this.jump(now);
     this.committedFor = this.guessFor;
@@ -245,13 +253,10 @@ export class MiddleBlocker implements Brain {
     this.targetX = spot;
     this.handsTo = spot;
     if (this.blockedFor === lt || !a.canJump() || !atNet(a)) return;
+    const press = this.pressFor(this.tc + this.ai.blocking.peakAfter);
+    this.upT = upAt(a, now, press, Math.abs(a.pos.x - spot), this.ai.middle.lateReach, this.tc);
     // on time it goes up where it is meant to be; late, from wherever it got to, if that is near enough
-    if (
-      now >= this.pressFor(this.tc + this.ai.blocking.peakAfter) &&
-      now <= this.tc &&
-      this.hitterUp() &&
-      Math.abs(a.pos.x - spot) <= this.ai.middle.lateReach
-    ) {
+    if (now >= press && now <= this.tc && this.hitterUp() && Math.abs(a.pos.x - spot) <= this.ai.middle.lateReach) {
       this.jump(now);
       this.blockedFor = lt;
     }
@@ -370,7 +375,10 @@ export class MiddleBlocker implements Brain {
     this.handsTo = f.wrong;
     if (!a.canJump() || !atNet(a) || now > this.tc || Math.abs(a.pos.x - f.wrong) > this.ai.middle.lateReach) return;
     const press = Math.min(this.pressWith(f.with, now), f.own ? this.pressFor(this.tc + this.ai.blocking.peakAfter) : Infinity);
-    if (now < press) return;
+    if (now < press) {
+      this.upT = press + PLAYER.loadMin;
+      return;
+    }
     this.jump(now);
     f.spent = true;
   }
@@ -384,7 +392,11 @@ export class MiddleBlocker implements Brain {
     const a = this.athlete;
     this.targetX = f.spot;
     if (f.again || !a.canJump() || !atNet(a) || now > this.tc || Math.abs(a.pos.x - f.spot) > this.ai.middle.lateReach) return;
-    if (now < this.pressFor(this.tc + this.ai.blocking.peakAfter) + this.ai.greenFooled.late) return;
+    const press = this.pressFor(this.tc + this.ai.blocking.peakAfter) + this.ai.greenFooled.late;
+    if (now < press) {
+      this.upT = press + PLAYER.loadMin;
+      return;
+    }
     this.handsTo = f.spot;
     this.jump(now);
     f.again = true;

@@ -230,10 +230,10 @@ export const CHARACTER = {
    * a blocker's hands go up at 5 to 8 m/s. The arm that hits the ball is not held to it, and neither are your own hands at your camera.
    * A folded elbow stops with the wrist `fold` of an upper arm from the shoulder (150 degrees): a hand going past closer than that threw
    * the elbow across. A shoulder blade is lifted at `shoulder` rad/s: it went up 11 cm in a frame for a block. A foot swings through at
-   * `foot` m/s at least, faster with the run: one setting off slid 27 cm to its place in the stride in a frame. A leg goes easy from
+   * `foot` m/s at least (`cross`: a blocker's crossover), faster with the run: one setting off slid 27 cm to its place in the stride in a frame. A leg goes easy from
    * `knee` of its length on and never locks
    */
-  limbs: { hand: 14, elbow: 14, folded: [0.5, 0.85], fold: 0.56, shoulder: 9, foot: 7, knee: 0.97 },
+  limbs: { hand: 14, elbow: 14, folded: [0.5, 0.85], fold: 0.56, shoulder: 9, foot: 7, cross: 11, knee: 0.97 },
   /**
    * How an AI player's body is drawn turning. The play turns it at once, at full speed from the first step (`PLAYER.bodyTurnMax`),
    * and changes its mind: 22 times a minute a player went one way and straight back, and started or stopped a turn dead 75 times
@@ -1233,6 +1233,225 @@ export const CHARACTER = {
     shrug: 0.035,
     rate: [60, 12] as [number, number],
     straight: 0.985,
+  },
+  /**
+   * A blocker's way to its block (src/character/blockSteps.ts), from film of a men's player doing the
+   * 2-, 3- and 5-step blocks and of him late to a pin (Four Athletes, "All of the Blocking Footwork
+   * You Need" and "Late on Blocking?"), and Volleyball Canada's photo sequences of the USA's and
+   * Bulgaria's blocks at London 2012. Times were read off the film (a slowed clip put back to a
+   * 0.68 s flight), angles off the pictures by eye, about 10 degrees either way. Drawn only.
+   * Lengths are body heights, angles rad, times s.
+   *
+   * The steps, back from the take-off: the crossover lands `cross` before it and the plant `plant`
+   * before it (`slow` for one under control, `fast` for one flying in: between them from `quick[0]` to
+   * `quick[1]` m/s along the net). The film has 0.40 and 0.18. No step is planned later than `plant.last`,
+   * and the body swings through the crossover no later than `cross.last`, its foot down or not.
+   * - `go` (m): nearer its spot than this it does not set off, only shuffles, faster than `moving` m/s
+   *   along the net, and the feet are its own again once it has stood `still` s. Over `crossover` m, or already faster
+   *   than `crossSpeed` m/s, it crosses over; under it, side steps (coaching: two steps to 0.9 m, a
+   *   shuffle to 1.5 m, a crossover from there; Tremblay, "Training the Block").
+   * - `wait`: there this long before it goes up, it stops, stands and jumps from a stand. Sooner than
+   *   that, it runs into the jump. `stop`: the crossover's lead on the plant when it stops.
+   * - `step`: a running step (`run`), a side step (`close`), the shortest and the longest there is, and how long
+   *   before one foot lands the other is already off the floor (`bound`). A leg comes through at `fastest`
+   *   (m/s, over the whole step) at most, and is over its spot `over` of the way through it. `snap`: a step
+   *   whose moment has passed is over within this; `aim` (1/s): how fast a step in the air goes to a new spot;
+   *   `hips` (rad/s): the fastest the hips come round, turning with the body and in it at once;
+   *   `drag` (m/s): how fast the far foot, its leg run out, comes off the floor before the jump.
+   * - `stance`: half the feet's width waiting, at a jump and at a flying one; how far the hips are past
+   *   the feet as that one leaves (`past`); how near side steps close (`apart`); the feet's distance off
+   *   the line of the run (`track`), and clear of the other foot as they pass (`round`, from `pass[1]` to
+   *   `pass[0]` apart along the net, at `steer` 1/s and `rush` m/s at most: the trail leg comes across the
+   *   front of the body, and does not jump there).
+   *   `reachOut`: how far ahead of the hips a foot lands at most; `reach`: how far behind them one can
+   *   stay, peeling off the floor from `peel` of that. `off`: a foot this far out of place steps (moving or about to jump, and waiting).
+   * - `toes`: the way the feet point off the net: running, the crossover's, the plant's ("like a hockey
+   *   stop": already coming round to the net), a side step's, and out from each other. A foot on the
+   *   floor turns on its ball once the hips are turned further than `give` past it, `spin` (1/s) at most,
+   *   and comes back to the body's own way at `back` (1/s) when the steps are over.
+   * - `lift`: how high the sole goes (`peel`: the far foot's as its leg runs out). `trailToes`: how far the
+   *   toes trail as a step begins (a side step stays low and near flat), `strike`: how it lands (toes up
+   *   < 0). `toesUp`: on the toes as it leaves the floor, from `toesFrom` before; `toesMax`: as far as a
+   *   heel comes up, at `heelRate` rad/s at most. `ankle`: the shin leans this far over a flat foot, then
+   *   the heel comes up (some 40 degrees is as far as a loaded ankle bends). `knee`: the knee points this
+   *   much of the way from where the hips face to where the foot does (the knee goes over the toes).
+   * - `hard`: a run this long (m, from and to) is run harder and harder: side on and leaning, a full arm
+   *   swing. Shorter, it keeps this share (`short`) of the hips', the shoulders' turn and the lean, and
+   *   of the arm swing (a blocker under control: the hips open, the shoulders nearer square, the hands in front).
+   * - `keys`: when the body is in each of the poses below, about the crossover (`go`, `stride`, at most
+   *   `share` of the run each), between it and the plant (`mid`), about the take-off (`dip`, `drive`:
+   *   the legs' push, `up`), and after a stop (`settle`).
+   * - `pose` (`BlockBody`): waiting (`guard`); setting off, the body leaning and turning along the net
+   *   (`go`); the trail leg coming past, the hands down by the knees (`stride`); the crossover down,
+   *   the arms straight back (`cross`; `wing`, bent, and `held`, still in front, for a smaller swing); folded
+   *   over the legs, the hips at their lowest (`through`); the plant, still half turned, the hands
+   *   coming up in front (`plant`); a crouch from a stand (`dip`); off the floor (`off`, `up`); moving
+   *   sideways at `sideSpeed` m/s (`side`); braking to a stop (`stop`).
+   * - `lean`: the hips' share of the trunk's lean (the back and the chest take the rest). `turns` (rad/s): the
+   *   hips and the shoulders turn no faster than this, sent back the other way too.
+   * - `pump`: running, before the arms go back, they go as a runner's, the hand ahead on the side whose
+   *   foot is back: `fwd` and `up` for each body height that foot is behind the hips (`foot` at most),
+   *   coming `in` s into the run and gone between `out` s before the crossover lands.
+   * - `fly`: a block thrown sideways. How far is a scale, not a switch: s = `drift` for each m/s it still
+   *   has along the net plus `lean` for each rad it reaches over to a side, then s^`power` / (1 + s^`power`),
+   *   `full` being the most there is in play. The legs swing the other way against it, the far one that
+   *   times `most` (rad) and the near one `near` of the far one's, from `out[0]` to `out[1]` s into the jump:
+   *   a few degrees for a step in, 10 for a middle still going at 1 m/s, 30 for a third blocker, 50 for one
+   *   thrown at a ball it cannot reach (London 2012's triple block, "Late on Blocking?"). `knee` (rad): how
+   *   much more the knees bend, thrown the furthest, never straighter than `least`. `toe`: the far foot's toes point.
+   *   `turn` (rad): the hips still turned the way it came as it takes off, all but `unturn` of it gone by
+   *   `squareBy` s. `follow`, `rate` (1/s): how fast the legs follow the lean, and come off the floor into it.
+   *   Down, a foot still `touch` of `high` (body heights) off the floor comes after the other, up to `down`
+   *   s later, the far leg all but `keep` straight: it is after a middle's block, the one that moves the
+   *   most, that players land on one foot (Lobietti et al. 2010, J Sports Sci 28:1469, Italian league matches).
+   * - `hands`: from the press, when the drawn hands start for where the simulation has them (`from`)
+   *   and how long they take: the swing has them overhead just after the feet leave the floor. `again`:
+   *   how long they would take all the way down for a second jump straight from a landing. Coming down
+   *   they start for the chest `low` m off the floor, over `down` s, so a blocker lands with them about at
+   *   its head (by eye: left up on the floor, they looked forgotten). The
+   *   simulation's stay up until just after the landing, and 1 of 95 blocked balls in 678 blocks was
+   *   touched that low, none after it.
+   * - `vary`: nobody blocks the same ball the same way twice. `own` of it is the player's habit and `each`
+   *   that block's. At most, either way:
+   *   as a share, the steps' timing (`time`), the crouch (`sink`), the arm swing (`swing`), the turn
+   *   (`turn`), the lean (`lean`), the feet's width (`stance`), how high they step (`lift`), how wide the
+   *   far leg trails (`wide`) and the near one (`near`), the hips left to square (`square`) and the legs'
+   *   swing in at the net (`pike`);
+   *   in rad, the way the toes point at the plant (`toes`) and in the air (`point`), the knees' bend
+   *   (`knee`), one leg ahead of the other (`fore`), and straight up, a heel kicked back (`heel`), the
+   *   feet closer together or further apart (`astride`) and the hips (`hips`). Pressing straight up, the
+   *   legs are straight, and only `pressed` of `fore` is left;
+   *   in s, one arm behind the other, going up and coming down (`lag`), and when the legs swing (`when`);
+   *   in body heights, one foot nearer the net (`track`) and the hands as they wait (`hands`).
+   *   Small enough that a block under control still looks it: by eye, on some 40 blocks side by side.
+   * - `fade`: how long the body takes to come into this, out of it, and into it at a jump. `rate` (1/s):
+   *   how closely it follows the poses, on the floor and in the air. `coil`: held back by a hitter who
+   *   has not jumped (or by you, holding the jump), it waits this far from its take-off.
+   */
+  blockRun: {
+    horizon: 1.6,
+    there: 0.12,
+    lost: 0.25,
+    onFloor: 0.012,
+    go: 0.3,
+    moving: 0.25,
+    still: 0.3,
+    crossover: 1.1,
+    crossSpeed: 2.6,
+    wait: 0.34,
+    stop: 0.2,
+    gather: 0.46,
+    coil: 0.13,
+    quick: [1.4, 4.4] as [number, number],
+    plant: { slow: 0.18, fast: 0.12, last: 0.09 },
+    cross: { slow: 0.4, fast: 0.29, last: 0.26 },
+    step: { run: 0.21, close: 0.19, quickest: 0.12, longest: 0.26, fastest: 9, over: 0.92, bound: 0.045, snap: 0.09 },
+    aim: 14,
+    hips: 11,
+    drag: 1.2,
+    stance: {
+      wait: 0.15,
+      jump: 0.115,
+      fast: 0.15,
+      past: 0.05,
+      apart: 0.12,
+      track: 0.03,
+      round: 0.05,
+      pass: [0.1, 0.26] as [number, number],
+      steer: 40,
+      rush: 6,
+    },
+    reachOut: 0.27,
+    reach: 0.36,
+    peel: 0.8,
+    off: [0.05, 0.1] as [number, number],
+    toes: { run: 1.35, cross: 1.15, plant: 0.7, side: 0.2, out: 0.12, give: 0.6, spin: 14, back: 14 },
+    lift: { side: 0.02, run: 0.06, cross: 0.04, plant: 0.035, peel: 0.02 },
+    liftEarly: 0.8,
+    swingTurn: 1.4,
+    strike: { side: 0, run: -0.1, cross: -0.32, plant: -0.05 },
+    trailToes: { side: 0.3, run: 0.75, cross: 0.75, plant: 0.6 },
+    footRate: 22,
+    flatten: 0.2,
+    toesFrom: 0.1,
+    toesUp: 0.55,
+    toesMax: 1.15,
+    heelRate: 14,
+    ankle: 0.7,
+    knee: 0.75,
+    straight: 0.985,
+    sideSpeed: 2.5,
+    hard: [1.1, 2.8] as [number, number],
+    short: { hips: 0.8, chest: 0.5, along: 0.65, arms: 0.35 },
+    pump: { fwd: 0.55, up: 0.3, foot: 0.3, in: 0.15, out: [0.32, 0.14] as [number, number] },
+    keys: { go: 0.14, stride: 0.17, share: 0.38, mid: 0.5, dip: 0.44, drive: 0.17, up: 0.09, settle: 0.24 },
+    pose: {
+      guard: { hips: 0, chest: 0, along: 0, over: 0.26, sink: 0.07, hand: [0, -0.02, 0.15], elbow: [0.7, -0.9, -0.1] },
+      go: { hips: 1.0, chest: 0.65, along: 0.5, over: 0.12, sink: 0.09, hand: [0.02, -0.12, 0.18], elbow: [0.6, -0.6, -0.4] },
+      side: { hips: 0.3, chest: 0.12, along: 0.16, over: 0.24, sink: 0.095, hand: [0, -0.05, 0.16], elbow: [0.7, -0.9, -0.2] },
+      stride: { hips: 1.38, chest: 1.05, along: 0.62, over: 0.05, sink: 0.085, hand: [0.04, -0.27, 0.05], elbow: [0.4, -0.1, -1] },
+      cross: { hips: 1.3, chest: 1.0, along: 0.3, over: 0.05, sink: 0.095, hand: [0.05, -0.09, -0.3], elbow: [0.4, 0.2, -1] },
+      wing: { hips: 1.25, chest: 0.95, along: 0.34, over: 0.08, sink: 0.095, hand: [0.07, -0.15, -0.2], elbow: [0.6, 0.5, -1] },
+      held: { hips: 1.25, chest: 0.95, along: 0.34, over: 0.1, sink: 0.095, hand: [0.03, -0.15, 0.1], elbow: [0.6, -0.4, -0.7] },
+      through: { hips: 1.1, chest: 0.8, along: 0.62, over: 0.16, sink: 0.14, hand: [0.04, -0.29, 0], elbow: [0.4, -0.2, -1] },
+      plant: { hips: 0.78, chest: 0.5, along: 0.34, over: 0.2, sink: 0.135, hand: [0.01, -0.17, 0.2], elbow: [0.5, -0.7, -0.5] },
+      stop: { hips: 0.8, chest: 0.45, along: -0.08, over: 0.2, sink: 0.12, hand: [0.02, -0.07, 0.16], elbow: [0.7, -0.8, -0.2] },
+      dip: { hips: 0, chest: 0, along: 0, over: 0.42, sink: 0.13, hand: [0.01, -0.09, 0.16], elbow: [0.55, -0.9, -0.2] },
+      off: { hips: 0.18, chest: 0.06, along: 0.06, over: 0.05, sink: -0.012, hand: [0.005, 0.13, 0.17], elbow: [0.4, -0.8, 0.3] },
+      up: { hips: 0, chest: 0, along: 0, over: 0, sink: -0.005, hand: [-0.01, 0.29, 0.1], elbow: [0.5, -0.3, 0.8] },
+    } as const,
+    lean: 0.45,
+    turns: 10,
+    fly: {
+      drift: 0.25,
+      lean: 1.6,
+      power: 1.5,
+      full: 0.55,
+      most: 1.55,
+      near: 0.25,
+      out: [-0.1, 0.28] as [number, number],
+      knee: { near: 0.05, far: 0.2, least: 0.15 },
+      toe: 0.3,
+      turn: 0.35,
+      unturn: 0.7,
+      squareBy: 0.4,
+      follow: 12,
+      rate: 13,
+      keep: 0.45,
+      touch: 0.1,
+      high: 0.2,
+      down: 0.22,
+    },
+    hands: { from: 0.05, take: 0.13, again: 0.2, low: 0.3, down: 0.3 },
+    vary: {
+      own: 0.5,
+      each: 1,
+      time: 0.08,
+      sink: 0.15,
+      swing: 0.35,
+      turn: 0.1,
+      lean: 0.15,
+      stance: 0.15,
+      lift: 0.3,
+      wide: 0.35,
+      near: 1,
+      knee: 0.35,
+      heel: 0.4,
+      square: 0.6,
+      pike: 0.3,
+      toes: 0.15,
+      point: 0.15,
+      fore: 0.16,
+      pressed: 0.25,
+      astride: 0.07,
+      hips: 0.12,
+      lag: 0.025,
+      when: 0.05,
+      track: 0.02,
+      hands: 0.025,
+    },
+    fade: [0.2, 0.14, 0.07] as [number, number, number],
+    rate: [30, 26] as [number, number],
   },
   /**
    * Arms and the net. Below the tape a wrist stays `wrist` (m) and the fingertips `fingers` (m) on the

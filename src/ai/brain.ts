@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { AiTuning } from '../config';
+import { PLAYER, type AiTuning } from '../config';
 import { clamp, smooth01, wrapAngle, yawFromDir } from '../core/mathx';
 import type { Athlete } from '../game/athlete';
 
@@ -78,6 +78,22 @@ export function faceToward(a: Athlete, x: number, z: number): number {
 
 /** near enough to the net to go up and block (`AI.blockNet`): nobody blocks from out in the court */
 export const atNet = (a: Athlete) => Math.abs(a.pos.z) <= a.ai.blockNet;
+
+/**
+ * When a blocker `d` m from its spot along the net leaves the floor, if it means to press at `press`:
+ * not before now, and not before it has run within `reach` m of the spot (Infinity: only once the
+ * attack at `tc` is hit, so it stays down). For the animator (`BlockPlan`).
+ */
+export function upAt(a: Athlete, now: number, press: number, d: number, reach: number, tc: number): number {
+  // (up to speed from what it has, then at a run)
+  const { accel, approachSpeed: top } = a.stats;
+  const s = Math.max(0, d - reach);
+  const v = Math.min(a.speed, top);
+  const ramp = (top * top - v * v) / (2 * accel);
+  const near = now + (s < ramp ? (Math.sqrt(v * v + 2 * accel * s) - v) / accel : (top - v) / accel + (s - ramp) / top);
+  const at = Math.max(press, near);
+  return at > tc ? Infinity : at + PLAYER.loadMin;
+}
 
 /** the yaw facing the net from a side */
 export const netYaw = (side: 1 | -1) => (side === 1 ? 0 : Math.PI);
