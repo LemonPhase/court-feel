@@ -453,7 +453,7 @@ export const AI = {
    *   setter, and goes up when it feels right (Rec, at its skill: the set read about 1.1 m off, the
    *   jump 0.16 s off, a pin blocker off 0.49 s after the set; a Pro: 0.5 m, 0.065 s, 0.25 s).
    *   Starting values, set on the level card (`npm run levels`): with the hands the same against
-   *   anyone's attack (docs/adr/0016), this is where a lower level's block is kinder to your
+   *   anyone's attack, this is where a lower level's block is kinder to your
    *   attack, and to everyone's.
    * - `range` (m): how far from home a drill's blocker goes along the net, and `zoneSlack` (m)
    *   further for an attack in its zone; `closeFar` (m): a drill's closing middle further than
@@ -1420,7 +1420,7 @@ export const AI = {
   badSetErr: 3.5,
   badSetTip: 4,
   /**
-   * What the levels of play turn (`LEVELS`, `FACETS`, docs/adr/0012 and 0018). Here, Pro: the AI's
+   * What the levels of play turn (`LEVELS`, `FACETS`, src/core/level.ts). Here, Pro: the AI's
    * own body is its position's (`body`: jump and spike power multipliers; `footSpeed`: running and
    * shuffling, the AI only, never you). The team's setter jump-sets a pass in system (`jumpSet`).
    * Before it sets, the setter looks at their middle blocker (`setterSees`): `share` of the time it
@@ -1473,9 +1473,9 @@ export const AI = {
    * how firm its hands are (`firm`: the share of the masses behind them), how far it turns the
    * outside hand in (`turnIn`: the share of `BLOCK.turnIn`), how wide each hand is spread (`width`)
    * and how far it presses over the net (`press`), as a share of a Pro's: a lower league's block
-   * keeps its hands closer together and on its own side of the tape (a level's, docs/adr/0018). Pro
+   * keeps its hands closer together and on its own side of the tape (a level's, src/core/level.ts). Pro
    * is 1 for the last two: the full hands. They are the same against anyone's attack: a block is
-   * never easier on a person (docs/adr/0016; up to 0.2.0, against your attack they were 70% as
+   * never easier on a person (up to 0.2.0, against your attack they were 70% as
    * firm, the outside hand turned out and narrower, and barely set off your green set; no real
    * blocker blocks like that, and in a game between two people it gave each one's attack different
    * physics). These were `BLOCK.ai` (PR #144); they are the AI's, so each team carries its own.
@@ -1500,7 +1500,7 @@ export type Overrides<T> = {
 /**
  * The parts of a team's play a level changes, each the `AI` keys it owns (a key is in one facet at
  * most; a key in none is the same at every level). A level overrides a facet, never a team: which
- * team takes which facet is `YOURS_AT_PRO` (docs/adr/0018).
+ * team takes which facet is `YOURS_AT_PRO` (src/core/level.ts says why).
  */
 export const FACETS = {
   /** the AI's jump and spike power */
@@ -1571,7 +1571,7 @@ export interface Level {
 }
 
 /**
- * Levels of play (Mini Rally; issues #137 and #53, docs/adr/0012 and 0018). A level is a league:
+ * Levels of play (Mini Rally; issues #137 and #53, src/core/level.ts). A level is a league:
  * the other team plays in it, and so do your team-mates, but for their pass and dig
  * (`YOURS_AT_PRO`). Pro is `AI` as it is; each other level is a typed set of overrides of named
  * numbers by facet, built into each team's tuning when the rally starts (`tuningFor`). Game code

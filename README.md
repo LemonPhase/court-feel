@@ -1149,8 +1149,7 @@ jump, the touch on their hands and the block shadow from your contact point.
   hard spike dug well goes up high near you. No two Perfect passes are the
   same, but a Perfect press is always a good ball: never shanked, never over
   the net and never worse than semi-system. Tuned to elite men's reception
-  numbers with a gameplay allowance ([research](docs/first-touch/research.md),
-  [ADR 0017](docs/adr/0017-a-first-touch-is-aimed-then-spread-by-the-ball.md)).
+  numbers with a gameplay allowance ([research](docs/first-touch/research.md)).
 * **Buffering.** Presses that can't happen yet (e.g. jump while landing) are
   held for 120 ms.
 * **Assist.** Aim assist (settings, 0–100%) adds a little reach and a gentle
@@ -1305,8 +1304,7 @@ venue for that visit without changing the saved one.
   </tr>
 </table>
 
-Two things are true to the place rather than the same everywhere
-([decision record 0009](docs/adr/0009-a-venue-is-looks-and-sound-except-for-the-open-sky.md)):
+Two things are true to the place rather than the same everywhere:
 
 * **Outdoors there is no ceiling.** Under a roof a ball that reaches 12.5 m is
   out. At the seaside and on the rooftop it keeps flying and is judged where it
@@ -1327,7 +1325,7 @@ folder (`import { AI } from '../config'`), which is its [`index.ts`](src/config/
 | [`input.ts`](src/config/input.ts) | `TOUCH` | The input: the touch controls as it reads them |
 | [`body.ts`](src/config/body.ts) | `POSITIONS`, `BODY`, `PLAYER` | The simulation: an athlete's body, the positions, the custom body, how it moves, jumps, dives and turns |
 | [`skills.ts`](src/config/skills.ts) | `TIMING`, `SET_LEVEL_IDS`, `SET_LEVELS`, `BLOCK`, `CONTACT`, `SERVE_KINDS`, `SERVE`, `ASSIST`, `PLAYBOOK` | The simulation: the timing windows, the block's hands and how the ball comes off them, what a touch does to the ball, the serves, the plays, what assist does for the body |
-| [`ai.ts`](src/config/ai.ts) | `AI`, `FACETS`, `YOURS_AT_PRO`, `LEVEL_IDS`, `LEVELS` | The brains: how the AI players read, decide and err, as a Pro side plays (and the drills' AI); the Mini Rally's levels of play, each a set of overrides of `AI` numbers facet by facet (body, serve, pass, set, attack, block, dig), and the facets your team plays at Pro at every level (pass and dig). Each team carries its own copy (`tuningFor` in `src/core/level.ts`, docs/adr/0018) |
+| [`ai.ts`](src/config/ai.ts) | `AI`, `FACETS`, `YOURS_AT_PRO`, `LEVEL_IDS`, `LEVELS` | The brains: how the AI players read, decide and err, as a Pro side plays (and the drills' AI); the Mini Rally's levels of play, each a set of overrides of `AI` numbers facet by facet (body, serve, pass, set, attack, block, dig), and the facets your team plays at Pro at every level (pass and dig). Each team carries its own copy (`tuningFor` in `src/core/level.ts`) |
 | [`drills.ts`](src/config/drills.ts) | `SERVE_DRILL`, `COACH_TOSS`, `RUN_UP_GO`, `SET_PICK`, `BLOCK_DRILL`, `FREE_PLAY`, `SETTER_DRILL`, `RECEIVE_DRILL`, `SPIKE_DRILL`, `MINI_RALLY`, `TUTORIAL` | The drills: each drill's own numbers, and the lessons' |
 | [`display.ts`](src/config/display.ts) | `CAMERA`, `BALL_LOOK`, `ARENA`, `CHARACTER`, `FX`, `AUDIO` | The display: the camera, the ball, the hall, the athletes, the effects, the sound |
 | [`venues.ts`](src/config/venues.ts) | `VENUES`, `VENUE_IDS` | The display: the five venues, looks and sound, except for the open sky |
@@ -1347,215 +1345,24 @@ in `SETTING_RANGES` in `src/config/app.ts`.
 
 ## Testing
 
-The principle behind these checks, and where a new rule should live, is in
-[docs/verification.md](docs/verification.md).
-
 CI (`.github/workflows/ci.yml`) runs three jobs on every pull request and on
-`main`: **check** (typecheck, ESLint, Prettier, unit tests, production build),
-**e2e** and **trace** (both below). All three are required checks for
-merging into `main`. **trace** plays every drill twice and the two runs have to
-be the same (`npm run trace`). On a pull request it goes on to compare with the
-commit the pull request goes into (`npm run trace:compare`): only a `feat` or a
-`fix` may differ, and every other type has to play exactly like it
-(`scripts/same-play-as-base.mjs`). **check** fails a title that starts with none
-of the types in [AGENTS.md](AGENTS.md#git) (`scripts/title-has-a-type.mjs`).
-On a pull request, **check** also runs the architecture rules as they are on the
-branch it goes into and fails when the known lists grow
-(`scripts/rules-from-base.mjs`), so a change cannot pass by loosening its own checks.
-A `feat` or a `fix` is then asked for the check it brings (`scripts/brings-a-check.mjs`):
-its description says how the change is held, and a change to the play comes with a
-test that fails on the code of the branch it goes into (`scripts/red-on-base.mjs`),
-a new trace run, or a line `Unchecked: <reason>` that says why no check can hold it
-([what it asks, and what it cannot tell](docs/verification.md#a-change-to-the-play-brings-a-check-or-says-why-not)).
+`main`, all required for merging: **check**, **e2e** and **trace**. A pull request
+is also judged by the rules as they are on the branch it goes into, so a change
+cannot pass by loosening its own checks.
 
-* `npm test` — the Vitest suite in `tests/`: set apex, spike landing point, topspin dip,
-  net/tape/antenna collisions (a clipped serve carries on over, a square hit drops by
-  the net, spin decides the roll, a touch near the antenna's tip carries on), the
-  antenna (a 100 km/h ball goes on, turned to the side its centre passes and more low
-  down; a slow ball comes back slower; the rod whips, shakes for a second and does not
-  stretch; the side of the net moves away, more for a harder ball; a ball 3 mm clear is
-  not touched; a brush is called once), the net's top shaking, women's net, floor bounce, determinism,
-  predictor == simulation, per-position jump heights and hang time, movement
-  acceleration, aim mapping, line judge (a first ball out wide of the antenna stays in play until
-  it lands, comes over their court or comes back between the antennae, and the drills
-  wait for that call; off the second or third hit, or a serve, it is out as it crosses;
-  their touch on it is INTERFERENCE, a touch in their space that is not your chase IN THEIR
-  SPACE), out wide (round the post once the serve is struck, under the net only on your chase, ducking; never
-  on their court; the right of way; the AI chases its first ball and plays it back), pin set lanes, quick-set timing (the
-  middle leaves the floor on the setter's touch and the set meets the hand at
-  the top of the jump), the setter's call on the pass (in / out of system,
-  made once, early, and the set follows it), the serve (not one of the serving team's touches,
-  base defence while it flies, a touch on it by the serving team is a fault), the second ball when
-  the setter digs (high to the 3 m line, the libero backs up out of system and bump-sets in front of
-  the 3 m line, the user libero's set), a backup set scaling with its difficulty, the free ball
-  called before it is sent, covers that come off the arms by how hard the ball came, a hitter under
-  the ball playing it off-speed, the setter releasing on every ball that isn't its own, your ball
-  or the libero's, the step back for a jump serve, no dive backwards at a serve or a spike (nor at any hard ball: only at the end of a chase), no dive before a reaction to the touch, the setter never taking a free ball, the 3 m line kept clear by the pipe's take-off and the libero's hand set, a stuff kept up coming off the arms anywhere, a scramble's ups never to the same place twice, a free ball over from deep bumped, no set to a hitter on the floor and no jump beside a set out of reach, the approach assist (off at 0 and for an autopilot, a hitter who only jumps run onto a high ball and a quick, an early run held back and a late one pushed on, a lefty's take-off spot, the Mini Rally's move off the net on our pass, yours included, and any set to you, never a set from an earlier ball, a set off your own pass met; the timing rings: following them with a straight sprint meets the ball, they move as you do before the run and hold during it, GO gone from the Spike Drill), the spike timing grades driven through the real
-  contact system (press, hold, release), the jump set (met higher and sooner than
-  off the floor, the top of the jump in the middle of the touch, the cue true before the body
-  moves, a pass off the net set from the floor, a pass into the net that drops back on our side
-  still set (the floor spot as near the net as the feet go, the hop meeting it before the net)
-  while one over the net is blocked, a run carried onto the ball, a drift or a ball
-  off the top of the jump costing green, an AI setter's jump set, their middle held a beat by a jump
-  set with the dump on), the timed set (one press per ball:
-  spamming cannot restart the catch, a tap is a push far too early; the ball
-  sits in the hands for the load; your touch sizes the window: feet, the catch,
-  centring, the kind of set (a high ball and the 1 the whole green, fast and inside sets less), off the net; each level harder around the same
-  top of the bar, Elite still
-  never luck at 60 fps; green at the top of the bar; early short, late flat and
-  long; a key picks the hitter wherever you look, and no key is the outside;
-  set aim assist takes the last steps onto the spot, arrives without running
-  through it, is off at 0 and never holds you there; the first-person dial
-  reads like your move keys;
-  on Easy hands up early cost nothing; set by feel, with the ring and bar off,
-  every window is 20% wider; where to stand puts the ball
-  on your hands), the setter's keys (the picked key again steps their calls,
-  from the slowest ball to the pin to the inside and behind ones; after the pass
-  only a high ball; out of system the key again asks for the
-  fast set, in time; the pipe called High is as slow as a high ball to the
-  outside, the bic quicker than a go), the plays (every play calls sets the hitters have; the
-  X crosses; the wheel's slices), your own plays (one set for each hitter; a saved
-  play is called like any other; two front-row hitters never on one spot;
-  stored plays are checked), out of system a green high ball to a pin does not
-  fool their middle, a block touches a green attack but never stuffs it, a pin hitter going inside (which runs are, the faster take-off
-  and the longer flight, the start near the pin start), the dump and the front row, their middle
-  going up with a hitter you did not set, the bounce (steep, in, clear of the
-  block's hands), runs across the court looping in, a hitter who can't make
-  their run waiting for a high ball, a green set is a point (the
-  open spot is out of every digger's reach, in different zones, round a single
-  block, the pipe too; their middle stays home on a green set to a pin and goes
-  with it on a normal one), the transition (a middle at the net backs off to its
-  approach start before the quick, or goes from where it is when there is no
-  time), hold-to-charge power, the set calls
-  (pins inside the antennae, shoot / back quick geometry, a back quick meeting
-  the hitter), middles hitting zone 1 / 5, hit-sound power, the impact
-  camera punch and kick, the spike animation (hand on the ball at contact,
-  no re-cocking in the air after the hit), the custom body (a custom vert
-  is the jump you get, height moves the reach, power scales the spike, a quick
-  still meets a taller middle's hand, stored values are clamped), the
-  left-handed player (the contact point, serve toss, plant and wind-up mirror,
-  a quick still meets a lefty middle's hand, the same release gives the same
-  grade and speed with either hand, the stored hand is sanitised), the block
-  shadow (and how it is drawn: its outline a surface with the patch's own depth offset, no line or
-  point asked for one), the touch pad model, the pointer-lock fallback, the replay of
-  athletes added mid-recording (the Spike Drill's blockers), what the simulation and a
-  player's seat do with no app there (a clean touch arms the judge and the drill hears of
-  it, an AI player reaches as far as in the game, the last steps onto a set, the walk
-  back between reps: jogged, the player's once they take the stick, put there when time
-  runs out, one seat's never moving another's athlete; the auto jump set), stored-settings
-  and quick-start-link validation, and the error reporter.
-* `npm run e2e` — starts Vite, loads the game in headless Chromium and plays
-  every drill with an autopilot through the real input path (it plans its
-  approach by forward-simulating the athlete). The simulation is stepped at a
-  fixed rate, so results don't depend on the machine. It **fails** when:
-  there is a console error or warning; a drill's bot stops making its contacts
-  or fewer than half are Perfect; a rally produces no points; the three set
-  calls of a position stop setting three different plays; the Perfect-spike
-  replay doesn't start; the touch controls don't drive run / jump / wind-up /
-  swing; with nobody playing for the player, the feet don't step onto a set in
-  reach or the body doesn't go up for it (or either happens with Set aim assist
-  at 0 or Auto jump set off), or a player who is not back on their spot in time
-  isn't put there with one dip of the screen (and one who took the stick is); a
-  mistyped quick-start link or corrupted saved settings break the
-  page or stop the drill from playing; the menus capture Tab / Space; a first
-  visit isn't offered the lesson, a drill doesn't list its own keys or Enter
-  doesn't play the drill picked; the pause menu doesn't name the drill and its
-  keys; a crash
-  lets the pause menu or pointer lock take over from the crash screen; or
-  geometries, textures or shader programs grow over the soak. Frame time, draw calls and heap are reported,
-  not asserted. Screenshots and `report.json` go to `scripts/out/` (in CI:
-  the `e2e-report` artifact, kept for seven days from a run that failed). The dev server uses port 5199 (`E2E_PORT`
-  changes it; `SOAK` sets the soak length in seconds and `PERF_FRAMES` the
-  frames the perf numbers are taken over, 120 each; CI runs 30 of both). First time: `npx
-  playwright install chromium`.
-* `npm run trace:compare` — for every change that is not a `feat` or a `fix`: a
-  refactor above all, which must change nothing for the
-  player ([decision record 0010](docs/adr/0010-the-simulation-runs-on-its-own.md)).
-  It builds this checkout and the commit it left `main` at, plays every drill on
-  both with a seeded autopilot (a minute each, on the manual clock, in headless
-  Chromium) and compares the whole simulation state after every frame: the
-  clock, the ball, every athlete, the score, the random stream, every contact
-  and outcome. It **fails** on the first difference and prints the drill, the
-  moment and the values. Nothing is stored, so a feature that changes the play
-  on purpose has nothing to re-record. `npm run trace:compare -- <ref>` compares
-  with another commit, and `TRACE_SECONDS` sets the seconds per drill (60).
-  `npm run trace` plays this checkout twice and compares the two runs the same
-  way: the same start has to give the same play. CI runs it on every pull
-  request, and it takes a minute or two. Among the drills is the Spike Drill
-  with a double block on (B, pressed as a player presses it). The trace then
-  plays the drills again frame by frame with the animation on and compares what
-  is drawn and shown: every call the HUD gets, the camera, and where the ball,
-  the athletes (every joint) and the drill's floor markers are. That is the data
-  the picture is made from, not screenshots, so it is the same on every machine
-  (`TRACE_DISPLAY_SECONDS`, 30 per drill). The four lessons are taken the same
-  way with scripted hands (`TRACE_LESSON_SECONDS`, 75 each). Then come the runs
-  with a person's keys (`TRACE_KEYS_SECONDS`, 45 each, the lessons 75). An
-  autopilot says where its feet go outright and is never late, so what the game
-  does for a person never runs in a drill it plays. These runs have no
-  autopilot: real keys are pressed and the mouse moved by habits (run off the
-  spot, keep jumping while walked back, look away, run under a ball and set
-  it), scripts and seeded dice, in
-  the Setter Drill, the Mini Rally, the other drills and the lessons, and the
-  start screen's demo is played from the moment its page loads. They hold the
-  last steps onto a set, the jump set and the walk back between reps: its dip
-  of the screen, where it leaves the player looking, the stick taken back, a
-  jump in the middle of it. They play in third person only. Each run
-  counts what it reached and **fails** when it no longer reaches what it is
-  there for. Last, every drill is
-  played again from the hands the game logged the first time, with no autopilot
-  and no key pressed, and has to give the same play: nothing reaches the
-  simulation from a player except their logged intent. It proves what the
-  autopilots, the scripted hands and those keys play: the menus, the touch controls, effects
-  and sound are not in it. Of the picture itself it checks one thing, for this
-  checkout: the Spike Drill with a double block on is stopped three seconds in
-  and that one frame is painted eight times in a page of its own. Nothing moves
-  between the paints, so it has to be one picture. More than one means the GPU
-  decided something the game did not, as it did with the outline of the block's
-  shadow (#108), and the pictures are written to `scripts/out/trace/` (in CI: the
-  `trace` artifact). It adds about 8 seconds. It does not say the picture is the
-  right one, and no other drill or moment is painted.
-* `tests/properties.test.ts` (part of `npm test`) states facts that must hold for
-  every input and tries each on hundreds of seeded ones (`tests/forAll.ts`), for
-  the bugs nobody wrote a case for: for any launch the ball lands where the
-  predictor says, never sinks into the floor, flies the mirrored path when
-  launched mirrored and gains no energy in free flight; a set solved for any
-  target comes down there; anything found in the browser's storage comes out as
-  valid settings; and for any seed a rally in the simulation keeps its
-  invariants at every step (`tests/invariants.ts`: every number finite, nobody
-  under the floor or out of the hall, the clock moving one step at a time, a
-  ball that is out of play touched by nobody and watched by no judge) and
-  plays the same twice. The inputs are seeded, so the same cases run every time
-  and a failure prints the one that broke.
-* `tests/architecture.test.ts` (part of `npm test`) holds the shape of the code
-  (the same decision record): every import points down a fixed order of layers,
-  physics imports only `config`, and the simulation has no DOM and uses three.js
-  for maths only. No two files import each other in a circle, and physics, the
-  simulation, the brains and the drills read no clock and roll no dice of their
-  own (`Math.random`, `Date.now`, `performance.now`), so the same start gives the
-  same play. What still breaks this is listed by name in
-  `tests/architecture.known.ts`. The test fails on anything new, and on an entry
-  that has been fixed and not taken out, so the lists only get shorter. ESLint
-  flags an import that points up a layer as it is typed, from the same table
-  (`tests/architecture.layers.json`).
-* `tests/verification.map.test.ts` (part of `npm test`) holds
-  `tests/verification.map.json` to the code: for each drill and position, serve,
-  lesson, setting, graphics level, venue and section of config, the map names
-  the unit tests, trace runs and end-to-end checks that hold it, or says
-  `manual` and why. The test fails when something that exists has no entry, and
-  when an entry names a check that is not there.
-* Levels of play (docs/adr/0018): `tests/levels.test.ts` (part of `npm test`)
-  holds the levels table (each number in one facet, `LEVEL_ORDER`: which way
-  every tuned number goes from Rec to Pro, so a new override needs a direction),
-  each team's own tuning (your team passes and digs at Pro, nothing writes `AI`)
-  and a few league facts from seeded all-AI rallies (a Rec side plays soft far
-  more often than a Pro one (tips and light hits), hardly hits out, kills far less, and sets the ball over rather than letting
-  it drop). `tests/architecture.levels.test.ts` fails if a file reads a tuned
-  number from `AI` itself instead of the team's tuning, or a brain imports `AI`.
-  `npm run levels` prints the level card: an hour of all-AI Mini Rally a level on
-  four seeds, your slot played by a Pro stand-in, team by team (points won,
-  kills, errors, stuffs, soft attacks (tips and light hits), quicks, in system, digs, dives, set-overs) and
-  pooled. Run it after an AI change: if a level's card moved, re-tune the facet
-  that owns the cause.
+* `npm run check` — typecheck, ESLint, Prettier and the unit tests (`npm test`, the Vitest suite
+  in `tests/`). Each test's name states the real-court fact or the rule it holds, and each file
+  says at its top what it fails on.
+* `npm run e2e` — starts Vite, loads the game in headless Chromium and plays every drill through
+  the real input path (`scripts/e2e.mjs`). Screenshots and `report.json` go to `scripts/out/`.
+* `npm run trace` — plays every drill twice and compares every frame: the same start gives the
+  same play (`scripts/trace.mjs`). `npm run trace:compare` plays every drill here and on `main`:
+  a change that is not a `feat` or a `fix` has to print `same play`.
+* Each check says at the top of its own file what it holds, what it fails on and what it cannot
+  see. What holds each drill, setting and section of config is `tests/verification.map.json`.
+* `npm run levels` — the level card (`tests/levelCard.test.ts`, not part of `npm test`): an hour of
+  all-AI Mini Rally a level on four seeds, your slot played by a Pro stand-in, team by team and pooled.
+  Run it after an AI change: if a level's card moved, re-tune the facet that owns the cause.
 * URL shortcuts for quick testing: `?mode=spike&pos=OH&cam=fp&bot=perfect`
   (modes: free, spike, block, receive, setter, rally; bots: perfect, good,
   sloppy, tip; `&hand=left` plays as a lefty, `&venue=seaside` moves the court for that visit, `&level=rec` plays the Mini Rally at
@@ -1595,8 +1402,7 @@ a new trace run, or a line `Unchecked: <reason>` that says why no check can hold
 ## Project layout
 
 Every import points down this list: a file may import from the lines above its
-own and never from the ones below ([decision record 0010](docs/adr/0010-the-simulation-runs-on-its-own.md),
-held by `tests/architecture.test.ts`). The simulation is everything down to the
+own and never from the ones below (held by `tests/architecture.test.ts`). The simulation is everything down to the
 drills. It has no renderer and no DOM, and it takes nothing from a player but
 their intent, so it can be built and stepped in a unit test.
 
@@ -1622,8 +1428,7 @@ src/app/               the one place that builds every part: the game shell and 
 src/main.ts            the page: menus, pause, errors
 tests/                 unit tests, the architecture rules (tests/architecture.*) and their lists
 scripts/               e2e, the trace comparison, the checks that judge a pull request by its base branch
-docs/                  decision records (docs/adr), how the checks are arranged (docs/verification.md),
-                       the README screenshots (real frames from the game)
+docs/                  the README screenshots (real frames from the game)
 .github/               CI, issue forms (feel report, bug, idea) and the pull request template
 ```
 
@@ -1638,9 +1443,9 @@ play it and tell us where it doesn't feel like the court.
   has everything merged but not yet released.
 * **Something broke?** [Report a bug](https://github.com/LemonPhase/court-feel/issues/new?template=bug-report.yml).
 * **Have an idea?** [Suggest it](https://github.com/LemonPhase/court-feel/issues/new?template=idea.yml).
-* **Want to write code?** Read [AGENTS.md](AGENTS.md): the commands, the
-  rules every change follows and how pull requests are named and merged. It
-  is written for coding agents and reads the same for people.
+* **Want to write code?** Read [AGENTS.md](AGENTS.md): the commands to run.
+  The checks say the rest when they fail. It is written for coding agents and
+  reads the same for people.
 
 Everyone taking part, on GitHub or at the club, follows the
 [Code of Conduct](CODE_OF_CONDUCT.md).

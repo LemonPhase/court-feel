@@ -2,6 +2,26 @@ import { describe, expect, it } from 'vitest';
 import { Snapshot } from '../src/game/snapshot';
 import { headlessGame } from './headlessGame';
 
+// A flashback puts the whole game back (this file and tests/flashback.test.ts). A Mini Rally put back
+// at a moment plays on exactly as it did, so every piece of game state has to be reachable from the
+// snapshot's roots, the simulation and the drill (src/game/snapshot.ts). `Snapshot.take` refuses a
+// `WeakMap` or a `WeakSet` it can reach, since nothing can list what one holds to put it back, and its
+// error names the path from its root (`Simulation.contact.setPressFor`): every test that takes a
+// snapshot of a game, and the app's flashback, fails on one. What it cannot tell: a value in a
+// module's own `let`, a `let` inside a closure or an ES `#private` field is not in the snapshot and
+// raises nothing, and a weak one only the app reaches, through the drawn bodies, fails in the
+// browser, not in Node. No check holds those three yet:
+// - a module's own `let`: a lint rule against a module-level `let` in src/game, src/ai and
+//   src/physics would. Today `athlete.ts`'s `nextId` and the playbook's store (`playbook.ts`, the
+//   plays you saved, which stay as they are now like a setting) are the only ones there, and neither
+//   is play. Review holds the rest.
+// - a `let` inside a closure: review only, no tool sees what a closure keeps. A rally put back and
+//   compared step by step (here and in tests/flashback.test.ts) catches one that the play it reaches
+//   depends on.
+// - an ES `#private` field: a lint rule (`no-restricted-syntax` on `PrivateIdentifier`) in the
+//   simulation's folders would: no reflection reaches one, so a snapshot cannot. None is in src/
+//   today; game state goes in a TypeScript `private` field.
+
 describe('a snapshot puts the game back as it was, in place', () => {
   it('every object keeps its identity and gets back its fields, items, entries and numbers; what came after is gone', () => {
     class Body {

@@ -3,7 +3,7 @@ import { LEVEL_IDS } from '../src/config';
 import { cardLine, playLevel, poolCards, type LevelCard } from './levelProbe';
 
 /**
- * The level card (`npm run levels`; docs/adr/0018): seeded all-AI Mini Rallies at every level, team
+ * The level card (`npm run levels`; src/core/level.ts): seeded all-AI Mini Rallies at every level, team
  * by team. Not part of `npm test` (it plays an hour of rallies a level, about two minutes to run):
  * run it after an AI change and before re-tuning a level, and compare it with the facts in
  * `tests/levels.test.ts`. One seed is 30 to 40 points, too few to tune on: read the pooled line.
@@ -14,6 +14,8 @@ const SEEDS = [7, 2024, 11, 99];
 /** how many standard errors one level may read easier than the one below before the card fails */
 const NOISE = 2;
 
+// It takes minutes, so `npm test` passes it by and `npm run levels` runs it: no test is skipped to get CI green.
+// eslint-disable-next-line no-restricted-syntax
 describe.runIf(import.meta.env.MODE === 'card')('the level card', () => {
   it('plays every level and prints what each team did', () => {
     const lines: string[] = [];

@@ -147,7 +147,7 @@ export const BALL = {
    *   sees it, and giving every ball it would retune every pass and set.
    * - `read`: what anyone watching knows of a floating ball's path is where it was heading this
    *   long ago (s, a reaction time), with no break to come. The landing marker and every AI player
-   *   use that read (docs/adr/0005), looked at again every `readSteps` simulation steps. Nothing
+   *   use that read, looked at again every `readSteps` simulation steps. Nothing
    *   else makes a float hard to pass: a passer who was sent to the wrong spot is late, reaches,
    *   or has the platform up too early for a ball that died.
    *

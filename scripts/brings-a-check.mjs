@@ -1,7 +1,7 @@
 // A change to the play brings a check, or says why not:
 //   node scripts/brings-a-check.mjs <ref> [--title "<title>"] [--body-file <file>]
 //
-// CI runs this on every pull request with the commit it is going into (docs/verification.md). It
+// CI runs this on every pull request with the commit it is going into. It
 // asks git what the pull request changed and GitHub what it is called and says of itself, runs the
 // changed tests against the base branch's code when the verdict depends on it
 // (scripts/red-on-base.mjs), and hands all of that to the rule (scripts/brings-a-check.rule.mjs).
@@ -73,7 +73,7 @@ for (const file of changed.paths) {
   }
 }
 
-console.log('A change to the play brings a check, or says why not (docs/verification.md).');
+console.log('A change to the play brings a check, or says why not.');
 console.log(`  the pull request: ${pr.title}   (${pr.from})`);
 console.log(`  against: ${base.slice(0, 7)}, ${changed.paths.length} changed files`);
 

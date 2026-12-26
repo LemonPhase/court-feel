@@ -117,7 +117,7 @@ export class BlockerBrain implements Brain {
     this.cross = athlete.ai.wing.scoutStart;
   }
 
-  /** how this blocker plays: its team's level (docs/adr/0018) */
+  /** how this blocker plays: its team's level (src/core/level.ts) */
   private get ai(): AiTuning {
     return this.athlete.ai;
   }

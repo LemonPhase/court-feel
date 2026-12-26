@@ -8,7 +8,7 @@ import { solveApex } from '../src/physics/solve';
 import { NO_HOOKS } from './simHooks';
 import { freeBallToATeam } from './simScenes';
 
-// The simulation runs on its own (docs/adr/0010): these tests build a real one, with real brains,
+// The simulation runs on its own: these tests build a real one, with real brains,
 // a real ball and the real contact system, in Node. There is no page, no canvas and no renderer.
 
 const DT = 1 / SIM.hz;

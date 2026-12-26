@@ -5,7 +5,7 @@ import { CONFIG_SHOWN } from '../scripts/brings-a-check.rule.mjs';
 import { KNOWN_CONFIG_READS } from './architecture.known';
 import { clocksAndDiceIn, filesUnder, importsOf, layerOf, read, touchesDom, type Layer } from './architecture.scan';
 
-// Config is a folder with a file for each owner of the numbers, behind one index (docs/adr/0014).
+// Config is a folder with a file for each owner of the numbers, behind one index.
 // The owner of a number is the file it is in, and these rules keep that worth something:
 //   - config has one door: everything outside the folder imports the index, never a file inside;
 //   - the index is the list of the files, lowest first, and a file reads only the ones above it;
@@ -173,7 +173,7 @@ describe('config: a layer reads the numbers it owns', () => {
   });
 
   it('the simulation, the brains and the drills read no number of the display or the app, apart from the ones already known', () => {
-    // what is drawn and what the app stores never feed the play (docs/adr/0008, 0009). The files are
+    // what is drawn and what the app stores never feed the play. The files are
     // the ones the gate counts as shown and heard (CONFIG_SHOWN in scripts/brings-a-check.rule.mjs):
     // one list, so a file cannot be the display's for the gate and the play's for the simulation
     for (const file of CONFIG_SHOWN) expect(FILES, `${file} is listed as shown and heard`).toContain(file);

@@ -193,7 +193,7 @@ export const CHARACTER = {
    */
   idle: { breath: 0.4, chest: 0.014, sway: 0.23, bob: 0.004, lean: 0.012 },
   /**
-   * A body that isn't rigid (AI players; cosmetic only, decision record 0008: nothing here is read
+   * A body that isn't rigid (AI players; cosmetic only: nothing here is read
    * back by the play. Your own body is left alone: in first person your eyes ride on it).
    * - With a ball in play nobody stands flat-footed: a player standing still sits `readyDrop` (body
    *   heights) lower with the chest `readyLean` rad further over the knees, and bounces on the balls
@@ -233,7 +233,7 @@ export const CHARACTER = {
    * closing foot stops `gap` body heights short of the other. The feet stay low: `lift` body
    * heights. `rate` (1/s) is how fast the legs change from one way of moving to the other.
    * Coaching: a lateral move of a step or two is a side step with the chest to the ball (see
-   * `AI.footwork`); cosmetic only, decision record 0008.
+   * `AI.footwork`); cosmetic only: nothing here is read by the play.
    */
   shuffle: { from: 0.55, full: 0.85, hz: 3, min: 0.2, max: 0.5, width: 0.13, gap: 0.08, lift: 0.025, rate: 10 },
   /**
@@ -318,7 +318,7 @@ export const CHARACTER = {
    * small steps on the spot, one foot then the other, a pair about `hz` times a second (each at
    * their own tempo, `loose.tempo`), each foot `reach` body heights forward or back of where it
    * stands and `lift` body heights off the floor, over `dur` (s). Not your own body (your eyes
-   * ride on it), nor in a set's stance or a cover's crouch. Cosmetic only, decision record 0008.
+   * ride on it), nor in a set's stance or a cover's crouch. Cosmetic only: nothing here is read by the play.
    */
   rhythm: { hz: 1.4, reach: 0.012, lift: 0.018, dur: 0.14 },
   /**
@@ -417,7 +417,7 @@ export const CHARACTER = {
    * the release: the hands up early in a window above the forehead, wrists cocked back, thumbs and index
    * fingers making a triangle; the ball sinks into the hands and the wrists and elbows give; then the
    * legs, arms and wrists extend together towards the target: up and back with an arched back for a back
-   * set, short and sharp for a quick. Cosmetic only (decision record 0008): nothing here moves the ball.
+   * set, short and sharp for a quick. Cosmetic only: nothing here moves the ball.
    * The numbers are from coaching material and from watching setters frame by frame, by eye, not measured.
    */
   set: {

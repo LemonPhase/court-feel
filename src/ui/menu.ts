@@ -1350,7 +1350,8 @@ export class Menu {
 
   /**
    * The What's new sheet: each release's title, its highlights with why and a Try it into the
-   * drill, then New, Changed and Fixed (a group with nothing in it is left out).
+   * drill, then New, Changed and Fixed (a group with nothing in it is left out). GOT IT is in the
+   * head, which stays at the top while the body scrolls, on a phone too.
    */
   private buildNews(): HTMLElement {
     const box = h('div', 'sheet-box');

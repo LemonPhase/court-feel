@@ -92,7 +92,7 @@ export class MiddleBlocker implements Brain {
     this.scout = new Scout(athlete.ai);
   }
 
-  /** how this middle plays: its team's level (docs/adr/0018) */
+  /** how this middle plays: its team's level (src/core/level.ts) */
   private get ai(): AiTuning {
     return this.athlete.ai;
   }

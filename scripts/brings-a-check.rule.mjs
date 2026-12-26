@@ -1,4 +1,4 @@
-// A change to the play brings a check, or says why not: the rule itself (docs/verification.md).
+// A change to the play brings a check, or says why not: the rule itself.
 //
 // Pure: no git, no network, no file is read. scripts/brings-a-check.mjs asks git and GitHub what a
 // pull request is, and this file decides. So the decision can be tested case by case
@@ -9,15 +9,15 @@
 //     in it than the template's comment;
 //   - it touches the play: a changed test that fails on the base branch's code, or a change to the
 //     trace's runs, or a line `Unchecked: <reason>` under "What no check holds";
-//   - it touches only what is shown and heard: a changed test, end-to-end check or
-//     verify-court-feel feature file (or a trace run), or the same line.
+//   - it touches only what is shown and heard: a changed test or end-to-end check (or a trace
+//     run), or the same line.
 // Any other title is asked nothing here.
 
 // What a title's type is, and how a failure says to run the run again, are the same for every rule
 // that reads a pull request (scripts/pull-request.rule.mjs, as pure as this file).
 import { rerunAfter, typeOf } from './pull-request.rule.mjs';
 
-/** the titles the gate reads: a change the player notices (AGENTS.md, Git) */
+/** the titles the gate reads: a change the player notices (`TYPE_MEANS`, scripts/pull-request.rule.mjs) */
 export const GATED = ['feat', 'fix'];
 
 /** the sections a gated description must have, as headings (.github/pull_request_template.md) */
@@ -85,7 +85,6 @@ export const CHECKS = {
   test: ['tests/*.test.ts'],
   trace: ['scripts/trace.mjs#RUNS', 'scripts/trace.mjs#LESSONS', 'scripts/trace.mjs#KEY_RUNS'],
   e2e: ['scripts/e2e.mjs'],
-  feature: ['.agents/skills/verify-court-feel/features/'],
 };
 
 /** the files that are judged by section: a changed one is given to the gate as `path#SECTION` */
@@ -236,7 +235,7 @@ export function decide({ title, paths, removed = [], redOnBase = [], body, runId
     verdict.notes.push(
       type
         ? `Its title is a \`${type}\`: this rule reads a feat and a fix, and asks nothing of it.`
-        : `The title does not start with feat or fix (nor with another type AGENTS.md lists), so nothing is asked of it here. If it changes or adds something a player can feel, it is a feat or a fix.`,
+        : `The title does not start with feat or fix (nor with another known type), so nothing is asked of it here. If it changes or adds something a player can feel, it is a feat or a fix.`,
     );
     return verdict;
   }
@@ -275,7 +274,7 @@ export function decide({ title, paths, removed = [], redOnBase = [], body, runId
     // red: it fails there, cannot run there or does not end there (scripts/red-on-base.mjs says which)
     if (red.length) verdict.heldBy.push(`${listed(red)} ${red.length > 1 ? 'are' : 'is'} red on the base branch's code`);
   } else {
-    const checks = [...tests, ...present.filter((path) => isCheck('e2e', path) || isCheck('feature', path))];
+    const checks = [...tests, ...present.filter((path) => isCheck('e2e', path))];
     if (checks.length) verdict.heldBy.push(`a check changed with it: ${listed(checks)}`);
   }
   if (runs.length) verdict.heldBy.push(`the trace's runs changed: ${listed(runs)}`);
@@ -302,9 +301,7 @@ export function decide({ title, paths, removed = [], redOnBase = [], body, runId
   } else {
     const what = `This ${type} changes what the player sees and hears (${listed(shown)}) and brings no check.`;
     verdict.failures.push(
-      stray
-        ? `${what} ${moveIt} ${rerun}`
-        : `${what} ${ways(`add or change a test in tests/, a check in ${where('e2e')} or a feature file in ${where('feature')}`)}`,
+      stray ? `${what} ${moveIt} ${rerun}` : `${what} ${ways(`add or change a test in tests/ or a check in ${where('e2e')}`)}`,
     );
   }
   return verdict;

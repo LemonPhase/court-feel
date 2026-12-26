@@ -109,7 +109,7 @@ export class SetterBrain implements Brain {
     this.accuracy = athlete.ai.setterAccuracy;
   }
 
-  /** how this setter plays: its team's level (docs/adr/0018) */
+  /** how this setter plays: its team's level (src/core/level.ts) */
   private get ai(): AiTuning {
     return this.athlete.ai;
   }
