@@ -430,6 +430,12 @@ export class Athlete {
     return lerp(this.down, to, damp(CONTACT.highDig.sinks, t));
   }
 
+  /** how much longer (s) this body is on the floor after a dig that ended there (`PLAYER.digFall`); 0: it is up */
+  downFor(t: number): number {
+    const F = PLAYER.digFall;
+    return this.passDown * Math.max(0, (F.still + F.by) / 2 - (t - this.passT));
+  }
+
   /** 0..1: how far out of the last pass the legs are at `t`: 0 still on it, 1 free to run (`PLAYER.afterPass`) */
   outOfPass(t: number): number {
     if (this.passT === -Infinity) return 1;
