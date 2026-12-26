@@ -170,6 +170,8 @@ export abstract class Mode {
   /** each frame of a replay (the simulation is frozen, the replay poses the scene): redraw overlays from it */
   replayFrame(): void {}
   onContact(_ev: ContactEvent): void {}
+  /** a swing met no ball (`SimDrill.onMiss`): not a touch, the play goes on */
+  onMiss(_ev: ContactEvent): void {}
   onOutcome(_o: Outcome): void {}
   abstract hint(): string;
   /** N key: restart / skip the current rep. `snap` puts the athlete on the ground at the start (tutorial Skip). */
