@@ -97,6 +97,7 @@ export class Seat {
       get me() {
         return seat.body;
       },
+      ball: sim.ball,
       contact: sim.contact,
       user: this.controller,
       tutorial: this.lesson,
@@ -177,6 +178,7 @@ export class Seat {
 
   private put(x: number, z: number, yaw: number, snapped: boolean): void {
     this.walk = null;
+    this.actions.dropRun();
     this.body.place(x, z, yaw);
     this.intent.yaw = yaw;
     this.controller.clear();
