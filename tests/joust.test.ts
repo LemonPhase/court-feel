@@ -214,21 +214,25 @@ describe('a joust: both buttons, a ball on top of the net', () => {
     expect(play({ x: COURT.antennaX - 0.4 }).held).toBeGreaterThan(0);
   });
 
+  /** what the jumper was doing as the ball came down */
+  let down: string | null = null;
   /** up at x = 0 with both buttons for a set to `x`; `then` once they are in the air. What they are told */
-  const upFor = (x: number, then?: (s: Scene, setter: Athlete) => void) => {
+  const upFor = (x: number, then?: (s: Scene, setter: Athlete) => void, late = 0) => {
     const s = scene({ dice: { roll: 0.5 } });
     const me = s.athlete('OH', 1, { x: 0, z: 0.6, yaw: 0 }, { user: true });
     const setter = s.athlete('S', 1, { x: 4, z: 2 });
     s.send({ from: { x: 4, y: 2.4, z: 1 }, to: { x, y: 2.9, z: 0.1 }, time: 1.1 }, { athlete: setter, kind: 'set', side: 1 });
-    for (let f = 0; f < 90; f++) {
+    down = null;
+    for (let f = 0; f < 140; f++) {
       if (f === 40) then?.(s, setter);
       const hands = idleIntent();
-      if (f === 6) hands.pressed.push('jump');
-      if (f === 24) hands.released.push('jump');
-      if (f === 34) hands.pressed.push('attack', 'block');
-      if (f >= 34) hands.held.push('attack', 'block');
+      if (f === 6 + late) hands.pressed.push('jump');
+      if (f === 24 + late) hands.released.push('jump');
+      if (f === 34 + late) hands.pressed.push('attack', 'block');
+      if (f >= 34 + late) hands.held.push('attack', 'block');
       s.sim.seats[0].hear(FRAME, hands);
       for (let i = 0; i < STEPS; i++) s.step();
+      down ??= s.sim.ball.dead ? me.state : null;
     }
     // (no touch: the ball is still the setter's)
     expect(s.sim.ball.lastTouch?.athlete).toBe(setter);
@@ -237,6 +241,11 @@ describe('a joust: both buttons, a ball on top of the net', () => {
 
   it('hands that go up and never get to the ball are a miss, told once', () => {
     expect(upFor(2.4)).toEqual(['spike Miss joust']);
+    // (up late: the ball is past them and on the floor before they are down. Told as it drops past, not as they land)
+    for (const late of [44, 48]) {
+      expect(upFor(1.4, undefined, late), `${late} frames later`).toEqual(['spike Miss joust']);
+      expect(down).toBe('air');
+    }
   });
 
   it('...but not for a ball the whistle has gone for, nor one a team-mate has hit by then', () => {

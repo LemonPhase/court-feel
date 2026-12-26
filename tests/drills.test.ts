@@ -179,24 +179,31 @@ describe('Receive Drill: their hitter tips', () => {
   it('in front of you, where you can get to it: this is a drill for one, not a court to find the hole in', () => {
     const game = headlessGame('receive', 'L');
     const { oppHitterBrain } = game.mode as unknown as { oppHitterBrain: { softAim(...a: unknown[]): { x: number; z: number } } };
-    for (const x of [-2.4, 0, 2.4]) {
+    for (const x of [-0.8, 0, 2.4]) {
       game.seat.place(x, 6, 0);
       for (let i = 0; i < 20; i++) {
         const to = oppHitterBrain.softAim(game.host, 'tip', { x: 4.05, y: 3, z: -0.6 }, game.sim.simTime);
         expect(to.z).toBeGreaterThan(1);
-        expect(Math.hypot(to.x - x, to.z - 6), `${to.x}, ${to.z} from you at ${x}`).toBeLessThan(5.6);
+        expect(Math.hypot(to.x - x, to.z - 6), `${to.x}, ${to.z} from you at ${x}`).toBeLessThan(5);
       }
     }
   });
 
-  it.each(['OH', 'OPP', 'MB', 'S', 'L'] as const)('and they do tip, wherever you stand: it is near enough for a tip (%s)', (pos) => {
-    // (before: 5 m along the net from them for an OH, 1.5 s in the air, and the hitter thought better of it and swung)
+  it.each([
+    ['OPP', 'tip'],
+    ['MB', 'tip'],
+    ['S', 'tip'],
+    ['L', 'tip'],
+    ['OH', 'spike'],
+  ] as const)('they tip to whoever can run it down, and hit at the one who cannot: %s, a %s', (pos, shot) => {
+    // (before: a libero's and a middle's were too far for a tip two times in three. An outside is across the court from it:
+    // a tip near enough to them for the hitter was 5 m from the player, and 12 of 157 were got to)
     const game = headlessGame('receive', pos);
     const { oppHitterBrain } = game.mode as unknown as { oppHitterBrain: { tipChance: number } };
     oppHitterBrain.tipChance = 1;
     const theirs = () => game.touches.filter((t) => / OHA (spike|tip) /.test(t)).map((t) => t.split(' ')[2]);
     while (game.sim.simTime < 80 && theirs().length < 2) game.frame();
-    expect(theirs()).toEqual(['tip', 'tip']);
+    expect(theirs()).toEqual([shot, shot]);
   });
 });
 

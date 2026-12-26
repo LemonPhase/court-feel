@@ -101,12 +101,13 @@ export class ReceiveDrill extends Mode {
       return this.attackTarget.clone();
     };
     this.oppHitterBrain.tipTo = (from) => {
-      const { across, reach, deep } = RECEIVE_DRILL.attack.tip;
-      return new THREE.Vector3(
-        clamp(this.g.me.pos.x * across, from.x - reach, from.x + reach),
-        0,
-        lerp(deep[0], deep[1], this.g.rng.next()),
-      );
+      const { across, reach, deep, run } = RECEIVE_DRILL.attack.tip;
+      const me = this.g.me.pos;
+      const to = new THREE.Vector3(me.x * across, 0, lerp(deep[0], deep[1], this.g.rng.next()));
+      const near = clamp(to.x, from.x - reach, from.x + reach);
+      // (one you could not run down is left where you are, too far for a tip: they hit it)
+      if (Math.hypot(near - me.x, deep[1] - me.z) < run) to.x = near;
+      return to;
     };
     this.oppHitterBrain.skill = RECEIVE_DRILL.attack.skill;
     g.setBrain(this.oppHitter, this.oppHitterBrain);

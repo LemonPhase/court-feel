@@ -625,37 +625,44 @@ export class ContactSystem {
     return act;
   }
 
+  /** the hands went up for our own ball and met nothing: a miss, told once, if it is in play and no team-mate has hit it over since */
+  private missJoust(a: Athlete, act: Action): void {
+    const { ball } = this.host;
+    const { lastTouch } = ball;
+    if (act.miss || !ball.inPlay || lastTouch?.side !== a.side || lastTouch.athlete === a) return;
+    if (lastTouch.kind === 'spike' || lastTouch.kind === 'tip') return;
+    act.miss = true;
+    act.grade = 'Miss';
+    act.note = 'No ball to joust';
+    this.host.emitContact({
+      athlete: a,
+      kind: 'spike',
+      grade: 'Miss',
+      note: act.note,
+      speed: 0,
+      point: a.idealContact(new THREE.Vector3(), a.pos),
+      quality: 0,
+      perfect: false,
+      tip: false,
+      shot: 'joust',
+      target: new THREE.Vector3(),
+    });
+  }
+
   private stepJoust(a: Athlete, act: Action, athletes: readonly Athlete[]): void {
     const h = this.host;
     const t = h.simTime;
     if (this.joust?.by === a || this.joust?.rival === a) return;
     // down again, and it never came to them
     if (a.state !== 'air') {
-      const { lastTouch } = h.ball;
-      // (our own ball, in play, and no team-mate has hit it over since: that was the attack, and the hands met nothing)
-      const ours = h.ball.inPlay && lastTouch?.side === a.side && lastTouch.athlete !== a;
-      if (ours && lastTouch.kind !== 'spike' && lastTouch.kind !== 'tip') {
-        act.miss = true;
-        act.grade = 'Miss';
-        act.note = 'No ball to joust';
-        h.emitContact({
-          athlete: a,
-          kind: 'spike',
-          grade: 'Miss',
-          note: act.note,
-          speed: 0,
-          point: a.idealContact(new THREE.Vector3(), a.pos),
-          quality: 0,
-          perfect: false,
-          tip: false,
-          shot: 'joust',
-          target: new THREE.Vector3(),
-        });
-      }
+      this.missJoust(a, act);
       a.endAction();
       return;
     }
+    if (act.miss) return;
     const to = this.joustAt(a);
+    // (nor will it: it has dropped past the hands. Told now, as it may be on the floor before they are)
+    if (!to && h.ball.vel.y < 0 && h.ball.pos.y < a.pos.y + a.standReach) this.missJoust(a, act);
     if (!to || this.joust || h.ball.speed() > CONTACT.joust.fast) return;
     if (act.idealT < 0) act.idealT = to.t;
     act.contactT = Math.max(to.t, act.t0 + TIMING.joustArm);
