@@ -423,7 +423,7 @@ export const BLOCK = {
    * the fingertips, from `ahead` m in front of the feet to `behind` m, and never more than `own` m over their own side. It takes a
    * block to do it: the arms up, at the net and facing it (`facing`: the cosine of how far off). It is on the hands `hold` s, sinking (`sink` m/s): held for
    * longer it would be a catch (FIVB 9.2.2). Then down, at `speed` m/s (late in the window, on time), as near the net as the tape
-   * lets it, from `land[0]` m out in steps of `step`, the ball `clear` m over it, up to `look` m to the side you look. Both hands play it
+   * lets it, from `land[0]` m past the net (or past the ball, if it is over already) in steps of `step`, the ball `clear` m over it, up to `look` m to the side you look. Both hands play it
    * to `wide` of the block's half-span from its middle, the near one further out; in the first `prime` of the window it is Perfect.
    * It costs the block, whether it came off or not: the arms turn down over the net (`angle` rad more than a press, over
    * `turn` s), then fold at the shoulders, up to `fold.speed` m/s (as soon as they are through the ball, or `breaks` s after the press with nothing there), and stay there until the feet are down.

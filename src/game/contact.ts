@@ -978,8 +978,10 @@ export class ContactSystem {
     const out = { x: 0, y: 0, z: 0 };
     const w = { x: 0, y: 0, z: 0 };
     const land = { x: 0, y: 0, z: 0 };
+    // (out from the ball when it is already over on their side: down past it, never back under the net)
+    const over = Math.max(0, -p0.z * a.side);
     for (let z = S.land[0]; z <= S.land[1]; z += S.step) {
-      target.z = -a.side * z;
+      target.z = -a.side * (over + z);
       solveSpeedToFloor(p0, target.x, target.z, speed, 0, out, w, land);
       if (p0.z * a.side <= 0) break;
       const c = netClearance(p0, out, w);

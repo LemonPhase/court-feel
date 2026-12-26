@@ -107,6 +107,21 @@ describe('a blocker hits a tip down', () => {
     expect(out?.winner).toBe(1);
   });
 
+  it('wherever over the net it is met, it goes down away from it: never back under it to our side', () => {
+    const met: number[] = [];
+    for (const z of [0.3, 0.45, 0.6])
+      for (const press of [0, 0.03, 0.06, 0.09, 0.12]) {
+        const { ev, out } = play({ z, press });
+        if (!ev) continue;
+        met.push(ev.point.z);
+        expect(out?.side, `z ${z}, pressed ${press}, met at ${ev.point.z.toFixed(2)}`).toBe(-1);
+        expect(out!.z, `z ${z}, pressed ${press}, met at ${ev.point.z.toFixed(2)}`).toBeLessThan(ev.point.z - 0.2);
+      }
+    // (well over on their side, and nearly on the tape)
+    expect(Math.min(...met)).toBeLessThan(-0.5);
+    expect(Math.max(...met)).toBeGreaterThan(-0.3);
+  });
+
   it('it is on the hands for less than a tenth of a second: any longer is a catch', () => {
     const { held } = play();
     expect(held).toBeGreaterThan(0.02);
