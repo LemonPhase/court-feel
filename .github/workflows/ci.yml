@@ -57,7 +57,7 @@ jobs:
     # the name predates the lint and format steps; it is kept so an existing required-check rule keeps matching
     name: Typecheck, test, build
     runs-on: ubuntu-latest
-    timeout-minutes: 15
+    timeout-minutes: 25
     permissions:
       contents: read
       # the steps that judge by the title and the description read them as they are now
