@@ -5,6 +5,8 @@ import { makeKit } from '../src/character/kits';
 import type { Athlete } from '../src/game/athlete';
 import { snapshotGame } from '../src/app/gameSnapshot';
 import { headlessGame } from './headlessGame';
+import type { Snapshot } from '../src/game/snapshot';
+import { snapshotsApart } from './snapshotsApart';
 
 const DT = 1 / 60;
 
@@ -36,7 +38,8 @@ function drawnRally(seed: number) {
       }
       return out;
     },
-    snapshot: () => snapshotGame([game.sim, game.mode, ...views.values()], [game.host]),
+    // (each goes on from the one before it, as the app's do: `last`)
+    snapshot: (last: Snapshot | null = null) => snapshotGame([game.sim, game.mode, ...views.values()], [game.host], last),
   };
 }
 
@@ -68,7 +71,8 @@ describe('a flashback puts the bodies back as well as the play (#62)', () => {
         frame();
         first.set(r.game.sim.simTime.toFixed(4), r.pose());
       };
-      const snap = afterALanding(r, r.snapshot);
+      let last: Snapshot | null = null;
+      const snap = afterALanding(r, () => (last = r.snapshot(last)));
       const until = r.game.sim.simTime;
       snap.restore();
       const from = r.game.sim.simTime;
@@ -83,6 +87,22 @@ describe('a flashback puts the bodies back as well as the play (#62)', () => {
       }
       expect(worst, `seed ${seed}: m from where they were drawn`).toBeLessThan(0.02);
     }
+  }, 60_000);
+
+  it('a snapshot that goes on from the last holds the bodies as one taken afresh does, all through a Mini Rally', () => {
+    const r = drawnRally(12);
+    let last: Snapshot | null = null;
+    let odd = 0;
+    let objects = 0;
+    for (let n = 0; n < 40; n++) {
+      for (let f = 0; f < 20; f++) r.frame();
+      last = r.snapshot(last);
+      const d = snapshotsApart(last, r.snapshot());
+      odd += d.odd;
+      objects += d.objects;
+    }
+    expect(odd).toBe(0);
+    expect(objects).toBeGreaterThan(60_000);
   }, 60_000);
 
   it('a body no snapshot knows (a new height built a new one) stays on the court too', () => {

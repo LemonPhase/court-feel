@@ -11,7 +11,7 @@ import type { Tutorial } from './tutorial';
 import type { UserController } from './userController';
 
 /**
- * What the player's actions need of the game: the clock, the player's athlete, the contact
+ * What the player's actions need of the game: the clock, the player's athlete, the ball, the contact
  * system, the controller that buffers the buttons, two questions for the lesson, the serve that
  * is picked, and somewhere to note a press for the debug overlay. `Game` is one; a test or a
  * second seat can be another.
@@ -21,6 +21,8 @@ export interface UserActionsHost {
   /** when a press made now is counted from: the simulation clock, brought forward by the part of a step the frame has already run */
   inputTime(): number;
   readonly me: Athlete;
+  /** `active`: a ball is up */
+  readonly ball: { readonly active: boolean };
   readonly contact: ContactSystem;
   readonly user: UserController;
   readonly tutorial: Pick<Tutorial, 'ownsButtons' | 'quiet'>;
@@ -244,10 +246,18 @@ export class UserActions {
     const r = this.run;
     if (!r) return;
     const { cmd } = g.me;
-    if (g.simTime > r.hit + SERVE.run.gone || g.me.state === 'dive') this.run = null;
+    // (the rep was started again with the toss up: no ball, no serve, and the plant is stood up out of)
+    if (this.running() && !g.ball.active) this.dropRun();
+    else if (g.simTime > r.hit + SERVE.run.gone || g.me.state === 'dive') this.run = null;
     // (down again, the feet are theirs as soon as they ask for them)
     else if (this.running() || Math.hypot(cmd.moveX, cmd.moveZ) < SERVE.run.asks) driveRun(g.me, r, g.simTime);
     else this.run = null;
+  }
+
+  /** the serve is off, or the body was put on another spot: the feet are theirs again */
+  dropRun(): void {
+    if (this.run) this.g.me.pullUp();
+    this.run = null;
   }
 
   /** how high the toss being held would go, 0 (a tap) to 1 (the highest), or null while the button is up */

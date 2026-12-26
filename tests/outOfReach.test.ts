@@ -120,6 +120,24 @@ describe('a ball a player cannot get to (`AI.goFor`)', () => {
     expect(longest).toBeLessThan(AI.passDrop + 0.25);
   });
 
+  it('one put out far too soon stays out until the ball is there: an early pass, with no second go at it', () => {
+    const s = scene({ seed: 5 });
+    const us = s.team(1, { place: 'receive' });
+    s.send({ from: { x: 0, y: 3, z: -9 }, to: { x: 0, y: 0.1, z: 7 }, time: 1.1 }, { kind: 'serve', side: -1, athlete: null });
+    const outs = new Set<unknown>();
+    s.run(2, () => {
+      for (const [a, b] of us.brains) {
+        // (a passer whose timing is this bad, on this ball)
+        (b as unknown as { errDraw: number }).errDraw = -8;
+        if (a.action?.kind === 'pass') outs.add(a.action);
+      }
+      return s.touches.length > 0;
+    });
+    // before: the arms came in with the ball still on its way, went out again, and the pass was on time
+    expect(outs.size).toBe(1);
+    expect(s.touches[0].ev.grade).toBe('Early');
+  });
+
   it('in play nobody puts the platform out for a ball that goes by them out of reach', () => {
     const outs: { a: Athlete; t0: number; near: number }[] = [];
     const g = headlessGame('rally', 'OH', 21, { autoUser: true });

@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { Snapshot } from '../src/game/snapshot';
 import { headlessGame } from './headlessGame';
+import { snapshotsApart } from './snapshotsApart';
 
 describe('a snapshot puts the game back as it was, in place', () => {
   it('every object keeps its identity and gets back its fields, items, entries and numbers; what came after is gone', () => {
@@ -95,13 +96,6 @@ describe('a snapshot puts the game back as it was, in place', () => {
   });
 
   it('one that goes on from the last holds exactly what one taken afresh does, all through a Mini Rally', () => {
-    interface Kept {
-      o: object;
-      keys?: readonly unknown[];
-      items: ArrayLike<unknown>;
-    }
-    const held = (s: Snapshot) => new Map((s as unknown as { saved: Kept[] }).saved.map((k) => [k.o, k]));
-    const list = (a?: ArrayLike<unknown>) => (a ? Array.from(a) : []);
     const game = headlessGame('rally', 'S', 12, { autoUser: true });
     const roots = [game.sim, game.mode];
     const skip = (o: object) => o === game.host;
@@ -111,17 +105,9 @@ describe('a snapshot puts the game back as it was, in place', () => {
     for (let n = 0; n < 60; n++) {
       for (let f = 0; f < 15; f++) game.frame();
       last = Snapshot.take(roots, skip, last);
-      const [linked, fresh] = [held(last), held(Snapshot.take(roots, skip))];
-      expect(linked.size).toBe(fresh.size);
-      for (const [o, a] of fresh) {
-        const b = linked.get(o);
-        objects++;
-        const [x, y] = [
-          [...list(a.keys), ...list(a.items)],
-          [...list(b?.keys), ...list(b?.items)],
-        ];
-        if (!b || x.length !== y.length || x.some((v, i) => !Object.is(v, y[i]))) odd++;
-      }
+      const d = snapshotsApart(last, Snapshot.take(roots, skip));
+      objects += d.objects;
+      odd += d.odd;
     }
     expect(odd).toBe(0);
     expect(objects).toBeGreaterThan(30_000);

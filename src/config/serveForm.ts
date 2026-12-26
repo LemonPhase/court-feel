@@ -1,5 +1,7 @@
 // How a serve is drawn: the steps, the trunk, the arms and the legs of the three serves, and how players differ. Owner: the display.
 
+import { SERVE } from './skills';
+
 /**
  * A moment of a serve, as the simulation has it (or will): the ball leaves the tossing hand (`toss`),
  * the last two steps begin (`plant`: the jump's load), the feet leave the floor (`off`), the hand
@@ -104,7 +106,7 @@ export const SERVE_FORM = {
     after: 0.12,
   },
   /** where the simulation lets the ball go (`ContactSystem.serveToss`): out to the hitting side and ahead (m), up (body heights) */
-  launch: { out: 0.12, ahead: 0.3, up: 0.82 },
+  launch: SERVE.release,
   /** a player's own toss, the button up: the toss is `far` s off; held, it comes to `near` s off over `raise` s, and waits there */
   ready: { far: 0.75, near: 0.05, raise: 0.4 },
   /** a serve's moments, counted from its toss (s), until the simulation says when they are (a jump is loaded for `PLAYER.loadMax`); from the hit to the landing, and at least so long (the body comes down whether it swung or not) */
