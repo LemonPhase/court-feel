@@ -321,3 +321,164 @@ describe('Setter Drill: the defence between reps', () => {
     }
   });
 });
+
+describe('a swing that finds no ball is not a touch', () => {
+  // the ball goes on as if nobody had swung, so the drill plays on too (player report, 2026-12-26:
+  // a click on Hit while the ball was on its way to the setter, and nobody set it)
+  /** Hit, pressed on frame `at` and let go six frames on */
+  const click = (f: number, at: number): Intent => ({
+    ...idleIntent(),
+    pressed: f === at ? ['attack'] : [],
+    held: f >= at && f < at + 6 ? ['attack'] : [],
+    released: f === at + 6 ? ['attack'] : [],
+  });
+  type Game = ReturnType<typeof headlessGame>;
+  /** play until `when` is true, hands off */
+  const until = (game: Game, when: () => boolean, seconds = 30): void => {
+    for (let f = 0; f < seconds * 60 && !when(); f++) game.frame();
+    expect(when()).toBe(true);
+  };
+  const last = (game: Game) => game.sim.ball.lastTouch;
+  const missed = (game: Game): boolean => game.touches.some((t) => t.endsWith('spike Miss'));
+  const banners = (game: Game): string[] => game.said.filter((line) => line.startsWith('banner'));
+  /** the same touch, as the contact system would send it */
+  const swing = (game: Game, grade: 'Perfect' | 'Miss', kind: 'spike' | 'tip' = 'spike', a = game.seat.athlete) =>
+    ({
+      athlete: a,
+      kind,
+      grade,
+      note: '',
+      speed: grade === 'Miss' ? 0 : 8,
+      point: a.pos.clone().setY(2.5),
+      quality: 0,
+      perfect: false,
+    }) as never;
+
+  it("Spike Drill: a click while the coach's toss is on its way, and the setter still sets it", () => {
+    const game = headlessGame('spike', 'OH');
+    until(game, () => game.sim.ball.active && last(game)?.kind === 'feed');
+    for (let f = 0; f < 3 * 60 && last(game)?.kind === 'feed'; f++) game.frame(click(f, 5));
+    expect(missed(game)).toBe(true);
+    expect(last(game)?.kind).toBe('set');
+  });
+
+  it('Spike Drill: a click during the toss and none at the set is a set you left, not a whiff', () => {
+    const game = headlessGame('spike', 'OH');
+    until(game, () => game.sim.ball.active && last(game)?.kind === 'feed');
+    for (let f = 0; f < 12 * 60 && !banners(game).length; f++) game.frame(click(f, 5));
+    expect(banners(game)[0]).toContain('NO ATTACK');
+  });
+
+  it('Spike Drill: a swing at the set that finds no ball is a whiff', () => {
+    const game = headlessGame('spike', 'OH');
+    until(game, () => last(game)?.kind === 'set');
+    for (let f = 0; f < 12 * 60 && !banners(game).length; f++) game.frame(click(f, 5));
+    expect(banners(game)[0]).toContain('WHIFF');
+  });
+
+  it('Spike Drill: a click after your hit does not take the hit away', () => {
+    const game = headlessGame('spike', 'OH');
+    until(game, () => last(game)?.kind === 'set');
+    const { ball, simTime } = game.sim;
+    // your tip is over the net and on its way down into their court
+    ball.launch({ x: -3, y: 2.6, z: -0.5 }, { x: 0, y: 2, z: -3 }, { x: 0, y: 0, z: 0 }, 0, simTime);
+    ball.lastTouch = { athlete: game.seat.athlete, kind: 'tip', t: simTime, side: 1 };
+    game.sim.judge.arm(ball);
+    game.mode.onContact(swing(game, 'Perfect', 'tip'));
+    for (let f = 0; f < 6 * 60 && !banners(game).length; f++) game.frame(click(f, 5));
+    expect(missed(game)).toBe(true);
+    expect(banners(game)[0]).toContain('KILL');
+  });
+
+  it('Spike lesson: it hears of your swing at the set, not of a click during the toss or after your hit', () => {
+    const game = headlessGame('spike', 'OH');
+    const heard: string[] = [];
+    game.host.tutorial.noteContact = (grade: string) => void heard.push(grade);
+    until(game, () => game.sim.ball.active && last(game)?.kind === 'feed');
+    for (let f = 0; f < 3 * 60 && last(game)?.kind === 'feed'; f++) game.frame(click(f, 5));
+    expect(missed(game)).toBe(true);
+    expect(heard).toEqual([]);
+    for (let f = 0; f < 30; f++) game.frame(click(f, 1));
+    expect(heard).toEqual(['Miss']);
+    game.mode.onContact(swing(game, 'Perfect'));
+    for (let f = 0; f < 30; f++) game.frame(click(f, 1));
+    expect(heard).toEqual(['Miss', 'Perfect']);
+  });
+
+  it('a ball you have just played is not yours to hit again, so a swing then is no miss; your own toss and a team-mate’s set are', () => {
+    const game = headlessGame('free', 'OH');
+    const me = game.seat.athlete;
+    const { ball, simTime: t } = game.sim;
+    ball.lastTouch = null;
+    expect(ball.justPlayedBy(me)).toBe(false);
+    for (const kind of ['tip', 'spike', 'pass', 'dig', 'set', 'block', 'serve'] as const) {
+      ball.lastTouch = { athlete: me, kind, t, side: 1 };
+      expect(ball.justPlayedBy(me), kind).toBe(true);
+    }
+    ball.lastTouch = { athlete: me, kind: 'feed', t, side: 1 };
+    expect(ball.justPlayedBy(me)).toBe(false);
+    ball.lastTouch = { athlete: null, kind: 'set', t, side: 1 };
+    expect(ball.justPlayedBy(me)).toBe(false);
+  });
+
+  it('Setter Drill: your hitter swings and misses, so nobody dug it and it is no kill', () => {
+    const game = headlessGame('setter', 'S');
+    const drill = game.mode as unknown as { phase: string; attacked: boolean };
+    until(game, () => drill.phase === 'live');
+    const hitter = game.sim.athletes.find((a) => a.role === 'OH' && a.side === 1)!;
+    // (the contact system's own way in: what it sends for a swing that met nothing)
+    const sim = game.sim as unknown as { touched(ev: unknown): void };
+    sim.touched(swing(game, 'Miss', 'spike', hitter));
+    expect(drill.attacked).toBe(false);
+    sim.touched(swing(game, 'Perfect', 'spike', hitter));
+    expect(drill.attacked).toBe(true);
+  });
+
+  /** Free Play, a streak of one going and the machine's set in the air: click Hit `after` that many seconds, from `z` m off the net */
+  const streakAfter = (after: number, z?: number): number => {
+    const game = headlessGame('free', 'OH');
+    const drill = game.mode as unknown as { streak: number };
+    until(game, () => game.sim.ball.active);
+    game.mode.onContact(swing(game, 'Perfect'));
+    expect(drill.streak).toBe(1);
+    until(game, () => !game.sim.ball.active || game.sim.ball.state.rest);
+    until(game, () => game.sim.ball.active && !game.sim.ball.state.rest);
+    if (z !== undefined) {
+      // under the ball, beside where it comes down
+      const pred = game.sim.ball.ensurePrediction(game.sim.env);
+      const p = { x: 0, y: 0, z: 0 };
+      pred.posAt(game.sim.simTime + after, p);
+      game.seat.place(p.x + 0.8, p.z + z, 0);
+    }
+    const at = Math.round(after * 60) - 6;
+    for (let f = 0; f <= at + 20; f++) game.frame(click(f, at));
+    expect(missed(game)).toBe(true);
+    return drill.streak;
+  };
+
+  it('Free Play: a click with the ball nowhere near keeps your streak, a swing beside it ends it', () => {
+    expect(streakAfter(0.3)).toBe(1);
+    expect(streakAfter(1.6, 0.5)).toBe(0);
+  });
+
+  it('Free Play: a set held too long is a touch: it ends the streak and scores nothing', () => {
+    const game = headlessGame('free', 'OH');
+    const drill = game.mode as unknown as { streak: number; score: number };
+    game.mode.onContact(swing(game, 'Perfect'));
+    const { score } = drill;
+    const sim = game.sim as unknown as { touched(ev: unknown): void };
+    sim.touched({ ...(swing(game, 'Miss') as object), kind: 'set', fault: 'lift' });
+    expect(drill.streak).toBe(0);
+    expect(drill.score).toBe(score);
+  });
+
+  it("Free Play: a click does not take the serve away while the machine's ball is in the air", () => {
+    const game = headlessGame('free', 'OH');
+    const drill = game.mode as unknown as { canServe(): boolean };
+    until(game, () => game.sim.ball.active);
+    expect(drill.canServe()).toBe(true);
+    for (let f = 0; f < 20; f++) game.frame(click(f, 1));
+    expect(missed(game)).toBe(true);
+    expect(drill.canServe()).toBe(true);
+  });
+});

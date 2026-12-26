@@ -93,6 +93,14 @@ export class BallEntity {
   }
 
   /**
+   * `a` touched it last: until someone else does it is not theirs to hit, so a swing of theirs that
+   * meets nothing missed nothing. (Not their own toss, which is there to be served.)
+   */
+  justPlayedBy(a: Athlete): boolean {
+    return this.lastTouch?.athlete === a && this.lastTouch.kind !== 'feed';
+  }
+
+  /**
    * The rally is over with this ball on the court: the whistle. The simulation calls it for the
    * floor and for the judge's call; a drill that calls a fault itself (four touches, a lift) calls it
    * too. `t`: the simulation time of the call.
