@@ -198,6 +198,24 @@ export const PLAYER = {
   setJump: { height: 0.7, near: 0.35, maxDrift: 1.5, late: 0.05 },
   landRecover: 0.2,
   /**
+   * Out of a forearm pass, yours and the AI's: the legs are bent, the weight is on both feet and the eyes
+   * are on the ball, so nobody is off in the same step. For `still` s after the touch the feet stay (a run is
+   * only slowed, by `brake` m/s²), then they pick up speed, all of it by `by` s: a walk first, then a run. Two
+   * numbers each: after an easy ball, and after a hard one (`speed`, m/s as it came), which takes longer to
+   * get up from. On film (Japan against Italy, frame by frame) the first real step comes 0.8 to 1.1 s after the
+   * touch, 0.3 s for one the ball pushed that way, and a front-row passer starts the approach at 1.1 s;
+   * the pass is in the air for longer than that ("stick your pass before moving on to your next contact",
+   * USA Volleyball). Before, the AI was at 3.1 m/s 0.2 s after the ball, faster than anyone gets out of a squat.
+   *
+   * Your own player is `yours` s ahead of that. An AI player knows where it goes next in the step it plays the
+   * ball; you see your pass first and then press, so with the AI's times the wait came on top of your own, and
+   * it felt like being stuck (MatusGib, 2026-12-22, with 0.4 s still and all your speed at 1.05 s).
+   */
+  afterPass: { still: [0.3, 0.45], by: [0.9, 1.1], speed: [14, 24], brake: 8, yours: 0.2 } as Record<
+    'still' | 'by' | 'speed',
+    [number, number]
+  > & { brake: number; yours: number },
+  /**
    * A dive (at a ball the platform can't reach on foot; the player's is a double press,
    * `TIMING.doublePress`): the body goes hands-first along the floor at the speed the player runs
    * into it. From standing or slower than `diveSpeed` m/s the leg pushes it on at `divePush` m/s²

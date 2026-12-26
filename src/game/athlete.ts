@@ -9,7 +9,7 @@ import { diveSpeedAfter, diveStop } from './dive';
 import { diveFront, diverClear } from './diveRoom';
 import { duckAt, keepToNet } from './netLimits';
 import type { SetTouch } from './setTiming';
-import { angleLerp, clamp, clamp01, damp, dirFromYaw, lerp, rightFromYaw, wrapAngle, yawFromDir } from '../core/mathx';
+import { angleLerp, clamp, clamp01, damp, dirFromYaw, lerp, rightFromYaw, smoothstep, wrapAngle, yawFromDir } from '../core/mathx';
 
 export type AState = 'ground' | 'load' | 'air' | 'land' | 'dive' | 'hurdle';
 export type ActionKind = 'swing' | 'windup' | 'block' | 'pass' | 'set' | 'toss' | 'serve';
@@ -195,6 +195,9 @@ export class Athlete {
   lastTouchT = -10;
   /** how long (s) the feet have been still on the floor (below TIMING.setStillSpeed): a setter who beat the ball to the spot */
   stillT = 0;
+  /** the last forearm pass on the feet: when, and how hard the ball came (0..1): `outOfPass` */
+  private passT = -Infinity;
+  private passHard = 0;
   /** how far (rad, signed) the body has turned lately: each turn fades over CONTACT.highSet.pressure.spunFor s (a setter spinning round to their target) */
   spun = 0;
   /** this athlete jump-sets any pass not out of system: the body goes up by itself (the user's auto jump set, an AI setter; setJump.ts) */
@@ -287,6 +290,19 @@ export class Athlete {
     return this.state === 'ground' || this.state === 'land' || this.state === 'dive';
   }
 
+  /** a ball that came at `speed` m/s has just been passed with the forearms, on the feet */
+  passed(t: number, speed: number): void {
+    const S = PLAYER.afterPass.speed;
+    this.passT = this.isUser ? t - PLAYER.afterPass.yours : t;
+    this.passHard = clamp01((speed - S[0]) / (S[1] - S[0]));
+  }
+
+  /** 0..1: how far out of the last pass the legs are at `t`: 0 still on it, 1 free to run (`PLAYER.afterPass`) */
+  outOfPass(t: number): number {
+    const { still, by } = PLAYER.afterPass;
+    return smoothstep(lerp(still[0], still[1], this.passHard), lerp(by[0], by[1], this.passHard), t - this.passT);
+  }
+
   /** teleport (no interpolation streak) */
   place(x: number, z: number, yaw?: number): void {
     this.pos.set(x, 0, z);
@@ -307,6 +323,7 @@ export class Athlete {
     this.airNudge.set(0, 0, 0);
     clearBlockShape(this);
     this.hopH = null;
+    this.passT = -Infinity;
   }
 
   get grounded(): boolean {
@@ -475,7 +492,11 @@ export class Athlete {
       // middle left the floor still turned along the net: all-AI, 15% of blockers more than 0.35 rad
       // off square at the hit, against 2% without the cap)
       const plant = this.state === 'load' && this.action?.kind === 'block';
-      if (!this.isUser && this.state !== 'air' && !plant) turn = clamp(turn, -PLAYER.bodyTurnMax * dt, PLAYER.bodyTurnMax * dt);
+      if (!this.isUser && this.state !== 'air' && !plant) {
+        // (nor does one still on a pass: the hips open with the first step)
+        const most = PLAYER.bodyTurnMax * dt * this.outOfPass(time);
+        turn = clamp(turn, -most, most);
+      }
       this.yaw = wrapAngle(this.yaw + turn);
     }
 
@@ -497,6 +518,8 @@ export class Athlete {
       let topSpeed = top * moveScale(lf, lr);
       if (this.state === 'land') topSpeed *= 0.45 + 0.55 * clamp01(this.stateT / PLAYER.landRecover);
       topSpeed *= lerp(1, PLAYER.duck.speed, this.duck);
+      const free = this.outOfPass(time);
+      if (free < 1) topSpeed = Math.min(topSpeed, Math.max(topSpeed * free, this.speed - PLAYER.afterPass.brake * dt));
       const dvx = mx * topSpeed - this.vel.x;
       const dvz = mz * topSpeed - this.vel.z;
       const want = Math.hypot(mx * topSpeed, mz * topSpeed);

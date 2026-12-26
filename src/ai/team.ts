@@ -9,6 +9,7 @@ import type { AiHost, Brain } from '../game/brains';
 import { applyCalls, callOptions, runCalls, sideLane, syncRuns, type CallHitters } from '../game/callRuns';
 import { COMBOS, type Combo } from '../game/combos';
 import { diveReach } from '../game/dive';
+import { platformArrival } from '../game/firstTouch';
 import { routeVia, steerVia } from '../game/netRoute';
 import type { TeamPlayView } from '../game/routes';
 import { clashes, clashWith, SETTER_KEYS, SetterCalls, type SetterKey } from '../game/setterCalls';
@@ -198,6 +199,8 @@ export class TeamPlayer implements Brain {
   readonly server: ServerBrain;
   /** this ball's platform timing error, a standard normal draw: one a ball, drawn with the form */
   private errDraw = 0;
+  /** this ball will be met up where an easy one is (`CONTACT.passHeight`): there is time to be under it there */
+  private waist = false;
   /** the high ball this hitter sets back over with the hands (out of system: `AI.outOfSystemFree`) */
   setOverFor: Touch | null = null;
   /** this ball, out of reach, is dived for anyway (decided once a ball) */
@@ -395,6 +398,12 @@ export class TeamPlayer implements Brain {
       g.simTime - open.t0 > this.ai.passDrop
     )
       a.endAction();
+    // a passer stays on the pass until the ball is on its way: nobody plays a ball and is gone in the same step
+    // (`PLAYER.afterPass`)
+    if ((a.state === 'ground' || a.state === 'land') && a.outOfPass(g.simTime) <= 0) {
+      stop(a, a.yaw);
+      return;
+    }
     // given the ball to play while running in for a set that isn't coming: the approach is broken off
     if (this.hitter?.phase === 'approach' && (this.job === 'receive' || this.job === 'free')) this.hitter.reset();
     // an attack in progress always finishes, whatever the coordinator says
@@ -599,6 +608,7 @@ export class TeamPlayer implements Brain {
       const deep = this.team.touches >= 2 && this.b.z * a.side > this.ai.freeOver.bumpFrom;
       this.hands = ok && (over || (!deep && g.rng.next() < this.ai.overhand.share));
       this.errDraw = g.rng.gauss();
+      this.waist = false;
     }
     // our ball out wide in their free zone (FIVB 10.1.2): played back with the platform, from over there
     const chase = g.chase;
@@ -607,12 +617,27 @@ export class TeamPlayer implements Brain {
     let tArr = hands ? pred.descendThrough(a.height + 0.17, now) : -1;
     if (tArr > 0) pred.posAt(tArr, this.b);
     else hands = false;
+    // when the ball is on the arms, for the platform to go out by
+    let tMet = tArr;
     if (!hands) {
-      tArr = pred.descendThrough(a.height * 0.34 + 0.05, now);
-      if (tArr > 0) pred.posAt(tArr, this.b);
-      else if (pred.landT > now) {
+      tArr = tMet = platformArrival(pred, a.height, now);
+      if (tArr > 0) {
+        pred.posAt(tArr, this.b);
+        // an easy ball there is no time to be under at the waist is taken lower, a moment later
+        // (settled by the time the platform goes out)
+        const { slack, pace, settled } = this.ai.pick.waist;
+        const left = tArr - TIMING.passLead - now;
+        const run = Math.hypot(this.b.x - a.pos.x, this.b.z + 0.45 * a.side - a.pos.z);
+        if (left > settled) this.waist = run < slack + left * a.stats.shuffleSpeed * pace;
+        if (!this.waist) {
+          tArr = platformArrival(pred, a.height, now, false);
+          pred.posAt(tArr, this.b);
+          // (still on the way there, it is met anywhere from the waist down)
+          tMet = (tMet + tArr) / 2;
+        }
+      } else if (pred.landT > now) {
         // already under platform height (a dribble off the tape, a low deflection): dig it where it lands
-        tArr = pred.landT;
+        tArr = tMet = pred.landT;
         this.b.x = pred.land.x;
         this.b.z = pred.land.z;
       } else {
@@ -743,7 +768,7 @@ export class TeamPlayer implements Brain {
     const pressure = lt?.kind === 'serve' ? this.ai.passPressure : this.ai.digPressure;
     const drawn = this.errDraw * (0.03 + (1 - skill) * 0.12) * (1 + pressure * fast) - (d > 0.8 ? 0.1 : 0);
     const err = Math.min(drawn, lead - this.ai.passLatest);
-    if (!busy && !(act?.kind === 'pass' && !act.resolved) && now >= tArr - lead + err && onFoot) {
+    if (!busy && !(act?.kind === 'pass' && !act.resolved) && now >= tMet - lead + err && onFoot) {
       const p = a.startAction('pass', now);
       p.form = hands ? 'hands' : 'platform';
     }

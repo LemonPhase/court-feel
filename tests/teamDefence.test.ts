@@ -3091,7 +3091,9 @@ describe('between points (Mini Rally)', () => {
     const turned = new Set<Athlete>();
     let turns = 0;
     let was = '';
-    play(150, (rally, phase) => {
+    // (about one runner in 70 brakes past a stop as the ball goes dead: 1.4% over 1,500 of them. In 150 s
+    // there are under 70 runners, and four of them, by luck, is over the limit)
+    play(450, (rally, phase) => {
       const t = (rally as unknown as { t: number }).t;
       const fresh = phase === 'dead' && was !== 'dead';
       was = phase;
@@ -3124,7 +3126,7 @@ describe('between points (Mini Rally)', () => {
     expect(ticks).toBeGreaterThan(runners * 10);
     // (one in twenty at most, and that one braking at a spot it ran to in play, not turning for the next serve)
     expect(turns * 20).toBeLessThan(runners);
-  });
+  }, 60_000);
 
   it('a ball of theirs going long, clearly out (a metre and more past the line): both teams read it in the air, after a moment, and set off for the next serve before it is down; never on a ball coming down in (MatusGib, 2026-12-05)', () => {
     /** their free ball over to us, `vz` m/s at the net: when each team let it go, and when it came down */

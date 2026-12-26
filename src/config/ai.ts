@@ -253,7 +253,9 @@ export const AI = {
    * received in lanes: a passer's run forward, to a ball coming down in front of them, counts only
    * `lane` of its length when choosing who takes it, so a serve short of the middle passer is theirs
    * and not the passer's two metres to the side of it (MatusGib, 2026-11-15: "it is right in front
-   * of them").
+   * of them"). An easy ball is met up at the waist (`CONTACT.passHeight`) by a player who can be under it in
+   * time at `waist.pace` of their shuffling speed, but for the last `waist.slack` m; any other is taken lower,
+   * a moment later. Which of the two is settled `waist.settled` s before the platform goes out.
    */
   pick: {
     seam: 0.15,
@@ -266,6 +268,7 @@ export const AI = {
     call: 0.4,
     dive: 0.5,
     lane: 0.3,
+    waist: { slack: 0.15, pace: 0.6, settled: 0.05 },
   },
   /**
    * An AI free ball over (a third ball nobody can attack) goes where it is hard to play: deep to a

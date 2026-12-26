@@ -13,8 +13,8 @@
 // waits for an idle moment to paint the other venues' floors (`paintAheadWaitS`)
 //
 // `CHARACTER`: How athletes are drawn: rim and side fill light, the arm swing of a jump
-// (`jumpSwing`), how early hands go to where the ball will be (`meet`), the passing stance and what
-// the platform does after the touch (`pass`), hand shapes (`hand`: how the fingers curl and spread
+// (`jumpSwing`), how early hands go to where the ball will be (`meet`), a forearm pass: the base it is
+// waited for in, how the body gets under it, the hit and what comes after (`pass`), hand shapes (`hand`: how the fingers curl and spread
 // loose, flat, on the ball and closed), where a palm meets the ball, how far arms, head, knees and
 // toes keep from the net (`netClear`), a block's lean to a side and its hands coming down
 // (`blockPose`), idle breathing, and what keeps an AI player's body from
@@ -629,12 +629,30 @@ export const CHARACTER = {
     lean: 0.22,
   },
   /**
-   * After a pass the platform stays where it met the ball. A ball slower than `firmFrom` (m/s) is lifted
-   * through: `lift` (m) over `liftTime` (s). One faster than `firmTo` is taken firm: the platform gives
-   * `give` (m) and comes back within `giveTime` (s). The arms hold for `hold` (s), then let go over
-   * `release` (s). A free ball arrives at 5 to 8 m/s, a serve at 17 to 25.
+   * A forearm pass, as the body shows it (src/character/passMotion.ts, issue #193). Cosmetic only
+   * (docs/adr/0008): the simulation has met the ball and sent it on its way, and nothing here is read by it.
+   *
+   * The form is what coaches teach and what the best passers do. By the ball's speed it is three techniques,
+   * and "skilled players use the three precisely" (Shindo, Hokkaido University, 2003):
+   * - a slow ball is sent: the legs and the arms rise through it together, the weight goes forward;
+   * - a medium one, a float: the arms stay still and the legs do it;
+   * - a hard one is let in: the arms and the trunk give to it, the hips go back.
+   * Three numbers in square brackets are those three (`kinds`); any ball in between is between them.
+   * They are read off men's film, frame by frame: Ran Takahashi, Tomita, Miyaura, Otsuka and Ishikawa in
+   * Japan's training camp and against Italy, Takahashi's own passing lesson, Erik Shoji, Aleksander Śliwka and
+   * the Berlin Recycling Volleys, with the joint angles of college players on 200 frames a second film
+   * (Ridgway and Hamilton, "The kinematics of forearm passing": elbows 172 degrees, the ball 7.3 cm up from the
+   * wrists, 13 ms on the arms). "By eye" is read off that film. Times are seconds from the touch, lengths body
+   * heights unless they say m, angles rad.
    */
   pass: {
+    /** a ball is slow under `slow[0]` m/s and medium from `slow[1]`; hard from `hard[0]`, all of it from `hard[1]`; the body settles on which at `rate` (1/s) */
+    kinds: { slow: [9, 14] as const, hard: [15, 23] as const, rate: 9 },
+    /**
+     * The dive's platform, which is not in this movement (diveMotion.ts has the body): a slow ball
+     * (`firmFrom` m/s) is lifted `lift` m over `liftTime`, a hard one (`firmTo`) gives `give` m and is back
+     * within `giveTime`; the arms hold for `hold`, then let go over `release`.
+     */
     firmFrom: 6,
     firmTo: 14,
     lift: 0.09,
@@ -643,9 +661,210 @@ export const CHARACTER = {
     giveTime: 0.12,
     hold: 0.22,
     release: 0.2,
-    /** the passing stance: how far the hips drop (body heights) and the trunk leans (rad, negative is forward) */
-    crouch: 0.2,
-    lean: -0.34,
+    /**
+     * The base a passer waits in, still, before the ball is there: the feet `foot` out to each side (a
+     * little wider than the shoulders for an easy ball, more than twice as wide for a hard serve), turned out
+     * `toes`, one `ahead` of the other, the hips down `drop` more than standing and the trunk `lean`
+     * further forward (`Athlete.low`), the hands low and apart in front of the knees (`ARM_KEYS.receive`),
+     * nearly together for an easy one. The feet hop out there in `hop` s. `soon` is how
+     * long before the ball your own body gets into it in third person (an AI passer is told by its brain,
+     * `Athlete.low`), `near` (m) how close to you the ball has to come, and `fast` (m/s) how fast at you off
+     * the net. A passer still shuffling to the spot is `moving` of the way down already; one that ran there
+     * pulls up into the base: from `brake[0]` m/s down to `brake[1]` the last steps land wider and wider.
+     * By eye; the widths measured off the frames.
+     */
+    base: {
+      foot: [0.15, 0.22, 0.27] as const,
+      toes: [0.15, 0.3, 0.4] as const,
+      ahead: [0.055, 0.035, 0.02] as const,
+      drop: [-0.02, 0.115, 0.14] as const,
+      lean: [-0.06, 0.27, 0.32] as const,
+      hop: 0.16,
+      soon: 0.65,
+      near: 1.25,
+      fast: 3,
+      moving: 0.6,
+      brake: [4, 1] as const,
+    },
+    /**
+     * The arms are late: they wait low, since a serve still moves, and swing out over the last `form` s
+     * (0.08 to 0.15 on film; two numbers: a hurried platform's, an early one's). An easy ball's are together
+     * sooner (`easy`), and come up under it with the legs.
+     */
+    form: [0.09, 0.16] as const,
+    formEasy: 0.24,
+    /**
+     * A platform the ball beats there is `late` of the way out at the least as it is hit, the rest a moment
+     * after; the body goes to where the ball will be, and was, at `follow` (1/s), never in one frame.
+     * It is there before the arms are: a passer waiting low starts under the ball `reads` s before it comes
+     * and takes `settle` to get there (a body dropping 0.35 m falls for 0.27 s).
+     */
+    late: 0.7,
+    follow: 25,
+    reads: [0.7, 0.42, 0.42] as const,
+    settle: [0.3, 0.24, 0.22] as const,
+    /** a ball that looks like coming in high is waited for low, from `stay[1]` s before it until `stay[0]` */
+    stay: [0.1, 0.24] as const,
+    /**
+     * Where the ball is sent, for the platform to face before it goes: the setter's spot
+     * (`SETTER_TARGET`). A pass is a mirror: its face is halfway between the way the ball comes and the
+     * way it goes, no flatter or steeper than `face` (its rise).
+     */
+    face: [0.32, 0.86] as const,
+    /**
+     * The trunk (forward): `trunk[0]` over a ball met low, `trunk[1]` over one at the waist, `trunk[2]`
+     * back from one at the chest, by the height it is met at (`heights`). The hips go down as far as the
+     * straight arms need (`drops`: the least and the most) and as far back or ahead (`hips`). It is a sit, not
+     * a stoop: `hinge` of the lean is the pelvis tipping over the thighs, so the back stays flat. In first
+     * person you lean only `eyes` of it: the lens rides in the head, and looking down it must not run ahead of
+     * your own chest.
+     */
+    trunk: [0.66, 0.42, -0.1] as const,
+    hinge: 0.62,
+    eyes: 0.68,
+    heights: [0.34, 0.5, 0.68] as const,
+    drops: [0.03, 0.215] as const,
+    hips: [-0.175, 0.07] as const,
+    /**
+     * The arms at the touch, a share of their full length: elbows 172 degrees (measured). With the shoulders
+     * nearer than that takes, the ball is met further up the forearms instead, by `up` of one at most. It lies
+     * between the two of them, their bones `between` to each side of its middle there.
+     */
+    straight: 0.992,
+    up: 0.35,
+    between: 0.024,
+    /**
+     * A ball outside the body (m to its side). Up to `reach` the arms and shoulders do it: the hips slide
+     * `slide` of the way, the near knee bending. Further, the near foot steps out under it and the hips go
+     * over it, `most` m at most, the far leg run out straight. From `from` to `full` m the trunk tips `away`
+     * from a ball at the waist and over (`over`) one at the shins (`shin`, the heights it goes from the one to
+     * the other), and the chest turns `turn` of the way to it. The shoulders tilt with the platform by `tilt`,
+     * up to `tiltMax`: the far one drops ("ball on your left side, drop your right shoulder"), so the
+     * platform faces in, to the setter.
+     */
+    outside: {
+      reach: 0.3,
+      slide: 0.35,
+      most: 0.5,
+      from: 0.1,
+      full: 0.5,
+      away: 0.24,
+      over: 0.3,
+      shin: [0.2, 0.34] as const,
+      turn: 0.45,
+      turnMax: 0.55,
+      tilt: 0.9,
+      tiltMax: 0.42,
+    },
+    /**
+     * The step out: how long it takes (s), how long before the ball it starts, how far short of the ball the
+     * foot lands (m), how high it is lifted, and how far off its place (m) a foot has to be to step at all;
+     * it comes in again, for him to stand up over, `back` s after the touch, and `home` s is what that takes
+     */
+    step: { time: 0.17, before: 0.3, short: 0.12, lift: 0.03, off: 0.07, back: 0.42, home: 0.28 },
+    /** the shoulders of a platform: rounded forward (`round`), the one away from the ball pulled down (`far`) */
+    shoulders: { round: 0.3, far: 0.16 },
+    /**
+     * The hit. What pushes the arms is the ball's change of momentum (0.27 kg times the change of its
+     * velocity): about 4 N s for a free ball, 6 a float, 8 a jump serve, 9.5 a hard spike (`full`). A
+     * body is not a wall: the arms weigh least and go first and furthest, then the trunk, then the hips.
+     * Each is knocked `size` and is furthest gone at `at` s:
+     * - `arms` (rad): turned back about the shoulders, the way the platform faces away from; `power`
+     *   keeps a soft ball's knock small.
+     * - `trunk` (rad for each N m s): turned by the push's own leverage about the hips. A ball met high
+     *   turns it back; one low and in front folds it forward.
+     * - `hips` (m): pushed back; `sink` (body heights): the knees give.
+     * - `twist` (rad): a hit outside the body turns that shoulder back.
+     * - `elbows`: how much shorter the arms get as they break.
+     * The simulation meets a fast ball up to a step or so past the platform: the arms wait `late` of the
+     * way there, are pushed back to it, `far` m at most, and are on their line again `back` s later.
+     * The size is judged by eye against film: real muscle gives more than a dead weight would be moved
+     * (a hard spike's push alone would turn the trunk about 2 degrees; on film it moves 5 to 10).
+     */
+    hit: {
+      full: 9.5,
+      power: 2.4,
+      late: 0.5,
+      far: 0.12,
+      back: 0.14,
+      arms: { size: 0.17, at: 0.055 },
+      trunk: { size: 0.05, at: 0.12, most: 0.3 },
+      hips: { size: 0.075, at: 0.15 },
+      sink: { size: 0.022, at: 0.1 },
+      twist: { size: 0.16, at: 0.09 },
+      elbows: { size: 0.09, at: 0.07 },
+    },
+    /**
+     * A hard ball met low at the body is not stopped, it is let through: the arms are driven down between
+     * the feet and the trunk folds after them (Shoji, Berlin). From `speed[0]` to `speed[1]` m/s, all of
+     * it for a ball no higher than `height[0]` and none from `height[1]`, and only within `side` m of the
+     * middle: `arms` and `trunk` rad and `drop`, furthest at `at` s, and over by `until`. The wrists stop
+     * `floor` over the floor.
+     */
+    floor: 0.045,
+    cushion: {
+      speed: [17, 24] as const,
+      height: [0.36, 0.52] as const,
+      side: 0.4,
+      arms: 0.5,
+      trunk: 0.34,
+      drop: 0.03,
+      at: 0.24,
+      until: 0.62,
+    },
+    /**
+     * An easy ball is sent, not stopped: he is lowest `from` s before it, `dip` deeper than he meets it, and
+     * already on the way up at the touch. The arms hang `hang` (rad) under their line `swing` s before it and
+     * come up with the legs, `rise` of the way to level by `level` s after it and never past it ("swinging
+     * only the hands" is the mistake Takahashi shows first). They are held there until `lower` s, and go
+     * down together, `down` (rad).
+     */
+    send: { from: 0.4, dip: 0.045, swing: 0.27, hang: 0.4, rise: 0.8, level: 0.25, lower: 0.42, down: 0.75 },
+    /**
+     * Out of it. Nobody turns and runs out of a pass: he stays down for `stay` s, then comes up, in `up` s (a
+     * hard ball low at the body: from `cushion.until` on), onto legs bent `drop`, the trunk `lean` forward, the
+     * weight `fwd` over the front foot (the other's heel comes up by `heel` rad after an easy ball), and
+     * watches the ball, the chest opening `turn` of the way after it, `turnMax` rad at most (Tomita).
+     * From `over[0]` to `over[1]` s it is over and he stands as he stands.
+     */
+    finish: {
+      stay: [0, 0.08, 0.1] as const,
+      up: [0.36, 0.44, 0.5] as const,
+      drop: [0.012, 0.045, 0.065] as const,
+      lean: [0.1, 0.13, 0.17] as const,
+      fwd: [0.035, 0.012, 0] as const,
+      heel: 0.5,
+      turn: 0.4,
+      turnMax: 0.4,
+      over: [0.9, 1.25] as const,
+    },
+    /**
+     * The arms after it. They stay on the line for `hold` s, an easy ball's until they are down again; low at the
+     * body only for `low`. Then they let go over `letGo` s, the hands parting `part` s before, and stay
+     * up in front of the chest (`ARM_KEYS.passUp`) until `up` s: on film the hands of a float's passer part
+     * 0.13 to 0.3 s after it and are down by 0.6. Then they hang.
+     */
+    arms: { hold: [0.56, 0.2, 0.22] as const, low: 0.18, letGo: 0.24, part: 0.04, up: 0.45, fall: 0.28 },
+    /** the feet stay where they are: the near one comes in from `gather` s, the other after it */
+    gather: [0.95, 0.62, 0.72] as const,
+    /**
+     * A body that walks off before it is over is still in the pass until `stick[0]` s, whatever its legs are
+     * doing, and goes out of it from there, all the way by `stick[1]`, at `leave` (1/s)
+     */
+    stick: [0.22, 0.5] as const,
+    leave: 9,
+    /**
+     * No two passes are the same: how much one varies in depth, lean and hold (a share).
+     */
+    vary: { drop: 0.012, lean: 0.05, hold: 0.2 },
+    /**
+     * And no two passers: what differs between men who all pass well, the same every time, on top of the
+     * form. `foot`: how much wider or narrower they stand. `wait`: how much lower or higher they wait. `other`:
+     * the share of them with the hitting hand's foot ahead, not back. `long`: how much longer (s) the arms stay
+     * out after a ball that is not slow (Shoji freezes them on the line, Takahashi has the hands apart at
+     * once). `crouch`: how much lower one stays after it (Miyaura is back in his crouch, Takahashi stands up).
+     */
+    habits: { foot: 0.025, wait: 0.03, other: 0.35, long: 0.3, crouch: 0.08 },
     /**
      * The two hands of the platform, one in the other (`hand.passFist`, `hand.passWrap`). The fist is
      * the hitting hand's. `gap` (body heights) is from the fist's middle to the other hand's: the fist's
@@ -877,6 +1096,13 @@ export const FX = {
   /** ball squash (fraction of its diameter) at a Perfect full-power contact / floor slam */
   squashContact: 0.26,
   squashImpact: 0.22,
+  /**
+   * A pass or a dig by the speed the ball comes at (m/s): nothing at `soft`, all of it at `hard` (a free
+   * ball's and a hard spike's). `sound` is the thump's power at each end; the ball squashes `squash` of its
+   * diameter on the arms (13 ms on them, measured: it is seen as it leaves); your own camera nods `nod`
+   * (rad), drops `drop` (m) and shakes `shake`: the arms take most of it, so far less than a spike's.
+   */
+  passHit: { soft: 7, hard: 27, sound: [0.35, 1.25] as const, squash: 0.2, nod: 0.012, drop: 0.018, shake: 0.22 },
   shakePerfect: 0.75,
   shakeGood: 0.35,
   shakeBlock: 0.6,

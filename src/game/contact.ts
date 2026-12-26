@@ -26,6 +26,7 @@ import {
   ballDifficulty,
   bounceShare,
   firstTouchDifficulty,
+  passHeight,
   passSpin,
   passSpread,
   platformBounce,
@@ -74,6 +75,8 @@ export interface ContactEvent {
   footFault?: boolean;
   /** a pass or dig: how it was played (the platform in front, out to the side, overhand, diving) */
   form?: PassForm;
+  /** a pass or dig: how fast the ball came (m/s): what the hit on the arms sounds and feels like */
+  incoming?: number;
   /**
    * the referee's call on this touch (the point goes to the other team): a set held too long is a
    * lift; a block of the other team's serve is a blocking fault (FIVB 14.6.3)
@@ -263,9 +266,9 @@ function diveEdge(d: number, r: number): number {
   return d <= CONTACT.centred ? 0 : clamp01(d / r);
 }
 
-/** how high a standing passer's platform is, above their feet (m) */
-function standingPlatform(a: Athlete): number {
-  return a.height * 0.34;
+/** the lowest a standing passer's platform waits for a ball, above their feet (m): under it they are reaching down */
+function lowPlatform(a: Athlete): number {
+  return a.height * CONTACT.passHeight.hard;
 }
 
 const GRADE_RANK: Record<Grade, number> = { Perfect: 3, Good: 2, Early: 1, Late: 1, Miss: 0 };
@@ -817,9 +820,12 @@ export class ContactSystem {
       // diving: the arms stretch out ahead, down to the floor
       const p = smooth01(a.stateT / PLAYER.diveDown);
       const reach = lerp(PLAYER.diveHands, PLAYER.diveArm, p);
-      return out.set(a.pos.x + f.x * reach, lerp(standingPlatform(a), CONTACT.diveLow, p), a.pos.z + f.z * reach);
+      return out.set(a.pos.x + f.x * reach, lerp(lowPlatform(a), CONTACT.diveLow, p), a.pos.z + f.z * reach);
     }
-    return out.set(a.pos.x + f.x * 0.45, a.pos.y + standingPlatform(a), a.pos.z + f.z * 0.45);
+    // (up where a ball as fast as this one is met, and down to where a hard one is for one lower already)
+    const ball = this.host.ball;
+    const y = ball.active ? clamp(ball.pos.y - a.pos.y, lowPlatform(a), passHeight(a.height, ball.speed())) : lowPlatform(a);
+    return out.set(a.pos.x + f.x * 0.45, a.pos.y + y, a.pos.z + f.z * 0.45);
   }
 
   /**
@@ -1045,6 +1051,7 @@ export class ContactSystem {
     // (below Pro the AI gets to the user's hard spike, but shanks a lot of them: the digger's level, `AI.userSpikeShank`)
     const lt = ball.lastTouch;
     if (dig && !a.isUser && lt?.kind === 'spike' && lt.athlete?.isUser) pShank = Math.max(pShank, a.ai.userSpikeShank);
+    if (form === 'platform' || form === 'side') a.passed(t, incoming);
     if (h.rand() < pShank) {
       act.form = form;
       this.shank(a, act, incoming, t);
@@ -1120,6 +1127,7 @@ export class ContactSystem {
     h.emitContact({
       athlete: a,
       form,
+      incoming,
       kind: dig ? 'dig' : 'pass',
       grade,
       note,
@@ -1142,9 +1150,9 @@ export class ContactSystem {
     // (topspin turns about up x the way it flies: (vz, 0, -vx))
     const topspin = hv > 0 ? (w.x * v.z - w.z * v.x) / hv : 0;
     const run = a.stats.approachSpeed;
-    // (0 with the ball at a standing platform's height, 1 down at the floor. A standing one's, not
+    // (0 with the ball at the height a hard one is met at, 1 down at the floor. A standing platform's, not
     // where the arms are now: a diver's are down at `diveLow`, and from there it would divide by 0)
-    const stand = standingPlatform(a);
+    const stand = lowPlatform(a);
     const low = 1 - clamp01((ball.pos.y - a.pos.y - CONTACT.diveLow) / (stand - CONTACT.diveLow));
     return {
       speed: ball.speed(),
@@ -1255,8 +1263,8 @@ export class ContactSystem {
   private passPower(a: Athlete, form: PassForm, y: number, incoming: number, out: V3): void {
     const P = CONTACT.passPower;
     const base = form === 'dive' ? P.dive : form === 'side' ? P.side : form === 'hands' ? P.hands : P.platform;
-    // (0 with the ball at the floor, 1 at a standing platform's height)
-    const stand = this.platformPoint(a, this._q).y - a.pos.y;
+    // (0 with the ball at the floor, 1 at the height a hard one is met at)
+    const stand = lowPlatform(a);
     const legs = form === 'dive' ? 1 : lerp(P.low, 1, clamp01((y - a.pos.y - CONTACT.diveLow) / (stand - CONTACT.diveLow)));
     const most = base * legs + P.rebound * incoming;
     const sp = Math.hypot(out.x, out.y, out.z);
@@ -1306,6 +1314,7 @@ export class ContactSystem {
       athlete: a,
       kind: 'dig',
       form: act.form,
+      incoming,
       grade: 'Late',
       note: 'Shanked',
       speed: sp,

@@ -438,6 +438,16 @@ export const CONTACT = {
    */
   aiSwingShift: 0.04,
   passRadius: 0.55,
+  /**
+   * How high in front of a standing passer the ball is met, a share of their height, by how fast it comes
+   * (`speed`, m/s): an easy ball at the waist (`easy`), a hard one down at the knees (`hard`). A passer has
+   * the time to meet a free ball where they like it, the legs still to straighten through it, and "a chance
+   * ball is taken a little higher than a hard one"; a spike is taken low, for the time that gives. Ran
+   * Takahashi plays an easy ball at the hips, arms halfway to level, and jump serves from the thighs down
+   * (Japan's training camp, frame by frame). Before, every ball was met at 0.34, about knee height: a free
+   * ball, too, had to be squatted for. A player who gets under one goes by when it is `over` m above that.
+   */
+  passHeight: { easy: 0.57, hard: 0.34, speed: [9, 16] as [number, number], over: 0.05 },
   setRadius: 0.48,
   /**
    * A tight pass: one that would be within `setTight` m of the net (or over it) by the time it is

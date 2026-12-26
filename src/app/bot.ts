@@ -6,6 +6,7 @@ import { clamp, Rng, yawFromDir } from '../core/mathx';
 import type { V3 } from '../physics/ball';
 import type { Game } from './game';
 import { planApproach, planQuick, type ApproachPlan } from '../game/approach';
+import { platformArrival } from '../game/firstTouch';
 import { quickSpot, setterTouchY } from '../game/plays';
 import type { AiHost } from '../game/brains';
 import type { Intent } from '../game/intent';
@@ -570,7 +571,6 @@ export class TouchBot {
     g.rig.pitch = this.kind === 'set' ? 0.3 : -0.1;
     const fx = -Math.sin(yaw);
     const fz = -Math.cos(yaw);
-    const h = this.kind === 'pass' ? me.height * 0.34 + 0.05 : me.height + 0.17;
     const fwd = this.kind === 'pass' ? 0.45 : 0.14;
     // a set loading in the hands: release at the top of the bar (+ the bot's timing error), on the
     // frame nearest it (a frame is a lot of game time in light slow-mo; waiting for the first one
@@ -586,7 +586,7 @@ export class TouchBot {
     }
     // a set: when and where the ball reaches the hands as the player's cues show it (off the floor, or at the top of a jump set)
     const c = this.kind === 'set' ? g.contact.setCatch(me) : null;
-    const tArr = this.kind === 'set' ? (c ? c.t : -1) : pred.descendThrough(h, now);
+    const tArr = this.kind === 'set' ? (c ? c.t : -1) : platformArrival(pred, me.height, now);
     if (tArr > 0) this.tCatch = tArr;
     if (
       this.kind === 'set' &&

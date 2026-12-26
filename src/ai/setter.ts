@@ -331,6 +331,7 @@ export class SetterBrain implements Brain {
     ball.hit(out, { x: 0, y: 0, z: 0 }, 0, g.simTime);
     ball.lastTouch = { athlete: a, kind: 'set', t: g.simTime, side: a.side };
     a.lastTouchT = g.simTime;
+    if (this.bump) a.passed(g.simTime, 0);
     g.onAiContact(a, this.bump ? 'pass' : 'set', Math.hypot(out.x, out.y, out.z));
     this.onSet?.(call);
   }
