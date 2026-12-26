@@ -433,7 +433,8 @@ describe('the hit', () => {
       for (let id = 0; id < 12; id++) {
         const pm = new PassMotion();
         const act = { t0: 1, resolved: false, contactT: 1.26 };
-        const o = { dt: DT, d: dimsFor(H), feet: true, id, hand: 1, eyes: false, wait: 1, run: 0, speed, stood: STOOD };
+        const still = { leaving: false, moved: new THREE.Vector3(), over: false, down: 0, early: false };
+        const o = { dt: DT, d: dimsFor(H), feet: true, id, hand: 1, eyes: false, wait: 1, run: 0, speed, stood: STOOD, ...still };
         const [ball, vin, vout] = [new THREE.Vector3(0, 0.6, 0.45), new THREE.Vector3(0, -4, -speed), new THREE.Vector3(0, 8, 4)];
         let was = 0;
         for (let t = 0.5; t < 2.2; t += DT) {
