@@ -1078,7 +1078,7 @@ export class ContactSystem {
     const stretch = CONTACT.spikeReachStretch + h.aimAssist(a) * ASSIST.reachBonus;
     // (the other hand is no way to a ball further out than the hitting hand gets to, but for the last few centimetres)
     const far = act.other ? dc > reach && a.idealContact(this._a, a.pos, false).distanceTo(bp) > stretch : dc > stretch;
-    const lastTouchedBySelf = ball.lastTouch?.athlete === a && h.simTime - ball.lastTouch.t < 1.0;
+    const lastTouchedBySelf = ball.lastTouch?.athlete === a && h.simTime - ball.lastTouch.t < CONTACT.ownBallGap;
     // a toss still on its way up: the hand goes through under it
     const tossRising = this.ownToss(a) && ball.vel.y > SERVE.tossRising;
     if (!ball.active || far || lastTouchedBySelf || tossRising) {

@@ -200,6 +200,13 @@ export class FreePlay extends Mode {
     if (ev.fault === 'lift') this.g.hud.showBanner('LIFT', 'bad');
   }
 
+  /** a swing that met nothing ends the streak only if the ball was there to hit (within `CONTACT.attemptRange` of the hand as it went through), and you had not just played it */
+  onMiss(ev: ContactEvent): void {
+    const b = this.g.ball;
+    if (ev.athlete !== this.g.me || !b.active || b.state.rest || b.justPlayedBy(ev.athlete, this.g.simTime)) return;
+    if (ev.point.distanceTo(b.pos) <= CONTACT.attemptRange) this.bumpStreak(false);
+  }
+
   onOutcome(o: Outcome): void {
     const lt = this.g.ball.lastTouch;
     if (lt?.athlete === this.g.me && o.kind === 'in' && o.side === -1) {

@@ -11,6 +11,7 @@ In the Spike Drill a coach tosses to your setter, the setter sets your lane, and
 - `spike-soft` plays the soft shots: a tap of the attack button is a tip, two quick taps a roll shot. A tip of a ball on the side of the other hand is played with that hand (`g.me.action.other`).
 - `spike-joust` plays a set on top of the net with both mouse buttons held; `t` sends every set there, with a blocker up (the title ends `· tight sets`). Off the net the same press is a lift.
 - `spike-replay-auto` replays a Perfect spike that hits the floor, in slow motion, and any key skips it.
+- `spike-missed-swing` a swing that finds no ball is not a touch: a click while the coach's toss is on its way still brings the set (and the rep, if you then leave the set, is `NO ATTACK`), and a click after your hit leaves its grade (on the screen too) and points as they were. Only a swing at the set that never meets it is a `WHIFF`.
 - `spike-replay-key` replays the last attempt with `r` once the ball is dead: a contact of any grade, a miss, or a set left to drop.
 - `spike-camera` switches first and third person with `v`.
 - `spike-reset` abandons the current rep with `n`.

@@ -180,6 +180,11 @@ export class BlockDrill extends Mode {
     if (ev.fault === 'lift' && this.phase === 'live') this.finish(null, true);
   }
 
+  /** their hitter swung and missed: they had their go, and the rep ends where the ball comes down */
+  onMiss(ev: ContactEvent): void {
+    if (ev.athlete !== this.g.me) this.attacked = true;
+  }
+
   onOutcome(o: Outcome): void {
     if (this.phase !== 'live' || !this.attacked) return;
     this.finish(o);

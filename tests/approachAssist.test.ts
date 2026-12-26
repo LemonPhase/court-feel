@@ -20,7 +20,9 @@ import type { SpikeDrill } from '../src/game/modes/spikeDrill';
 import { laneFor, SET_PLAYS } from '../src/game/plays';
 import { guideSpot, ringMet, RunCue, runRings } from '../src/game/runCue';
 import { Athlete, FEET_OFF_NET } from '../src/game/athlete';
-import { solveApex } from '../src/physics/solve';
+import { makeBall } from '../src/physics/ball';
+import { BallPredictor } from '../src/physics/predict';
+import { solveApex, solveFixedTime } from '../src/physics/solve';
 import { idleIntent } from '../src/game/intent';
 import { headlessGame } from './headlessGame';
 
@@ -248,6 +250,113 @@ describe('the approach assist moves the body along the perfect run, never the ba
     const cmd = { moveX: 0.2, moveZ: 0, sprint: false };
     expect(new ApproachAssist().frame(a, cmd, far, 1, 0, NO_BALL)).toBe(false);
     expect(cmd).toEqual({ moveX: 0.2, moveZ: 0, sprint: false });
+  });
+
+  it('a hitter already on the run keeps running when the set comes sooner than they can meet it at the top of a full jump', () => {
+    const a = hitter();
+    const assist = new ApproachAssist();
+    const dash = contactAt(a, -2.1, 1.3);
+    const expected: AttackTarget = { kind: 'point', ...dash, key: 'pass' };
+    // (the setter gives it 0.3 s sooner than the run was timed for: the full run now misses it)
+    const sooner: AttackTarget = { kind: 'point', contact: dash.contact, tc: dash.tc - 0.3, key: 'set' };
+    const setAt = 0.3;
+    let speedAtSet = 0;
+    let slowest = Infinity;
+    let t = 0;
+    for (let i = 0; !assist.plan || t < assist.plan.tPress; i++) {
+      const up = t >= setAt - 1e-9;
+      if (up && !speedAtSet) {
+        speedAtSet = a.speed;
+        expect(planToPoint(a, t, dash.contact, sooner.tc, 0, 0, undefined, 0, 'bend')!.error).toBeGreaterThan(ASSIST.approach.miss);
+      }
+      if (i % 2 === 0) {
+        a.cmd = { moveX: 0, moveZ: 0, sprint: false, faceYaw: 0 };
+        expect(assist.frame(a, a.cmd, up ? sooner : expected, 1, t, NO_BALL)).toBe(true);
+      }
+      t += DT;
+      a.step(DT, t);
+      if (up) slowest = Math.min(slowest, a.speed);
+    }
+    expect(speedAtSet).toBeGreaterThan(1);
+    expect(slowest).toBeGreaterThan(speedAtSet * 0.9);
+  });
+
+  it('a hitter late for a quick set to the inside runs on at the ball until they jump, never stopping at the plant', () => {
+    const a = hitter();
+    const assist = new ApproachAssist();
+    const dash = contactAt(a, -2.1, 1.3);
+    const expected: AttackTarget = { kind: 'point', ...dash, key: 'pass' };
+    // the set: low and quick from the setter to where the run was going, 0.3 s sooner than it was timed for
+    const setAt = 0.3;
+    const { env } = headlessGame('spike', 'OH').sim;
+    const ball = makeBall();
+    ball.p = { x: 0.5, y: 2.3, z: 0.9 };
+    solveFixedTime(ball.p, dash.contact, dash.tc - 0.3 - setAt, { x: 0, y: 0, z: 0 }, ball.v);
+    const pred = new BallPredictor(DT, 3);
+    pred.compute(ball, env, setAt);
+    let slowest = Infinity;
+    let past = 0;
+    let t = 0;
+    // (up to a jump 0.2 s late)
+    for (let i = 0; past < 0.2; i++) {
+      const up = t >= setAt - 1e-9;
+      if (i % 2 === 0) {
+        a.cmd = { moveX: 0, moveZ: 0, sprint: false, faceYaw: 0 };
+        assist.frame(a, a.cmd, up ? { kind: 'ball', key: 'set' } : expected, 1, t, () => pred);
+      }
+      t += DT;
+      a.step(DT, t);
+      if (up && t > assist.plan!.tPress) {
+        past += DT;
+        slowest = Math.min(slowest, a.speed);
+      }
+    }
+    expect(assist.plan!.error).toBeGreaterThan(ASSIST.approach.miss);
+    expect(slowest).toBeGreaterThan(a.stats.approachSpeed * 0.75);
+  });
+
+  it('a hitter on the run to a set too low for a full jump is run on, not left standing', () => {
+    const a = hitter();
+    const assist = new ApproachAssist();
+    const target = contactAt(a, -2.1, 1.3);
+    // the set never gets as high as the hand at the top of their jump
+    const { env } = headlessGame('spike', 'OH').sim;
+    const ball = makeBall();
+    ball.p = { x: 0.5, y: 2, z: 0.9 };
+    solveApex(ball.p, { x: -2.1, y: 2.2, z: 0.9 }, 2.6, { x: 0, y: 0, z: 0 }, ball.v);
+    const pred = new BallPredictor(DT, 3);
+    pred.compute(ball, env, 0.3);
+    let t = 0;
+    for (let i = 0; t < 0.6; i++) {
+      const up = t >= 0.3 - 1e-9;
+      if (i % 2 === 0) {
+        a.cmd = { moveX: 0, moveZ: 0, sprint: false, faceYaw: 0 };
+        const steered = assist.frame(
+          a,
+          a.cmd,
+          up ? { kind: 'ball', key: 'set' } : { kind: 'point', ...target, key: 'pass' },
+          1,
+          t,
+          () => pred,
+        );
+        expect(steered).toBe(true);
+      }
+      t += DT;
+      a.step(DT, t);
+    }
+    expect(a.speed).toBeGreaterThan(a.stats.approachSpeed * 0.75);
+  });
+
+  it('a hitter waiting at their start for their run is not run at a set they cannot reach', () => {
+    const a = hitter();
+    const assist = new ApproachAssist();
+    const cmd = { moveX: 0, moveZ: 0, sprint: false };
+    assist.frame(a, cmd, { kind: 'point', ...contactAt(a, -2.1, 3), key: 'pass' }, 1, 0, NO_BALL);
+    // (their run is planned, but not yet begun)
+    expect(assist.plan!.tStart).toBeGreaterThan(0.5);
+    const waiting = { moveX: 0, moveZ: 0, sprint: false };
+    expect(assist.frame(a, waiting, { kind: 'point', ...contactAt(a, 6, 0.8), key: 'set' }, 1, 0.1, NO_BALL)).toBe(false);
+    expect(waiting).toEqual({ moveX: 0, moveZ: 0, sprint: false });
   });
 
   it('a pass already played is no reason to stand still: the assist runs you on', () => {
