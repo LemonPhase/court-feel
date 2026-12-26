@@ -126,7 +126,7 @@ describe('from one animation to the next nothing jumps (`CHARACTER.limbs`)', () 
     [11, 0, 40],
     [2, 32, 40],
     [3, 55, 60],
-    [5, 10, 40],
+    [5, 0, 40],
     [8, 48, 54],
     [9, 5, 12],
   ];

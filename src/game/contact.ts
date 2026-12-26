@@ -1307,7 +1307,7 @@ export class ContactSystem {
       target.x = T.x + k * sp.side;
       target.z = T.z + a.side * k * sp.depth;
     }
-    if (form === 'hands') ball.cradle();
+    if (form === 'hands') ball.cradle((ball.pos.y - a.pos.y) / a.height);
     ball.hit(out, this._w, 0, t);
     ball.lastTouch = { athlete: a, kind: dig ? 'dig' : 'pass', t, side: a.side };
     a.lastTouchT = t;

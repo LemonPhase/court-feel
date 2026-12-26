@@ -231,9 +231,10 @@ export const CHARACTER = {
    * A folded elbow stops with the wrist `fold` of an upper arm from the shoulder (150 degrees): a hand going past closer than that threw
    * the elbow across. A shoulder blade is lifted at `shoulder` rad/s: it went up 11 cm in a frame for a block. A foot swings through at
    * `foot` m/s at least (`cross`: a blocker's crossover), faster with the run: one setting off slid 27 cm to its place in the stride in a frame. A leg goes easy from
-   * `knee` of its length on and never locks
+   * `knee` of its length on and never locks. A first ball's hands turn at `turn` rad/s at most: they went over by more than 90
+   * degrees in a frame on the way up to a float in half of the receptions.
    */
-  limbs: { hand: 14, elbow: 14, folded: [0.5, 0.85], fold: 0.56, shoulder: 9, foot: 7, cross: 11, knee: 0.97 },
+  limbs: { hand: 14, elbow: 14, turn: 26, folded: [0.5, 0.85], fold: 0.56, shoulder: 9, foot: 7, cross: 11, knee: 0.97 },
   /**
    * How an AI player's body is drawn turning. The play turns it at once, at full speed from the first step (`PLAYER.bodyTurnMax`),
    * and changes its mind: 22 times a minute a player went one way and straight back, and started or stopped a turn dead 75 times
@@ -1090,8 +1091,11 @@ export const CHARACTER = {
    *   `elbows`: how wide they are, of a set's. They come up past each other `apart` to their own sides, and hands the ball gets
    *   to too early go on up through the touch at `catchUp` m/s. They have the ball for `held` s and go with it
    *   (`BALL.inHands`: where it is drawn then). The push starts fast and dies away (`ease`: 1 is even).
-   * - `wait`: the hands do not wait for the press. They come most of the way `up` as the ball comes over, between `from` and `by` s
-   *   before it is there (eased at `rate`), higher for one to be met over the head (`over` at most), as every passer in the film has them; so one who is late has only the last bit to go.
+   * - `wait`: the hands do not wait for the press. They come `up` as the ball comes over, between `from` and `by` s before it is there
+   *   (eased at `rate`), as every passer in the film has them; so one who is late has only the last bit to go. They come up apart, each
+   *   in front of its own shoulder and `at` from it (to its side, up, ahead), the elbows `pole`, higher for one to be met over the head
+   *   (`over` at most), and only in the `last` of it (`from`, `by`) into the window at the forehead: never through each other or over the
+   *   eyes. They are there `upBy` s before the ball, whenever it was read.
    * - `trunk`: how far it leans forward at the touch, for a ball at the chin and for one over the head (`heights`); `ahead` more
    *   for one that is short (he lunges to it upright), `run` more on the run, over the front leg, and `behind` less, a little, for one that is
    *   deep: his weight goes on back and a step catches it (`PLAYER.handsFall`), nobody hangs there leaning (each from none to all of it by where the ball is, `short`, `deep`).
@@ -1105,13 +1109,22 @@ export const CHARACTER = {
    * - `base`: the feet, `foot` out to each side, one `ahead` of the other and both under his weight, `weight` of the way from the
    *   hips to the shoulders (`at` from his spot at most), turned out `toes`; the one behind `heel` up as he
    *   pushes. To a short ball the front foot goes to `under` behind it; from a deep one the back foot goes `back` behind it, under
-   *   his weight.
+   *   his weight. Once it is played the hips go no further back than `sits` behind the foot behind.
    * - `soft`: how much of the hit of a platform there is: fingers give, they are not knocked away.
    */
   fingers: {
     change: 0.14,
     window: { up: 0.25, fwd: 0.14, raise: 0.23, raiseYours: 0.17, out: 0.3 },
-    wait: { from: 0.6, by: 0.3, up: 0.9, over: 0.12, rate: 14 },
+    wait: {
+      from: 0.6,
+      by: 0.3,
+      up: 1,
+      at: [0.01, 0.01, 0.16] as const,
+      pole: [0.75, -1, -0.15] as const,
+      over: 0.06,
+      rate: 9,
+      last: { from: 0.32, by: 0.1, at: [-0.03, 0.13, 0.15] as const },
+    },
     elbows: 0.55,
     palm: {
       at: [0.7, -0.3, -0.7] as const,
@@ -1120,7 +1133,8 @@ export const CHARACTER = {
       load: [-0.05, -0.05, 0.03] as const,
     },
     wrist: { backFace: 0.2, inward: 0.3, max: [0.95, 1.2] as const },
-    meet: { from: 0.1, by: 0.01 },
+    upBy: 0.03,
+    meet: { from: 0.2, by: 0.02 },
     along: 0.6,
     apart: 0.07,
     catchUp: 6,
@@ -1163,7 +1177,7 @@ export const CHARACTER = {
     easy: 0.9,
     after: 0.06,
     on: 0.03,
-    base: { foot: 0.125, ahead: 0.1, weight: 0.5, at: [-0.155, 0.06] as const, toes: 0.16, heel: 0.5, under: 0.05, back: 0.17 },
+    base: { foot: 0.125, ahead: 0.1, weight: 0.5, at: [-0.155, 0.06] as const, toes: 0.16, heel: 0.5, under: 0.05, back: 0.17, sits: 0.02 },
     soft: 0.5,
   },
   /**

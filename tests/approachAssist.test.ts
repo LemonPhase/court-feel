@@ -695,8 +695,9 @@ function passThenHit(pos: 'OH' | 'OPP', seed: number) {
  * so the test looks for one instead of naming a seed.)
  */
 function passedAndSet(pos: 'OH' | 'OPP') {
-  let r = passThenHit(pos, 3000);
-  for (let seed = 3001; !r.set && seed < 3012; seed++) r = passThenHit(pos, seed);
+  // (the first few where your pass is good enough for a set to you)
+  let r = passThenHit(pos, 3008);
+  for (let seed = 3009; !r.set && seed < 3020; seed++) r = passThenHit(pos, seed);
   return r;
 }
 

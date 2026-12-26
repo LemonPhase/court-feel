@@ -84,7 +84,7 @@ function take(d: Take, see: (f: Frame) => void) {
       v,
       drawn: sim.ball.rpos.clone(),
       behind: sim.ball.rpos.distanceTo(sim.ball.pos as THREE.Vector3),
-      ball: own((touch && sim.simTime - touch.t < DT * 1.5 ? touch.ev.point : sim.ball.rpos).clone()),
+      ball: own(sim.ball.rpos.clone()),
       at: (b) => own(bones[b]!.getWorldPosition(new THREE.Vector3())),
       way: (b, x, y, z) => {
         const w = new THREE.Vector3(x, y, z).applyQuaternion(bones[b]!.getWorldQuaternion(new THREE.Quaternion()));

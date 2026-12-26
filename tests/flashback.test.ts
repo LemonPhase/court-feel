@@ -115,10 +115,17 @@ describe('a flashback in the Mini Rally (#62)', () => {
   it('a point lost since the moment you pick is taken back', () => {
     const game = headlessGame('rally', 'OH', 3);
     const mode = game.mode as MiniRally;
-    for (let f = 0; f < 60 * 90 && mode.scoreHome + mode.scoreAway === 0; f++) game.frame();
+    let served = 0;
+    for (let f = 0; f < 60 * 90 && mode.scoreHome + mode.scoreAway === 0; f++) {
+      game.frame();
+      const lt = game.sim.ball.lastTouch;
+      if (lt?.kind === 'serve') served = lt.t;
+    }
     expect(mode.scoreHome + mode.scoreAway).toBe(1);
+    // (the middle of the rally, however long it was)
+    const during = (served + game.sim.simTime) / 2;
     for (let f = 0; f < 60; f++) game.frame();
-    rewind(game, 5);
+    rewind(game, game.sim.simTime - during);
     expect([mode.scoreHome, mode.scoreAway]).toEqual([0, 0]);
     expect(game.sim.ballLive).toBe(true);
   }, 60_000);

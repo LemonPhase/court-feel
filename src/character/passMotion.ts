@@ -546,6 +546,8 @@ export class PassMotion {
     p.lat = lerp(p.lat, ((1 - o.run) * (o.stood[0].x + o.stood[1].x)) / 2, u);
     p.tip *= 1 - u;
     p.roll *= 1 - u;
+    // (nor back behind the feet he came to a stop on: there is nothing under him there)
+    if (w > 0) p.fwd = Math.max(p.fwd, lerp(p.fwd, Math.min(o.stood[0].z, o.stood[1].z) - N.base.sits * H, w * (1 - this.fallW)));
     // (the chest opens after the ball he has sent; your own, seen from inside, stays with your eyes)
     const open = o.eyes ? 0 : -clamp(F.turn * Math.atan2(o.vout.x, o.vout.z), -F.turnMax, F.turnMax);
     p.yaw = lerp(p.yaw, open, u);
@@ -645,7 +647,8 @@ export class PassMotion {
   /** the fall this dig ends in, as it is drawn: seen from inside, never to the floor (the lens rides on the head) */
   private falls(o: PassInput): DigFall | null {
     const f = o.act?.fall;
-    if (!f) return null;
+    // (one who stays up is in no fall: held as if on his knee he sat there, on nothing, with his hips behind his feet)
+    if (!f || (f.hands && f.amount <= 0)) return null;
     return o.eyes && f.amount > D.eyes ? { ...f, amount: D.eyes } : f;
   }
 

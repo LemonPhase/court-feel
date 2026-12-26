@@ -709,7 +709,8 @@ export const AI = {
    * for it (`sit.floatUp`). Up there they do (`up`: harder balls, further and faster than the others would for one), forwards or back
    * under one that is over them: nobody steps up and then goes back more than `up.back` m to take it on the platform after all.
    * One too flat and quick for that is met where they stand, up to `up.chest` body heights: the open hands. Their timing is `up.press` x as far
-   * off as with the platform (a ball that floats is hard to time with the fingers): the AI passes a float as well as it did before it used them.
+   * off as with the platform (a ball that floats is hard to time with the fingers): the AI passes floats about as well as it did before it used them
+   * (84% in system, 83% before; at 1.15 it was 86%).
    */
   overhand: {
     share: 0.5,
@@ -720,7 +721,7 @@ export const AI = {
     lower: 0.25,
     looks: 4,
     floats: { float: 0.9, jumpFloat: 0.8, jump: 0 } as Record<ServeKind, number>,
-    up: { maxSpeed: 18, maxRun: 3.6, pace: 1, back: 0.3, chest: 0.72, press: 1.6 },
+    up: { maxSpeed: 18, maxRun: 3.6, pace: 1, back: 0.3, chest: 0.88, press: 1.4 },
   },
   /**
    * an AI defender runs at a ball and dives for it when the platform would need over `late` x their
@@ -809,8 +810,10 @@ export const AI = {
    *   `backUpKeep` m) to back it up (not when it is the user's ball: nobody steps at a ball that
    *   is yours). Before that, their server's toss for a jump serve is read: the three passers
    *   step `jumpBack` m back for it (a jump serve comes in hard and deep, and it is easier to
-   *   move forward to a ball than back; the size is inferred). One for a float, and they step `floatUp` m up, to take it
-   *   high with the hands before it drops (`AI.overhand`; the size is inferred too);
+   *   move forward to a ball than back; the size is inferred). One for a float, and those who mean to take it
+   *   high with the hands (`AI.overhand`) step `floatUp` m up, before it drops: less for a standing float, which can come
+   *   down deep (1.3 m up had them walking more than 1 m back under one in twenty), more for a jump float, flat and
+   *   short of them (the sizes are measured on rallies);
    * - `ourFirstBall`: the back row follows the pass, `follow` of the way towards where it comes
    *   down (at most `followMax` m); called out of system, the hitters wait `outDeep` m deeper for
    *   the high ball (a full approach);
@@ -827,7 +830,7 @@ export const AI = {
     frontMax: 3.9,
     serveRead: 0.35,
     jumpBack: 1.0,
-    floatUp: 1.3,
+    floatUp: { float: 0.8, jumpFloat: 1.3, jump: 0 } as Record<ServeKind, number>,
     backUp: 0.3,
     backUpMax: 1.5,
     backUpKeep: 1.5,

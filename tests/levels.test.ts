@@ -594,8 +594,20 @@ describe("the setter's look across the net", () => {
 // the facts that hold by a wide margin; `npm run levels` plays an hour a level on four seeds and
 // prints the whole card, for tuning)
 describe('a league against your team (all-AI Mini Rally, 900 s a level, your slot a Pro stand-in)', () => {
-  const rec = playLevel('rec', 900, 7);
-  const pro = playLevel('pro', 900, 7);
+  const played = new Map<string, LevelCard>();
+  /** the runs of `level` on these dice, pooled (one played for another test is not played again) */
+  const runs = (level: 'rec' | 'pro', seeds: number[]) =>
+    poolCards(
+      seeds.map((seed) => {
+        const key = `${level} ${seed}`;
+        const card = played.get(key) ?? playLevel(level, 900, seed);
+        played.set(key, card);
+        return card;
+      }),
+    );
+  const HOUR = [7, 2024, 11, 99];
+  const rec = runs('rec', [7]);
+  const pro = runs('pro', [7]);
   const share = (n: number, of: number) => (of ? n / of : 0);
   // (a light hit is played as a tip contact, so the card's `tips` are the attacks played soft: tips
   // and light hits)
@@ -609,9 +621,8 @@ describe('a league against your team (all-AI Mini Rally, 900 s a level, your slo
     // 2.1 times as often. Rec on its tips alone (16%) is below Pro (20%): its hitters play light hits
     // in place of many tips (`AI.lightHit`). Rec's errors are judged on the same hour: 5 of 263, where
     // one error more or less is under half a point)
-    const hour = (first: LevelCard) => poolCards([first, ...[2024, 11, 99].map((seed) => playLevel(first.level, 900, seed))]);
-    const recHour = hour(rec);
-    expect(soft(recHour.theirs)).toBeGreaterThan(2 * soft(hour(pro).theirs));
+    const recHour = runs('rec', HOUR);
+    expect(soft(recHour.theirs)).toBeGreaterThan(2 * soft(runs('pro', HOUR).theirs));
     expect(share(recHour.theirs.errors, recHour.theirs.attacks)).toBeLessThan(0.05);
   }, 300_000);
 
@@ -621,14 +632,15 @@ describe('a league against your team (all-AI Mini Rally, 900 s a level, your slo
 
   it('against a Rec side a decent hit scores: their block is small and soft and their diggers shank it', () => {
     // (your slot is a Pro stand-in: it hits as well as it can. You attack about 15 to 20 times in one
-    // run, and one run in six or so then kills under 60% by luck. Over 48 runs it is 71% to 73%, so an hour)
-    const you = poolCards([rec, ...[2024, 11, 99].map((seed) => playLevel('rec', 900, seed))]).you;
+    // run, and one run in six or so then kills under 60% by luck. It is about 71%: 69% of 316 and 73% of 358 in six
+    // hours each on either side of a change to how a float is passed. So three hours: two came out at 59%)
+    const { you } = runs('rec', [...HOUR, 1, 2, 3, 4, 5, 6, 8, 9]);
     expect(share(you.kills, you.attacks)).toBeGreaterThan(0.6);
     expect(share(you.kills, you.attacks)).toBeGreaterThan(share(pro.you.kills, pro.you.attacks));
     // (hardly ever stuffed. The level card has Rec at about 2%: a block that is late and soft still meets
     // a ball now and then)
     expect(you.stuffed / you.attacks).toBeLessThan(0.1);
-  }, 60_000);
+  }, 300_000);
 
   it('at Rec both teams pass well: most sets are in system', () => {
     expect(share(rec.yours.inSystem, rec.yours.sets)).toBeGreaterThan(0.6);
@@ -644,8 +656,10 @@ describe('a league against your team (all-AI Mini Rally, 900 s a level, your slo
   });
 
   it('a Rec hitter who cannot hit a ball sets it back over with the hands, and somebody plays it', () => {
-    expect(rec.theirs.setOvers + rec.yours.setOvers).toBeGreaterThan(0);
-    expect(rec.theirs.setOverDrops + rec.yours.setOverDrops).toBe(0);
+    // (about seven in a run, none at all in one of twelve)
+    const { yours, theirs } = runs('rec', HOUR);
+    expect(theirs.setOvers + yours.setOvers).toBeGreaterThan(0);
+    expect(theirs.setOverDrops + yours.setOverDrops).toBe(0);
   });
 });
 
@@ -710,7 +724,7 @@ describe('a Pro block goes up three on a high ball to a pin (`AI.wing.triple`)',
     let threeUp = 0;
     const gaps: number[] = [];
     let onTime = 0;
-    for (const seed of [16, 17, 18]) {
+    for (const seed of [13, 14, 15, 16, 17, 18]) {
       const game = headlessGame('rally', 'L', seed, { level: 'pro', autoUser: true });
       const mode = game.mode as MiniRally;
       let set: Touch | null = null;

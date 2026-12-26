@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BALL, SIM } from '../config';
-import { lerp } from '../core/mathx';
+import { lerp, smoothstep } from '../core/mathx';
 import {
   copyBall,
   floatBreaking,
@@ -288,12 +288,14 @@ export class BallEntity {
   private inHands = Infinity;
   private came: V3 = { x: 0, y: 0, z: 0 };
 
-  /** the fingers have it: the next `hit` sends it on */
-  cradle(): void {
+  /** the fingers have it, `up` body heights off the floor: the next `hit` sends it on */
+  cradle(up: number): void {
+    this.short = stopsShort(up);
     Object.assign(this.came, this.state.v);
     this.cradling = true;
   }
   private cradling = false;
+  private short = 0;
 
   /** `frozen`: a hit-stop is holding this frame */
   interpolate(alpha: number, frozen = false): void {
@@ -304,10 +306,10 @@ export class BallEntity {
       const v = this.state.v;
       const c = this.came;
       const late = cradled(t, BALL.inHands.time);
-      const on = cradled(t, BALL.inHands.give);
-      this.rpos.x += c.x * on - v.x * late;
-      this.rpos.y += c.y * on - v.y * late - (BALL.gravity * late * late) / 2;
-      this.rpos.z += c.z * on - v.z * late;
+      const back = (this.short * Math.max(0, 1 - t / BALL.inHands.off)) / Math.max(1, Math.hypot(c.x, c.y, c.z));
+      this.rpos.x -= c.x * back + v.x * late;
+      this.rpos.y -= c.y * back + v.y * late + (BALL.gravity * late * late) / 2;
+      this.rpos.z -= c.z * back + v.z * late;
     }
     this.rquat.slerpQuaternions(this.prevQ, this.q, alpha);
   }
@@ -321,8 +323,11 @@ export class BallEntity {
   }
 }
 
-/** `t` s dying away to nothing by `over`: how far behind the way it went (s) a ball is drawn, or on along the way it came (`BALL.inHands`) */
+/** `t` s dying away to nothing by `over`: how far behind the way it went (s) a ball is drawn (`BALL.inHands`) */
 const cradled = (t: number, over: number) => (t < over ? t * (1 - t / over) ** 2 : 0);
+
+/** how far (m) short of where it is turned round fingers are drawn stopping a ball met `up` body heights off the floor: over the head there is no face behind it */
+export const stopsShort = (up: number) => BALL.inHands.short * (1 - smoothstep(BALL.inHands.heights[0], BALL.inHands.heights[1], up));
 
 /**
  * Where the ball is drawn: between its last two simulated positions, or, on a frame a hit-stop

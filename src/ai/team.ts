@@ -2368,8 +2368,8 @@ export class TeamAI {
         this.readToss(sv.kind);
     }
     // (yours too, a float: how deep they stand for your jump serve is as it was)
-    for (const a of this.opponents?.players.values() ?? []) {
-      const kind = a.isUser && a.action?.kind === 'toss' ? a.action.serve : null;
+    for (const a of g.athletes) {
+      const kind = a.isUser && a.side !== this.side && a.action?.kind === 'toss' ? a.action.serve : null;
       if (kind && kind !== 'jump') this.readToss(kind);
     }
     if (this.receiverFor !== lt) this.receiver = null;
@@ -3003,7 +3003,8 @@ export class TeamAI {
     const sit = this.situation;
     const back = BACK_ROW.has(slot);
     // their serve, read off the toss: the passers start deeper for a jump serve, and nearer for a float
-    if (form === 'receive' && PASSERS.has(slot)) z += this.side * (this.jumpServe ? C.jumpBack : me?.high ? -C.floatUp : 0);
+    if (form === 'receive' && PASSERS.has(slot))
+      z += this.side * (this.jumpServe ? C.jumpBack : me?.high && this.tossed ? -C.floatUp[this.tossed] : 0);
     if (form === 'defense' && back) x += this.shadeX;
     else if (form === 'defense' && slot !== 'MB' && sit === 'theirFirstBall') {
       const h = this.opponents?.players.get(slot === 'OH1' ? 'OPP' : 'OH1');
