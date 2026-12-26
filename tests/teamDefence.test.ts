@@ -1902,12 +1902,16 @@ describe('early transition (Mini Rally)', () => {
   });
 
   it('one of theirs goes up for it, swings and misses: nobody can hit it now, and it is a free ball (their set too)', () => {
-    for (const second of ['pass', 'set'] as const) {
+    // (a swing well before the ball is down to them; the last is wound up in the plant already)
+    for (const [second, swing] of [
+      ['pass', 0.4],
+      ['set', 0.4],
+      ['pass', 0.12],
+    ] as const) {
       const t = theirSecond(second, { away: { you: 'OH1' } });
       const theirs = t.theirs;
       theirs.place(0.5, -3.6, Math.PI);
-      // (a swing well before the ball is down to them)
-      const hands = goesUp(t, theirs, 0.6, 0.4);
+      const hands = goesUp(t, theirs, 0.6, swing);
       const missed = () => t.s.touches.some(({ ev }) => ev.athlete === theirs && ev.grade === 'Miss');
       let heldOff = false;
       for (let i = 0; i < 2 / DT && !missed(); i++) {
@@ -1925,9 +1929,15 @@ describe('early transition (Mini Rally)', () => {
 
   it('you run in and hit a high set from out of system: they never take it for a free ball, and they block', () => {
     // (player report, 2026-12-26: the block backed off as they swung. A player takes off up to about
-    // 1 m short of the ball or to the side of it, and still gets there: `AI.freeRead.meet`)
+    // 1 m short of the ball or to the side of it, and still gets there: `AI.freeRead.meet`. The last
+    // one also clicks Hit on the run-up, and swings late: that click is not their swing at the ball)
     let hits = 0;
-    for (const back of [3.8, 4.0, 4.2]) {
+    for (const [back, click] of [
+      [3.8, false],
+      [4.0, false],
+      [4.2, false],
+      [4.0, true],
+    ] as const) {
       const h = headlessGame('rally', 'OH', 1);
       const { sim, seat } = h;
       const rally = h.mode as MiniRally;
@@ -1952,6 +1962,12 @@ describe('early transition (Mini Rally)', () => {
       // the approach, the jump and the swing, on the frames a hitter in time makes them
       const jump = Math.round((meet - 0.55) * 60);
       const swing = Math.round(meet * 60);
+      const attacks = click
+        ? [
+            { down: jump - 20, up: jump - 17 },
+            { down: jump + 30, up: swing },
+          ]
+        : [{ down: jump + 12, up: swing }];
       let free = false;
       for (let f = 0; f <= swing + 12 && ball.lastTouch === set; f++) {
         free ||= rally.away.freeCall;
@@ -1961,16 +1977,19 @@ describe('early transition (Mini Rally)', () => {
           moveZ: running ? -1 : 0,
           steering: running,
           sprint: running,
-          pressed: [...(f === jump ? (['jump'] as const) : []), ...(f === jump + 12 ? (['attack'] as const) : [])],
-          held: [...(f >= jump && f < jump + 18 ? (['jump'] as const) : []), ...(f >= jump + 12 && f < swing ? (['attack'] as const) : [])],
-          released: [...(f === jump + 18 ? (['jump'] as const) : []), ...(f === swing ? (['attack'] as const) : [])],
+          pressed: [...(f === jump ? (['jump'] as const) : []), ...(attacks.some((a) => f === a.down) ? (['attack'] as const) : [])],
+          held: [
+            ...(f >= jump && f < jump + 18 ? (['jump'] as const) : []),
+            ...(attacks.some((a) => f >= a.down && f < a.up) ? (['attack'] as const) : []),
+          ],
+          released: [...(f === jump + 18 ? (['jump'] as const) : []), ...(attacks.some((a) => f === a.up) ? (['attack'] as const) : [])],
         });
       }
       if (ball.lastTouch?.athlete === me) hits++;
-      expect(free, `${back} m`).toBe(false);
+      expect(free, `${back} m${click ? ', a click on the run-up' : ''}`).toBe(false);
       expect(rally.away.frontRow().filter((o) => o.state === 'air' && o.action?.kind === 'block').length, `${back} m`).toBeGreaterThan(1);
     }
-    expect(hits).toBe(3);
+    expect(hits).toBe(4);
   });
 
   it('their free ball: the libero takes the one it gets to comfortably, even dropping in front of the middle; not one it would have to chase', () => {

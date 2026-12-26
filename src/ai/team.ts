@@ -2961,10 +2961,16 @@ export class TeamAI {
     this.freeBack(setJob, null, due);
   }
 
-  /** `o` swung at the ball since the touch `t` and missed it, and we have seen the arm go through (`AI.reactionTime`) */
+  /**
+   * `o` swung at the ball since the touch `t` and missed it, and we have seen the arm go through
+   * (`AI.reactionTime`). An arm that went through before this plant or jump (a player's click on the
+   * run-up) is not their swing at it: they are going up to hit it now.
+   */
   private swungPast(o: Athlete, t: Touch): boolean {
+    const now = this.g.simTime;
     const a = o.action ?? o.lastAction;
-    return !!a && a.kind === 'swing' && a.miss && a.contactT > t.t && this.g.simTime - a.contactT >= this.ai.reactionTime;
+    if (!a || a.kind !== 'swing' || !a.miss || a.contactT <= t.t || now - a.contactT < this.ai.reactionTime) return false;
+    return o.state !== 'load' && (o.state !== 'air' || a.contactT >= now - o.stateT);
   }
 
   /**
