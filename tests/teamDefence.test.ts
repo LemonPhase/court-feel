@@ -1923,6 +1923,56 @@ describe('early transition (Mini Rally)', () => {
     }
   });
 
+  it('you run in and hit a high set from out of system: they never take it for a free ball, and they block', () => {
+    // (player report, 2026-12-26: the block backed off as they swung. A player takes off up to about
+    // 1 m short of the ball or to the side of it, and still gets there: `AI.freeRead.meet`)
+    let hits = 0;
+    for (const back of [3.8, 4.0, 4.2]) {
+      const h = headlessGame('rally', 'OH', 1);
+      const { sim, seat } = h;
+      const rally = h.mode as MiniRally;
+      const me = seat.athlete;
+      const { ball } = sim;
+      // our first ball is up on our side: the second is a high set to you at the pin
+      const passed = () => sim.ballLive && ball.lastTouch?.side === 1 && rally.home.touches === 1 && ball.pos.z > 1.5;
+      for (let f = 0; f < 60 * 60 && !(passed() && ball.lastTouch!.athlete !== me && sim.simTime - ball.lastTouch!.t > 0.7); f++) h.frame();
+      expect(passed()).toBe(true);
+      const S = rally.home.players.get('S')!;
+      const setter = ball.lastTouch!.athlete === S ? rally.home.players.get('L')! : S;
+      const from = { x: ball.pos.x, y: Math.max(ball.pos.y, 1.2), z: ball.pos.z };
+      const v = { x: 0, y: 0, z: 0 };
+      solveApex(from, { x: -3.2, y: 3, z: 1.1 }, 6, { x: 0, y: 0, z: 0 }, v);
+      ball.launch(from, v, { x: 0, y: 0, z: 0 }, 0, sim.simTime);
+      const set = { athlete: setter, kind: 'set' as const, t: sim.simTime, side: 1 as const };
+      ball.lastTouch = set;
+      sim.judge.arm(ball);
+      rally.home.onSet(me);
+      seat.place(-3.6, 1.1 + back, 0);
+      const meet = ball.ensurePrediction(sim.env).descendThrough(3.05, sim.simTime) - sim.simTime;
+      // the approach, the jump and the swing, on the frames a hitter in time makes them
+      const jump = Math.round((meet - 0.55) * 60);
+      const swing = Math.round(meet * 60);
+      let free = false;
+      for (let f = 0; f <= swing + 12 && ball.lastTouch === set; f++) {
+        free ||= rally.away.freeCall;
+        const running = f > jump - 42 && f < jump;
+        h.frame({
+          ...idleIntent(),
+          moveZ: running ? -1 : 0,
+          steering: running,
+          sprint: running,
+          pressed: [...(f === jump ? (['jump'] as const) : []), ...(f === jump + 12 ? (['attack'] as const) : [])],
+          held: [...(f >= jump && f < jump + 18 ? (['jump'] as const) : []), ...(f >= jump + 12 && f < swing ? (['attack'] as const) : [])],
+          released: [...(f === jump + 18 ? (['jump'] as const) : []), ...(f === swing ? (['attack'] as const) : [])],
+        });
+      }
+      if (ball.lastTouch?.athlete === me) hits++;
+      expect(free, `${back} m`).toBe(false);
+      expect(rally.away.frontRow().filter((o) => o.state === 'air' && o.action?.kind === 'block').length, `${back} m`).toBeGreaterThan(1);
+    }
+    expect(hits).toBe(3);
+  });
+
   it('their free ball: the libero takes the one it gets to comfortably, even dropping in front of the middle; not one it would have to chase', () => {
     const t = homeTeam();
     const mb = t.team.players.get('MB')!;

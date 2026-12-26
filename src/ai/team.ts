@@ -2929,8 +2929,8 @@ export class TeamAI {
    * `AI.freeRead.play` m up, then `AI.freeRead.flight` s over the net), and runs only if it would
    * not be. The setter goes flat out, as on every release (`earlyTransition`). One of theirs seen
    * going up to meet it (a swing after all) and the call is off: we defend it. One who jumps where
-   * they can never meet it is no attack, and one who swung and missed has had theirs. (Turned down:
-   * anyone of theirs off the floor calls it off. A player's hopeless jump at a ball on its way over
+   * they can never meet it (`AI.freeRead.meet`) is no attack, and one who swung and missed has had
+   * theirs. (Turned down: anyone of theirs off the floor calls it off. A player's hopeless jump at a ball on its way over
    * then kept the other team at the net: player report, 2026-12-26.)
    */
   private freeBallDefence(t: Touch, setJob: SetJob): void {
@@ -2947,7 +2947,7 @@ export class TeamAI {
       else if (o.state !== 'load' && o.state !== 'air') continue;
       // (only starting to plant: too soon to tell where they will meet the ball, so nothing new is called)
       else if (!hitterSeenUp(this.ai, o)) planting = true;
-      else if (hitterContact(this.ai, o, pred, now, this.fp) > 0) {
+      else if (hitterContact(this.ai, o, pred, now, this.fp, this.ai.freeRead.meet) > 0) {
         this.freeCall = false;
         return;
       }
