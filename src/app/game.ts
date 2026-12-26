@@ -781,9 +781,11 @@ export class Game implements AiHost {
   /**
    * The player's touch, in words: its grade and its speed. The simulation tells of a touch here
    * first (`SimulationHooks.touched`), before it arms the judge and tells the drill, so the grade
-   * goes up ahead of anything the drill says about the same touch.
+   * goes up ahead of anything the drill says about the same touch. A click after your touch, with
+   * the ball still on its way from you, is no touch: the grade you earned stays up.
    */
   private showTouch(ev: ContactEvent): void {
+    if (ev.grade === 'Miss' && !ev.fault && this.ball.justPlayedBy(ev.athlete, this.simTime)) return;
     if (ev.athlete.isUser) {
       if (ev.grade) {
         const kmh = ev.speed * 3.6;
