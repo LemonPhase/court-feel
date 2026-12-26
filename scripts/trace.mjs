@@ -238,8 +238,9 @@ const KEY_RUNS = [
     name: 'rally/S/runs under the ball and sets it',
     mode: 'rally',
     pos: 'S',
-    // (a rally gives a setter about three balls in 45 s, and not always one to go up for: twice as long)
-    seconds: 2 * KEYS_SECONDS,
+    // (a rally gives a setter about three balls in 45 s, and not always one to go up for: four times as long. In twice, #247's
+    // four were three passes off the net and one the player got to late, each rightly set from the floor)
+    seconds: 4 * KEYS_SECONDS,
     habits: ['runs under the ball', 'sets the ball'],
     reach: { 'sets by the player': 1, 'jump sets the body took by itself': 1, 'frames the feet stepped to a set with no move key down': 1 },
   },
