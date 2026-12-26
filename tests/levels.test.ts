@@ -769,10 +769,11 @@ describe('a Pro block goes up three on a high ball to a pin (`AI.wing.triple`)',
     // twice that leave no seam between them
     expect(gaps[gaps.length >> 1]!).toBeLessThanOrEqual(2 * AI.defence.handHalf);
     expect(gaps.filter((d) => d <= 2 * AI.defence.handHalf).length / gaps.length).toBeGreaterThan(0.6);
-    // and few of them wide open. A share, not the gap nine in ten are under: about 1 gap in 14 is this
-    // wide, so nine in ten sat at the 0.8 m limit, and other seeds of the same game went over it about
-    // 3 times in 10. (Measured 2026-12-26 over 748 gaps: 7%. With the far wing late, before
-    // 2026-12-19: 18% of 447)
+    // and few of them wide open. (It was nine in ten under 0.8 m, which is the same as under about 10%
+    // this wide. But about 1 gap in 14 is, so other seeds of the same game went over it about 3 times
+    // in 10. The higher bar and the six matches are the cure. Measured 2026-12-26: 7% of 748 gaps; with
+    // the far wing late, before 2026-12-19, 18% of 447. The cost: a slip to 10-15% wide mostly gets
+    // through, as with `AI.wing.short` at 1.2 m, 11%)
     expect(gaps.filter((d) => d >= 0.8).length / gaps.length).toBeLessThan(0.15);
     // and never closer than shoulder to shoulder, on the floor or in the air
     expect(closest).toBeGreaterThan(PLAYER.shoulder - 0.01);
