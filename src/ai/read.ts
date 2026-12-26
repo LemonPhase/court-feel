@@ -72,10 +72,10 @@ interface Flight {
  * where the top of their jump is and when, and the ball is met where it comes nearest the hand
  * there, from `AI.hitterRead.early` s before the top to `late` s after it (a hitter swings at the
  * ball, early on the way up or late on the way down). A ball that never comes within `reach` m of
- * that hand is not theirs to hit: -1. Coaching: "you cannot block the ball, you block the hitter":
- * watch the hitter's approach and arm once the set is out, and jump off them.
+ * that hand (`AI.hitterRead.reach` when not given) is not theirs to hit: -1. Coaching: "you cannot
+ * block the ball, you block the hitter": watch the hitter's approach and arm once the set is out, and jump off them.
  */
-export function hitterContact(ai: AiTuning, h: Athlete, flight: Flight, now: number, out: V3): number {
+export function hitterContact(ai: AiTuning, h: Athlete, flight: Flight, now: number, out: V3, reach = ai.hitterRead.reach): number {
   if (!hitterSeenUp(ai, h)) return -1;
   const top = predictJump(h, now, hitterRelease(ai, h, now));
   if (!top) return -1;
@@ -91,7 +91,7 @@ export function hitterContact(ai: AiTuning, h: Athlete, flight: Flight, now: num
       bestT = t;
     }
   }
-  if (bestT < 0 || best > R.reach) return -1;
+  if (bestT < 0 || best > reach) return -1;
   flight.posAt(bestT, out);
   return bestT;
 }

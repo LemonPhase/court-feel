@@ -709,7 +709,7 @@ describe('a Pro block goes up three on a high ball to a pin (`AI.wing.triple`)',
     let threeUp = 0;
     const gaps: number[] = [];
     let onTime = 0;
-    for (const seed of [13, 14, 15]) {
+    for (const seed of [13, 14, 15, 16, 17, 18]) {
       const game = headlessGame('rally', 'L', seed, { level: 'pro', autoUser: true });
       const mode = game.mode as MiniRally;
       let set: Touch | null = null;
@@ -762,7 +762,7 @@ describe('a Pro block goes up three on a high ball to a pin (`AI.wing.triple`)',
       }
     }
     gaps.sort((a, b) => a - b);
-    expect(triples).toBeGreaterThan(15);
+    expect(triples).toBeGreaterThan(30);
     expect(threeUp / triples).toBeGreaterThan(0.95);
     // the far wing is up with them, not still on its way (MatusGib, 2026-12-19: "late a lot, which
     // leaves a gap"): off the floor at least 0.2 s before the hit. Before: 31 times in 47
@@ -771,10 +771,15 @@ describe('a Pro block goes up three on a high ball to a pin (`AI.wing.triple`)',
     // twice that leave no seam between them
     expect(gaps[gaps.length >> 1]!).toBeLessThanOrEqual(2 * AI.defence.handHalf);
     expect(gaps.filter((d) => d <= 2 * AI.defence.handHalf).length / gaps.length).toBeGreaterThan(0.6);
-    expect(gaps[Math.floor(gaps.length * 0.9)]!).toBeLessThan(0.8);
+    // and few of them wide open. (It was nine in ten under 0.8 m, which is the same as under about 10%
+    // this wide. But about 1 gap in 14 is, so other seeds of the same game went over it about 3 times
+    // in 10. The higher bar and the six matches are the cure. Measured 2026-12-26: 7% of 748 gaps; with
+    // the far wing late, before 2026-12-19, 18% of 447. The cost: a slip to 10-15% wide mostly gets
+    // through, as with `AI.wing.short` at 1.2 m, 11%)
+    expect(gaps.filter((d) => d >= 0.8).length / gaps.length).toBeLessThan(0.15);
     // and never closer than shoulder to shoulder, on the floor or in the air
     expect(closest).toBeGreaterThan(PLAYER.shoulder - 0.01);
-  }, 300_000);
+  }, 600_000);
 
   it('at Pro some high pin sets meet three blockers; at College never more than two', () => {
     const pro = blocks('pro', 1200);
