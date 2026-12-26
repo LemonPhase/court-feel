@@ -114,6 +114,9 @@ export class HitterBrain implements Brain {
     this.tipChance = athlete.ai.tipChance;
   }
 
+  /** how much of the room it takes for its run-up (`AI.approach.start`) there is time for, 0..1: `roomFor` */
+  private room = 1;
+
   /** where it waits for its run-up: by the set it is for, and the hand it hits with (`AI.approach.start`) */
   get start(): { x: number; z: number } {
     const { athlete: a, lane: l } = this;
@@ -122,7 +125,29 @@ export class HitterBrain implements Brain {
     // (the right-hand side of a team facing the net is +x at home)
     const side = Math.sign(l.sx * a.side);
     const out = l.quick || this.backRow ? 0 : side === a.hand ? -S.narrow : S.wide;
-    return { x: l.sx + Math.sign(l.sx) * out, z: l.sz + a.side * deep };
+    return { x: l.sx + Math.sign(l.sx) * out * this.room, z: l.sz + a.side * deep * this.room };
+  }
+
+  /**
+   * The room it can still take before our setter plays the ball: a hitter caught on its way out there by the set was
+   * running away from the ball, and never got back to it (1 set in 50 at Pro). It keeps what it has; one who goes a long
+   * way inside for its set (a 3, an X) takes none, or it is too far to run.
+   */
+  private roomFor(g: AiHost): number {
+    const { athlete: a, lane: l } = this;
+    if (!l.quick && !this.backRow && Math.abs(l.sx) - Math.abs(l.x) > this.ai.approach.start.inside) return 0;
+    const lt = g.ball.lastTouch;
+    const set = g.ball.active && lt?.kind === 'set' && lt.side === a.side;
+    const at = set ? g.simTime : g.ball.active ? (this.setAt?.(g) ?? null) : null;
+    if (at === null) return 1;
+    this.room = 1;
+    const far = this.start;
+    const [dx, dz] = [far.x - l.sx, far.z - l.sz];
+    const way = Math.hypot(dx, dz);
+    if (way < 1e-6) return 1;
+    const has = clamp(((a.pos.x - l.sx) * dx + (a.pos.z - l.sz) * dz) / way ** 2, 0, 1);
+    const left = (at - g.simTime) * a.stats.shuffleSpeed - Math.hypot(a.pos.x - l.sx, a.pos.z - l.sz);
+    return Math.max(has, clamp(left / way, 0, 1));
   }
 
   /** pulled up at the plant, and not upright again yet (`AI.decoy.up`): nobody runs off out of a plant */
@@ -321,6 +346,7 @@ export class HitterBrain implements Brain {
     const a = this.athlete;
     const now = g.simTime;
     if (!this.enabled) return;
+    if (this.phase === 'ready') this.room = this.roomFor(g);
     const face = netYaw(a.side);
     // (for the picture: hitMotion.ts)
     a.hitting =
