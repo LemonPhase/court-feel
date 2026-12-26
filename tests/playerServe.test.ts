@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { AI, COURT, SERVE, SERVE_DRILL, SERVE_KINDS, type ServeKind } from '../src/config';
+import { AI, COURT, PLAYER, SERVE, SERVE_DRILL, SERVE_KINDS, type ServeKind } from '../src/config';
 import { idleIntent } from '../src/game/intent';
 import { ContactSystem, tossFor, tossGroove, type ContactEvent } from '../src/game/contact';
 import { rateServe, type ServeDrill } from '../src/game/modes/serveDrill';
@@ -371,6 +371,17 @@ describe('a serve called off with the toss up', () => {
         if (grounded) expect(high, `${k}, ${after} s`).toBe(0);
         expect(me.pos.z, `${k}, ${after} s`).toBeGreaterThan(COURT.halfLength);
       }
+  });
+
+  it('N in the plant itself: the next jump is an ordinary one, not the end of that run', () => {
+    const { game, me, drill } = tossed('jump', 0.2);
+    for (let i = 0; i < 180 && me.state !== 'load'; i++) game.frame();
+    expect(me.state).toBe('load');
+    drill.restartRep();
+    for (let i = 0; i < 60; i++) game.frame();
+    // before: it kept 0.68 of its speed through the plant and 0.7 on landing, 2.97 m/s after it where 1.14 is right
+    expect(me.through).toBeNull();
+    expect(me.plantCarry).toBe(PLAYER.plantCarry);
   });
 
   it('put on another spot they stand there', () => {

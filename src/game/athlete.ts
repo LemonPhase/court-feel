@@ -543,6 +543,7 @@ export class Athlete {
     this.state = 'ground';
     this.stateT = 0;
     this.loadRelease = false;
+    this.runDone();
   }
 
   /** standing jump height as a function of load and approach */
