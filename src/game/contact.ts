@@ -919,7 +919,7 @@ export class ContactSystem {
    * all they reach: where it comes down is not known to a hand's breadth, and both arms take it a metre off.
    */
   pancakeFrom(a: Athlete): number {
-    return CONTACT.pancake.arms + (this.host.ball.floating ? this.diveArms(a) : 0);
+    return this.host.ball.floating ? this.diveArms(a) : CONTACT.pancake.arms;
   }
 
   /** how far `a`'s arms reach a ball on the feet (m): a hard-driven one gives a little more (a lunge), the same for everyone */

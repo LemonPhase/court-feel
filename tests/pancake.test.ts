@@ -362,6 +362,26 @@ describe('the pancake, on the pass button pressed twice', () => {
     },
   );
 
+  it('a dive both arms control stays one: the pancake is for the balls they only scrape up, or miss', () => {
+    const keep = CONTACT.pancake.arms;
+    let dug = 0;
+    for (const run of [false, true])
+      for (let dist = 1.6; dist < 4; dist += 0.15) {
+        CONTACT.pancake.arms = Infinity;
+        let both: ReturnType<typeof press>;
+        try {
+          both = press({ dist, run, blind: true });
+        } finally {
+          CONTACT.pancake.arms = keep;
+        }
+        if (both.ev?.grade !== 'Good') continue;
+        dug++;
+        // (from 0.2 m off the middle on, a quarter of them were pops 1.1 m up instead of digs 3 m up to the setter)
+        expect(press({ dist, run, blind: true }).ev?.pancake, `${dist.toFixed(2)} m, ${run ? 'running' : 'standing'}`).toBe(false);
+      }
+    expect(dug).toBeGreaterThan(5);
+  });
+
   it('a ball in the middle of the arms is still dug on both', () => {
     for (const o of [{ dist: 1.8 }, { dist: 3, run: true }]) {
       const p = press({ ...o, blind: true });
