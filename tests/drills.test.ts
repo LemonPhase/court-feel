@@ -175,6 +175,55 @@ describe('Spike Drill: back to the start of the approach', () => {
   });
 });
 
+describe('Receive Drill: their hitter tips', () => {
+  it('in front of you, where you can get to it: this is a drill for one, not a court to find the hole in', () => {
+    const game = headlessGame('receive', 'L');
+    const { oppHitterBrain } = game.mode as unknown as { oppHitterBrain: { softAim(...a: unknown[]): { x: number; z: number } } };
+    for (const x of [-0.8, 0, 2.4]) {
+      game.seat.place(x, 6, 0);
+      for (let i = 0; i < 20; i++) {
+        const to = oppHitterBrain.softAim(game.host, 'tip', { x: 4.05, y: 3, z: -0.6 }, game.sim.simTime);
+        expect(to.z).toBeGreaterThan(1);
+        expect(Math.hypot(to.x - x, to.z - 6), `${to.x}, ${to.z} from you at ${x}`).toBeLessThan(5);
+      }
+    }
+  });
+
+  it.each([
+    ['OPP', 'tip'],
+    ['MB', 'tip'],
+    ['S', 'tip'],
+    ['L', 'tip'],
+    ['OH', 'spike'],
+  ] as const)('they tip to whoever can run it down, and hit at the one who cannot: %s, a %s', (pos, shot) => {
+    // (before: a libero's and a middle's were too far for a tip two times in three. An outside is across the court from it:
+    // a tip near enough to them for the hitter was 5 m from the player, and 12 of 157 were got to)
+    const game = headlessGame('receive', pos);
+    const { oppHitterBrain } = game.mode as unknown as { oppHitterBrain: { tipChance: number } };
+    oppHitterBrain.tipChance = 1;
+    const theirs = () => game.touches.filter((t) => / OHA (spike|tip) /.test(t)).map((t) => t.split(' ')[2]);
+    while (game.sim.simTime < 80 && theirs().length < 2) game.frame();
+    expect(theirs()).toEqual([shot, shot]);
+  });
+});
+
+describe('Spike Drill as the setter: tight sets', () => {
+  it('T brings the pass you hit closer to the net, as it brings the sets', () => {
+    const lands = (tight: boolean): number => {
+      const game = headlessGame('spike', 'S');
+      const drill = game.mode as unknown as { toggleTight(): void; tight: boolean };
+      if (drill.tight !== tight) drill.toggleTight();
+      for (let f = 0; f < 20 * 60 && game.sim.ball.lastTouch?.kind !== 'feed'; f++) game.frame();
+      const { ball, simTime } = game.sim;
+      const at = { x: 0, y: 0, z: 0 };
+      const pred = ball.ensurePrediction(game.sim.env);
+      pred.posAt(pred.descendThrough(2.9, simTime), at);
+      return at.z;
+    };
+    expect(lands(true)).toBeLessThan(lands(false) - 0.2);
+  });
+});
+
 describe('Setter Drill: the jump set', () => {
   // a setter meets a pass in system at the top of a small jump. Auto jump set (on for a new player)
   // takes the body up for it; with the setting off the setter sets from the floor unless they jump
@@ -460,6 +509,41 @@ describe('a swing that finds no ball is not a touch', () => {
     expect(drill.attacked).toBe(false);
     sim.touched(swing(game, 'Miss', 'spike', hitter));
     expect(drill.attacked).toBe(true);
+  });
+
+  it('Block Drill: a joust is won or lost by who gets the point, and a lift is a point for the other side', () => {
+    const rep = (end: (game: Game, sim: { touched(ev: unknown): void }, hitter: Game['seat']['athlete']) => void) => {
+      const game = headlessGame('block', 'MB');
+      const drill = game.mode as unknown as { phase: string; score: number; streak: number };
+      until(game, () => drill.phase === 'live');
+      end(
+        game,
+        game.sim as never,
+        game.sim.athletes.find((a) => a.side === -1)!,
+      );
+      return { said: banners(game).at(-1)!, ...{ score: drill.score, streak: drill.streak } };
+    };
+    const joust = (kind: 'in' | 'out', winner: 1 | -1) =>
+      rep((game, sim) => {
+        sim.touched({ ...(swing(game, 'Perfect') as object), kind: 'block', shot: 'joust' });
+        game.mode.onOutcome({ kind, side: kind === 'in' ? -winner : 1, x: 5, z: -winner, winner } as never);
+      });
+    // swept out past the antenna off their hands is won too
+    for (const kind of ['in', 'out'] as const) {
+      expect(joust(kind, 1).said, kind).toContain('JOUST WON');
+      expect(joust(kind, 1).score, kind).toBeGreaterThan(0);
+      expect(joust(kind, -1).said, kind).toContain('JOUST LOST');
+      expect(joust(kind, -1), kind).toMatchObject({ score: 0, streak: 0 });
+    }
+    const lift = (mine: boolean) =>
+      rep((game, sim, hitter) => {
+        const by = mine ? game.seat.athlete : hitter;
+        sim.touched({ ...(swing(game, 'Miss', 'tip', by) as object), fault: 'lift', shot: 'joust' });
+      });
+    expect(lift(false).said).toContain('THEIR LIFT');
+    expect(lift(false).score).toBeGreaterThan(0);
+    expect(lift(true).said).not.toContain('THEIR');
+    expect(lift(true)).toMatchObject({ score: 0, streak: 0 });
   });
 
   it('Receive Drill: their hitter swings and misses, and the ring stays where you dig', () => {

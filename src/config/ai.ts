@@ -375,8 +375,41 @@ export const AI = {
   /** opponent hitter skill 0..1 */
   hitterSkill: 0.8,
   blockerSkill: 0.5,
-  /** how often an AI hitter tips a set it could swing at (it was 0.08 in the hitter's own code) */
-  tipChance: 0.08,
+  /** how often an AI hitter tips a set it could swing at out of habit, not because it saw the floor open (that one: `softShot`) */
+  tipChance: 0.02,
+  /** a ball on the net with a hand across from it: how well an AI player times its push (0-1, src/game/joust.ts), give or take `spread` (1 sd) */
+  joust: { timing: 0.7, spread: 0.2 },
+  /**
+   * Tips and roll shots that are meant (src/ai/softSpot.ts). A hitter with no open spot for a hard
+   * swing looks for one behind the block, `take` of the time, and tips when the quickest digger
+   * misses it by `open` s or more, counting everyone at full speed from a standing start (measured, all-AI
+   * at Pro, before `lob`: 40% of those score, 18% of the ones within 0.05 s of being reached, 5% of the rest; with `take` at 0.35 Pro played soft on 22% of its attacks, against 17% before there
+   * were meant tips, and Rec has to do so twice as often). `eye`: how often it has seen where the
+   * defence stands at all; if not, the ball goes over the block in front of it (`blind`: how deep,
+   * and `across` of the way out it is). Spots `inside` m in from the lines, up to `reach` m along
+   * the net from the hitter, `near` s from the best one, at the depths (m) of each shot; `across` and
+   * `along`: the grid. `over`: how high over the tape a ball is met when nobody knows yet (m).
+   *
+   * A tip that would be in the air longer than `lob` s has to climb over the block, and that is a free ball: they swing
+   * instead (MatusGib, 2026-12-26). Only a hitter in trouble sends one, to get the ball over: reaching for it, or
+   * meeting it less than `low` m over the tape. At Pro a tip is now 0.79 s in the air, 0.86 before.
+   */
+  softShot: {
+    eye: 1,
+    take: 0.27,
+    open: 0.08,
+    inside: 0.35,
+    reach: 5,
+    near: 0.05,
+    across: 12,
+    along: 0.4,
+    tip: [1, 3.2] as [number, number],
+    lob: 0.95,
+    low: 0.4,
+    roll: [2.8, 6.8] as [number, number],
+    blind: { across: 0.8, tip: [1.5, 3] as [number, number], roll: [4, 6.5] as [number, number] },
+    over: 0.7,
+  },
   /**
    * How often an AI hitter plays a light hit instead (`share`, of the sets it could swing at): a soft
    * roll shot at one of your defenders, landing within `spread` m (1 sd) of where they stand. A tip
@@ -385,7 +418,7 @@ export const AI = {
    * tipping but they should be light hits ... a roll shot roughly at the positions where the
    * defenders are"). None at Pro. It goes at a defender more than `behind` m behind the 3 m line,
    * and lands at least `side` m in from a sideline, `short` m or more from the net (deep enough to
-   * be rolled, not tipped: past `AI.offSpeed.deep`) and `end` m in from the end line; with nobody
+   * be rolled, not tipped) and `end` m in from the end line; with nobody
    * back there, `empty` m deep in the middle. (Court geometry, not tuning.)
    */
   lightHit: { share: 0, spread: 0.7, behind: 1.5, side: 0.6, short: 4.8, end: 0.8, empty: 6 },
@@ -1224,10 +1257,8 @@ export const AI = {
    * little timing): pushed at the outer edge (`wipeEdge` of the block's half-span: just past it, so
    * it glances off, `AI.toolEdge`) of the outside
    * hand of a block within `blockNear` m in front (weight `wipe`: off it and out, aimed `wipeZ` m
-   * past the net), tipped short over the block (`tip`, aimed `tipZ` m past it), or rolled (`roll`)
-   * to whichever of the deep corners (`deep` m off the net; `lineIn` m in from the sideline down the
-   * line, `crossIn` m cross court), the middle of the court (`middle`) and the short cross-court angle (`short`) their
-   * nearest player is furthest from (plus up to `guess` m of guesswork). The rest of the time it
+   * past the net), tipped short over the block (`tip`) or rolled (`roll`) onto the floor nobody
+   * gets to (`softShot`). The rest of the time it
    * swings through it, a full swing: hard, and long (the hitting error of a real match: about
    * 5-8% of attacks hit out or into the net, see `attackErr`).
    */
@@ -1239,14 +1270,7 @@ export const AI = {
     roll: 1.2,
     wipeEdge: 1.15,
     wipeZ: 0.2,
-    tipZ: 2.0,
-    lineIn: 0.8,
-    crossIn: 1.2,
     blockNear: 1.6,
-    deep: 7.4,
-    middle: 5.2,
-    short: 3.3,
-    guess: 1.0,
   },
   /**
    * An AI player lets a ball go that will land more than this (m) out; closer to the line it is too
@@ -1352,6 +1376,14 @@ export const AI = {
    * values, by eye (MatusGib's report, 2026-12-05: more spread in system, the far set harder).
    */
   setError: { perM: 0.25, perLong: 0.15, short: 5.5 },
+  /**
+   * ...and this share of an AI setter's sets comes down on top of the net, within about `off` m (1 sd)
+   * of its plane: the ball a hitter tips over the block, or jousts for with a blocker's hands on it. Only a set
+   * aimed less than `under` m off the net, never a pipe or a high ball from deep
+   * (src/game/joust.ts). Every setter gives some; without them no ball ever came down there (4 of
+   * 1980 sets). Judgement: nobody publishes how often.
+   */
+  tightSet: { share: 0.03, off: 0.15, under: 1.6 },
   /**
    * Out of system the user setter can still ask a hitter for their fast set, if they hear it in
    * time: a quick this long (s) before the ball leaves the setter's hands, a second-tempo run
@@ -1588,6 +1620,7 @@ export const FACETS = {
   /** the setter: who gets the ball, the tempo, plays, the jump set, the look across the net */
   set: [
     'setterAccuracy',
+    'tightSet',
     'setWeight',
     'quickWeight',
     'middleRoute',
@@ -1604,6 +1637,8 @@ export const FACETS = {
     'hitterSkill',
     'attackErr',
     'tipChance',
+    'softShot',
+    'joust',
     'lightHit',
     'openShotIn',
     'openShotOut',
@@ -1713,6 +1748,7 @@ export const LEVELS: Record<LevelId, Level> = {
       },
       set: {
         setterAccuracy: 0.3,
+        tightSet: { share: 0.05 },
         setWeight: { outside: 3 },
         // (the middle hits its 1, as in the game before the levels: MatusGib, 2026-12-17; the pins and
         // the pipe only high balls)
@@ -1730,6 +1766,10 @@ export const LEVELS: Record<LevelId, Level> = {
         attackErr: 0.02,
         // (a social hitter hits softly more than it tips: a roll shot at a defender, `lightHit`)
         tipChance: 0.15,
+        // (and floats a tip over a block like anybody on a social court: no limit on `lob`. With Club's limit it swung
+        // instead, and played soft 35% of the time, not 42%)
+        softShot: { eye: 0, lob: 1.5 },
+        joust: { timing: 0.35 },
         lightHit: { share: 0.3 },
         openShotIn: 0,
         openShotOut: 0,
@@ -1786,6 +1826,7 @@ export const LEVELS: Record<LevelId, Level> = {
       },
       set: {
         setterAccuracy: 0.22,
+        tightSet: { share: 0.04 },
         setWeight: { outside: 2.5 },
         middleRoute: { one: 0.8, push: 0.1, shoot: 0.1, back: 0 },
         tempo: { share: 0.35, semi: 0.2 },
@@ -1799,7 +1840,9 @@ export const LEVELS: Record<LevelId, Level> = {
       attack: {
         hitterSkill: 0.65,
         attackErr: 0.035,
-        tipChance: 0.15,
+        tipChance: 0.1,
+        softShot: { eye: 0.65 },
+        joust: { timing: 0.5 },
         lightHit: { share: 0.15 },
         openShotIn: 0,
         openShotOut: 0,
@@ -1848,7 +1891,7 @@ export const LEVELS: Record<LevelId, Level> = {
         plays: { free: 0.6, receive: 0.25 },
         middleRoute: { one: 0.55, push: 0.15, shoot: 0.2, back: 0.1 },
       },
-      attack: { hitterSkill: 0.72, userBlockMisread: 0.3 },
+      attack: { hitterSkill: 0.72, softShot: { eye: 0.85 }, joust: { timing: 0.6 }, userBlockMisread: 0.3 },
       // (the block, both teams', halfway between Club's and Pro's: later, misreads more, softer hands)
       block: {
         middle: { react: 0.17, reactSd: 0.05, readErr: 1.1, commit: 0.075, cheat: 0.075 },

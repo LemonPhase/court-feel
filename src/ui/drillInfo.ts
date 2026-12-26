@@ -46,18 +46,20 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
     keys: [
       { k: 'Shift + W', a: 'Approach' },
       { k: 'Space', a: 'Plant and jump. Hold to load.' },
-      { k: 'Left mouse', a: 'Hold to wind up, release to swing. A tap is a tip.' },
-      { k: '1 to 5', a: 'Call your route', hitters: true },
-      { k: 'C', a: 'Your routes: where each one runs and is hit', hitters: true },
-      { k: 'B', a: 'Opposing block: off, single, double' },
+      { k: 'Left mouse', a: 'Hold to wind up, release to swing. A tap is a tip, two quick taps a roll shot.' },
+      { k: 'Left + right mouse', a: 'Joust: push a ball that is on top of the net. Off the net it is a lift.' },
+      { k: '1 to 5  C', a: 'Call your route; C shows where each one runs and is hit', hitters: true },
+      { k: 'B  T', a: 'Opposing block: off, single, double; T: every set tight on the net, to tip or joust' },
     ],
     touch: [
       STICK_RUN,
       { k: 'JUMP', a: 'Hold to load, release to take off' },
-      { k: 'HIT', a: 'Hold to wind up, release to swing. A tap is a tip.' },
+      { k: 'HIT', a: 'Hold to wind up, release to swing. A tap is a tip, two quick taps a roll shot.' },
+      { k: 'HIT + BLOCK', a: 'Joust: push a ball that is on top of the net. Off the net it is a lift.' },
       { k: 'HIGH  GO …', a: 'Top left: tap a route to call it (underlined = on)', hitters: true },
       { k: 'ROUTES', a: 'Top left: where each route runs and is hit', hitters: true },
       { k: 'VS BLOCK', a: 'Top left: opposing block off, single, double' },
+      { k: 'TIGHT', a: 'Top left: every set on top of the net, to tip or joust' },
     ],
   },
   block: {
@@ -67,13 +69,13 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
     scored: 'stuffs, soft blocks and touches',
     keys: [
       { k: 'A  D', a: 'Shuffle along the net' },
-      { k: 'Right mouse', a: 'Hands up. Hold it in the air to press over.' },
+      { k: 'Right mouse', a: 'Hands up. Hold it in the air to press over. Left mouse then: hit their tip down, one go a jump.' },
       { k: 'Space', a: 'Block jump' },
       { k: '1  2  3  4', a: 'While you block: hands left, right, a wide Y, hidden. The same key again: the plain block' },
     ],
     touch: [
       { k: 'Left thumb', a: 'Shuffle along the net' },
-      { k: 'BLOCK', a: 'Hold: hands up and jump' },
+      { k: 'BLOCK', a: 'Hold: hands up and jump. Tap HIT then: hit their tip down, one go a jump.' },
       { k: 'Slide on BLOCK', a: 'Hands left, right, up for a wide Y, down to hide them. Back to the middle: the plain block' },
     ],
   },
@@ -163,7 +165,7 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
       { k: 'Space', a: 'Jump: to hit, or to block at the net' },
       {
         k: 'Right mouse',
-        a: 'Block at the net, set off it (press as it reaches your hands, release in the green), take a float with the hands',
+        a: 'Block at the net (left mouse then: hit their tip down), set off it (press as it reaches your hands, release in the green), take a float with the hands',
       },
       { k: '1 to 5  C', a: 'Call your route; C shows your routes and the play your setter called', hitters: true },
       {
@@ -177,7 +179,7 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
       STICK_RUN,
       { k: 'PASS', a: 'Hold when it is your ball. Tap twice: dive.' },
       { k: 'JUMP  HIT', a: 'As in the Spike Drill' },
-      { k: 'BLOCK', a: 'Hold: hands up and jump, or set. HANDS: take a float with the hands' },
+      { k: 'BLOCK', a: 'Hold: hands up and jump (tap HIT then: hit their tip down), or set. HANDS: take a float with the hands' },
       { k: 'HIGH  GO …', a: "Top left: call your route; ROUTES shows them and your setter's play", hitters: true },
       { k: 'OH  MB  OPP', a: 'Top left: tap the hitter you set. Again before the pass: their next set', who: ['S', 'L'] },
       { k: 'PLAY', a: 'Top left: hold, slide onto a play and let go; from the end of a point until our pass', who: ['S'] },
@@ -234,7 +236,8 @@ export const ALL_CONTROLS: { kb: KeyGroup[]; touch: KeyGroup[] } = {
       title: 'Attack and serve',
       rows: [
         { k: 'Space', a: 'Plant and jump. Hold to load.' },
-        { k: 'Left mouse', a: 'Hold to wind up, release to spike. Longer is harder; a tap is a tip.' },
+        { k: 'Left mouse', a: 'Hold to wind up, release to spike. Longer is harder; a tap is a tip, two quick taps a roll shot.' },
+        { k: 'Left + right mouse', a: 'Joust: push a ball that is on top of the net. Off the net it is a lift.' },
         {
           k: 'Q',
           a: 'Serve toss: hold longer for a higher toss. A jump float or a jump serve runs in and jumps by itself: hold and release Left mouse to hit.',
@@ -247,7 +250,7 @@ export const ALL_CONTROLS: { kb: KeyGroup[]; touch: KeyGroup[] } = {
         { k: 'E', a: 'Pass / dig. Twice quickly: dive.' },
         {
           k: 'Right mouse',
-          a: 'Block at the net, set off it (press as it reaches your hands, release in the green), take a float with the hands',
+          a: 'Block at the net (left mouse then: hit their tip down), set off it (press as it reaches your hands, release in the green), take a float with the hands',
         },
         { k: '1  2  3  4', a: 'While you block: hands left, right, a wide Y, hidden. The same key again: the plain block' },
       ],
@@ -279,7 +282,7 @@ export const ALL_CONTROLS: { kb: KeyGroup[]; touch: KeyGroup[] } = {
         { k: 'G   5', a: 'Front row, and your dump there (Setter Drill)' },
         { k: 'H', a: "Help: you can't get to the second ball (Mini Rally; called for you on one you can't reach)" },
         { k: '1  2  3', a: 'Standing float, jump float, jump serve (Serve Drill)' },
-        { k: 'B', a: 'Opposing block: off, single, double (Spike Drill)' },
+        { k: 'B   T', a: 'Opposing block: off, single, double; every set tight on the net (Spike Drill)' },
         { k: '1 to 4', a: 'Feed type (Free Play)' },
         { k: 'F   T', a: 'Feed a ball, auto feed (Free Play)' },
       ],
@@ -297,7 +300,11 @@ export const ALL_CONTROLS: { kb: KeyGroup[]; touch: KeyGroup[] } = {
       title: 'Attack and serve',
       rows: [
         { k: 'JUMP', a: 'Hold to load, release to take off' },
-        { k: 'HIT', a: 'Hold to wind up (longer is harder), release to swing. A tap is a tip. In the air the whole right half is HIT.' },
+        {
+          k: 'HIT',
+          a: 'Hold to wind up (longer is harder), release to swing. A tap is a tip, two quick taps a roll shot. In the air the whole right half is HIT.',
+        },
+        { k: 'HIT + BLOCK', a: 'Joust: push a ball that is on top of the net. Off the net it is a lift.' },
       ],
     },
     {
@@ -306,7 +313,7 @@ export const ALL_CONTROLS: { kb: KeyGroup[]; touch: KeyGroup[] } = {
         { k: 'PASS', a: 'Hold. Tap twice: dive.' },
         {
           k: 'BLOCK',
-          a: 'Hold: hands up and jump. It sets when the ball drops onto you, and reads HANDS for a float to take with the hands.',
+          a: 'Hold: hands up and jump; tap HIT then to hit their tip down. It sets when the ball drops onto you, and reads HANDS for a float to take with the hands.',
         },
         { k: 'Slide on BLOCK', a: 'Hands left, right, up for a wide Y, down to hide them. Back to the middle: the plain block' },
       ],
@@ -335,7 +342,7 @@ export const ALL_CONTROLS: { kb: KeyGroup[]; touch: KeyGroup[] } = {
         { k: 'ROW  DUMP', a: 'Top left: front row, and your dump there (Setter Drill)' },
         { k: 'HELP', a: "Top left: you can't get to the second ball (Mini Rally)" },
         { k: 'SERVE', a: 'Top left: standing float, jump float, jump serve (Serve Drill)' },
-        { k: 'VS BLOCK', a: 'Top left: opposing block (Spike Drill)' },
+        { k: 'VS BLOCK  TIGHT', a: 'Top left: opposing block; every set tight on the net (Spike Drill)' },
         { k: 'FEED  AUTO', a: 'Top left: feed types, feed a ball, auto feed (Free Play)' },
       ],
     },

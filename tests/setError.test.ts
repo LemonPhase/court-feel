@@ -22,7 +22,8 @@ function sets(err: number, toUser: boolean, n = 40, ai?: AiTuning, far?: number)
   const at = { x: 1.1, z: 0.9 };
   const S = s.athlete('S', 1, at, {
     brain: (a) => {
-      if (ai) a.ai = ai;
+      // (the one that gets away onto the net is a slip of its own, `AI.tightSet`, and would swamp the spread of the rest)
+      a.ai = { ...(ai ?? a.ai), tightSet: { ...a.ai.tightSet, share: 0 } };
       const sb = new SetterBrain(a, at, Math.PI / 2);
       sb.call = () => ({ target, apex: target.y + lane.apexAbove, hitter, err, far });
       return sb;

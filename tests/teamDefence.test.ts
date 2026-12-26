@@ -3138,7 +3138,7 @@ describe('between points (Mini Rally)', () => {
     let was = '';
     // (you as the libero: your team wins points too, so both sides serve)
     const h = play(
-      120,
+      240,
       (rally, phase, sim) => {
         const fresh = phase !== was;
         was = phase;

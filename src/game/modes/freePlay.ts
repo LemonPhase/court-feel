@@ -197,6 +197,7 @@ export class FreePlay extends Mode {
     this.score += pts;
     this.bumpStreak(ev.grade === 'Perfect' || ev.grade === 'Good');
     this.updateScore();
+    if (ev.fault === 'lift') this.g.hud.showBanner('LIFT', 'bad');
   }
 
   /** a swing that met nothing ends the streak only if the ball was there to hit (within `CONTACT.attemptRange` of the hand as it went through), and you had not just played it */

@@ -23,8 +23,10 @@ import type { DigFall, HighDig } from './digForm';
 import { diveSpeedAfter, diveStop } from './dive';
 import type { Lunge } from './pancake';
 import { diveFront, diverClear } from './diveRoom';
+import type { JoustForm } from './joust';
 import { duckAt, keepToNet } from './netLimits';
 import type { ServeRun } from './serveRun';
+import type { SoftShot } from './softShot';
 import type { SetTouch } from './setTiming';
 import { angleLerp, clamp, clamp01, damp, dirFromYaw, lerp, rightFromYaw, smoothstep, wrapAngle, yawFromDir } from '../core/mathx';
 
@@ -95,6 +97,18 @@ export interface Action {
   grade: Grade | null;
   /** extra info (tip, power, etc.) */
   tip: boolean;
+  /** which soft shot a tip is: over the block (the default) or rolled (src/game/softShot.ts) */
+  shot?: SoftShot;
+  /** both buttons: a joust, and how the hands go to it (src/game/joust.ts) */
+  joust?: JoustForm;
+  /** a joust: when both players had the ball (-1: it never came to that), and whether this one won it */
+  heldT?: number;
+  won?: boolean;
+  /** a tip (or a joust with one arm) with the hand they do not hit with: the ball is on that side of them */
+  other?: boolean;
+  /** a block that went for a tip to hit it down: when (s), and the hands it does it with (their own left and right) */
+  slamT?: number;
+  slam?: 'two' | 'left' | 'right';
   /** a soft push straight into the block's hands, to play it off them (a tip with a flat arc) */
   push: boolean;
   /** whiffed swing */
@@ -117,6 +131,9 @@ export interface Action {
   /** wind-up: the closest approach seen so far for the current ball (time, distance, which touch) */
   idealT: number;
   idealD: number;
+  /** ...and to where the other hand would tip it (`other`; the time is -1 until there is one) */
+  idealOtherT: number;
+  idealOtherD: number;
   idealFor: unknown;
   /** set: caught; the ball loads in the hands (the bar fills) until the push */
   absorbing: boolean;
@@ -995,6 +1012,8 @@ export class Athlete {
       charge: 0,
       idealT: -1,
       idealD: 1e9,
+      idealOtherT: -1,
+      idealOtherD: 0,
       idealFor: null,
       absorbing: false,
       arriveT: -1,
@@ -1014,11 +1033,11 @@ export class Athlete {
     this.action = null;
   }
 
-  /** world position of the ideal spike contact point for the current body position */
-  idealContact(out: THREE.Vector3, at?: THREE.Vector3): THREE.Vector3 {
+  /** world position of the ideal spike contact point for the current body position (`other`: for a tip with the hand they do not hit with) */
+  idealContact(out: THREE.Vector3, at?: THREE.Vector3, other = !!this.action?.other): THREE.Vector3 {
     const p = at ?? this.pos;
     const f = dirFromYaw(this.yaw, _f);
-    const r = this.hitSide(_r);
+    const r = this.hitSide(_r).multiplyScalar(other ? -1 : 1);
     const H = this.height;
     // ball centre in front of the hitting shoulder, a palm below full reach
     return out.set(p.x + r.x * 0.09 * H + f.x * 0.1 * H, p.y + this.standReach - 0.16, p.z + r.z * 0.09 * H + f.z * 0.1 * H);

@@ -83,6 +83,10 @@ export const TIMING = {
   swingCharged: 0.09,
   swingMin: 0.045,
   swingMax: 0.17,
+  /** a joust: from the buttons to the hands up at the ball (s) */
+  joustArm: 0.1,
+  /** a tip's or a roll's hand is up early and can wait for the ball this long after the tap (s): it is placed, not swung */
+  softMax: 0.26,
   /** spike grade windows on the release error: early side ... */
   spikePerfect: 0.03,
   spikeGood: 0.07,
@@ -93,7 +97,7 @@ export const TIMING = {
   spikePerfectLate: 0.07,
   spikeGoodLate: 0.11,
   spikeOk: 0.15,
-  /** attack button held shorter than this => tip/roll instead of a swing */
+  /** attack button held shorter than this => a tip instead of a swing (tapped again before the hand is there: a roll shot) */
   tapThreshold: 0.09,
   /**
    * wind-up hold (s) that reaches full swing power: short enough that a full-power swing fits
@@ -412,6 +416,45 @@ export const BLOCK = {
   sweepStep: 0.02,
   sweepIters: 10,
   stuffSpeed: 8,
+  /**
+   * A blocker who hits a tip down (the left button while blocking: `ContactSystem.startSlam`). The hands come over the ball
+   * `arm` s after the press and are through `window` s after it: the ball is there in between, or it was for nothing. Only
+   * a soft ball (up to `fast` m/s) they have just tipped, within `side` m of the hands along the net, up to `over` m above
+   * the fingertips, from `ahead` m in front of the feet to `behind` m, and never more than `own` m over their own side. It takes a
+   * block to do it: the arms up, at the net and facing it (`facing`: the cosine of how far off). It is on the hands `hold` s, sinking (`sink` m/s): held for
+   * longer it would be a catch (FIVB 9.2.2). Then down, at `speed` m/s (late in the window, on time), as near the net as the tape
+   * lets it, from `land[0]` m past the net (or past the ball, if it is over already) in steps of `step`, the ball `clear` m over it, up to `look` m to the side you look. Both hands play it
+   * to `wide` of the block's half-span from its middle, the near one further out; in the first `prime` of the window it is Perfect.
+   * It costs the block, whether it came off or not: the arms turn down over the net (`angle` rad more than a press, over
+   * `turn` s), then fold at the shoulders, up to `fold.speed` m/s (as soon as they are through the ball, or `breaks` s after the press with nothing there), and stay there until the feet are down.
+   * Times: seeing a tip and turning the hands takes 0.3-0.4 s, a tip is 0.06-0.33 s from the fingers to the block, so
+   * it is read off the arm that slows down (all-AI at Pro and College, a blocker up: pressed 0.05 s after the tip, 9 in 10 can be
+   * hit down, 0.18 s after it 5 to 6 in 10, 0.3 s after it 1 in 15). Coaches teach the hands to stay sealed because of what a miss gives away.
+   */
+  slam: {
+    arm: 0.06,
+    window: 0.24,
+    fast: 7.5,
+    side: 0.22,
+    over: 0.12,
+    ahead: 0.95,
+    behind: 0.1,
+    hold: 0.04,
+    sink: 1.2,
+    speed: [7, 10.5] as [number, number],
+    prime: 0.6,
+    own: 0.3,
+    facing: 0.7,
+    fold: { speed: 6, accel: 120 },
+    land: [0.5, 5] as [number, number],
+    step: 0.25,
+    clear: 0.03,
+    look: 1.2,
+    angle: 0.35,
+    turn: 0.12,
+    breaks: 0.34,
+    wide: 0.5,
+  },
   shape: {
     speed: 3,
     accel: 40,
@@ -625,7 +668,84 @@ export const CONTACT = {
   spikeSpinPerfect: 70,
   spikeSpinGood: 55,
   spikeSpinOk: 35,
-  rollSpin: 45,
+  /**
+   * A joust (src/game/joust.ts): the ball within `net` m of the net's plane, and a hand from across
+   * within `rival` m of it. The hands reach a ball up to `side` m to a side, `ahead` m in front of the
+   * feet (`behind`: behind them), from `low` of the standing reach to `over` m above it, and one
+   * slower than `fast` m/s (a hard hit is blocked, not jousted). It is `hold` s in both hands (film, 12
+   * jousts: 0.25-0.35), sinking at `sink` m/s, and ends `through` m past the net on the side it comes out. A push is
+   * `weigh`ed: well `timing`-ed is on the ball no more than `window` s after the hands are up
+   * [early, late] (all gone `fade` windows further out); then the hand `over` the ball (all of it at
+   * `high` m), the arm's `power`, a body `square` behind it, `two` hands. `sharp`: how surely the
+   * stronger one wins. A blocker who only holds the hands up pushes as if timed `still`.
+   * Out it comes at the speeds on film: `down` 2-4.5 m/s close to the net, a `swipe` 3.5-6 along it
+   * (from within `near` m of the sideline, for a look `look` times more along the net than over it),
+   * or squeezed `up` when it is as good as even (`squeeze`); from `strong` m/s it is a Perfect one. `carry`: a ball too far off the net goes
+   * with the hands at `speed` m/s for `time` s, then drops into the net `under` m below the tape.
+   */
+  joust: {
+    net: 0.35,
+    rival: 0.42,
+    side: 0.65,
+    ahead: 0.95,
+    behind: 0.2,
+    low: 0.78,
+    over: 0.08,
+    fast: 8,
+    hold: [0.25, 0.35] as [number, number],
+    sink: 0.35,
+    through: 0.17,
+    /** a blocker's hands on their way to the ball are waited for until it is this far (m) over the tape */
+    wait: 0.25,
+    window: [0.1, 0.07] as [number, number],
+    fade: 2.5,
+    still: 0.35,
+    weigh: { timing: 0.5, over: 0.2, power: 0.25, square: 0.1, two: 0.08 },
+    high: 0.4,
+    sharp: 7,
+    squeeze: 0.15,
+    strong: 3,
+    down: { speed: [2, 4.5] as [number, number], over: [0.9, 1.8] as [number, number], side: 0.8 },
+    swipe: { speed: [3.5, 6] as [number, number], down: 0.6, back: 1.3, near: 2.2, look: 1 },
+    up: { speed: 3.4, over: 0.5, side: 1.6 },
+    carry: { speed: 2.4, time: 0.14, under: 0.2 },
+    /** how good a touch it counts as (0-1) */
+    quality: { won: 0.7, lost: 0.3 },
+  },
+  /**
+   * Tips and roll shots (src/game/softShot.ts). The ball takes the quickest flight to its spot that
+   * leaves the hand no faster than `speed` m/s and passes `tape` m over the tape and `hands` m over
+   * the hands in its way, `band` m either side of the net: so with nobody up it goes down over the
+   * tape, and a block makes it climb. Film (14 tips, men's Nations League 2024-2026): 3.2-7.3 m/s,
+   * about 5, on the floor in 0.47-1.02 s, 1.7-3.2 m behind the net; roll shots 7-9 m/s flat and
+   * 5.5-7 m/s lofted, 3-6 turns a second, 3-4.5 m behind it. `aim`: the shallowest and deepest (m)
+   * your look sends one. `time`: the shortest and longest flight looked at (s), every `step`.
+   * Mistimed: `under` the ball (early) it hangs `hang` s longer and lands `long` m further; over the
+   * top of it (late) it comes down `short` m shorter, into the net (an AI's is kept over, `tipOver`).
+   * A Good one lands within `spread` m of its spot (any other `wild`) and has `tight` of the room.
+   * The hand is up there waiting, with no whip to time: every window of a spike's is `steady` times as wide.
+   * `other`: the other hand tips a ball that is `from` m or more past the middle of the body on its side (USA Volleyball, "Teach
+   * off-hand hitting": reaching across the body for it costs the balance and the landing). It is a hand that is up there already,
+   * less sure of itself (`spread` m more), and only for a ball within `reach` m of it. A roll shot takes the hand that hits.
+   */
+  soft: {
+    steady: 1.6,
+    tip: { speed: 5.6, spin: 3, aim: [0.8, 4] as [number, number] },
+    roll: { speed: 8.6, spin: 32, aim: [2.4, 7] as [number, number] },
+    tape: 0.1,
+    hands: 0.03,
+    blockNear: 1.4,
+    band: 0.3,
+    time: [0.4, 1.5] as [number, number],
+    step: 0.02,
+    hang: 0.2,
+    long: 0.8,
+    short: 1.8,
+    spread: 0.25,
+    wild: 0.7,
+    tight: 0.6,
+    other: { from: 0.05, reach: 0.3, spread: 0.3 },
+  },
   /** an AI hitter's tip always goes over: however it was timed it is aimed at least this far (m) into the other court (the user's is graded like any swing) */
   tipOver: 0.6,
   /** swing power at the shortest (just past a tap) wind-up; full charge = 1 */

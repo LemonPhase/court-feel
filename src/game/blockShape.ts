@@ -57,7 +57,9 @@ export function stepBlockShape(a: Athlete, dt: number): void {
   // (facing the net, the right hand is +x on the +z side)
   go(now.reach, way * a.side * S.reach, 1);
   go(now.spread, a.blockShape === 'wide' ? S.spread : 0, arm + d.hand);
-  go(now.hide, a.blockShape === 'hide' ? 1 : 0, arm);
+  // (a block that went for a tip falls apart quicker than hands are hidden)
+  const F = a.action.slam ? BLOCK.slam.fold : S;
+  travel(now.hide, a.blockShape === 'hide' ? 1 : 0, F.speed / arm, F.accel / arm, dt);
   now.hide.at = clamp01(now.hide.at);
   a.reachX = now.reach.at;
 }

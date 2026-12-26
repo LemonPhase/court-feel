@@ -95,6 +95,8 @@ const LEVEL_ORDER: Record<string, 1 | -1 | 0> = {
   'serve.spread': -1,
   // set
   setterAccuracy: -1,
+  // (a set that ends up on top of the net)
+  'tightSet.share': -1,
   setToYou: 1,
   // (no order: Rec plays a semi-system pass as in system, Club as HIGH, College and Pro as one)
   semiAs: 0,
@@ -117,6 +119,11 @@ const LEVEL_ORDER: Record<string, 1 | -1 | 0> = {
   hitterSkill: 1,
   attackErr: 1,
   tipChance: -1,
+  // (seeing where the floor is open before tipping, and timing the push of a joust)
+  'softShot.eye': 1,
+  // (how long a tip may hang before they would rather swing)
+  'softShot.lob': -1,
+  'joust.timing': 1,
   // (a lower league plays more light hits at a defender: none at Pro)
   'lightHit.share': -1,
   openShotIn: 1,
