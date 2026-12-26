@@ -202,6 +202,8 @@ export class TeamPlayer implements Brain {
   private errDraw = 0;
   /** how high off the floor the hands will take this ball (m) */
   private handsAt = 0;
+  /** when the ball this player last put the arms out for is on them (sim time) */
+  private metAt = 0;
   /** this ball will be met up where an easy one is (`CONTACT.passHeight`): there is time to be under it there */
   private waist = false;
   /** the high ball this hitter sets back over with the hands (out of system: `AI.outOfSystemFree`) */
@@ -588,8 +590,10 @@ export class TeamPlayer implements Brain {
     if (a.action?.kind === 'pass' && !a.action.resolved) {
       g.contact.tryPass(a, a.action);
       const out = now - a.action.t0;
-      // (one that has gone by is let go: the arms come in, and the eyes follow it)
-      const gone = a.action.form === 'platform' && out > this.ai.passDrop && g.contact.passGap(a, this.ai.goFor.past) > this.ai.goFor.short;
+      // (one that has gone by is let go: the arms come in, and the eyes follow it. One still on its way
+      // has not: put out too soon the platform stays out, and the pass is an early one)
+      const past = Math.max(this.metAt - now, 0) + this.ai.goFor.past;
+      const gone = a.action.form === 'platform' && out > this.ai.passDrop && g.contact.passGap(a, past) > this.ai.goFor.short;
       if (out > 1.2 || gone) a.endAction();
     }
     // committed to a dive: the slide does the rest
@@ -759,7 +763,7 @@ export class TeamPlayer implements Brain {
         const along = Math.max(0, (a.vel.x * dx + a.vel.z * dz) / (dl || 1));
         const wait = Math.max(0, T - PLAYER.diveDown - this.ai.dive.early);
         const floor = { x: pred.land.x, z: pred.land.z, t: pred.landT - now };
-        const far = dl - along * wait - diveReach(along, T - wait) > CONTACT.pancake.arms;
+        const far = dl - along * wait - diveReach(along, T - wait) > g.contact.pancakeFrom(a);
         const flat =
           reacted && far && floor.t >= PLAYER.pancake.down && floor.t <= this.ai.dive.flat
             ? planPancake(a, a.yaw, floor, Math.PI, 0, 1)
@@ -846,6 +850,7 @@ export class TeamPlayer implements Brain {
     ) {
       const p = a.startAction('pass', now);
       p.form = hands ? 'hands' : 'platform';
+      this.metAt = tMet;
     }
   }
   /** how this player plays: its team's level (docs/adr/0018) */
@@ -2130,7 +2135,7 @@ export class TeamAI {
     } else if (a.state === 'land') t += Math.max(0, PLAYER.landRecover - a.stateT);
     else if (a.state === 'dive') t += Math.max(0, a.diveUpT - a.stateT) + PLAYER.landRecover;
     else if (a.state === 'load') t += 0.7;
-    return t;
+    return t + a.downFor(a.time);
   }
 
   /**

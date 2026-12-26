@@ -151,7 +151,7 @@ export function headlessGame(id: ModeId, pos: PositionId, seed = 2024, o: Headle
       sim.brains.delete(a);
     },
     // (this host, its HUD and its logs are not the game: held as they are)
-    snapshot: (state, keep) => Snapshot.take([sim, ...state], (o) => o === host || keep.includes(o)),
+    snapshot: (state, keep, last) => Snapshot.take([sim, ...state], (o) => o === host || keep.includes(o), last),
     get me() {
       return seat.athlete;
     },

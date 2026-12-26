@@ -238,7 +238,10 @@ export const ALL_CONTROLS: { kb: KeyGroup[]; touch: KeyGroup[] } = {
         { k: 'Space', a: 'Plant and jump. Hold to load.' },
         { k: 'Left mouse', a: 'Hold to wind up, release to spike. Longer is harder; a tap is a tip, two quick taps a roll shot.' },
         { k: 'Left + right mouse', a: 'Joust: push a ball that is on top of the net. Off the net it is a lift.' },
-        { k: 'Q', a: 'Serve toss: hold longer for a higher toss. Then run, jump and swing as for a spike.' },
+        {
+          k: 'Q',
+          a: 'Serve toss: hold longer for a higher toss. A jump float or a jump serve runs in and jumps by itself: hold and release Left mouse to hit.',
+        },
       ],
     },
     {

@@ -12,7 +12,7 @@ import type { Tutorial } from './tutorial';
 import type { UserController } from './userController';
 
 /**
- * What the player's actions need of the game: the clock, the player's athlete, the contact
+ * What the player's actions need of the game: the clock, the player's athlete, the ball, the contact
  * system, the controller that buffers the buttons, two questions for the lesson, the serve that
  * is picked, and somewhere to note a press for the debug overlay. `Game` is one; a test or a
  * second seat can be another.
@@ -22,6 +22,8 @@ export interface UserActionsHost {
   /** when a press made now is counted from: the simulation clock, brought forward by the part of a step the frame has already run */
   inputTime(): number;
   readonly me: Athlete;
+  /** `active`: a ball is up */
+  readonly ball: { readonly active: boolean };
   readonly contact: ContactSystem;
   readonly user: UserController;
   readonly tutorial: Pick<Tutorial, 'ownsButtons' | 'quiet'>;
@@ -208,7 +210,7 @@ export class UserActions {
     const wait = ASSIST.dive.wait * help - (g.simTime - d.at);
     let plan = low ? planDive(me.pos, me.vel, d.yaw, low, turn, wait) : { yaw: d.yaw, wait: 0, miss: 0, short: false };
     let lunge: Lunge | null = null;
-    if (floor && plan.short && plan.miss > CONTACT.pancake.arms) {
+    if (floor && plan.short && plan.miss > g.contact.pancakeFrom(me)) {
       // past both arms: on one, if the hand gets under the ball, or the arms are well short of it (it may still be scraped up) and that gets nearer
       const flat = planPancake(me, d.yaw, floor, turn, wait, help);
       if (flat.miss <= CONTACT.pancake.under / 2 || (plan.miss > g.contact.diveArms(me) + CONTACT.pancake.arms && flat.miss < plan.miss)) {
@@ -273,10 +275,18 @@ export class UserActions {
     const r = this.run;
     if (!r) return;
     const { cmd } = g.me;
-    if (g.simTime > r.hit + SERVE.run.gone || g.me.state === 'dive') this.run = null;
+    // (the rep was started again with the toss up: no ball, no serve, and the plant is stood up out of)
+    if (this.running() && !g.ball.active) this.dropRun();
+    else if (g.simTime > r.hit + SERVE.run.gone || g.me.state === 'dive') this.run = null;
     // (down again, the feet are theirs as soon as they ask for them)
     else if (this.running() || Math.hypot(cmd.moveX, cmd.moveZ) < SERVE.run.asks) driveRun(g.me, r, g.simTime);
     else this.run = null;
+  }
+
+  /** the serve is off, or the body was put on another spot: the feet are theirs again */
+  dropRun(): void {
+    if (this.run) this.g.me.pullUp();
+    this.run = null;
   }
 
   /** how high the toss being held would go, 0 (a tap) to 1 (the highest), or null while the button is up */

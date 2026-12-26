@@ -776,6 +776,7 @@ export class AthleteView {
         const ahead = this.feet.map((f) => this.worldToBody(_t1.subVectors(f.cur, a.rpos), _t1).z);
         this.divePush = ahead[0] > ahead[1] ? 0 : 1;
         this.diveKeys = diveKeys(a.speed, !!a.lunge);
+        [this.flatOn, this.flatOut] = [false, 1];
         // (a slow one steps into it first)
         const p = this.feet[this.divePush].plant;
         p.add(this.bodyToWorld(0, 0, this.diveKeys.step * H, _t1));
@@ -1616,8 +1617,8 @@ export class AthleteView {
           // the side step: the lead foot moves in the first half of the pair, the trail foot in the second
           const v = s === leadS ? 2 * this.shufflePhase : 2 * this.shufflePhase - 1;
           const up = sided ? v >= 0 && v < 0.5 : ph >= duty && ph < (1 + duty) / 2;
-          // how long the step takes (s)
-          const dur = Math.max(F.quickest, (sided ? Cs / (2 * speed) : ((1 - duty) * 2) / hz) * (f.first ? F.first : 1));
+          // how long the step takes (s): slowing into a pass a foot may set off when the body hardly moves, and it is put down all the same
+          const dur = Math.max(F.quickest, (sided ? Cs / (2 * Math.max(speed, F.still)) : ((1 - duty) * 2) / hz) * (f.first ? F.first : 1));
           // (slower than a run, one foot is always down)
           if (!f.stepping && up && !stays && (rw > 0 || !other.stepping)) startStep(f);
           if (f.stepping) {
@@ -3430,7 +3431,6 @@ export class AthleteView {
     const w = its ? 1 : 0;
     this.flatW[w] = u < K.brace ? 0 : approach(this.flatW[w], to, dt / DIVE.handsTime);
     if (!its) return out;
-    if (u < K.brace) [this.flatOn, this.flatOut] = [false, 1];
     if (back) this.flatOut = approach(this.flatOut, 0, dt / DIVE.handsTime);
     // under the ball until it is played or down, and then along with the body
     this.flatOn ||= played || (!!this.flight && this.flight.landT <= tr);

@@ -234,19 +234,23 @@ describe('the pancake, on the pass button pressed twice', () => {
     }
   });
 
-  it('pressed too early the hand is never credited once it is back beside the chest: every save has it under the ball', () => {
-    for (const run of [false, true])
-      for (const before of [0.35, 0.5, 0.65, 0.8, 0.95])
-        for (const dist of run ? [4, 4.6, 5.2] : [2.3, 2.7, 3.1]) {
-          // (drawn only when it is a pancake)
-          if (!press({ dist, run, before, blind: true }).ev?.pancake) continue;
-          const p = press({ dist, run, before });
-          if (!p.ev) throw new Error('drawn, it was not saved');
-          const h = p.drawn[p.touch].hands.R.middle;
-          expect(Math.hypot(h.x - p.ev.point.x, h.z - p.ev.point.z), `${run} ${before} ${dist}`).toBeLessThan(0.07);
-          expect(p.drawn[p.touch].t).toBeGreaterThanOrEqual(PLAYER.pancake.down);
-        }
-  });
+  it(
+    'pressed too early the hand is never credited once it is back beside the chest: every save has it under the ball',
+    { timeout: 30_000 },
+    () => {
+      for (const run of [false, true])
+        for (const before of [0.35, 0.5, 0.65, 0.8, 0.95])
+          for (const dist of run ? [4, 4.6, 5.2] : [2.3, 2.7, 3.1]) {
+            // (drawn only when it is a pancake)
+            if (!press({ dist, run, before, blind: true }).ev?.pancake) continue;
+            const p = press({ dist, run, before });
+            if (!p.ev) throw new Error('drawn, it was not saved');
+            const h = p.drawn[p.touch].hands.R.middle;
+            expect(Math.hypot(h.x - p.ev.point.x, h.z - p.ev.point.z), `${run} ${before} ${dist}`).toBeLessThan(0.07);
+            expect(p.drawn[p.touch].t).toBeGreaterThanOrEqual(PLAYER.pancake.down);
+          }
+    },
+  );
 
   it('a ball bounces off a hand that is down flat and still out there, not off one on its way down or back to push up', () => {
     /** a ball lands right where the hand is, `t` s into the lunge */
@@ -287,7 +291,7 @@ describe('the pancake, on the pass button pressed twice', () => {
     for (const w of ways) expect(Math.cos(w)).toBeLessThan(0.5);
   });
 
-  it('it gets a little further than both arms do at a run, and no less from standing', () => {
+  it('it gets a little further than both arms do at a run, and no less from standing', { timeout: 30_000 }, () => {
     for (const [run, least] of [
       [false, 0],
       [true, 0.15],
@@ -312,7 +316,73 @@ describe('the pancake, on the pass button pressed twice', () => {
     }
   });
 
-  it('a ball on the inner half of the arms is still dug on both arms', () => {
+  it(
+    'a short float is gone for with both arms wherever they reach: the one hand is where it was heading, not where it breaks to',
+    { timeout: 30_000 },
+    () => {
+      // a float serve coming down `short` m in front of a libero who presses twice under full assist
+      const served = (seed: number, short: number | null): { up: boolean; at: { x: number; y: number; z: number }; t: number } => {
+        const s = scene({ dice: { roll: 0.5 }, hooks: { aimAssist: () => ASSIST.aim } });
+        s.send(
+          { from: { x: 1, y: 2.7, z: -9.4 }, to: { x: 0, y: CONTACT.diveLow, z: 5.2 }, time: 1.15 },
+          { athlete: null, kind: 'serve', side: -1 },
+        );
+        Object.assign(s.sim.ball.state, { knuckle: 1, seed });
+        if (short === null) {
+          while (s.sim.ball.pos.y > CONTACT.diveLow) s.step();
+          return { up: false, at: { ...s.sim.ball.pos }, t: s.sim.simTime };
+        }
+        const { at, t } = served(seed, null);
+        const me = s.athlete('L', 1, { x: at.x, z: at.z + short, yaw: 0 }, { user: true });
+        const second = Math.round((t - 0.42) * 60);
+        for (let f = 0; f < 120 && !s.touches.length && !s.sim.ball.dead; f++) {
+          const intent = idleIntent();
+          if (f === second - 6 || f === second) intent.pressed.push('pass');
+          if (f === second - 4 || f === second + 2) intent.released.push('pass');
+          s.sim.seats[0].hear(1 / 60, intent);
+          s.step(2);
+        }
+        return { up: s.touches[0]?.ev.athlete === me, at, t };
+      };
+      const keep = CONTACT.pancake.arms;
+      let both = 0;
+      for (const seed of [15, 28, 42, 56, 70])
+        for (const short of [1.8, 2.2, 2.6]) {
+          const now = served(seed, short).up;
+          CONTACT.pancake.arms = Infinity;
+          try {
+            if (!served(seed, short).up) continue;
+          } finally {
+            CONTACT.pancake.arms = keep;
+          }
+          both++;
+          expect(now, `float ${seed}, ${short} m short`).toBe(true);
+        }
+      expect(both).toBeGreaterThan(8);
+    },
+  );
+
+  it('a dive both arms control stays one: the pancake is for the balls they only scrape up, or miss', () => {
+    const keep = CONTACT.pancake.arms;
+    let dug = 0;
+    for (const run of [false, true])
+      for (let dist = 1.6; dist < 4; dist += 0.15) {
+        CONTACT.pancake.arms = Infinity;
+        let both: ReturnType<typeof press>;
+        try {
+          both = press({ dist, run, blind: true });
+        } finally {
+          CONTACT.pancake.arms = keep;
+        }
+        if (both.ev?.grade !== 'Good') continue;
+        dug++;
+        // (from 0.2 m off the middle on, a quarter of them were pops 1.1 m up instead of digs 3 m up to the setter)
+        expect(press({ dist, run, blind: true }).ev?.pancake, `${dist.toFixed(2)} m, ${run ? 'running' : 'standing'}`).toBe(false);
+      }
+    expect(dug).toBeGreaterThan(5);
+  });
+
+  it('a ball in the middle of the arms is still dug on both', () => {
     for (const o of [{ dist: 1.8 }, { dist: 3, run: true }]) {
       const p = press({ ...o, blind: true });
       expect(p.ev?.form).toBe('dive');

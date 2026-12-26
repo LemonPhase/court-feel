@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AI, COURT, SERVE, SERVE_DRILL, SERVE_KINDS, type ServeKind } from '../src/config';
+import { idleIntent } from '../src/game/intent';
 import { ContactSystem, tossFor, tossGroove, type ContactEvent } from '../src/game/contact';
 import { rateServe, type ServeDrill } from '../src/game/modes/serveDrill';
 import { tossHeight } from '../src/game/serveRun';
@@ -336,6 +337,47 @@ describe('the toss sets off the run-up (`Game.autoRun`)', () => {
     expect(at(steered, hit).x).toBeCloseTo(at(still, hit).x, 1);
     expect(at(steered, hit).z).toBeCloseTo(at(still, hit).z, 1);
     expect(at(steered, hit + 1).x).toBeLessThan(at(still, hit + 1).x - 1);
+  });
+});
+
+describe('a serve called off with the toss up', () => {
+  /** a jump serve or a jump float tossed as in the app, `after` s ago */
+  const tossed = (k: ServeKind, after: number) => {
+    const game = headlessGame('serve', 'OH', 2024, { autoRun: true });
+    const drill = game.mode as ServeDrill;
+    const { me } = game.sim;
+    game.frame({ ...idleIntent(), keys: [`Digit${SERVE_KINDS.indexOf(k) + 1}`] });
+    for (let i = 0; i < 20 || !drill.canServe(me); i++) game.frame();
+    const press = { ...idleIntent(), pressed: ['toss' as const], held: ['toss' as const] };
+    game.frame(press);
+    for (const t = game.sim.simTime; game.sim.simTime - t < tossGroove();) game.frame();
+    game.frame({ ...idleIntent(), released: ['toss'] });
+    for (const t = game.sim.simTime; game.sim.simTime - t < after;) game.frame();
+    return { game, me, drill };
+  };
+
+  it('N in the run-up: no ball, so nobody runs on and jumps, and the next serve starts behind the line', () => {
+    for (const k of ['jumpFloat', 'jump'] as const)
+      for (const after of [0.2, 0.5, 0.8]) {
+        const { game, me, drill } = tossed(k, after);
+        const grounded = me.state === 'ground' || me.state === 'load';
+        drill.restartRep();
+        let high = 0;
+        for (let i = 0; i < 180; i++) {
+          game.frame();
+          high = Math.max(high, me.pos.y);
+        }
+        // before: they ran in, jumped 0.8 m and stopped over two metres inside the court
+        if (grounded) expect(high, `${k}, ${after} s`).toBe(0);
+        expect(me.pos.z, `${k}, ${after} s`).toBeGreaterThan(COURT.halfLength);
+      }
+  });
+
+  it('put on another spot they stand there', () => {
+    const { game, me } = tossed('jump', 0.4);
+    game.host.placeUser(2, 5, 0);
+    for (let i = 0; i < 120; i++) game.frame();
+    expect(Math.hypot(me.pos.x - 2, me.pos.z - 5)).toBeLessThan(0.05);
   });
 });
 

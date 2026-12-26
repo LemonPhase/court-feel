@@ -328,7 +328,7 @@ export class Athlete {
   blockPlan: BlockPlan | null = null;
   /** when the last split step started (the animator hops and lands into a deeper stance; no effect on movement) */
   splitT = -10;
-  /** a low stance, 0..1 (set by the AI while it covers its hitter, or waits behind a ball it is sent to pass; the animator eases into it, no effect on movement) */
+  /** a low stance, 0..1 (set by the AI while it covers its hitter, or waits behind a ball it is sent to pass; the animator eases into it. It also takes an AI player `down`, which is how a hard high ball is dug: `CONTACT.highDig.stands`) */
   low = 0;
   /** the ball on its way is this AI player's to pass or dig: only then do the arms go to a hard one before the press (set by the AI; the animator only) */
   sent = false;
@@ -456,6 +456,12 @@ export class Athlete {
   downIn(t: number): number {
     const to = this.state === 'ground' ? (this.isUser ? (this.stillT > 0 ? 1 : 0) : this.low) : 0;
     return lerp(this.down, to, damp(CONTACT.highDig.sinks, t));
+  }
+
+  /** how much longer (s) this body is on the floor after a dig that ended there (`PLAYER.digFall`); 0: it is up */
+  downFor(t: number): number {
+    const F = PLAYER.digFall;
+    return this.passDown * Math.max(0, (F.still + F.by) / 2 - (t - this.passT));
   }
 
   /** 0..1: how far out of the last pass the legs are at `t`: 0 still on it, 1 free to run (`PLAYER.afterPass`) */
