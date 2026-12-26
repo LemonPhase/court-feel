@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { yawFromDir } from '../../core/mathx';
+import { lerp, yawFromDir } from '../../core/mathx';
 import { COACH_TOSS, CONTACT, FX, RECEIVE_DRILL, type PositionId } from '../../config';
 import { solveApex } from '../../physics/solve';
 import { HitterBrain } from '../../ai/hitter';
@@ -99,6 +99,10 @@ export class ReceiveDrill extends Mode {
       const A = RECEIVE_DRILL.attack;
       this.attackTarget.set(me.pos.x + this.g.rng.gauss() * A.spreadX, 0, me.pos.z + this.g.rng.gauss() * A.spreadZ);
       return this.attackTarget.clone();
+    };
+    this.oppHitterBrain.tipTo = () => {
+      const { across, deep } = RECEIVE_DRILL.attack.tip;
+      return new THREE.Vector3(this.g.me.pos.x * across, 0, lerp(deep[0], deep[1], this.g.rng.next()));
     };
     this.oppHitterBrain.skill = RECEIVE_DRILL.attack.skill;
     g.setBrain(this.oppHitter, this.oppHitterBrain);

@@ -53,6 +53,8 @@ export class HitterBrain implements Brain {
   blockers: () => Athlete[] = () => [];
   /** everyone on the other side who could dig it (the hitter looks for the open spot) */
   defenders: () => Athlete[] = () => [];
+  /** where this hitter tips, whatever is open (a drill's: in front of its player); null: the open floor (`softAim`) */
+  tipTo: (() => THREE.Vector3) | null = null;
   /** was the set we are about to hit run off a pass in system (the whole court in view)? */
   inSystem: () => boolean = () => true;
   tipChance: number;
@@ -782,6 +784,7 @@ export class HitterBrain implements Brain {
    */
   private softAim(g: AiHost, shot: SoftShot, from: V3, tHit: number): THREE.Vector3 {
     const S = this.ai.softShot;
+    if (shot === 'tip' && this.tipTo) return this.tipTo();
     if (g.rng.next() < S.eye) {
       const spot = this.softPlan(g, shot, from, tHit);
       return new THREE.Vector3(spot.x, 0, spot.z);

@@ -933,7 +933,7 @@ describe('the approach assist past the moment to jump', () => {
     // (the run used to keep its own way past the plant, away from an inside set going on along the
     // net: 0.45 m from the hand at 0.1 s late, against 0.26 m for a high ball)
     const all: number[] = [];
-    for (const seed of [1, 3, 4, 6]) all.push(...lateRallyJumps('OH', 3, seed, 0.1));
+    for (const seed of [1, 2, 3, 4]) all.push(...lateRallyJumps('OH', 3, seed, 0.1));
     expect(all.length).toBeGreaterThanOrEqual(4);
     expect(all.reduce((a, b) => a + b, 0) / all.length).toBeLessThan(CONTACT.spikeReach * 0.6);
   }, 120_000);

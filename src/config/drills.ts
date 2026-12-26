@@ -318,7 +318,8 @@ export const RECEIVE_DRILL = {
   },
   target: { y: 2.35, apex: 4, ring: 0x7dff9b, ringSize: 1.8, haloTurn: 1.2 },
   rate: { three: 0.9, two: 1.9, playable: { side: 5.5, past: 0.2, deep: 9.5 } },
-  attack: { spreadX: 0.9, spreadZ: 0.8, tipChance: 0.05, skill: 0.85 },
+  /** `tip`: one of those goes `across` of the way out to you along the net, and down this deep (m) */
+  attack: { spreadX: 0.9, spreadZ: 0.8, tipChance: 0.05, skill: 0.85, tip: { across: 0.5, deep: [1.5, 3] as const } },
   feed: { attackEvery: 3, spreadX: 1, spreadZ: 0.9, serveFrom: 3 },
   timing: { intro: 1.2, toss: 0.6, arm: 0.4, liveMax: 11, rest: 2, result: 2.4 },
   points: [0, 20, 60, 100],

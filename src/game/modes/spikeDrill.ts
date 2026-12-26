@@ -570,7 +570,7 @@ export class SpikeDrill extends Mode {
     let apex: number;
     if (this.position === 'S') {
       // pass straight to the setter's attack spot
-      const lane = laneFor('S', 1);
+      const lane = this.lane;
       const y = attackHeight(g.me);
       target = { x: lane.x, y, z: lane.z };
       apex = y + lane.apexAbove + SPIKE_DRILL.feed.setterApexAbove;

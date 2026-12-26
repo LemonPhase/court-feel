@@ -79,6 +79,15 @@ describe('a tip with the other hand', () => {
     expect(tip(0.15, 1, { taps: 2 }).shot).toBe('roll');
   });
 
+  it('tapping on does not make its timing better: each tap is not another try', () => {
+    // two taps 0.08 s apart, the second one on time: the hand that is there to tip with went up at the first
+    const twice = tip(-0.25, 1, { taps: 2 });
+    const once = tip(-0.25, 1, { late: -0.08 });
+    expect(twice.other && once.other).toBe(true);
+    expect(twice.err).toBeCloseTo(once.err, 3);
+    expect(Math.abs(twice.err)).toBeGreaterThan(Math.abs(tip(-0.25).err) + 0.03);
+  });
+
   it('it reaches a ball just outside its own shoulder and no further', () => {
     expect(tip(-0.42).ev?.grade).not.toBe('Miss');
     expect(tip(-0.55).ev?.grade ?? 'Miss').toBe('Miss');

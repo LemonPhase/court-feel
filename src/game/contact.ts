@@ -411,14 +411,15 @@ export class ContactSystem {
 
   /**
    * The attack button tapped again with the tip's hand still on its way to the ball: a roll shot.
-   * Two taps can't both be on time, so the better timed of them counts.
+   * Two taps can't both be on time, so the better timed of them counts. The other hand has no roll shot in it: its first
+   * tap is the tip, and the next ones change nothing (each of them was another try at the timing).
    */
   tapAgain(a: Athlete): boolean {
     const act = a.action;
     if (!act || act.kind !== 'swing' || act.resolved || !act.tip || act.joust || act.push || act.shot === 'roll' || this.serving === a)
       return false;
-    // (the other hand has no roll shot in it: it stays a tip)
-    if (!act.other) act.shot = 'roll';
+    if (act.other) return true;
+    act.shot = 'roll';
     const err = this.host.simTime + ContactSystem.swingLead(0) - act.idealT;
     if (Math.abs(err) < Math.abs(act.err)) act.err = err;
     return true;
@@ -579,7 +580,8 @@ export class ContactSystem {
     for (let t = h.simTime; feet.y > 0 || vy > 0; t += dt) {
       if (pred.landT > 0 && t > pred.landT) break;
       pred.posAt(t, at);
-      if (inJoustReach(a, at, feet)) {
+      // (over an antenna or outside it the ball is out, FIVB 8.4.3: nobody pushes that one)
+      if (inJoustReach(a, at, feet) && Math.abs(at.x) < COURT.antennaX - R) {
         if (Math.abs(at.z) <= CONTACT.joust.net) return { t, at: { ...at }, onNet: true };
         if (at.z * a.side > 0) off ??= { t, at: { ...at }, onNet: false };
       }
@@ -629,6 +631,26 @@ export class ContactSystem {
     if (this.joust?.by === a || this.joust?.rival === a) return;
     // down again, and it never came to them
     if (a.state !== 'air') {
+      const { lastTouch } = h.ball;
+      // (our own ball, and nobody else has had it: that was the attack, and the hands met nothing)
+      if (h.ball.active && lastTouch?.side === a.side && lastTouch.athlete !== a) {
+        act.miss = true;
+        act.grade = 'Miss';
+        act.note = 'No ball to joust';
+        h.emitContact({
+          athlete: a,
+          kind: 'spike',
+          grade: 'Miss',
+          note: act.note,
+          speed: 0,
+          point: a.idealContact(new THREE.Vector3(), a.pos),
+          quality: 0,
+          perfect: false,
+          tip: false,
+          shot: 'joust',
+          target: new THREE.Vector3(),
+        });
+      }
       a.endAction();
       return;
     }

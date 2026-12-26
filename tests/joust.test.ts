@@ -204,6 +204,36 @@ describe('a joust: both buttons, a ball on top of the net', () => {
     expect(s.touches.some((t) => t.ev.fault === 'lift')).toBe(false);
   });
 
+  it('there is no joust for a ball over an antenna or outside it: it is out already, not theirs to win', () => {
+    for (const x of [COURT.antennaX, -COURT.antennaX, COURT.antennaX + 0.3]) {
+      const { held, ev } = play({ x });
+      expect(held, `at ${x}`).toBe(0);
+      expect(ev?.grade, `at ${x}`).toBe('Miss');
+      expect(ev?.fault, `at ${x}`).toBeUndefined();
+    }
+    expect(play({ x: COURT.antennaX - 0.4 }).held).toBeGreaterThan(0);
+  });
+
+  it('hands that go up and never get to the ball are a miss, told once', () => {
+    const s = scene({ dice: { roll: 0.5 } });
+    const me = s.athlete('OH', 1, { x: 0, z: 0.6, yaw: 0 }, { user: true });
+    const setter = s.athlete('S', 1, { x: 4, z: 2 });
+    s.send({ from: { x: 4, y: 2.4, z: 1 }, to: { x: 2.4, y: 2.9, z: 0.1 }, time: 1.1 }, { athlete: setter, kind: 'set', side: 1 });
+    for (let f = 0; f < 90; f++) {
+      const hands = idleIntent();
+      if (f === 6) hands.pressed.push('jump');
+      if (f === 24) hands.released.push('jump');
+      if (f === 34) hands.pressed.push('attack', 'block');
+      if (f >= 34) hands.held.push('attack', 'block');
+      s.sim.seats[0].hear(FRAME, hands);
+      for (let i = 0; i < STEPS; i++) s.step();
+    }
+    const mine = s.touches.filter((t) => t.ev.athlete === me).map((t) => `${t.ev.kind} ${t.ev.grade} ${t.ev.shot}`);
+    expect(mine).toEqual(['spike Miss joust']);
+    // (no touch: the ball is still the setter's)
+    expect(s.sim.ball.lastTouch?.athlete).toBe(setter);
+  });
+
   it('on the net with nobody across from it, it goes over short: no lift', () => {
     const { ev, out } = play({ block: false });
     expect(ev?.fault).toBeUndefined();
