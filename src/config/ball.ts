@@ -30,6 +30,8 @@ export const BALL = {
    * in front of the forehead, not on it (`cradled`, ballEntity.ts). Only where it is drawn: nothing in the play reads it.
    */
   inHands: { time: 0.35, short: 0.085, heights: [0.95, 1.15] as const, off: 0.16 },
+  /** ...and off the back of a hand flat on the floor (a pancake) for this long (s): the ball flattens on it, and a frame shows it there */
+  onHand: 0.1,
   /** The net is a soft mesh: the ball sinks into it, dies and drops down the net, as a ball
    * driven into a real net does (it comes out within about a metre of it, not bounced back off a
    * wall). The give is kept within the ball's radius; the drawn mesh goes in with the ball

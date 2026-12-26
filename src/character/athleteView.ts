@@ -16,6 +16,7 @@ import { DIGITS, FINGERS, THUMB_JOINT, thumbPath } from './hand';
 import { atArms, comesAt, fromHands } from '../game/digForm';
 import { passHeight } from '../game/firstTouch';
 import { fallKnee, fallTime, handWrist, highMeet, toFloor, wingArm } from './digMotion';
+import { handSpot, type Lunge } from '../game/pancake';
 import { DIVE, diveClock, diveKeys, divePose, newDivePose } from './diveMotion';
 import {
   clearance,
@@ -397,6 +398,12 @@ export class AthleteView {
   /** 0..1: how far each foot hangs from its shin instead of standing on the floor, and how far the hands are on the floor */
   private loose: [number, number] = [0, 0];
   private floorW = 0;
+  /** a dive on one arm: 0..1 how far each hand is into the push-up, and where the reaching one was under the body when it met the ball */
+  private flatW: [number, number] = [0, 0];
+  private flatAt = new THREE.Vector3();
+  /** ...whether it slides along with the body by now, and how far (1..0) it is still out there: once back to push up it does not go out again */
+  private flatOn = false;
+  private flatOut = 0;
   /** how far (m) the hips sit back from the net so the knees stay on their own side of it */
   private netSit = 0;
   /** next arm update copies targets directly (camera toggle) */
@@ -539,7 +546,8 @@ export class AthleteView {
   private readonly handTurns: [boolean, boolean] = [false, false];
   /**
    * A hand up to a ball over the head and down again turns no faster than one does (`CHARACTER.limbs.turn`): a forearm folded
-   * across the chest has no palm side of its own at rest, and there it would flip over in a frame
+   * across the chest has no palm side of its own at rest, and there it would flip over in a frame. So does one on its way
+   * out along the floor (`Athlete.lunge`): the AI's comes straight out of its run
    */
   private turnsHand(i: number, s: number, fore: V, face: V, dt: number): void {
     const now = _hq0.setFromRotationMatrix(
@@ -548,7 +556,8 @@ export class AthleteView {
     now.premultiply(_hq2.setFromAxisAngle(_up, -this.yaw));
     const most = CHARACTER.limbs.turn * dt;
     const far = this.handWas[i].angleTo(now) > most;
-    this.handTurns[i] = this.sm.on || this.waitUp > 0.001 || (this.handTurns[i] && far);
+    const { state, lunge } = this.athlete;
+    this.handTurns[i] = this.sm.on || this.waitUp > 0.001 || (state === 'dive' && !!lunge) || (this.handTurns[i] && far);
     if (this.handTurns[i] && far) {
       now.copy(_hq1.copy(this.handWas[i]).rotateTowards(now, most));
       _hq1.setFromAxisAngle(_up, this.yaw).multiply(now);
@@ -603,14 +612,15 @@ export class AthleteView {
 
   /**
    * The body comes round to the way the play has it facing as a body does (`CHARACTER.turn`): it builds the turn up and slows into
-   * it, and one that stands does not shuffle its feet round for every little thing. Yours goes with your camera
+   * it, and one that stands does not shuffle its feet round for every little thing. Yours goes with your camera, but in a
+   * dive: the aim assist turns that one
    */
   private turnBody(dt: number): void {
     const a = this.athlete;
     const T = CHARACTER.turn;
     const gap = wrapAngle(a.ryaw - this.yaw);
     const put = !this.initialized || this.lastPos.distanceToSquared(a.rpos) > 4;
-    if (a.isUser || put) {
+    if ((a.isUser && a.state !== 'dive') || put) {
       this.yaw = a.ryaw;
       this.turnV = 0;
       return;
@@ -618,7 +628,8 @@ export class AthleteView {
     if (dt <= 0) return;
     const pace = a.state === 'dive' ? T.dive : a.sprint > 0.5 || a.action || a.sent ? T.quick : T.calm;
     const stands = a.state === 'ground' && !a.action && a.speed < T.still;
-    this.turning = Math.abs(gap) > (stands && !this.turning ? T.slack : T.done);
+    // (a diver comes all of the way round: its hands go where the play has them)
+    this.turning = a.state === 'dive' || Math.abs(gap) > (stands && !this.turning ? T.slack : T.done);
     // (as fast as it can still pull up from by the time it is there)
     const go = Math.min(pace.most, T.ease * Math.abs(gap), Math.sqrt(2 * T.brake * pace.push * Math.abs(gap)));
     const v = approach(this.turnV, this.turning ? Math.sign(gap) * go : 0, pace.push * dt);
@@ -762,7 +773,7 @@ export class AthleteView {
         // the foot further ahead pushes off
         const ahead = this.feet.map((f) => this.worldToBody(_t1.subVectors(f.cur, a.rpos), _t1).z);
         this.divePush = ahead[0] > ahead[1] ? 0 : 1;
-        this.diveKeys = diveKeys(a.speed);
+        this.diveKeys = diveKeys(a.speed, !!a.lunge);
         // (a slow one steps into it first)
         const p = this.feet[this.divePush].plant;
         p.add(this.bodyToWorld(0, 0, this.diveKeys.step * H, _t1));
@@ -1030,6 +1041,12 @@ export class AthleteView {
       chestY = 0;
       hipsY = 0;
       chestZ = 0;
+      if (a.lunge) {
+        // on one arm: that shoulder goes ahead and down, the other one is up on its arm, until the push-up
+        const out = a.lunge.side * D.reach * smooth01(this.flatOut);
+        chestZ = out * CHARACTER.pancake.bend;
+        chestY = out * CHARACTER.pancake.roll;
+      }
       bodyRate = lerp(18, 150, smooth01(a.stateT / 0.22));
     }
     // over the boards: the trunk leans into the hurdle, square to it (hurdleMotion.ts)
@@ -2078,6 +2095,9 @@ export class AthleteView {
       claspTo = pm.form * (1 - pm.parted) * (1 - smooth01(over * 2)) * (1 - smooth01(2 * pm.fallW * Math.max(pm.fall.near, pm.fall.far)));
     this.floorW = approach(this.floorW, this.handsDown(tr), dt / DIVE.handsTime);
     claspTo *= 1 - smooth01(this.floorW * 2);
+    // on one arm: that hand under the ball, the other down on the floor for the fall
+    const lunge = st === 'dive' ? a.lunge : null;
+    if (lunge) claspTo = 0;
     this.claspW = this.snapArms ? claspTo : approach(this.claspW, claspTo, dt / CHARACTER.pass.clasp.time);
     const clasping = this.claspW > 0;
     // how far a block's hands are up. (Up again straight from a landing, they come down only part of the way)
@@ -2378,7 +2398,13 @@ export class AthleteView {
           }
         } else mixShape(shape, SH.firm, p);
       }
-      if (passing) {
+      if (lunge) {
+        ikWorld = this.flatHand(lunge, s, tr, dt, _g);
+        ikBlend = handBlend = s === lunge.side ? smooth01(this.flatOut) : 0;
+        rate = 35;
+        if (ikBlend > 0) mixShape(shape, SH.serve, ikBlend);
+        else ikWorld = null;
+      } else if (passing) {
         const p = passIn;
         this.key('pass', _a, _b);
         // the fist's wrist half the clasp's width out from the platform's middle (the other hand goes round it)
@@ -2594,7 +2620,7 @@ export class AthleteView {
         pm.fallW * (its || !pm.fall.side ? pm.fall.near : pm.fall.far),
         pm.handDown * (its ? 1 : CHARACTER.dig.floorHand.soon.far),
       );
-      const onFloor = Math.max(smooth01(this.floorW), down);
+      const onFloor = Math.max(smooth01(lunge ? this.flatW[lunge.side === s ? 1 : 0] : this.floorW), down);
       mixShape(shape, SH.firm, onFloor);
 
       // ---- smooth in body space
@@ -2678,7 +2704,7 @@ export class AthleteView {
       }
       // a block's hands are play (docs/adr/0013): when the simulation's are further than the drawn arm
       // reaches, the shoulder goes to meet them, as a blocker's lifts and pushes forward to press
-      if (((act && act.kind === 'block') || (serving > 0 && hitting && sv.onBall > 0)) && handBlend > 0)
+      if (((act && act.kind === 'block') || lunge || (serving > 0 && hitting && sv.onBall > 0)) && handBlend > 0)
         this.reachShoulder(clav, s, target, handBlend);
       this.shoulderGoes(clav, this.clavAt[i], whips ? Infinity : CHARACTER.limbs.shoulder, dt);
       this.bodyToWorld(arm.pole.x * s, arm.pole.y, arm.pole.z, _pole);
@@ -2751,10 +2777,20 @@ export class AthleteView {
           const dn = CHARACTER.pass.clasp.thumbsDown;
           this.claspFore.copy(_a).multiplyScalar(Math.cos(dn)).addScaledVector(_b, -Math.sin(dn));
         }
+        // (on one arm that hand turns out of the clasp as it lets go)
+        const flat = lunge?.side === s;
+        if (flat) {
+          _lungeFore.copy(_handFore);
+          _lungePalm.copy(_handPalm);
+        }
         _handFore.copy(this.claspFore);
         // the palms face each other across the clasp
         this.across(-s, _handPalm);
         _handPalm.addScaledVector(_handFore, -_handPalm.dot(_handFore)).normalize();
+        if (flat) {
+          _handFore.lerp(_lungeFore, 1 - clasp).normalize();
+          _handPalm.lerp(_lungePalm, 1 - clasp).normalize();
+        }
         handBlend = Math.max(handBlend, clasp);
       }
       if (onFloor > 0) {
@@ -3203,6 +3239,42 @@ export class AthleteView {
     const played = !!p && p.contactT >= t0 && tr > p.contactT + DIVE.handsAfter;
     const waiting = a.action?.kind === 'pass' && !played;
     return u > DIVE.handsFrom && (!waiting || u > DIVE.handsBy) ? this.dive.hands : 0;
+  }
+
+  /**
+   * A dive on one arm (`Athlete.lunge`): the wrist of the hand that reaches, flat along the floor to where the ball comes down
+   * and sliding on with the body once it is played, and that hand's facing. Also how far each hand is on the floor beside the
+   * chest (`flatW`): the other one is there for the fall, this one comes back to push up
+   */
+  private flatHand(lunge: Lunge, s: number, tr: number, dt: number, out: V): V {
+    const a = this.athlete;
+    const K = CHARACTER.pancake;
+    const d = this.rig.dims;
+    const u = a.stateT;
+    const its = s === lunge.side;
+    const act = a.action?.kind === 'pass' ? a.action : a.lastAction;
+    const played = !!act && act.contactT >= tr - u;
+    const back = u > PLAYER.pancake.stays && (!played || tr > act.contactT + K.hold);
+    const to = (its ? back : u > K.brace) ? this.dive.hands : 0;
+    const w = its ? 1 : 0;
+    this.flatW[w] = u < K.brace ? 0 : approach(this.flatW[w], to, dt / DIVE.handsTime);
+    if (!its) return out;
+    if (u < K.brace) [this.flatOn, this.flatOut] = [false, 1];
+    if (back) this.flatOut = approach(this.flatOut, 0, dt / DIVE.handsTime);
+    // under the ball until it is played or down, and then along with the body
+    this.flatOn ||= played || (!!this.flight && this.flight.landT <= tr);
+    if (this.flatOn) this.bodyToWorld(this.flatAt.x, 0, this.flatAt.z, out).add(a.rpos);
+    else {
+      const at = handSpot(a.rpos, a.ryaw, a.height, u, lunge.side, lunge.ball, _flat);
+      out.set(at.x, 0, at.z);
+      this.worldToBody(_c1.subVectors(out, a.rpos), this.flatAt);
+    }
+    const sh = this.shoulderWorld(s, _f1);
+    _handFore.set(out.x - sh.x, 0, out.z - sh.z).normalize();
+    _handPalm.set(0, -1, 0);
+    // (it comes down to the floor as the arm goes out: along it, not onto it)
+    out.y = d.palmThick + (1 - smooth01(u / PLAYER.pancake.down)) * K.from * this.H;
+    return out.addScaledVector(_handFore, -K.middle * d.hand);
   }
 
   /** where a diver's hand is on the floor: beside the chest once the slide is over, so ahead of it until then */
@@ -4186,6 +4258,9 @@ function handSet(x: Athlete['action']): x is NonNullable<Athlete['action']> {
 const _was = v3();
 const _handFore = v3();
 const _handPalm = v3();
+const _lungeFore = v3();
+const _lungePalm = v3();
+const _flat = { x: 0, z: 0 };
 /** the arms of a dig over the platform (`overArm`) */
 const [_k1, _k2, _k3, _k4, _k5, _k6, _k7] = Array.from({ length: 7 }, () => v3());
 const _hq0 = new THREE.Quaternion();

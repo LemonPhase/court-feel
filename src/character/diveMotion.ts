@@ -184,15 +184,36 @@ const STANDING: DiveKeys = {
 };
 
 /**
- * The dive's poses from a run of `speed` m/s: between the two, and on past the running one for a sprint
+ * On one arm (a pancake: src/game/pancake.ts) the body goes in under the ball: a lower, longer lunge, driven forward and
+ * not up, the chest down to the floor by the time the hand is under the ball, propped on the other arm. No faster than a body
+ * falls. The legs are the dive's.
+ */
+const FLAT: Row[] = [
+  [0, 0.45, 0, -0.1, -0.3, -0.08, 0, 0],
+  [0.09, 0.405, 0.04, -0.6, -0.36, -0.06, 0.4, 0],
+  [0.18, 0.33, 0.09, -1.15, -0.2, 0, 1, 0],
+  [0.26, 0.24, 0.12, -1.52, 0.06, 0.08, 1, 0.5],
+  [0.33, 0.16, 0.12, -1.66, 0.2, 0.16, 1, 1],
+  [0.39, 0.122, 0.11, -1.66, 0.25, 0.18, 1, 1],
+  [0.46, 0.098, 0.1, -1.62, 0.24, 0.18, 1, 1],
+  [0.54, 0.082, 0.1, -1.56, 0.2, 0.15, 1, 1],
+  [0.61, 0.085, 0.1, -1.53, 0.18, 0.14, 1, 1],
+  [0.68, 0.083, 0.1, -1.52, 0.18, 0.14, 1, 1],
+  [0.8, 0.083, 0.1, -1.49, 0.22, 0.16, 1, 1],
+  [0.9, 0.1, 0.06, -1.34, 0.26, 0.16, 1, 1],
+  ...RUNNING.body.slice(12),
+];
+
+/**
+ * The dive's poses from a run of `speed` m/s (`flat`: on one arm): between the two, and on past the running one for a sprint
  * (`DIVE.sprint`). Nobody writes to them: frozen, so a flashback's snapshot does not go into them.
  */
-export function diveKeys(speed: number): Readonly<DiveKeys> {
+export function diveKeys(speed: number, flat = false): Readonly<DiveKeys> {
   const k = Math.min(DIVE.sprint, speed / DIVE.run);
   const mix = (a: number, b: number) => a + (b - a) * k;
   const rows = <T extends number[]>(a: T[], b: T[]) => a.map((row, i) => row.map((x, j) => mix(x, b[i][j])) as T);
   return Object.freeze<DiveKeys>({
-    body: rows(STANDING.body, RUNNING.body),
+    body: flat ? FLAT : rows(STANDING.body, RUNNING.body),
     legs: [rows(STANDING.legs[0], RUNNING.legs[0]), rows(STANDING.legs[1], RUNNING.legs[1])],
     under: RUNNING.under,
     off: mix(STANDING.off, RUNNING.off),

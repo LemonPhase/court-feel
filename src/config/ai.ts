@@ -315,7 +315,7 @@ export const AI = {
    * with the diver to play: no two dives pop it up to the same place. (A free ball over is aimed,
    * `freeOver`, only by a player moving slower than `freeOver.aimSpeed` m/s: one still scrambling
    * just gets it over.) The highest is what a dive can send a soft ball (`CONTACT.passPower.dive`
-   * and some of the ball's own speed, about 6.5-7 m/s): a pancake pops it up a metre or two. It was
+   * and some of the ball's own speed, about 6.5-7 m/s): that pops it up a metre or two. It was
    * aimed 2-3.8 m up (with a metre more for any dive), then cut back to what the dive could do,
    * short of where it was aimed.
    */
@@ -732,7 +732,9 @@ export const AI = {
    * The dive starts when the hands would land within `fit` m of where the ball comes down low, or
    * up to `stretch` m short of it: a last-ditch dive at a ball just beyond the hands, which the
    * contact system grades by how close it really got (at the edge of the platform: a scrape, up and
-   * not much more), and one arm reaches `CONTACT.diveOut.reach` m further than that. A ball out of
+   * not much more), and one arm reaches `CONTACT.diveOut.reach` m further than that. With up to `flat` s
+   * until it is on the floor, a ball over `CONTACT.pancake.arms` m past the middle of both arms is a pancake's
+   * if one hand gets under it. `early` (s): a dive may start this long before the arms are out. A ball out of
    * reach by less than `close` m more is always dived for, from a run or from where they stand: on
    * the court nobody knows they won't get a ball that close, and they miss it trying (MatusGib,
    * 2026-12-05: "if they indeed can't make it but its close the player should still attempt the
@@ -775,6 +777,8 @@ export const AI = {
     minDist: 1.0,
     fit: 0.35,
     stretch: 0.6,
+    flat: 0.5,
+    early: 0.1,
     close: 1.0,
     anyway: 0.75,
     anywayFar: 2.5,

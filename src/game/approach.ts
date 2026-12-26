@@ -243,6 +243,7 @@ export function simulateApproach(
   a.state = me.state === 'air' ? 'air' : me.state === 'load' ? 'ground' : me.state;
   a.stateT = me.stateT;
   a.diveUpT = me.diveUpT;
+  a.lunge = me.lunge;
   a.action = null;
   a.onStep = a.onLand = a.onTakeoff = null;
   a.airNudge.set(0, 0, 0);
@@ -553,6 +554,7 @@ export function predictJump(me: Athlete, now: number, releaseAt = now, minT = 0)
   a.state = me.state;
   a.stateT = me.stateT;
   a.diveUpT = me.diveUpT;
+  a.lunge = me.lunge;
   a.loadT = me.loadT;
   a.loadApproach = me.loadApproach;
   a.loadRelease = me.loadRelease;

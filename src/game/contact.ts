@@ -20,6 +20,7 @@ import { Athlete, FEET_OFF_NET, type Action, type Grade, type PassForm } from '.
 import type { BallEntity, Touch, TouchKind } from './ballEntity';
 import { blockPose, handGive, handPlates, handsHalfSpan, sideLean, type BlockHand, type HandsContext } from './blockHands';
 import { crossingAt } from './netLimits';
+import { handSpot, type Lunge } from './pancake';
 import { DEFAULT_PICK, type SetPick } from './setterCalls';
 import {
   blendInto,
@@ -76,6 +77,8 @@ export interface ContactEvent {
   footFault?: boolean;
   /** a pass or dig: how it was played (the platform in front, out to the side, over the platform, overhand, diving) */
   form?: PassForm;
+  /** ...off the back of one hand flat on the floor (`Athlete.lunge`) */
+  pancake?: boolean;
   /** a pass or dig: how fast the ball came (m/s): what the hit on the arms sounds and feels like */
   incoming?: number;
   /**
@@ -834,16 +837,16 @@ export class ContactSystem {
   }
 
   /**
-   * The ball a player's dive is helped at: where it comes down to a diver's hands, in how long (s),
-   * and how much help there is (0-1, all of it from the default aim assist up). Null with no
-   * assist, or no ball coming down on their side to dive for.
+   * The ball a player's dive goes for: where it comes down to a diver's hands (`flat`: to the floor, to one
+   * hand flat on it), in how long (s), and how much help the dive gets at it (0-1, all of it from the default
+   * aim assist up). Null with no ball coming down on their side to dive for.
    */
-  diveBall(a: Athlete): { x: number; z: number; t: number; assist: number } | null {
+  diveBall(a: Athlete, flat = false): { x: number; z: number; t: number; assist: number } | null {
     const h = this.host;
+    if (!this.ballIncoming(a)) return null;
     const assist = clamp01(h.aimAssist(a) / ASSIST.aim);
-    if (assist <= 0 || !this.ballIncoming(a)) return null;
     const pred = h.ball.ensurePrediction(h.env);
-    const t = pred.descendThrough(CONTACT.diveLow, h.simTime);
+    const t = flat ? pred.landT : pred.descendThrough(CONTACT.diveLow, h.simTime);
     if (t < 0) return null;
     const p = pred.posAt(t, this._b);
     // on their side only on a chase of our ball out wide (FIVB 10.1.2), and from our own side only
@@ -856,6 +859,29 @@ export class ContactSystem {
       }
     }
     return { x: p.x, z: p.z, t: t - h.simTime, assist };
+  }
+
+  /** a diver on one arm: the hand goes to where the ball comes down, as far as the arm gets, and stays there once it is played (`Athlete.lunge`) */
+  private slideHand(a: Athlete, lunge: Lunge): void {
+    const h = this.host;
+    const land = h.ball.ensurePrediction(h.env);
+    if (land.landT >= 0) {
+      const [dx, dz] = [land.land.x - lunge.ball.x, land.land.z - lunge.ball.z];
+      const k = Math.min(1, PLAYER.pancake.sweep / SIM.hz / Math.max(Math.hypot(dx, dz), PLAYER.pancake.solve.near));
+      lunge.ball.x += dx * k;
+      lunge.ball.z += dz * k;
+    }
+    handSpot(a.pos, a.yaw, a.height, a.stateT, lunge.side, lunge.ball, lunge.at);
+  }
+
+  /** ...and in how long (s) the ball is on the back of that hand, flat on the floor under it: within this step, or null */
+  private onTheHand(a: Athlete, lunge: Lunge): number | null {
+    if (a.stateT < PLAYER.pancake.down || a.stateT > PLAYER.pancake.stays) return null;
+    const { pos: p, vel: v } = this.host.ball;
+    const top = R + CONTACT.pancake.hand;
+    if (v.y >= 0 || (p.y + v.y / SIM.hz > top && !this.landsThisStep())) return null;
+    const u = clamp((top - p.y) / v.y, 0, 1 / SIM.hz);
+    return Math.hypot(p.x + v.x * u - lunge.at.x, p.z + v.z * u - lunge.at.z) <= CONTACT.pancake.under ? u : null;
   }
 
   /** the platform swung out to side `s` (+1 right, -1 left), the feet where they are: lower, and level with the hips */
@@ -881,6 +907,11 @@ export class ContactSystem {
   private fromArms(Q: V3, b: V3): number {
     const dy = b.y - Q.y;
     return Math.hypot(b.x - Q.x, dy * (dy < 0 ? CONTACT.lowReach : 1), b.z - Q.z);
+  }
+
+  /** ...and in a dive on both arms, from the middle of them: further, with one arm out (`CONTACT.diveOut.reach`) */
+  diveArms(a: Athlete): number {
+    return this.passReach(a) + CONTACT.diveOut.reach;
   }
 
   /** how far `a`'s arms reach a ball on the feet (m): a hard-driven one gives a little more (a lunge), the same for everyone */
@@ -1087,7 +1118,20 @@ export class ContactSystem {
     const stuffed = covered && !ball.lastTouch?.recycle;
     const P = hands ? this.handsPoint(a, this._p) : this.platformPoint(a, this._p);
     const diving = a.state === 'dive';
-    // (a dive reaches further with one arm out, `CONTACT.diveOut.reach`; the hands and the platform get the same help)
+    // on one arm the ball is played off the back of the hand, off the floor, or not at all
+    const lunge = diving ? a.lunge : null;
+    if (lunge) {
+      this.slideHand(a, lunge);
+      const u = this.onTheHand(a, lunge);
+      if (u === null) return false;
+      // (the ball comes the rest of the way down onto it, less than a step)
+      const v = ball.state.v;
+      bp.x += v.x * u;
+      bp.y += v.y * u;
+      bp.z += v.z * u;
+      P.copy(bp);
+    }
+    // (the hands and the platform get the same help)
     const r = this.passReach(a) + (hands ? CONTACT.setRadius - CONTACT.passRadius : 0) + (diving ? CONTACT.diveOut.reach : 0);
     // (the hands do not reach down, `CONTACT.lowReach`)
     const dist = (Q: THREE.Vector3, b: V3 = bp) => (hands ? fromHands(Q, b) : this.fromArms(Q, b));
@@ -1205,8 +1249,8 @@ export class ContactSystem {
     const dig = incoming > 14;
     if ((form === 'side' || form === 'high') && grade === 'Perfect') grade = 'Good';
     // a dive is about getting there at all: Good only when the ball is mostly under control (see
-    // `diveOut`), a scrape is late
-    if (form === 'dive') grade = diveControl(diveEdge(dBest, r)) >= CONTACT.diveOut.good ? 'Good' : 'Late';
+    // `diveOut`), a scrape is late. A hand flat under the ball is all a pancake asks: Good, wherever it bounces
+    if (form === 'dive') grade = lunge || diveControl(diveEdge(dBest, r)) >= CONTACT.diveOut.good ? 'Good' : 'Late';
     // the fingers give on a hard ball
     if (form === 'hands' && incoming > CONTACT.handsMaxSpeed) grade = downgrade(grade, false);
     // where it was met, in the digger's own frame (shares of their height)
@@ -1214,7 +1258,8 @@ export class ContactSystem {
     const lat = ((bp.x - a.pos.x) * right.x + (bp.z - a.pos.z) * right.z) / a.height;
     const arms = form === 'high' ? highDig(lat, up, a.down) : null;
     act.high = arms;
-    if (form !== 'platform') note = form === 'side' ? 'Side dig' : arms ? HIGH_NOTE[arms] : form === 'dive' ? 'Dive' : note || 'Overhand';
+    if (form !== 'platform')
+      note = form === 'side' ? 'Side dig' : arms ? HIGH_NOTE[arms] : form === 'dive' ? (lunge ? 'Pancake' : 'Dive') : note || 'Overhand';
     if (covered) {
       if (grade === 'Perfect') grade = 'Good';
       note = 'Covered';
@@ -1308,6 +1353,7 @@ export class ContactSystem {
       target.z = T.z + a.side * k * sp.depth;
     }
     if (form === 'hands') ball.cradle((ball.pos.y - a.pos.y) / a.height);
+    if (lunge) ball.cradle(Infinity, BALL.onHand);
     ball.hit(out, this._w, 0, t);
     ball.lastTouch = { athlete: a, kind: dig ? 'dig' : 'pass', t, side: a.side };
     a.lastTouchT = t;
@@ -1320,6 +1366,7 @@ export class ContactSystem {
     h.emitContact({
       athlete: a,
       form,
+      pancake: !!lunge,
       incoming,
       kind: dig ? 'dig' : 'pass',
       grade,
@@ -1414,12 +1461,24 @@ export class ContactSystem {
    * A dive's touch (`CONTACT.diveOut`): `out` is where it was aimed; `edge` how far out on the arms
    * it was met (0 the middle, 1 the fingertips). The less it is controlled, the lower it goes, and
    * along the floor the more it goes the way the diver and the ball (`vin`) were going, turned at random.
+   * Off one hand flat on the floor it is a bounce (`CONTACT.pancake`).
    */
   private diveOut(a: Athlete, vin: V3, edge: number, out: V3): void {
     const D = CONTACT.diveOut;
     const rand = this.host.rand;
-    const k = diveControl(edge);
     const g = BALL.gravity;
+    const P = CONTACT.pancake;
+    if (a.lunge) {
+      // off the back of a hand on the floor: it bounces up a little and carries on, hardly aimed at all
+      const turn = (rand() * 2 - 1) * P.turn;
+      const x = lerp(vin.x * P.carry + a.vel.x * P.body, out.x, P.control);
+      const z = lerp(vin.z * P.carry + a.vel.z * P.body, out.z, P.control);
+      out.x = x * Math.cos(turn) - z * Math.sin(turn);
+      out.z = x * Math.sin(turn) + z * Math.cos(turn);
+      out.y = Math.sqrt(2 * g * lerp(P.up[0], P.up[1], rand()));
+      return;
+    }
+    const k = diveControl(edge);
     const aimUp = out.y > 0 ? (out.y * out.y) / (2 * g) : 0;
     const up = lerp(lerp(D.barely[0], D.barely[1], rand()), aimUp, k);
     const nx = a.vel.x * D.body - vin.x * D.rebound;

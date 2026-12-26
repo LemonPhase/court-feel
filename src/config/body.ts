@@ -285,7 +285,7 @@ export const PLAYER = {
    * `diveDown` s after it starts, and the player is up again after `diveTime` s, or `diveGetUp` s
    * after a longer slide stops (`Athlete.diveUpT`), the last `diveGetUp` s of it pushing up off the
    * floor (then `landRecover` s more to be moving). With a run-up that is a ball about 2.5-3 m away
-   * dug off the floor (a sprawl or a pancake).
+   * dug off the floor (a sprawl; on one arm it is `pancake`).
    * Where the speeds come from: young goalkeepers leave the floor in a dive at 3.5-3.9 m/s
    * (doi.org/10.3390/s22197519), and elite ones, diving from standing, take about a second to a low
    * ball and are still under 1 m/s at the first leg's push (doi.org/10.3389/fspor.2019.00015). At
@@ -313,6 +313,47 @@ export const PLAYER = {
   diveDown: 0.3,
   diveTime: 1.5,
   diveGetUp: 0.6,
+  /**
+   * A pancake: a dive on one arm, for a ball just past both (`CONTACT.pancake`; src/game/pancake.ts). The hand goes flat on the
+   * floor under the ball and the ball bounces off the back of it. Reach comes from the body laid out long, so it is that, and no
+   * longer arm than the drawn one has:
+   *
+   * - `push` (m/s²), `drive`, `speed` (m/s): the leg drives the body on harder than into a dive on both arms, up to `drive` over the run,
+   *   or to `speed` from standing: "drive forward, not up". Our own numbers, chosen for the reach and not measured on anybody: with full
+   *   assist your hand gets a ball 0.2 to 0.5 m past the furthest a dive did (`CONTACT.diveOut.reach`) at a run, up to 0.2 m from standing
+   *   (goalkeepers leave the floor at 3.5-3.9 m/s from there, above: no more push than this; MatusGib, 2026-12-26: "plus a small portion of whatever the range is now for diving, because it's a fun animation"). A coach's
+   *   figure for what a pancake is worth is 15 to 30 cm.
+   * - `down`: the hand is flat on the floor this long (s) into it. Before that there is nothing to play the ball off. A body falls no faster.
+   * - `stays`: and it stays out there until this long (s) into it. Then it comes back beside the chest to push up: a lunge begun too early
+   *   is on its hands again when the ball comes down. `sweep`: a ball that changes its way is followed along the floor no quicker (m/s).
+   * - `shoulder` (at the start, laid out), `wide`: where the shoulder is ahead of the feet's point and out from the middle; `arm`, `near`:
+   *   from there to the middle of the hand at full stretch, and at the least (body heights).
+   * - `stretch`: the share of the arm a measured lunge uses. `across`, `out` (rad): how far the arm swings in past the head and out to its side.
+   * - `beside` (rad): a ball further than this to one side of the way the player goes is taken with that hand; any other with the better
+   *   hand. `line` (body heights): the body goes just past the ball on the other side, so it is in front of that shoulder.
+   * - `solve`: how the push is worked out: the tries it takes, and what counts as no difference (m).
+   * - `front` (body heights), `until` (s): the floor the fingertips take up ahead, as `diveBody.reach` and `until`.
+   */
+  pancake: {
+    push: 20,
+    drive: 2.4,
+    speed: 4.2,
+    down: 0.33,
+    stays: 0.6,
+    sweep: 5,
+    shoulder: [0.12, 0.36] as [number, number],
+    wide: 0.09,
+    arm: 0.4,
+    near: 0.2,
+    stretch: 0.96,
+    across: 0.3,
+    out: 0.9,
+    beside: 0.2,
+    line: 0.07,
+    solve: { tries: 12, near: 0.001 },
+    front: 0.84,
+    until: 0.9,
+  },
   /**
    * How much floor a diver's body takes up, as it is drawn (in body heights; measured on the drawn
    * dive for 1.82-2.04 m players at 0-6.5 m/s, ball played or not): the fingertips are up to `reach`
