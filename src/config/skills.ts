@@ -899,7 +899,7 @@ export const CONTACT = {
   /**
    * A pancake (`PLAYER.pancake` is the body's part): one hand flat on the floor, the ball bounces off the back of it. It is what a
    * dive becomes, yours or the AI's, for a ball that comes down more than `arms` m past the middle of both arms (the outer half of what they reach: nearer in they dig it under control, and the pancake only keeps it up), with time to get a hand
-   * there (your own stays on both arms where they still scrape it up and one hand would miss). A float is one only past all that both
+   * there (your own stays on both arms where they still scrape it up and one hand would miss: a hand that only gets nearer is sent from `past` m past all both arms reach). A float is one only past all that both
    * arms reach (`ContactSystem.pancakeFrom`): it breaks, and the hand is where it was heading 0.2 s ago. (With a float like any other ball, of 423 short floats
    * two arms kept up the one hand lost 175.) MatusGib, 2026-12-26: "your hand needs to be underneath the entire ball". So there is no reach round the hand:
    * the ball comes down within `under` m of the middle of it, or it is on the floor. `hand` (m): how thick the hand is.
@@ -908,6 +908,7 @@ export const CONTACT = {
    */
   pancake: {
     arms: 0.5,
+    past: 0.2,
     hand: 0.03,
     under: 0.08,
     up: [0.7, 1.3] as [number, number],

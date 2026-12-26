@@ -344,16 +344,17 @@ describe('the pancake, on the pass button pressed twice', () => {
         }
         return { up: s.touches[0]?.ev.athlete === me, at, t };
       };
-      const keep = CONTACT.pancake.arms;
+      const keep = { ...CONTACT.pancake };
       let both = 0;
       for (const seed of [15, 28, 42, 56, 70])
         for (const short of [1.8, 2.2, 2.6]) {
           const now = served(seed, short).up;
-          CONTACT.pancake.arms = Infinity;
+          // (no hand is ever near enough, nor the ball far enough past both arms: nobody goes down on one)
+          Object.assign(CONTACT.pancake, { under: -1, past: Infinity });
           try {
             if (!served(seed, short).up) continue;
           } finally {
-            CONTACT.pancake.arms = keep;
+            Object.assign(CONTACT.pancake, keep);
           }
           both++;
           expect(now, `float ${seed}, ${short} m short`).toBe(true);
@@ -361,6 +362,12 @@ describe('the pancake, on the pass button pressed twice', () => {
       expect(both).toBeGreaterThan(8);
     },
   );
+
+  it('your own dive goes on one hand for a ball well past both arms that the hand only gets nearer to: it still comes up', () => {
+    // (the hand is planned 4 to 8 cm off: with the line for this at `arms` past all they reach it stayed on both, and the ball landed)
+    expect(press({ dist: 4.7, run: true, before: 0.42, blind: true }).ev?.note).toBe('Pancake');
+    expect(press({ dist: 3, before: 0.5, assist: 0, blind: true }).ev?.note).toBe('Pancake');
+  });
 
   it('a dive both arms control stays one: the pancake is for the balls they only scrape up, or miss', () => {
     const keep = CONTACT.pancake.arms;
