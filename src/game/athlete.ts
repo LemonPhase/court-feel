@@ -21,6 +21,7 @@ import { bodyStats, type CustomBody } from './body';
 import { clearBlockShape, plainShape, type BlockShape, type ShapeTravel } from './blockShape';
 import type { DigFall, HighDig } from './digForm';
 import { diveSpeedAfter, diveStop } from './dive';
+import type { Lunge } from './pancake';
 import { diveFront, diverClear } from './diveRoom';
 import type { JoustForm } from './joust';
 import { duckAt, keepToNet } from './netLimits';
@@ -229,6 +230,8 @@ export class Athlete {
   stateT = 0;
   /** in a dive: how long (s) into it the player is back up (`PLAYER.diveTime`, or the slide to a stop and the get-up) */
   diveUpT: number = PLAYER.diveTime;
+  /** in a dive: on one arm, and which (null: on both) */
+  lunge: Lunge | null = null;
   /** the dive's slide met the boards or a post (`keepDiverClear`): it goes no further */
   diveBlocked = false;
   /**
@@ -744,7 +747,7 @@ export class Athlete {
       // hands-first to the floor and along it: the slide brakes to a stop, then the player gets up
       // (or stops where the body meets the boards or a post: `keepDiverClear`)
       const sp = speed;
-      const ns = this.diveBlocked ? 0 : diveSpeedAfter(sp, this.stateT, dt);
+      const ns = this.diveBlocked ? 0 : diveSpeedAfter(sp, this.stateT, dt, this.lunge?.to);
       // (a slow one is pushed on the way the body faces: there may be no speed yet to go by)
       const d = sp > 1e-5 ? _f.set(this.vel.x / sp, 0, this.vel.z / sp) : dirFromYaw(this.yaw, _f);
       this.vel.x = d.x * ns;
@@ -904,7 +907,8 @@ export class Athlete {
    * where it was, as hands that meet the boards stop the body behind them.
    */
   private keepDiverClear(): void {
-    if (diverClear(this.pos.x, this.pos.z, dirFromYaw(this.yaw, _f), diveFront(this.height, this.stateT), this.height)) return;
+    if (diverClear(this.pos.x, this.pos.z, dirFromYaw(this.yaw, _f), diveFront(this.height, this.stateT, !!this.lunge), this.height))
+      return;
     this.pos.x = this.prevPos.x;
     this.pos.z = this.prevPos.z;
     this.vel.x = 0;
@@ -957,12 +961,14 @@ export class Athlete {
    * way (from standing the leg has to push it up to speed first: `PLAYER.divePush`); up again
    * `PLAYER.diveTime` later, or once a long slide has stopped and the get-up (`PLAYER.diveGetUp`)
    * is done. Whether it began: not off the floor, and not into the boards or a post (`diverClear`).
+   * `lunge`: on one arm, the hand flat on the floor under the ball (a pancake: pancake.ts).
    */
-  dive(yaw: number): boolean {
+  dive(yaw: number, lunge: Lunge | null = null): boolean {
     if (this.state !== 'ground' && this.state !== 'land') return false;
     // (nobody throws themselves at the boards or a post: a dive with no room for the body is not begun)
-    if (!diverClear(this.pos.x, this.pos.z, dirFromYaw(yaw, _f), PLAYER.diveBody.reach * this.height, this.height)) return false;
+    if (!diverClear(this.pos.x, this.pos.z, dirFromYaw(yaw, _f), diveFront(this.height, 0, !!lunge), this.height)) return false;
     this.state = 'dive';
+    this.lunge = lunge;
     this.diveBlocked = false;
     this.stateT = 0;
     this.yaw = yaw;
@@ -970,7 +976,7 @@ export class Athlete {
     const along = Math.max(0, this.vel.x * d.x + this.vel.z * d.z);
     this.vel.x = d.x * along;
     this.vel.z = d.z * along;
-    this.diveUpT = Math.max(PLAYER.diveTime, diveStop(along) + PLAYER.diveGetUp);
+    this.diveUpT = Math.max(PLAYER.diveTime, diveStop(along, lunge?.to) + PLAYER.diveGetUp);
     return true;
   }
 

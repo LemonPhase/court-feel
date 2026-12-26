@@ -1,7 +1,8 @@
-import { ASSIST, COURT, PLAYER, SERVE, TIMING } from '../config';
+import { ASSIST, CONTACT, COURT, PLAYER, SERVE, TIMING } from '../config';
 import { clamp01, yawFromDir } from '../core/mathx';
 import { tossFor } from './contact';
 import { planDive } from './dive';
+import { lungeAt, planPancake, type Lunge } from './pancake';
 import { driveRun, planServe, runStyle, tossHeight, type ServeRun } from './serveRun';
 import type { ServeKind } from '../config';
 import type { Athlete } from './athlete';
@@ -200,17 +201,25 @@ export class UserActions {
       this.diving = null;
       return;
     }
-    const ball = g.contact.diveBall(me);
-    let yaw = d.yaw;
-    if (ball) {
-      const { turn, wait } = ASSIST.dive;
-      const plan = planDive(me.pos, me.vel, d.yaw, ball, turn * ball.assist, wait * ball.assist - (g.simTime - d.at));
-      if (plan.wait > 0) return;
-      yaw = plan.yaw;
+    const low = g.contact.diveBall(me);
+    const floor = g.contact.diveBall(me, true);
+    const help = low ? low.assist : 0;
+    const turn = ASSIST.dive.turn * help;
+    const wait = ASSIST.dive.wait * help - (g.simTime - d.at);
+    let plan = low ? planDive(me.pos, me.vel, d.yaw, low, turn, wait) : { yaw: d.yaw, wait: 0, miss: 0, short: false };
+    let lunge: Lunge | null = null;
+    if (floor && plan.short && plan.miss > CONTACT.pancake.arms) {
+      // past both arms: on one, if the hand gets under the ball, or the arms are well short of it (it may still be scraped up) and that gets nearer
+      const flat = planPancake(me, d.yaw, floor, turn, wait, help);
+      if (flat.miss <= CONTACT.pancake.under / 2 || (plan.miss > g.contact.diveArms(me) + CONTACT.pancake.arms && flat.miss < plan.miss)) {
+        plan = { ...flat, short: true };
+        lunge = lungeAt(flat, floor);
+      }
     }
+    if (plan.wait > 0) return;
     this.diving = null;
     // (no room for the body that way, the boards or a post in it: the platform stays out, on the feet)
-    if (!me.dive(yaw)) return;
+    if (!me.dive(plan.yaw, lunge) && !(lunge && me.dive(plan.yaw))) return;
     // the arms stay out until the get-up, held or not
     me.startAction('pass', g.simTime).held = false;
   }

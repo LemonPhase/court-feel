@@ -4,10 +4,10 @@ import { BOARD_X, BOARD_Z } from '../physics/ball';
 /** how far apart (m) the points on a diver's body are tried: under half the boards' depth, so none slips through them */
 const STEP = PLAYER.diveBody.board;
 
-/** how far ahead of the feet's point (m) a diver of height `H` reaches, `t` s into the dive (`PLAYER.diveBody`) */
-export function diveFront(H: number, t: number): number {
+/** how far ahead of the feet's point (m) a diver of height `H` reaches, `t` s into the dive (`PLAYER.diveBody`), on both arms or on one (`flat`) */
+export function diveFront(H: number, t: number, flat = false): number {
   const B = PLAYER.diveBody;
-  return (t < B.until ? B.reach : B.slide) * H;
+  return (t < (flat ? PLAYER.pancake.until : B.until) ? (flat ? PLAYER.pancake.front : B.reach) : B.slide) * H;
 }
 
 /** a point the boards, the stands' wall, a post or the referee's stand take up */

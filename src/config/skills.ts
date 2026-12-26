@@ -891,8 +891,26 @@ export const CONTACT = {
   /** a ball this close (m) to the middle of the platform or the hands is met at once, not waited for to come nearer: it is in the middle (a dive's control counts from here, `diveOut`) */
   centred: 0.08,
   /**
+   * A pancake (`PLAYER.pancake` is the body's part): one hand flat on the floor, the ball bounces off the back of it. It is what a
+   * dive becomes, yours or the AI's, for a ball that comes down more than `arms` m past the middle of both arms, with time to get a hand
+   * there (your own stays on both arms where they still scrape it up and one hand would miss). MatusGib, 2026-12-26: "your hand needs to be underneath the entire ball". So there is no reach round the hand:
+   * the ball comes down within `under` m of the middle of it, or it is on the floor. `hand` (m): how thick the hand is.
+   * Nobody aims one. It goes up `up` m (between the two, at random; coaches: a passive rebound, lower than off the floor) and on the way
+   * it was going, `carry` of its own speed and `body` of the diver's, turned up to `turn` rad at random, `control` of it where it was meant.
+   */
+  pancake: {
+    arms: 0.2,
+    hand: 0.03,
+    under: 0.08,
+    up: [0.7, 1.3] as [number, number],
+    carry: 0.4,
+    body: 0.15,
+    turn: 0.5,
+    control: 0.2,
+  },
+  /**
    * What a dive does with the ball. Its reach is the platform's (`passRadius`) and `reach` m more: one
-   * arm out, the hand flat on the floor (a pancake). How much of the ball the diver controls falls
+   * arm out at full stretch. Past that, with time to get a hand down flat, it is a `pancake` (and already nearer in, for a ball on the outer half of the arms' reach). How much of the ball the diver controls falls
    * with the square of how far out on the arms it is met (0 in the middle, 1 at the fingertips):
    * controlled, it goes where it was aimed; at full stretch it goes up only `barely` m (between the
    * two, at random) and along the floor the way the dive and the ball were going, `body` of the
@@ -900,7 +918,7 @@ export const CONTACT = {
    * at random. A real dive at the edge of the reach is a scrape: up, but nobody chose where
    * (MatusGib, 2026-11-20: "very inaccurate when diving at close to max reach you should only be
    * able to barely get it up and the direction to be a bit random ... adjusted for the path of
-   * travel"). The numbers are our own judgement, not a measurement. The touch reads Good only with
+   * travel"). The numbers are our own judgement, not a measurement. The touch (on both arms) reads Good only with
    * `good` of the ball or more under control (met within about 0.3 of the way out), Late otherwise:
    * what the player sees is what the ball did.
    */
@@ -912,7 +930,7 @@ export const CONTACT = {
    * hard). Faster than that, the contact sends it the same way, slower: a ball dug off the floor in
    * the back court, or from a dive, does not reach the other side. A free ball over from the back
    * court needs about 11-12 m/s; a pass to the setter about 9-11. Our own estimates (a strong
-   * forearm free ball is 12-15 m/s; a pancake pops the ball up a metre or two).
+   * forearm free ball is 12-15 m/s; a dig from a dive pops the ball up a metre or two).
    */
   passPower: { platform: 15, side: 11, hands: 14, dive: 6, low: 0.7, rebound: 0.3 },
   /**

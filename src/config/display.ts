@@ -1654,6 +1654,18 @@ export const CHARACTER = {
     headLever: 0.36,
   },
   /**
+   * A dive on one arm (`PLAYER.pancake`; the body is in diveMotion.ts). Off men's film, frame by frame (an NAIA final in slow motion
+   * from the side, a libero running sideways, an academy's demonstration at full speed) and what coaches say with it: the arm goes out
+   * along the floor and not down onto it, the hand flat, open and palm down, there before the ball. The other hand is on the floor
+   * under the chest first, its elbow bent, and takes the fall; the arm stays out as the body slides, then both hands push up.
+   *
+   * - `brace`: the other hand starts for the floor this long (s) into it. `from`: how high (body heights) the reaching one starts.
+   * - `hold`: the arm stays out this long (s) after the touch (with no touch until `PLAYER.pancake.stays`).
+   * - `bend`, `roll` (rad): the trunk bends to put that shoulder ahead, and turns onto it, off the propped arm's side.
+   * - `middle`: the ball lands this far along the hand, wrist to fingertips.
+   */
+  pancake: { brace: 0.16, from: 0.3, hold: 0.3, bend: 0.2, roll: 0.2, middle: 0.45 },
+  /**
    * Ducking under the net out wide (`duckMotion.ts`): the top of the head comes under the net's bottom
    * band by `clear` (m). The knees take up to `drop` body heights of it (a deep, running crouch, as low
    * as a pass), the trunk the rest, leaning forward, never more than `lean` rad (the head stays upright,
@@ -1827,8 +1839,9 @@ export const FX = {
    * ball's and a hard spike's). `sound` is the thump's power at each end; the ball squashes `squash` of its
    * diameter on the arms (13 ms on them, measured: it is seen as it leaves); your own camera nods `nod`
    * (rad), drops `drop` (m) and shakes `shake`: the arms take most of it, so far less than a spike's.
+   * A pancake is never softer than `pancake` of the way there: the hand slaps the floor under it.
    */
-  passHit: { soft: 7, hard: 27, sound: [0.35, 1.25] as const, squash: 0.2, nod: 0.012, drop: 0.018, shake: 0.22 },
+  passHit: { soft: 7, hard: 27, sound: [0.35, 1.25] as const, squash: 0.2, nod: 0.012, drop: 0.018, shake: 0.22, pancake: 0.55 },
   shakePerfect: 0.75,
   shakeGood: 0.35,
   shakeBlock: 0.6,

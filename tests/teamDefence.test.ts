@@ -1138,6 +1138,25 @@ describe('running a ball down (Mini Rally)', () => {
   });
 });
 
+describe('a hitter who sets a high ball back over (Mini Rally)', () => {
+  it('the ball is theirs until it is down: they do not let the arms go for a low touch', () => {
+    const t = homeTeam();
+    t.place('offense');
+    const OH = t.team.players.get('OH1')!;
+    t.touch('set', 1, { x: 1, y: 2.2, z: 2 }, { x: OH.pos.x, y: BALL.radius, z: OH.pos.z - 1 }, 5, t.team.players.get('S')!);
+    t.team.setFor = OH;
+    // (the pass: the set is counted on the next step)
+    t.team.touches = 1;
+    t.brain('OH1').hitter!.setOver = t.ball.lastTouch;
+    const low: string[] = [];
+    t.run(2.5, () => {
+      if (t.ball.inPlay && t.ball.vel.y < 0 && t.ball.pos.y < 1) low.push(t.brain('OH1').job);
+    });
+    expect(low.length).toBeGreaterThan(5);
+    expect(new Set(low)).toEqual(new Set(['free']));
+  });
+});
+
 describe('blocking from the net (Mini Rally)', () => {
   /** our right-side blocker starts `off` m off the net as their outside is set; returns how far off the net it was when it went up (NaN: it never did) */
   const blockFrom = (off: number) => {
