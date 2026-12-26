@@ -701,9 +701,28 @@ export const AI = {
    * can get under it: within `maxRun` m, at no more than `pace` x their top speed. A float serve comes
    * down through head height a couple of metres in front of where it would be dug, so the passer steps
    * up to it and takes it high (legal: FIVB rule 9.2.3.2 lets a team's first hit touch the body more
-   * than once in one action). Harder or further balls take the platform.
+   * than once in one action). Harder or further balls take the platform. (`pace` was 0.6: with the hands the better way to
+   * take a float, `CONTACT.firstTouch.floatOn`, a passer hurries a little more to be under one)
+   * It is met anywhere from `low` body heights (out of a squat) up to standing height, where it is the least way to go; `lower` m of a run
+   * further is worth it to take it standing (looked at in `looks` steps between the two).
+   * A float serve is decided at the toss, by its kind: `floats` of the passers mean to take it with the hands, and only they step up
+   * for it (`sit.floatUp`). Up there they do (`up`: harder balls, further and faster than the others would for one), forwards or back
+   * under one that is over them: nobody steps up and then goes back more than `up.back` m to take it on the platform after all.
+   * One too flat and quick for that is met where they stand, up to `up.chest` body heights: the open hands. Their timing is `up.press` x as far
+   * off as with the platform (a ball that floats is hard to time with the fingers): the AI passes floats about as well as it did before it used them
+   * (84% in system, 83% before; at 1.15 it was 86%).
    */
-  overhand: { share: 0.7, maxSpeed: 15, maxRun: 2.6, pace: 0.6 },
+  overhand: {
+    share: 0.5,
+    maxSpeed: 15,
+    maxRun: 2.6,
+    pace: 0.8,
+    low: 0.93,
+    lower: 0.25,
+    looks: 4,
+    floats: { float: 0.9, jumpFloat: 0.8, jump: 0 } as Record<ServeKind, number>,
+    up: { maxSpeed: 18, maxRun: 3.6, pace: 1, back: 0.3, chest: 0.88, press: 1.4 },
+  },
   /**
    * an AI defender runs at a ball and dives for it when the platform would need over `late` x their
    * top speed to get there in time and it is over `minDist` m away (closer, the platform swings out to it).
@@ -791,7 +810,10 @@ export const AI = {
    *   `backUpKeep` m) to back it up (not when it is the user's ball: nobody steps at a ball that
    *   is yours). Before that, their server's toss for a jump serve is read: the three passers
    *   step `jumpBack` m back for it (a jump serve comes in hard and deep, and it is easier to
-   *   move forward to a ball than back; the size is inferred);
+   *   move forward to a ball than back; the size is inferred). One for a float, and those who mean to take it
+   *   high with the hands (`AI.overhand`) step `floatUp` m up, before it drops: less for a standing float, which can come
+   *   down deep (1.3 m up had them walking more than 1 m back under one in twenty), more for a jump float, flat and
+   *   short of them (the sizes are measured on rallies);
    * - `ourFirstBall`: the back row follows the pass, `follow` of the way towards where it comes
    *   down (at most `followMax` m); called out of system, the hitters wait `outDeep` m deeper for
    *   the high ball (a full approach);
@@ -808,6 +830,7 @@ export const AI = {
     frontMax: 3.9,
     serveRead: 0.35,
     jumpBack: 1.0,
+    floatUp: { float: 0.8, jumpFloat: 1.3, jump: 0 } as Record<ServeKind, number>,
     backUp: 0.3,
     backUpMax: 1.5,
     backUpKeep: 1.5,

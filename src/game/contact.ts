@@ -35,7 +35,7 @@ import {
   type FirstTouchRead,
   type PassSpread,
 } from './firstTouch';
-import { atArms, comesAt, digFall, highDig, type HighDig } from './digForm';
+import { atArms, comesAt, digFall, fromHands, handsFall, highDig, type HighDig } from './digForm';
 import { offNet, passZone } from './passZone';
 import { oneHandBall, oneHandKind } from './oneHand';
 import { highMiss, setPressure, setSpread } from './setFlight';
@@ -291,7 +291,6 @@ export function blockHands(a: Athlete): { x: number; top: number } {
   const { hipY } = dimsFor(a.height);
   return { x: a.pos.x + a.reachX, top: a.pos.y + hipY + (a.standReach + BLOCK.reachTop - hipY) * Math.cos(sideLean(a)) };
 }
-
 export class ContactSystem {
   constructor(private host: ContactHost) {}
 
@@ -881,7 +880,7 @@ export class ContactSystem {
   /** how far a ball at `b` is from arms at `Q` (m): less, for one under them (forgiving for low digs) */
   private fromArms(Q: V3, b: V3): number {
     const dy = b.y - Q.y;
-    return Math.hypot(b.x - Q.x, dy * (dy < 0 ? 0.6 : 1), b.z - Q.z);
+    return Math.hypot(b.x - Q.x, dy * (dy < 0 ? CONTACT.lowReach : 1), b.z - Q.z);
   }
 
   /** how far `a`'s arms reach a ball on the feet (m): a hard-driven one gives a little more (a lunge), the same for everyone */
@@ -918,6 +917,65 @@ export class ContactSystem {
   /** how much further (m) than the arms alone the aim assist lets `a`'s platform reach */
   passHelp(a: Athlete): number {
     return this.host.aimAssist(a) * 0.25;
+  }
+
+  /** how far `a`'s hands reach a first ball (m): as a set's, with the platform's help */
+  private handsReach(a: Athlete): number {
+    return this.passReach(a) + CONTACT.setRadius - CONTACT.passRadius;
+  }
+
+  /** a first ball: from their side, off a block, or a drill's feed from over there. Our own second ball is bumped or set */
+  private firstBall(a: Athlete): boolean {
+    const lt = this.host.ball.lastTouch;
+    return !lt || lt.side !== a.side || lt.kind === 'block';
+  }
+
+  /**
+   * Whether the ball on its way is one for `a`'s hands, not the platform (`CONTACT.handsPass`): on the feet and running on
+   * as now, it goes by nearer the middle of the hands, over the chin, and slow enough for fingers. `now`: they are going out to it already.
+   */
+  takesHands(a: Athlete, now: boolean): boolean {
+    const h = this.host;
+    const K = CONTACT.handsPass;
+    if (!this.ballIncoming(a) || !this.firstBall(a)) return false;
+    const pred = h.ball.ensurePrediction(h.env);
+    const at = this._next;
+    const hands = this.handsPoint(a, this._p);
+    const f = dirFromYaw(a.yaw, _f);
+    const bp = h.ball.pos;
+    // (in them already: it stays theirs while it is over the chin)
+    if (now && bp.y - a.pos.y >= K.chin * a.height && fromHands(hands, bp) <= this.handsReach(a)) return h.ball.speed() < K.gone;
+    let over = Infinity;
+    let met = 0;
+    let under = Infinity;
+    for (let u = 0; u <= K.look; u += 1 / SIM.hz) {
+      // (down: what it does after the bounce is nobody's first ball)
+      if (pred.landT >= 0 && h.simTime + u >= pred.landT) break;
+      pred.posAt(h.simTime + u, at);
+      at.x -= a.vel.x * u;
+      at.z -= a.vel.z * u;
+      const up = (at.y - a.pos.y) / a.height;
+      if (up >= K.chin) {
+        const d = fromHands(hands, at);
+        if (d < over) {
+          over = d;
+          met = u;
+        }
+      }
+      // (a platform is out in front: past there the ball has gone by it)
+      if (up <= CONTACT.platformTop && (at.x - a.pos.x) * f.x + (at.z - a.pos.z) * f.z >= CONTACT.sideFwd) {
+        const arms = this.fromArms(this.platformPoint(a, this._q, at), at);
+        under = Math.min(
+          under,
+          arms,
+          this.fromArms(this.sidePlatformPoint(a, 1, this._q), at),
+          this.fromArms(this.sidePlatformPoint(a, -1, this._q), at),
+        );
+      }
+    }
+    const v = pred.velAt(h.simTime + met, this._b);
+    if (over === Infinity || Math.hypot(v.x, v.y, v.z) >= K.gone) return false;
+    return over / this.handsReach(a) < under / this.passReach(a) + (now ? K.stick : 0);
   }
 
   /** setter's hands point (ball centre at contact) */
@@ -1014,13 +1072,15 @@ export class ContactSystem {
     return a.state === 'air' ? { drift: a.speed, vy: a.vel.y } : undefined;
   }
 
-  /** E held / tapped: resolve a forearm pass when the ball reaches the platform */
+  /** E held / tapped: resolve a pass when the ball reaches the platform, or the hands (`takesHands`) */
   tryPass(a: Athlete, act: Action): boolean {
     const h = this.host;
     if (!this.ballIncoming(a)) return false;
     const ball = h.ball;
     const bp = ball.pos;
-    const hands = act.form === 'hands';
+    if (act.auto) act.form = a.state !== 'dive' && this.takesHands(a, act.form === 'hands') ? 'hands' : 'platform';
+    // (too hard for the fingers, however it was meant: a reflex, off the open hands)
+    const hands = act.form === 'hands' && ball.speed() < CONTACT.handsPass.gone;
     // a ball off the other team's block (our attack came back): our cover is digging it
     const covered = ball.lastTouch?.kind === 'block' && ball.lastTouch.side !== a.side;
     // (a ball that came back softly off their hands, recycled, is the easy one; anything else off
@@ -1030,7 +1090,8 @@ export class ContactSystem {
     const diving = a.state === 'dive';
     // (a dive reaches further with one arm out, `CONTACT.diveOut.reach`; the hands and the platform get the same help)
     const r = this.passReach(a) + (hands ? CONTACT.setRadius - CONTACT.passRadius : 0) + (diving ? CONTACT.diveOut.reach : 0);
-    const dist = (Q: THREE.Vector3, b: V3 = bp) => this.fromArms(Q, b);
+    // (the hands do not reach down, `CONTACT.lowReach`)
+    const dist = (Q: THREE.Vector3, b: V3 = bp) => (hands ? fromHands(Q, b) : this.fromArms(Q, b));
     let d = dist(P);
     let form: PassForm = diving ? 'dive' : hands ? 'hands' : 'platform';
     let beside: 1 | -1 = 1;
@@ -1054,7 +1115,11 @@ export class ContactSystem {
         form = 'high';
       }
     }
-    if (d > r || (!hands && up > (form === 'high' ? HD.top : 0.75))) {
+    const chin = CONTACT.handsPass.chin;
+    const past = hands
+      ? up < chin
+      : up > (form === 'high' ? HD.top : CONTACT.platformTop) || (!!act.handsOnly && form !== 'high' && !diving);
+    if (d > r || past) {
       act.minD = 1e9;
       return false;
     }
@@ -1101,8 +1166,16 @@ export class ContactSystem {
       }
       if (form === 'high' || d <= CONTACT.centred) late = 0;
       else if (after > r || next.y < BALL.radius) return false;
-    } else if (d < act.minD - 1e-4 && d > CONTACT.centred && !lands) {
-      act.minD = d;
+    } else if (
+      // (the same step asked twice, a player the AI plays for: they have moved in between, the ball has not gone past)
+      (d <= act.minD || act.minAt === h.simTime) &&
+      d > CONTACT.centred &&
+      !lands &&
+      // (nor waited for once it is about to drop under the chin: it is taken while the fingers still get under it)
+      !(hands && up + v.y / SIM.hz / a.height < chin)
+    ) {
+      act.minD = Math.min(d, act.minD);
+      act.minAt = h.simTime;
       return false;
     }
     const t = h.simTime;
@@ -1116,25 +1189,26 @@ export class ContactSystem {
     const perfectW = lerp(TIMING.passPerfect, TIMING.digPerfect, fast);
     const goodW = lerp(TIMING.passGood, TIMING.digGood, fast);
     const diff = lead - idealLead;
+    const what = hands ? 'Hands' : 'Platform';
     if (lead < 0.05) {
       grade = 'Late';
-      note = 'Platform late';
+      note = `${what} late`;
     } else if (Math.abs(diff) <= perfectW) grade = 'Perfect';
     else if (Math.abs(diff) <= goodW) grade = 'Good';
     else {
       grade = diff < 0 ? 'Late' : 'Early';
-      note = diff < 0 ? 'Platform late' : 'Platform early';
+      note = `${what} ${diff < 0 ? 'late' : 'early'}`;
     }
     if (dBest > r * 0.6) {
       grade = downgrade(grade, false);
-      note = note || 'Off the platform';
+      note = note || (hands ? 'Off the hands' : 'Off the platform');
     }
     const dig = incoming > 14;
     if ((form === 'side' || form === 'high') && grade === 'Perfect') grade = 'Good';
     // a dive is about getting there at all: Good only when the ball is mostly under control (see
     // `diveOut`), a scrape is late
     if (form === 'dive') grade = diveControl(diveEdge(dBest, r)) >= CONTACT.diveOut.good ? 'Good' : 'Late';
-    // the hands can't hold a hard ball
+    // the fingers give on a hard ball
     if (form === 'hands' && incoming > CONTACT.handsMaxSpeed) grade = downgrade(grade, false);
     // where it was met, in the digger's own frame (shares of their height)
     const right = rightFromYaw(a.yaw, _r);
@@ -1153,9 +1227,9 @@ export class ContactSystem {
     // (below Pro the AI gets to the user's hard spike, but shanks a lot of them: the digger's level, `AI.userSpikeShank`)
     const lt = ball.lastTouch;
     if (dig && !a.isUser && lt?.kind === 'spike' && lt.athlete?.isUser) pShank = Math.max(pShank, a.ai.userSpikeShank);
-    if (form === 'platform' || form === 'side' || form === 'high') {
+    if (form !== 'dive') {
       const ahead = dirFromYaw(a.yaw, _f);
-      act.fall = digFall({
+      const reach = {
         lat,
         up,
         fwd: ((bp.x - a.pos.x) * ahead.x + (bp.z - a.pos.z) * ahead.z) / a.height,
@@ -1164,7 +1238,8 @@ export class ContactSystem {
         runFwd: a.vel.x * ahead.x + a.vel.z * ahead.z,
         arms,
         own: spread2(Math.round(t * SIM.hz), Math.round(bp.x * SIM.hz), 0),
-      });
+      };
+      act.fall = form === 'hands' ? handsFall(reach) : digFall(reach);
       a.passed(t, incoming, act.fall, lat * a.height);
     }
     if (h.rand() < pShank) {
@@ -1174,12 +1249,12 @@ export class ContactSystem {
     }
     const moving = clamp01(Math.hypot(a.vel.x, a.vel.z) / a.stats.approachSpeed);
     // how hard the ball is to pass, and the pass's draw from its aim (`CONTACT.firstTouch`)
-    const read = this.firstTouchRead(a, form, dBest / r);
+    const read = this.firstTouchRead(a, act, form, dBest / r);
     const hardness = firstTouchDifficulty(read);
     const sp = passSpread(grade, hardness, ballDifficulty(read), a.stats.ballControl, form, normals(h.rand), this._spread);
     const to = h.passTarget(a);
-    // (off an elbow it goes up, not to the setter)
-    const pops = arms === 'wing' && to.z * a.side > 0 ? HD.stays : 0;
+    // (off an elbow, or a reflex off the open hands, it goes up, not to the setter)
+    const pops = to.z * a.side <= 0 ? 0 : arms === 'wing' ? HD.stays : arms === 'hands' ? lerp(HD.open[0], HD.open[1], h.rand()) : 0;
     const T = { ...to, x: lerp(to.x, bp.x, pops), z: lerp(to.z, bp.z, pops) };
     const target = { x: T.x, y: T.y, z: T.z };
     const out = { x: 0, y: 0, z: 0 };
@@ -1233,6 +1308,7 @@ export class ContactSystem {
       target.x = T.x + k * sp.side;
       target.z = T.z + a.side * k * sp.depth;
     }
+    if (form === 'hands') ball.cradle((ball.pos.y - a.pos.y) / a.height);
     ball.hit(out, this._w, 0, t);
     ball.lastTouch = { athlete: a, kind: dig ? 'dig' : 'pass', t, side: a.side };
     a.lastTouchT = t;
@@ -1260,7 +1336,7 @@ export class ContactSystem {
   }
 
   /** what a passer meets (`FirstTouchRead`): the ball as it comes and the touch `a` makes, met `off` of the way out on the arms */
-  private firstTouchRead(a: Athlete, form: PassForm, off: number): FirstTouchRead {
+  private firstTouchRead(a: Athlete, act: Action, form: PassForm, off: number): FirstTouchRead {
     const ball = this.host.ball;
     const v = ball.vel;
     const w = ball.state.w;
@@ -1282,6 +1358,7 @@ export class ContactSystem {
       low,
       form,
       off,
+      open: act.high === 'hands',
     };
   }
 
@@ -1471,6 +1548,26 @@ export class ContactSystem {
     if (c.at.z * a.side <= 0 && !this.overTape(c.at, a.side)) return false;
     const near = Math.hypot(c.at.x - a.pos.x, c.at.z - a.pos.z) < 2.5;
     return near && friendly;
+  }
+
+  /**
+   * Should the right button take the ball with the hands (`CONTACT.handsPass`, LemonPhase's rule in #235): a first ball coming
+   * down through `a`'s hands' height, off the net? Asked after `wantsSet`: a ball from our own side, or a drill's feed, is
+   * a set. Near the net it is a block.
+   */
+  wantsHands(a: Athlete): boolean {
+    const h = this.host;
+    const K = CONTACT.handsPass;
+    if (a.state !== 'ground' && a.state !== 'land') return false;
+    if (a.pos.z * a.side <= K.netClear || !this.ballIncoming(a) || h.ball.dead) return false;
+    const lt = h.ball.lastTouch;
+    if (!lt || lt.kind === 'feed' || !this.firstBall(a)) return false;
+    if (lt.kind === 'serve') return true;
+    const pred = h.ball.ensurePrediction(h.env);
+    const t = pred.descendThrough(a.pos.y + a.height + HANDS_UP, h.simTime);
+    if (t < 0 || t - h.simTime > CONTACT.setLook) return false;
+    const at = pred.posAt(t, this._b);
+    return at.z * a.side > K.netClear && Math.hypot(at.x - a.pos.x, at.z - a.pos.z) < K.near;
   }
 
   /** over their side of the net and no ball for one hand there: met where it is, it is theirs */

@@ -115,10 +115,17 @@ describe('a flashback in the Mini Rally (#62)', () => {
   it('a point lost since the moment you pick is taken back', () => {
     const game = headlessGame('rally', 'OH', 3);
     const mode = game.mode as MiniRally;
-    for (let f = 0; f < 60 * 90 && mode.scoreHome + mode.scoreAway === 0; f++) game.frame();
+    let served = 0;
+    for (let f = 0; f < 60 * 90 && mode.scoreHome + mode.scoreAway === 0; f++) {
+      game.frame();
+      const lt = game.sim.ball.lastTouch;
+      if (lt?.kind === 'serve') served = lt.t;
+    }
     expect(mode.scoreHome + mode.scoreAway).toBe(1);
+    // (the middle of the rally, however long it was)
+    const during = (served + game.sim.simTime) / 2;
     for (let f = 0; f < 60; f++) game.frame();
-    rewind(game, 5);
+    rewind(game, game.sim.simTime - during);
     expect([mode.scoreHome, mode.scoreAway]).toEqual([0, 0]);
     expect(game.sim.ballLive).toBe(true);
   }, 60_000);
@@ -160,7 +167,8 @@ describe('a flashback in the Mini Rally (#62)', () => {
   it('a button down at that moment and up now is let go: your hands do not stay up in a block', () => {
     const game = headlessGame('rally', 'OH', 3);
     const me = game.seat.athlete;
-    for (let f = 0; f < 60 * 6; f++) game.frame();
+    // (before the serve: with one on its way to a passer the button is the hands, `ContactSystem.wantsHands`)
+    for (let f = 0; f < 60 * 5.5; f++) game.frame();
     const idle = { ...game.seat.intent, pressed: [], released: [], held: [], keys: [] };
     game.frame({ ...idle, pressed: ['block'], held: ['block', 'set'] });
     expect(me.action?.kind).toBe('block');

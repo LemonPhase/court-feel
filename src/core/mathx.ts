@@ -109,3 +109,18 @@ export const _v2 = new THREE.Vector3();
 export const _v3 = new THREE.Vector3();
 export const _q1 = new THREE.Quaternion();
 export const _q2 = new THREE.Quaternion();
+
+/**
+ * Through the touch without a stop: from `a` (at `t0` s, before it) by way of `b` at the touch to `c` (at
+ * `t1` s). `go`: how much of the whole way's pace it has as it goes through (0: it rests there)
+ */
+export function through(t: number, t0: number, a: number, b: number, t1: number, c: number, go: number): number {
+  if (t <= t0) return a;
+  if (t >= t1) return c;
+  // (no faster through the middle than either side of it can take without going past its ends)
+  const most = 2.5 * Math.min(Math.abs(b - a) / -t0, Math.abs(c - b) / t1);
+  const v = (c - b) * (b - a) <= 0 ? 0 : clamp((go * 1.25 * (c - a)) / (t1 - t0), -most, most);
+  const [u, from, to, v0, v1, span] = t < 0 ? [(t - t0) / -t0, a, b, 0, v, -t0] : [t / t1, b, c, v, 0, t1];
+  const [u2, u3] = [u * u, u * u * u];
+  return from + (to - from) * (3 * u2 - 2 * u3) + span * (v0 * (u3 - 2 * u2 + u) + v1 * (u3 - u2));
+}

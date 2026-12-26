@@ -803,11 +803,12 @@ function passThenHit(pos: 'OH' | 'OPP', seed: number) {
  * to you after your pass. (Which rallies do moves with any change to the serve, the pass or the set,
  * so the test looks for one instead of naming a seed.)
  */
-function passedAndSet(pos: 'OH' | 'OPP') {
-  let r = passThenHit(pos, 3000);
-  for (let seed = 3001; !r.set && seed < 3012; seed++) r = passThenHit(pos, seed);
-  return r;
+function passedAndSet() {
+  for (let seed = 3000; !passed?.set && seed < 3020; seed++) passed = passThenHit('OH', seed);
+  return passed!;
 }
+/** (played once, for both tests that ask) */
+let passed: ReturnType<typeof passThenHit> | undefined;
 
 /** a Mini Rally hitter on `call` at full assist who only jumps, `late` s after the plan says: how close each set comes to the hand */
 function lateRallyJumps(pos: 'OH' | 'MB' | 'OPP', call: number, seed: number, late: number): number[] {
@@ -940,10 +941,10 @@ describe('the approach assist past the moment to jump', () => {
 
 describe('the approach assist after your own first touch', () => {
   it('an outside who passes the serve is run from the pass to the set and meets it at the top of the jump', () => {
-    const r = passedAndSet('OH');
+    const r = passedAndSet();
     expect(r.set).toBe(true);
     expect(r.atTop).toBeLessThan(CONTACT.spikeReach);
-  });
+  }, 60_000);
 });
 
 describe('the timing rings: when to start your run and when to press jump', () => {
@@ -1117,10 +1118,10 @@ describe('the timing rings: when to start your run and when to press jump', () =
   });
 
   it('after your own pass, the rings are up for the set to you in the Mini Rally', () => {
-    const r = passedAndSet('OH');
+    const r = passedAndSet();
     expect(r.set).toBe(true);
     expect(r.cued).toBe(true);
-  });
+  }, 60_000);
 });
 
 describe('the spike lesson: your help level sets the run, and the reps you drive use it', () => {

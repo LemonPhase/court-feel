@@ -295,6 +295,24 @@ const BACK: Fall = {
   ],
 };
 
+/**
+ * The step back of one who took the ball with the hands. The ball did not hit him, his weight was only going that way: he stays tall
+ * and upright over it, and it is a short one
+ */
+const BACK_TALL: Fall = {
+  ...BACK,
+  save: [
+    [0.08, 0, 0.485, -0.01, -0.02, 0, 0, -0.02, 0, 0, 0],
+    [0.2, 0, 0.468, -0.02, -0.05, 0, 0, -0.05, 0, 0, 0],
+    [0.32, 0, 0.462, -0.03, -0.08, 0, 0, -0.09, 0, 0, 0],
+    [0.46, 0, 0.466, -0.03, -0.1, 0, 0, -0.13, 0, 0, 0],
+    [0.62, 0, 0.474, -0.02, -0.1, 0, 0, -0.16, 0, 0, 0],
+    [0.82, 0, 0.482, -0.01, -0.09, 0, 0, -0.18, 0, 0, 0],
+    [1.0, 0, 0.485, 0, -0.08, 0, 0, -0.18, 0, 0, 0],
+    [1.5, 0, 0.49, 0, -0.08, 0, 0, -0.18, 0, 0, 0],
+  ],
+};
+
 /** forward, over a ball met low in front: onto a knee and up again, or down onto both knees and the hands */
 const FRONT: Fall = {
   on: [0.05, 0.26],
@@ -328,6 +346,48 @@ const FRONT: Fall = {
 
 const FALLS: Record<DigFall['way'], Fall> = { side: SIDE, back: BACK, front: FRONT };
 
+/**
+ * Out of a ball taken with the hands the trunk stays upright under it: a knee on the floor to a short one, up off it as the ball is
+ * well on its way; a side lunge to a wide one, the trunk over the near leg and up off it again. (By eye off the same film as `CHARACTER.fingers`)
+ */
+const KNEE: Fall = {
+  on: [0, 0.3],
+  off: [
+    [0.72, 1.2],
+    [0.72, 1.2],
+  ],
+  save: [
+    [0, 0, 0.29, 0.07, 0, 0, 0, -0.1, 0, 0, 0],
+    [0.14, 0, 0.266, 0.09, -0.06, 0, 0, -0.1, 0, 0, 0],
+    [0.24, 0, 0.262, 0.1, -0.1, 0, 0, -0.1, 0, 0, 0],
+    [0.42, 0, 0.262, 0.11, -0.12, 0, 0, -0.12, 0, 0, 0],
+    [0.6, 0, 0.268, 0.11, -0.18, 0, 0, -0.14, 0, 0, 0],
+    [0.8, 0, 0.34, 0.09, -0.24, 0, 0, -0.18, 0, 0, 0],
+    [1.0, 0, 0.44, 0.04, -0.16, 0, 0, -0.16, 0, 0, 0],
+    [1.24, 0, 0.49, 0, -0.08, 0, 0, -0.12, 0, 0, 0],
+    [1.5, 0, 0.5, 0, -0.06, 0, 0, -0.1, 0, 0, 0],
+  ],
+  floor: [],
+};
+const LUNGE: Fall = {
+  on: [0, 0.2],
+  off: [
+    [0.42, 0.9],
+    [0.42, 0.9],
+  ],
+  save: [
+    [0, -0.05, 0.38, 0.03, 0.02, -0.14, 0, -0.08, 0.04, 0, 0],
+    [0.14, -0.05, 0.37, 0.02, -0.04, -0.14, 0, -0.1, 0.04, 0, 0],
+    [0.3, -0.05, 0.38, 0.02, -0.08, -0.13, 0, -0.12, 0.05, 0, 0],
+    [0.56, -0.09, 0.43, 0.01, -0.08, -0.05, 0, -0.12, 0.02, 0, 0],
+    [0.8, -0.12, 0.47, 0, -0.08, 0, 0, -0.1, 0, 0, 0],
+    [1.2, -0.12, 0.5, 0, -0.06, 0, 0, -0.1, 0, 0, 0],
+  ],
+  floor: [],
+};
+const HANDS_FALLS: Record<DigFall['way'], Fall> = { side: LUNGE, back: BACK_TALL, front: KNEE };
+const fallOf = (f: DigFall): Fall => (f.hands ? HANDS_FALLS : FALLS)[f.way];
+
 export const newFallPose = (): FallPose => ({
   lat: 0,
   y: 0,
@@ -347,7 +407,7 @@ export const toFloor = (amount: number): 0 | 1 => (amount >= PLAYER.digFall.down
 
 /** the body `t` s after the touch on its way out of a dig, into `out`; returns how much of the body it has (0..1) */
 export function fallPose(f: DigFall, t: number, out: FallPose): number {
-  const F = FALLS[f.way];
+  const F = fallOf(f);
   const k = toFloor(f.amount);
   const rows = k ? F.floor : F.save;
   const at = (col: number) => curve(rows, t, col);
@@ -371,7 +431,7 @@ export function fallPose(f: DigFall, t: number, out: FallPose): number {
 
 /** how long after the touch a fall of `amount` has the body (s) */
 export function fallTime(f: DigFall): number {
-  return FALLS[f.way].off[toFloor(f.amount)][1];
+  return fallOf(f).off[toFloor(f.amount)][1];
 }
 
 /**
@@ -432,8 +492,11 @@ export function fallFeet(
       if (t > up) [back.fwd, front.fwd] = [-0.03 * H, 0];
     } else {
       const to = -G.back * f.amount;
+      // (out of a ball taken with the hands: `BACK_TALL`)
       if (t > F.first) {
-        back.fwd = moved + lerp(back.fwd - moved, to - F.back * H, much);
+        back.fwd = moved + lerp(back.fwd - moved, to - F.back * (f.hands ? F.hands : 1) * H, much);
+        // (his weight comes down on it: flat)
+        back.heel = 0;
         under(back);
       }
       if (t > F.second) {

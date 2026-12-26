@@ -1,5 +1,5 @@
 import { CONTACT, PLAYER, SIM } from '../config';
-import { clamp01, smoothstep } from '../core/mathx';
+import { clamp, clamp01, lerp, smoothstep } from '../core/mathx';
 
 // A dig that is not on the platform in front: which of the three ways a hard ball above it is played
 // (`CONTACT.highDig`), and whether a defender keeps their feet through a dig (`PLAYER.digFall`).
@@ -45,6 +45,39 @@ export interface DigFall {
   amount: number;
   side: 1 | -1;
   off?: number;
+  /** out of a ball taken with the hands: the trunk upright under it */
+  hands?: boolean;
+}
+
+interface Point {
+  x: number;
+  y: number;
+  z: number;
+}
+
+/**
+ * How far a ball at `b` is (m) from hands at `hands` for a first ball. The legs take them down to it, a squat to a knee on
+ * the floor: under their own height only `CONTACT.handsPass.squat` of the way counts
+ */
+export function fromHands(hands: Point, b: Point): number {
+  const dy = b.y - hands.y;
+  return Math.hypot(b.x - hands.x, dy < 0 ? dy * CONTACT.handsPass.squat : dy, b.z - hands.z);
+}
+
+/** how a passer goes out of a ball taken with the hands, met there (body heights, in their own frame) as they ran like that (m/s): `PLAYER.handsFall` */
+export function handsFall(d: Pick<DigReach, 'lat' | 'up' | 'fwd' | 'runLat' | 'runFwd' | 'own'>): DigFall {
+  const F = PLAYER.handsFall;
+  const low = smoothstep(F.low[0], F.low[1], d.up);
+  const back = F.back * Math.min(1, smoothstep(F.behind[0], F.behind[1], d.fwd) + F.run * Math.max(0, -d.runFwd)) * lerp(F.tall, 1, low);
+  const under = smoothstep(F.under[0], F.under[1], d.up) * F.some * (1 + d.own);
+  const front = low * (F.knee * Math.max(smoothstep(F.short[0], F.short[1], d.fwd), under) - F.on * Math.max(0, d.runFwd));
+  const over = low * F.lunge * smoothstep(F.wide[0], F.wide[1], Math.abs(d.lat));
+  const most = Math.max(over, back, front);
+  const way: FallWay = most === over ? 'side' : most === back ? 'back' : 'front';
+  // (only a body with its weight behind it goes to the floor)
+  const top = way === 'back' ? 1 : F.saved;
+  const amount = most > PLAYER.digFall.least ? clamp(most + F.own * d.own, 0, top) : 0;
+  return { way, amount, side: d.lat < 0 ? -1 : 1, hands: true };
 }
 
 /** the dig, for `digFall`: where it is met (body heights, in the defender's own frame), how fast it came and how they ran (m/s) */

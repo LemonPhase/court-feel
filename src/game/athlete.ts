@@ -107,6 +107,8 @@ export interface Action {
   note: string;
   /** closest ball distance seen so far by a zone contact (pass/set) */
   minD: number;
+  /** when that was last looked at (s, sim time) */
+  minAt?: number;
   /** swing power 0..1 from how long the wind-up was held */
   charge: number;
   /** an AI serve: how hard it is hit (m/s off the hand), in place of what the grade and the body give */
@@ -130,6 +132,10 @@ export interface Action {
   pressure: number;
   /** a pass: the form it is played with (the AI picks overhand; the contact finds a side, high or diving touch) */
   form: PassForm;
+  /** a pass: the ball says whether it is the platform or the hands, up to the touch (the player's pass button: `ContactSystem.takesHands`) */
+  auto?: boolean;
+  /** a pass: the hands and nothing else (the player's right button): a ball under the chin goes by */
+  handsOnly?: boolean;
   /** a dig: how the digger goes out of it (`PLAYER.digFall`; null: up again, like out of any pass) */
   fall?: DigFall | null;
   /** a dig over the platform: which arms had it */
@@ -306,6 +312,8 @@ export class Athlete {
   low = 0;
   /** the ball on its way is this AI player's to pass or dig: only then do the arms go to a hard one before the press (set by the AI; the animator only) */
   sent = false;
+  /** the ball on its way is one for the hands (the AI's choice; for the player, what the pass button would pick now: the animator only, the body waits for it higher) */
+  sentHands = false;
   /** a ball is in play, 0..1 (set by the game; the animator's ready stance: `CHARACTER.loose`, no effect on movement) */
   alert = 0;
   /** how far above the hands' spot the arms go up for the ball now coming (m; an AI setter's tight pass, `CONTACT.setReachUp`; the animator only) */

@@ -146,8 +146,8 @@ describe('a hard ball over the platform (`CONTACT.highDig`)', () => {
     expect(a.down).toBeLessThan(CONTACT.highDig.stands);
   });
 
-  it('a chicken wing goes up, over the digger, and not to the setter: a ball the open hands take goes on to where it was meant for', () => {
-    /** how far off where it was met a ball comes down again to the same height, and how high it goes over it (m) */
+  it('a chicken wing goes up, over the digger, and not to the setter: a ball the platform takes goes on to where it was meant for', () => {
+    /** how far towards the net (the setter) it is sent, how far off it comes down again to the height it was met at, and how high it goes over that (m) */
     const flight = (at: Dig['at'], stand = false) => {
       let v: THREE.Vector3 | null = null;
       const e = dig({ at, stand, watch: 0.03 }, (t, view) => {
@@ -155,15 +155,15 @@ describe('a hard ball over the platform (`CONTACT.highDig`)', () => {
       })!;
       expect(v).not.toBeNull();
       const over = v!.y / 9.81;
-      return { note: e.note, far: Math.hypot(v!.x, v!.z) * 2 * over, high: (v!.y * over) / 2 };
+      return { form: e.form, note: e.note, on: e.point.z - e.target.z, far: Math.hypot(v!.x, v!.z) * 2 * over, high: (v!.y * over) / 2 };
     };
-    const hands = flight([0, 0.62 * H]);
-    expect(hands.note).toBe('Overhand dig');
+    const arms = flight([0, 0.4 * H]);
+    expect(arms.form).toBe('platform');
     for (const side of [-0.42, 0.42]) {
       const wing = flight([side, 0.76 * H], true);
       expect(wing.note).toBe('Chicken wing');
       expect(wing.high).toBeGreaterThan(1.5);
-      expect(wing.far).toBeLessThan(hands.far * 0.75);
+      expect(wing.on).toBeLessThan(arms.on * 0.75);
       expect(wing.far).toBeLessThan(wing.high * 2);
     }
   });

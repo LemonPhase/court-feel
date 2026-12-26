@@ -590,7 +590,7 @@
       "unit": ["gameplay", "settings"]
     },
     "PLAYER": {
-      "unit": ["defenceForms", "greenBite", "jumpSet", "middleBlock", "playbook", "playerServe", "wingBlock"],
+      "unit": ["defenceForms", "greenBite", "handReceive", "jumpSet", "middleBlock", "playbook", "playerServe", "wingBlock"],
       "trace": ["free/OH/good"],
       "note": "Measured: with every number of the section moved by 2%, this is the first run of the trace to play differently. Others may too: the comparison explains only the first."
     },
@@ -615,6 +615,7 @@
         "firstTouch",
         "float",
         "gameplay",
+        "handReceive",
         "menu",
         "playerServe",
         "reception",
@@ -705,7 +706,7 @@
       "manual": "How each venue is drawn, lit and sounds. The unit test holds only which venues have an open sky and which a silent crowd, and the trace played and drew the same with every number changed: a person looks at each venue and listens."
     },
     "CHARACTER": {
-      "unit": ["character"],
+      "unit": ["character", "handBody"],
       "trace": ["free/OH/good"],
       "note": "Measured: with every number of the section moved by 2%, this is the first run of the trace that is drawn or shown differently (the play is the same). Others may too: the comparison explains only the first."
     },
