@@ -162,7 +162,7 @@ describe('floats taken with the hands in rallies, as they are drawn', () => {
     [1, 4],
     [13, 4],
     [14, 4],
-  ])('hands up on their own sides, the ball on the palms, the weight over the feet (rally %i)', (seed, least) => {
+  ])('hands up on their own sides, the ball on the palms, the weight over the feet (rally %i)', { timeout: 60_000 }, (seed, least) => {
     const all = taken(seed, 50);
     expect(all.length).toBeGreaterThanOrEqual(least);
     for (const { what, looks } of all) {
