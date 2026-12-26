@@ -383,7 +383,7 @@ export const AI = {
    * Tips and roll shots that are meant (src/ai/softSpot.ts). A hitter with no open spot for a hard
    * swing looks for one behind the block, `take` of the time, and tips when the quickest digger
    * misses it by `open` s or more, counting everyone at full speed from a standing start (measured, all-AI
-   * at Pro: 40% of those score, 18% of the ones within 0.05 s of being reached, 5% of the rest). `eye`: how often it has seen where the
+   * at Pro, before `lob`: 40% of those score, 18% of the ones within 0.05 s of being reached, 5% of the rest). `eye`: how often it has seen where the
    * defence stands at all; if not, the ball goes over the block in front of it (`blind`: how deep,
    * and `across` of the way out it is). Spots `inside` m in from the lines, up to `reach` m along
    * the net from the hitter, `near` s from the best one, at the depths (m) of each shot; `across` and
@@ -391,7 +391,7 @@ export const AI = {
    *
    * A tip that would be in the air longer than `lob` s has to climb over the block, and that is a free ball: they swing
    * instead (MatusGib, 2026-12-26). Only a hitter in trouble sends one, to get the ball over: reaching for it, or
-   * meeting it less than `low` m over the tape.
+   * meeting it less than `low` m over the tape. At Pro a tip is now 0.79 s in the air, 0.86 before.
    */
   softShot: {
     eye: 1,

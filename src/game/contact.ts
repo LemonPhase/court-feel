@@ -1,18 +1,7 @@
 import * as THREE from 'three';
 import { ASSIST, BALL, BLOCK, CONTACT, COURT, PLAYER, SERVE, SET_LEVELS, SIM, TIMING, type ServeKind, type SetLevel } from '../config';
 import { clamp, clamp01, dirFromYaw, lerp, rightFromYaw, smooth01, spread2, wrapAngle, yawFromDir } from '../core/mathx';
-import {
-  BOARD_H,
-  BOARD_X,
-  BOARD_Z,
-  copyBall,
-  floatBreaking,
-  makeBall,
-  R,
-  stepBall,
-  type CollisionEvent,
-  type V3,
-} from '../physics/ball';
+import { BOARD_H, BOARD_X, BOARD_Z, copyBall, floatBreaking, makeBall, R, stepBall, type CollisionEvent, type V3 } from '../physics/ball';
 import { bounceOffHand, meetHand, touchAt, type HandHit } from '../physics/handContact';
 import { flyUntilY, netClearance, solveApex, solveFixedTime, solveSpeedToFloor } from '../physics/solve';
 import { Athlete, FEET_OFF_NET, type Action, type Grade, type PassForm } from './athlete';
@@ -407,7 +396,14 @@ export class ContactSystem {
     const tip = opts.tip ?? hold < TIMING.tapThreshold;
     // the closest approach the wind-up saw for this ball (it may already be behind a late release)
     const seen = act.idealFor === this.host.ball.lastTouch && act.idealT > 0 ? { t: act.idealT, d: act.idealD } : undefined;
-    return this.startSwing(a, { aiErr: opts.aiErr, charge: tip ? 0 : ContactSystem.chargeFor(hold), tip, push: opts.push, shot: opts.shot, seen });
+    return this.startSwing(a, {
+      aiErr: opts.aiErr,
+      charge: tip ? 0 : ContactSystem.chargeFor(hold),
+      tip,
+      push: opts.push,
+      shot: opts.shot,
+      seen,
+    });
   }
 
   /**
@@ -416,7 +412,8 @@ export class ContactSystem {
    */
   tapAgain(a: Athlete): boolean {
     const act = a.action;
-    if (!act || act.kind !== 'swing' || act.resolved || !act.tip || act.joust || act.push || act.shot === 'roll' || this.serving === a) return false;
+    if (!act || act.kind !== 'swing' || act.resolved || !act.tip || act.joust || act.push || act.shot === 'roll' || this.serving === a)
+      return false;
     // (the other hand has no roll shot in it: it stays a tip)
     if (!act.other) act.shot = 'roll';
     const err = this.host.simTime + ContactSystem.swingLead(0) - act.idealT;
@@ -547,7 +544,7 @@ export class ContactSystem {
       act.contactPoint.set(this._b.x, this._b.y, this._b.z);
       h.aimTargetFor(a, this._a);
       act.aim.copy(this._a).sub(act.contactPoint).normalize();
-      if (t + 1e-6 >= act.contactT) this.resolveSwing(a, act, athletes);
+      if (t + EPS >= act.contactT) this.resolveSwing(a, act, athletes);
     }
   }
 
@@ -608,7 +605,8 @@ export class ContactSystem {
     act.heldT = -1;
     act.contactT = Math.max(to?.t ?? 0, t + TIMING.joustArm);
     // (already within reach: how long ago it came down to the hands)
-    if (to) act.idealT = to.t > t ? to.t : t - clamp((a.pos.y + a.standReach - to.at.y) / Math.max(1, -h.ball.vel.y), 0, TIMING.contactLookahead);
+    if (to)
+      act.idealT = to.t > t ? to.t : t - clamp((a.pos.y + a.standReach - to.at.y) / Math.max(1, -h.ball.vel.y), 0, TIMING.contactLookahead);
     const at = to?.at ?? h.ball.pos;
     act.contactPoint.set(at.x, at.y, at.z);
     return act;
@@ -770,7 +768,13 @@ export class ContactSystem {
     const timing = j.off?.[who === j.by ? 0 : 1] ?? null;
     const late = timing === null || timing > 0;
     const grade: Grade = won ? (speed > CONTACT.joust.strong ? 'Perfect' : 'Good') : late ? 'Late' : 'Early';
-    const note = won ? 'Won the joust' : timing === null ? 'Lost the joust · push with both buttons' : late ? 'Lost the joust · pushed late' : 'Lost the joust · pushed early';
+    const note = won
+      ? 'Won the joust'
+      : timing === null
+        ? 'Lost the joust · push with both buttons'
+        : late
+          ? 'Lost the joust · pushed late'
+          : 'Lost the joust · pushed early';
     if (mine && mine.resolved) {
       mine.grade = grade;
       mine.note = note;
@@ -916,7 +920,7 @@ export class ContactSystem {
       return;
     }
     // (nothing folds before the hands have gone through the ball)
-    if (t - Math.max(act.slamT! + S.breaks, act.contactT + S.turn) > 0) a.blockShape = 'hide';
+    if (t > (act.resolved && !act.miss ? act.contactT + S.hold + S.turn : act.slamT! + S.breaks)) a.blockShape = 'hide';
     if (act.resolved) return;
     if (act.heldT !== undefined) {
       // (it went dead, or somebody else has it)
@@ -1126,7 +1130,8 @@ export class ContactSystem {
     const rank = GRADE_RANK[grade];
     const side = -a.side; // the opponent court
     const soft = CONTACT.soft;
-    const spread = (act.other ? soft.other.spread : 0) + (rank === 3 ? 0 : tip ? (rank === 2 ? soft.spread : soft.wild) : rank === 2 ? 0.45 : 1.3);
+    const spread =
+      (act.other ? soft.other.spread : 0) + (rank === 3 ? 0 : tip ? (rank === 2 ? soft.spread : soft.wild) : rank === 2 ? 0.45 : 1.3);
     target.x += (h.rand() * 2 - 1) * spread;
     target.z += (h.rand() * 2 - 1) * spread * 0.6;
     // the AI never misses a serve: a mistimed one is just slower and easier, well inside the lines

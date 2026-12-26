@@ -546,6 +546,26 @@ export const CHARACTER = {
     off: [0.08, 0.34] as [number, number],
     elbow: [0.75, -0.55, -0.3] as [number, number, number],
   },
+  /**
+   * A blocker's hands on a tip they hit down (`BLOCK.slam`), `out` to their own side of it with two. How far round it from behind
+   * (degrees: 0 the palm straight behind it and the fingers up, 90 on top of it and the fingers ahead): they get there at `round[0]`, are at
+   * `round[1]` by the time it leaves (`turn` s; only `least` of the way for a ball level with the fingertips, all of it `room` m under
+   * them) and wrap over to `round[2]` after it, fingers down. They go on `follow.down` m with it and `follow.over` m on, over `time`, no
+   * lower than `tape` m over the net. The trunk folds `crunch` rad with them, over `fold` s. They are the falling-apart block's again from `off[0]` to `off[1]` s after
+   */
+  slam: {
+    up: 0.1,
+    out: 0.5,
+    round: [10, 70, 112] as [number, number, number],
+    turn: 0.07,
+    least: 0.45,
+    room: 0.18,
+    follow: { down: 0.4, over: 0.1, time: 0.12 },
+    tape: 0.08,
+    crunch: 0.24,
+    fold: [0.12, 0.4] as [number, number],
+    off: [0.1, 0.26] as [number, number],
+  },
   /** a pass meets the forearms this far up from the wrists (fraction of the forearm); forearm thickness in body heights */
   platformContact: 0.42,
   forearmRadius: 0.018,

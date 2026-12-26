@@ -470,7 +470,7 @@ export function blockPose(a: Athlete, act: Action, t: number, ctx: HandsContext)
     part: 'head',
     edgeFrom: BLOCK.edgeFrom,
   });
-  return { plates: out, press, push: push.at, flap };
+  return { plates: out, press, push: Math.max(push.at, slam), flap };
 }
 
 /**

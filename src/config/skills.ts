@@ -422,11 +422,13 @@ export const BLOCK = {
    * a soft ball (up to `fast` m/s) they have just tipped, within `side` m of the hands along the net, up to `over` m above
    * the fingertips, from `ahead` m in front of the feet to `behind` m. It is on the hands `hold` s, sinking (`sink` m/s): held for
    * longer it would be a catch (FIVB 9.2.2). Then down, at `speed` m/s (late in the window, on time), as near the net as the tape
-   * lets it, from `land[0]` m, up to `look` m to the side you look.
+   * lets it, from `land[0]` m out in steps of `step`, the ball `clear` m over it, up to `look` m to the side you look. Both hands play it
+   * to `wide` of the block's half-span from its middle, the near one further out; in the first `prime` of the window it is Perfect.
    * It costs the block, whether it came off or not: the arms turn down over the net (`angle` rad more than a press, over
-   * `turn` s), then fold at the shoulders from `breaks` s after the press on, and stay there until the feet are down.
+   * `turn` s), then fold at the shoulders (as soon as they are through the ball, or `breaks` s after the press with nothing there), and stay there until the feet are down.
    * Times: seeing a tip and turning the hands takes 0.3-0.4 s, a tip is 0.06-0.33 s from the fingers to the block, so
-   * it is read off the arm that slows down. Coaches teach the hands to stay sealed because of what a miss gives away.
+   * it is read off the arm that slows down (all-AI at Pro and College, a blocker up: pressed 0.05 s after the tip, 9 in 10 can be
+   * hit down, 0.18 s after it 5 to 6 in 10, 0.3 s after it 1 in 15). Coaches teach the hands to stay sealed because of what a miss gives away.
    */
   slam: {
     arm: 0.06,
@@ -732,7 +734,7 @@ export const CONTACT = {
     spread: 0.25,
     wild: 0.7,
     tight: 0.6,
-    other: { from: 0.12, reach: 0.3, spread: 0.3 },
+    other: { from: 0.05, reach: 0.3, spread: 0.3 },
   },
   /** an AI hitter's tip always goes over: however it was timed it is aimed at least this far (m) into the other court (the user's is graded like any swing) */
   tipOver: 0.6,

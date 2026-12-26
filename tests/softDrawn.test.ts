@@ -14,7 +14,8 @@ import { scene } from './scene';
 const F = 1 / SIM.hz;
 /** how far (m) behind the ball the plant is */
 const RUN = 0.95;
-type Shot = 'spike' | 'tip' | 'roll' | 'joust';
+/** (`other`: a tip of a ball on the side of the hand they do not hit with) */
+type Shot = 'spike' | 'tip' | 'other' | 'roll' | 'joust';
 
 interface Pose {
   /** s from the ball on the hand */
@@ -34,7 +35,11 @@ interface Pose {
 function drawn(shot: Shot, style = 'bow', hand: 1 | -1 = 1): Pose[] {
   const off = shot === 'joust' ? 0.08 : 0.85;
   const go = (at: number | null) => {
-    const s = scene({ seed: 3, dice: { roll: 0.2 }, hooks: { aimTargetFor: (_, o) => o.set(0.4, 0, shot === 'tip' ? -2.4 : -6) } });
+    const s = scene({
+      seed: 3,
+      dice: { roll: 0.2 },
+      hooks: { aimTargetFor: (_, o) => o.set(0.4, 0, shot === 'tip' || shot === 'other' ? -2.4 : -6) },
+    });
     const me = s.athlete('OH', 1, { x: -0.1 * hand, z: off + RUN + 2.4, yaw: 0 }, { user: true });
     me.hand = hand;
     const them = shot === 'joust' ? s.athlete('MB', -1, { x: 0, z: -0.36, yaw: Math.PI }) : null;
@@ -56,8 +61,11 @@ function drawn(shot: Shot, style = 'bow', hand: 1 | -1 = 1): Pose[] {
           press = now;
           p.pressed.push('jump');
           them?.jumpPress();
-          const to = { x: (shot === 'joust' ? -0.1 : 0.1) * hand, y: shot === 'joust' ? 3 : 3.12, z: off };
-          s.send({ from: { x: 1.6 * hand, y: 3.4, z: off + 0.25 }, to, time: 0.64 }, { athlete: null, kind: 'set', side: 1 });
+          const to = { x: (shot === 'joust' ? -0.1 : shot === 'other' ? -0.38 : 0.1) * hand, y: shot === 'joust' ? 3 : 3.12, z: off };
+          s.send(
+            { from: { x: (shot === 'other' ? -0.2 : 1.6) * hand, y: 3.4, z: off + 0.25 }, to, time: 0.64 },
+            { athlete: null, kind: 'set', side: 1 },
+          );
         }
       }
       if (near(press + 0.3)) {
@@ -69,7 +77,7 @@ function drawn(shot: Shot, style = 'bow', hand: 1 | -1 = 1): Pose[] {
       if (at === null && me.state === 'air' && ideal < 0)
         ideal = (shot === 'joust' ? s.sim.contact.joustAt(me) : s.sim.contact.ideal(me, now, 0.9))?.t ?? -1;
       if (at !== null) {
-        for (const tap of shot === 'tip' ? [0.14] : shot === 'roll' ? [0.2, 0.1] : []) {
+        for (const tap of shot === 'tip' || shot === 'other' ? [0.14] : shot === 'roll' ? [0.2, 0.1] : []) {
           if (near(at - tap)) p.pressed.push('attack');
           if (near(at - tap + 0.034)) p.released.push('attack');
         }
@@ -128,12 +136,14 @@ const when = (p: Pose[], t: number) => p.reduce((a, b) => (Math.abs(b.t - t) < M
 const up = (p: Pose) => p.hand.y - p.shoulder.y;
 
 describe('a soft hit, drawn', () => {
-  const [spike, tip, roll] = [drawn('spike'), drawn('tip'), drawn('roll')];
+  const [spike, tip, roll, left] = [drawn('spike'), drawn('tip'), drawn('roll'), drawn('other')];
 
   it('is drawn like a spike until the last moment: a blocker sees no tip coming', () => {
-    const at = when(tip, -0.2);
-    expect(at.hand.z - at.shoulder.z).toBeGreaterThan(0.05);
-    expect(up(at)).toBeLessThan(up(when(tip, 0)));
+    const arm = (p: Pose[], t: number) => when(p, t).hand.clone().sub(when(p, t).shoulder);
+    for (const t of [-0.3, -0.2, -0.15, -0.1]) expect(arm(tip, t).distanceTo(arm(spike, t)), `a tip at ${t}`).toBeLessThan(0.05);
+    // (a roll shot is asked for by the first tap, and the arm is on its way up a little sooner)
+    for (const t of [-0.3, -0.2, -0.15]) expect(arm(roll, t).distanceTo(arm(spike, t)), `a roll at ${t}`).toBeLessThan(0.1);
+    expect(arm(tip, 0.1).distanceTo(arm(spike, 0.1))).toBeGreaterThan(0.3);
   });
 
   it("the hand is on the ball: a tip's pads and a roll's palm, from behind and under it", () => {
@@ -144,6 +154,13 @@ describe('a soft hit, drawn', () => {
       expect(wrist.z).toBeGreaterThan(0);
       expect(wrist.y).toBeLessThan(-0.03);
     }
+  });
+
+  it('a ball on the other side is on that hand, the hitting arm down out of the way: nobody reaches across themselves', () => {
+    const c = when(left, 0);
+    expect(c.other.distanceTo(c.ball)).toBeLessThan(BALL.radius + 0.24);
+    expect(c.other.y).toBeGreaterThan(c.hand.y + 0.3);
+    expect(c.hand.distanceTo(c.ball)).toBeGreaterThan(0.5);
   });
 
   it('the arm stays up after it, where a spike has its hand at the hip', () => {
@@ -161,7 +178,7 @@ describe('a soft hit, drawn', () => {
   });
 
   it('is one movement, whatever the hitter was in the middle of: no arm jumps, in any style, right or left', () => {
-    for (const shot of ['tip', 'roll', 'joust'] as const)
+    for (const shot of ['tip', 'other', 'roll', 'joust'] as const)
       for (const [style, hand] of [...HIT_STYLES.OH.map((x) => [x.id, 1] as const), ['bow', -1] as const]) {
         const p = drawn(shot, style, hand);
         for (let i = 1; i < p.length; i++)
@@ -174,7 +191,7 @@ describe('a soft hit, drawn', () => {
             expect(d, `${shot} ${style} ${hand} ${b} at ${p[i].t.toFixed(3)}`).toBeLessThan(0.33);
           }
       }
-  });
+  }, 60000);
 });
 
 describe('a joust, drawn', () => {
@@ -186,10 +203,10 @@ describe('a joust, drawn', () => {
   });
 
   it('they push up from behind it, then turn over the top towards their floor', () => {
-    const over = (t: number) => {
-      const x = when(p, t);
-      return x.hand.y - x.ball.y;
-    };
-    expect(over(0.35)).toBeGreaterThan(over(0.05) + 0.04);
+    // (all of it inside the hold: after it the ball drops away from any hand)
+    for (const h of ['hand', 'other'] as const) {
+      const from = (t: number) => when(p, t)[h].clone().sub(when(p, t).ball);
+      expect(from(0.22).y, h).toBeGreaterThan(from(0.03).y + 0.05);
+    }
   });
 });

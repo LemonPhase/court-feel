@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { BLOCK, COURT, SIM } from '../src/config';
+import { BLOCK, SIM } from '../src/config';
 import type { Athlete } from '../src/game/athlete';
 import { idleIntent } from '../src/game/intent';
 import { scene, type Scene } from './scene';
@@ -41,6 +41,7 @@ function play(o: Play = {}) {
   let held = 0;
   let down = Infinity;
   let blocksAfter = 0;
+  let folded = 0;
   for (let f = 0; f < 150; f++) {
     const hands = idleIntent();
     if (f === at(JUMP)) hands.pressed.push('jump');
@@ -66,12 +67,13 @@ function play(o: Play = {}) {
       s.step();
       const act = me.action;
       if (act?.slam && act.heldT !== undefined && !act.resolved) held += 1 / SIM.hz;
+      if (me.state === 'air') folded = me.shapeTravel.hide.at;
       if (act?.slam && me.state !== 'air') down = Math.min(down, s.sim.simTime);
       if (act?.kind === 'block' && !act.slam && s.sim.simTime > HIT + press + 0.05) blocksAfter++;
     }
   }
   const ev = s.touches.find((t) => t.ev.athlete === me)?.ev;
-  return { s, me, ev, held, blocksAfter, out: s.outcomes[0]?.o };
+  return { s, me, ev, held, blocksAfter, folded, out: s.outcomes[0]?.o };
 }
 
 describe('a blocker hits a tip down', () => {
@@ -117,10 +119,11 @@ describe('a blocker hits a tip down', () => {
     }
   });
 
-  it('there is something to go wrong with it: the hands are down by the shoulders by the time they land', () => {
-    const { me } = play({ press: -0.3 });
+  it('it ends the block: the hands are down by the shoulders by the time they land, where a plain block still has them up', () => {
+    const { me, folded } = play({ press: -0.3 });
+    expect(folded).toBeGreaterThan(0.9);
+    expect(play({ press: 5 }).folded).toBe(0);
     expect(me.lastAction?.slam).toBeDefined();
     expect(me.lastAction?.miss).toBe(true);
-    expect(COURT.netHeightMen).toBeGreaterThan(me.standReach - 1);
   });
 });

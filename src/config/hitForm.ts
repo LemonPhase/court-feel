@@ -340,6 +340,33 @@ export const HIT_FORM = {
       ['hit', 0.12, [48, 10, 62, 28, 0]],
       ['hit', 0.25, [40, 25, 65, 35, 0]],
     ],
+    /**
+     * A tip with the other hand, for a ball on its side: it leads the jump and is up there already, so it only opens the rest of the way;
+     * the hitting arm stops being drawn back and folds in front of the ribs. The chest squares to the net and that shoulder lifts,
+     * instead of the whole body leaning across (USA Volleyball, "Teach off-hand hitting"; the angles are ours, by the tip's own)
+     */
+    other: {
+      trunk: [
+        ['hit', -0.1, [6, 2, 8, -6, 0]],
+        ['hit', 0, [-2, -4, 3, -10, 0]],
+        ['hit', 0.12, [-3, -4, 0, -8, 0]],
+        ['hit', 0.25, [0, -2, -3, -3, 0]],
+      ],
+      hit: [
+        ['hit', -0.1, [88, 48, 75, 105, 0]],
+        ['hit', 0, [52, 42, 65, 95, 0]],
+        ['hit', 0.12, [40, 36, 60, 78, 0]],
+        ['hit', 0.25, [36, 38, 62, 60, 0]],
+      ],
+      off: [
+        ['hit', -0.1, [152, 20, 72, 28, -20]],
+        ['hit', -0.05, [162, 21, 70, 14, -20]],
+        ['hit', 0, [168, 22, 70, 6, -15]],
+        ['hit', 0.05, [168, 27, 68, 5, 8]],
+        ['hit', 0.12, [164, 32, 65, 10, 12]],
+        ['hit', 0.25, [130, 40, 52, 48, 10]],
+      ],
+    },
     /** they sink under it, one knee more bent than the other: no snap */
     legs: [
       ['hit', -0.1, [-12, 7, 55, -2, 7, 42]],
@@ -400,6 +427,7 @@ export const HIT_FORM = {
     habit: number;
     tip: Record<'trunk' | 'hit' | 'up' | 'front', readonly HitKey[]>;
     roll: Record<'trunk' | 'hit' | 'fold', readonly HitKey[]>;
+    other: Record<'trunk' | 'hit' | 'off', readonly HitKey[]>;
     away: HitKey;
     off: readonly HitKey[];
     out: readonly HitKey[];

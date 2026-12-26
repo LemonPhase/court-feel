@@ -425,11 +425,17 @@ export class HitMotion extends BodyMotion {
     const { m } = this;
     if (s.joust) {
       const P = F.push;
+      if (s.other) {
+        // (pushed with the other hand: the arms change places, and the body turns the other way)
+        const trunk = P.trunk.map(([w, t, v]): HitKey => [w, t, [-v[0], -v[1], v[2], -v[3], v[4]]]);
+        return { ...P, trunk, hit: P.off, off: P.hit };
+      }
       if (s.joust !== 'swipe') return { ...P, trunk: s.joust === 'two' ? P.square : P.trunk };
       // (the body goes round with the sweep, to the side it goes)
       const way = Math.sign(s.contactPoint.x) * this.a.side * this.a.hand;
       return { ...P, trunk: P.sweep.map(([w, t, v]): HitKey => [w, t, [v[0] * way, v[1] * way, v[2], v[3] * way, v[4]]]) };
     }
+    if (s.other) return { ...F.other, legs: F.legs };
     const off = mixed(F.off, F.out, clamp01(0.5 + m.width));
     if (s.shot === 'roll') return { trunk: F.roll.trunk, hit: mixed(F.roll.hit, F.roll.fold, clamp01(0.5 + m.bend)), off, legs: F.legs };
     const up = clamp01(smoothstep(F.early[0], F.early[1], s.contactT - s.t0) + F.habit * m.early);
@@ -456,7 +462,10 @@ export class HitMotion extends BodyMotion {
       const u = smooth01(gone / clamp(this.contactOf(this.swing) - this.leftAt, F.soft.over * 0.5, F.soft.over));
       for (let c = 0; c < ROW; c++) p[c] = lerp(this.left[c], p[c], u);
     }
-    if (this.swing) through(this.keys[1].ks, this.T, this.T.hit, this.struck, HIT);
+    if (this.swing) {
+      const by = this.keys[this.swing.other ? 2 : 1];
+      through(by.ks, this.T, this.T.hit, this.struck, by.at);
+    }
     this.bySet(now);
     this.fromDeep(now);
     this.letGo(dt, now);
