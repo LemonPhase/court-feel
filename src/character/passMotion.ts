@@ -617,7 +617,8 @@ export class PassMotion {
     const [o0, o1] = [this.by(P.finish.over), this.by(P.finish.out)];
     this.w *= (1 - smooth01((ts - o0) / (o1 - o0))) * still;
     const A = P.arms;
-    this.turn += this.slow * S.down * smooth01((ts - S.lower) / (this.hold + A.letGo - S.lower));
+    // (a hold over before that leaves no time for it: then it takes as long as the letting go, never no time at all)
+    this.turn += this.slow * S.down * smooth01((ts - S.lower) / (Math.max(this.hold, S.lower) + A.letGo - S.lower));
     this.letGo = smooth01((ts - this.hold) / A.letGo);
     this.parted = smooth01((ts - this.hold + A.part) / (A.letGo * 0.5));
     const fall = Math.max(A.up, this.hold + A.letGo);

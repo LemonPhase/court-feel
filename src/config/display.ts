@@ -362,8 +362,8 @@ export const CHARACTER = {
    *   goes after a new spot at `aim` (1/s) half way through, quicker before and slower after, and is
    *   over it `over` of the way through: coming down, it no longer moves along the floor. A spot that
    *   changes takes the foot with it at `shift` m/s at the most: no step stops in mid-air. `push`: how
-   *   quickly it goes off the floor. A foot the body has left behind goes after it in `late` s, and the
-   *   other one, if it is still in the air, is down within `drop` s or a run's own flight, the longer of
+   *   quickly it goes off the floor. A foot the body has left behind goes after it in `late` s (on
+   *   the move, in a step's own time), and the other one, if it is still in the air, is down within `drop` s or a run's own flight, the longer of
    *   the two, as far as a leg is quick enough: the body does not hang in the air.
    * - In the air: up and down at `raise` m/s at most, never lower than `clear` body heights (walkers
    *   clear the floor by 1-2 cm), the toes turning to where they should be at `roll` (1/s).
