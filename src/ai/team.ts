@@ -2053,7 +2053,7 @@ export class TeamAI {
     } else if (a.state === 'land') t += Math.max(0, PLAYER.landRecover - a.stateT);
     else if (a.state === 'dive') t += Math.max(0, a.diveUpT - a.stateT) + PLAYER.landRecover;
     else if (a.state === 'load') t += 0.7;
-    return t;
+    return t + a.downFor(a.time);
   }
 
   /**
