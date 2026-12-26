@@ -511,8 +511,18 @@ export class Game implements AiHost {
     this.fx?.replay.addView(v);
     a.onLand = (ath, impact) => this.events.emit('land', { athlete: ath, impact });
     a.onTakeoff = (ath) => this.events.emit('takeoff', { athlete: ath });
-    v.onFootstep = (ath, speed) => this.events.emit('step', { athlete: ath, speed });
+    this.hearSteps(v);
     return v;
+  }
+
+  /**
+   * Its footsteps are heard while it is the body on screen. (Said by the body itself, not handed from one of your two to
+   * the other: a flashback puts a body's fields back, and your steps went silent, or were heard twice.)
+   */
+  private hearSteps(v: AthleteView): void {
+    v.onFootstep = (athlete, speed) => {
+      if (this.views.get(athlete) === v) this.events.emit('step', { athlete, speed });
+    };
   }
 
   private disposeView(v: AthleteView): void {
@@ -527,8 +537,8 @@ export class Game implements AiHost {
   /** the camera went into your eyes, or out of them: your two bodies change places, each in the middle of what it was doing */
   private swapBodies(mine: AthleteView): void {
     const next = this.offScreen ?? new AthleteView(this.me, mine.kit);
+    if (!this.offScreen) this.hearSteps(next);
     next.rig.mesh.layers.enable(REFLECT_LAYER);
-    [next.onFootstep, mine.onFootstep] = [mine.onFootstep, null];
     this.scene.remove(mine.root);
     this.scene.add(next.root);
     this.views.set(this.me, next);
@@ -633,7 +643,7 @@ export class Game implements AiHost {
     if (!old) return;
     this.disposeView(old);
     const v = new AthleteView(a, old.kit);
-    v.onFootstep = old.onFootstep;
+    this.hearSteps(v);
     v.rig.mesh.layers.enable(REFLECT_LAYER);
     this.views.set(a, v);
     this.scene.add(v.root);
