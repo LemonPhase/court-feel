@@ -1467,6 +1467,8 @@ export const CHARACTER = {
     fingers: 0.035,
     above: 0.04,
     reachPerHeight: 1.6,
+    /** ...in a spike's follow-through: the arm comes down fast, and is on its way back sooner */
+    reachHit: 0.4,
     pastPost: 0.25,
     /**
      * Feet and knees and the centre line: the toes stop `toes` (m) short of it and the middle of the knee

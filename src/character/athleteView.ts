@@ -32,6 +32,7 @@ import {
   within,
 } from './footing';
 import { ServeMotion } from './serveMotion';
+import { HitMotion } from './hitMotion';
 import { ankleFloor, hurdleArm, hurdleFoot, hurdleLean, trailOut, type HurdleFoot } from './hurdleMotion';
 import { duckPose } from './duckMotion';
 import { orientBone, setWorldQuat, softReach, twoBoneIK } from './ik';
@@ -368,6 +369,9 @@ export class AthleteView {
   private claspW = 0;
   /** a serve, from the ball in the hands to walking on into the court (serveMotion.ts), and which feet it has in the air */
   readonly serve: ServeMotion;
+  /** a spike, from the run-up to the landing (hitMotion.ts); and which of the two has the body (`serve` while neither does) */
+  readonly hit: HitMotion;
+  private mo: ServeMotion | HitMotion;
   private serveUp: [boolean, boolean] = [false, false];
   /** how the swing is turned (in the chest's frame) and stretched to put the palm on the ball at the hit */
   private serveAim = new THREE.Quaternion();
@@ -419,6 +423,8 @@ export class AthleteView {
   ) {
     this.H = athlete.height;
     this.serve = new ServeMotion(athlete, this.H);
+    this.hit = new HitMotion(athlete, this.H);
+    this.mo = this.serve;
     this.rig = buildRig(this.H, kit);
     this.root = this.rig.root;
     this.steps = new BlockSteps(athlete, this.H);
@@ -606,6 +612,9 @@ export class AthleteView {
       this.footWas[i].copy(f.cur);
     }
     this.footed = true;
+    // (nor do the steps of a serve or a hit have them any more)
+    this.serve.reset();
+    this.hit.reset();
     this.lastPos.copy(a.rpos);
     this.velS.set(0, 0, 0);
   }
@@ -741,11 +750,15 @@ export class AthleteView {
     }
     this.setNow(tr);
     this.passNow(dt, tr);
+    this.hit.root = this.yaw;
     // a serve: the feet are its own from where they are drawn now
-    const sv = this.serve;
-    if (!sv.feetOn) sv.take(this.feet);
-    sv.strides(this.feet[0].cur, this.feet[1].cur, dt);
-    sv.update(dt, tr, !this.hideHead, a.speed);
+    for (const m of [this.serve, this.hit]) {
+      if (!m.feetOn) m.take(this.feet);
+      m.strides(this.feet[0].cur, this.feet[1].cur, dt);
+      m.update(dt, tr, !this.hideHead && (m !== this.hit || !this.serve.style), a.speed);
+    }
+    this.mo = this.hit.style ? this.hit : this.serve;
+    const sv = this.mo;
     // the attack twists are authored for a righty: a lefty turns the other way
     const hs = a.hand;
 
@@ -1087,7 +1100,7 @@ export class AthleteView {
     if (sv.w > 0) {
       const S = sv.trunk;
       const V = CHARACTER.serve;
-      const w = smooth01(sv.w);
+      const w = smooth01(sv.trunkW);
       bd.drop = lerp(bd.drop, S.drop, w);
       // (it arches back along its length, and bends forward at the hips)
       const [atHips, atChest] = S.arch < 0 ? V.fold : [V.hips, V.chest];
@@ -1216,23 +1229,23 @@ export class AthleteView {
         if (o.down && !this.wasDown[i]) this.onFootstep?.(a, speed);
         this.wasDown[i] = o.down;
       }
-    } else if (this.serve.feetOn) {
+    } else if (this.mo.feetOn) {
       // a serve's steps: each foot where it stands, rolling on its heel and its ball (serveMotion.ts)
       this.footed = true;
       this.moving = false;
       for (let i = 0; i < 2; i++) {
         const s = i === 0 ? -1 : 1;
         const f = this.feet[i];
-        const o = this.serve.feet[i];
-        this.serve.ankle(i, f.cur);
+        const o = this.mo.feet[i];
+        this.mo.ankle(i, f.cur);
         f.pitch = o.pitch;
         f.yaw = o.yaw;
         // (a one-foot take-off: the other knee is on its way up already)
-        const up = this.serve.free(s);
+        const up = this.mo.free(s);
         if (up > 0) {
           this.serveLeg(i, f, up);
           // (off the floor first, then ahead)
-          f.cur.y = Math.max(f.cur.y + 4 * up * (1 - up) * SERVE_FORM.foot.lift.close * H, this.serve.clear(f.pitch));
+          f.cur.y = Math.max(f.cur.y + 4 * up * (1 - up) * SERVE_FORM.foot.lift.close * H, this.mo.clear(f.pitch));
         }
         // (one let go of in the air goes on from there)
         takeFoot(f, d);
@@ -1240,7 +1253,7 @@ export class AthleteView {
         if (this.serveUp[i] && o.down) this.onFootstep?.(a, speed);
         this.serveUp[i] = !o.down;
       }
-    } else if (st === 'air' && this.serve.w > 0) {
+    } else if (st === 'air' && this.mo.w > 0) {
       const V = CHARACTER.serve;
       for (let i = 0; i < 2; i++) {
         const f = this.feet[i];
@@ -1251,7 +1264,7 @@ export class AthleteView {
         this.serveLeg(i, f, smooth01((tr - a.takeoffT) / V.legIn));
         f.cur.lerpVectors(_t4, f.cur, k);
         f.pitch = lerp(pitch, f.pitch, k);
-        f.cur.y = Math.max(f.cur.y, this.serve.clear(f.pitch));
+        f.cur.y = Math.max(f.cur.y, this.mo.clear(f.pitch));
         f.plant.copy(f.cur);
         f.stepping = false;
         this.serveUp[i] = true;
@@ -1645,9 +1658,12 @@ export class AthleteView {
     // ---- however it got its new place, a foot goes there no faster than a leg swings (`CHARACTER.limbs`)
     this.feet.forEach((f, i) => {
       const was = this.footWas[i];
-      // (a blocker's crossover is quicker, and the steps that plant for a jump)
-      const swing = this.steps.feetOn ? CHARACTER.limbs.cross : st === 'load' ? CHARACTER.footing.fastest : CHARACTER.limbs.foot;
-      const go = st === 'dive' ? Infinity : Math.max(swing, 2.6 * a.vel.length()) * dt;
+      // (a blocker's crossover is quicker, a diver's leg coming round, and the steps that plant for a jump)
+      const swing =
+        this.steps.feetOn || st === 'dive' ? CHARACTER.limbs.cross : st === 'load' ? CHARACTER.footing.fastest : CHARACTER.limbs.foot;
+      const go = Math.max(swing, 2.6 * a.vel.length()) * dt;
+      // (a hitter's leg swings from the body it flies with)
+      if (st === 'air' && this.hit.w > 0) was.add(_t3.copy(this.rootMove).setY(0));
       const l = f.cur.distanceTo(was);
       if (l > go && was.lengthSq() > 0 && this.rootMove.lengthSq() < 0.09) f.cur.lerpVectors(was, f.cur, go / l);
       was.copy(f.cur);
@@ -1689,7 +1705,7 @@ export class AthleteView {
           _pole.normalize().lerp(to, this.pm.fallW);
         }
         // (a serve's foot turned out: the knee goes part of the way with it, from where the hips face)
-        const serving = smooth01(this.serve.w);
+        const serving = smooth01(this.mo.w);
         if (serving > 0) {
           const y = angleLerp(this.yaw + this.body.hipsY, f.yaw, CHARACTER.serve.knee);
           _pole.lerp(_t3.set(-Math.sin(y) + s * 0.15 * Math.cos(y), 0.05, -Math.cos(y) - s * 0.15 * Math.sin(y)), serving);
@@ -1859,7 +1875,7 @@ export class AthleteView {
   private serveLeg(i: number, f: FootState, w: number): void {
     const d = this.rig.dims;
     const s = i === 0 ? -1 : 1;
-    const [hip, out, knee, heel] = this.serve.leg(s);
+    const [hip, out, knee, heel] = this.mo.leg(s);
     const y = this.yaw + this.body.hipsY;
     const [sy, cy, so, co] = [Math.sin(y), Math.cos(y), Math.sin(out) * s, Math.cos(out)];
     // (a length along the leg, by how far it is swung ahead from hanging, in the world)
@@ -2428,7 +2444,7 @@ export class AthleteView {
       }
 
       // a serve has both arms: the joints' own angles, off the chest (serveMotion.ts)
-      const sv = this.serve;
+      const sv = this.mo;
       const serving = smooth01(sv.w);
       if (serving > 0) {
         const V = CHARACTER.serve;
@@ -2458,7 +2474,8 @@ export class AthleteView {
           this.shrug(s, _a.y);
           const shoulder = this.shoulderWorld(s, _f1);
           _cq1.copy(_q).invert();
-          if (tr <= swung.contactT + V.meet) {
+          // (missed, it goes on the way it was going: the play has the point it swung at in the hand now, not at the ball)
+          if (tr <= swung.contactT + V.meet && !swung.miss) {
             // (from where the shoulder will be by then, the way the trunk is going: aimed from where it is now, the
             // arm rushes ahead to the ball, waits for the body there, and has no speed left at the hit)
             const was = this.serveWas;
@@ -2636,7 +2653,7 @@ export class AthleteView {
       const upper = B[`upperArm${L}` as BoneName];
       const lower = B[`lowerArm${L}` as BoneName];
       const hand = B[`hand${L}` as BoneName];
-      this.swingElbow(i, target, whips ? Infinity : CHARACTER.limbs.elbow * (1 + onFloor), dt);
+      this.swingElbow(i, target, whips && !this.hit.through ? Infinity : CHARACTER.limbs.elbow * (1 + onFloor), dt);
       twoBoneIK(upper, lower, hand.position, target, _pole);
       this.worldToBody(lower.getWorldPosition(_c1).sub(this.shoulderWorld(s, _c2)), this.elbowTo[i]);
       // hand: fingers continue the forearm, palm faces forward when hitting/blocking
@@ -3017,7 +3034,7 @@ export class AthleteView {
     const side = this.athlete.side;
     if (Math.abs(p.x) > COURT.netHalfLength + CHARACTER.netClear.pastPost || this.freeOfNet) return false;
     const over = Math.max(0, p.y - this.netTop - CHARACTER.netClear.above);
-    const min = margin - over * CHARACTER.netClear.reachPerHeight;
+    const min = margin - over * (this.hit.swinging ? CHARACTER.netClear.reachHit : CHARACTER.netClear.reachPerHeight);
     if (p.z * side >= min) return false;
     p.z = side * min;
     return true;
@@ -3807,7 +3824,7 @@ export class AthleteView {
     let yaw = wrapAngle(Math.atan2(-_f2.x, _f2.z) - this.body.chestY - this.body.hipsY);
     // (and the trunk's pitch as drawn: at the net its lean is limited, and the head must not take off more than there is)
     let pitch = Math.atan2(_f2.y, Math.hypot(_f2.x, _f2.z)) - this.trunkPitch;
-    const serving = smooth01(this.serve.w);
+    const serving = smooth01(this.mo.w);
     if (serving > 0) {
       // (a serve turns, arches and bends the trunk at once, with the ball high overhead: from the chest as it is)
       B.chest.getWorldQuaternion(_q).invert();

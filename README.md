@@ -332,7 +332,7 @@ power and ball control, where drills start you, and what the AI asks of you.
 | **Setter (S)** | 1.90 m | 0.74 m | Sets every second ball, attacks on two |
 | **Libero (L)** | 1.82 m | 0.66 m | Fastest feet and cleanest passing (back-row pipe in the spike drill) |
 
-### Your athlete (hitting hand, custom height, vert and spike power)
+### Your athlete (hitting hand, hitting style, custom height, vert and spike power)
 
 **Hitting hand: Right / Left** (one setting for every position): a lefty spikes,
 tips, rolls and serves with the left hand. The contact point moves in front of
@@ -342,6 +342,16 @@ is left-right, the serve is tossed with the right hand, and the third-person
 camera sits over the left shoulder. Passing, setting and blocking use both
 hands and don't change. Timing windows, power and reach are the same for both
 hands. The AI players stay right-handed.
+
+**Hitting style:** how your athlete looks when they hit: the run-up, the arms,
+the legs in the air and the landing. Each position has five, drawn from film of
+professional men (`HIT_STYLES`), and each position keeps its own pick. Until you
+pick, you hit as the one for your position and hand: Bow (after Yuki Ishikawa)
+or, left-handed, Skater (Alessandro Michieletto) at outside, Glide (Max Holt) in
+the middle, Hop (Darlan Souza) or, left-handed, Windmill (Yuji Nishida) at
+opposite. Either hand can have any of them. It is only the looks: power, reach
+and timing are the same. Everyone else on court has a style of their own, kept
+for the whole game and dealt anew for the next one.
 
 **Athlete** (top right of the start screen, and from Settings) lets you make
 each position your own. Its cards show every position's jump, speed, power and
@@ -1383,6 +1393,8 @@ folder (`import { AI } from '../config'`), which is its [`index.ts`](src/config/
 | [`drills.ts`](src/config/drills.ts) | `SERVE_DRILL`, `COACH_TOSS`, `RUN_UP_GO`, `SET_PICK`, `BLOCK_DRILL`, `FREE_PLAY`, `SETTER_DRILL`, `RECEIVE_DRILL`, `SPIKE_DRILL`, `MINI_RALLY`, `TUTORIAL` | The drills: each drill's own numbers, and the lessons' |
 | [`display.ts`](src/config/display.ts) | `CAMERA`, `BALL_LOOK`, `ARENA`, `CHARACTER`, `FX`, `AUDIO` | The display: the camera, the ball, the hall, the athletes, the effects, the sound |
 | [`serveForm.ts`](src/config/serveForm.ts) | `SERVE_FORM` | The display: how a serve is drawn: the steps, the trunk, the arms, the landing, and how servers differ |
+| [`hitForm.ts`](src/config/hitForm.ts) | `HIT_FORM`, `HIT_DEFAULTS` | The display: how every hit is drawn: the steps, the plant, the order of the body, the landing, a middle by its set, a hitter not set |
+| [`hitStyles.ts`](src/config/hitStyles.ts) | `HIT_STYLES` | The display: the fifteen ways to hit, five for each position |
 | [`venues.ts`](src/config/venues.ts) | `VENUES`, `VENUE_IDS` | The display: the five venues, looks and sound, except for the open sky |
 | [`app.ts`](src/config/app.ts) | `GRAPHICS_LEVEL_IDS`, `GRAPHICS_SETTINGS`, `QUALITY`, `RESUME`, `DEFAULT_SETTINGS`, `HELP_LEVELS`, `HELP_LEVEL_IDS`, `SETTING_RANGES`, `TOUCH_CONTROL_MODES` | The app: the count back into a live rally, the graphics levels and their governor, the player's stored settings, and the help levels that set every assist at once |
 

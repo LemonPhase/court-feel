@@ -1,4 +1,4 @@
-import type { LevelId } from '../src/config';
+import { BALL, type LevelId } from '../src/config';
 import { tuningFor } from '../src/core/level';
 import type { TeamAI } from '../src/ai/team';
 import type { MiniRally } from '../src/game/modes/miniRally';
@@ -120,10 +120,10 @@ export function playLevel(level: LevelId, seconds: number, seed = 2024): LevelCa
           overs.push({ t: game.sim.simTime, side, role: a.role, crossed: false });
         }
       }
-    // a set that flies over the net by itself before its side touches it again: the set's fault
+    // a set that flies over the net by itself before its side touches it again, or comes down on it: the set's fault
     const lt = game.sim.ball.lastTouch;
     for (const o of overs)
-      if (!o.crossed && lt?.kind === 'set' && lt.athlete?.side === o.side && game.sim.ball.pos.z * o.side < 0) o.crossed = true;
+      if (!o.crossed && lt?.kind === 'set' && lt.athlete?.side === o.side && game.sim.ball.pos.z * o.side < BALL.radius) o.crossed = true;
     for (; seenSaid < game.said.length; seenSaid++) {
       const m = /^banner POINT (YOU|THEM) /.exec(game.said[seenSaid]);
       if (m)
@@ -166,7 +166,7 @@ export function playLevel(level: LevelId, seconds: number, seed = 2024): LevelCa
   });
   for (const o of overs) {
     const point = points.find((p) => p.t >= o.t);
-    // (a set that went under the net, over it, or into the antenna or a post before the hitter could get to it
+    // (a set that went under the net, over it, onto it, or into the antenna or a post before the hitter could get to it
     // is the set's fault, not a set-over)
     if (!point || point.underNet || o.crossed) continue;
     const touched = events.some((x) => x.t >= o.t && x.t < point.t && x.side === o.side);

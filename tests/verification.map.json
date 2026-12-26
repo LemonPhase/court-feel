@@ -455,6 +455,10 @@
       "skill": ["mini-rally", "pause-settings", "quick-start-links", "serve-drill", "serve-lessons", "spike-drill", "start-screen"],
       "note": "The unit test holds the left-handed player: the contact point, the toss, the plant and the wind-up mirror. Measured: with its default changed ('right' to 'left'), this is the first run of the trace to play differently."
     },
+    "hitStyles": {
+      "unit": ["hitCast", "settings"],
+      "note": "Drawn only: your own way of hitting, by position. Whether it looks like the player it is named for is for a person to say."
+    },
     "level": {
       "unit": ["levels", "settings", "setting"],
       "trace": ["rally/OH/good"],
@@ -704,6 +708,20 @@
       "unit": ["character"],
       "trace": ["free/OH/good"],
       "note": "Measured: with every number of the section moved by 2%, this is the first run of the trace that is drawn or shown differently (the play is the same). Others may too: the comparison explains only the first."
+    },
+    "HIT_DEFAULTS": {
+      "unit": ["hitCast"],
+      "note": "How you hit until you pick a way in Athlete. Drawn only."
+    },
+    "HIT_FORM": {
+      "unit": ["hitMotion", "hitRunUp"],
+      "skill": ["spike-drill", "mini-rally"],
+      "note": "Drawn only: the trace plays the same with it. Whether the hits look like people hitting is for a person to say."
+    },
+    "HIT_STYLES": {
+      "unit": ["hitMotion", "hitRunUp"],
+      "skill": ["spike-drill", "mini-rally"],
+      "note": "Drawn only. Off film of the hitters they are named for; which ones stay is for a person to pick."
     },
     "SERVE_FORM": {
       "unit": ["serveForm"],

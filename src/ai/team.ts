@@ -303,6 +303,7 @@ export class TeamPlayer implements Brain {
     h.inFront = undefined;
     h.around = null;
     h.missedRun = false;
+    h.setAt = (g) => this.team.passToSetter(g)?.t ?? null;
     h.passToSetter = this.slot === 'OH2' ? null : (g) => this.team.passToSetter(g);
   }
 
@@ -414,8 +415,11 @@ export class TeamPlayer implements Brain {
     }
     // given the ball to play while running in for a set that isn't coming: the approach is broken off
     if (this.hitter?.phase === 'approach' && (this.job === 'receive' || this.job === 'free')) this.hitter.reset();
-    // an attack in progress always finishes, whatever the coordinator says
-    if (this.hitter && this.hitter.phase !== 'ready' && this.hitter.phase !== 'recover') {
+    // an attack in progress always finishes, whatever the coordinator says; so does standing up out of the plant of
+    // one that pulled up, unless the ball is theirs to play
+    const playing = this.job === 'receive' || this.job === 'free' || this.job === 'set';
+    const busy = this.hitter?.phase !== 'ready' && (this.hitter?.phase !== 'recover' || (!playing && this.hitter.standingUp(g.simTime)));
+    if (this.hitter && busy) {
       this.hitter.step(dt, g);
       return;
     }
@@ -449,11 +453,11 @@ export class TeamPlayer implements Brain {
       case 'attack':
         if (this.hitter) {
           // out of system the ball will be a high one: wait a little deeper, for a full approach
-          const lane = this.hitter.lane;
           const h = this.hitter;
-          h.holdSpot = this.team.outOfSystem(g) ? { x: lane.sx, z: lane.sz + a.side * this.ai.sit.outDeep } : null;
+          const start = h.start;
+          h.holdSpot = this.team.outOfSystem(g) ? { x: start.x, z: start.z + a.side * this.ai.sit.outDeep } : null;
           // waiting, open to the play (the pass, the setter); with a moment to be there by, walked to on it
-          const to = h.holdSpot ?? { x: lane.sx, z: lane.sz };
+          const to = h.holdSpot ?? start;
           h.readyFace = this.watch(g, dt, this.ai.watch.hitter);
           h.readyPace =
             this.due > 0 ? paceFor(this.ai, Math.hypot(to.x - a.pos.x, to.z - a.pos.z), this.due - g.simTime, a.stats.shuffleSpeed) : 1;

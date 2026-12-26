@@ -445,8 +445,8 @@ describe('the higher the league the faster the sets', () => {
 
 describe('the middle moves its quick around the better the league (`AI.middleRoute`)', () => {
   /** an all-AI Mini Rally at `level` for `seconds`: where each AI middle's attack was run (its quick's `inFront`, m from the setter) */
-  const quicks = (level: LevelId, seconds: number) => {
-    const game = headlessGame('rally', 'L', 11, { level, autoUser: true });
+  const quicks = (level: LevelId, seconds: number, seed = 11) => {
+    const game = headlessGame('rally', 'L', seed, { level, autoUser: true });
     const mode = game.mode as MiniRally;
     // (no plays: a play gives the middle its route, and this is the middle's own quick)
     for (const team of [mode.home, mode.away]) Object.assign(team.ai.plays, { free: 0, receive: 0 });
@@ -468,14 +468,15 @@ describe('the middle moves its quick around the better the league (`AI.middleRou
   it('a Pro middle mixes its quicks (the 1, the push, the shoot, the back 1); a Rec middle only hits the 1', () => {
     // (Infinity: no route drawn yet, the 1 by default)
     const one = (x: number) => x === Infinity || x === QUICK.inFront;
-    const pro = quicks('pro', 2400);
+    // (two matches: a middle hits 8 to 34 balls in one of 40 minutes, and 8 was too few to go by)
+    const pro = [...quicks('pro', 2400), ...quicks('pro', 2400, 21)];
     expect(pro.length).toBeGreaterThan(8);
     // (the push and the shoot further out than the 1, the back 1 behind the setter: which ones come up depends on the passes)
     expect(pro.filter((x) => !one(x)).length).toBeGreaterThanOrEqual(3);
     const rec = quicks('rec', 2400);
     expect(rec.length).toBeGreaterThan(0);
     expect(rec.every(one)).toBe(true);
-  }, 240_000);
+  }, 360_000);
 });
 
 /**

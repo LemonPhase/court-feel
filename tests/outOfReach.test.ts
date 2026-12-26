@@ -142,7 +142,7 @@ describe('a ball a player cannot get to (`AI.goFor`)', () => {
     const outs: { a: Athlete; t0: number; near: number }[] = [];
     const g = headlessGame('rally', 'OH', 21, { autoUser: true });
     const { sim } = g;
-    while (sim.simTime < 150) {
+    while (sim.simTime < 210) {
       g.frame();
       const { ball } = sim;
       for (const a of sim.athletes) {

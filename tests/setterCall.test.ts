@@ -8,6 +8,7 @@ import {
   laneFor,
   LANES,
   needsGoodPass,
+  PIPE_HIGH_Z,
   SET_PLAYS,
   SETTER_SPOT,
   SETTER_TARGET,
@@ -407,6 +408,28 @@ describe('the pipe (back-row attack, Mini Rally and the libero in the Spike Dril
     // left to itself the run would take off with the feet on the line
     expect(free.takeoffZ).toBeLessThan(behind - 0.05);
     expect(legal.takeoffZ).toBeGreaterThanOrEqual(behind - 0.02);
+  });
+
+  it('one caught in front of the line as the set goes up does not run back and jump away from the net for it; a step or two behind it, they do jump', () => {
+    // (still there from the last play. They used to jump, going backwards, and miss)
+    const jumps = (z: number) => {
+      const s = scene();
+      const lane = laneFor('L', 1);
+      const hitter = s.athlete(
+        'OH',
+        1,
+        { x: lane.sx, z, yaw: 0 },
+        { brain: (a) => Object.assign(new HitterBrain(a, lane), { backRow: true, isMySet: () => true }) },
+      );
+      const y = attackHeight(hitter);
+      s.send(
+        { from: { x: SETTER_SPOT.x, y: 2.6, z: SETTER_SPOT.z }, to: { x: lane.x, y, z: PIPE_HIGH_Z }, apex: y + lane.apexAbove + 1.5 },
+        { athlete: null, kind: 'set', side: 1 },
+      );
+      return s.run(4, () => hitter.state === 'air');
+    };
+    expect(jumps(1.5)).toBe(false);
+    expect(jumps(COURT.attackLine + 1.5)).toBe(true);
   });
 
   it('the outside gets about half the sets, the opposite a quarter, the middle and the pipe the rest (elite men: zone 4 52%, zone 2 26%, zone 3 12%, back row 9%)', () => {

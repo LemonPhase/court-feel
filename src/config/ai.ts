@@ -949,9 +949,11 @@ export const AI = {
    * pin on a fast run plants as the set leaves and still pulls up before its take-off (MatusGib,
    * 2026-12-03: pins still jumped after the set was made, when the check was made only as the plant
    * began). A first-tempo hitter is in the air before that: it jumps.
-   * Once it is down to `still` m/s it gets on with the play (covers, transitions).
+   * Both feet of the plant come down first, `plant` s after it began: they are what stops the run. `up` s after it began
+   * the hitter is upright again and, down to `still` m/s, gets on with the play (covers, transitions): professional men
+   * walk on 0.5 to 0.6 s after the plant.
    */
-  decoy: { read: 0.2, still: 0.5 },
+  decoy: { read: 0.2, still: 0.5, plant: 0.13, up: 0.55 },
   /**
    * Reading their free ball (#133): their second ball that was a set too, once seen (`AI.transition.read`
    * s after it), is called "FREE!" when nobody of theirs can attack it: it comes down to attack height
@@ -993,8 +995,16 @@ export const AI = {
    * hand-sets only from that far behind it: nearer, it bump-sets. (MatusGib, 2026-11-15: the pipe
    * hitter and the libero setting overhand sometimes stepped on the line. Measured before: the
    * pipe took off 2-15 cm behind the line every time, 13 of 13.)
+   *
+   * From back there the jump is a broad one: a hitter keeps `carry` of the run's speed through the plant (a front-row
+   * plant keeps `PLAYER.plantCarry`). The same five men, spikes from the front row and pipes in World Cup matches, 3D
+   * (Masumura et al. 2008): 1.5 m/s forward as they leave the floor from the front row, 2.8 from the back, and the jump
+   * only 4 cm lower.
+   *
+   * One caught in front of the line by a set (still there from the last play) does not run back more than `retreat` m
+   * to jump for it: over a metre back they left the floor going away from the net, and missed 11 of 14.
    */
-  backRow: { clear: 0.25 },
+  backRow: { clear: 0.25, carry: 0.56, retreat: 1 },
   /** a ball the defender sent for would reach with less than this (s) to spare: a team-mate runs at it too */
   scramble: 0.1,
   /**
@@ -1339,7 +1349,31 @@ export const AI = {
    * in on an X or a 2; a straight diagonal line at the spot is what nobody does. The bent run
    * still starts at least `towardNet` rad (about 5°) off along the net: never heading away from it.
    */
-  approach: { straight: 0.35, share: 0.8, maxBend: 0.42, minRun: 1.5, ground: 0.6, towardNet: 0.08 },
+  approach: {
+    straight: 0.35,
+    share: 0.8,
+    maxBend: 0.42,
+    minRun: 1.5,
+    ground: 0.6,
+    towardNet: 0.08,
+    /**
+     * An AI hitter's run-up is slow to fast: the first step at `from` of the full sprint, the last one at
+     * `top` of it (as fast as a full jump asks for, `Athlete.jumpHeightFor`), building up late (`late`: 1
+     * evenly). They start that much sooner; one who has not the time for it runs harder from the first step,
+     * up to the sprint it used to be, so nobody is later to a ball than before.
+     */
+    pace: { from: 0.24, top: 0.87, late: 1.25, inside: 0.4 },
+    /**
+     * Where an AI hitter waits for its run-up, off the start its set is called from (`AttackLane`): this much
+     * deeper (m) for a high ball, a fast set to a pin, a quick, from the back row. A hitter whose hitting arm is
+     * the near one to the setter (a right-hander on the left, a left-hander on the right) comes in from wider
+     * by `wide`; one whose arm is the far one runs straighter, from `narrow` further inside. Only as much of it as
+     * there is time for before the set, and none for a set over `inside` m in from where they start (`HitterBrain.roomFor`).
+     */
+    start: { high: 0.95, tempo: 0.5, quick: 0.3, back: 0.4, wide: 1.1, narrow: 0.4, inside: 1.5 },
+    /** ...and drifts in from it, at `pace` of the full sprint, from `from` s before our setter touches the ball: the first, slow step */
+    drift: { from: 0.28, pace: 0.2 },
+  },
   /**
    * A pin hitter going inside (the 3, the 2, the X, the back 2): a run more than `angle` rad off
    * square to the net, at least `minRun` m long. They wait where their pin sets start and break

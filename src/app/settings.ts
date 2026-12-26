@@ -11,6 +11,7 @@ import {
   type Settings,
 } from '../config';
 import { sanitizeBodies } from '../game/body';
+import { sanitizeHitStyles } from '../character/hitCast';
 import { clamp } from '../core/mathx';
 
 const KEY = 'courtfeel.settings.v1';
@@ -44,6 +45,7 @@ export const VALIDATED_KEYS: readonly (keyof Settings)[] = [
   'touchControls',
   'bodies',
   'hand',
+  'hitStyles',
   'setLevel',
   'level',
   'venue',
@@ -61,8 +63,8 @@ export function systemPrefersReducedMotion(): boolean {
 
 /** first-visit defaults: a player whose OS asks for reduced motion starts without camera shake and automatic replays */
 export function defaultSettings(prefersReducedMotion = false): Settings {
-  // a fresh bodies map: the player's custom bodies are edited in place, never the shared default
-  const s = { ...DEFAULT_SETTINGS, bodies: {} };
+  // fresh maps: the player's custom bodies and ways of hitting are edited in place, never the shared default
+  const s = { ...DEFAULT_SETTINGS, bodies: {}, hitStyles: {} };
   if (prefersReducedMotion) {
     s.shake = 0;
     s.replays = false;
@@ -77,9 +79,10 @@ export function defaultSettings(prefersReducedMotion = false): Settings {
  * known option); anything else falls back to the default. Unknown keys are dropped.
  */
 export function sanitizeSettings(raw: unknown, defaults: Settings = DEFAULT_SETTINGS): Settings {
-  // custom bodies: known positions only, clamped, always a fresh object (never the shared default)
+  // custom bodies and ways of hitting: known positions only, always a fresh object (never the shared default)
   const valid = !!raw && typeof raw === 'object' && !Array.isArray(raw);
-  const out: Settings = { ...defaults, bodies: sanitizeBodies(valid ? (raw as Record<string, unknown>).bodies : undefined) };
+  const own = (valid ? raw : {}) as Record<string, unknown>;
+  const out: Settings = { ...defaults, bodies: sanitizeBodies(own.bodies), hitStyles: sanitizeHitStyles(own.hitStyles) };
   if (!valid) return out;
   const src = raw as Record<string, unknown>;
   for (const key of Object.keys(SETTING_RANGES) as NumericSettingKey[]) {

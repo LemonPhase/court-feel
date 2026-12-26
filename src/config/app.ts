@@ -188,6 +188,8 @@ export interface Settings extends DrillSettings {
   venue: VenueId;
   /** your hitting hand, one for every position (the AI stays right-handed); timing, power and reach are the same for both */
   hand: Hand;
+  /** how you hit, per position: the id of one of its `HIT_STYLES` (absent = the one for your position and hand, `HIT_DEFAULTS`); drawn only */
+  hitStyles: Partial<Record<PositionId, string>>;
   /** how rich the picture is (QUALITY.levels), or auto: the game picks by the frame rate */
   graphics: GraphicsSetting;
 }
@@ -226,6 +228,7 @@ export const DEFAULT_SETTINGS: Settings = {
   bodies: {},
   venue: 'hall',
   hand: 'right',
+  hitStyles: {},
   graphics: 'auto',
 };
 
