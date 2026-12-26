@@ -1550,8 +1550,8 @@ export class AthleteView {
           // the side step: the lead foot moves in the first half of the pair, the trail foot in the second
           const v = s === leadS ? 2 * this.shufflePhase : 2 * this.shufflePhase - 1;
           const up = sided ? v >= 0 && v < 0.5 : ph >= duty && ph < (1 + duty) / 2;
-          // how long the step takes (s)
-          const dur = Math.max(F.quickest, (sided ? Cs / (2 * speed) : ((1 - duty) * 2) / hz) * (f.first ? F.first : 1));
+          // how long the step takes (s): slowing into a pass a foot may set off when the body hardly moves, and it is put down all the same
+          const dur = Math.max(F.quickest, (sided ? Cs / (2 * Math.max(speed, F.still)) : ((1 - duty) * 2) / hz) * (f.first ? F.first : 1));
           // (slower than a run, one foot is always down)
           if (!f.stepping && up && !stays && (rw > 0 || !other.stepping)) startStep(f);
           if (f.stepping) {
