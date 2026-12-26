@@ -378,6 +378,26 @@ describe('the hit', () => {
     }
   });
 
+  it('nor do the arms, for a ball between an easy one and a float, met low: they are pushed down, they do not drop', () => {
+    let most = 0;
+    for (const speed of [11, 11.5, 12, 12.25, 12.5, 13])
+      for (let id = 0; id < 12; id++) {
+        const pm = new PassMotion();
+        const act = { t0: 1, resolved: false, contactT: 1.26 };
+        const o = { dt: DT, d: dimsFor(H), feet: true, id, hand: 1, eyes: false, wait: 1, run: 0, speed, stood: STOOD };
+        const [ball, vin, vout] = [new THREE.Vector3(0, 0.6, 0.45), new THREE.Vector3(0, -4, -speed), new THREE.Vector3(0, 8, 4)];
+        let was = 0;
+        for (let t = 0.5; t < 2.2; t += DT) {
+          act.resolved = t >= act.contactT;
+          pm.update({ ...o, tr: t, act: t < 1 ? null : act, seen: !act.resolved, ball, tBall: act.contactT - t, vin, vout });
+          if (act.resolved) most = Math.max(most, Math.abs(pm.turn - was));
+          was = pm.turn;
+        }
+      }
+    // (rad a step, 120 of them a second. Before, up to 0.2 in the step of the touch)
+    expect(most).toBeLessThan(0.06);
+  });
+
   it('passers are not copies of each other: the same ball, each at a depth and a lean of their own, a little apart', () => {
     const six = Array.from({ length: 6 }, () => float().when(0.1));
     const spread = (pick: (f: Frame) => number) => {
