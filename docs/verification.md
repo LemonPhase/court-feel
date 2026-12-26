@@ -237,6 +237,11 @@ Ask these in order and stop at the first yes.
   `#private` field is not in the snapshot and raises nothing (below), and a
   weak one only the app reaches, through the drawn bodies, fails in the
   browser, not in Node.
+- **A planned run-up is the one the body will run** (`tests/runUpPlan.test.ts`).
+  The plan stands through the wait before the run once and shares it among the
+  starts it tries, so what waiting changes in a body is all in
+  `Athlete.standing`: put back, it goes on to the bit as it did, and a plan is
+  the run played in full.
 - **Property tests** (`tests/properties.test.ts`). A fact that must hold for
   every input, tried on hundreds of seeded ones. They are for the bugs nobody
   wrote a case for. The inputs are seeded, so the tests are as repeatable as any
