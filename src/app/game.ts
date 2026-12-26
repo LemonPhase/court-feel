@@ -356,6 +356,7 @@ export class Game implements AiHost {
       keyPressed: (code) => this.keyPressed(code),
       notePress: (err, contactT) => this.notePress(err, contactT),
       autoJumpSet: () => this.settings.autoJumpSet,
+      autoRun: () => this.autoRun,
       approachAssist: () => this.settings.approachAssist,
       placed: (yaw, snapped) => this.userPlaced(yaw, snapped),
     });
@@ -408,6 +409,21 @@ export class Game implements AiHost {
         () => this.fx.fromOutside,
       ),
     );
+    // ...with the ball in your hands before a serve, which first person doesn't draw
+    const { mesh } = this.ballView;
+    this.fx.replay.addChannel({
+      size: 4,
+      write: (o, i) => {
+        const h = this.eyes && this.offScreen && this.holds(this.me, this.offScreen);
+        o.set(h ? [h.x, h.y, h.z, 1] : [0, 0, 0, 0], i);
+      },
+      read: (d, a, b, u) => {
+        if (!d[a + 3] || !this.fx.fromOutside) return;
+        const to = d[b + 3] ? b : a;
+        mesh.position.set(lerp(d[a], d[to], u), lerp(d[a + 1], d[to + 1], u), lerp(d[a + 2], d[to + 2], u));
+        mesh.visible = true;
+      },
+    });
     // ...and the antennae and the net's top, which the ball moves (through `this.arena`: a new venue builds a new one)
     this.fx.replay.addChannel({
       size: this.arena.shapeSize,
@@ -570,6 +586,11 @@ export class Game implements AiHost {
   /** a drill should hold its next feed while this is true */
   get userReturning(): boolean {
     return this.seat.walking;
+  }
+
+  /** the player's toss sets off the run-up under it (a trial: `?run=mine` keeps it theirs; so does a serve lesson, which teaches it) */
+  get autoRun(): boolean {
+    return !this.tutorial.serving && !/[?&]run=mine/.test(location.search);
   }
 
   /** the player's approach assist, for the lesson's lines */
@@ -1480,6 +1501,20 @@ export class Game implements AiHost {
   private follow: FollowTarget = { root: new THREE.Vector3(), eye: new THREE.Vector3(), sprint: 0, height: 1.95, side: 1 };
   private _aim = new THREE.Vector3();
 
+  /** the ball in a server's hands (null: in nobody's, or the simulation's is in play) */
+  private inHands(): { x: number; y: number; z: number } | null {
+    for (const [a, v] of this.views) {
+      const h = this.holds(a, v);
+      if (h) return h;
+    }
+    return null;
+  }
+
+  /** ...in this one's */
+  private holds(a: Athlete, v: AthleteView): { x: number; y: number; z: number } | null {
+    return !this.ball.active || this.ball.state.rest || a.action?.kind === 'toss' ? v.heldBall : null;
+  }
+
   render(realDt: number, draw = true): void {
     if (this.userViewDirty) this.rebuildUserView();
     const alpha = this.accum / (1 / SIM.hz);
@@ -1513,6 +1548,7 @@ export class Game implements AiHost {
       v.netTop = this.env.netTop;
       v.update(animDt, tr);
     }
+    this.ballView.held = this.inHands();
     this.ballView.update(realDt, this.simTime, this.env);
     this.fx.update(animDt);
     this.rig.ballPos = this.ball.active ? this.ball.rpos : null;

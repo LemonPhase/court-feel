@@ -113,11 +113,11 @@ Real frames from the game: no paint-overs, no staged cameras.
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/screenshots/serve-drill-jump-serve.jpg" alt="Serve Drill from behind the server: in the air over the end line, the arm through the ball, PERFECT 95 km/h full power to one side of the flight, the libero waiting on the far court, the two outside hitters behind the server">
+      <img src="docs/screenshots/serve-drill-jump-serve.jpg" alt="Serve Drill from behind the server: in the air over the end line, the arm through the ball, PERFECT 95 km/h full power to one side of the flight, the three passers waiting on the far court">
       <b>Your serve.</b> Standing float, jump float or jump serve: the toss, then a spike's run-up, jump and swing. This one took off a metre behind the end line.
     </td>
     <td width="50%" valign="top">
-      <img src="docs/screenshots/mini-rally-jump-serve.jpg" alt="Mini Rally from behind the libero: a team-mate in the air behind the end line, sparks on the ball at the top of a jump serve">
+      <img src="docs/screenshots/mini-rally-jump-serve.jpg" alt="Mini Rally, looking back past the libero: a team-mate in the air behind the end line, the hand on the ball at the top of a jump serve, sparks around it">
       <b>And theirs.</b> In the Mini Rally six serves in ten are jump serves, at the seams and the deep corners.
     </td>
   </tr>
@@ -268,7 +268,7 @@ Settings → **Spike timing collar** turns it off (on by default).
 | Right mouse | Block (hands up, they press over the net in the air). When the ball is dropping onto you from your own side it **sets** instead: press as the ball reaches your hands (the catch), hold while the bar beside the ball fills, release in the green (the push). One press per ball. Off a pass in system or semi-system your body jumps for it by itself (the jump set; Settings: **Auto jump set**). See "The timed set" below. |
 | 1 2 3 4 | **While you block**, the shape of it: both hands left, both hands right, a wide **Y** (more net, with a hole in the middle), or the hands hidden (a ball on its way out goes out). The same key again is the plain block. The hands take as long to get there as arms do, so a late change is a late block. Out of a block these keys are your calls, as below. |
 | E | Bump / pass / dig (press early so the platform is ready; hold it). **Press it twice quickly to dive** for a ball you can't reach on your feet: you go the way you are moving (or straight ahead), further the faster you are running, and you are on the floor for a second and a half or more. Aim assist turns the dive at the ball, up to 30° to either side, and holds back one that is a bit early until your hands get there with it. |
-| Q | Serve toss (Serve Drill; Free Play too). **Hold** it: the longer the hold, the higher the toss (and for a jump float or a jump serve, the further ahead, for a longer run-up), tossed when you let go (a tap is the lowest; the ring around the crosshair fills to the highest at 0.8 s). It is the toss of the serve you picked with 1 / 2 / 3. Then serve it with the spike's controls: run in (Shift + W) and jump (Space) for a jump float or a jump serve, hold and release Left mouse to hit |
+| Q | Serve toss (Serve Drill; Free Play too). **Hold** it: the longer the hold, the higher the toss (and for a jump float or a jump serve, the further ahead, for a longer run-up), tossed when you let go (a tap is the lowest; the ring around the crosshair fills to the highest at 0.8 s). It is the toss of the serve you picked with 1 / 2 / 3. For a jump float or a jump serve the toss sets off the run-up and the jump under it: you hold and release Left mouse to hit. In the serve lessons, and with `?run=mine` in the address, the run is yours: run in (Shift + W) and jump (Space) |
 | V | Toggle first / third person instantly, any time (even mid-rally) |
 | R | Replay your last attempt in slow motion once the ball is dead: a clean contact, a poor one, a swing or a block that found no ball, or a ball that was yours and dropped untouched. **Hold** R (Mini Rally) for the whole point, serve to ball down. In a replay R changes the view (TV, behind you, your eyes), V goes to your eyes and back and S turns slow-mo off (and on again: it stays as you left it); any other key skips it, and the game carries on where it was. |
 | X | Mini Rally, at every level: rewind the rally, up to 10 seconds back, and play on from the moment you pick, at any time you like (in a rally, while the ball is dead, before a serve) and as often as you like: a counter in the corner says how many. The score goes back too, and the same ball comes until you do something different. The play stops where you press it. Along the bottom lies the rally: the ball's height against the net, every touch on it, yours in gold. A and D (held; longer is faster) or a drag with the left button run it back and forward, Q and E go from touch to touch with a second of run-up. W watches it at the speed it happened, S in slow motion (¼×) and F fast (2×); the same key again pauses, and it goes on playing after you run it back or jump. Space plays on from there and X goes back to now, where the rally goes on at full speed as if you had never pressed it. Before it plays on there is a moment to get ready, with the keys you were holding then on the screen: hold them, and your run-up or your jump goes on as it was. While it waits the keys are the play's, and X still goes straight back to now. After your own mistake a small tip at the bottom reminds you (Settings, Controls: "Flashback tip"). On a phone: REWIND, top right; drag, tap the line, or tap ¼×, play or 2×. |
@@ -448,7 +448,7 @@ screen show them. Only your player uses them; AI players keep the defaults.
    | | Toss (Q) | Then | Ball |
    |---|---|---|---|
    | **1 Standing float** | Low, in front of the hitting shoulder | Hold the left mouse, release as it comes down | About 60 km/h, no spin: it floats a little and dies short |
-   | **2 Jump float** | Low, two steps ahead | A short run-up (Shift + W), jump (Space), release | About 70 km/h, no spin, flatter from higher up: it floats most |
+   | **2 Jump float** | Low, two steps ahead | A short run-up and a quick jump, release | About 70 km/h, no spin, flatter from higher up: it floats most |
    | **3 Jump serve** | High and far ahead | A full spike approach under it, jump, full swing | 90 km/h and more, heavy topspin |
 
    Each serve has its own toss, and you set how high it goes: hold Q and let
@@ -457,13 +457,21 @@ screen show them. Only your player uses them; AI players keep the defaults.
    the air longer and comes down faster: for a jump float or a jump serve it
    also comes down further ahead, so the extra time is extra run-up (the
    highest jump serve toss lands 5.1 m ahead instead of 4, a tap's 2.8 m). A
-   standing float's toss stays in front of your hitting shoulder. Everything after it is
-   the spike's controls and the spike's timing windows. The toss is hit at its top or on
+   standing float's toss stays in front of your hitting shoulder.
+
+   Your toss sets off the run-up and the jump under it, as the AI's servers do
+   them: you time the toss, the draw and the hit, and aim. Until the ball is hit
+   your feet are the serve's, whatever keys you hold; down in the court they are
+   yours again. A run-up planned with the toss is a full one already, so the
+   highest toss is 1.2 times the serve's own there, not 1.6. In the serve
+   lessons, and with `?run=mine` in the address, the run is yours: Shift + W
+   and Space, the spike's controls (the distances above are for that one).
+   The timing windows are the spike's. The toss is hit at its top or on
    its way down. The spin comes from the serve you picked, the height and pace
    from your body: a float hit off a hop is a small jump float, a jump serve
-   hit off the floor is a slow topspin serve. With **Run-up spot and timing** on
-   (Settings, on by default), a spot shows where your feet should be at the hit
-   and GO says when a full run-up starts.
+   hit off the floor is a slow topspin serve. When the run is yours, with
+   **Run-up spot and timing** on (Settings, on by default), a spot shows where
+   your feet should be at the hit and GO says when a full run-up starts.
 
    **A float floats.** A ball hit with no spin near its critical speed flies
    true, then breaks: its seams push it hard to the left, to the right or
@@ -1374,6 +1382,7 @@ folder (`import { AI } from '../config'`), which is its [`index.ts`](src/config/
 | [`ai.ts`](src/config/ai.ts) | `AI`, `FACETS`, `YOURS_AT_PRO`, `LEVEL_IDS`, `LEVELS` | The brains: how the AI players read, decide and err, as a Pro side plays (and the drills' AI); the Mini Rally's levels of play, each a set of overrides of `AI` numbers facet by facet (body, serve, pass, set, attack, block, dig), and the facets your team plays at Pro at every level (pass and dig). Each team carries its own copy (`tuningFor` in `src/core/level.ts`, docs/adr/0018) |
 | [`drills.ts`](src/config/drills.ts) | `SERVE_DRILL`, `COACH_TOSS`, `RUN_UP_GO`, `SET_PICK`, `BLOCK_DRILL`, `FREE_PLAY`, `SETTER_DRILL`, `RECEIVE_DRILL`, `SPIKE_DRILL`, `MINI_RALLY`, `TUTORIAL` | The drills: each drill's own numbers, and the lessons' |
 | [`display.ts`](src/config/display.ts) | `CAMERA`, `BALL_LOOK`, `ARENA`, `CHARACTER`, `FX`, `AUDIO` | The display: the camera, the ball, the hall, the athletes, the effects, the sound |
+| [`serveForm.ts`](src/config/serveForm.ts) | `SERVE_FORM` | The display: how a serve is drawn: the steps, the trunk, the arms, the landing, and how servers differ |
 | [`venues.ts`](src/config/venues.ts) | `VENUES`, `VENUE_IDS` | The display: the five venues, looks and sound, except for the open sky |
 | [`app.ts`](src/config/app.ts) | `GRAPHICS_LEVEL_IDS`, `GRAPHICS_SETTINGS`, `QUALITY`, `RESUME`, `DEFAULT_SETTINGS`, `HELP_LEVELS`, `HELP_LEVEL_IDS`, `SETTING_RANGES`, `TOUCH_CONTROL_MODES` | The app: the count back into a live rally, the graphics levels and their governor, the player's stored settings, and the help levels that set every assist at once |
 

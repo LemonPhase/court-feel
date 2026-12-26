@@ -38,6 +38,9 @@ export interface FootState {
   out: number;
   /** how far up (rad) a pass has its heel, its ankle bent as far as it goes */
   bent: number;
+  /** where its knee points (world), and by how much instead of ahead (0..1): a leg a serve swings */
+  knee: V;
+  kneeW: number;
   /** the step under way is a step on the spot (`CHARACTER.rhythm`): drawn only, never heard, and it keeps its own small offset */
   onSpot: boolean;
   /** it is not heard */

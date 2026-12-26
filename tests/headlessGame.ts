@@ -63,6 +63,8 @@ export interface HeadlessOptions {
   level?: LevelId;
   /** the player's athlete is played by a brain, as the app's `autoUser` (an all-AI game) */
   autoUser?: boolean;
+  /** the player's toss sets off the run-up and the jump under it, as in the app (`Game.autoRun`); without it they run and jump by their own keys */
+  autoRun?: boolean;
   /** told of every touch and call, after the game's own log, and of the ball on the floor, the net or a post, and a float breaking */
   watch?: Partial<Pick<SimulationHooks, 'contact' | 'aiContact' | 'outcome' | 'ballEvent' | 'floatBreak'>>;
 }
@@ -112,7 +114,7 @@ export function headlessGame(id: ModeId, pos: PositionId, seed = 2024, o: Headle
     pos,
     1,
     { x: -3.2, z: 4.5, yaw: 0 },
-    { user: { autoJumpSet: () => settings.autoJumpSet, approachAssist: () => settings.approachAssist } },
+    { user: { autoJumpSet: () => settings.autoJumpSet, approachAssist: () => settings.approachAssist, autoRun: () => o.autoRun ?? false } },
   );
   const seat = sim.seatOf(me)!;
 
@@ -162,6 +164,7 @@ export function headlessGame(id: ModeId, pos: PositionId, seed = 2024, o: Headle
       seat.serveKind = kind;
     },
     autoUser: o.autoUser ?? false,
+    autoRun: o.autoRun ?? false,
     placeUser: (x, z, yaw) => seat.place(x, z, yaw),
     returnUser: (x, z, yaw, maxT) => seat.walkTo(x, z, yaw, maxT),
     get userReturning() {

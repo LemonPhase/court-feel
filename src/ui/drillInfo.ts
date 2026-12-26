@@ -122,17 +122,13 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
     scored: 'the pass you force, 0 to 4: 0 a fault (net, out, foot fault, a toss not hit), 1 a perfect pass, 4 an ace',
     keys: [
       { k: '1  2  3', a: 'Standing float, jump float, jump serve' },
-      { k: 'Q', a: 'Toss. Hold it longer for a higher toss.' },
+      { k: 'Q', a: 'Toss. Hold it longer for a higher toss. On a jump float or a jump serve you run in and jump under it by yourself.' },
       { k: 'Left mouse', a: 'Hold to wind up, release as the ball comes down' },
-      { k: 'Shift + W', a: 'Jump float, jump serve: run in under the toss' },
-      { k: 'Space', a: 'Jump behind the end line. Hold to load.' },
     ],
     touch: [
       { k: 'SERVE', a: 'Top left: standing float, jump float, jump serve' },
-      { k: 'TOSS', a: 'Toss. Hold it longer for a higher toss.' },
+      { k: 'TOSS', a: 'Toss. Hold it longer for a higher toss. On a jump float or a jump serve you run in and jump under it by yourself.' },
       { k: 'HIT', a: 'Hold to wind up, release as the ball comes down' },
-      { k: 'Left thumb', a: 'Jump float, jump serve: push the stick out to run in under the toss' },
-      { k: 'JUMP', a: 'Jump behind the end line' },
     ],
   },
   free: {
@@ -234,7 +230,10 @@ export const ALL_CONTROLS: { kb: KeyGroup[]; touch: KeyGroup[] } = {
       rows: [
         { k: 'Space', a: 'Plant and jump. Hold to load.' },
         { k: 'Left mouse', a: 'Hold to wind up, release to spike. Longer is harder; a tap is a tip.' },
-        { k: 'Q', a: 'Serve toss: hold longer for a higher toss. Then run, jump and swing as for a spike.' },
+        {
+          k: 'Q',
+          a: 'Serve toss: hold longer for a higher toss. A jump float or a jump serve runs in and jumps by itself: hold and release Left mouse to hit.',
+        },
       ],
     },
     {

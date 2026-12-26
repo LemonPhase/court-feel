@@ -2514,8 +2514,10 @@ describe('a jump serve is read off the toss (Mini Rally)', () => {
     const server = away.brains.get(away.serve(new THREE.Vector3(0, 0, 6), kind))!.server;
     const up = t.s.run(8, () => server.phase !== 'walk' && server.phase !== 'wait');
     expect(up).toBe(true);
-    // the toss tells it, on the step the ball leaves the hand: nobody waits for the run-up to know
-    expect(server.phase).toBe('toss');
+    // the toss tells it, on the step the ball leaves the hand: nobody waits for the run-up to know. (A jump server's
+    // run-up is planned with the toss and starts on that step, so they are in it already, and a jump server still stands)
+    expect(server.phase).toBe(kind === 'float' ? 'toss' : 'approach');
+    if (kind === 'jump') expect(server.athlete.speed).toBeLessThan(0.5);
     expect(t.team.jumpServe).toBe(kind === 'jump');
     t.run(0.3);
     // (the toss still in the air, the serve not yet hit)
@@ -2934,13 +2936,15 @@ describe('between points (Mini Rally)', () => {
     return h;
   }
 
-  it('nobody looks at where the ball was: with no ball in play the eyes go over the other side, or to their server once it has the ball, and on our own serve ahead, not back at our server (MatusGib, 2026-12-03)', () => {
+  it('nobody looks at where the ball was: with no ball in play the eyes go over the other side, or to their server once it has the ball, and on our own serve ahead, not back at our server, whose own eyes stay on the ball (MatusGib, 2026-12-03)', () => {
     let dead = 0;
     let away = 0;
     let serverTicks = 0;
     let atServer = 0;
     let ourServe = 0;
     let ahead = 0;
+    let ownBall = 0;
+    let onIt = 0;
     let watching = 0;
     let onBall = 0;
     // (for a reaction time and a beat after the whistle the eyes stay on the ball as it comes down;
@@ -2963,6 +2967,13 @@ describe('between points (Mini Rally)', () => {
         );
         for (const [slot, a] of team.players) {
           if (a.isUser) continue;
+          // the server, from the toss until the ball is over the net
+          if (lt?.athlete === a && (lt.kind === 'serve' ? sim.ballLive && ball.pos.z * a.side > 0 : lt.kind === 'feed' && ball.active)) {
+            if (sim.simTime - ball.lastLaunchT <= edge) continue;
+            ownBall++;
+            if (a.gaze === null) onIt++;
+            continue;
+          }
           if (sv && !sim.ballLive) {
             serverTicks++;
             const o = sv.athlete.pos;
@@ -2993,6 +3004,8 @@ describe('between points (Mini Rally)', () => {
     expect(atServer).toBe(serverTicks);
     expect(ourServe).toBeGreaterThan(50);
     expect(ahead).toBe(ourServe);
+    expect(ownBall).toBeGreaterThan(100);
+    expect(onIt).toBe(ownBall);
     // the eyes drift, each player's its own way
     for (const [a, v] of xs) expect(Math.max(...v) - Math.min(...v), a.role).toBeGreaterThan(0.5);
   });

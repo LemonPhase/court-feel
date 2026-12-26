@@ -701,8 +701,8 @@ export const CONTACT = {
    * tape, whichever is higher: slower, but over.
    */
   serveSafe: 0.6,
-  /** ...and an AI jump serve too hard to clear the tape and still land in, aimed as deep as it goes, is eased to `share` of its pace at a time (`tries`: aiming deeper counts too) */
-  serveEase: { share: 0.97, tries: 12 },
+  /** ...and an AI jump serve too hard to clear the tape and still land in, aimed as deep as it goes, is eased to `share` of its pace at a time (`tries`: aiming deeper counts too): a small step, so a 125 km/h one to the far corner loses no more than it has to (122.4; in steps of 0.97 it was 121.2) */
+  serveEase: { share: 0.98, tries: 18 },
   /** an AI attack pushed deeper to clear the tape stays this far (m) inside the end line (an AI serve: `serveSafe`) */
   deepIn: 0.3,
   serveSafeApex: 1.0,
@@ -1000,9 +1000,10 @@ export const SERVE_KINDS: readonly ServeKind[] = ['float', 'jumpFloat', 'jump'];
  *   a short run-up that starts 0.15 s after the ball leaves the hand: little time to fix anything.
  * - `jump`: the high toss far ahead that a full spike approach runs under (1.75 m over the
  *   contact, 1.4 s; the run-up starts a quarter of a second after the toss). From `back` a clean
- *   one takes off a metre behind the end line and lands in the court. The AI's own toss is lower
- *   and longer (`AI.serve.jumpToss`): it starts its run-up on the step the ball leaves the hand,
- *   and a person needs a beat to see the toss first.
+ *   one takes off a metre behind the end line and lands in the court. That is for a player who runs
+ *   and jumps by their own keys, and needs a beat to see the toss first. The AI's servers, and a
+ *   player whose toss sets off the run-up (`Game.autoRun`), go by `run`: planned with the toss, it
+ *   starts on the step the ball leaves the hand.
  *
  * (Measured with tests/serveRun.ts, an Outside Hitter, a full run-up and jump.)
  *
@@ -1018,6 +1019,8 @@ export const SERVE = {
   jumpFloat: { name: 'Jump float', back: 2.3, toss: 2.0, tossHigh: 1.7, ahead: 0.5, spin: false },
   jump: { name: 'Jump serve', back: 3.4, toss: 4.0, tossHigh: 2.8, ahead: 0.5, spin: true },
   hold: { full: 0.8, low: 0.5, high: 1.6 },
+  /** where every toss leaves the hand: ahead of the body and out to the hitting side (m), and how far up the server's height. About head high, the arm out in front */
+  release: { ahead: 0.3, out: 0.12, up: 0.82 },
   /** a float hit in the air off a full run-up (m/s); `CONTACT.serveFloatSpeed` with no run-up at all */
   jumpFloatSpeed: 20,
   /** the run-up that gives a jump float its full pace: this share of the athlete's approach speed at the plant */
@@ -1038,6 +1041,45 @@ export const SERVE = {
    * the contact point on its way up, 0.1 s after it left the hand, and a swing there was a serve.
    */
   tossRising: 0.5,
+  /**
+   * The run-up under a jump serve's or a jump float's toss (`src/game/serveRun.ts`), timed from film of men at full
+   * speed: slow, then quick, quickest on the long step. A jump serve's toss is about 1.1-1.4 s before the take-off
+   * and 1.45-1.8 s before the hit (Nishida, World Cup 2019; Ishikawa, Asian Championship 2021), a jump float's 0.75
+   * and 1.05 s. `toss` m over the standing reach, `time` s of run at the most, up to `top` of the athlete's approach speed, `carry` of it kept through the
+   * plant (`hold` s on the floor: a jump float is a quick, smaller jump, `high` of the one that run would give: 0.3 s from the floor to the ball), tossed walking at `walk` m/s. The speed comes with the time to the power `late`, all of it `peak` of the way
+   * there; the legs find `accel` m/s². The feet leave the floor `line` m behind where a foot fault begins, and the
+   * server goes on into the court at `on` m/s, `land` of their speed kept as they come down. At the take-off men go
+   * forward at about 2.7 m/s in a jump serve and 2.2 in a jump float (Huang and Hu 2007), as fast as they go up
+   * (Coleman): ours at 3.2 and 1.9.
+   */
+  run: {
+    jump: { toss: 3.35, time: 0.95, top: 0.86, hold: 0.24, high: 1, carry: 0.68, land: 0.7, walk: 0 },
+    jumpFloat: { toss: 1.2, time: 0.55, top: 0.58, hold: 0.19, high: 0.74, carry: 0.62, land: 0.8, walk: 1.25 },
+    peak: 0.85,
+    late: 1.4,
+    accel: 9,
+    line: 0.12,
+    /** ...and a server who starts from where their run fits (`serveRoom`) has this much to spare (m); too near the line they still take a run this long, and foot fault */
+    spare: 0.1,
+    least: 0.4,
+    /** the ball is met this share of the way up the jump: the hand has a moment either side of the top (AI servers hit at 0.97-0.98 of it) */
+    meets: 0.97,
+    /** the feet go no sooner than this after the toss, nor plant (s): under the lowest toss there is one step, never a jump on the spot */
+    soonest: { go: 0.02, plant: 0.12 },
+    /** the toss, the speed and the jump settle each other in this many goes (measured: to under a millimetre) */
+    tries: 8,
+    /** down in the court, a stick pushed further than this (of a full push) has the feet back */
+    asks: 0.1,
+    /** a player's toss goes up to this times `toss`, however long the button is held */
+    highest: 1.2,
+    on: 1.6,
+    /** ...slowing to that from the landing by this much (m/s²) */
+    eases: 3,
+    /** ...a standing float's from `step` s after the hit; all of them have come to a stop by `gone` s after it, slowing over `slows` s */
+    step: 0.12,
+    gone: 1.35,
+    slows: 0.7,
+  },
 } as const;
 
 export const ASSIST = {

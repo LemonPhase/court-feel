@@ -1174,6 +1174,8 @@ export class TeamAI {
     const ball = this.g.ball;
     const lt = ball.lastTouch;
     if (this.holding(slot)) return null;
+    // the server's eyes stay on their own ball, from the toss on
+    if (lt?.athlete === a && (this.tossUp || (this.g.ballLive && lt.kind === 'serve'))) return null;
     if (this.g.ballLive) {
       // our own serve: ahead, until it is over the net
       const ours = lt?.kind === 'serve' && lt.side === s && ball.pos.z * s > 0;
@@ -2714,7 +2716,8 @@ export class TeamAI {
     for (const [a, j] of jobs) {
       const b = this.brains.get(a)!;
       if (b.job === 'serve' && b.server.phase !== 'done' && b.server.phase !== 'idle') continue;
-      b.job = j.job;
+      // (still with the serve: they know where to go next, and set off once the ball has gone)
+      b.job = b.job === 'serve' && b.server.hitting(now) ? 'serve' : j.job;
       b.spot = j.spot;
       b.run = j.run;
       b.due = j.due;
@@ -3361,12 +3364,12 @@ export class TeamAI {
     return 'L';
   }
 
-  /** begin a serve by this team's server */
-  serve(target: THREE.Vector3, kind: ServeKind = 'float'): Athlete {
+  /** begin a serve by this team's server (`turn`: `ServeCue.turn`) */
+  serve(target: THREE.Vector3, kind: ServeKind = 'float', turn = 0): Athlete {
     const server = this.players.get(this.userSlot === 'OH2' ? 'OPP' : 'OH2')!;
     const b = this.brains.get(server)!;
     b.job = 'serve';
-    b.server.serve(target, this.side * -2.5, kind);
+    b.server.serve(target, this.side * -2.5, kind, turn);
     return server;
   }
 }

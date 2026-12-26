@@ -20,6 +20,9 @@ export class BallView {
   /** thin post standing on the landing spot: readable from low camera angles where a floor ring is foreshortened */
   private markerPin: THREE.Mesh;
 
+  /** a server has the ball in their hands: it is drawn here, whatever the simulation's does (null: nobody has) */
+  held: { x: number; y: number; z: number } | null = null;
+
   constructor(
     scene: THREE.Scene,
     private ball: BallEntity,
@@ -127,8 +130,14 @@ export class BallView {
     const ball = this.ball;
     this.mesh.visible = ball.visible && ball.active;
     const show = ball.visible && ball.active;
-    this.shadow.visible = show;
-    if (show) this.shadowAt(ball.rpos.x, ball.rpos.y, ball.rpos.z);
+    const h = this.held;
+    if (h) {
+      this.mesh.visible = true;
+      this.mesh.position.set(h.x, h.y, h.z);
+    }
+    this.shadow.visible = this.mesh.visible;
+    const at = h ?? ball.rpos;
+    if (this.shadow.visible) this.shadowAt(at.x, at.y, at.z);
     // landing marker
     const pred = ball.ensurePrediction(env);
     const inFlight = show && !ball.state.rest && pred.landT > simT + 0.05 && ball.rpos.y > R + 0.2;

@@ -27,6 +27,8 @@ export interface SeatHost {
   notePress?(err: number, contactT: number): void;
   /** the body goes up for a set by itself (Settings: Auto jump set). Off without an answer */
   autoJumpSet?(): boolean;
+  /** the toss of a jump serve or a jump float sets off the run-up and the jump under it */
+  autoRun?(): boolean;
   /** how much of the run to a set to them the game makes for the player (Settings: Approach assist, 0..1). Off without an answer */
   approachAssist?(): number;
   /**
@@ -95,12 +97,14 @@ export class Seat {
       get me() {
         return seat.body;
       },
+      ball: sim.ball,
       contact: sim.contact,
       user: this.controller,
       tutorial: this.lesson,
       get serveKind() {
         return seat.serveKind;
       },
+      autoRun: () => host.autoRun?.() ?? false,
       keyPressed: (code) => host.keyPressed?.(code) ?? takeKey(seat.intent, code),
       notePress: (err, contactT) => host.notePress?.(err, contactT),
     });
@@ -163,6 +167,7 @@ export class Seat {
     me.jumpSets = sets && !!this.host.autoJumpSet?.();
     // what the arms get ready for in the air, chosen on the floor (a jump keeps what it went up for)
     if (me.grounded) me.airIntent = sets ? 'set' : 'attack';
+    this.actions.runUp();
     if (me.jumpSets) autoSetJump(me, this.sim.contact.setCatch(me)?.jump ?? null, this.sim.simTime);
   }
 
@@ -173,6 +178,7 @@ export class Seat {
 
   private put(x: number, z: number, yaw: number, snapped: boolean): void {
     this.walk = null;
+    this.actions.dropRun();
     this.body.place(x, z, yaw);
     this.intent.yaw = yaw;
     this.controller.clear();

@@ -1,5 +1,18 @@
 import * as THREE from 'three';
-import { AI, BALL, CONTACT, COURT, PLAYER, SIM, TIMING, type AiTuning, type Hand, type PositionId, type PositionStats } from '../config';
+import {
+  AI,
+  BALL,
+  CONTACT,
+  COURT,
+  PLAYER,
+  SIM,
+  TIMING,
+  type AiTuning,
+  type Hand,
+  type PositionId,
+  type PositionStats,
+  type ServeKind,
+} from '../config';
 import { BOARD_X, BOARD_Z } from '../physics/ball';
 import type { HandPlate } from '../physics/handContact';
 import { standingReach } from './proportions';
@@ -9,6 +22,7 @@ import type { DigFall, HighDig } from './digForm';
 import { diveSpeedAfter, diveStop } from './dive';
 import { diveFront, diverClear } from './diveRoom';
 import { duckAt, keepToNet } from './netLimits';
+import type { ServeRun } from './serveRun';
 import type { SetTouch } from './setTiming';
 import { angleLerp, clamp, clamp01, damp, dirFromYaw, lerp, rightFromYaw, smoothstep, wrapAngle, yawFromDir } from '../core/mathx';
 
@@ -20,6 +34,26 @@ export type PassForm = 'platform' | 'side' | 'high' | 'hands' | 'dive';
 
 /** how near (m) the feet come to the centre line: a player stays on their own side of it */
 export { FEET_OFF_NET } from './netLimits';
+
+/**
+ * A serve about to be tossed, or on its way, as the picture needs it (src/character/serveMotion.ts): the ball is in
+ * this player's hands. Said again every step it is true (`at`), so nothing has to take it back. Nothing in the play
+ * reads it (docs/adr/0008).
+ */
+export interface ServeCue {
+  kind: ServeKind;
+  /** the step (sim time) it was last said */
+  at: number;
+  /** whose turn it is to serve: a new number each time the serve comes round to this team (one body serves for all six: nobody rotates yet, #3) */
+  turn: number;
+  /** when the toss goes up, or when the server starts to walk into it (sim time; Infinity: a player's own, nobody knows), and how far (m) there is left to walk */
+  tossAt: number;
+  walk: number;
+  /** a player holds the toss button: for how long (s), -1 while it is up */
+  held: number;
+  /** the run-up under the toss: when it starts, plants, leaves the floor and meets the ball (sim time), and which way it goes (null: not planned) */
+  run: ServeRun | null;
+}
 
 export interface Action {
   kind: ActionKind;
@@ -86,6 +120,8 @@ export interface Action {
   fall?: DigFall | null;
   /** a dig over the platform: which arms had it */
   high?: HighDig | null;
+  /** a toss: which serve it is for */
+  serve?: ServeKind;
   /** a set with the net hand (a ball over the net: src/game/oneHand.ts): a push in front or a flick back */
   oneHand?: 'front' | 'back';
 }
@@ -207,6 +243,8 @@ export class Athlete {
   action: Action | null = null;
   /** last action for follow-through animation */
   lastAction: Action | null = null;
+  /** the ball is in their hands for a serve, or the serve is under way (the animator only) */
+  serving: ServeCue | null = null;
   /** time this athlete last touched the ball */
   lastTouchT = -10;
   /** how long (s) the feet have been still on the floor (below TIMING.setStillSpeed): a setter who beat the ball to the spot */
@@ -263,6 +301,11 @@ export class Athlete {
   readonly airNudge = new THREE.Vector3();
   /** fraction of the run's speed kept through the plant (an AI pin hitter going inside keeps more: AI.insideRun) */
   plantCarry: number = PLAYER.plantCarry;
+  /**
+   * a run that goes on through its jump (a serve's: `SERVE.run`): it brakes evenly over the plant, at `brake` m/s², and
+   * keeps `land` of its speed as it lands. null: a spike's hard plant. It is over once the landing is
+   */
+  through: { brake: number; land: number } | null = null;
   /** how much of the body's speed along the shot goes into a spike (an AI pin hitter going inside: AI.insideRun) */
   swingCarry = 0;
   jersey = 0;
@@ -376,6 +419,7 @@ export class Athlete {
   settle(): void {
     this.state = 'ground';
     this.stateT = 0;
+    this.runDone();
     this.action = null;
     this.lastAction = null;
     this.airNudge.set(0, 0, 0);
@@ -443,15 +487,28 @@ export class Athlete {
     this.state = 'ground';
     this.stateT = 0;
     this.loadRelease = false;
+    this.runDone();
   }
 
   /** standing jump height as a function of load and approach */
   computeJumpHeight(): number {
+    return this.jumpHeightFor(this.loadApproach, this.loadT);
+  }
+
+  /** ...of a jump planted at `approach` m/s and loaded for `loadT` s */
+  jumpHeightFor(approach: number, loadT: number): number {
     const st = this.stats;
-    const appr = clamp01(this.loadApproach / (st.approachSpeed * 0.85));
-    const load = clamp01((this.loadT - PLAYER.loadMin) / (PLAYER.loadMax - PLAYER.loadMin));
+    const appr = clamp01(approach / (st.approachSpeed * 0.85));
+    const load = clamp01((loadT - PLAYER.loadMin) / (PLAYER.loadMax - PLAYER.loadMin));
     const f = st.standingJumpFrac + (1 - st.standingJumpFrac) * (PLAYER.jumpFromApproach * appr + PLAYER.jumpFromLoad * load);
     return this.jumpMax * clamp01(f);
+  }
+
+  /** down again: the next plant is an ordinary one (`through`) */
+  private runDone(): void {
+    if (!this.through) return;
+    this.through = null;
+    this.plantCarry = PLAYER.plantCarry;
   }
 
   private takeoff(): void {
@@ -577,7 +634,7 @@ export class Athlete {
       const lr = mx * right.x + mz * right.z;
       const top = cmd.sprint ? st.approachSpeed : st.shuffleSpeed;
       let topSpeed = top * moveScale(lf, lr);
-      if (this.state === 'land') topSpeed *= 0.45 + 0.55 * clamp01(this.stateT / PLAYER.landRecover);
+      if (this.state === 'land' && !this.through) topSpeed *= 0.45 + 0.55 * clamp01(this.stateT / PLAYER.landRecover);
       topSpeed *= lerp(1, PLAYER.duck.speed, this.duck);
       const free = this.outOfPass(time);
       if (free < 1) topSpeed = Math.min(topSpeed, Math.max(topSpeed * free, this.speed - PLAYER.afterPass.brake * dt));
@@ -602,6 +659,7 @@ export class Athlete {
       if (this.state === 'land' && this.stateT >= PLAYER.landRecover) {
         this.state = 'ground';
         this.stateT = 0;
+        this.runDone();
       }
     } else if (this.state === 'load') {
       this.loadT += dt;
@@ -609,7 +667,7 @@ export class Athlete {
       const target = this.loadApproach * this.plantCarry;
       const sp = this.speed;
       if (sp > target) {
-        const ns = Math.max(target, sp - PLAYER.plantBrake * dt);
+        const ns = Math.max(target, sp - (this.through?.brake ?? PLAYER.plantBrake) * dt);
         const k = sp > 1e-5 ? ns / sp : 0;
         this.vel.x *= k;
         this.vel.z *= k;
@@ -651,8 +709,9 @@ export class Athlete {
         this.state = 'land';
         this.stateT = 0;
         // absorb some horizontal speed on landing
-        this.vel.x *= 0.45;
-        this.vel.z *= 0.45;
+        const kept = this.through?.land ?? 0.45;
+        this.vel.x *= kept;
+        this.vel.z *= kept;
         this.airNudge.set(0, 0, 0);
         this.onLand?.(this, this.landImpact);
       }

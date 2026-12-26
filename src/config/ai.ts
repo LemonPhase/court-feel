@@ -1006,12 +1006,10 @@ export const AI = {
    */
   pipe: { inSystem: 0.35, outOfSystem: 0.1, open: 0.4 },
   /**
-   * Mini Rally serves (`src/ai/server.ts`). `jump` of the serves are jump serves: the server starts
-   * `jumpBack` m behind the end line, walks `jumpStep` m into the toss, tosses the ball `jumpTossHigh` m over their standing reach
-   * (about 1.3 m over the contact: the toss drops into a three-step run-up, not out of the sky) and
-   * `jumpToss` m forward (where it would come back down to toss height), runs in, takes off behind
-   * the line and lands in the court (FIVB rule 12.4.3); the rest are floats (`float`: at Pro a jump float off `SERVE.jumpFloat`'s toss, below it a standing one). The player's own
-   * jump serve toss is higher (`SERVE.jump`). The target is the seam between two passers,
+   * Mini Rally serves (`src/ai/server.ts`). `jump` of the serves are jump serves: the server stands where their
+   * run-up ends just behind the end line, tosses, runs in under it, takes off behind the line and lands in the court
+   * (FIVB rule 12.4.3; the toss and the run-up: `SERVE.run`); the rest are floats (`float`: at Pro a jump float, `jumpStep` m walked
+   * into its toss, below it a standing one). The target is the seam between two passers,
    * deep in zone 1 or 5 (`deepIn` m inside the corner), short (`shortZ` m off the net, floats only)
    * or at a passer, weighted `seam` / `deep` / `short` / `body`; or at the middle of the court
    * (`middle`: the serve of a team that only wants it in), or at the passer who has passed worst
@@ -1057,10 +1055,9 @@ export const AI = {
      * setter would float it too, once a rotation brings them to the line (#3).
      */
     float: 'jumpFloat' as ServeKind,
-    jumpBack: 4.5,
+    /** the server stands this long (s) with the ball before the toss, or the walk into it */
+    wait: 0.7,
     jumpStep: 0.8,
-    jumpToss: 4.6,
-    jumpTossHigh: 2.0,
     floatErr: 0.07,
     jumpErr: 0.1,
     errMax: 0.14,
