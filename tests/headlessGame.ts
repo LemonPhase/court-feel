@@ -83,8 +83,9 @@ export function headlessGame(id: ModeId, pos: PositionId, seed = 2024, o: Headle
   const touches: string[] = [];
   const outcomes: string[] = [];
 
-  // (the Mini Rally plays at Pro unless a test picks its level)
-  const settings: Settings = { ...DEFAULT_SETTINGS, level: o.level ?? 'pro' };
+  // (the Mini Rally plays at Pro unless a test picks its level. A match plays at College, the game
+  // as it was before the levels (docs/adr/0018): the play its tests were written to)
+  const settings: Settings = { ...DEFAULT_SETTINGS, level: o.level ?? (id === 'match' ? 'college' : 'pro') };
   const s = scene({
     seed,
     hooks: {
@@ -136,6 +137,12 @@ export function headlessGame(id: ModeId, pos: PositionId, seed = 2024, o: Headle
     get chase() {
       return sim.chase;
     },
+    get refSide() {
+      return sim.refSide;
+    },
+    set refSide(side: 1 | -1) {
+      sim.refSide = side;
+    },
     setBrain: (a, b) => sim.setBrain(a, b),
     onAiContact: (a, kind, speed) => sim.onAiContact(a, kind, speed),
     brains: sim.brains,
@@ -166,6 +173,9 @@ export function headlessGame(id: ModeId, pos: PositionId, seed = 2024, o: Headle
     returnUser: (x, z, yaw, maxT) => seat.walkTo(x, z, yaw, maxT),
     get userReturning() {
       return seat.walking;
+    },
+    benchUser: (off) => {
+      seat.off = off;
     },
     wheelOpen: false,
     tutorial: NO_LESSON,

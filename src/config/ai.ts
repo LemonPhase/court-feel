@@ -2,7 +2,8 @@
 //
 // What each section controls:
 //
-// `AI`: How long a jump set with the dump on holds their middle (`middle.dumpHold`); A pin hitter
+// `AI`: How long a jump set with the dump on holds their middle (`middle.dumpHold`) and when it
+// goes up with a setter it has seen dump (`middle.withSetter`); A pin hitter
 // going inside: how far off square the run is, how much speed is kept through the plant and how
 // much of it goes into the ball (`insideRun`); Your green set: who their middle bites on
 // (`greenBite`, `greenBlockGuess`) and your hitter's bounce (`greenBounce`); how much an AI
@@ -83,8 +84,36 @@ export const AI = {
    * a team-mate beside it, but held players up for over 0.3 s more of the walking time (0.23% to
    * 0.37% in place of the slow ones, about 0.21% to 0.31% as well as them), and in place of them
    * the Rec side no longer played soft twice as often as Pro (`tests/levels.test.ts`).
+   * `net` (m): this near the net it is "at the net": the way round a team-mate there is behind
+   * them, and team-mates there meet shoulder to shoulder (`shoulderToShoulder`). The depth of the
+   * strip the blockers and the hitters at the net work in, their own number (it was written out in
+   * the code). `tie` (m): two walkers at the net this near the same depth are side by side, and
+   * the one on the left goes round (`giveWay`): a judgement, a hand's width.
    */
-  giveWay: { room: 0.9, ahead: 0.6, soon: 0.2, headings: 24, slow: 0.5, weight: 5, wait: 0.8, keep: 0.15, touch: 0.6 },
+  giveWay: { room: 0.9, ahead: 0.6, soon: 0.2, headings: 24, slow: 0.5, weight: 5, wait: 0.8, keep: 0.15, touch: 0.6, net: 1.5, tie: 0.1 },
+  /**
+   * A match, their serve: a hitter whose run starts across the court from its place in the line-up
+   * goes round the back of the passers (`TeamAI.wayRound`): the back-row opposite at left back,
+   * going to the D with the setter at 2. (Built for the opposite with the setter at 1, stacked on
+   * the left: "the opposite runs behind all the other players to get to their hitting position",
+   * MatusGib, issue #186. The owner turned that down: it hits from the left, `MATCH.receive`. The
+   * measurements below are from that rotation, as it was then.) `wide` (m): "across the court" is from more than this far
+   * to one side of the middle to more than this far to the other, so a middle's few steps over
+   * the middle of the net are not it. `behind` (m): it passes this far behind each passer, and
+   * `beside` this far to the side of the first and the last when it comes from, or goes to, in
+   * front of them: more than `giveWay.room`, so no passer has to step out of its way. `reach`
+   * (m): a corner of the way is turned this far short of it. Their own numbers: a player passes
+   * behind a team-mate at a little over arm's length, and every 0.1 m of `behind` is way to run
+   * (rotation 1, eight runs of 24 serves under the trial rule `MATCH.freeAtToss`: the opposite
+   * was set 52 of 190 first balls along the net, 43 of 189 round the back at 1 m and 37 of 190
+   * at 1.2 m, and hit every one; at 0.9 m with a `reach` of 1.2 m it was set 58 and 3 were not
+   * hit). `set` (m): the setter sets a hitter who is still on its way round, not yet running in,
+   * only with this far or less to go to where its run starts: a couple of strides. Measured in
+   * the pull request, rotation 1, ten runs of 24 serves with no such limit: of 32 sets to an
+   * opposite still 2.4 m or more from where its run starts, none was hit (it never got to the
+   * ball), and all 29 to one already running in were; at 3 m, 1 set of 53 was not hit.
+   */
+  round: { wide: 1.5, behind: 1, beside: 1.1, reach: 0.9, set: 2 },
   /**
    * Mini Rally defenders reading their set (the back row, the off-blocker peeling off the net and
    * the middle back stepping into a seam: `TeamPlayer.digging`) go to their read as fast as they
@@ -513,6 +542,50 @@ export const AI = {
      * floor, or in the back row, holds nobody. A starting value, not yet tuned on seam counts.
      */
     dumpHold: 0.05,
+    /**
+     * It may go up with their setter (issue #186: a dump has to be something their block can take).
+     * A block cannot react to a dump: the ball is over the tape 0.1 to 0.2 s after it leaves the
+     * hand, less than it takes to see it (`react`). So a middle who expects one goes up with the
+     * setter, on a guess made off the pass like its commit on the quick, and when the setter sets
+     * after all it is in the air and late for the hitter: that is what a dump is for.
+     *
+     * It guesses so only for a setter in the front row, off a pass that comes down within `near` m
+     * of the net where a dump is played (the ball, up at the hand: a setter's feet are then within
+     * a metre of the net, as the pass is still coming in; from further off a dump takes longer to
+     * come down and their floor defence has it: `CONTACT.dump`), and as often as their team has
+     * seen that setter dump such a ball (`Scout.dump`), never more than `max` of the time: it has hitters to mind. What they have seen
+     * starts at 0 (a setter who has not dumped is not jumped with) and each tight front-row second
+     * ball moves it `learn` of the way to 1 (a dump) or to 0 (a set). It lines up `inside` m towards
+     * the middle of the court from where the ball comes down to the setter: a dump goes across the
+     * setter's body (to the left of a setter facing the left pin), and both of the player's spots
+     * cross the tape 0.5 to 0.7 m inside the hand (`CONTACT.dump.short`, `deep`). Its hands are timed for a
+     * ball played `over` m above the tape (the ball's centre; the player's dump is met at 2.76 m)
+     * and crossing `AI.blocking.commitAfter` s later.
+     *
+     * And a dump they did not expect is seen late. Their defenders react to an attack `AI.defence
+     * .hitReact` s after it, set for it and watching the hitter's arm. A setter's second ball looks
+     * like a set until it has left the hand, and a team sitting in base for the hitters has its
+     * eyes on them: it sees a dump `surprise` s later still, less the more it expects one (none of
+     * it once what they have seen is at `max`). Nobody has timed that on a court for us, so
+     * `surprise` is chosen, inside what is known of an event one is not waiting for: it takes up to
+     * twice as long to react to as an expected one (drivers braking: 0.7 s expected, 1.25 s
+     * unexpected, 1.5 s surprised; Green 2000, "How long does it take to stop?", read as a search
+     * summary), which for `hitReact` is up to 0.22 s more; our wing blockers lose `AI.wing
+     * .surprise` to an inside ball they did not expect. It decides a race: a short dump is in the
+     * air 0.75 s from 0.5 m off the net and 0.87 s from 1.4 m, and their middle, the nearest of them,
+     * has a hand on it 0.75 s after the touch when it sees it in `hitReact`. Measured in a match,
+     * the setter autopilot dumping one first ball in three, well timed and short: with no late read
+     * 1 of 22 was down untouched; at 0.15 s 4 of 25, none of them from a metre off or more, where
+     * a pass on the setter's spot puts the ball;
+     * at 0.2 s 7 of 23 (4 of 6 from inside a metre, 3 of 13 from 1.0 to 1.4 m, 0 of 3 from further
+     * off) and 6 of the 11 they had no reason to expect.
+     *
+     * `near`, `learn`, `max` and `inside` are chosen, not measured on a court. What they give
+     * (the same matches): dumped one ball in three their middle went up with the setter once in 23
+     * and blocked it; dumped every ball it went up for 7 of 35 and blocked all 7, and once they had
+     * seen it (`Scout.dump` at 0.4 or more) 2 of 25 scored.
+     */
+    withSetter: { near: 1.4, over: 0.33, learn: 0.34, max: 0.7, inside: 0.6, surprise: 0.2 },
     /** on a good pass with their middle coming in: how often it commits on the quick (jumps with their middle), or cheats towards a pin */
     commit: 0.1,
     cheat: 0.1,
@@ -985,8 +1058,12 @@ export const AI = {
    * `open` of the time in system; otherwise it takes one of its usual deep shots (line, cross, the
    * seam). It used to go to the same corner (MatusGib, 2026-11-15; measured before: 9 of 11
    * shots at the open spot, 6 of them the same deep corner).
+   * The libero keeps out of it while its team builds an attack (`TeamAI.clearOfPipe`; "The libero
+   * gets in the way of the pipe", MatusGib, issue #186): its place is at least `clear` m to the
+   * side of where the pipe's run starts, on the side of the hitter it is on as the attack starts.
+   * Their own number: two bodies side by side with an arm's swing between them.
    */
-  pipe: { inSystem: 0.35, outOfSystem: 0.1, open: 0.4 },
+  pipe: { inSystem: 0.35, outOfSystem: 0.1, open: 0.4, clear: 1.6 },
   /**
    * Mini Rally serves (`src/ai/server.ts`). `jump` of the serves are jump serves: the server starts
    * `jumpBack` m behind the end line, walks `jumpStep` m into the toss, tosses the ball `jumpTossHigh` m over their standing reach

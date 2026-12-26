@@ -13,6 +13,10 @@
 // press jump (Spike drill and Mini Rally). `SET_PICK`: the ring at the spot your set goes to and the line for a
 // call that comes too late (Setter drill and Mini Rally)
 //
+// `MATCH`, `BEST_OF`: The Match: what wins a set and a match, the order the six serve in, where
+// each stands for a serve in each rotation, the server's eight seconds, and the lengths of a match
+// a player can pick
+//
 // `TUTORIAL`: The first-run lesson and the serve lessons: their speeds (together, slow motion), how
 // early cues show, how long the coach's lines stay, tries per rep, where the coach aims a serve and
 // when a float's draw cue comes
@@ -450,6 +454,204 @@ export const MINI_RALLY = {
   walkBackMax: 1.5,
 } as const;
 
+/** the lengths of a match a player can pick: one set, best of three, best of five */
+export const BEST_OF = [1, 3, 5] as const;
+export type BestOf = (typeof BEST_OF)[number];
+
+/**
+ * The Match (src/game/modes/match.ts): the Mini Rally's six against six, played as the rules play
+ * it: sets, the rotation, the libero's replacements and a change of ends. How a rally itself is
+ * played is `MINI_RALLY` and `AI`: a match changes none of it.
+ * - `set`: a set is won at `points` with `lead` clear, the deciding set at `decider` (FIVB 6.2,
+ *   6.3.2). In the deciding set the teams change ends when the first of them gets to `changeAt`
+ *   (18.2.2). Rules of the sport, not numbers to tune.
+ * - `order`: who starts at positions 1 to 6, which is the order they serve in (7.3.1). It is the
+ *   common 5-1 line-up: the setter at 1, then an outside, a middle, the opposite, the other
+ *   outside and the other middle, so the setter is opposite the opposite, and one outside and one
+ *   middle are always in the front row. Other line-ups (the middle following the setter, a 6-2)
+ *   were not built: one is enough to play a match, and this is the one most teams run.
+ * - `rows`: the front-row positions and the back-row ones, each from the team's left to its
+ *   right, so each back-row player is behind the front-row one at the same place in the list
+ *   (7.4.1, 7.4.2).
+ * - `serveClock`: the server has this long (s) after the whistle to hit the serve (12.4.4). It is
+ *   yours too when you serve: past it the point is theirs.
+ * - `cast.seed`: the kit seeds of your six team-mates, then of their seven, count up from here.
+ *   `cast.bench`: where the one of the seven who is off the court stands (m: `x` out from the
+ *   middle of the court on the benches' side, `z` from the net), in the free zone between the
+ *   attack line and the end line, where the libero goes on and off (19.3.2.7). Their own guess of
+ *   a spot: the hall draws no benches yet.
+ * - `receive`: where each job stands for their serve, for each rotation (the number of turns the
+ *   team has made, 0 to 5), in the team's own frame: `x` to the team's right, `z` from the net.
+ *   Every one is in rotational order at the serve (7.4, the receiving team's rule:
+ *   tests/rotation.test.ts holds that, and tests/match.test.ts that the players are still in it
+ *   as the serve is hit), with at least
+ *   0.7 m between two who must not change sides, and nobody past 4.2 m from the middle, where
+ *   the coordinator stops them. The same three pass in each: the two outsides and the libero.
+ *   They are the usual 5-1 serve-receive shapes from coaching diagrams, with these choices where
+ *   teams differ: a back-row opposite stands deep, out of the passing (some teams pass with four);
+ *   and with the setter at 1 (turn 0) nobody crosses the court for the first ball. The opposite is
+ *   at 4 and hits it from the left pin, standing as near as the coordinator lets it to where a
+ *   left-pin run starts (`LANES.OH`: 4.85 m out, 3.7 m off the net), and the outside at 2 passes on
+ *   the right, in front of its setter, and hits from the right pin (`Rotation.oppositeLeft`,
+ *   `TeamAI.pinsSwapped`); the back-row outside passes on the left, and the libero between it and
+ *   the outside at 2, on the far side of the pipe's run from its hitter (`AI.pipe.clear`: in the
+ *   middle, it crossed in front of the pipe hitter).
+ *   Once that first attack is over the net the two are on their usual sides again, the opposite on
+ *   the right. The owner's call (2026-12-17: "Opposite hits left"), from two coaching sources read
+ *   only as search summaries (their pages could not be opened here): VolleyStation's guide to the
+ *   rotations, that rotation 1 "is the only rotation with opposite attacks from zone number four",
+ *   in which teams lose a lot of points; and Gold Medal Squared's rotation 1, "OP: Starts in Zone 4
+ *   and hits Gos" and "H1: Passes in Zone 1 and hits Reds" (a go is a left-side set there, a red a
+ *   right-side one). Turned down, after it had been built and played: the stack, the front row on
+ *   the left with the outside hitting from the left pin and the opposite going to the right round
+ *   the back of the three passers (4.4 m off the net by the left side line, `AI.round`), from a
+ *   play-tester's report on issue #186 (MatusGib: "the opposite runs along the net to the right
+ *   side. That is the shortest path, but on a real court it puts the opposite in the setter's way.
+ *   The way this rotation is run in real games, the opposite runs behind all the other players to
+ *   get to their hitting position"). Teams do run that stack (the Gold Medal Squared page lists it
+ *   as an option); the owner checked it and turned it down as the default. (With it the opposite
+ *   was set 43 of 187 first balls under the trial rule `freeAtToss` and 7 of 177 by the book, where
+ *   it was round too late for most.) Placed by reading diagrams, not measured from video: the
+ *   first numbers to look at if serve receive looks wrong in a rotation.
+ * - `keepOrder`: until the serve is hit an AI team-mate who is in front of you in the line-up
+ *   stays at least this far (m) nearer the net than you, and one behind you this far further from
+ *   it, wherever you have stopped: when a passer steps back for a jump serve and you do not, they
+ *   stop short of you. A step of a foot's length; their own number, not measured.
+ * - `orderFault`: the receiving team's positional fault (7.5: a team out of rotational order as
+ *   the serve is hit loses the rally; as the server tosses under `freeAtToss`), which the game
+ *   calls on you only: its own players stand on
+ *   the line-up's places. `slack` (m): you are out of order once the middle of your body is this
+ *   far past the player you must stay behind, in front of or beside. The rule goes by the feet,
+ *   and with a foot level with theirs you are still in order (7.4.3, from memory of the book, not
+ *   read again); the game knows the middle of a body, so it gives a foot's length. Bent for
+ *   playability: a referee has no such margin, and calls less often. `give` (m): how far from
+ *   its place in the line-up a team-mate goes to stay on its side of you, nearer the net or
+ *   further from it, when you step off yours: the step back a passer takes for a jump serve
+ *   (`AI.sit.jumpBack`), no more. So a step back with the passers is no fault, and a setter who
+ *   leaves for the net early is: a team-mate who followed you all the way there (as they did
+ *   while nothing was called) would be pulled out of the pass. Their own numbers, not measured.
+ * - `freeAtToss`: the receivers may leave their rotational order once the serving action has
+ *   started, not only once the serve is hit. A TRIAL RULE, not the book's: the FIVB tests it in
+ *   2026 (the Nations League, the U17 World Championships and the Continental Championships:
+ *   the receiving team must be in order at the referee's whistle and may move once the server
+ *   begins the serving action; from issue #186 and from news reports of the announcement, the
+ *   test's own text was not read) and may change it or drop it after the season. `false` plays by
+ *   the book (7.4: in order until the service hit). On, because the play-test that asked for the
+ *   order to be called asked for this with it (issue #186), it is what the top of the sport plays
+ *   this year, and it is the kinder rule to a newcomer: the order can cost a point for the second
+ *   or so between the whistle and the toss, not until the hit. What the game takes as the start
+ *   of the serving action is the toss leaving the hand: the one moment a float and a jump serve
+ *   share and a receiver can see (a jump server's walk into the toss comes before it; whether a
+ *   referee counts from that first step is not known here). What the teams do with it
+ *   (`TeamAI.leaveEarly`): the setter leaves for the net on the toss and the middle and the
+ *   opposite for their runs, a reaction time after it (`AI.reactionTime`); the three passers stay.
+ * - `serverSpot`: where the server waits for the whistle, behind the end line, where the serve is
+ *   tossed from: `x` is where along the line (2.5 m to the left of the middle, where the Mini
+ *   Rally's server has always served from: their own number, and a server may serve from anywhere
+ *   along the line, FIVB 12.4.3), `z` where a standing float starts (the end line at 9 m and
+ *   `SERVE.float.back` behind it). A server with a jump serve in mind waits `AI.serve.jumpBack`
+ *   behind the line instead (`Match.planServe`). It stood on its place in the court (2.6, 6) and
+ *   went back after the whistle: "Players serving start in their base position and then run back,
+ *   which looks odd" (play-test of #183, issue #186). The other five of the serving team have no
+ *   place here: since the 2025-2028 rules only the receiving team must be in rotational order as
+ *   the serve is hit, and the serving team is free to stand anywhere on its own court (7.4; from
+ *   issue #186 and federation summaries of the change, the rule book itself not read). So they
+ *   stand where they defend from (`FORM.defense`: the middle in the middle of the net with a
+ *   blocker either side, the back row in its base), which is where a team went the moment its
+ *   serve was hit when it still had to line up in order. Until this was reworded the match stood
+ *   them in order, the front row together at the net (six spots here, `serveLine`).
+ * - `timing`: a set's result stays up `setBreak` s before the next set is set up. The whistle for
+ *   a serve waits for an AI server who is still on the way back to the end line, and for AI
+ *   receivers still on the way to their places (`Match.teamsSet`), at most
+ *   `serverWait` s longer than it would have come (`MINI_RALLY.timing.prepare`); past that the
+ *   server is put there. The player who rotates to 1 comes from the net: up to 13 m to where a jump
+ *   serve starts, about 4 s at a run, most of it gone by the time the ball is set up. Their own
+ *   number, not measured: a referee waits for the server, the game for no longer than this.
+ *   `endScreen` (s): how long after the last point of a match the game stops and the end screen
+ *   comes up. As long as the banner of a point shows (`MINI_RALLY.timing.dead`) and a little more:
+ *   time to see the ball come down and to read who won, and well short of the banner's own
+ *   `say.match`, which nobody should have to sit through to learn that the match is over (it
+ *   looked stuck: the banner went, the players stood there and only the hint line, off unless
+ *   turned on, said N plays again). Their own number, not measured.
+ * - `review`: the end screen's one line about what to practise ("Work on next"), from the timing
+ *   of your touches by skill (`reviewOf`, src/game/matchStats.ts). A skill is looked at only with
+ *   `minTouches` graded touches or more: under that one touch moves its share by a fifth or more,
+ *   and the line would name whatever you happened to do twice. The skill with the largest share
+ *   of touches off time (Early, Late or Miss) is named when that share is `offShare` or more;
+ *   under it nothing stands out, and the line says what went best instead. Both their own
+ *   numbers, not measured: the first to tune if the line picks on a good match or praises a
+ *   poor one.
+ * - `crowd`: for a set of yours, a set of theirs, and the match (either way).
+ * - `say` (s): how long the lines stay up: the serve you picked, your place after a rotation, what
+ *   a fault of the order was (a sentence to read: as long as a set's line), the end of a set and
+ *   of the match.
+ */
+export const MATCH = {
+  set: { points: 25, decider: 15, lead: 2, changeAt: 8 },
+  order: ['S', 'OHa', 'MBa', 'OPP', 'OHb', 'MBb'],
+  rows: { front: [4, 3, 2], back: [5, 6, 1] },
+  serveClock: 8,
+  keepOrder: 0.3,
+  cast: { seed: 110, bench: { x: 6.9, z: 5.2 } },
+  receive: [
+    {
+      S: { x: 3.9, z: 7.2 },
+      OH1: { x: 3.3, z: 5.6 },
+      MB: { x: -0.4, z: 1.3 },
+      OPP: { x: -4.2, z: 3.7 },
+      OH2: { x: -2.4, z: 5.8 },
+      L: { x: 1.3, z: 6.3 },
+    },
+    {
+      S: { x: 1.3, z: 2.4 },
+      OH1: { x: -2.9, z: 5.6 },
+      MB: { x: 2.9, z: 1 },
+      OPP: { x: 0.9, z: 1.2 },
+      OH2: { x: 2.8, z: 6 },
+      L: { x: -0.2, z: 6.3 },
+    },
+    {
+      S: { x: -3.4, z: 1.9 },
+      OH1: { x: -2.6, z: 5.6 },
+      MB: { x: -4, z: 0.9 },
+      OPP: { x: 3.6, z: 2.8 },
+      OH2: { x: 0.2, z: 6.4 },
+      L: { x: 2.8, z: 6 },
+    },
+    {
+      S: { x: -4.2, z: 0.7 },
+      OH1: { x: -2.5, z: 5.6 },
+      MB: { x: -3.2, z: 1.3 },
+      OPP: { x: 3.6, z: 7 },
+      OH2: { x: 0, z: 6.4 },
+      L: { x: 2.7, z: 6 },
+    },
+    {
+      S: { x: 0.8, z: 0.8 },
+      OH1: { x: -2.9, z: 5.6 },
+      MB: { x: 2.4, z: 1 },
+      OPP: { x: 1.4, z: 7.2 },
+      OH2: { x: 2.8, z: 6 },
+      L: { x: -0.2, z: 6.3 },
+    },
+    {
+      S: { x: 2.6, z: 0.8 },
+      OH1: { x: -2.7, z: 5.6 },
+      MB: { x: -3.8, z: 1 },
+      OPP: { x: -3.9, z: 7 },
+      OH2: { x: 0.2, z: 6.4 },
+      L: { x: 2.8, z: 6 },
+    },
+  ],
+  orderFault: { slack: 0.3, give: 1 },
+  freeAtToss: true as boolean,
+  serverSpot: { x: -2.5, z: 10.1 },
+  timing: { setBreak: 6, serverWait: 4, endScreen: 3 },
+  review: { minTouches: 6, offShare: 0.35 },
+  crowd: { yourSet: 1.4, theirSet: 0.5, match: 1.6 },
+  say: { serve: 1.6, place: 3, fault: 5, set: 5, match: 8 },
+} as const;
+
 /**
  * The first-run lesson (game/tutorial.ts). Three reps of the Outside high ball, with less help
  * each time: together (the ball waits for you), slow motion (you drive, nothing waits), full
@@ -522,6 +724,8 @@ export interface DrillSettings {
   runUpGuide: boolean;
   /** the view is from the player's eyes (the Serve drill aims its first look by it) */
   firstPerson: boolean;
+  /** the Match: how many sets it is played over (one, best of three, best of five) */
+  bestOf: BestOf;
   /** the Mini Rally's level of play: the league both teams play in (LEVELS) */
   level: LevelId;
 }

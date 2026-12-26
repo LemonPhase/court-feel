@@ -70,7 +70,7 @@ import { HELD_KEYS, heldKeys, heldMask, onAPhone, type HeldKey } from './heldKey
 import { Pace } from './pace';
 import { handBack, Rewind, type TapeHands, type Watch } from './rewind';
 import { pixelRatioFor, QualityGovernor } from './quality';
-import { BlockBot, isBotQuality, ServeBot, SpikeBot, TouchBot, type BotQuality } from './bot';
+import { BlockBot, isBotQuality, MatchBot, ServeBot, SpikeBot, TouchBot, type BotQuality } from './bot';
 import { BallPath } from '../fx/ballPath';
 import { Effects } from '../fx/effects';
 import { tapeMarks } from '../fx/tapeMarks';
@@ -211,6 +211,8 @@ export class Game implements AiHost {
   /** where the lessons remember how far a visitor has got */
   readonly lessonStore = lessonStore();
   onTutorialDone: ((clean: boolean, lesson: Lesson) => void) | null = null;
+  /** N at the end of a match, with the game stopped under its end screen: play another */
+  onPlayAgain: (() => void) | null = null;
   /** Skip tutorial: 'menu' from the welcome, 'drill' once a rep is underway */
   onTutorialSkipped: ((where: 'menu' | 'drill') => void) | null = null;
   tutorial!: Tutorial;
@@ -302,6 +304,7 @@ export class Game implements AiHost {
     this.setGraphics(settings.graphics);
     // the net's top shakes when the ball hits it
     this.events.on('ballEvent', (e) => this.arena.ballHit(e));
+    this.events.on('changeEnds', ({ ends }) => this.changeEnds(ends));
     this.input = new Input(this.renderer.domElement);
     this.debug = new DebugOverlay(container);
     this.hud = new Hud(container);
@@ -456,6 +459,13 @@ export class Game implements AiHost {
   get chase(): Chase | null {
     return this.sim.chase;
   }
+  /** the side along x the referee's stand is on (`Simulation.refSide`: a match sets it as it changes ends) */
+  get refSide(): 1 | -1 {
+    return this.sim.refSide;
+  }
+  set refSide(side: 1 | -1) {
+    this.sim.refSide = side;
+  }
   /** the drill being played: the simulation steps it */
   get mode(): Mode | null {
     return this.currentMode;
@@ -530,6 +540,11 @@ export class Game implements AiHost {
   /** the player's approach assist, for the lesson's lines */
   get approachAssist(): number {
     return this.settings.approachAssist;
+  }
+
+  /** the player's athlete is off the court (a match's libero replacement): the seat takes nothing from their hands */
+  benchUser(off: boolean): void {
+    this.seat.off = off;
   }
 
   /**
@@ -670,6 +685,20 @@ export class Game implements AiHost {
     this.retiredArena = null;
   }
 
+  /**
+   * A match: the teams have changed ends. The hall is turned round the court (`Arena.setEnds`), and
+   * with it the one camera that stands in the hall: the whole-point replay's, on the long side.
+   * The screen dips over the turn, as it does when a player is put on a spot.
+   */
+  private changeEnds(ends: 1 | -1): void {
+    if (ends === this.ends) return;
+    this.ends = ends;
+    this.arena.setEnds(ends);
+    this.fx.ends = ends;
+    this.hud.dip();
+  }
+  private ends: 1 | -1 = 1;
+
   /** rebuild what stands round the court (the court, the net and everyone on it stay where they are) */
   private changeVenue(id: VenueId): void {
     const netTop = this.arena.netTop;
@@ -679,6 +708,7 @@ export class Game implements AiHost {
     this.scene.remove(this.arena.group);
     setVenue(id);
     this.arena = new Arena(this.renderer, this.scene);
+    this.arena.setEnds(this.ends);
     this.arena.setNetHeight(netTop);
     this.applyVenue();
     this.applyVenueToBallAndSound();
@@ -1252,6 +1282,8 @@ export class Game implements AiHost {
       const [dx, dy] = this.input.takeMouse();
       // the count back in is time to find the ball: the view turns, nothing else moves
       if (this.lookWhilePaused) this.rig.look(dx, dy, this.settings.sensitivity, this.settings.invertY);
+      // a match that is over: N plays another from its end screen, as it does on the court
+      if (this.mode?.finished?.() && this.input.consumePress('KeyN')) this.onPlayAgain?.();
       return;
     }
     if (this.inMenu) {
@@ -1320,12 +1352,24 @@ export class Game implements AiHost {
   enableBot(q: string): void {
     const quality: BotQuality = isBotQuality(q) ? q : 'perfect';
     const role = this.me.role;
+    const sixes = this.modeId === 'rally' || this.modeId === 'match';
+    if (sixes) {
+      // six a side: the autopilot of your position; in a match it serves too when your turn comes
+      const rally =
+        role === 'L'
+          ? new TouchBot(this, 'pass', quality)
+          : role === 'S'
+            ? new TouchBot(this, 'set', quality)
+            : new SpikeBot(this, quality);
+      this.bot = this.modeId === 'match' ? new MatchBot(this, rally, quality) : rally;
+      return;
+    }
     this.bot =
       this.modeId === 'block'
         ? new BlockBot(this, quality)
-        : this.modeId === 'receive' || (this.modeId === 'rally' && role === 'L')
+        : this.modeId === 'receive'
           ? new TouchBot(this, 'pass', quality)
-          : this.modeId === 'setter' || (this.modeId === 'rally' && role === 'S')
+          : this.modeId === 'setter'
             ? new TouchBot(this, 'set', quality)
             : this.modeId === 'serve'
               ? new ServeBot(this, quality)

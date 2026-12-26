@@ -108,6 +108,8 @@ export class SetterDrill extends Mode {
     this.spawned.push(this.passer);
     this.passer.airIntent = 'neutral';
     this.defence = new TeamAI(-1, g, AI);
+    // their block watches you: in the front row you may send the second ball over yourself
+    this.defence.theirSetter = () => ({ athlete: g.me, front: this.calls.frontRow });
     // between points they stand in base defence
     this.defence.serving = true;
     let dseed: number = cast.seed.defence;

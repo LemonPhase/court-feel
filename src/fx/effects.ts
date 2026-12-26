@@ -75,6 +75,8 @@ export interface EffectsHost {
  */
 export class Effects {
   readonly audio = new AudioEngine();
+  /** which way round the hall stands (a match's change of ends): the whole-point replay's camera is in the stands, so it changes sides with them */
+  ends: 1 | -1 = 1;
   readonly sparks = new StreakPool(600);
   readonly dust: SpritePool;
   readonly glow: SpritePool;
@@ -296,7 +298,7 @@ export class Effects {
       if (this.near(athlete.pos, 10)) this.audio.squeak(0.8);
     });
     ev.on('outcome', () => {
-      if (g.modeId !== 'rally') return;
+      if (g.modeId !== 'rally' && g.modeId !== 'match') return;
       const id = setTimeout(() => {
         this.whistles.delete(id);
         this.audio.whistle();
@@ -1184,7 +1186,7 @@ export class Effects {
       rig.cineFov = FX.replayClose.fov;
     } else {
       // the broadcast camera pans along the court with the ball
-      _v.set(T.x, T.y, ball.z * T.follow);
+      _v.set(T.x * this.ends, T.y, ball.z * T.follow);
       _look.copy(ball);
       rig.cineFov = T.fov;
     }

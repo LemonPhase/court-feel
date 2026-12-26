@@ -747,7 +747,8 @@ export class AthleteView {
         drop = lerp(drop, lerp(sit, -S.heelHips * lift, sm.legs), p);
       }
       // (a one-hand set: the trunk tips away from the net, the net shoulder lifted)
-      if (sm.act?.oneHand) chestZ += this.netSide() * CHARACTER.oneHand.lean * p;
+      // (not for a dump: the far hand reaches across to the net)
+      if (sm.act?.oneHand && sm.act.oneHand !== 'dump') chestZ += this.netSide() * CHARACTER.oneHand.lean * p;
       if (sm.released) {
         const k = sm.after.push * (1 - sm.after.relax);
         const front = (1 - sm.push.back) * sm.push.long * (1 + V.lean * sty.lean);
@@ -2269,6 +2270,14 @@ export class AthleteView {
     return netHand(a.yaw, a.side) === 'R' ? 1 : -1;
   }
 
+  /**
+   * the arm that plays a one-hand ball: the net arm, or for a dump the other one (the hand away
+   * from the net gets behind the ball to push it over: a setter facing the left pin dumps left-handed)
+   */
+  private oneSide(kind: 'front' | 'back' | 'dump'): number {
+    return kind === 'dump' ? -this.netSide() : this.netSide();
+  }
+
   /** the ball the net hand is shaped under before the real one is there: above the net shoulder, the arm near straight */
   private oneHandWindow(s: number, out: V): V {
     const W = CHARACTER.oneHand.window;
@@ -2277,11 +2286,12 @@ export class AthleteView {
   }
 
   /** the net palm under the ball (centre `C`) and behind it along the way it goes, the wrist cocked back: as placePalm */
-  private placeOneHand(i: number, s: number, C: V, kind: 'front' | 'back'): void {
+  private placeOneHand(i: number, s: number, C: V, kind: 'front' | 'back' | 'dump'): void {
     const O = CHARACTER.oneHand;
     const P = O.palm[kind];
+    const F = kind === 'dump' ? O.dumpFingers : O.fingers;
     const n1 = this.bodyToWorld(s * P[0], P[1], P[2], _s5).normalize();
-    const n3 = this.bodyToWorld(s * O.fingers[0], O.fingers[1], O.fingers[2], _s6);
+    const n3 = this.bodyToWorld(s * F[0], F[1], F[2], _s6);
     n3.addScaledVector(n1, -n3.dot(n1)).normalize();
     this.setPalm0[i].copy(C).addScaledVector(n1, BALL.radius + this.rig.dims.palmThick + CHARACTER.set.palm.off);
     this.shoulderWorld(s, this.setShoulder0[i]);
@@ -2323,9 +2333,9 @@ export class AthleteView {
     const palm0 = this.setPalm0[i];
     const fore0 = this.setFore0[i];
     const face0 = this.setFace0[i];
-    // a one-hand set: only the net arm sets it
+    // a one-hand set: only the net arm sets it (a dump: only the other one)
     const one = sm.act?.oneHand;
-    if (one && s !== this.netSide()) {
+    if (one && s !== this.oneSide(one)) {
       this.freeArm(s, shape);
       return;
     }

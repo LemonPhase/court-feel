@@ -18,9 +18,11 @@ export interface Mate {
  * Because it weighs whole headings, and not a push away from each team-mate, a player leaving a
  * block just leaves (walking away from somebody opens the room by itself), two team-mates either
  * side never push it to a standstill, and the net side is only a way round if there is room for a
- * body there. Only the command changes: the athlete's own kinematics still decide how fast it can
- * sidestep. Giving way is by priority, not by collisions: athletes still don't collide physically,
- * so whoever plays the ball (or is committed to an approach or a jump) never gets bumped.
+ * body there. At the net two walkers passing each other do not share the room: one goes round
+ * behind the other (`roundAtNet`). Only the command changes: the athlete's own kinematics still
+ * decide how fast it can sidestep. Giving way is by priority, not by collisions: athletes still
+ * don't collide physically, so whoever plays the ball (or is committed to an approach or a jump)
+ * never gets bumped.
  */
 export function giveWay(a: Athlete, mates: readonly Mate[]): void {
   if (a.state !== 'ground' && a.state !== 'land') return;
@@ -28,7 +30,8 @@ export function giveWay(a: Athlete, mates: readonly Mate[]): void {
   const top = a.cmd.sprint ? a.stats.approachSpeed : a.stats.shuffleSpeed;
   const wx = a.cmd.moveX;
   const wz = a.cmd.moveZ;
-  if (crowding(a, mates, wx * top, wz * top) === 0) return;
+  const room = roundAtNet(a, mates, wx * top, wz * top);
+  if (crowding(a, room, wx * top, wz * top) === 0) return;
   const len = Math.hypot(wx, wz);
   // (standing on its spot it has no way of its own: the headings start anywhere)
   const ux = len > 0 ? wx / len : 1;
@@ -42,7 +45,7 @@ export function giveWay(a: Athlete, mates: readonly Mate[]): void {
     if (gap >= 0 && gap + cz * a.side * top * G.soon < 0) cz = (-a.side * gap) / (top * G.soon);
     const cost =
       Math.hypot(cx - wx, cz - wz) +
-      G.weight * crowding(a, mates, cx * top, cz * top) +
+      G.weight * crowding(a, room, cx * top, cz * top) +
       G.wait * Math.max(0, len - Math.hypot(cx, cz)) +
       G.keep * Math.hypot(cx - a.vel.x / top, cz - a.vel.z / top);
     // (a tie goes to the heading weighed first, but costs almost never tie: head-on, the side is
@@ -108,21 +111,83 @@ function crowding(a: Athlete, mates: readonly Mate[], vx: number, vz: number): n
 }
 
 /**
- * Team-mates at the net (one of them in the air: a block, a quick) don't pass through each other:
- * a player moving into another stops at their shoulder (`PLAYER.shoulder`), the other holds. A
- * closing middle drifts into the seam and stops against its pin blocker. Applies to the user too.
- * While their set is in the air (`blocking`) everybody stops at a team-mate's shoulder on the floor
- * too: a block closes on the blocker beside it, never through them (a wing beside our middle on an
- * inside ball; a triple block, you or our far wing on our middle, the two going to the pin together).
+ * At the net (both within `AI.giveWay.net` of it) there is one way round a team-mate, behind them:
+ * the centre line is on the other side. Of two walking past each other there (going at each other
+ * along the net), one goes round
+ * behind: the one further off the net as they meet (on a tie, `AI.giveWay.tie`, the one on the
+ * left as the team faces the net), settled for the two of them until they are clear
+ * (`Athlete.rounds`). The one going round gives the other all the room, behind them; the other
+ * keeps its line and leaves them the room. (Each went behind the other, and the two stepped back
+ * together; two who met there with sides picked further off it kept them and stood side by side
+ * until the ball came; and settled afresh each step, the one going round could become the nearer,
+ * and the two stepped into each other: the opposite and the outside changing sides after the first
+ * attack in a match, #183; "three players needing to pass each other with the net in the way",
+ * play-test of #183, issue #186.) Returns the team-mates as `a` gives way to them.
  */
-export function shoulderToShoulder(players: readonly Athlete[], blocking = false): void {
+function roundAtNet(a: Athlete, mates: readonly Mate[], vx: number, vz: number): Mate[] {
+  const G = a.ai.giveWay;
+  const out: Mate[] = [];
+  for (const m of mates) {
+    const o = m.athlete;
+    if (o === a) continue;
+    // (clear: at their closest along both paths, out of each other's room)
+    const rx = o.pos.x - a.pos.x;
+    const rz = o.pos.z - a.pos.z;
+    const dx = o.vel.x - vx;
+    const dz = o.vel.z - vz;
+    const v2 = dx * dx + dz * dz;
+    const t = v2 > 0 ? clamp(-(rx * dx + rz * dz) / v2, 0, G.ahead) : 0;
+    const atNet = Math.abs(o.pos.z) < G.net && Math.abs(a.pos.z) < G.net;
+    if (!atNet || m.firm || Math.hypot(rx + dx * t, rz + dz * t) >= G.room) {
+      a.rounds.delete(o);
+      o.rounds.delete(a);
+      out.push(m);
+      continue;
+    }
+    let goes = a.rounds.get(o);
+    // (only two who are changing sides along the net, going at each other along it. One who stands
+    // there, two side by side going the same way, or apart, are given way to as anywhere)
+    if (goes === undefined && (rx * dx >= 0 || vx * o.vel.x >= 0)) {
+      out.push(m);
+      continue;
+    }
+    if (goes === undefined) {
+      const deeper = Math.abs(a.pos.z) - Math.abs(o.pos.z);
+      goes = Math.abs(deeper) > G.tie ? deeper > 0 : (a.pos.x - o.pos.x) * a.side < 0;
+      a.rounds.set(o, goes);
+      o.rounds.set(a, !goes);
+    }
+    // going round: all the room is theirs. Keeping its line: they go round it, and none of it is
+    if (goes) out.push({ athlete: o, firm: true });
+  }
+  return out;
+}
+
+/**
+ * Team-mates at the net don't pass through each other when one of them is in the air (a block, a
+ * quick) or is `blocking` (at the net to block, on the floor or loading its jump): a player moving
+ * into another stops at their shoulder (`PLAYER.shoulder`), the other holds. A closing middle
+ * drifts into the seam and stops against its pin blocker. Applies to the user too.
+ *
+ * On the floor it was only in the air: two blockers loading their jumps side by side stood 0.13 m
+ * apart, one inside the other, and a blocker walked through an outside who had just landed (#52,
+ * and "then fix the overlap anyway", issue #186). Two on the floor with nobody blocking are left
+ * to `giveWay`: a middle runs its quick past its setter's shoulder, and holding it there would
+ * move its take-off. While their set is in the air (`blocking` true for everybody) everybody stops
+ * at a team-mate's shoulder on the floor too: a block closes on the blocker beside it, never through
+ * them (a wing beside our middle on an inside ball; a triple block, you or our far wing on our
+ * middle, the two going to the pin together).
+ */
+export function shoulderToShoulder(players: readonly Athlete[], blocking: boolean | ((a: Athlete) => boolean) = false): void {
+  const holds = typeof blocking === 'function' ? blocking : () => blocking;
   const S = PLAYER.shoulder;
   for (let i = 0; i < players.length; i++)
     for (let j = i + 1; j < players.length; j++) {
       const a = players[i];
       const b = players[j];
-      if (Math.abs(a.pos.z) > 1.5 || Math.abs(b.pos.z) > 1.5) continue;
-      if (a.state !== 'air' && b.state !== 'air' && !blocking) continue;
+      const net = a.ai.giveWay.net;
+      if (Math.abs(a.pos.z) > net || Math.abs(b.pos.z) > net) continue;
+      if (a.state !== 'air' && b.state !== 'air' && !holds(a) && !holds(b)) continue;
       const dx = b.pos.x - a.pos.x;
       if (Math.abs(dx) >= S || Math.abs(a.pos.z - b.pos.z) >= S) continue;
       const dir = dx >= 0 ? 1 : -1;

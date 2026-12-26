@@ -3,7 +3,7 @@
   "files": {
     "src/ai/brain.ts": 4,
     "src/ai/defence.ts": 2,
-    "src/ai/giveWay.ts": 3,
+    "src/ai/giveWay.ts": 1,
     "src/ai/hitter.ts": 66,
     "src/ai/openShot.ts": 9,
     "src/ai/read.ts": 2,

@@ -15,7 +15,7 @@ import {
   type V3,
 } from '../physics/ball';
 import { bounceOffHand, meetHand, touchAt, type HandHit } from '../physics/handContact';
-import { flyUntilY, netClearance, solveApex, solveFixedTime, solveSpeedToFloor } from '../physics/solve';
+import { flyUntilY, netClearance, solveApex, solveFixedTime, solveFlat, solveSpeedToFloor } from '../physics/solve';
 import { Athlete, FEET_OFF_NET, type Action, type Grade, type PassForm } from './athlete';
 import type { BallEntity, Touch, TouchKind } from './ballEntity';
 import { blockPose, handGive, handPlates, handsHalfSpan, sideLean, type BlockHand, type HandsContext } from './blockHands';
@@ -38,7 +38,7 @@ import { offNet, passZone } from './passZone';
 import { oneHandBall, oneHandKind } from './oneHand';
 import { highMiss, setPressure, setSpread } from './setFlight';
 import { dimsFor } from './proportions';
-import { HANDS_FWD, HANDS_UP, planSetJump, TAPE_TOUCH, type SetJumpPlan } from './setJump';
+import { HANDS_FWD, HANDS_UP, planSetJump, TAPE_TOUCH, type SetJumpPlan, type SetTouchKind } from './setJump';
 import {
   gradeRelease,
   setMiss,
@@ -189,6 +189,8 @@ export interface SetCatch {
   vy: number;
   /** the set jump the body is about to take for it (still on the floor) */
   jump: SetJumpPlan | null;
+  /** it is the dump's catch: the net hand at full reach, the whole ball over the tape (`dumpCatch`) */
+  dump: boolean;
 }
 
 /** the user's last set, read by the hitter it went to and by the block */
@@ -297,7 +299,7 @@ export class ContactSystem {
   private _bounce: V3 = { x: 0, y: 0, z: 0 };
   private _face: V3 = { x: 0, y: 0, z: 0 };
   private _w: V3 = { x: 0, y: 0, z: 0 };
-  private _catch: SetCatch = { t: 0, at: { x: 0, y: 0, z: 0 }, feetY: 0, vy: 0, jump: null };
+  private _catch: SetCatch = { t: 0, at: { x: 0, y: 0, z: 0 }, feetY: 0, vy: 0, jump: null, dump: false };
   private _b2: V3 = { x: 0, y: 0, z: 0 };
 
   /** the ball in the air is `a`'s own serve toss, not yet hit */
@@ -875,14 +877,35 @@ export class ContactSystem {
     if (h.ball.dead) return null;
     const pred = h.ball.ensurePrediction(h.env);
     out.jump = null;
+    out.dump = false;
+    // the dump is picked and on: at the top of a jump it is met with the net hand at full reach,
+    // if that is with the whole ball over the tape on our side (`dumpCatch`); else as any set
+    const dump = this.dumpPicked(a) ? this.dumpTouch(a) : null;
     // (a ball the hands would only meet over their side: it is met higher, the net arm up, while it
     // is over the tape: one hand, TAPE_TOUCH)
     if (a.state === 'air' || a.state === 'load') {
+      // (once the ball has come down past the raised hand, the moment stays the one it passed it
+      // at, for as long as the hand can still play it: a later press is late, and meets it lower)
+      if (dump) {
+        const up =
+          this.airCatch(a, now, out, dump.above) ?? (this.dumpHand(a, h.ball.pos) ? this.airCatchPast(a, now, out, dump.above) : null);
+        if (this.dumpCatch(up, a)) {
+          out.dump = true;
+          return out;
+        }
+      }
       const c = this.airCatch(a, now, out, 0);
       return c && this.pastNet(c.at, a.side) ? this.airCatch(a, now, out, TAPE_TOUCH.above) : c;
     }
     let plan = a.jumpSets ? planSetJump(a, pred, now) : null;
     if (plan && this.pastNet(plan.at, a.side)) plan = planSetJump(a, pred, now, TAPE_TOUCH);
+    else if (plan && dump) {
+      const up = planSetJump(a, pred, now, dump);
+      if (this.dumpCatch(up, a)) {
+        plan = up;
+        out.dump = true;
+      }
+    }
     if (plan) {
       out.t = plan.catchT;
       out.at = plan.at;
@@ -898,6 +921,49 @@ export class ContactSystem {
     out.feetY = 0;
     out.vy = 0;
     return out;
+  }
+
+  /** the player's pick is the dump, and it is on (front row, near enough the net: `dumpOption`) */
+  private dumpPicked(a: Athlete): boolean {
+    const h = this.host;
+    return h.setPick?.(a) === 'DUMP' && h.setOptions(a).some((o) => o.dump);
+  }
+
+  /**
+   * How a dump is touched at the top of a jump: by the net hand at full reach, the ball a palm
+   * under the fingertips (`CONTACT.dump.hand`), that far above the hands point, and sent at once.
+   * The jump the body takes for it by itself is the dump's own (`CONTACT.dump.jump`).
+   */
+  private dumpTouch(a: Athlete): SetTouchKind {
+    return { above: a.standReach - CONTACT.dump.hand - (a.height + HANDS_UP), hold: 0, jump: CONTACT.dump.jump };
+  }
+
+  /**
+   * Is a ball met at `c` one hand's to dump: the whole of it over the tape, and on our side of the
+   * net? Under the tape no hand sends a ball down, and past the net it is a ball over the tape
+   * (`oneHandBall`) or theirs.
+   */
+  private dumpCatch(c: { at: V3 } | null, a: Athlete): c is { at: V3 } {
+    return !!c && this.overNet(c.at) && c.at.z * a.side > 0 && !oneHandBall(c.at, a.side);
+  }
+
+  /** the whole ball at `p` is above the tape */
+  private overNet(p: V3): boolean {
+    return p.y - R >= this.host.env.netTop;
+  }
+
+  /**
+   * The ball at `bp` is the dump's, to be played now with one hand: the dump is `a`'s pick and on,
+   * they are in the air with the net hand's reach over the tape, and the ball is still over it too
+   * (a press so late that it has dropped under the tape finds two hands, at the forehead). How far
+   * above the hands point the hand is (m), or 0: not a one-hand dump.
+   */
+  private dumpHand(a: Athlete, bp: V3): number {
+    if (a.state !== 'air' || !this.dumpPicked(a)) return 0;
+    const above = this.dumpTouch(a).above;
+    const P = this.handsPoint(a, this._p);
+    P.y += above;
+    return this.overNet(P) && this.dumpCatch({ at: bp }, a) ? above : 0;
   }
 
   /** the catch of a setter planting or in the air: the jump is stepped forward with the ball until it comes down onto the hands */
@@ -940,6 +1006,38 @@ export class ContactSystem {
       }
       gap = g;
       ballY = this._b.y;
+    }
+    return null;
+  }
+
+  /**
+   * The catch a setter in the air has just let go by: the jump and the ball are stepped back from
+   * `now` to the moment the ball came down onto the hands (`above` the hands point), while the
+   * feet were off the floor. The ball's flight is dated from its last touch, so it holds the past.
+   */
+  private airCatchPast(a: Athlete, now: number, out: SetCatch, above: number): SetCatch | null {
+    const h = this.host;
+    const pred = h.ball.ensurePrediction(h.env);
+    const dt = 1 / SIM.hz;
+    const hands = a.height + HANDS_UP + above;
+    let y = a.pos.y;
+    let vy = a.vel.y;
+    let gap = h.ball.pos.y - (y + hands);
+    if (gap >= 0) return null;
+    for (let t = now - dt; t > now - CONTACT.setLook && y > 0; t -= dt) {
+      // (Athlete.step backwards: the height first, by the speed it had, then the speed)
+      y -= vy * dt;
+      vy += Athlete.gravityAt(vy) * dt;
+      pred.posAt(t, this._b);
+      const g = this._b.y - (y + hands);
+      if (g >= 0) {
+        out.t = t + (g / (g - gap)) * dt;
+        pred.posAt(out.t, out.at);
+        out.feetY = y;
+        out.vy = vy;
+        return out;
+      }
+      gap = g;
     }
     return null;
   }
@@ -1442,13 +1540,16 @@ export class ContactSystem {
     }
     if (!this.ballIncoming(a)) return false;
     const bp = ball.pos;
+    // (the dump at the top of a jump: the hand is up at full reach, and the ball is met there)
+    const dumpUp = this.dumpHand(a, bp);
     const P = this.handsPoint(a, this._p);
+    P.y += dumpUp;
     // the moment the ball reaches the hands, re-read while it comes down (the setter moves under it, or goes up for it)
     const c = this.setCatch(a);
     if (c) {
       act.idealT = c.t;
       // (a ball coming over the net: the net hand goes up for it alone; the view draws it)
-      act.oneHand = this.oneHandFor(a, c.at, h.setOptions(a)) ? (act.oneHand ?? 'front') : undefined;
+      act.oneHand = c.dump ? 'dump' : this.oneHandFor(a, c.at, h.setOptions(a)) ? (act.oneHand === 'back' ? 'back' : 'front') : undefined;
     }
     const r = this.setReach(a);
     const d = Math.hypot(bp.x - P.x, bp.y - P.y, bp.z - P.z);
@@ -1474,10 +1575,10 @@ export class ContactSystem {
     // the touch is fixed at the catch, for the set you are giving now
     const level = this.setLevel();
     const opts = h.setOptions(a);
-    const one = this.oneHandFor(a, bp, opts);
     act.oneHand = undefined;
     if (opts.length) {
       const best = this.chooseSetOption(a, opts, bp);
+      const one = this.oneHandFor(a, bp, opts) || (!!best.dump && dumpUp > 0);
       const shape = setShape(a.pos, a.side, best.fast ?? false, best.window, a.ai.semiAs);
       const wider = this.setWider();
       act.touch = setTouch(a.stillT, act.catchErr, act.minD, r, shape, level, this.airBalance(a), wider);
@@ -1487,7 +1588,7 @@ export class ContactSystem {
       act.good = w.good;
       if (one) {
         // one hand: graded on the catch, the middle's green or a sliver of it to a pin
-        act.oneHand = oneHandKind(bp, best.target, a.yaw);
+        act.oneHand = best.dump ? 'dump' : oneHandKind(bp, best.target, a.yaw);
         const ow = this.oneHandWindow(best, level, wider);
         act.green = ow.green;
         act.good = ow.good;
@@ -1686,9 +1787,17 @@ export class ContactSystem {
     };
     if (far > 0) tgt.z = a.side * Math.max(H.netRoom, a.side * tgt.z);
     const out = { x: 0, y: 0, z: 0 };
-    if (best.dump) {
-      // over the net to their floor. A green or a good one is lifted until it clears the tape; an
-      // early or late one comes off the hands low, and the net decides
+    if (best.dump && act.oneHand && this.overNet(from)) {
+      // one hand over the tape: the flattest way to their floor that clears the tape, as fast as a
+      // push goes (`CONTACT.dump`). One only good comes off the hand looser, higher over the tape;
+      // an early or late one is not lifted over it at all, and the net decides
+      const D = CONTACT.dump;
+      const clean = g.grade === 'Perfect' || g.grade === 'Good';
+      const over = clean ? D.clear + D.loose * g.frac : D.clear - miss.apexDrop;
+      solveFlat(from, tgt, h.env.netTop + R + over, D.speed, D.time, { x: 0, y: 0, z: 0 }, out);
+    } else if (best.dump) {
+      // two hands, under the tape: up and over the net to their floor. A green or a good one is
+      // lifted until it clears the tape; an early or late one comes off the hands low, and the net decides
       const zero = { x: 0, y: 0, z: 0 };
       const clean = g.grade === 'Perfect' || g.grade === 'Good';
       let apex = Math.max(from.y + 0.1, best.apex - miss.apexDrop + n3 * miss.spread * 0.4);
@@ -1811,10 +1920,10 @@ export class ContactSystem {
       air,
       wider,
     );
-    const one = !!option && this.oneHandFor(a, at, opts);
+    const one = !!option && (this.oneHandFor(a, at, opts) || (!!option.dump && c.dump));
     const w = one ? this.oneHandWindow(option, level, wider) : setWindow(touch, level, wider);
     // (one hand: the ball it will be, short)
-    const shown = one ? { ...option, apex: oneHandApex(option) } : option;
+    const shown = one && !option.dump ? { ...option, apex: oneHandApex(option) } : option;
     return {
       ...base,
       tIdeal,

@@ -338,6 +338,37 @@ describe('the middle blocker (Mini Rally)', () => {
     expect(s.pos.x - l.pos.x).toBeCloseTo(0.2, 9);
   });
 
+  it('on the floor too, when one of them is blocking: a middle closing along the net stops at its pin blocker’s shoulder, walking or loading its jump (#52)', () => {
+    for (const state of ['ground', 'load'] as const) {
+      const mb = new Athlete('MB', 1);
+      const opp = new Athlete('OPP', 1);
+      mb.place(3.7, 0.45, 0);
+      opp.place(4.0, 0.45, 0);
+      mb.state = state;
+      mb.vel.x = 2;
+      shoulderToShoulder([mb, opp], () => true);
+      expect(opp.pos.x - mb.pos.x, state).toBeCloseTo(PLAYER.shoulder, 9);
+      expect(opp.pos.x, state).toBe(4.0);
+      expect(mb.vel.x, state).toBeLessThanOrEqual(0);
+    }
+    // two on the floor with nobody blocking (a setter and the middle running its quick past them): left to give way
+    const s = new Athlete('S', 1);
+    const m = new Athlete('MB', 1);
+    s.place(1.0, 0.6, 0);
+    m.place(1.3, 0.6, 0);
+    m.vel.x = -2;
+    shoulderToShoulder([s, m], () => false);
+    expect(m.pos.x - s.pos.x).toBeCloseTo(0.3, 9);
+    // and one behind the other is not beside them: a player going round behind a blocker is not held
+    const round = new Athlete('OH', 1);
+    const holds = new Athlete('MB', 1);
+    holds.place(0, 0.45, 0);
+    round.place(0.2, 0.45 + PLAYER.shoulder + 0.05, 0);
+    round.vel.x = -2;
+    shoulderToShoulder([holds, round], () => true);
+    expect(round.pos.x).toBeCloseTo(0.2, 9);
+  });
+
   it('committed on the quick, it jumps with their middle, then chases the set to the pin', () => {
     const { jumps, pass, set, theirTakeoff } = net({ guess: 'quick', quick: true });
     pass(true);

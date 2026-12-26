@@ -1,4 +1,5 @@
 import {
+  BEST_OF,
   DEFAULT_SETTINGS,
   GRAPHICS_SETTINGS,
   SET_LEVEL_IDS,
@@ -48,6 +49,7 @@ export const VALIDATED_KEYS: readonly (keyof Settings)[] = [
   'level',
   'venue',
   'graphics',
+  'bestOf',
 ];
 
 /** does the OS ask for reduced motion? (false where matchMedia is unavailable) */
@@ -99,6 +101,7 @@ export function sanitizeSettings(raw: unknown, defaults: Settings = DEFAULT_SETT
   if (isLevelId(src.level)) out.level = src.level;
   if (isVenueId(src.venue)) out.venue = src.venue;
   if (GRAPHICS_SETTINGS.includes(src.graphics as Settings['graphics'])) out.graphics = src.graphics as Settings['graphics'];
+  if (BEST_OF.includes(src.bestOf as Settings['bestOf'])) out.bestOf = src.bestOf as Settings['bestOf'];
   // Each switch does one thing (2026-11-18). A setting that used to come with another one keeps,
   // until the player changes it, what they had chosen for that one: aim assist moved your set's
   // footwork, Set ring and bar showed who your set goes to, Landing marker showed the run-up spot,

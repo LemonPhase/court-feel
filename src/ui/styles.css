@@ -504,6 +504,61 @@ body.touchmode .set-row.only-tc { display: grid !important; }
 .quick { padding-top: 18px; border-top: 1px solid rgba(255,255,255,0.12); }
 .pause-side .block:first-child.quick { padding-top: 0; border-top: 0; }
 
+/* the end of a match, in the pause dialog (Menu.syncPause, src/ui/matchEnd.ts): who won on the left with what to do next,
+   the player's own numbers on the right. No flash and no new veil: it is the pause menu's panel, a little wider */
+.pause.end .pause-box { width: min(1080px, 100%); }
+.pause.end .pause-main { flex-basis: min(340px, 100%); }
+.pause.end .pause-main > .eyebrow { color: var(--text2); letter-spacing: 0.16em; margin-bottom: 6px; }
+.pause-t.win, .pause-t.lose { font-size: 48px; line-height: 1; white-space: nowrap; }
+.pause-t.win { color: var(--green); }
+.pause-t.lose { color: var(--red); }
+.end-score { margin: 6px 0 12px; font-weight: 900; font-style: italic; font-size: 44px; line-height: 1; font-variant-numeric: tabular-nums; }
+.end-sets { display: flex; flex-wrap: wrap; gap: 2px 0; margin: -8px 0 12px; font-size: 15px; line-height: 1.6; font-weight: 700; font-variant-numeric: tabular-nums; }
+.end-sets .won { color: var(--green); }
+.end-sets .lost { color: #ff8f99; }
+.end-sets span + span::before { content: '·'; margin: 0 8px; color: var(--text2); font-weight: 400; }
+/* the buttons sit at the foot of the column, as far as it is taller than what is above them */
+.pause.end .pause-main .play-btn { margin-top: auto; }
+.pause.end .pause-main .build { margin-top: 0; }
+.pause.end .pause-side { gap: 16px; }
+.end-tiles { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px; }
+.end-tile { display: flex; flex-direction: column; gap: 8px; padding: 14px 16px; border-radius: 12px; border: 1px solid var(--line); }
+.end-tile .eyebrow, .end-timing .eyebrow { font-size: 11px; letter-spacing: 0.16em; color: var(--text2); }
+.end-top { display: flex; flex-wrap: wrap; align-items: baseline; gap: 2px 8px; }
+.end-big { font-weight: 900; font-style: italic; font-size: 34px; line-height: 1; font-variant-numeric: tabular-nums; }
+.end-unit { font-size: 13px; font-weight: 600; color: var(--text2); }
+.end-small { font-size: 13px; line-height: 1.45; color: var(--text2); }
+.end-timing { display: flex; flex-direction: column; gap: 10px; }
+/* the timing of every touch: one segment a grade, as wide as its share. The words and counts under it say the same */
+.end-bar { display: flex; gap: 2px; height: 14px; border-radius: 7px; overflow: hidden; background: rgba(255,255,255,0.08); }
+.end-seg { flex: 1 1 0; min-width: 4px; }
+.end-legend { display: flex; flex-wrap: wrap; gap: 6px 18px; margin: 0; padding: 0; list-style: none; font-size: 12px; color: var(--text2); }
+.end-legend li { display: inline-flex; align-items: center; gap: 6px; }
+.end-legend i { width: 10px; height: 10px; border-radius: 3px; }
+.end-legend b { color: #fff; font-variant-numeric: tabular-nums; }
+.t-perfect { background: var(--green); } .t-good { background: var(--cyan); } .t-early { background: var(--gold); }
+.t-late { background: var(--orange); } .t-miss { background: var(--red); }
+.end-next { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; padding: 14px 18px; border-radius: 12px; background: rgba(255,210,63,0.1);
+  border: 1px solid rgba(255,210,63,0.35); }
+.end-next p { flex: 1 1 220px; margin: 0; font-size: 14px; line-height: 1.45; }
+.end-next p b { color: var(--gold); }
+.end-next .ghost-btn { flex: none; }
+/* a phone held sideways: the result takes less of the short column, so PLAY AGAIN is in reach without scrolling */
+@media (max-height: 520px) {
+  .pause.end .pause-main { padding: 18px 20px 14px; gap: 8px; }
+  .pause-t.win, .pause-t.lose { font-size: 34px; }
+  .end-score { font-size: 28px; margin: 0 0 8px; }
+  .end-sets { margin-bottom: 6px; }
+  .pause.end .pause-main .play-btn { min-height: 48px; }
+  .pause.end .pause-side { padding: 18px 20px 16px; }
+}
+/* a narrow phone: one tile a row, and the drill's button under its line */
+@media (max-width: 520px) {
+  .end-tiles { grid-template-columns: minmax(0, 1fr); }
+  .pause-t.win, .pause-t.lose { font-size: 42px; }
+  .end-next .ghost-btn { flex: 1 1 100%; }
+}
+
 /* settings rows (the Settings sheet, the Athlete sheet and the pause menu's quick settings) */
 .set-row { display: grid; grid-template-columns: minmax(96px, 1fr) minmax(90px, 190px) 48px; align-items: center; gap: 12px; min-height: 54px; font-size: 14px; }
 .set-row.choice { display: flex; flex-wrap: wrap; justify-content: space-between; gap: 6px 12px; padding: 5px 0; }

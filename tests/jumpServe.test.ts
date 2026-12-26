@@ -1,8 +1,9 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
 import { AI, COURT, POSITIONS } from '../src/config';
-import { servePace } from '../src/ai/server';
+import { ServerBrain, servePace } from '../src/ai/server';
 import { Rng } from '../src/core/mathx';
+import { scene } from './scene';
 import { serveRun } from './serveRun';
 
 /**
@@ -24,6 +25,24 @@ describe('the jump serve (Mini Rally AI)', () => {
     expect(r.landZ).toBeLessThan(COURT.halfLength);
     // the run-up: from AI.serve.jumpBack behind the line to the takeoff, more than two steps' worth
     expect(COURT.halfLength + AI.serve.jumpBack - r.takeoffZ).toBeGreaterThan(2.5);
+  });
+
+  it('whoever serves meets their own toss, whatever run they made last: a hitter who went inside before does not carry that run into the serve', () => {
+    // (an AI hitter going inside keeps more of its run through the plant, `AI.insideRun.carry`, and
+    // that stayed on the body: a middle serving in a match flew a metre past its toss)
+    for (const role of ['OH', 'MB', 'OPP', 'S', 'L'] as const) {
+      const s = scene({ seed: 4 });
+      let brain!: ServerBrain;
+      const a = s.athlete(role, 1, { x: -2.5, z: COURT.halfLength + AI.serve.jumpBack }, { brain: (x) => (brain = new ServerBrain(x)) });
+      a.plantCarry = AI.insideRun.carry;
+      a.swingCarry = AI.insideRun.swing;
+      brain.serve(new THREE.Vector3(2, 0, -6), a.pos.x, 'jump');
+      s.run(6, () => brain.phase === 'done');
+      expect(
+        s.touches.map((t) => t.ev.kind),
+        role,
+      ).toEqual(['serve']);
+    }
   });
 
   it('the toss drops into the run-up from about 1-1.5 m over the contact, not out of the sky', () => {

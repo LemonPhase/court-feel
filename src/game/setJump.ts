@@ -32,6 +32,8 @@ interface Flight {
 export interface SetTouchKind {
   above: number;
   hold: number;
+  /** the jump it is taken on, as a share of the standing jump (a jump set's when not given: `PLAYER.setJump.height`) */
+  jump?: number;
 }
 export const USER_TOUCH: SetTouchKind = { above: 0, hold: TIMING.setLoad };
 export const AI_TOUCH: SetTouchKind = { above: 0, hold: 0 };
@@ -54,13 +56,14 @@ export interface SetHop {
 /**
  * `a`'s set jump. The catch comes half the time the ball is in the hands (`hold`) before the
  * top and the ideal push half after it, so the body stays within a few centimetres of the top
- * while the ball is in the hands. A touch that takes no time is met at the top.
+ * while the ball is in the hands. A touch that takes no time is met at the top. `share` of the
+ * standing jump: a jump set's, or the dump's own (`CONTACT.dump.jump`).
  */
-export function setHop(a: Athlete, hold = TIMING.setLoad): SetHop {
+export function setHop(a: Athlete, hold = TIMING.setLoad, share = PLAYER.setJump.height): SetHop {
   const g = BALL.gravity;
   const b = PLAYER.apexBand;
   const s = PLAYER.apexGravityScale;
-  const H = a.jumpMax * a.stats.standingJumpFrac * PLAYER.setJump.height;
+  const H = a.jumpMax * a.stats.standingJumpFrac * share;
   const v0 = Athlete.takeoffSpeed(H);
   const up = Math.max(0, v0 - b) / g + Math.min(v0, b) / (g * s);
   const half = hold / 2;
@@ -100,7 +103,7 @@ export interface SetJumpPlan {
  * can, MatusGib 2026-12-05), or the moment to plant has gone.
  */
 export function planSetJump(a: Athlete, flight: Flight, now: number, touch: SetTouchKind = USER_TOUCH): SetJumpPlan | null {
-  const hop = setHop(a, touch.hold);
+  const hop = setHop(a, touch.hold, touch.jump);
   const catchT = flight.descendThrough(a.height + HANDS_UP + touch.above + hop.feetY, now);
   if (catchT < 0) return null;
   const pressT = catchT - hop.lead;

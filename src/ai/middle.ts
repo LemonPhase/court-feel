@@ -13,8 +13,11 @@ import { decoyFor, dumpHeld, greenFools } from './greenBite';
 import { BallRead, hitterRelease, hitterSeenUp, watchHitter } from './read';
 import { Scout } from './scout';
 
-/** what a middle expects before the set: nothing in particular (read it), the quick, or one of their pins */
-export type Guess = 'read' | 'quick' | 'outside' | 'opposite';
+/**
+ * what a middle expects before the set: nothing in particular (read it), the quick, one of their
+ * pins, or their setter sending it over themselves (`AI.middle.withSetter`)
+ */
+export type Guess = 'read' | 'quick' | 'outside' | 'opposite' | 'setter';
 
 /** how your green set fools a middle (`MiddleBlocker.foolFor`) */
 interface Fooled {
@@ -75,6 +78,11 @@ export class MiddleBlocker implements Brain {
   private watched: Athlete | null = null;
   /** our team's scouting of their hitters, line or cross (`AI.wing.scout`; the team keeps it, the middle only reads it) */
   scout: Scout;
+  /** their setter, and whether they are in the front row (may attack the second ball); null: nobody to watch */
+  theirSetter: () => { athlete: Athlete; front: boolean } | null = () => null;
+  /** where their setter would play a dump off this pass, and when (`setterBall`) */
+  private dumpX = 0;
+  private dumpT = -1;
 
   constructor(
     public athlete: Athlete,
@@ -127,6 +135,8 @@ export class MiddleBlocker implements Brain {
     else this.targetX = this.homeX;
     // a commit block goes up with their middle, whatever the setter does
     if (theirs && (lt.kind === 'pass' || lt.kind === 'dig' || lt.kind === 'set') && this.guess === 'quick') this.commit(g);
+    // and one on their setter goes up with them, whatever they do with the ball
+    if (theirs && (lt.kind === 'pass' || lt.kind === 'dig') && this.guess === 'setter') this.commitSetter(g);
     // in the air the hands keep going for the spot: a late middle stretches sideways for the seam
     // (a block on the quick it didn't read, a wrong guess still going for the pin); on time it is over the spot already
     const want =
@@ -160,9 +170,14 @@ export class MiddleBlocker implements Brain {
       this.inSystem = this.passGood(g);
       // a quick needs a good pass and their middle near the net to run it
       const threat = this.inSystem && !!them && Math.abs(them.pos.z) < this.ai.blocking.backCourt;
-      this.guess = this.pinnedGuess ?? (threat ? this.makeGuess(g) : 'read');
+      this.guess = this.pinnedGuess ?? (this.expectsDump(g) ? 'setter' : threat ? this.makeGuess(g) : 'read');
     }
     const M = this.ai.middle;
+    if (this.guess === 'setter') {
+      // in front of their setter, a little inside: a dump goes across the setter's body
+      if (this.setterBall(g)) this.targetX = this.dumpX - Math.sign(this.dumpX) * M.withSetter.inside;
+      return;
+    }
     const there = this.inSystem && !!them && Math.abs(them.pos.z) < this.ai.blocking.backCourt;
     // it lines up on their middle as they come in: near the middle of the net right across from them,
     // further out (a back 1, a shoot) `follow` of the rest of the way, never past `followMax`, so both
@@ -194,6 +209,53 @@ export class MiddleBlocker implements Brain {
     if (r < this.ai.middle.commit) return 'quick';
     if (r < this.ai.middle.commit + this.ai.middle.cheat) return g.rng.next() < 0.5 ? 'outside' : 'opposite';
     return 'read';
+  }
+
+  /**
+   * Where and when their setter would play a dump off the ball now in flight (`dumpX`, `dumpT`):
+   * as it comes down through `AI.middle.withSetter.over` m above the tape. False: it never does, or
+   * not within `near` m of the net on their side.
+   */
+  private setterBall(g: AiHost): boolean {
+    const W = this.ai.middle.withSetter;
+    const pred = g.ball.ensurePrediction(g.env);
+    const t = pred.descendThrough(g.env.netTop + W.over, g.simTime);
+    if (t < 0) return false;
+    pred.posAt(t, this.b);
+    const off = offNet(this.b, -this.athlete.side as 1 | -1);
+    if (off < 0 || off > W.near) return false;
+    this.dumpT = t;
+    this.dumpX = this.b.x;
+    return true;
+  }
+
+  /**
+   * Does it expect their setter to send this pass over (`AI.middle.withSetter`)? Only a setter in
+   * the front row, off a tight pass, and as often as our team has seen them do it (no dice are
+   * rolled for one who never has).
+   */
+  private expectsDump(g: AiHost): boolean {
+    const their = this.theirSetter();
+    if (!their || !their.front) return false;
+    const p = Math.min(this.ai.middle.withSetter.max, this.scout.dumpOf(their.athlete));
+    return p > 0 && this.setterBall(g) && g.rng.next() < p;
+  }
+
+  /**
+   * A commit on their setter: up with them, so its hands are over the tape as a dump would cross.
+   * It goes once it has seen them plant or leave the floor (as any blocker reads a hitter); a
+   * setter who stays on the floor is not jumped with.
+   */
+  private commitSetter(g: AiHost): void {
+    const a = this.athlete;
+    const now = g.simTime;
+    const their = this.theirSetter();
+    if (this.committedFor === this.guessFor || !their || !a.canJump() || !atNet(a)) return;
+    if (!this.setterBall(g) || !hitterSeenUp(this.ai, their.athlete)) return;
+    if (now < this.pressFor(this.dumpT + this.ai.blocking.commitAfter)) return;
+    this.handsTo = this.targetX;
+    this.jump(now);
+    this.committedFor = this.guessFor;
   }
 
   /** will their setter take the pass near their spot (a quick is on)? */

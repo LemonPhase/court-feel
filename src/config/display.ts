@@ -620,11 +620,17 @@ export const CHARACTER = {
    * balance (`free`, of the height, from the shoulder), and the trunk tipped `lean` rad away from
    * the net, the net shoulder lifted. From coaching (JVA, Art of Coaching, Steve Pike) and
    * Giannelli's back flick on film; the angles by eye.
+   *
+   * The dump at the top of a jump (`CONTACT.dump`) is the other hand's, the one away from the net
+   * (the left, for a setter facing the left pin): `palm.dump` is behind the ball on the court side
+   * and over it, to push it across and down, the fingers up and towards the net (`dumpFingers`).
+   * No lean. The same arm, hand shape and follow-through as the one-hand set; the angles by eye.
    */
   oneHand: {
     window: [0.04, 0.45, 0.02] as const,
-    palm: { front: [0.1, -0.85, -0.45] as const, back: [0.1, -0.85, 0.3] as const },
+    palm: { front: [0.1, -0.85, -0.45] as const, back: [0.1, -0.85, 0.3] as const, dump: [0.8, 0.45, -0.2] as const },
     fingers: [0, 0.35, -1] as const,
+    dumpFingers: [-0.5, 0.85, 0.1] as const,
     free: { out: 0.28, up: -0.03, fwd: 0.08 },
     lean: 0.22,
   },

@@ -25,6 +25,11 @@ type Cmd = { moveX: number; moveZ: number; sprint: boolean };
 export interface RallyFacts {
   /** the player's position attacks from the front row (an outside, an opposite, a middle) */
   frontRowHitter: boolean;
+  /**
+   * the player hits from the back row this rotation (a match: the back-row outside's pipe, the
+   * opposite's D with the setter in the front row). Never in the Mini Rally, which has no rotation
+   */
+  backRowHitter: boolean;
   /** the player is playing this ball themselves (they set it, back the setter up, or were given it) */
   playingIt: boolean;
   /** the last touch was our side's */
@@ -61,6 +66,9 @@ export interface RallyFacts {
  * their run from wherever they played it). A pass going over the net is no set to come: the hitter
  * is left free for it (to block it or joust it at the net), never held at their run's start. Any second ball a team-mate sends them to attack (the
  * setter's set, the libero's, a bump set, a high ball out of system) is a set to run ('set').
+ * A back-row hitter (a match) is a defender first: a ball to defend is theirs to dig where they
+ * stand, and no run takes them off their place for it. They go to their run's start, behind the
+ * 3 m line, when our pass is up, like every hitter.
  * Anything else: none.
  */
 export function rallyAttackPhase(f: RallyFacts): 'start' | 'set' | null {
@@ -71,7 +79,7 @@ export function rallyAttackPhase(f: RallyFacts): 'start' | 'set' | null {
   // run's start while it is dug (MatusGib, 2026-12-11: on our pass was too late for a go)
   if (f.defending) return f.frontRowHitter && !f.receiving ? 'start' : null;
   if (!f.ourSide) return null;
-  if (f.touches === 1) return f.frontRowHitter && !f.playingIt && !f.overpass ? 'start' : null;
+  if (f.touches === 1) return (f.frontRowHitter || f.backRowHitter) && !f.playingIt && !f.overpass ? 'start' : null;
   if (f.touches === 2) return !f.byMe && f.setForMe && f.setForThisTouch ? 'set' : null;
   return null;
 }
