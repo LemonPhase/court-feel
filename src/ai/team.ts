@@ -2974,8 +2974,9 @@ export class TeamAI {
    * approach (running at `AI.freeRead.run` m/s or more towards the net). A set that never goes up to
    * `hitY` (its peak, read on the first look at it) is too low to hit: free. One already below it
    * again, unhit, has had its moment: no new call, unless their hitter swung at it and missed
-   * (`missed`). What a defender sees: where the ball is going,
-   * how high and how far off the net, and whether anyone is coming for it.
+   * (`missed`: the arm going through is what we see). One who went up and came down without a swing
+   * brings no call, as before: they may still play it. What a defender sees: where the ball is
+   * going, how high and how far off the net, and whether anyone is coming for it.
    */
   private freeRead(t: Touch, missed: boolean): boolean {
     const g = this.g;
