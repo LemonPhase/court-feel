@@ -498,7 +498,7 @@ body.touchmode .set-row.only-tc { display: grid !important; }
 .level-meter i { width: 6px; height: 14px; border-radius: 2px; background: rgba(255,255,255,0.14); }
 .level-meter i.full { background: var(--cyan); }
 .level-box .ghost-btn { align-self: flex-end; margin-top: 6px; }
-.help-level .custom-chip { display: inline-flex; align-items: center; justify-content: center; cursor: default; }
+.custom-chip { display: inline-flex; align-items: center; justify-content: center; cursor: default; }
 .pause-side { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 22px; padding: 28px 28px 24px; background: rgba(255,255,255,0.035);
   border-left: 1px solid rgba(255,255,255,0.1); }
 .quick { padding-top: 18px; border-top: 1px solid rgba(255,255,255,0.12); }

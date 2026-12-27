@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { CHARACTER, QUALITY, type QualityLevel } from '../config';
+import { CHARACTER, GRAPHICS_SECTIONS, type Picture } from '../config';
 import { dimsFor, type RigDims } from '../game/proportions';
 import { DIGITS, FINGER_JOINT, FINGER_ROOT, FINGERS, THUMB_JOINT, thumbPath, type Digit } from './hand';
 import { makeBodyMaterial, type BodyMaterial } from './bodyMaterial';
@@ -114,7 +114,7 @@ export interface Rig {
 }
 
 /** what a graphics level says about a body */
-export type BodyLook = Pick<QualityLevel, 'bodySurface' | 'bodyDetail'>;
+export type BodyLook = Pick<Picture, 'bodySurface' | 'bodyDetail'>;
 
 /** one athlete's surface at each fineness asked for: sculpted once, kept for the next time the level changes */
 class BodyShapes {
@@ -136,7 +136,7 @@ class BodyShapes {
  * a body `H` m tall in its kit, drawn as the graphics level `look` does; `twin`: one just like it, whose
  * surface and kit it shares (the two are freed together)
  */
-export function buildRig(H: number, kit: Kit, twin?: Rig, look: BodyLook = QUALITY.levels.high): Rig {
+export function buildRig(H: number, kit: Kit, twin?: Rig, look: BodyLook = GRAPHICS_SECTIONS.players.options.high.draws): Rig {
   const d = dimsFor(H);
   const bones = {} as Record<BoneName, THREE.Bone>;
   const mk = (name: BoneName, parent: THREE.Bone | null, x: number, y: number, z: number) => {

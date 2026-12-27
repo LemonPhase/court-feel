@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { DEFAULT_SETTINGS, isPositionId, SETTING_RANGES, VENUE_IDS, VENUES } from '../src/config';
+import { DEFAULT_SETTINGS, GRAPHICS_LEVEL_IDS, GRAPHICS_PRESETS, isPositionId, SETTING_RANGES, VENUE_IDS, VENUES } from '../src/config';
 import { parseLaunchParams, parseVenueParam } from '../src/app/launch';
 import { defaultSettings, loadSettings, sanitizeSettings, VALIDATED_KEYS } from '../src/app/settings';
 import { isModeId } from '../src/game/modes/mode';
@@ -68,25 +68,26 @@ describe('stored settings are validated', () => {
     expect(sanitizeSettings({})).toEqual(DEFAULT_SETTINGS);
   });
 
-  it('a save from before the Graphics setting gets Auto; a level is kept, anything else is Auto', () => {
-    expect(sanitizeSettings({ fov: 90, volume: 0.3 }).graphics).toBe('auto');
-    expect(sanitizeSettings({ graphics: 'veryHigh' }).graphics).toBe('veryHigh');
-    for (const g of ['ultra', 3, null, 'Auto']) expect(sanitizeSettings({ graphics: g }).graphics).toBe('auto');
+  it('a save from before the sections: a level becomes its picks, Auto (which is gone) and anything unknown the default', () => {
+    expect(sanitizeSettings({ fov: 90, volume: 0.3 }).graphics).toEqual(GRAPHICS_PRESETS.high);
+    for (const id of GRAPHICS_LEVEL_IDS) expect(sanitizeSettings({ graphics: id }).graphics).toEqual(GRAPHICS_PRESETS[id]);
+    for (const g of ['auto', 'ultra', 'toString', 3, null, []])
+      expect(sanitizeSettings({ graphics: g }).graphics).toEqual(GRAPHICS_PRESETS.high);
   });
 
-  it('the graphics picks: a part only at a level it offers, a known resolution and a known frame rate limit', () => {
-    const out = sanitizeSettings({
-      detail: { floor: 'veryLow', venue: 'veryHigh', players: 7, resolution: '1x', sky: 'low' },
-      fpsLimit: 'unlimited',
-    });
-    // Very high draws the venue as High does, so it is not offered; what is not known is dropped
-    expect(out.detail).toEqual({ floor: 'veryLow', resolution: '1x' });
-    expect(out.fpsLimit).toBe('unlimited');
-    for (const raw of [null, 'low', []]) expect(sanitizeSettings({ detail: raw }).detail).toEqual({});
+  it('the graphics picks: each section only as a choice it offers, and a known frame rate limit', () => {
+    const graphics = { resolution: '1x', venue: 'veryHigh', floor: 'veryLow', players: 7, effects: 'toString', sky: 'low' };
+    // Very high draws the venue as High does, so it is not offered; what is not known is the default
+    expect(sanitizeSettings({ graphics }).graphics).toEqual({ ...GRAPHICS_PRESETS.high, resolution: '1x', floor: 'veryLow' });
+    expect(sanitizeSettings({ fpsLimit: 'unlimited' }).fpsLimit).toBe('unlimited');
     for (const raw of ['90', 60, null, 'toString']) expect(sanitizeSettings({ fpsLimit: raw }).fpsLimit).toBe('60');
-    // picks are edited in place: never the shared default
-    expect(sanitizeSettings({}).detail).not.toBe(DEFAULT_SETTINGS.detail);
-    expect(defaultSettings().detail).not.toBe(DEFAULT_SETTINGS.detail);
+    // what was saved comes back
+    const saved = { ...GRAPHICS_PRESETS.low, players: 'high' as const };
+    expect(sanitizeSettings(JSON.parse(JSON.stringify({ graphics: saved }))).graphics).toEqual(saved);
+    // never the shared default or a preset itself
+    expect(sanitizeSettings({}).graphics).not.toBe(DEFAULT_SETTINGS.graphics);
+    expect(sanitizeSettings({ graphics: 'low' }).graphics).not.toBe(GRAPHICS_PRESETS.low);
+    expect(defaultSettings().graphics).not.toBe(DEFAULT_SETTINGS.graphics);
   });
 
   it('the key hint line starts off, also for a player whose saved settings had it on', () => {

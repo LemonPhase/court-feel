@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import type { QualityLevel, Surface } from '../config';
+import type { Picture, Surface } from '../config';
 import { flatMaterial } from '../fx/flatMaterial';
 
 /**
@@ -26,7 +26,7 @@ export function part<T extends THREE.Object3D>(o: T, p: Part): T {
 }
 
 /** is this part drawn at `q`? */
-export function shows(p: Part, q: QualityLevel): boolean {
+export function shows(p: Part, q: Picture): boolean {
   switch (p) {
     case 'seats':
       return q.seats;

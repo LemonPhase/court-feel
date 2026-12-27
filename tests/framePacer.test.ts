@@ -59,14 +59,12 @@ describe('the frame rate limit', () => {
 
   it('a tab that was in the background is not a slow screen', () => {
     const p = new FramePacer();
-    for (let t = 0; t < 300_000; t += 1000) p.due(t, 60);
-    expect(p.rate(60)).toBeCloseTo(60, 1);
-  });
-
-  it('says how many frames a second the limit comes to here', () => {
-    const p = new FramePacer();
-    for (let i = 0; i < 300; i++) p.due(i * (1000 / 144), 60);
-    expect(p.rate(60)).toBeCloseTo(72, 0);
-    expect(p.rate(Infinity)).toBeCloseTo(144, 0);
+    let t = 0;
+    const at120 = (n: number) => Array.from({ length: n }, () => p.due((t += 1000 / 120), 60)).filter(Boolean).length;
+    at120(3 * FRAME_PACE.gaps);
+    // five minutes behind another tab, where the browser calls once a second
+    for (let i = 0; i < 300; i++) p.due((t += 1000), 60);
+    // back in front: still every second refresh, from the first
+    expect(at120(60)).toBe(30);
   });
 });

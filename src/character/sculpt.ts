@@ -21,7 +21,7 @@ const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const lerpV = (a: THREE.Vector3, b: THREE.Vector3, t: number) => a.clone().lerp(b, t);
 const shade = (c: THREE.Color, k: number) => c.clone().multiplyScalar(k);
 
-/** `fine`: how finely, as a share of the full rows and columns (`QualityLevel.bodyDetail`) */
+/** `fine`: how finely, as a share of the full rows and columns (`Picture.bodyDetail`) */
 export function sculptBody(
   d: RigDims,
   kit: Kit,

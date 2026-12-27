@@ -1,17 +1,17 @@
 import {
   DEFAULT_SETTINGS,
-  DETAIL_SECTION_IDS,
-  DETAIL_SECTIONS,
   FPS_LIMIT_IDS,
-  GRAPHICS_SETTINGS,
-  RESOLUTION_IDS,
+  GRAPHICS_LEVEL_IDS,
+  GRAPHICS_PRESETS,
+  GRAPHICS_SECTION_IDS,
+  GRAPHICS_SECTIONS,
   SET_LEVEL_IDS,
   SETTING_RANGES,
   TOUCH_CONTROL_MODES,
   isLevelId,
   isVenueId,
   type BooleanSettingKey,
-  type DetailPicks,
+  type GraphicsPicks,
   type NumericSettingKey,
   type Settings,
 } from '../config';
@@ -55,7 +55,6 @@ export const VALIDATED_KEYS: readonly (keyof Settings)[] = [
   'level',
   'venue',
   'graphics',
-  'detail',
   'fpsLimit',
 ];
 
@@ -71,7 +70,7 @@ export function systemPrefersReducedMotion(): boolean {
 /** first-visit defaults: a player whose OS asks for reduced motion starts without camera shake and automatic replays */
 export function defaultSettings(prefersReducedMotion = false): Settings {
   // fresh maps: the player's custom bodies, ways of hitting and graphics picks are edited in place, never the shared default
-  const s = { ...DEFAULT_SETTINGS, bodies: {}, hitStyles: {}, detail: {} };
+  const s = { ...DEFAULT_SETTINGS, bodies: {}, hitStyles: {}, graphics: { ...DEFAULT_SETTINGS.graphics } };
   if (prefersReducedMotion) {
     s.shake = 0;
     s.replays = false;
@@ -79,16 +78,19 @@ export function defaultSettings(prefersReducedMotion = false): Settings {
   return s;
 }
 
-/** the parts of the picture set on their own, each only at a level it offers; always a fresh object */
-function sanitizeDetail(raw: unknown): DetailPicks {
-  const out: DetailPicks = {};
+/**
+ * The choice in each section of the picture, each only one it offers; always a fresh object. Up to 0.3.0
+ * a level was stored by its name (or `auto`, which is gone).
+ */
+function sanitizeGraphics(raw: unknown, defaults: GraphicsPicks): GraphicsPicks {
+  const level = GRAPHICS_LEVEL_IDS.find((l) => l === raw);
+  if (level) return { ...GRAPHICS_PRESETS[level] };
+  const out = { ...defaults };
   if (!raw || typeof raw !== 'object') return out;
   const src = raw as Record<string, unknown>;
-  const resolution = RESOLUTION_IDS.find((r) => r === src.resolution);
-  if (resolution) out.resolution = resolution;
-  for (const id of DETAIL_SECTION_IDS) {
-    const level = DETAIL_SECTIONS[id].levels.find((l) => l === src[id]);
-    if (level) out[id] = level;
+  for (const id of GRAPHICS_SECTION_IDS) {
+    const option = Object.keys(GRAPHICS_SECTIONS[id].options).find((o) => o === src[id]);
+    if (option) Object.assign(out, { [id]: option });
   }
   return out;
 }
@@ -107,7 +109,7 @@ export function sanitizeSettings(raw: unknown, defaults: Settings = DEFAULT_SETT
     ...defaults,
     bodies: sanitizeBodies(own.bodies),
     hitStyles: sanitizeHitStyles(own.hitStyles),
-    detail: sanitizeDetail(own.detail),
+    graphics: sanitizeGraphics(own.graphics, defaults.graphics),
   };
   if (!valid) return out;
   const src = raw as Record<string, unknown>;
@@ -127,7 +129,6 @@ export function sanitizeSettings(raw: unknown, defaults: Settings = DEFAULT_SETT
   if (SET_LEVEL_IDS.includes(src.setLevel as Settings['setLevel'])) out.setLevel = src.setLevel as Settings['setLevel'];
   if (isLevelId(src.level)) out.level = src.level;
   if (isVenueId(src.venue)) out.venue = src.venue;
-  if (GRAPHICS_SETTINGS.includes(src.graphics as Settings['graphics'])) out.graphics = src.graphics as Settings['graphics'];
   if (FPS_LIMIT_IDS.includes(src.fpsLimit as Settings['fpsLimit'])) out.fpsLimit = src.fpsLimit as Settings['fpsLimit'];
   // Each switch does one thing (2026-11-18). A setting that used to come with another one keeps,
   // until the player changes it, what they had chosen for that one: aim assist moved your set's

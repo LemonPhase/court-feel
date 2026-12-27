@@ -19,7 +19,7 @@ export class FloorReflection {
   private strength = { value: ARENA.reflection.strength };
   private black: THREE.Texture;
   enabled = true;
-  /** the mirror image's size relative to the view (the graphics level's: QUALITY.levels) */
+  /** the mirror image's size relative to the view (the player's pick: GRAPHICS_SECTIONS) */
   private scale = 0;
 
   constructor(

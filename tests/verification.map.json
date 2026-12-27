@@ -466,14 +466,9 @@
       "note": "The Mini Rally's level of play, for both teams. The unit tests hold the levels table, each team's own tuning and the league facts from seeded all-AI rallies; `npm run levels` prints the level card. Only the Mini Rally reads it: every other drill plays the AI as Pro."
     },
     "graphics": {
-      "unit": ["quality"],
+      "unit": ["graphics", "settings", "bodyDetail"],
       "skill": ["pause-settings"],
-      "note": "The unit test holds the governor behind Auto and that a level the player fixed turns it off. What each level is held by is under \"graphics\". The trace played the same with the level fixed at Low: nothing it compares is drawn."
-    },
-    "detail": {
-      "unit": ["quality", "settings", "bodyDetail"],
-      "skill": ["pause-settings"],
-      "manual": "The unit tests hold that a part takes its own level and leaves the rest alone. Nothing looks at the picture: pick each part's lowest level with the rest on High and look."
+      "manual": "The unit tests hold that a level is a preset of the sections, that one section changes only its own part of the picture, and that an old save is read. Nothing looks at the picture: pick each section's lowest choice with the rest on High and look."
     },
     "fpsLimit": {
       "unit": ["framePacer"],
@@ -483,24 +478,24 @@
   },
   "graphics": {
     "veryLow": {
-      "unit": ["quality", "bodyDetail"],
-      "manual": "The unit tests hold the level's numbers (each level draws at least as much as the one below, and nothing a phone cannot draw). Nothing draws the game at this level and looks at it: the trace and the end-to-end run draw at whatever Auto picks, and say nowhere which that was."
+      "unit": ["graphics", "bodyDetail"],
+      "manual": "The unit tests hold the level's numbers (each level draws at least as much as the one below, and nothing a phone cannot draw). Nothing draws the game at this level and looks at it."
     },
     "low": {
-      "unit": ["quality", "bodyDetail"],
-      "manual": "The unit tests hold the level's numbers (each level draws at least as much as the one below, and nothing a phone cannot draw). Nothing draws the game at this level and looks at it: the trace and the end-to-end run draw at whatever Auto picks, and say nowhere which that was."
+      "unit": ["graphics", "bodyDetail"],
+      "manual": "The unit tests hold the level's numbers (each level draws at least as much as the one below, and nothing a phone cannot draw). Nothing draws the game at this level and looks at it."
     },
     "medium": {
-      "unit": ["quality", "bodyDetail"],
-      "manual": "The unit tests hold the level's numbers (each level draws at least as much as the one below, and nothing a phone cannot draw). Nothing draws the game at this level and looks at it: the trace and the end-to-end run draw at whatever Auto picks, and say nowhere which that was."
+      "unit": ["graphics", "bodyDetail"],
+      "manual": "The unit tests hold the level's numbers (each level draws at least as much as the one below, and nothing a phone cannot draw). Nothing draws the game at this level and looks at it."
     },
     "high": {
-      "unit": ["quality", "bodyDetail"],
-      "manual": "The unit tests hold the level's numbers (each level draws at least as much as the one below, and nothing a phone cannot draw). Nothing draws the game at this level and looks at it: the trace and the end-to-end run draw at whatever Auto picks, and say nowhere which that was."
+      "unit": ["graphics", "bodyDetail"],
+      "manual": "The unit tests hold the level's numbers (each level draws at least as much as the one below, and nothing a phone cannot draw). It is the default, so the trace and the end-to-end run draw at it, and nothing looks at the picture."
     },
     "veryHigh": {
-      "unit": ["quality", "bodyDetail"],
-      "manual": "The unit tests hold the level's numbers (each level draws at least as much as the one below, and nothing a phone cannot draw). Nothing draws the game at this level and looks at it: the trace and the end-to-end run draw at whatever Auto picks, and say nowhere which that was."
+      "unit": ["graphics", "bodyDetail"],
+      "manual": "The unit tests hold the level's numbers (each level draws at least as much as the one below, and nothing a phone cannot draw). Nothing draws the game at this level and looks at it."
     }
   },
   "venue": {
@@ -750,12 +745,15 @@
     "PLAYBOOK": {
       "unit": ["playbook"]
     },
-    "RESOLUTIONS": {
-      "unit": ["quality", "settings"],
-      "manual": "How sharp each choice looks on a real screen."
+    "GRAPHICS_SECTIONS": {
+      "unit": ["graphics", "settings", "bodyDetail"],
+      "manual": "What each choice looks like and costs on a real screen."
     },
-    "DETAIL_SECTIONS": {
-      "unit": ["quality", "settings"]
+    "GRAPHICS_PRESETS": {
+      "unit": ["graphics", "settings"]
+    },
+    "GRAPHICS_LEVEL_LABELS": {
+      "unit": ["graphics"]
     },
     "FPS_LIMITS": {
       "unit": ["framePacer", "settings"]
@@ -763,13 +761,8 @@
     "FRAME_PACE": {
       "unit": ["framePacer"]
     },
-    "LOAD_METER": {
-      "unit": ["loadMeter"],
-      "manual": "The unit test measures a made-up graphics card. What a real one says in each browser is on the F3 line (\"card 45% busy\")."
-    },
     "QUALITY": {
-      "unit": ["quality"],
-      "manual": "What each graphics level looks like and costs on a real phone. The unit test holds the numbers of the levels and the governor that moves between them, and nothing draws at a level and looks."
+      "unit": ["graphics"]
     },
     "AI": {
       "unit": [

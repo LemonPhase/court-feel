@@ -25,11 +25,6 @@ export class FramePacer {
     return true;
   }
 
-  /** the frames a second that `limit` comes to on this screen */
-  rate(limit: number): number {
-    return 1000 / this.interval / this.every(limit);
-  }
-
   private measure(gap: number): void {
     if (gap <= 0 || gap > FRAME_PACE.longestGapMs) return;
     this.gaps.push(gap);

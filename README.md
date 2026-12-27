@@ -1360,30 +1360,22 @@ contact rules do not know it is there.
   round the balcony, boards round the free zone, roof lamps, and a varnished
   floor that mirrors the players, the net and the boards.
 * **Graphics.** Settings, **Graphics** (the level is in the pause menu too):
-  Very low, Low, Medium, High, Very high, or Auto (the default). A lower level
-  draws everything with less detail, not softer. Medium loses the sheen on the
+  Very low, Low, Medium, High (the default) or Very high. A level is a preset: it
+  fills in every section under **Advanced** (the resolution, the venue, the floor,
+  the players, and the shadows and glow). Change one section and the level reads
+  Custom. The game never changes any of it by itself. A lower level draws
+  everything with less detail, not softer. Medium loses the sheen on the
   bodies and the venue. Low has simpler bodies, no reflections, no glow and
   nothing that only dresses the venue. Very low has a floor in plain colours,
   the crowd as one picture a row, and the light on everything worked out at its
-  corners. Every level keeps MSAA, because without it the court lines drop out
-  at a distance, and none draws more than a 4K frame. Under **Advanced** the
-  resolution, the venue, the floor, the players, and the shadows and glow each
-  take a level of their own. The rows are `QUALITY.levels`.
+  corners. A machine still too slow at Very low can take the resolution down to
+  1x. MSAA is always on, because without it the court lines drop out at a
+  distance, and no level draws more than a 4K frame. The numbers are in
+  `GRAPHICS_SECTIONS` and `GRAPHICS_PRESETS`. F3 shows the level drawn.
 * **Frame rate limit.** 30, 60 (the default), 120 or Unlimited. The game draws
   every nth refresh of the screen, so the frames stay evenly spaced (on a 144 Hz
   screen, 60 is every second one: 72). The play is worked out at the same steps
   whatever the limit.
-* **Auto.** It starts at High and keeps the graphics card between 70% and 90%
-  busy. Over 90%, or under 50 fps, it takes a level off, at the next dead ball
-  (or after 10 s, if the picture is slow in play). With room to spare for 40 s it
-  adds one, as far as Very high, only in a calm moment (a dead ball, a menu, the
-  pause). A step up that loses the frame rate or fills the card comes straight
-  back, and the next try waits twice as long. Under Very low it has one more step,
-  Very low at one screen pixel per CSS pixel. When a cheaper picture does not raise
-  the frame rate (a phone in low power mode is held at 30 fps), it goes back to
-  the richer one, keeps it, and stays at High or below while the cap lasts. If
-  the browser loses the graphics context above High, Auto stays at High on that
-  browser from then on. F3 shows the level drawn and how busy the card is.
 * **First person.** Your own arm dissolves where it passes close to the lens,
   so the swing crosses the view without a cut-off sleeve in it.
 
@@ -1456,14 +1448,14 @@ folder (`import { AI } from '../config'`), which is its [`index.ts`](src/config/
 | [`hitForm.ts`](src/config/hitForm.ts) | `HIT_FORM`, `HIT_DEFAULTS` | The display: how every hit is drawn: the steps, the plant, the order of the body, the landing, a middle by its set, a hitter not set |
 | [`hitStyles.ts`](src/config/hitStyles.ts) | `HIT_STYLES` | The display: the fifteen ways to hit, five for each position |
 | [`venues.ts`](src/config/venues.ts) | `VENUES`, `VENUE_IDS` | The display: the five venues, looks and sound, except for the open sky |
-| [`graphics.ts`](src/config/graphics.ts) | `GRAPHICS_LEVEL_IDS`, `GRAPHICS_SETTINGS`, `RESOLUTIONS`, `RESOLUTION_IDS`, `DETAIL_SECTIONS`, `DETAIL_SECTION_IDS`, `FPS_LIMITS`, `FPS_LIMIT_IDS`, `FRAME_PACE`, `QUALITY`, `LOAD_METER` | The app: the graphics levels and what each part of the picture is made of, the governor behind Auto, the frame rate limit |
+| [`graphics.ts`](src/config/graphics.ts) | `GRAPHICS_SECTIONS`, `GRAPHICS_SECTION_IDS`, `GRAPHICS_PRESETS`, `GRAPHICS_LEVEL_IDS`, `GRAPHICS_LEVEL_LABELS`, `QUALITY`, `FPS_LIMITS`, `FPS_LIMIT_IDS`, `FRAME_PACE` | The app: the sections of the picture and what each choice draws, the graphics levels that fill them in, the frame rate limit |
 | [`app.ts`](src/config/app.ts) | `RESUME`, `DEFAULT_SETTINGS`, `HELP_LEVELS`, `HELP_LEVEL_IDS`, `SETTING_RANGES`, `TOUCH_CONTROL_MODES` | The app: the count back into a live rally, the player's stored settings, and the help levels that set every assist at once |
 
 Player-facing settings (sensitivity, FOV, invert Y, key hints, the flashback tip, net height; under
 Assists: the help level; for hitting, passing and blocking: aim assist, approach assist, spike timing collar, spike
 slow-mo, run-up spot and timing, landing marker; for setting: set difficulty, set ring
 and bar, set slow-mo, auto jump set, set aim assist, set arc and hitter marker,
-hitter spots on the floor, keep my pick; replays, camera shake, graphics (with a level for each part of the
+hitter spots on the floor, keep my pick; replays, camera shake, graphics (a level, or a choice for each part of the
 picture), the frame rate limit, volume, the venue, your
 hitting hand, and your custom height / vert / spike power per position) are in the pause menu and
 persist in `localStorage`. Camera shake also scales the
@@ -1745,7 +1737,7 @@ src/audio/             Web Audio synthesis
 src/ui/                HUD, menus (start screen sections, pause, Settings and Athlete sheets), each drill's
                        menu text and keys, icons, touch controls overlay, crash screen, debug overlay
 src/app/               the one place that builds every part: the game shell and its frame loop, how fast
-                       the play runs, the quality governor and the frame rate limit, the autopilots, stored settings, quick-start links
+                       the play runs, the frame rate limit, the autopilots, stored settings, quick-start links
 src/main.ts            the page: menus, pause, errors
 tests/                 unit tests, the architecture rules (tests/architecture.*) and their lists
 scripts/               e2e, the trace comparison, the checks that judge a pull request by its base branch

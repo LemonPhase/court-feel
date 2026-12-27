@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ARENA, BALL, COURT, type QualityLevel, type Surface } from '../config';
+import { ARENA, BALL, COURT, type Picture, type Surface } from '../config';
 import { lerp } from '../core/mathx';
 import { antennaShape, makeRodPoints, type BallState } from '../physics/ball';
 import { readSurroundings } from '../fx/flatMaterial';
@@ -96,7 +96,7 @@ export class Arena {
   /** the light of the surroundings has been read off for the surfaces lit at their corners */
   private surroundingsRead = false;
   /** the graphics level it was last drawn at */
-  private detail: QualityLevel | null = null;
+  private detail: Picture | null = null;
   /** objects the TP camera must not pass through (net + posts) */
   readonly cameraBlockers: THREE.Box3[] = [];
 
@@ -130,7 +130,7 @@ export class Arena {
   }
 
   /** draw the venue and its floor as a graphics level does (call `reflection.setSize` after) */
-  setDetail(q: QualityLevel): void {
+  setDetail(q: Picture): void {
     this.detail = q;
     if ([q.venueSurface, q.floorSurface, q.bodySurface].includes('flat') && !this.surroundingsRead && this.envMap) {
       readSurroundings(this.renderer, this.envMap, VENUE.light.env);

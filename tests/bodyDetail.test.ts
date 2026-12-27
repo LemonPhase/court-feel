@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { GRAPHICS_LEVEL_IDS, QUALITY } from '../src/config';
+import { GRAPHICS_LEVEL_IDS, GRAPHICS_PRESETS } from '../src/config';
+import { pictureOf } from '../src/core/graphics';
 import { makeKit } from '../src/character/kits';
 import { buildRig, type BodyLook } from '../src/character/rig';
 import { shows, simpler, Surfaces } from '../src/world/detail';
@@ -14,7 +15,7 @@ const sizeOf = (g: THREE.BufferGeometry) => new THREE.Box3().setFromBufferAttrib
 
 describe('a body at each graphics level', () => {
   it('is the same size at every level, with fewer triangles at Low and fewer still at Very low', () => {
-    const at = GRAPHICS_LEVEL_IDS.map((l) => buildRig(1.95, kit, undefined, QUALITY.levels[l]).mesh.geometry);
+    const at = GRAPHICS_LEVEL_IDS.map((l) => buildRig(1.95, kit, undefined, pictureOf(GRAPHICS_PRESETS[l])).mesh.geometry);
     const full = sizeOf(at[at.length - 1]);
     for (const g of at) {
       const b = sizeOf(g);
@@ -35,13 +36,13 @@ describe('a body at each graphics level', () => {
     rig.bones.upperArmR.rotation.x = 2;
     rig.root.position.set(3, 0, -4);
     rig.root.updateMatrixWorld(true);
-    expect(rig.setDetail(QUALITY.levels.veryLow)).toBe(true);
+    expect(rig.setDetail(pictureOf(GRAPHICS_PRESETS.veryLow))).toBe(true);
     // the same change again does nothing
-    expect(rig.setDetail(QUALITY.levels.veryLow)).toBe(false);
+    expect(rig.setDetail(pictureOf(GRAPHICS_PRESETS.veryLow))).toBe(false);
     // sculpted while it was in the middle of a swing elsewhere on the court: from where its bones rest all the same
-    const fresh = buildRig(1.95, kit, undefined, QUALITY.levels.veryLow);
+    const fresh = buildRig(1.95, kit, undefined, pictureOf(GRAPHICS_PRESETS.veryLow));
     expect(rig.mesh.geometry.attributes.position.array).toEqual(fresh.mesh.geometry.attributes.position.array);
-    rig.setDetail(QUALITY.levels.high);
+    rig.setDetail(pictureOf(GRAPHICS_PRESETS.high));
     expect([...(rig.mesh.geometry.attributes.position.array as Float32Array)]).toEqual(before);
   });
 
@@ -49,7 +50,11 @@ describe('a body at each graphics level', () => {
     const rig = buildRig(1.95, kit);
     rig.setOpacity(0.4);
     rig.material.nearFade.set(0.05, 0.07);
-    for (const look of [QUALITY.levels.veryLow, QUALITY.levels.medium, QUALITY.levels.high] as BodyLook[]) {
+    for (const look of [
+      pictureOf(GRAPHICS_PRESETS.veryLow),
+      pictureOf(GRAPHICS_PRESETS.medium),
+      pictureOf(GRAPHICS_PRESETS.high),
+    ] as BodyLook[]) {
       rig.setDetail(look);
       expect(rig.mesh.material).toBe(rig.material);
       expect(rig.material.opacity).toBeCloseTo(0.4);
@@ -65,13 +70,13 @@ describe('a body at each graphics level', () => {
 describe('the venue at each graphics level', () => {
   it('there is a crowd at every level, drawn one way or the other', () => {
     for (const l of GRAPHICS_LEVEL_IDS)
-      expect(Number(shows('fans', QUALITY.levels[l])) + Number(shows('paintedCrowd', QUALITY.levels[l]))).toBe(1);
+      expect(Number(shows('fans', pictureOf(GRAPHICS_PRESETS[l]))) + Number(shows('paintedCrowd', pictureOf(GRAPHICS_PRESETS[l])))).toBe(1);
   });
 
   it('empty rows keep their chairs for as long as single fans sit on them', () => {
-    expect(shows('seats', QUALITY.levels.low)).toBe(false);
-    expect(shows('openSeats', QUALITY.levels.low)).toBe(true);
-    expect(shows('openSeats', QUALITY.levels.veryLow)).toBe(false);
+    expect(shows('seats', pictureOf(GRAPHICS_PRESETS.low))).toBe(false);
+    expect(shows('openSeats', pictureOf(GRAPHICS_PRESETS.low))).toBe(true);
+    expect(shows('openSeats', pictureOf(GRAPHICS_PRESETS.veryLow))).toBe(false);
   });
 
   it('a simpler surface keeps the colour, the picture on it and its place over what it lies on', () => {

@@ -8,7 +8,7 @@ import { ASSIST, type SetLevel } from './skills';
 import type { BodyOverride, Hand, PositionId } from './body';
 import type { DrillSettings } from './drills';
 import type { VenueId } from './venues';
-import type { DetailPicks, FpsLimitId, GraphicsSetting } from './graphics';
+import { GRAPHICS_PRESETS, type FpsLimitId, type GraphicsPicks } from './graphics';
 import { AUDIO, CAMERA } from './display';
 
 /** back into a live rally from the pause menu (Esc or RESUME). Practice plays on at once. */
@@ -78,10 +78,8 @@ export interface Settings extends DrillSettings {
   hand: Hand;
   /** how you hit, per position: the id of one of its `HIT_STYLES` (absent = the one for your position and hand, `HIT_DEFAULTS`); drawn only */
   hitStyles: Partial<Record<PositionId, string>>;
-  /** how detailed the picture is (QUALITY.levels), or auto: the game picks by how busy the graphics card is */
-  graphics: GraphicsSetting;
-  /** the parts of the picture set on their own (Settings, Graphics, Advanced); a part that is absent goes with `graphics` */
-  detail: DetailPicks;
+  /** how the picture is drawn, section by section (GRAPHICS_SECTIONS); a graphics level is a preset of these (GRAPHICS_PRESETS) */
+  graphics: GraphicsPicks;
   /** the most frames a second the game draws (FPS_LIMITS) */
   fpsLimit: FpsLimitId;
 }
@@ -121,8 +119,8 @@ export const DEFAULT_SETTINGS: Settings = {
   venue: 'hall',
   hand: 'right',
   hitStyles: {},
-  graphics: 'auto',
-  detail: {},
+  // the level every device had before there was a setting
+  graphics: { ...GRAPHICS_PRESETS.high },
   // drawing 120 a second is twice the work of 60, all of it heat, and the play is worked out at `SIM.hz` whatever is drawn
   fpsLimit: '60',
 };

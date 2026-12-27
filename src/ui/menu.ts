@@ -1,11 +1,11 @@
 import {
   ASSIST,
   BODY,
-  DETAIL_SECTIONS,
   FPS_LIMIT_IDS,
-  GRAPHICS_SETTINGS,
-  RESOLUTION_IDS,
-  RESOLUTIONS,
+  GRAPHICS_LEVEL_IDS,
+  GRAPHICS_LEVEL_LABELS,
+  GRAPHICS_PRESETS,
+  GRAPHICS_SECTIONS,
   HELP_LEVEL_IDS,
   HIT_STYLES,
   hitRole,
@@ -13,7 +13,6 @@ import {
   LEVEL_IDS,
   LEVELS,
   POSITIONS,
-  QUALITY,
   RESUME,
   SERVE,
   SERVE_KINDS,
@@ -24,8 +23,7 @@ import {
   VENUES,
   type BodyOverride,
   type BooleanSettingKey,
-  type DetailPicks,
-  type DetailSection,
+  type GraphicsSection,
   type HelpLevel,
   type NumericSettingKey,
   type PositionId,
@@ -38,6 +36,7 @@ import { BUILD, BUILD_LABEL } from '../core/build';
 import { isCustomBody, resolveBody, setBodyValue, spikeReach, topSpikeKmh } from '../game/body';
 import { isModeId, MODE_INFO, type ModeId } from '../game/modes/mode';
 import type { Lesson } from '../game/tutorial';
+import { presetOf } from '../core/graphics';
 import { applyHelpLevel, helpLevelOf } from '../core/helpLevel';
 import { athleteStats } from './athleteStats';
 import { ALL_CONTROLS, COMING_FORMATS, DRILL_INFO, HITTERS, PLAY_MODES, SETTER_CALLS, TRAIN_MODES, type KeyHint } from './drillInfo';
@@ -570,7 +569,13 @@ export class Menu {
    * as the menu and follows changes made elsewhere (a group in a sheet or the pause menu is rebuilt
    * each time it opens, so it must not be kept).
    */
-  private chipGroup(label: string, options: readonly string[], at: () => number, pick: (i: number) => void, keep = true): HTMLElement {
+  private chipGroup(
+    label: string,
+    options: readonly string[],
+    at: () => number,
+    pick: (i: number) => void,
+    syncs = this.syncs,
+  ): HTMLElement {
     const group = h('div', 'chips');
     group.setAttribute('role', 'group');
     group.setAttribute('aria-label', label);
@@ -586,11 +591,11 @@ export class Menu {
     });
     const draw = () => buttons.forEach((b, i) => setOn(b, i === at()));
     draw();
-    if (keep) this.syncs.push(draw);
+    syncs.push(draw);
     return group;
   }
 
-  private viewPicker(keep = true): HTMLElement {
+  private viewPicker(syncs = this.syncs): HTMLElement {
     return this.chipGroup(
       'View',
       ['Third person', 'First person'],
@@ -599,22 +604,30 @@ export class Menu {
         this.settings.firstPerson = i === 1;
         this.cb.settingsChanged();
       },
-      keep,
+      syncs,
     );
   }
 
-  /** Graphics: Auto, then each level, cheapest first */
-  private graphicsPicker(keep = true): HTMLElement {
-    return this.chipGroup(
+  /** Graphics: each level, cheapest first, fills in every section; sections that make no level are Custom */
+  private graphicsPicker(syncs: (() => void)[], changed: () => void): HTMLElement {
+    const at = () => presetOf(this.settings.graphics);
+    const custom = txt('span', 'chip on custom-chip', 'Custom');
+    const draw = () => (custom.style.display = at() === 'custom' ? '' : 'none');
+    const chips = this.chipGroup(
       'Graphics',
-      GRAPHICS_SETTINGS.map((g) => (g === 'auto' ? 'Auto' : QUALITY.levels[g].label)),
-      () => GRAPHICS_SETTINGS.indexOf(this.settings.graphics),
+      GRAPHICS_LEVEL_IDS.map((id) => GRAPHICS_LEVEL_LABELS[id]),
+      () => GRAPHICS_LEVEL_IDS.findIndex((id) => id === at()),
       (i) => {
-        this.settings.graphics = GRAPHICS_SETTINGS[i];
-        this.cb.settingsChanged();
+        this.settings.graphics = { ...GRAPHICS_PRESETS[GRAPHICS_LEVEL_IDS[i]] };
+        draw();
+        changed();
       },
-      keep,
+      syncs,
     );
+    chips.append(custom);
+    draw();
+    syncs.push(draw);
+    return chips;
   }
 
   // ---------------------------------------------------------------- home
@@ -1017,9 +1030,12 @@ export class Menu {
     const quick = h('div', 'block quick');
     quick.append(txt('div', 'eyebrow', 'Quick settings'));
     const view = h('div', 'set-row choice');
-    view.append(txt('span', 'set-l', 'View'), this.viewPicker(false));
+    view.append(txt('span', 'set-l', 'View'), this.viewPicker([]));
     const graphics = h('div', 'set-row choice');
-    graphics.append(txt('span', 'set-l', 'Graphics'), this.graphicsPicker(false));
+    graphics.append(
+      txt('span', 'set-l', 'Graphics'),
+      this.graphicsPicker([], () => this.cb.settingsChanged()),
+    );
     quick.append(
       view,
       graphics,
@@ -1513,7 +1529,7 @@ export class Menu {
           pick(i);
           changed();
         },
-        false,
+        redraw,
       );
       row.append(this.rowText(label, help), chips);
       return row;
@@ -1589,38 +1605,30 @@ export class Menu {
       this.sliderRow('Camera shake', 'shake', percent),
       sw('Perfect-spike replays', 'replays'),
     ]);
-    /** one part of the picture on its own: the first chip leaves it to the Graphics setting */
-    const own = <K extends keyof DetailPicks>(label: string, key: K, options: { id: DetailPicks[K]; label: string }[], help: string) =>
-      seg(
+    /** one section of the picture; the level above shows which preset they make together */
+    const section = (id: GraphicsSection, help: string) => {
+      const { label, options } = GRAPHICS_SECTIONS[id];
+      const ids = Object.keys(options);
+      return seg(
         label,
-        ['Same as above', ...options.map((o) => o.label)],
-        () => options.findIndex((o) => o.id === s.detail[key]) + 1,
-        (i) => {
-          if (i) s.detail[key] = options[i - 1].id;
-          else delete s.detail[key];
-        },
+        Object.values(options).map((o) => o.label),
+        () => ids.indexOf(s.graphics[id]),
+        (i) => (s.graphics = { ...s.graphics, [id]: ids[i] }),
         help,
       );
-    const section = (id: DetailSection, help: string) =>
-      own(
-        DETAIL_SECTIONS[id].label,
-        id,
-        DETAIL_SECTIONS[id].levels.map((l) => ({ id: l, label: QUALITY.levels[l].label })),
-        help,
-      );
+    };
+    const level = h('div', 'set-row choice');
+    level.append(
+      this.rowText('Graphics', 'Sets every section under Advanced at once. Change one there and it is Custom.'),
+      this.graphicsPicker(redraw, changed),
+    );
     group(
       'graphics',
       'Graphics',
       [],
       [
         part('Graphics', [
-          seg(
-            'Graphics',
-            GRAPHICS_SETTINGS.map((g) => (g === 'auto' ? 'Auto' : QUALITY.levels[g].label)),
-            () => GRAPHICS_SETTINGS.indexOf(s.graphics),
-            (i) => (s.graphics = GRAPHICS_SETTINGS[i]),
-            'How detailed everything is. Auto picks for your device, and changes it between rallies.',
-          ),
+          level,
           seg(
             'Frame rate limit',
             FPS_LIMIT_IDS.map((id) => (id === 'unlimited' ? 'Unlimited' : id)),
@@ -1630,12 +1638,7 @@ export class Menu {
           ),
         ]),
         part('Advanced', [
-          own(
-            'Resolution',
-            'resolution',
-            RESOLUTION_IDS.map((id) => ({ id, label: RESOLUTIONS[id].label })),
-            "How sharp the picture is. Full is your screen's own pixels.",
-          ),
+          section('resolution', "How sharp the picture is. Full is your screen's own pixels."),
           section('venue', 'The stands, the crowd and what is around the court.'),
           section('floor', 'The boards and the reflections. Very low is one plain colour, with every line still there.'),
           section('players', 'How finely the bodies are shaped, and how they take the light.'),

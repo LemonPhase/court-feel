@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { FullScreenQuad } from 'three/examples/jsm/postprocessing/Pass.js';
-import { ARENA } from '../config';
+import { ARENA, QUALITY } from '../config';
 import { Bloom, CLEAN_GLSL, SCREEN_VERTEX } from './bloom';
 
 /** the glow of a picture without one */
@@ -21,12 +21,12 @@ function makeBlack(): THREE.DataTexture {
 export class Post {
   private readonly target = new THREE.WebGLRenderTarget(1, 1, {
     type: THREE.HalfFloatType,
-    samples: 4,
+    samples: QUALITY.msaa,
     resolveDepthBuffer: false,
   });
   private readonly bloom = new Bloom();
   private readonly noGlow = makeBlack();
-  /** bloom is drawn (the graphics level's: QUALITY.levels) */
+  /** bloom is drawn (the player's pick: GRAPHICS_SECTIONS) */
   glow = true;
   private readonly last = new THREE.ShaderMaterial({
     uniforms: {
@@ -71,13 +71,6 @@ export class Post {
     private readonly scene: THREE.Scene,
     private readonly camera: THREE.Camera,
   ) {}
-
-  /** change MSAA on what the scene is drawn into (it is re-created on next use) */
-  setSamples(n: number): void {
-    if (this.target.samples === n) return;
-    this.target.samples = n;
-    this.target.dispose();
-  }
 
   /** the venue's grade: darker corners, contrast, saturation */
   setGrade(g: { vignette: number; contrast: number; saturation: number }): void {

@@ -27,7 +27,7 @@ export class MeshBuilder {
   /** surface roughness for new vertices */
   roughness = 0.7;
 
-  /** `fine`: the share of the full rows and columns a body is sculpted with (`QualityLevel.bodyDetail`) */
+  /** `fine`: the share of the full rows and columns a body is sculpted with (`Picture.bodyDetail`) */
   constructor(readonly fine = 1) {}
 
   /** `n` columns or rows at this fineness, never under `least` */
