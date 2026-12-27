@@ -10,6 +10,7 @@ import { Rng } from '../src/core/mathx';
 function card(timer: boolean, ms: () => number, clockStep = 0) {
   let t = 0;
   let disjoint = false;
+  let waits = 0;
   const answers = new Map<object, { ms: number; at: number }>();
   let open: object | null = null;
   const gl = {
@@ -29,7 +30,10 @@ function card(timer: boolean, ms: () => number, clockStep = 0) {
     getQueryParameter: (q: object, what: number) => (what === 4 ? t >= answers.get(q)!.at : answers.get(q)!.ms * 1e6),
     deleteQuery: (q: object) => answers.delete(q),
     // a read waits for the card
-    readPixels: () => (t += ms()),
+    readPixels: () => {
+      waits++;
+      t += ms();
+    },
   };
   const meter = new LoadMeter(gl as unknown as WebGL2RenderingContext, () => (clockStep ? Math.floor(t / clockStep) * clockStep : t));
   const frames = (n: number, calm = true) => {
@@ -39,7 +43,7 @@ function card(timer: boolean, ms: () => number, clockStep = 0) {
       t += 1000 / 60 + 0.013 * (i % 7);
     }
   };
-  return { meter, frames, interrupt: (on: boolean) => (disjoint = on), waiting: () => answers.size };
+  return { meter, frames, waits: () => waits, interrupt: (on: boolean) => (disjoint = on), waiting: () => answers.size };
 }
 
 describe('how long the graphics card takes over a frame', () => {
@@ -62,6 +66,18 @@ describe('how long the graphics card takes over a frame', () => {
     c.frames(200, false);
     expect(c.meter.ms).toBeNull();
     c.frames(200, true);
+    expect(c.meter.ms).toBeCloseTo(7, 5);
+  });
+
+  it('...and hardly ever once it is known: waiting on every fourth frame would drop frames all through a menu', () => {
+    const c = card(false, () => 7);
+    c.frames(LOAD_METER.every * LOAD_METER.least);
+    expect(c.waits()).toBe(LOAD_METER.least);
+    c.frames(600);
+    expect(c.waits() - LOAD_METER.least).toBeLessThanOrEqual(10);
+    // a new picture is read afresh
+    c.meter.reset();
+    c.frames(LOAD_METER.every * LOAD_METER.least);
     expect(c.meter.ms).toBeCloseTo(7, 5);
   });
 

@@ -998,7 +998,7 @@ export class Game implements AiHost {
     // a new graphics level reaches one body a frame: a finer or coarser one is sculpted the first time
     for (const v of this.views.values()) if (v.rig.setDetail(this.detail)) break;
     this.renderer.info.reset();
-    this.meter.begin(!this.manual && this.calm);
+    this.meter.begin(!this.manual && this.calm && !this.fx.replaying);
     this.post.render();
     this.meter.end();
     this.freeRetiredArena();

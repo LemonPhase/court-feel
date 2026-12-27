@@ -312,11 +312,14 @@ export const QUALITY: {
 /**
  * How the share of a frame the graphics card needs is read (src/app/loadMeter.ts). Chrome and Edge report
  * the card's own time. Elsewhere (Firefox, Safari, most phones) the game waits for the card to finish and
- * times that, which holds the page up while it waits, so only in a calm moment.
+ * times that, which holds the page up while it waits: only in a calm moment, never in a replay (it would judder),
+ * and once there are enough readings only now and then.
  */
 export const LOAD_METER = {
   /** one frame in this many is timed: a reading costs a little itself */
   every: 4,
+  /** ...and where the page has to wait for the card, one in this many once there are enough readings: about one a second */
+  seldom: 60,
   /** the last readings kept, and the fewest that say anything */
   keep: 32,
   least: 8,

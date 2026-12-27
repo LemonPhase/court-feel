@@ -31,7 +31,8 @@ export class LoadMeter {
   /** a frame is about to be drawn. `calm`: nothing the player times hangs on it, so the page may wait for the card */
   begin(calm: boolean): void {
     this.timing = null;
-    if (this.frames++ % LOAD_METER.every) return;
+    const every = this.ext || this.readings.length < LOAD_METER.least ? LOAD_METER.every : LOAD_METER.seldom;
+    if (this.frames++ % every) return;
     if (this.ext) {
       if (this.waiting.length >= LOAD_METER.waiting) return;
       const q = this.gl.createQuery();
