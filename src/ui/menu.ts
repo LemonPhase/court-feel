@@ -1,7 +1,11 @@
 import {
   ASSIST,
   BODY,
+  DETAIL_SECTIONS,
+  FPS_LIMIT_IDS,
   GRAPHICS_SETTINGS,
+  RESOLUTION_IDS,
+  RESOLUTIONS,
   HELP_LEVEL_IDS,
   HIT_STYLES,
   hitRole,
@@ -20,6 +24,8 @@ import {
   VENUES,
   type BodyOverride,
   type BooleanSettingKey,
+  type DetailPicks,
+  type DetailSection,
   type HelpLevel,
   type NumericSettingKey,
   type PositionId,
@@ -1578,18 +1584,65 @@ export class Menu {
         (i) => (s.firstPerson = i === 1),
         'V switches while you play (on a phone: View in the pause menu).',
       ),
-      seg(
-        'Graphics',
-        GRAPHICS_SETTINGS.map((g) => (g === 'auto' ? 'Auto' : QUALITY.levels[g].label)),
-        () => GRAPHICS_SETTINGS.indexOf(s.graphics),
-        (i) => (s.graphics = GRAPHICS_SETTINGS[i]),
-        'Higher is sharper, lower runs smoother. Auto starts at High, goes sharper between rallies while your device keeps up, and draws less when it cannot.',
-      ),
       this.sliderRow('Field of view', 'fov', (v) => `${v.toFixed(0)}°`, 'only-kb'),
       this.sliderRow('Field of view', 'touchFov', (v) => `${v.toFixed(0)}°`, 'only-tc'),
       this.sliderRow('Camera shake', 'shake', percent),
       sw('Perfect-spike replays', 'replays'),
     ]);
+    /** one part of the picture on its own: the first chip leaves it to the Graphics setting */
+    const own = <K extends keyof DetailPicks>(label: string, key: K, options: { id: DetailPicks[K]; label: string }[], help: string) =>
+      seg(
+        label,
+        ['Same as above', ...options.map((o) => o.label)],
+        () => options.findIndex((o) => o.id === s.detail[key]) + 1,
+        (i) => {
+          if (i) s.detail[key] = options[i - 1].id;
+          else delete s.detail[key];
+        },
+        help,
+      );
+    const section = (id: DetailSection, help: string) =>
+      own(
+        DETAIL_SECTIONS[id].label,
+        id,
+        DETAIL_SECTIONS[id].levels.map((l) => ({ id: l, label: QUALITY.levels[l].label })),
+        help,
+      );
+    group(
+      'graphics',
+      'Graphics',
+      [],
+      [
+        part('Graphics', [
+          seg(
+            'Graphics',
+            GRAPHICS_SETTINGS.map((g) => (g === 'auto' ? 'Auto' : QUALITY.levels[g].label)),
+            () => GRAPHICS_SETTINGS.indexOf(s.graphics),
+            (i) => (s.graphics = GRAPHICS_SETTINGS[i]),
+            'How detailed everything is. Auto picks for your device, and changes it between rallies.',
+          ),
+          seg(
+            'Frame rate limit',
+            FPS_LIMIT_IDS.map((id) => (id === 'unlimited' ? 'Unlimited' : id)),
+            () => FPS_LIMIT_IDS.indexOf(s.fpsLimit),
+            (i) => (s.fpsLimit = FPS_LIMIT_IDS[i]),
+            'The most frames a second. Lower keeps your device cooler and quieter. Unlimited goes as fast as your screen.',
+          ),
+        ]),
+        part('Advanced', [
+          own(
+            'Resolution',
+            'resolution',
+            RESOLUTION_IDS.map((id) => ({ id, label: RESOLUTIONS[id].label })),
+            "How sharp the picture is. Full is your screen's own pixels.",
+          ),
+          section('venue', 'The stands, the crowd and what is around the court.'),
+          section('floor', 'The boards and the reflections. Very low is one plain colour, with every line still there.'),
+          section('players', 'How finely the bodies are shaped, and how they take the light.'),
+          section('effects', 'How sharp the shadows are, and the glow round bright lights.'),
+        ]),
+      ],
+    );
     // Each control does the one thing it names, for one skill. In each part: the main control, the
     // timing help, then where to be (and, for the set, where it goes and who you pick)
     const byFeel = Math.round((ASSIST.setByFeel - 1) * 100);

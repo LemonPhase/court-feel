@@ -26,7 +26,7 @@ export class Post {
   });
   private readonly bloom = new Bloom();
   private readonly noGlow = makeBlack();
-  /** bloom is drawn (off: only the tone mapping and the grade are left) */
+  /** bloom is drawn (the graphics level's: QUALITY.levels) */
   glow = true;
   private readonly last = new THREE.ShaderMaterial({
     uniforms: {

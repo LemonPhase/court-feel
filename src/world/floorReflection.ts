@@ -94,8 +94,9 @@ export class FloorReflection {
     r.shadowMap.autoUpdate = prevShadows;
   }
 
-  /** make a floor material show the mirror image */
-  apply(mat: THREE.MeshStandardMaterial): void {
+  /** make a floor material show the mirror image. One without a sheen has no roughness: it mirrors as the boards do on average */
+  apply(mat: THREE.MeshStandardMaterial | THREE.MeshLambertMaterial): void {
+    const plain = 'isMeshLambertMaterial' in mat;
     mat.onBeforeCompile = (shader) => {
       shader.uniforms.tRefl = this.map;
       shader.uniforms.uReflMatrix = this.matrix;
@@ -104,7 +105,12 @@ export class FloorReflection {
         .replace('#include <common>', '#include <common>\nuniform mat4 uReflMatrix;\nvarying vec4 vRefl;')
         .replace('#include <project_vertex>', '#include <project_vertex>\nvRefl = uReflMatrix * modelMatrix * vec4( transformed, 1.0 );');
       shader.fragmentShader = shader.fragmentShader
-        .replace('#include <common>', '#include <common>\nuniform sampler2D tRefl;\nuniform float uReflStrength;\nvarying vec4 vRefl;')
+        .replace(
+          '#include <common>',
+          `#include <common>\nuniform sampler2D tRefl;\nuniform float uReflStrength;\nvarying vec4 vRefl;${
+            plain ? `\nconst float roughnessFactor = ${ARENA.reflection.plainRough.toFixed(2)};` : ''
+          }`,
+        )
         .replace(
           '#include <opaque_fragment>',
           /* glsl */ `{
@@ -119,7 +125,7 @@ export class FloorReflection {
           #include <opaque_fragment>`,
         );
     };
-    mat.customProgramCacheKey = () => 'court-feel-floor';
+    mat.customProgramCacheKey = () => (plain ? 'court-feel-floor-plain' : 'court-feel-floor');
   }
 }
 

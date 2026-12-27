@@ -85,6 +85,8 @@ export const BALL_LOOK = {
 
 /** how the arena is drawn and lit (never how the game plays) */
 export const ARENA = {
+  /** a floor without its boards is their average colour, read off the painted texture at this size (texels a side) */
+  averageSide: 64,
   /** the floor mirrors the players, the net and the boards */
   reflection: {
     /** how bright the mirror image is at a grazing angle, and the fraction of that seen straight down */
@@ -97,9 +99,15 @@ export const ARENA = {
     max: 1.1,
     /** a board this rough (as 1 / roughness) shows no mirror image at all */
     roughFade: 0.9,
+    /** the roughness of a floor drawn without its sheen, for its mirror image: what the boards have on average */
+    plainRough: 0.45,
   },
   /** the stands: a lower tier behind the boards, a walkway, an upper tier on a balcony (metres) */
   bowl: {
+    /** with fewer seats left empty than this (fraction), the crowd hides the chairs: a lower graphics level leaves them out */
+    hidesSeats: 0.2,
+    /** the crowd painted on one picture (Very low): its light as a share of a real fan's, as it has no dark gaps between them, and the fewest empty places in it (fraction) */
+    painted: { light: 0.72, gaps: 0.1 },
     /** from the edge of the free zone to the front wall of the stands */
     setback: COURT.standsSetback,
     /** rows, how deep each is, how much higher than the one in front, and the height of the front row */

@@ -19,6 +19,7 @@ export const ICONS = {
   ),
   controls: svg('<rect x="7.5" y="3.5" width="9" height="17" rx="4.5"/><path d="M12 7v3"/>'),
   camera: svg('<rect x="3.5" y="7" width="12" height="10" rx="2"/><path d="M15.5 10.5l5-2.5v8l-5-2.5"/>'),
+  graphics: svg('<rect x="3.5" y="4.5" width="17" height="11.5" rx="1.5"/><path d="M9 20h6M12 16v4"/>'),
   assists: svg('<circle cx="12" cy="12" r="6"/><path d="M12 2.5v4M12 17.5v4M2.5 12h4M17.5 12h4"/>'),
   sound: svg(
     '<path d="M4.5 9.5h3l4.5-4v13l-4.5-4h-3z"/><path d="M15.5 9.2c1.2 1.6 1.2 4 0 5.6"/><path d="M18.2 6.8c2.3 3 2.3 7.4 0 10.4"/>',

@@ -27,6 +27,14 @@ export class MeshBuilder {
   /** surface roughness for new vertices */
   roughness = 0.7;
 
+  /** `fine`: the share of the full rows and columns a body is sculpted with (`QualityLevel.bodyDetail`) */
+  constructor(readonly fine = 1) {}
+
+  /** `n` columns or rows at this fineness, never under `least` */
+  share(n: number, least: number): number {
+    return Math.max(Math.min(n, least), Math.round(n * this.fine));
+  }
+
   get count(): number {
     return this.pos.length / 3;
   }
@@ -172,10 +180,34 @@ const FRONT = new THREE.Vector3(0, 0, -1);
 const spow = (v: number, e: number) => (v < 0 ? -1 : 1) * Math.pow(Math.abs(v), e);
 
 /**
+ * The fewest columns and rows that still read as the shape: a limb under five sides looks like a plank at
+ * Low, and a jersey coloured by its columns needs ten or its trim changes width. At Very low (under
+ * `rough`) a limb is three sides, as in the games of the first 3D consoles.
+ */
+const COARSE = { thin: 0.4, rough: 0.3, limb: [5, 3], crisp: [10, 8], cols: 6, rows: 5 } as const;
+
+/** leave out every other ring where the tube only carries on: its ends, creases and colour seams stay */
+function everyOther(rings: Ring[]): Ring[] {
+  const same = (a: Ring, b: Ring) => a.c.distanceToSquared(b.c) < 1e-9;
+  let left = false;
+  return rings.filter((r, i) => {
+    const p = rings[i - 1];
+    const n = rings[i + 1];
+    const plain = p && n && !r.crease && !n.crease && !same(p, r) && !same(n, r) && r.color === p.color && r.color === n.color && !r.uv;
+    left = !!plain && !left;
+    return !left;
+  });
+}
+
+/**
  * Loft rings along a path. Each ring lies in the plane perpendicular to the local
  * path tangent. Faces wind outwards whichever way the path runs.
  */
 export function tube(b: MeshBuilder, rings: Ring[], seg: number, opts: TubeOpts = {}): void {
+  const rough = b.fine < COARSE.rough ? 1 : 0;
+  if (!opts.crisp) seg = b.share(seg, COARSE.limb[rough]);
+  else if (b.fine <= COARSE.thin) seg = b.share(seg, COARSE.crisp[rough]);
+  if (b.fine <= COARSE.thin) rings = everyOther(rings);
   const side = opts.side ?? X_AXIS;
   const front = opts.front ?? FRONT;
   const crisp = !!opts.crisp;
@@ -270,6 +302,8 @@ export function radial(
   /** keep only the grid cells whose four corners pass (an open shell) */
   keep?: (d: THREE.Vector3) => boolean,
 ): void {
+  cols = b.share(cols, COARSE.cols);
+  rows = b.share(rows, COARSE.rows);
   const d = new THREE.Vector3();
   const p = new THREE.Vector3();
   const base = b.count;

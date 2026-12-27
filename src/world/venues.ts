@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { COURT, type VenueSpec } from '../config';
 import { Rng } from '../core/mathx';
-import { boxBetween, mergeGeometries } from './geo';
+import { part } from './detail';
+import { boxBetween, mergeGeometries, tinted } from './geo';
 import { buildBowl, HALL_BOWL } from './stands';
 
 /**
@@ -28,12 +29,13 @@ function add(
   group: THREE.Group,
   geos: THREE.BufferGeometry[],
   mat: THREE.Material,
-  opts: { shadow?: boolean; mirror?: boolean } = {},
+  opts: { shadow?: boolean; mirror?: boolean; prop?: boolean } = {},
 ): THREE.Mesh {
   const m = new THREE.Mesh(mergeGeometries(geos), mat);
   m.castShadow = !!opts.shadow;
   m.receiveShadow = true;
   if (!opts.mirror) m.userData.noMirror = true;
+  if (opts.prop) part(m, 'prop');
   group.add(m);
   return m;
 }
@@ -225,8 +227,8 @@ function gamesArena(group: THREE.Group, env: VenueSpec): THREE.ShaderMaterial {
     screens.push(g);
     bezels.push(boxBetween(-11.3, H - 5.95, z + s * 0.05, 11.3, H - 0.85, z + s * 0.5));
   }
-  add(group, screens, new THREE.MeshBasicMaterial({ map: wallTex, color: new THREE.Color().setScalar(0.7) }));
-  add(group, bezels, lit(0x0c0e1c, 0.5));
+  add(group, screens, new THREE.MeshBasicMaterial({ map: wallTex, color: new THREE.Color().setScalar(0.7) }), { prop: true });
+  add(group, bezels, lit(0x0c0e1c, 0.5), { prop: true });
   // the front wall of the stands, behind the boards, in the sweep
   const fascia: THREE.BufferGeometry[] = [];
   const fx = fzX + 2.2 - 0.03;
@@ -296,8 +298,12 @@ function gamesArena(group: THREE.Group, env: VenueSpec): THREE.ShaderMaterial {
       }
     }
   }
-  add(group, risers, lit(0x10142c, 0.7), { shadow: true, mirror: true });
-  add(group, metal, new THREE.MeshStandardMaterial({ color: 0x2a2d36, roughness: 0.45, metalness: 0.6 }), { shadow: true, mirror: true });
+  add(group, risers, lit(0x10142c, 0.7), { shadow: true, mirror: true, prop: true });
+  add(group, metal, new THREE.MeshStandardMaterial({ color: 0x2a2d36, roughness: 0.45, metalness: 0.6 }), {
+    shadow: true,
+    mirror: true,
+    prop: true,
+  });
   return bowl.crowd;
 }
 
@@ -492,20 +498,18 @@ function seaside(group: THREE.Group, env: VenueSpec): THREE.ShaderMaterial {
   ];
   for (const [x, z] of spots)
     palm(x + rng.range(-1.5, 1.5), z + rng.range(-1.5, 1.5), rng.range(7, 11), rng.range(0.6, 2.4), rng.range(0, 6.28));
-  add(group, trunks, new THREE.MeshStandardMaterial({ color: 0x8a6a46, map: barkTex, roughness: 0.95 }), { shadow: true });
+  add(group, trunks, new THREE.MeshStandardMaterial({ color: 0x8a6a46, map: barkTex, roughness: 0.95 }), { shadow: true, prop: true });
   const crown = add(
     group,
     fronds,
     new THREE.MeshStandardMaterial({ color: 0x3f8a46, map: frondTex, alphaTest: 0.35, side: THREE.DoubleSide, roughness: 0.8 }),
-    {
-      shadow: true,
-    },
+    { shadow: true, prop: true },
   );
   crown.geometry.computeVertexNormals();
 
   // parasols on the sand between the court and the water
   const poles: THREE.BufferGeometry[] = [];
-  const shades = new Map<number, THREE.BufferGeometry[]>();
+  const shades: THREE.BufferGeometry[] = [];
   const colours = [0xf06a4a, 0xf7d15a, 0x2a8fa8, 0xf4f4f0, 0xe23a6e];
   for (let i = 0; i < 16; i++) {
     const x = rng.range(-30, 30);
@@ -515,17 +519,15 @@ function seaside(group: THREE.Group, env: VenueSpec): THREE.ShaderMaterial {
     poles.push(pole);
     const cone = new THREE.ConeGeometry(1.5, 0.55, 10, 1, true);
     cone.translate(x, 2.25, z);
-    const c = colours[i % colours.length];
-    if (!shades.has(c)) shades.set(c, []);
-    shades.get(c)!.push(cone);
+    shades.push(tinted(cone, colours[i % colours.length]));
   }
-  add(group, poles, lit(0xdddddd, 0.5));
-  for (const [c, geos] of shades)
-    add(group, geos, new THREE.MeshStandardMaterial({ color: c, roughness: 0.8, side: THREE.DoubleSide }), { shadow: true });
+  const cloth = (roughness: number) => new THREE.MeshStandardMaterial({ vertexColors: true, roughness, side: THREE.DoubleSide });
+  add(group, poles, lit(0xdddddd, 0.5), { prop: true });
+  add(group, shades, cloth(0.8), { shadow: true, prop: true });
 
   // pennants on poles behind the home end line
   const flagPoles: THREE.BufferGeometry[] = [];
-  const flags = new Map<number, THREE.BufferGeometry[]>();
+  const flags: THREE.BufferGeometry[] = [];
   for (let i = -3; i <= 3; i++) {
     const x = i * 4.2;
     const z = EDGE_Z + 1.5;
@@ -536,12 +538,10 @@ function seaside(group: THREE.Group, env: VenueSpec): THREE.ShaderMaterial {
     const pos = f.attributes.position as THREE.BufferAttribute;
     for (let v = 0; v < pos.count; v++) pos.setZ(v, Math.sin(pos.getY(v) * 2.2 + i) * 0.12 * (pos.getX(v) + 0.45));
     f.translate(x + 0.5, 5.2, z);
-    const c = colours[(i + 3) % colours.length];
-    if (!flags.has(c)) flags.set(c, []);
-    flags.get(c)!.push(f);
+    flags.push(tinted(f, colours[(i + 3) % colours.length]));
   }
-  add(group, flagPoles, lit(0xe8e8e8, 0.4));
-  for (const [c, geos] of flags) add(group, geos, new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, side: THREE.DoubleSide }));
+  add(group, flagPoles, lit(0xe8e8e8, 0.4), { prop: true });
+  add(group, flags, cloth(0.9), { prop: true });
   return bowl.crowd;
 }
 
@@ -658,7 +658,7 @@ function gym(group: THREE.Group): void {
       for (const dz of [-1.2, 1.2]) timber.push(boxBetween(s * 12.6 - 0.16, 0, z + dz - 0.03, s * 12.6 + 0.16, 0.4, z + dz + 0.03));
     }
   }
-  add(group, timber, lit(0x9a7044, 0.6), { shadow: true, mirror: true });
+  add(group, timber, lit(0x9a7044, 0.6), { shadow: true, mirror: true, prop: true });
   const cart: THREE.BufferGeometry[] = [];
   const cx = 11.2;
   const cz = 15.5;
@@ -673,14 +673,18 @@ function gym(group: THREE.Group): void {
     boxBetween(cx - 0.42, 0.93, cz - 0.32, cx + 0.42, 0.96, cz + 0.32),
     boxBetween(cx - 0.42, 0.4, cz - 0.32, cx + 0.42, 0.42, cz + 0.32),
   );
-  add(group, cart, new THREE.MeshStandardMaterial({ color: 0x9aa0aa, roughness: 0.4, metalness: 0.7 }), { shadow: true, mirror: true });
+  add(group, cart, new THREE.MeshStandardMaterial({ color: 0x9aa0aa, roughness: 0.4, metalness: 0.7 }), {
+    shadow: true,
+    mirror: true,
+    prop: true,
+  });
   const balls: THREE.BufferGeometry[] = [];
   for (let k = 0; k < 9; k++) {
     const b = new THREE.SphereGeometry(0.105, 12, 8);
     b.translate(cx - 0.28 + (k % 3) * 0.28, 0.55 + Math.floor(k / 3) * 0.2 + (k % 2) * 0.02, cz - 0.15 + ((k * 7) % 3) * 0.15);
     balls.push(b);
   }
-  add(group, balls, lit(0xf2d24a, 0.5), { shadow: true, mirror: true });
+  add(group, balls, lit(0xf2d24a, 0.5), { shadow: true, mirror: true, prop: true });
   // the way out, and its sign
   add(group, [boxBetween(-1.1, 0, hz - 0.08, 1.1, 2.3, hz - 0.02)], lit(0x3a2c20, 0.7), { mirror: true });
   add(group, [boxBetween(-0.45, 2.5, hz - 0.1, 0.45, 2.78, hz - 0.04)], glow(0.25, 1.5, 0.55), { mirror: true });
@@ -728,8 +732,8 @@ function rooftop(group: THREE.Group, env: VenueSpec): THREE.ShaderMaterial {
   const legs = [-1, 1].flatMap((a) =>
     [-1, 1].map((b) => boxBetween(12 + a * 1.1 - 0.06, 0, -18.2 + b * 1.1 - 0.06, 12 + a * 1.1 + 0.06, 3.3, -18.2 + b * 1.1 + 0.06)),
   );
-  add(group, [tank, tankRoof], lit(0x6a4a34, 0.8), { shadow: true });
-  add(group, [...steel, ...legs], new THREE.MeshStandardMaterial({ color: 0x2a2e38, roughness: 0.5, metalness: 0.5 }));
+  add(group, [tank, tankRoof], lit(0x6a4a34, 0.8), { shadow: true, prop: true });
+  add(group, [...steel, ...legs], new THREE.MeshStandardMaterial({ color: 0x2a2e38, roughness: 0.5, metalness: 0.5 }), { prop: true });
   const meshTex = paint(128, 128, (ctx) => {
     ctx.clearRect(0, 0, 128, 128);
     ctx.strokeStyle = 'rgba(205,214,232,1)';
@@ -795,7 +799,7 @@ function rooftop(group: THREE.Group, env: VenueSpec): THREE.ShaderMaterial {
   bulbs.forEach((b, i) => bulbMesh.setMatrixAt(i, m4.makeTranslation(b[0], b[1], b[2])));
   bulbMesh.frustumCulled = false;
   bulbMesh.userData.noMirror = true;
-  group.add(bulbMesh);
+  group.add(part(bulbMesh, 'prop'));
 
   // four short light masts at the corners of the free zone side
   const heads: THREE.BufferGeometry[] = [];

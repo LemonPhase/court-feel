@@ -1,12 +1,17 @@
 import {
   DEFAULT_SETTINGS,
+  DETAIL_SECTION_IDS,
+  DETAIL_SECTIONS,
+  FPS_LIMIT_IDS,
   GRAPHICS_SETTINGS,
+  RESOLUTION_IDS,
   SET_LEVEL_IDS,
   SETTING_RANGES,
   TOUCH_CONTROL_MODES,
   isLevelId,
   isVenueId,
   type BooleanSettingKey,
+  type DetailPicks,
   type NumericSettingKey,
   type Settings,
 } from '../config';
@@ -50,6 +55,8 @@ export const VALIDATED_KEYS: readonly (keyof Settings)[] = [
   'level',
   'venue',
   'graphics',
+  'detail',
+  'fpsLimit',
 ];
 
 /** does the OS ask for reduced motion? (false where matchMedia is unavailable) */
@@ -63,13 +70,27 @@ export function systemPrefersReducedMotion(): boolean {
 
 /** first-visit defaults: a player whose OS asks for reduced motion starts without camera shake and automatic replays */
 export function defaultSettings(prefersReducedMotion = false): Settings {
-  // fresh maps: the player's custom bodies and ways of hitting are edited in place, never the shared default
-  const s = { ...DEFAULT_SETTINGS, bodies: {}, hitStyles: {} };
+  // fresh maps: the player's custom bodies, ways of hitting and graphics picks are edited in place, never the shared default
+  const s = { ...DEFAULT_SETTINGS, bodies: {}, hitStyles: {}, detail: {} };
   if (prefersReducedMotion) {
     s.shake = 0;
     s.replays = false;
   }
   return s;
+}
+
+/** the parts of the picture set on their own, each only at a level it offers; always a fresh object */
+function sanitizeDetail(raw: unknown): DetailPicks {
+  const out: DetailPicks = {};
+  if (!raw || typeof raw !== 'object') return out;
+  const src = raw as Record<string, unknown>;
+  const resolution = RESOLUTION_IDS.find((r) => r === src.resolution);
+  if (resolution) out.resolution = resolution;
+  for (const id of DETAIL_SECTION_IDS) {
+    const level = DETAIL_SECTIONS[id].levels.find((l) => l === src[id]);
+    if (level) out[id] = level;
+  }
+  return out;
 }
 
 /**
@@ -79,10 +100,15 @@ export function defaultSettings(prefersReducedMotion = false): Settings {
  * known option); anything else falls back to the default. Unknown keys are dropped.
  */
 export function sanitizeSettings(raw: unknown, defaults: Settings = DEFAULT_SETTINGS): Settings {
-  // custom bodies and ways of hitting: known positions only, always a fresh object (never the shared default)
+  // custom bodies, ways of hitting and graphics picks: known ones only, always a fresh object (never the shared default)
   const valid = !!raw && typeof raw === 'object' && !Array.isArray(raw);
   const own = (valid ? raw : {}) as Record<string, unknown>;
-  const out: Settings = { ...defaults, bodies: sanitizeBodies(own.bodies), hitStyles: sanitizeHitStyles(own.hitStyles) };
+  const out: Settings = {
+    ...defaults,
+    bodies: sanitizeBodies(own.bodies),
+    hitStyles: sanitizeHitStyles(own.hitStyles),
+    detail: sanitizeDetail(own.detail),
+  };
   if (!valid) return out;
   const src = raw as Record<string, unknown>;
   for (const key of Object.keys(SETTING_RANGES) as NumericSettingKey[]) {
@@ -102,6 +128,7 @@ export function sanitizeSettings(raw: unknown, defaults: Settings = DEFAULT_SETT
   if (isLevelId(src.level)) out.level = src.level;
   if (isVenueId(src.venue)) out.venue = src.venue;
   if (GRAPHICS_SETTINGS.includes(src.graphics as Settings['graphics'])) out.graphics = src.graphics as Settings['graphics'];
+  if (FPS_LIMIT_IDS.includes(src.fpsLimit as Settings['fpsLimit'])) out.fpsLimit = src.fpsLimit as Settings['fpsLimit'];
   // Each switch does one thing (2026-11-18). A setting that used to come with another one keeps,
   // until the player changes it, what they had chosen for that one: aim assist moved your set's
   // footwork, Set ring and bar showed who your set goes to, Landing marker showed the run-up spot,

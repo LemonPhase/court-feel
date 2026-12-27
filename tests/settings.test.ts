@@ -74,6 +74,21 @@ describe('stored settings are validated', () => {
     for (const g of ['ultra', 3, null, 'Auto']) expect(sanitizeSettings({ graphics: g }).graphics).toBe('auto');
   });
 
+  it('the graphics picks: a part only at a level it offers, a known resolution and a known frame rate limit', () => {
+    const out = sanitizeSettings({
+      detail: { floor: 'veryLow', venue: 'veryHigh', players: 7, resolution: '1x', sky: 'low' },
+      fpsLimit: 'unlimited',
+    });
+    // Very high draws the venue as High does, so it is not offered; what is not known is dropped
+    expect(out.detail).toEqual({ floor: 'veryLow', resolution: '1x' });
+    expect(out.fpsLimit).toBe('unlimited');
+    for (const raw of [null, 'low', []]) expect(sanitizeSettings({ detail: raw }).detail).toEqual({});
+    for (const raw of ['90', 60, null, 'toString']) expect(sanitizeSettings({ fpsLimit: raw }).fpsLimit).toBe('60');
+    // picks are edited in place: never the shared default
+    expect(sanitizeSettings({}).detail).not.toBe(DEFAULT_SETTINGS.detail);
+    expect(defaultSettings().detail).not.toBe(DEFAULT_SETTINGS.detail);
+  });
+
   it('the key hint line starts off, also for a player whose saved settings had it on', () => {
     expect(DEFAULT_SETTINGS.keyHints).toBe(false);
     // saved before 2026-11-22, when the hints were on for everyone

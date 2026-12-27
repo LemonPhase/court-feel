@@ -1,7 +1,8 @@
 import * as THREE from 'three';
 import { ARENA, COURT } from '../config';
 import { Rng } from '../core/mathx';
-import { boxBetween, mergeGeometries } from './geo';
+import { part } from './detail';
+import { boxBetween, mergeGeometries, scaleU, tinted } from './geo';
 import { makeCrowdAtlas, makeRibbonTexture, makeWallTexture } from './textures';
 
 /**
@@ -179,7 +180,11 @@ export function buildBowl(group: THREE.Group, O: BowlOptions = HALL_BOWL): Bowl 
     new THREE.Mesh(mergeGeometries(dark), new THREE.MeshStandardMaterial({ color: O.dark, roughness: 0.9 })),
     new THREE.Mesh(mergeGeometries(rails), new THREE.MeshStandardMaterial({ color: 0xaab2c2, roughness: 0.35, metalness: 0.7 })),
   ];
-  for (const m of structure) m.userData.noMirror = true;
+  for (const m of structure) {
+    m.userData.noMirror = true;
+    // after the crowd that hides most of it, before the floor (`Arena.buildFloor`)
+    m.renderOrder = 0.5;
+  }
   group.add(...structure);
 
   // ---------------------------------------------------------------- LED ribbon on the balcony front
@@ -260,16 +265,41 @@ export function buildBowl(group: THREE.Group, O: BowlOptions = HALL_BOWL): Bowl 
     });
     mesh.frustumCulled = false;
     mesh.userData.noMirror = true;
-    group.add(mesh);
+    group.add(part(mesh, O.empty < B.hidesSeats ? 'seats' : 'openSeats'));
   }
 
   // ---------------------------------------------------------------- crowd
+  const atlas = makeCrowdAtlas();
   const crowd = buildCrowd(
     group,
+    atlas,
     seats.filter(() => rng.next() > O.empty),
     O.crowdLight,
     O.crowdTint,
   );
+  // ...and as one upright picture a row
+  {
+    const strips: THREE.BufferGeometry[] = [];
+    const row = (d: number, y: number, r: number) => {
+      const strip = (len: number, turn: number, x: number, z: number) => {
+        const g = new THREE.PlaneGeometry(len, FAN.h);
+        const uv = g.attributes.uv as THREE.BufferAttribute;
+        // one of the painted rows, begun somewhere else in each row of the stand
+        for (let i = 0; i < uv.count; i++)
+          uv.setXY(i, (uv.getX(i) * len) / (PAINTED.across * B.seatPitch) + r * 0.375, (uv.getY(i) + (r % PAINTED.rows)) / PAINTED.rows);
+        strips.push(g.rotateY(turn).translate(x, y + FAN.up + FAN.h / 2, z));
+      };
+      for (const s of [-1, 1]) {
+        if (O.sides) strip(2 * (Z0 + d), (-s * Math.PI) / 2, s * (X0 + d), 0);
+        if (O.ends) strip(2 * (X0 + d) - 1.2, s > 0 ? Math.PI : 0, 0, s * (Z0 + d));
+      }
+    };
+    for (let r = 0; r < L.rows; r++) row((r + 0.5) * L.depth, L.base + r * L.rise, r);
+    for (let r = 0; r < U.rows; r++) row(dU + (r + 0.5) * U.depth, yU + r * U.rise, r + 2);
+    const color = new THREE.Color(O.crowdTint).multiplyScalar(O.crowdLight * lerp(B.light.front, B.light.back, 0.5) * B.painted.light);
+    const mat = new THREE.MeshBasicMaterial({ map: paintCrowd(atlas, O.empty), color, alphaTest: 0.5, side: THREE.DoubleSide });
+    group.add(part(new THREE.Mesh(mergeGeometries(strips), mat), 'paintedCrowd'));
+  }
 
   // ---------------------------------------------------------------- hall: walls, roof, lights, scoreboard
   if (O.roof) {
@@ -317,7 +347,7 @@ export function buildBowl(group: THREE.Group, O: BowlOptions = HALL_BOWL): Bowl 
     );
     sb.position.set(0, sbY, 0);
     sb.scale.setScalar(sbK);
-    if (sbK > 0) group.add(sb);
+    if (sbK > 0) group.add(part(sb, 'prop'));
     const screens: THREE.BufferGeometry[] = [];
     for (let k = 0; k < 4; k++) {
       const a = (k * Math.PI) / 2;
@@ -334,27 +364,28 @@ export function buildBowl(group: THREE.Group, O: BowlOptions = HALL_BOWL): Bowl 
     screenMesh.scale.setScalar(sbK);
     screenMesh.position.y = sbY * (1 - sbK);
     if (sbK > 0) {
-      group.add(screenMesh);
-      for (const s of [-1, 1]) for (const t of [-1, 1]) group.add(cable(s * 2, t * 2, sbY + 1.3, yTruss));
+      const cables = [-1, 1].flatMap((s) => [-1, 1].map((t) => cable(s * 2, t * 2, sbY + 1.3, yTruss)));
+      group.add(
+        part(screenMesh, 'prop'),
+        part(new THREE.Mesh(mergeGeometries(cables), new THREE.MeshBasicMaterial({ color: 0x15171c })), 'prop'),
+      );
     }
     // banners over the long sides, hung from the roof in front of the upper tier
     const colors = O.banners;
     const brng = new Rng(3);
-    const byColor = new Map<number, THREE.BufferGeometry[]>();
+    const banners: THREE.BufferGeometry[] = [];
     for (const s of colors.length ? [-1, 1] : []) {
       for (let i = -4; i <= 4; i++) {
         const c = colors[Math.floor(brng.next() * colors.length)];
         const g = new THREE.PlaneGeometry(1.5, 3.4);
         g.rotateY((-s * Math.PI) / 2);
         g.translate(s * (X0 + dU + 1.2), height - 3.1, i * 4.4);
-        if (!byColor.has(c)) byColor.set(c, []);
-        byColor.get(c)!.push(g);
+        banners.push(tinted(g, c));
       }
     }
-    for (const [c, geos] of byColor) {
-      group.add(
-        new THREE.Mesh(mergeGeometries(geos), new THREE.MeshStandardMaterial({ color: c, roughness: 0.9, side: THREE.DoubleSide })),
-      );
+    if (banners.length) {
+      const cloth = new THREE.MeshStandardMaterial({ vertexColors: true, roughness: 0.9, side: THREE.DoubleSide });
+      group.add(part(new THREE.Mesh(mergeGeometries(banners), cloth), 'prop'));
     }
   }
 
@@ -375,33 +406,55 @@ export function buildBowl(group: THREE.Group, O: BowlOptions = HALL_BOWL): Bowl 
     );
     lights.frustumCulled = false;
     lights.userData.noMirror = true;
-    group.add(lights);
+    group.add(part(lights, 'prop'));
   }
 
   return { crowd, halfX, halfZ, height, dU, yU };
 }
 
-function cable(x: number, z: number, y0: number, y1: number): THREE.Mesh {
-  const m = new THREE.Mesh(new THREE.CylinderGeometry(0.02, 0.02, y1 - y0, 6), new THREE.MeshBasicMaterial({ color: 0x15171c }));
-  m.position.set(x, (y0 + y1) / 2, z);
-  return m;
-}
-
-/** repeat a plane's texture `n` times along its width */
-function scaleU(g: THREE.BufferGeometry, n: number): void {
-  const uv = g.attributes.uv as THREE.BufferAttribute;
-  for (let i = 0; i < uv.count; i++) uv.setX(i, uv.getX(i) * n);
-}
+const cable = (x: number, z: number, y0: number, y1: number) =>
+  new THREE.CylinderGeometry(0.02, 0.02, y1 - y0, 6).translate(x, (y0 + y1) / 2, z);
 
 const lerp = (a: number, b: number, t: number) => a + (b - a) * t;
 
+/** a fan from the hips up: how wide and tall, and how far over the step (m) */
+const FAN = { w: 0.56, h: 0.84, up: 0.3 };
+
+/** the painted crowd's picture: its rows, the fans across each, and the pixels each has */
+const PAINTED = { rows: 4, across: 8, w: 64, h: 128 };
+
+type CrowdAtlas = ReturnType<typeof makeCrowdAtlas>;
+
+/** rows of fans from the atlas, some places empty, to repeat along the rows of a stand */
+function paintCrowd({ tex, cols, rows }: CrowdAtlas, empty: number): THREE.CanvasTexture {
+  const atlas = tex.image as HTMLCanvasElement;
+  const c = document.createElement('canvas');
+  c.width = PAINTED.across * PAINTED.w;
+  c.height = PAINTED.rows * PAINTED.h;
+  const ctx = c.getContext('2d')!;
+  const rng = new Rng(77);
+  const cw = atlas.width / cols;
+  const ch = atlas.height / rows;
+  // a fan is wider than a seat, as in the stands: the outermost one comes in again at the other end
+  const w = (FAN.w / ARENA.bowl.seatPitch) * PAINTED.w;
+  for (let r = 0; r < PAINTED.rows; r++)
+    for (let k = 0; k < PAINTED.across; k++) {
+      const id = Math.floor(rng.next() * cols * rows);
+      if (rng.next() < Math.max(empty, ARENA.bowl.painted.gaps)) continue;
+      const x = (k + 0.5) * PAINTED.w - w / 2;
+      for (const wrap of [0, c.width, -c.width])
+        ctx.drawImage(atlas, (id % cols) * cw, Math.floor(id / cols) * ch, cw, ch, x + wrap, r * PAINTED.h, w, PAINTED.h);
+    }
+  const t = new THREE.CanvasTexture(c);
+  t.colorSpace = THREE.SRGBColorSpace;
+  t.wrapS = THREE.RepeatWrapping;
+  return t;
+}
+
 /** every fan is one quad from a sprite atlas, drawn in one call; they sway, and jump when the crowd is excited */
-function buildCrowd(group: THREE.Group, seats: Seat[], light: number, tint: number): THREE.ShaderMaterial {
-  const { tex, cols, rows } = makeCrowdAtlas();
-  const w = 0.56;
-  const h = 0.84;
-  const geo = new THREE.PlaneGeometry(w, h);
-  geo.translate(0, h / 2 + 0.3, 0);
+function buildCrowd(group: THREE.Group, { tex, cols, rows }: CrowdAtlas, seats: Seat[], light: number, tint: number): THREE.ShaderMaterial {
+  const geo = new THREE.PlaneGeometry(FAN.w, FAN.h);
+  geo.translate(0, FAN.h / 2 + FAN.up, 0);
   const inst = new THREE.InstancedBufferGeometry();
   inst.index = geo.index;
   inst.attributes.position = geo.attributes.position;
@@ -472,6 +525,6 @@ function buildCrowd(group: THREE.Group, seats: Seat[], light: number, tint: numb
   });
   const mesh = new THREE.Mesh(inst, mat);
   mesh.frustumCulled = false;
-  group.add(mesh);
+  group.add(part(mesh, 'fans'));
   return mat;
 }

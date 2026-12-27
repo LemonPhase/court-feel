@@ -1,12 +1,6 @@
-// The graphics levels and their governor, and the player's stored settings. Owner: the app.
+// The count back into a live rally, and the player's stored settings. Owner: the app.
 //
 // What each section controls:
-//
-// `QUALITY`: The graphics levels (`levels`: pixel ratio, MSAA (on at every level, for the court
-// lines), shadow map, floor mirror) and Auto's quality governor: where it starts and how far it
-// climbs, the most pixels any level draws, how slow a machine has to be, and for how long, before
-// the picture gets cheaper, how long it must run fast before it gets richer (in a calm moment
-// only), and how it finds a frame rate a cheaper picture cannot raise
 //
 // `RESUME`: The count back into a live rally from the pause menu
 
@@ -14,6 +8,7 @@ import { ASSIST, type SetLevel } from './skills';
 import type { BodyOverride, Hand, PositionId } from './body';
 import type { DrillSettings } from './drills';
 import type { VenueId } from './venues';
+import type { DetailPicks, FpsLimitId, GraphicsSetting } from './graphics';
 import { AUDIO, CAMERA } from './display';
 
 /** back into a live rally from the pause menu (Esc or RESUME). Practice plays on at once. */
@@ -25,113 +20,6 @@ export const RESUME = {
   countFrom: 3,
   /** how long each number stays up (s, real time): one a second, the pace a referee or a coach counts at */
   stepS: 1,
-};
-
-/** the graphics levels, cheapest first (Settings, Camera, Graphics) */
-export const GRAPHICS_LEVEL_IDS = ['veryLow', 'low', 'medium', 'high', 'veryHigh'] as const;
-
-export type GraphicsLevel = (typeof GRAPHICS_LEVEL_IDS)[number];
-
-/** the Graphics setting: a level of its own, or auto (the quality governor picks one) */
-export type GraphicsSetting = 'auto' | GraphicsLevel;
-
-export const GRAPHICS_SETTINGS: readonly GraphicsSetting[] = ['auto', ...GRAPHICS_LEVEL_IDS];
-
-/** what one graphics level draws */
-export interface QualityLevel {
-  label: string;
-  /** the most screen pixels per CSS pixel (never more than the screen has): a phone's screen has 3 */
-  pixelRatio: number;
-  /**
-   * MSAA samples on the HDR picture (0: none). Every level keeps 4: without it the 5 cm court lines
-   * drop out at a distance (at 844x390, Very low to Medium each lost some of the side, attack and
-   * centre lines), and a player has to see the lines. It cost 0.6-1.3 ms a frame on those levels.
-   */
-  msaa: number;
-  /** the key light's shadow map (texels a side) */
-  shadowMap: number;
-  /** the floor mirror's image, as a share of the picture's size (0: no floor mirror) */
-  mirror: number;
-}
-
-/**
- * Graphics. Each level is a row; the Graphics setting picks one, or Auto lets the quality governor
- * (src/app/quality.ts) pick: the picture gets cheaper when the machine cannot keep up, so the play
- * never slows, and richer again when it can. None of it touches the play.
- *
- * The governor averages frames over `window` s. Under `slowFps` for `slowWindows` windows in a row
- * steps down a level. At `fastFps` or more for `upWindows` windows (40 s) it steps up, but only in a
- * calm moment (a menu, the pause, a replay, a dead ball): a step up resizes the picture, which costs
- * a frame, and may turn out slow, and neither should land in the middle of a rally. After a step up
- * it waits `probeCooldown` s, and its first window must hold the frame rate it had (`minGain` of it,
- * counted up to `fastFps`, so a 120 Hz phone at 80 fps keeps the sharper picture) or it steps back at
- * once. A step up that fails, or is slow again within `upFail` windows, doubles the wait before the
- * next try, up to `upMaxWindows` (320 s), so a frame rate on the edge between two levels does not
- * flicker. That is the cost of trying: on a device that runs High but not Very high, about 3 s of
- * slow frames every 5 minutes, nearly always in a calm moment.
- *
- * A step down that gains under `minGain` of the frame rate did not help (the screen is capped, say a
- * phone's low power mode at 30 fps or a 50 Hz screen, or the processor is the limit): the picture
- * goes back up, and that frame rate is the cap. Under a cap only `capBand` under it is slow, a
- * window that holds it (half of `capBand` under it) counts as fast, so a capped device still climbs
- * back after a slow moment, and `capBand` over it in play clears it (not in a menu, which can run
- * faster than play where the processor is the limit).
- *
- * Auto starts at `autoTop` on every device (a phone too: it is the level phones had before there was
- * a setting) and climbs as far as `autoCeiling`. Past `autoTop` only with no cap: a capped phone is
- * saving power or shedding heat, and Very high draws a phone's own pixels, about 2.5 times High's
- * work (measured on a laptop, 30.5 ms against 12.4 ms a frame at 844x390 @3x). Turned down: never
- * climbing past `autoTop` (the PR's first version); a phone that runs its own pixels at 60 fps then
- * never showed them, and the calm-moment rule removes the cost to the play that kept it out. A lost
- * graphics context while Auto is above `autoTop` keeps Auto at `autoTop` on that browser from then
- * on (the context loss is the browser running out of graphics memory).
- *
- * No level draws a buffer over `maxPixels` (a 4K frame, 3840x2160): a desktop at 2x with a large
- * window would otherwise ask Very high for 5120x2880, about 470 MB of MSAA colour alone; a phone's
- * 3x screen (2532x1170, 2796x1290) is well inside it. No step for `startCooldown` s after the game
- * starts (loading costs frames), nor `changeCooldown` s after a step down (the change itself costs
- * frames). Tuned on a laptop with integrated graphics.
- */
-export const QUALITY: {
-  levels: Record<GraphicsLevel, QualityLevel>;
-  autoTop: GraphicsLevel;
-  autoCeiling: GraphicsLevel;
-  maxPixels: number;
-  window: number;
-  slowFps: number;
-  slowWindows: number;
-  fastFps: number;
-  upWindows: number;
-  upMaxWindows: number;
-  upFail: number;
-  minGain: number;
-  capBand: number;
-  startCooldown: number;
-  changeCooldown: number;
-  probeCooldown: number;
-} = {
-  levels: {
-    veryLow: { label: 'Very low', pixelRatio: 0.6, msaa: 4, shadowMap: 512, mirror: 0 },
-    low: { label: 'Low', pixelRatio: 0.8, msaa: 4, shadowMap: 1024, mirror: 0 },
-    medium: { label: 'Medium', pixelRatio: 1, msaa: 4, shadowMap: 2048, mirror: 0.35 },
-    high: { label: 'High', pixelRatio: 1.5, msaa: 4, shadowMap: 2048, mirror: 0.5 },
-    veryHigh: { label: 'Very high', pixelRatio: 3, msaa: 4, shadowMap: 4096, mirror: 0.5 },
-  },
-  autoTop: 'high',
-  autoCeiling: 'veryHigh',
-  maxPixels: 3840 * 2160,
-  window: 2,
-  slowFps: 50,
-  slowWindows: 2,
-  fastFps: 57,
-  upWindows: 20,
-  upMaxWindows: 160,
-  upFail: 5,
-  minGain: 0.1,
-  capBand: 0.15,
-  startCooldown: 3,
-  changeCooldown: 4,
-  probeCooldown: 1,
 };
 
 /** user-adjustable settings (persisted) */
@@ -190,8 +78,12 @@ export interface Settings extends DrillSettings {
   hand: Hand;
   /** how you hit, per position: the id of one of its `HIT_STYLES` (absent = the one for your position and hand, `HIT_DEFAULTS`); drawn only */
   hitStyles: Partial<Record<PositionId, string>>;
-  /** how rich the picture is (QUALITY.levels), or auto: the game picks by the frame rate */
+  /** how detailed the picture is (QUALITY.levels), or auto: the game picks by how busy the graphics card is */
   graphics: GraphicsSetting;
+  /** the parts of the picture set on their own (Settings, Graphics, Advanced); a part that is absent goes with `graphics` */
+  detail: DetailPicks;
+  /** the most frames a second the game draws (FPS_LIMITS) */
+  fpsLimit: FpsLimitId;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -230,6 +122,9 @@ export const DEFAULT_SETTINGS: Settings = {
   hand: 'right',
   hitStyles: {},
   graphics: 'auto',
+  detail: {},
+  // drawing 120 a second is twice the work of 60, all of it heat, and the play is worked out at `SIM.hz` whatever is drawn
+  fpsLimit: '60',
 };
 
 /** how much a player has played games like this: the spike lesson asks first, and each sets every assist (`HELP_LEVELS`) */

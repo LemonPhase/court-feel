@@ -40,7 +40,7 @@ import { duckPose } from './duckMotion';
 import { orientBone, setWorldQuat, softReach, twoBoneIK } from './ik';
 import { poseFrom } from './joint';
 import { armUnderBall, knock, PassMotion, platformReach } from './passMotion';
-import { buildRig, type BoneName, type Kit, type Rig } from './rig';
+import { buildRig, type BodyLook, type BoneName, type Kit, type Rig } from './rig';
 import {
   newSetStyle,
   setAfter,
@@ -449,12 +449,13 @@ export class AthleteView {
     public athlete: Athlete,
     readonly kit: Kit,
     twin?: Rig,
+    look?: BodyLook,
   ) {
     this.H = athlete.height;
     this.serve = new ServeMotion(athlete, this.H);
     this.hit = new HitMotion(athlete, this.H);
     this.mo = this.serve;
-    this.rig = buildRig(this.H, kit, twin);
+    this.rig = buildRig(this.H, kit, twin, look);
     this.root = this.rig.root;
     this.steps = new BlockSteps(athlete, this.H);
     const mkArm = (): ArmState => ({

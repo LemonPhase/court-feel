@@ -1,12 +1,15 @@
 import { describe, expect, it } from 'vitest';
-import { GRAPHICS_LEVEL_IDS, GRAPHICS_SETTINGS, QUALITY } from '../src/config';
-import { pixelRatioFor, QualityGovernor } from '../src/app/quality';
+import { DETAIL_SECTION_IDS, DETAIL_SECTIONS, GRAPHICS_LEVEL_IDS, GRAPHICS_SETTINGS, QUALITY, type QualityLevel } from '../src/config';
+import { autoStep, detailFor, pixelRatioFor, QualityGovernor } from '../src/app/quality';
 
 // The picture gets cheaper when the machine cannot keep up, so the play never does: a slow frame
 // costs timing, a soft edge does not. And it gets richer again when the machine can: a phone that
 // had one slow moment should not play soft for the rest of the session.
 
-const L = (id: (typeof GRAPHICS_LEVEL_IDS)[number]) => GRAPHICS_LEVEL_IDS.indexOf(id);
+/** the step of Auto's that draws a level as it is (under Very low there is one more, at fewer pixels) */
+const L = autoStep;
+/** the last step: Very low at one screen pixel per CSS pixel */
+const LAST = 0;
 /** where Auto starts, and the richest level it climbs to under a frame-rate cap */
 const TOP = L(QUALITY.autoTop);
 /** the richest level Auto climbs to */
@@ -134,12 +137,12 @@ describe('the quality governor (Graphics: Auto)', () => {
     expect(g.level).toBe(L('medium'));
   });
 
-  it('keeps stepping down while each step helps, and stops at Very low', () => {
+  it('keeps stepping down while each step helps: through every level, then fewer pixels, and stops there', () => {
     const g = new QualityGovernor();
     const machine: Machine = (l) => 20 + 6 * (TOP - l);
-    expect(run(g, machine, 120)).toEqual([L('medium'), L('low'), L('veryLow')]);
+    expect(run(g, machine, 120)).toEqual([L('medium'), L('low'), L('veryLow'), LAST]);
     expect(run(g, machine, 120)).toEqual([]);
-    expect(g.level).toBe(L('veryLow'));
+    expect(QUALITY.autoSteps[g.level]).toEqual({ level: 'veryLow', resolution: '1x' });
   });
 
   it('a phone capped at 30 fps (low power mode) keeps its picture: a cheaper one did not help', () => {
@@ -247,6 +250,120 @@ describe('the quality governor (Graphics: Auto)', () => {
   });
 });
 
+/** a machine by its graphics card: the ms each step takes. It keeps the frame rate asked for as long as the card can */
+function runCard(
+  g: QualityGovernor,
+  ms: (level: number) => number,
+  target: number,
+  seconds: number,
+  calm: (t: number) => boolean = () => true,
+  /** only in a calm moment is the card read (a browser with no timer of its own) */
+  onlyCalm = false,
+): number[] {
+  g.target = target;
+  g.load = null;
+  const asked: number[] = [];
+  let read = 0;
+  for (let t = 0; t < seconds;) {
+    const dt = Math.max(1 / target, ms(g.level) / 1000);
+    t += dt;
+    if (calm(t) || !onlyCalm) read++;
+    g.load = read > 30 ? (ms(g.level) / 1000) * target : null;
+    const next = g.frame(dt, calm(t));
+    if (next !== null) {
+      asked.push(next);
+      read = 0;
+      g.load = null;
+    }
+  }
+  return asked;
+}
+
+describe('Auto keeps the graphics card busy, but not flat out (70 to 90% of a frame)', () => {
+  const at60 = (share: number) => (share * 1000) / 60;
+
+  it('a strong card goes up to Very high and stays, with room to spare', () => {
+    const g = new QualityGovernor();
+    expect(runCard(g, (l) => (l === CEILING ? 5 : 3), 60, 600)).toEqual([CEILING]);
+  });
+
+  it('a card at 70 to 90% stays where it is: more is tried only seldom, and comes straight back', () => {
+    for (const share of [0.72, 0.8, 0.88]) {
+      const g = new QualityGovernor();
+      const asked = runCard(g, (l) => at60(share * (l > TOP ? 1.4 : 1)), 60, 1800);
+      expect(asked.filter((l) => l !== TOP).every((l) => l === CEILING)).toBe(true);
+      expect(asked.length).toBeLessThanOrEqual(6);
+      expect(g.level).toBe(TOP);
+    }
+  });
+
+  it('a strong card that slows its clock when it has little to do still goes up', () => {
+    // it always looks 80% busy: the clock follows the work
+    const g = new QualityGovernor();
+    expect(runCard(g, () => at60(0.8), 60, 600)).toEqual([CEILING]);
+  });
+
+  it('a card over 90% gets less to do, though the frame rate still holds', () => {
+    const g = new QualityGovernor();
+    expect(runCard(g, (l) => at60(l >= TOP ? 0.95 : 0.6), 60, windows(QUALITY.slowWindows) + 1)).toEqual([TOP - 1]);
+  });
+
+  it('...but not in the middle of a rally: a busy card that keeps up can wait for the ball to go dead', () => {
+    const g = new QualityGovernor();
+    const card = (l: number) => at60(l >= TOP ? 0.95 : 0.6);
+    expect(runCard(g, card, 60, 120, () => false)).toEqual([]);
+    expect(runCard(g, card, 60, 8, () => true)).toEqual([TOP - 1]);
+  });
+
+  it('a picture that is slow in play waits for a dead ball only so long', () => {
+    const g = new QualityGovernor();
+    const machine: Machine = (l) => (l >= TOP ? 30 : 60);
+    expect(run(g, machine, windows(QUALITY.slowInPlay - 1) - 1, false)).toEqual([]);
+    expect(run(g, machine, 2, false)).toEqual([TOP - 1]);
+  });
+
+  it('a richer level that fills the card comes straight back, and is tried less and less often', () => {
+    const g = new QualityGovernor();
+    // Very high would take 95%: it holds 60 frames a second, but runs hot
+    const card = (l: number) => at60(l === CEILING ? 0.95 : 0.5);
+    for (const onlyCalm of [false, true]) {
+      g.start();
+      // dead balls of 3 s between rallies of 10
+      const asked = runCard(g, card, 60, 1200, (t) => t % 13 > 10, onlyCalm);
+      expect(g.level).toBe(TOP);
+      expect(asked.filter((l) => l === CEILING).length).toBeGreaterThan(0);
+      expect(asked.filter((l) => l === CEILING).length).toBeLessThanOrEqual(6);
+    }
+  });
+
+  it('does not go up before the card has been read', () => {
+    const g = new QualityGovernor();
+    g.load = null;
+    expect(run(g, steady(60), 600)).toEqual([]);
+    g.load = 0.3;
+    expect(run(g, steady(60), 1)).toEqual([CEILING]);
+  });
+
+  it('a limit of 30 frames a second is not a slow machine: it climbs as it would at 60', () => {
+    const g = new QualityGovernor();
+    expect(runCard(g, () => 6, 30, 600)).toEqual([CEILING]);
+    // and a card that needs 31 of a frame's 33 ms gets less to do
+    const h = new QualityGovernor();
+    expect(runCard(h, (l) => (l >= TOP ? 31 : 20), 30, 20)).toEqual([TOP - 1]);
+  });
+
+  it('for more than 60 frames a second it gives up detail only down to Medium', () => {
+    const g = new QualityGovernor();
+    // 12 ms a frame at any level: 83 a second on a 120 Hz screen. Very low for a few frames more is no bargain
+    runCard(g, () => 12, 120, 600);
+    expect(g.level).toBe(L('medium'));
+    // too slow for 50 a second, it goes on down as ever
+    const h = new QualityGovernor();
+    runCard(h, (l) => 16 + 3 * l, 120, 120);
+    expect(h.level).toBeLessThan(L('medium'));
+  });
+});
+
 describe('the graphics levels', () => {
   const levels = GRAPHICS_LEVEL_IDS.map((id) => QUALITY.levels[id]);
 
@@ -262,7 +379,38 @@ describe('the graphics levels', () => {
       expect(b.msaa).toBeGreaterThanOrEqual(a.msaa);
       expect(b.shadowMap).toBeGreaterThanOrEqual(a.shadowMap);
       expect(b.mirror).toBeGreaterThanOrEqual(a.mirror);
+      const how = ['flat', 'plain', 'full'];
+      for (const k of ['venueSurface', 'floorSurface', 'bodySurface'] as const)
+        expect(how.indexOf(b[k])).toBeGreaterThanOrEqual(how.indexOf(a[k]));
+      for (const k of ['seats', 'props', 'boards', 'bloom'] as const) expect(Number(b[k])).toBeGreaterThanOrEqual(Number(a[k]));
+      expect(b.bodyDetail).toBeGreaterThanOrEqual(a.bodyDetail);
+      if (a.crowd === 'fans') expect(b.crowd).toBe('fans');
       expect({ ...b, label: '' }).not.toEqual({ ...a, label: '' });
+    }
+  });
+
+  it('a lower level draws less detail, not a softer picture: only Very high is sharper than the rest', () => {
+    const { veryHigh, ...rest } = QUALITY.levels;
+    for (const q of Object.values(rest)) expect(q.pixelRatio).toBe(1.5);
+    expect(veryHigh.pixelRatio).toBeGreaterThan(1.5);
+  });
+
+  it('a part of the picture set on its own takes that level, and only that part', () => {
+    expect(detailFor('high')).toEqual(QUALITY.levels.high);
+    const q = detailFor('high', { floor: 'veryLow' });
+    expect(q).toEqual({ ...QUALITY.levels.high, floorSurface: 'flat', boards: false, mirror: 0 });
+    expect(detailFor('veryLow', { resolution: 'full' })).toEqual({ ...QUALITY.levels.veryLow, pixelRatio: 3 });
+    // the levels' own rows are left as they are
+    expect(QUALITY.levels.high.boards).toBe(true);
+  });
+
+  it('every number of a level but its name and MSAA belongs to one part, and a part offers no two levels that draw the same', () => {
+    const keys = DETAIL_SECTION_IDS.flatMap((id) => DETAIL_SECTIONS[id].keys);
+    const all = (Object.keys(QUALITY.levels.high) as (keyof QualityLevel)[]).filter((k) => !['label', 'msaa', 'pixelRatio'].includes(k));
+    expect([...keys].sort()).toEqual([...all].sort());
+    for (const id of DETAIL_SECTION_IDS) {
+      const seen = DETAIL_SECTIONS[id].levels.map((l) => JSON.stringify(DETAIL_SECTIONS[id].keys.map((k) => QUALITY.levels[l][k])));
+      expect(new Set(seen).size).toBe(seen.length);
     }
   });
 

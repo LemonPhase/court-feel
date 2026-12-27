@@ -1,18 +1,51 @@
-import { GRAPHICS_LEVEL_IDS, QUALITY, type QualityLevel } from '../config';
+import {
+  DETAIL_SECTION_IDS,
+  DETAIL_SECTIONS,
+  QUALITY,
+  RESOLUTIONS,
+  type DetailPicks,
+  type GraphicsLevel,
+  type QualityLevel,
+} from '../config';
 
-/** where Auto starts, the richest level it climbs to under a frame-rate cap: its index in GRAPHICS_LEVEL_IDS */
-const START = GRAPHICS_LEVEL_IDS.indexOf(QUALITY.autoTop);
-/** the richest level Auto ever climbs to */
-const CEILING = GRAPHICS_LEVEL_IDS.indexOf(QUALITY.autoCeiling);
+/** which of Auto's steps draws this level as it is */
+export const autoStep = (level: GraphicsLevel): number => QUALITY.autoSteps.findIndex((s) => s.level === level && !s.resolution);
+
+/** where Auto starts, the richest step it climbs to under a frame-rate cap */
+const START = autoStep(QUALITY.autoTop);
+/** the richest step Auto ever climbs to */
+const CEILING = autoStep(QUALITY.autoCeiling);
+/** asked for more than 60 frames a second, a busy card costs detail no further down than here */
+const FAST_FLOOR = autoStep(QUALITY.fastFloor);
+/** what `slowFps` and `fastFps` are for (frames a second) */
+const USUAL_FPS = 60;
+
+/** what to draw at `level` with the parts the player set on their own */
+export function detailFor(level: GraphicsLevel, picks: DetailPicks = {}): QualityLevel {
+  const out = { ...QUALITY.levels[level] };
+  for (const id of DETAIL_SECTION_IDS) {
+    const own = picks[id];
+    if (own) for (const key of DETAIL_SECTIONS[id].keys) Object.assign(out, { [key]: QUALITY.levels[own][key] });
+  }
+  if (picks.resolution) out.pixelRatio = RESOLUTIONS[picks.resolution].pixelRatio;
+  return out;
+}
 
 /**
- * Picks the graphics level when the Graphics setting is Auto. It only watches frame times and says
- * which level it wants; what a level means for the renderer is the game's to apply
- * (`Game.applyQuality`). The rules and their numbers are in `QUALITY`.
+ * Picks the graphics level when the Graphics setting is Auto. It only watches frame times and
+ * how busy the graphics card is, and says which step it wants; what a step means for the renderer is the
+ * game's to apply (`Game.applyQuality`). The rules and their numbers are in `QUALITY`.
  */
 export class QualityGovernor {
-  /** index in GRAPHICS_LEVEL_IDS: 0 is the cheapest */
+  /** index in `QUALITY.autoSteps`: 0 is the cheapest */
   level: number = START;
+  /** the frames a second the game asks for: the player's limit, or the screen's rate when that is lower */
+  target = USUAL_FPS;
+  /**
+   * the share of a frame's time the graphics card is busy at `target`. null: not known yet for this
+   * picture, and it does not step up until it is; undefined: nobody measures, and it goes by the frame rate alone
+   */
+  load: number | null | undefined = undefined;
   /** false: the player fixed a level, and the governor leaves it */
   auto = true;
   /** the richest level it may climb to (lowered to `QUALITY.autoTop` after a lost graphics context) */
@@ -22,7 +55,10 @@ export class QualityGovernor {
   /** frames of this window drawn in a calm moment */
   private calmFrames = 0;
   private cooldown: number = QUALITY.startCooldown;
+  /** windows in a row that were slow, or in which the card was over `QUALITY.busy` */
   private slow = 0;
+  /** ...of which the last ones were slow, not only busy */
+  private late = 0;
   private fast = 0;
   /** fast windows in a row a step up waits for (doubled by each step up that fails) */
   private upWait: number = QUALITY.upWindows;
@@ -40,7 +76,8 @@ export class QualityGovernor {
   /**
    * note a frame of `dt` real seconds: the level to change to, or null to stay. `calm`: nothing
    * the player times hangs on this frame (a menu, the pause, a replay, a dead ball). Only then
-   * does it step up: a step up resizes the picture, and may turn out slow.
+   * does it step up: a step up changes the whole picture, and may turn out slow. A step down waits
+   * for one too, for as long as the play can bear.
    */
   frame(dt: number, calm = false): number | null {
     if (!this.auto) return null;
@@ -52,7 +89,8 @@ export class QualityGovernor {
       const next = this.judge(this.frames / this.acc, this.calmFrames * 2 < this.frames);
       if (next !== null) return next;
     }
-    if (calm && this.cooldown <= 0 && this.fast >= this.upWait && this.level < this.top()) {
+    if (this.slow >= QUALITY.slowWindows && this.level > 0 && (calm || this.late >= QUALITY.slowInPlay)) return this.stepDown();
+    if (calm && this.cooldown <= 0 && this.load !== null && this.fast >= this.upWait && this.level < this.top()) {
       this.sinceUp = 0;
       this.probe = { fps: this.lastFps };
       return this.go(this.level + 1, QUALITY.probeCooldown);
@@ -77,25 +115,43 @@ export class QualityGovernor {
     }
     // a menu can run faster than play on a machine whose processor is the limit: only play clears a cap
     if (live && this.cap !== null && fps > this.cap * (1 + QUALITY.capBand)) this.cap = null;
-    const slowFps = this.cap === null ? QUALITY.slowFps : Math.min(QUALITY.slowFps, this.cap * (1 - QUALITY.capBand));
+    // asked for fewer than 60 a second (the player's limit, a 50 Hz screen), fewer is not slow
+    const share = Math.min(1, this.target / USUAL_FPS);
+    const allSlow = QUALITY.slowFps * share;
+    const allFast = QUALITY.fastFps * share;
+    const slowFps = this.cap === null ? allSlow : Math.min(allSlow, this.cap * (1 - QUALITY.capBand));
+    const busy = this.isBusy();
     const probe = this.probe;
-    this.probe = null;
+    // (on trial until the card has been read too: that can wait for the next calm moment)
+    if (this.load !== null) this.probe = null;
     // the richer picture must hold most of the frame rate it had (up to fastFps: a 120 Hz screen keeps 57)
-    if (probe && fps < Math.max(slowFps, Math.min(probe.fps, QUALITY.fastFps) * (1 - QUALITY.minGain))) {
+    if (probe && (busy || fps < Math.max(slowFps, Math.min(probe.fps, allFast) * (1 - QUALITY.minGain)))) {
+      this.probe = null;
       this.upWait = Math.min(this.upWait * 2, QUALITY.upMaxWindows);
       return this.go(this.level - 1);
     }
     // under a cap a window is fast when it holds the cap: a phone held at 30 fps can still climb
-    const fastFps = this.cap === null ? QUALITY.fastFps : Math.min(QUALITY.fastFps, this.cap * (1 - QUALITY.capBand / 2));
-    this.slow = fps < slowFps ? this.slow + 1 : 0;
-    this.fast = fps >= fastFps ? this.fast + 1 : 0;
-    if (this.slow >= QUALITY.slowWindows && this.level > 0) {
-      // slow again soon after a step up: that level is too much for now, so wait longer to try it again
-      if (this.sinceUp <= QUALITY.upFail) this.upWait = Math.min(this.upWait * 2, QUALITY.upMaxWindows);
-      this.check = { from: this.level, fps };
-      return this.go(this.level - 1);
-    }
+    const fastFps = this.cap === null ? allFast : Math.min(allFast, this.cap * (1 - QUALITY.capBand / 2));
+    this.late = fps < slowFps ? this.late + 1 : 0;
+    this.slow = this.late || busy ? this.slow + 1 : 0;
+    const load = this.load ?? 0;
+    if (fps < fastFps || load > QUALITY.busy) this.fast = 0;
+    else this.fast += load < QUALITY.room ? 1 : QUALITY.roomless;
     return null;
+  }
+
+  /** the card has too much to do, and less detail is the answer to it */
+  private isBusy(): boolean {
+    return (this.load ?? 0) > QUALITY.busy && (this.target <= USUAL_FPS || this.level > FAST_FLOOR);
+  }
+
+  private stepDown(): number {
+    // slow again soon after a step up: that level is too much for now, so wait longer to try it again
+    if (this.sinceUp <= QUALITY.upFail) this.upWait = Math.min(this.upWait * 2, QUALITY.upMaxWindows);
+    // (a card that was only busy held its frame rate: a cheaper picture is not there to raise it)
+    this.probe = null;
+    this.check = this.late ? { from: this.level, fps: this.lastFps } : null;
+    return this.go(this.level - 1);
   }
 
   /** the richest level a step up may reach now: past `autoTop` only with no cap (a capped phone is saving power or heat) */
@@ -128,6 +184,7 @@ export class QualityGovernor {
   private go(level: number, cooldown: number = QUALITY.changeCooldown): number {
     this.level = level;
     this.slow = 0;
+    this.late = 0;
     this.fast = 0;
     this.acc = 0;
     this.frames = 0;

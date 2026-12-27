@@ -1,9 +1,11 @@
 import * as THREE from 'three';
-import { ARENA, BALL, COURT } from '../config';
+import { ARENA, BALL, COURT, type QualityLevel, type Surface } from '../config';
 import { lerp } from '../core/mathx';
 import { antennaShape, makeRodPoints, type BallState } from '../physics/ball';
+import { readSurroundings } from '../fx/flatMaterial';
+import { shows, simpler, Surfaces, type Part } from './detail';
 import { FloorReflection, REFLECT_LAYER } from './floorReflection';
-import { mergeGeometries } from './geo';
+import { mergeGeometries, scaleU } from './geo';
 import { netPress } from './netPress';
 import { NetShake, type ShakeHit } from './netShake';
 import { VENUE } from './venue';
@@ -41,6 +43,20 @@ float netTopAt( float x ) {
  */
 const PMREM = new WeakMap<THREE.WebGLRenderer, THREE.PMREMGenerator>();
 
+/** the average colour of a painted texture: what is left of the boards when they are not drawn */
+function averageOf(t: THREE.Texture): THREE.Color {
+  const side = ARENA.averageSide;
+  const c = document.createElement('canvas');
+  c.width = c.height = side;
+  const ctx = c.getContext('2d')!;
+  ctx.drawImage(t.image as HTMLCanvasElement, 0, 0, side, side);
+  const d = ctx.getImageData(0, 0, side, side).data;
+  const sum = new THREE.Color(0, 0, 0);
+  const one = new THREE.Color();
+  for (let i = 0; i < d.length; i += 4) sum.add(one.setRGB(d[i] / 255, d[i + 1] / 255, d[i + 2] / 255, THREE.SRGBColorSpace));
+  return sum.multiplyScalar(4 / d.length);
+}
+
 export class Arena {
   readonly group = new THREE.Group();
   netTop: number = COURT.netHeightMen;
@@ -73,6 +89,14 @@ export class Arena {
   /** the floor and what is painted on it: not part of its own mirror image */
   private unmirrored: THREE.Object3D[] = [];
   private skyTex: THREE.Texture | null = null;
+  /** the materials of the floor, and of everything else in the venue, as each graphics level draws them */
+  private readonly floorSurfaces = new Surfaces();
+  private readonly venueSurfaces = new Surfaces();
+  private netSurfaces = new Surfaces();
+  /** the light of the surroundings has been read off for the surfaces lit at their corners */
+  private surroundingsRead = false;
+  /** the graphics level it was last drawn at */
+  private detail: QualityLevel | null = null;
   /** objects the TP camera must not pass through (net + posts) */
   readonly cameraBlockers: THREE.Box3[] = [];
 
@@ -91,9 +115,10 @@ export class Arena {
     }
     this.buildFloor();
     this.buildLines();
-    this.buildNet();
     this.buildBoards();
     this.buildStands();
+    this.venueSurfaces.add(this.group);
+    this.buildNet();
     this.buildLights();
     this.scene.add(this.group);
     this.buildEnvironment();
@@ -102,6 +127,23 @@ export class Arena {
       if (!o.userData.noMirror) o.layers.enable(REFLECT_LAYER);
     });
     for (const o of this.unmirrored) o.layers.disable(REFLECT_LAYER);
+  }
+
+  /** draw the venue and its floor as a graphics level does (call `reflection.setSize` after) */
+  setDetail(q: QualityLevel): void {
+    this.detail = q;
+    if ([q.venueSurface, q.floorSurface, q.bodySurface].includes('flat') && !this.surroundingsRead && this.envMap) {
+      readSurroundings(this.renderer, this.envMap, VENUE.light.env);
+      this.surroundingsRead = true;
+    }
+    this.floorSurfaces.set(q.floorSurface);
+    this.venueSurfaces.set(q.venueSurface);
+    this.netSurfaces.set(q.venueSurface);
+    this.group.traverse((o) => {
+      const p = o.userData.part as Part | undefined;
+      if (p) o.visible = shows(p, q);
+    });
+    this.reflection.setScale(q.mirror);
   }
 
   // ---------------------------------------------------------------- floor
@@ -144,7 +186,13 @@ export class Arena {
         mat = new THREE.MeshStandardMaterial({ color, roughness, metalness: 0, envMapIntensity: 1 });
       }
       this.reflection.apply(mat);
-      return { mat, maps };
+      const plain = simpler(mat, 'plain');
+      this.reflection.apply(plain);
+      // no boards and no grit: their average colour
+      const flat = simpler(mat, 'flat');
+      flat.map = null;
+      if (mat.map) flat.color.multiply(averageOf(mat.map));
+      return { mat, others: { plain, flat } satisfies Partial<Record<Surface, THREE.Material>>, maps };
     };
     // natural wood everywhere
     const base = mkMat(F.base, F.rough[0]);
@@ -155,13 +203,23 @@ export class Arena {
     floor.name = 'floor';
     this.group.add(floor);
     this.unmirrored.push(floor);
+    this.floorSurfaces.own(floor, base.mat, base.others);
 
     // free zone paint (deep blue, still glossy so reflections read)
     const fzX = COURT.halfWidth + COURT.freeZoneSide;
     const fzZ = COURT.halfLength + COURT.freeZoneEnd;
     const free = mkMat(F.free, F.rough[1], F.free !== F.base);
     const court = mkMat(F.court, F.rough[2]);
-    const paint = (mat: THREE.MeshStandardMaterial, x0: number, x1: number, z0: number, z1: number, y: number, tex: THREE.Texture[]) => {
+    /** one part of the floor `y` up: its rectangles in one piece, each from (x0, z0) to (x1, z1) */
+    const paint = (of: typeof free, y: number, rects: [x0: number, x1: number, z0: number, z1: number][]) => {
+      const m = new THREE.Mesh(mergeGeometries(rects.map((r) => patch(...r))), of.mat);
+      m.position.y = y;
+      m.receiveShadow = true;
+      this.group.add(m);
+      this.unmirrored.push(m);
+      this.floorSurfaces.own(m, of.mat, of.others);
+    };
+    const patch = (x0: number, x1: number, z0: number, z1: number) => {
       const g = new THREE.PlaneGeometry(x1 - x0, z1 - z0);
       // world-aligned UVs so planks line up with the base floor
       const uv = g.attributes.uv as THREE.BufferAttribute;
@@ -171,29 +229,29 @@ export class Arena {
         const wz = -pos.getY(i) + (z0 + z1) / 2;
         uv.setXY(i, (wx + COURT.arenaHalfX) / 4, (COURT.arenaHalfZ - wz) / 4);
       }
-      for (const t of tex) t.repeat.set(perTile, perTile);
-      const m = new THREE.Mesh(g, mat);
-      m.rotation.x = -Math.PI / 2;
-      m.position.set((x0 + x1) / 2, y, (z0 + z1) / 2);
-      m.receiveShadow = true;
-      this.group.add(m);
-      this.unmirrored.push(m);
+      return g.rotateX(-Math.PI / 2).translate((x0 + x1) / 2, 0, (z0 + z1) / 2);
     };
-    free.mat.polygonOffset = true;
-    free.mat.polygonOffsetFactor = -1;
-    free.mat.polygonOffsetUnits = -1;
-    court.mat.polygonOffset = true;
-    court.mat.polygonOffsetFactor = -2;
-    court.mat.polygonOffsetUnits = -2;
+    for (const [k, of] of [free, court].entries()) {
+      for (const t of of.maps) t.repeat.set(perTile, perTile);
+      for (const m of [of.mat, ...Object.values(of.others)]) {
+        m.polygonOffset = true;
+        m.polygonOffsetFactor = m.polygonOffsetUnits = -(k + 1);
+      }
+    }
     const hw = COURT.halfWidth;
     const hl = COURT.halfLength;
     // frame of four rectangles around the court
-    paint(free.mat, -fzX, fzX, -fzZ, -hl, 0.001, free.maps);
-    paint(free.mat, -fzX, fzX, hl, fzZ, 0.001, free.maps);
-    paint(free.mat, -fzX, -hw, -hl, hl, 0.001, free.maps);
-    paint(free.mat, hw, fzX, -hl, hl, 0.001, free.maps);
+    paint(free, 0.001, [
+      [-fzX, fzX, -fzZ, -hl],
+      [-fzX, fzX, hl, fzZ],
+      [-fzX, -hw, -hl, hl],
+      [hw, fzX, -hl, hl],
+    ]);
     // court interior
-    paint(court.mat, -hw, hw, -hl, hl, 0.002, court.maps);
+    paint(court, 0.002, [[-hw, hw, -hl, hl]]);
+    // whatever stands on the floor is drawn first, then the floor from its top layer down: the most costly surface
+    // of all is then worked out only where it is seen
+    this.unmirrored.forEach((o, i, all) => (o.renderOrder = all.length - i));
   }
 
   private buildLines(): void {
@@ -237,6 +295,7 @@ export class Arena {
     lines.receiveShadow = true;
     this.group.add(lines);
     this.unmirrored.push(lines);
+    this.floorSurfaces.add(lines);
   }
 
   // ---------------------------------------------------------------- net system
@@ -396,6 +455,9 @@ export class Arena {
     }
     this.group.add(this.netGroup);
     this.netGroup.traverse((o) => o.layers.enable(REFLECT_LAYER));
+    this.netSurfaces = new Surfaces();
+    this.netSurfaces.add(this.netGroup);
+    if (this.detail) this.netSurfaces.set(this.detail.venueSurface);
 
     // camera blockers: net slab and posts
     this.cameraBlockers.length = 0;
@@ -412,6 +474,7 @@ export class Arena {
   setNetHeight(h: number): void {
     if (Math.abs(h - this.netTop) < 1e-4) return;
     this.netTop = h;
+    this.netSurfaces.dispose();
     this.netGroup.traverse((o) => {
       const m = o as THREE.Mesh;
       if (m.geometry) m.geometry.dispose();
@@ -438,22 +501,18 @@ export class Arena {
     const fzX = COURT.halfWidth + COURT.freeZoneSide + 0.6;
     const fzZ = COURT.halfLength + COURT.freeZoneEnd + 0.6;
     const h = 0.9;
-    const mk = (len: number, x: number, z: number, rotY: number) => {
-      const t = tex.clone();
-      t.needsUpdate = true;
-      t.repeat.set(len / 8, 1);
-      const m = mat.clone();
-      m.map = t;
-      m.emissiveMap = t;
-      const b = new THREE.Mesh(new THREE.BoxGeometry(len, h, 0.25), m);
-      b.position.set(x, h / 2, z);
-      b.rotation.y = rotY;
-      this.group.add(b);
+    const run = (len: number, x: number, z: number, rotY: number) => {
+      const g = new THREE.BoxGeometry(len, h, 0.25);
+      scaleU(g, len / 8);
+      return g.rotateY(rotY).translate(x, h / 2, z);
     };
-    mk(fzX * 2, 0, -fzZ, 0);
-    mk(fzX * 2, 0, fzZ, Math.PI);
-    mk(fzZ * 2, -fzX, 0, Math.PI / 2);
-    mk(fzZ * 2, fzX, 0, -Math.PI / 2);
+    const all = mergeGeometries([
+      run(fzX * 2, 0, -fzZ, 0),
+      run(fzX * 2, 0, fzZ, Math.PI),
+      run(fzZ * 2, -fzX, 0, Math.PI / 2),
+      run(fzZ * 2, fzX, 0, -Math.PI / 2),
+    ]);
+    this.group.add(new THREE.Mesh(all, mat));
   }
 
   private buildStands(): void {
@@ -580,6 +639,10 @@ export class Arena {
    */
   dispose(): void {
     this.scene.remove(this.group);
+    const surfaces = [this.floorSurfaces, this.venueSurfaces, this.netSurfaces];
+    // (the full ones hold every texture: the walk below frees what is on them)
+    for (const s of surfaces) s.set('full');
+    for (const s of surfaces) s.dispose();
     const seen = new Set<THREE.Material>();
     this.group.traverse((o) => {
       const m = o as THREE.Mesh;

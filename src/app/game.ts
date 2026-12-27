@@ -4,7 +4,7 @@ import {
   CHARACTER,
   COURT,
   FX,
-  GRAPHICS_LEVEL_IDS,
+  FPS_LIMITS,
   MINI_RALLY,
   PLAYER,
   QUALITY,
@@ -15,6 +15,7 @@ import {
   type GraphicsLevel,
   type GraphicsSetting,
   type PositionId,
+  type QualityLevel,
   type ServeKind,
   type Settings,
   type VenueId,
@@ -70,7 +71,9 @@ import { lessonStore } from './lessonStore';
 import { HELD_KEYS, heldKeys, heldMask, onAPhone, type HeldKey } from './heldKeys';
 import { Pace } from './pace';
 import { handBack, Rewind, type TapeHands, type Watch } from './rewind';
-import { pixelRatioFor, QualityGovernor } from './quality';
+import { FramePacer } from './framePacer';
+import { LoadMeter } from './loadMeter';
+import { autoStep, detailFor, pixelRatioFor, QualityGovernor } from './quality';
 import { BlockBot, isBotQuality, ServeBot, SpikeBot, TouchBot, type BotQuality } from './bot';
 import { BallPath } from '../fx/ballPath';
 import { Effects } from '../fx/effects';
@@ -296,6 +299,7 @@ export class Game implements AiHost {
     this.renderer.toneMappingExposure = 1.0;
     this.renderer.outputColorSpace = THREE.SRGBColorSpace;
     this.renderer.info.autoReset = false;
+    this.meter = new LoadMeter(this.renderer.getContext() as WebGL2RenderingContext);
     container.appendChild(this.renderer.domElement);
     this.renderer.domElement.tabIndex = 0;
 
@@ -308,7 +312,7 @@ export class Game implements AiHost {
     this.applyVenue();
     this.post.preRender = () => this.arena.reflection.render(this.rig.camera);
     this.watchContext();
-    this.setGraphics(settings.graphics);
+    this.setGraphics(settings);
     // the net's top shakes when the ball hits it
     this.events.on('ballEvent', (e) => this.arena.ballHit(e));
     this.input = new Input(this.renderer.domElement);
@@ -504,7 +508,7 @@ export class Game implements AiHost {
     this.athletes.push(a);
     let kit: Kit = makeKit(a.team, a.role === 'L', seed);
     if (kitKind === 'coach') kit = { ...kit, jersey: 0x4a4f5c, jerseyTrim: 0x9aa0ad, shorts: 0x2a2d35, socks: 0x2a2d35, pads: 0x2a2d35 };
-    const v = new AthleteView(a, kit);
+    const v = new AthleteView(a, kit, undefined, this.detail);
     this.castHit(a, v);
     this.views.set(a, v);
     v.rig.mesh.layers.enable(REFLECT_LAYER);
@@ -538,7 +542,7 @@ export class Game implements AiHost {
 
   /** the camera went into your eyes, or out of them: your two bodies change places, each in the middle of what it was doing */
   private swapBodies(mine: AthleteView): void {
-    const next = this.offScreen ?? new AthleteView(this.me, mine.kit, mine.rig);
+    const next = this.offScreen ?? new AthleteView(this.me, mine.kit, mine.rig, this.detail);
     if (!this.offScreen) this.hearSteps(next);
     next.rig.mesh.layers.enable(REFLECT_LAYER);
     next.hit.technique = mine.hit.technique;
@@ -667,7 +671,7 @@ export class Game implements AiHost {
     const old = this.views.get(a);
     if (!old) return;
     this.disposeView(old);
-    const v = new AthleteView(a, old.kit);
+    const v = new AthleteView(a, old.kit, undefined, this.detail);
     this.castHit(a, v);
     this.hearSteps(v);
     v.rig.mesh.layers.enable(REFLECT_LAYER);
@@ -827,7 +831,7 @@ export class Game implements AiHost {
     this.rig.blockers = this.arena.cameraBlockers;
     if (!this.inMenu) this.rig.setMode(s.firstPerson ? 'fp' : 'tp');
     this.hud.showHints = s.keyHints;
-    this.setGraphics(s.graphics);
+    this.setGraphics(s);
     this.fx?.audio.setVolume(s.volume);
     this.applyUserBody();
     this.persist(s);
@@ -845,7 +849,7 @@ export class Game implements AiHost {
     const w = this.container.clientWidth;
     const h = this.container.clientHeight;
     // the level's pixel ratio, held under QUALITY.maxPixels for this size of view
-    const ratio = pixelRatioFor(QUALITY.levels[this.quality], window.devicePixelRatio, w, h);
+    const ratio = pixelRatioFor(this.detail, window.devicePixelRatio, w, h);
     if (ratio !== this.renderer.getPixelRatio()) this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h);
     const picture = this.renderer.domElement;
@@ -912,6 +916,8 @@ export class Game implements AiHost {
     const loop = (now: number) => {
       if (this.stopped) return;
       requestAnimationFrame(loop);
+      // the player's limit on the frame rate: this refresh of the screen keeps the last frame
+      if (!this.pacer.due(now, FPS_LIMITS[this.settings.fpsLimit])) return;
       try {
         this.frame(now);
         this.failedFrames = 0;
@@ -938,12 +944,7 @@ export class Game implements AiHost {
    * under the cinematic camera instead of showing the frame the replay posed
    */
   renderNow(dt = 1 / 60): void {
-    if (this.fx.replaying) {
-      this.renderer.info.reset();
-      this.post.render();
-      this.freeRetiredArena();
-      return;
-    }
+    if (this.fx.replaying) return this.draw();
     if (this.rewind.active && this.rewindFrame(0, true)) return;
     this.render(dt);
   }
@@ -966,17 +967,41 @@ export class Game implements AiHost {
   // ------------------------------------------------------------ graphics (quality governor)
   /** the graphics level being drawn (QUALITY.levels): the player's, or the governor's pick on Auto */
   get quality(): GraphicsLevel {
-    return GRAPHICS_LEVEL_IDS[this.governor.level];
+    return QUALITY.autoSteps[this.governor.level].level;
   }
   private readonly governor = new QualityGovernor();
-  /** the Graphics setting applied (null before the first) */
+  private readonly pacer = new FramePacer();
+  private readonly meter: LoadMeter;
+  /** what is drawn: the level, with the parts the player set on their own */
+  private detail: QualityLevel = QUALITY.levels.high;
+  /** the Graphics setting applied (null before the first), and the parts set on their own (as JSON) */
   private graphicsSetting: GraphicsSetting | null = null;
+  private detailSetting = '';
+
+  /** nothing the player times hangs on this frame: the only time Auto steps the picture up, or the page may wait for the graphics card */
+  private get calm(): boolean {
+    return this.paused || this.inMenu || this.fx.replaying || this.fx.ballDead();
+  }
 
   private governQuality(dt: number): void {
     if (this.manual || document.hidden) return;
-    // nothing the player times hangs on this frame: the only time Auto steps the picture up
-    const calm = this.paused || this.inMenu || this.fx.replaying || this.fx.ballDead();
-    if (this.governor.frame(dt, calm) !== null) this.applyQuality();
+    const limit = FPS_LIMITS[this.settings.fpsLimit];
+    // (a machine too slow for its screen makes the screen look slow: only the player's own limit goes under 60)
+    this.governor.target = limit < FPS_LIMITS['60'] ? limit : Math.max(FPS_LIMITS['60'], this.pacer.rate(limit));
+    const ms = this.meter.ms;
+    this.governor.load = ms === null ? null : (ms / 1000) * this.governor.target;
+    if (this.governor.frame(dt, this.calm) !== null) this.applyQuality();
+  }
+
+  /** draw the picture as everything stands */
+  private draw(): void {
+    // a new graphics level reaches one body a frame: a finer or coarser one is sculpted the first time
+    for (const v of this.views.values()) if (v.rig.setDetail(this.detail)) break;
+    this.renderer.info.reset();
+    this.meter.begin(!this.manual && this.calm);
+    this.post.render();
+    this.meter.end();
+    this.freeRetiredArena();
   }
 
   /**
@@ -990,7 +1015,7 @@ export class Game implements AiHost {
       // no storage (a private window): nothing was learned before
     }
     this.renderer.domElement.addEventListener('webglcontextlost', () => {
-      if (!this.governor.auto || this.governor.level <= GRAPHICS_LEVEL_IDS.indexOf(QUALITY.autoTop)) return;
+      if (!this.governor.auto || this.governor.level <= autoStep(QUALITY.autoTop)) return;
       this.governor.lostContext();
       try {
         localStorage.setItem(AUTO_TOP_ONLY_KEY, '1');
@@ -1000,22 +1025,27 @@ export class Game implements AiHost {
     });
   }
 
-  /** the player's Graphics setting: a level of its own, or Auto (from QUALITY.autoTop) */
-  private setGraphics(g: GraphicsSetting): void {
-    if (g === this.graphicsSetting) return;
+  /** the player's Graphics setting: a level of its own, or Auto (from QUALITY.autoTop); and the parts set on their own */
+  private setGraphics({ graphics: g, detail }: Settings): void {
+    const parts = JSON.stringify(detail);
+    if (g === this.graphicsSetting && parts === this.detailSetting) return;
     const first = this.graphicsSetting === null;
-    this.graphicsSetting = g;
-    if (g !== 'auto') this.governor.fix(GRAPHICS_LEVEL_IDS.indexOf(g));
+    if (g !== 'auto') this.governor.fix(autoStep(g));
     // a fresh governor already starts there, with the longer start-up hold
-    else if (!first) this.governor.start();
+    else if (!first && g !== this.graphicsSetting) this.governor.start();
+    this.graphicsSetting = g;
+    this.detailSetting = parts;
     this.applyQuality();
   }
 
   /** draw at the current graphics level */
   private applyQuality(): void {
-    const q = QUALITY.levels[this.quality];
+    const step = QUALITY.autoSteps[this.governor.level];
+    const q = (this.detail = detailFor(step.level, { resolution: step.resolution, ...this.settings.detail }));
+    this.meter.reset();
     this.post.setSamples(q.msaa);
-    this.arena.reflection.setScale(q.mirror);
+    this.post.glow = q.bloom;
+    this.arena.setDetail(q);
     const sm = this.arena.keyLight.shadow;
     const size = q.shadowMap;
     if (sm.mapSize.x !== size) {
@@ -1284,10 +1314,7 @@ export class Game implements AiHost {
     this.hud.setCrosshair(false);
     // the touch controls too: in a replay REPLAY is CAM, and a held button lets go
     this.onFrame?.();
-    if (!draw) return;
-    this.renderer.info.reset();
-    this.post.render();
-    this.freeRetiredArena();
+    if (draw) this.draw();
   }
 
   /**
@@ -1653,9 +1680,7 @@ export class Game implements AiHost {
     }
     this.lastCharge = charge;
     if (!draw) return;
-    this.renderer.info.reset();
-    this.post.render();
-    this.freeRetiredArena();
+    this.draw();
     if (this.debug.visible) this.debug.update(this.debugInfo());
   }
 
@@ -1743,7 +1768,7 @@ export class Game implements AiHost {
       steps: this.stepsThisFrame,
       lines: [
         `me ${me.role} ${me.state} pos ${me.pos.x.toFixed(2)},${me.pos.y.toFixed(2)},${me.pos.z.toFixed(2)} spd ${me.speed.toFixed(2)} jump ${me.jumpH.toFixed(2)}`,
-        `graphics ${QUALITY.levels[this.quality].label}${this.governor.auto ? ` (auto${this.governor.cap ? `, capped ${this.governor.cap.toFixed(0)} fps` : ''})` : ''} x${this.renderer.getPixelRatio().toFixed(2)} · cam ${this.rig.mode} yaw ${this.rig.yaw.toFixed(2)} pitch ${this.rig.pitch.toFixed(2)} timescale ${(this.timeScale * this.slowmo).toFixed(2)}`,
+        `graphics ${QUALITY.levels[this.quality].label}${this.governor.auto ? ` (auto${this.governor.cap ? `, capped ${this.governor.cap.toFixed(0)} fps` : ''}${this.governor.load ? `, card ${(this.governor.load * 100).toFixed(0)}% busy` : ''})` : ''} x${this.renderer.getPixelRatio().toFixed(2)} · cam ${this.rig.mode} yaw ${this.rig.yaw.toFixed(2)} pitch ${this.rig.pitch.toFixed(2)} timescale ${(this.timeScale * this.slowmo).toFixed(2)}`,
         `draws ${this.renderer.info.render.calls} tris ${this.renderer.info.render.triangles} mem geo ${this.renderer.info.memory.geometries} tex ${this.renderer.info.memory.textures}`,
         this.ballDebug(),
         `action ${me.action ? me.action.kind : '-'} grade ${act?.grade ?? '-'} err ${act ? (act.err * 1000).toFixed(0) : '-'} ms${lp}`,

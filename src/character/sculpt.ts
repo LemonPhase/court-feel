@@ -21,7 +21,14 @@ const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const lerpV = (a: THREE.Vector3, b: THREE.Vector3, t: number) => a.clone().lerp(b, t);
 const shade = (c: THREE.Color, k: number) => c.clone().multiplyScalar(k);
 
-export function sculptBody(d: RigDims, kit: Kit, idx: (n: BoneName) => number, wp: (n: BoneName) => THREE.Vector3): THREE.BufferGeometry {
+/** `fine`: how finely, as a share of the full rows and columns (`QualityLevel.bodyDetail`) */
+export function sculptBody(
+  d: RigDims,
+  kit: Kit,
+  idx: (n: BoneName) => number,
+  wp: (n: BoneName) => THREE.Vector3,
+  fine = 1,
+): THREE.BufferGeometry {
   const H = d.H;
   /** body radii carry the athlete's build */
   const B = kit.build;
@@ -34,7 +41,7 @@ export function sculptBody(d: RigDims, kit: Kit, idx: (n: BoneName) => number, w
   const shoes = C(kit.shoes);
   const pads = C(kit.pads);
   const hair = C(kit.hair);
-  const b = new MeshBuilder();
+  const b = new MeshBuilder(fine);
 
   const Hi = idx('hips');
   const Sp = idx('spine');

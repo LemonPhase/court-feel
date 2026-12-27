@@ -1,5 +1,6 @@
 import * as THREE from 'three';
-import { CHARACTER } from '../config';
+import { CHARACTER, type Surface } from '../config';
+import { flatMaterial, NEAR_FADE_GLSL } from '../fx/flatMaterial';
 
 /**
  * The athlete's surface: a standard PBR material with three additions.
@@ -10,8 +11,9 @@ import { CHARACTER } from '../config';
  *  - for your own body in first person, a dissolve right at the lens (`nearFade`): the lens clips an
  *    arm that sweeps past it, and a clean cut would show the inside of the sleeve. Only right at it:
  *    where the body dissolves, you see through it.
+ * A lower graphics level takes the sheen off it, or lights it at its corners (`Surface`); the rest stays.
  */
-export interface BodyMaterial extends THREE.MeshStandardMaterial {
+export interface BodyMaterial extends THREE.Material {
   /** distance from the lens (m) where the surface starts to show, and where it is whole; (0, 0) = no dissolve */
   nearFade: THREE.Vector2;
 }
@@ -19,19 +21,28 @@ export interface BodyMaterial extends THREE.MeshStandardMaterial {
 /** the rim and the side fill are one pair of values for every athlete: the venue sets them (roof light, a low sun, night) */
 export const BODY_LIGHT = { rim: { value: CHARACTER.rim }, side: { value: CHARACTER.sideFill } };
 
-export function makeBodyMaterial(atlas: THREE.Texture | null): BodyMaterial {
-  const mat = new THREE.MeshStandardMaterial({
-    vertexColors: true,
-    roughness: 1,
-    metalness: 0,
-    envMapIntensity: CHARACTER.envIntensity,
-    map: atlas,
-  }) as BodyMaterial;
-  mat.nearFade = new THREE.Vector2(0, 0);
+export function makeBodyMaterial(atlas: THREE.Texture | null, surface: Surface = 'full'): BodyMaterial {
+  const nearFade = new THREE.Vector2(0, 0);
+  if (surface === 'flat') {
+    const flat = flatMaterial({ vertexColors: true, map: atlas }, { ...BODY_LIGHT, nearFade: { value: nearFade } });
+    return Object.assign(flat, { nearFade });
+  }
+  const mat = Object.assign(
+    surface === 'plain'
+      ? new THREE.MeshLambertMaterial({ vertexColors: true, map: atlas })
+      : new THREE.MeshStandardMaterial({
+          vertexColors: true,
+          roughness: 1,
+          metalness: 0,
+          envMapIntensity: CHARACTER.envIntensity,
+          map: atlas,
+        }),
+    { nearFade },
+  );
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uRim = BODY_LIGHT.rim;
     shader.uniforms.uSide = BODY_LIGHT.side;
-    shader.uniforms.uNearFade = { value: mat.nearFade };
+    shader.uniforms.uNearFade = { value: nearFade };
     shader.vertexShader = shader.vertexShader
       .replace('#include <common>', '#include <common>\nattribute float aRough;\nvarying float vRough;')
       .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRough = aRough;');
@@ -41,15 +52,7 @@ export function makeBodyMaterial(atlas: THREE.Texture | null): BodyMaterial {
         '#include <common>\nvarying float vRough;\nuniform float uRim;\nuniform float uSide;\nuniform vec2 uNearFade;',
       )
       // the atlas is premultiplied: lay it over the vertex colour
-      .replace(
-        '#include <map_fragment>',
-        /* glsl */ `if ( uNearFade.y > 0.0 ) {
-          // screen-door dissolve towards the lens (no blending: the surface stays opaque where it shows)
-          float shown = smoothstep( uNearFade.x, uNearFade.y, length( vViewPosition ) );
-          float noise = fract( 52.9829189 * fract( dot( gl_FragCoord.xy, vec2( 0.06711056, 0.00583715 ) ) ) );
-          if ( shown <= noise ) discard;
-        }`,
-      )
+      .replace('#include <map_fragment>', NEAR_FADE_GLSL)
       .replace(
         '#include <color_fragment>',
         /* glsl */ `#include <color_fragment>
@@ -71,7 +74,7 @@ export function makeBodyMaterial(atlas: THREE.Texture | null): BodyMaterial {
         }`,
       );
   };
-  // one program for every athlete
+  // one program for every athlete (three keeps one apart for each kind of material)
   mat.customProgramCacheKey = () => 'court-feel-body';
   return mat;
 }
