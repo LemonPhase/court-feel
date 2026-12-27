@@ -836,7 +836,7 @@ const soak = await page.evaluate(async (secs) => {
     o.visible = true;
     o.frustumCulled = false;
   });
-  g.post.render(1 / 60);
+  g.post.render();
   for (const [o, visible, frustumCulled] of shown) Object.assign(o, { visible, frustumCulled });
   const before = sample();
   let t = 0;

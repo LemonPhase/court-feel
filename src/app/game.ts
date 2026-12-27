@@ -846,14 +846,11 @@ export class Game implements AiHost {
     const h = this.container.clientHeight;
     // the level's pixel ratio, held under QUALITY.maxPixels for this size of view
     const ratio = pixelRatioFor(QUALITY.levels[this.quality], window.devicePixelRatio, w, h);
-    if (ratio !== this.renderer.getPixelRatio()) {
-      this.renderer.setPixelRatio(ratio);
-      this.post.composer.setPixelRatio(ratio);
-    }
+    if (ratio !== this.renderer.getPixelRatio()) this.renderer.setPixelRatio(ratio);
     this.renderer.setSize(w, h);
-    this.post.setSize(w, h);
-    const pr = this.renderer.getPixelRatio();
-    this.arena.reflection.setSize(w * pr, h * pr);
+    const picture = this.renderer.domElement;
+    this.post.setSize(picture.width, picture.height);
+    this.arena.reflection.setSize(picture.width, picture.height);
     this.rig.resize(w / h);
   }
 
@@ -943,7 +940,7 @@ export class Game implements AiHost {
   renderNow(dt = 1 / 60): void {
     if (this.fx.replaying) {
       this.renderer.info.reset();
-      this.post.render(dt);
+      this.post.render();
       this.freeRetiredArena();
       return;
     }
@@ -1289,7 +1286,7 @@ export class Game implements AiHost {
     this.onFrame?.();
     if (!draw) return;
     this.renderer.info.reset();
-    this.post.render(dt);
+    this.post.render();
     this.freeRetiredArena();
   }
 
@@ -1657,7 +1654,7 @@ export class Game implements AiHost {
     this.lastCharge = charge;
     if (!draw) return;
     this.renderer.info.reset();
-    this.post.render(realDt);
+    this.post.render();
     this.freeRetiredArena();
     if (this.debug.visible) this.debug.update(this.debugInfo());
   }
