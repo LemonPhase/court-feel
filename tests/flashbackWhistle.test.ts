@@ -22,8 +22,9 @@ function effects() {
   const whistle = vi.fn();
   const fx = Object.assign(Object.create(Effects.prototype) as object, {
     g: { events, modeId: 'rally' },
-    audio: { whistle },
+    audio: { whistle, stopCelebration: () => {} },
     whistles: new Set(),
+    celebrations: new Set(),
     replaying: false,
     replay: { rewind: () => {} },
     attempts: { reset: () => {} },

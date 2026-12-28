@@ -276,6 +276,7 @@ const INIT_SCRIPT = `(() => {
         g.events.on('aiContact', (e) => rec.events.push({ t: t(), type: 'aiContact', who: who(e.athlete), kind: e.kind, kmh: Math.round(e.speed * 3.6) }));
         g.events.on('outcome', (o) => rec.events.push({ t: t(), type: 'outcome', kind: o.kind, side: o.side === 1 ? 'home' : 'away',
           winner: o.winner === 1 ? 'home' : 'away', netTouch: o.netTouch || undefined }));
+        g.events.on('bigPoint', (b) => rec.events.push({ t: t(), type: 'bigPoint', kind: b.kind, won: b.won, kmh: Math.round(b.speed * 3.6) }));
         g.events.on('setterCall', (c) => rec.events.push({ t: t(), type: 'setterCall', who: who(c.athlete), call: c.call }));
       } catch (err) {
         rec.error = String(err);

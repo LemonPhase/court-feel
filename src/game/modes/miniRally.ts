@@ -24,6 +24,7 @@ import {
   type CallHitters,
   type PassCall,
 } from '../callRuns';
+import { BigPointWatch, type BigPoint } from '../bigPoint';
 import type { ContactEvent } from '../contact';
 import type { AiHost } from '../brains';
 import type { Outcome } from '../judge';
@@ -77,6 +78,9 @@ export class MiniRally extends Mode {
   /** the jump-serve call is on the screen */
   private jumpCallUp = false;
   protected reason = '';
+  /** which ball is deciding the point, and the big point it made, as the point is called (null: an ordinary one) */
+  private readonly watch = new BigPointWatch();
+  private big: BigPoint | null = null;
   private userTouches = 0;
   /** the routes the user's position calls for themselves (keys 1-5), if it has any */
   protected plays: readonly SetPlay[] | null = null;
@@ -1161,6 +1165,7 @@ export class MiniRally extends Mode {
 
   onContact(ev: ContactEvent): void {
     const g = this.g;
+    this.watch.touch(g.ball.lastTouch, ev.speed);
     if (this.phase === 'serve' && ev.kind === 'serve') {
       this.phase = 'live';
       this.t = 0;
@@ -1199,6 +1204,7 @@ export class MiniRally extends Mode {
                 : o.kind === 'interference'
                   ? 'INTERFERENCE'
                   : 'OUTSIDE ANTENNA';
+    this.big = this.watch.outcome(o, lt);
     this.endPoint(o.winner);
   }
 
@@ -1241,6 +1247,8 @@ export class MiniRally extends Mode {
     this.bumpStreak(mine);
     this.score = this.scoreHome;
     this.announce(mine);
+    if (this.big) g.events.emit('bigPoint', this.big);
+    this.big = null;
     // your own mistake: a tip that you can go back and play it again (#62)
     if (!mine && g.settings.flashbackTip && this.ownMistake()) g.hud.flashTip(MINI_RALLY.flashback.tip);
     this.updateScore();

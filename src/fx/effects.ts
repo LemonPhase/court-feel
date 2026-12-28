@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BALL, FX, type Settings } from '../config';
+import { AUDIO, BALL, FX, type Settings } from '../config';
 import { clamp, clamp01, damp, lerp, smooth01, wrapAngle, yawFromDir } from '../core/mathx';
 import type { Emitter } from '../core/events';
 import type { Input } from '../core/input';
@@ -235,6 +235,9 @@ export class Effects {
   /** the referee's whistles still to come, a moment after a rally is called (on the page's clock) */
   private readonly whistles = new Set<ReturnType<typeof setTimeout>>();
 
+  /** the hall's sounds for a big point still to come (on the page's clock, as the whistles) */
+  private readonly celebrations = new Set<ReturnType<typeof setTimeout>>();
+
   private wire(): void {
     const g = this.g;
     const ev = g.events;
@@ -307,12 +310,24 @@ export class Effects {
       this.whistles.add(id);
     });
     ev.on('point', ({ won, home, away }) => this.replay.addEvent(g.simTime, 'point', { won: won ? 1 : 0, home, away }));
+    ev.on('bigPoint', ({ kind, won }) => {
+      if (!g.settings.bigPointSounds) return;
+      const id = setTimeout(() => {
+        this.celebrations.delete(id);
+        if (!g.inMenu) this.audio.celebrate(kind, won);
+      }, AUDIO.bigPoint.delay * 1000);
+      this.celebrations.add(id);
+    });
     ev.on('crowd', ({ amount, cheer }) => this.audio.crowd(amount, cheer));
     // a flashback: the replays forget what came after, and the ball's trail and its marks on the floor go
     ev.on('flashback', ({ t }) => {
       // (a call of the moment you left is not whistled once you are back)
       for (const id of this.whistles) clearTimeout(id);
       this.whistles.clear();
+      // (nor is its big point celebrated: the ball that won it has not been hit yet)
+      for (const id of this.celebrations) clearTimeout(id);
+      this.celebrations.clear();
+      this.audio.stopCelebration();
       if (this.replaying) this.endReplay();
       this.replay.rewind(t);
       this.replayAt = -1;

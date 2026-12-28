@@ -1855,7 +1855,14 @@ export class Menu {
         ]),
       ],
     );
-    group('sound', 'Sound', [this.sliderRow('Volume', 'volume', percent)]);
+    group('sound', 'Sound', [
+      this.sliderRow('Volume', 'volume', percent),
+      sw(
+        'Big-point sounds',
+        'bigPointSounds',
+        "Mini Rally and Match: the hall's speakers call an ace, a monster block and a mega spike (110 km/h or more). Quieter when it is theirs.",
+      ),
+    ]);
     group('court', 'Court', [
       seg(
         'Net height',

@@ -1239,6 +1239,19 @@ the route you called, and the setter only calls a play that still fits around
 it (call the X as the opposite and they never call the Tandem, whose
 outside would hit the same 2 behind the quick; `PLAYBOOK.minGap`).
 
+### Big points
+
+In the Mini Rally and the Match the hall's speakers celebrate three kinds of point, just after the
+whistle, each with its own music and the announcer's call:
+
+* **ACE**: a serve that wins the point, untouched or shanked.
+* **MONSTER BLOCK**: a block driven straight down on the hitter's side at 40 km/h or more, with nobody getting a hand to it.
+* **MEGA SPIKE**: a clean kill at 110 km/h or more (`BIG_POINT`). Off the block and out does not count.
+
+Theirs count too, quieter: a hall's DJ plays for the home side. After hours has nobody in the gym, so
+nothing sounds there. A rewind cuts it off. Settings, Sound: **Big-point sounds** turns them off. The
+music and the voice are made by code, like every other sound in the game.
+
 ### Replays
 
 A Perfect spike or serve that hits the floor plays back by itself in slow
@@ -1512,7 +1525,7 @@ folder (`import { AI } from '../config'`), which is its [`index.ts`](src/config/
 | [`body.ts`](src/config/body.ts) | `POSITIONS`, `BODY`, `PLAYER` | The simulation: an athlete's body, the positions, the custom body, how it moves, jumps, dives and turns |
 | [`skills.ts`](src/config/skills.ts) | `TIMING`, `SET_LEVEL_IDS`, `SET_LEVELS`, `BLOCK`, `CONTACT`, `SERVE_KINDS`, `SERVE`, `ASSIST`, `PLAYBOOK` | The simulation: the timing windows, the block's hands and how the ball comes off them, what a touch does to the ball, the serves, the plays, what assist does for the body |
 | [`ai.ts`](src/config/ai.ts) | `AI`, `FACETS`, `YOURS_AT_PRO`, `LEVEL_IDS`, `LEVELS` | The brains: how the AI players read, decide and err, as a Pro side plays (and the drills' AI); the levels of play of the Mini Rally and the Match, each a set of overrides of `AI` numbers facet by facet (body, serve, pass, set, attack, block, dig), and the facets your team plays at Pro at every level (pass and dig). Each team carries its own copy (`tuningFor` in `src/core/level.ts`, docs/adr/0018) |
-| [`drills.ts`](src/config/drills.ts) | `SERVE_DRILL`, `COACH_TOSS`, `RUN_UP_GO`, `SET_PICK`, `BLOCK_DRILL`, `FREE_PLAY`, `SETTER_DRILL`, `RECEIVE_DRILL`, `SPIKE_DRILL`, `MINI_RALLY`, `BEST_OF`, `MATCH`, `TUTORIAL` | The drills: each drill's own numbers, the match's rules and rotations, and the lessons' |
+| [`drills.ts`](src/config/drills.ts) | `SERVE_DRILL`, `COACH_TOSS`, `RUN_UP_GO`, `SET_PICK`, `BLOCK_DRILL`, `FREE_PLAY`, `SETTER_DRILL`, `RECEIVE_DRILL`, `SPIKE_DRILL`, `MINI_RALLY`, `BIG_POINT`, `BEST_OF`, `MATCH`, `TUTORIAL` | The drills: each drill's own numbers, the match's rules and rotations, and the lessons' |
 | [`display.ts`](src/config/display.ts) | `CAMERA`, `BALL_LOOK`, `ARENA`, `CHARACTER`, `FX`, `AUDIO` | The display: the camera, the ball, the hall, the athletes, the effects, the sound |
 | [`venues.ts`](src/config/venues.ts) | `VENUES`, `VENUE_IDS` | The display: the five venues, looks and sound, except for the open sky |
 | [`graphics.ts`](src/config/graphics.ts) | `GRAPHICS_SECTIONS`, `GRAPHICS_SECTION_IDS`, `GRAPHICS_PRESETS`, `GRAPHICS_LEVEL_IDS`, `GRAPHICS_LEVEL_LABELS`, `QUALITY`, `FPS_LIMITS`, `FPS_LIMIT_IDS`, `FRAME_PACE`, `PERF_MONITOR`, `PERF_MONITOR_LABELS`, `PERF_MONITOR_IDS` | The app: the sections of the picture and what each choice draws, the graphics levels that fill them in, the frame rate limit, the performance monitor |
@@ -1523,7 +1536,7 @@ Assists: the help level; for hitting, passing and blocking: aim assist, approach
 slow-mo, run-up spot and timing, landing marker; for setting: set difficulty, set ring
 and bar, set slow-mo, auto jump set, set aim assist, set arc and hitter marker,
 hitter spots on the floor, keep my pick; replays, camera shake, graphics (a level, or a choice for each part of the
-picture), the frame rate limit, the performance monitor, volume, the venue, the length of a match (picked under Play), your
+picture), the frame rate limit, the performance monitor, volume, big-point sounds, the venue, the length of a match (picked under Play), your
 hitting hand, and your custom height / vert / spike power per position) are in the pause menu and
 persist in `localStorage`. Camera shake also scales the
 impact FOV punch and camera kick (0 turns them off). Stored settings are

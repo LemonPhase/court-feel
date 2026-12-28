@@ -61,6 +61,8 @@ export interface Settings extends DrillSettings {
   replays: boolean;
   shake: number;
   volume: number;
+  /** the hall's sound for an ace, a monster block and a mega spike (Mini Rally and Match) */
+  bigPointSounds: boolean;
   /**
    * the key hint line at the bottom of the screen. Off by default (2026-11-22: the screen is for
    * the court). Saved before then as `showHints`, which was on for everyone: that is not carried over.
@@ -111,6 +113,7 @@ export const DEFAULT_SETTINGS: Settings = {
   replays: true,
   shake: 1.0,
   volume: AUDIO.master,
+  bigPointSounds: true,
   firstPerson: false,
   keyHints: false,
   touchControls: 'auto',

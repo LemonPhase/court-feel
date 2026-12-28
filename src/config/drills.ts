@@ -17,6 +17,8 @@
 // each stands for a serve in each rotation, the server's eight seconds, and the lengths of a match
 // a player can pick
 //
+// `BIG_POINT`: The points a hall celebrates: how hard a spike or a block has to be
+//
 // `TUTORIAL`: The first-run lesson and the serve lessons: their speeds (together, slow motion), how
 // early cues show, how long the coach's lines stay, tries per rep, where the coach aims a serve and
 // when a float's draw cue comes
@@ -454,6 +456,18 @@ export const MINI_RALLY = {
   slack: 0.6,
   walkBackMax: 1.5,
 } as const;
+
+/**
+ * The points a hall celebrates (src/game/bigPoint.ts; how they sound is `AUDIO.bigPoint`).
+ * `spikeSpeed` (m/s): a clean kill hit this hard or harder is a mega spike: 110 km/h. Picked to be rare,
+ * from the game's own kills (all-AI Mini Rally, about 290 points): about one point in eight at Pro. At
+ * Club the AI's hardest is 108, so there it takes a full swing of the player's. Turned down: 105, one
+ * point in four at Pro (heard that often it is no event), and a speed for each level: 110 is a very hard
+ * ball in any gym. `blockSpeed` (m/s): a block that leaves the hands this fast or faster, and comes
+ * straight down on their floor, is a monster block: 40 km/h. Turned down: every stuff
+ * (`BLOCK.stuffSpeed`, 29 km/h), one point in four at Pro.
+ */
+export const BIG_POINT = { spikeSpeed: 110 / 3.6, blockSpeed: 40 / 3.6 } as const;
 
 /** the lengths of a match a player can pick: one set, best of three, best of five */
 export const BEST_OF = [1, 3, 5] as const;

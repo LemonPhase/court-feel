@@ -452,6 +452,11 @@
       "skill": ["pause-settings"],
       "manual": "Sound: nothing in CI can hear it. Its stored value is validated (settings). A person listens at 0, at the default and at 1."
     },
+    "bigPointSounds": {
+      "unit": ["bigPoint"],
+      "manual": "How the three sounds are to hear, on speakers and on a phone: nothing in CI can hear them.",
+      "note": "The unit tests hold that a big point asks for its sound after the whistle, that a rewind takes it back, and that nothing is asked for with the setting off."
+    },
     "firstPerson": {
       "unit": ["intent"],
       "e2e": ["screenshots"],
@@ -723,6 +728,11 @@
       "trace": ["rally/OH/good"],
       "note": "Measured: with every number of the section moved by 2%, this is the first run of the trace to play differently. Others may too: the comparison explains only the first."
     },
+    "BIG_POINT": {
+      "unit": ["bigPoint"],
+      "manual": "Whether 110 km/h for a spike and 40 km/h for a block are rare enough to stay events, and common enough to be heard: a person plays a set.",
+      "note": "The unit tests hold what is a mega spike and a monster block either side of each number, whatever it is."
+    },
     "ASSIST": {
       "unit": ["defenceForms", "setting"],
       "trace": ["free/OH/good"],
@@ -763,7 +773,9 @@
       "note": "Measured: with every number of the section that is not whole moved by 2%, this is the first run of the trace to play differently. Others may too: the comparison explains only the first."
     },
     "AUDIO": {
-      "manual": "Sound: nothing in CI can hear it, and the trace does not compare what the sound engine is asked for. A person listens."
+      "unit": ["bigPoint"],
+      "manual": "Sound: nothing in CI can hear it, and the trace does not compare what the sound engine is asked for. A person listens.",
+      "note": "The unit tests hold only when a big point's sound comes and that it is over before the next ball is set up."
     },
     "PLAYBOOK": {
       "unit": ["playbook"]

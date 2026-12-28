@@ -1,5 +1,6 @@
 import type { Athlete } from './athlete';
 import type { TouchKind } from './ballEntity';
+import type { BigPoint } from './bigPoint';
 import type { ContactEvent } from './contact';
 import type { Outcome } from './judge';
 import type { MatchReport } from './matchStats';
@@ -39,4 +40,6 @@ export type GameEvents = {
   flashback: { t: number };
   /** a point ended (Mini Rally): ours or theirs, and the score after it (ours first) */
   point: { won: boolean; home: number; away: number };
+  /** ... and it was won by an ace, a monster block or a mega spike (Mini Rally and Match) */
+  bigPoint: BigPoint;
 };

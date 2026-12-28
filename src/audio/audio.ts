@@ -1,4 +1,6 @@
 import { AUDIO } from '../config';
+import type { BigPointKind } from '../game/bigPoint';
+import { callLength, SECOND_WORD, speak } from './announcer';
 
 /**
  * Called words (AudioEngine.shout): pitch contour f0 (start, peak, end Hz), formant
@@ -10,6 +12,8 @@ const SHOUTS = {
   go: { f0: [200, 215, 165], from: [500, 900, 2450], to: [360, 760, 2350], dur: 0.2, breath: 0, gain: 0.24 },
   help: { f0: [210, 235, 175], from: [580, 1750, 2500], to: [400, 1000, 2400], dur: 0.28, breath: 0.05, gain: 0.34 },
 } as const;
+/** the announcer's samples a second: enough for the hiss of an S */
+const CALL_RATE = 24000;
 /** formant sharpness and level (F1 carries the vowel's weight, F2/F3 make it intelligible) */
 const FORMANT_Q = [5, 8, 11];
 const FORMANT_GAIN = [2.2, 1.6, 0.9];
@@ -38,6 +42,10 @@ export class AudioEngine {
   private crowdBed: { gain: GainNode; filter: BiquadFilterNode } | null = null;
   private volume = AUDIO.master;
   private crowdShare = 1;
+  /** the announcer's calls, spoken once and kept (`celebrate`) */
+  private readonly calls = new Map<BigPointKind, AudioBuffer>();
+  /** the hall's speakers while a big point sounds */
+  private readonly speakers: GainNode[] = [];
   private lastSqueak = 0;
   private lastStep = 0;
   muted = false;
@@ -171,6 +179,13 @@ export class AudioEngine {
       this.noise = this.makeNoise(2, false);
       this.pink = this.makeNoise(4, true);
       this.startCrowd();
+      // (spoken now, with the rest of the sounds: at the end of a rally it would cost a frame)
+      for (const kind of ['ace', 'monsterBlock', 'megaSpike'] as const) {
+        const said = speak(kind, CALL_RATE);
+        const buf = ctx.createBuffer(1, said.length, CALL_RATE);
+        buf.getChannelData(0).set(said);
+        this.calls.set(kind, buf);
+      }
     }
   }
 
@@ -759,6 +774,154 @@ export class AudioEngine {
     const t = this.ctx!.currentTime;
     this.tone(t + 0.02, 1318, 1318, 0.5, 0.05, 'sine', 0.6, 0.01);
     this.tone(t + 0.07, 1976, 1976, 0.55, 0.04, 'sine', 0.6, 0.01);
+  }
+
+  // ------------------------------------------------------------ the hall's speakers
+  /** a held chord with an edge to it (saws through a closing filter) */
+  private chord(t: number, notes: readonly number[], dur: number, gain: number, bright: number, dest: AudioNode): void {
+    const ctx = this.ctx!;
+    const lp = ctx.createBiquadFilter();
+    lp.type = 'lowpass';
+    lp.Q.value = 0.9;
+    lp.frequency.setValueAtTime(bright, t);
+    lp.frequency.exponentialRampToValueAtTime(Math.max(120, bright * 0.2), t + dur);
+    lp.connect(dest);
+    // (two saws a hair apart on each note: wide, as a section of brass is)
+    for (const f of notes)
+      for (const off of [0.996, 1.004]) this.tone(t, f * off, f * off, dur, gain / notes.length, 'sawtooth', 0, 0.008, lp);
+  }
+
+  /** a drum the size of a hall: the skin's drop in pitch and the air it moves */
+  private slam(t: number, gain: number, dest: AudioNode): void {
+    this.tone(t, 150, 42, 0.5, gain, 'sine', 0, 0.003, dest);
+    // (an octave up, quieter: a phone's speaker cannot play the drop itself)
+    this.tone(t, 300, 90, 0.22, gain * 0.45, 'triangle', 0, 0.003, dest);
+    this.noiseBurst(t, 0.16, 420, 0.7, gain * 0.9, 'lowpass', 0, dest);
+    this.noiseBurst(t, 0.05, 2300, 0.8, gain * 0.35, 'bandpass', 0, dest);
+  }
+
+  /**
+   * A big point on the hall's speakers: a hit of music with the announcer's call on it, each its own so
+   * it is known before the words are.
+   * - `ace`: a rush of air, then a bright chord that climbs;
+   * - `monsterBlock`: two slams, the second on BLOCK with a low chord and iron in it: a wall coming down;
+   * - `megaSpike`: a drum roll that speeds up into SPIKE, then stabs.
+   * `ours`: the player's team won it. A venue with no crowd has nobody at the desk: nothing sounds.
+   */
+  celebrate(kind: BigPointKind, ours: boolean): void {
+    const B = AUDIO.bigPoint;
+    const level = B.gain * (ours ? 1 : B.theirs) * Math.min(1, this.crowdShare);
+    if (!this.ok || level <= 0) return;
+    this.stopCelebration();
+    const ctx = this.ctx!;
+    const t = ctx.currentTime + 0.01;
+    // the music has the hall's room on it, the voice less, or its words run into each other
+    const music = ctx.createGain();
+    music.connect(this.speaker(t, level, 0.4, 0.3));
+    const voice = this.speaker(t, level, 0.18, 0);
+    const on = SECOND_WORD[kind];
+    if (kind === 'ace') {
+      // (the word waits for the hit to pass: straight after a rush of air, ACE is heard as FACE)
+      const word = t + 0.46;
+      this.duck(music, [t + 0.24], word + callLength(kind));
+      this.whoosh(t, 0.24, 500, 5200, 0.3, music);
+      this.slam(t + 0.24, 0.5, music);
+      [440, 554.4, 659.3, 880].forEach((f, i) => this.tone(t + 0.24 + i * 0.07, f, f, 0.9 - i * 0.07, 0.12, 'triangle', 0, 0.005, music));
+      this.chord(t + 0.24, [220, 277.2, 329.6], 0.9, 0.3, 3200, music);
+      this.noiseBurst(t + 0.24, 0.3, 6500, 0.6, 0.12, 'highpass', 0, music);
+      this.call(kind, word, voice);
+    } else if (kind === 'monsterBlock') {
+      this.duck(music, [t, t + on], t + callLength(kind));
+      this.slam(t, 0.7, music);
+      this.chord(t, [73.4, 110], 0.6, 0.35, 900, music);
+      this.slam(t + on, 1, music);
+      this.chord(t + on, [55, 82.4, 110], 1.1, 0.6, 1500, music);
+      for (const f of [317, 523, 811, 1287]) this.tone(t + on, f, f * 0.995, 0.7, 0.05, 'square', 0, 0.002, music);
+      this.call(kind, t, voice);
+    } else {
+      this.duck(music, [t, t + on], t + callLength(kind));
+      // the roll: each stroke sooner after the last, and harder
+      for (let i = 0; i < 7; i++) {
+        const at = on * Math.sqrt(i / 7);
+        this.tone(t + at, 170 + i * 12, 90, 0.14, 0.16 + i * 0.04, 'triangle', 0, 0.002, music);
+        this.noiseBurst(t + at, 0.05, 1500, 0.8, 0.08 + i * 0.02, 'bandpass', 0, music);
+      }
+      this.slam(t + on, 1, music);
+      for (const [at, dur] of [
+        [0, 0.24],
+        [0.3, 0.12],
+        [0.45, 0.7],
+      ])
+        this.chord(t + on + at, [82.4, 123.5, 164.8, 329.6], dur, 0.5, 2600, music);
+      this.call(kind, t, voice);
+    }
+  }
+
+  /** a fader on the hall's speakers, with its share of the room behind it: what goes through it dies away by `AUDIO.bigPoint.longest` */
+  private speaker(t: number, level: number, room: number, echo: number): GainNode {
+    const longest = AUDIO.bigPoint.longest;
+    const out = this.ctx!.createGain();
+    out.gain.setValueAtTime(level, t);
+    out.gain.setValueAtTime(level, t + longest * 0.8);
+    out.gain.linearRampToValueAtTime(0, t + longest);
+    this.route(out, this.master, room, echo);
+    this.speakers.push(out);
+    return out;
+  }
+
+  /** as a sound desk does it: the music hits at each of `hits`, drops under the voice after it, and comes back at `end` */
+  private duck(music: GainNode, hits: readonly number[], end: number): void {
+    for (const t of hits) {
+      music.gain.setValueAtTime(1, t);
+      music.gain.setValueAtTime(1, t + 0.04);
+      music.gain.linearRampToValueAtTime(0.3, t + 0.1);
+    }
+    music.gain.setValueAtTime(0.3, end);
+    music.gain.linearRampToValueAtTime(0.8, end + 0.1);
+  }
+
+  /** a big point still sounding is cut off (the rally was rewound: it has not been won) */
+  stopCelebration(): void {
+    if (!this.ctx) return;
+    const t = this.ctx.currentTime;
+    for (const out of this.speakers) {
+      out.gain.cancelScheduledValues(t);
+      out.gain.setTargetAtTime(0, t, 0.02);
+    }
+    this.speakers.length = 0;
+  }
+
+  /** the announcer */
+  private call(kind: BigPointKind, t: number, dest: AudioNode): void {
+    const ctx = this.ctx!;
+    const src = ctx.createBufferSource();
+    src.buffer = this.calls.get(kind) ?? null;
+    const low = ctx.createBiquadFilter();
+    low.type = 'highpass';
+    low.frequency.value = 110;
+    const g = ctx.createGain();
+    g.gain.value = 1.3;
+    src.connect(low).connect(g).connect(dest);
+    src.start(t);
+  }
+
+  /** air rushing past, rising: noise through a band that climbs from f0 to f1, loudest at the end */
+  private whoosh(t: number, dur: number, f0: number, f1: number, gain: number, dest: AudioNode): void {
+    const ctx = this.ctx!;
+    const src = ctx.createBufferSource();
+    src.buffer = this.noise;
+    const band = ctx.createBiquadFilter();
+    band.type = 'bandpass';
+    band.Q.value = 1.2;
+    band.frequency.setValueAtTime(f0, t);
+    band.frequency.exponentialRampToValueAtTime(f1, t + dur);
+    const g = ctx.createGain();
+    g.gain.setValueAtTime(0.0001, t);
+    g.gain.exponentialRampToValueAtTime(gain, t + dur);
+    g.gain.exponentialRampToValueAtTime(0.0001, t + dur + 0.06);
+    src.connect(band).connect(g).connect(dest);
+    src.start(t);
+    src.stop(t + dur + 0.1);
   }
 
   // ------------------------------------------------------------ crowd

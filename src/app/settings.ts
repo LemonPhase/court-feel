@@ -40,6 +40,7 @@ const BOOLEAN_SETTINGS: Record<BooleanSettingKey, true> = {
   runUpGuide: true,
   spikeCollar: true,
   replays: true,
+  bigPointSounds: true,
   firstPerson: true,
   keyHints: true,
 };

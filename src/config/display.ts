@@ -1021,4 +1021,12 @@ export const AUDIO = {
    * `over` of the load again.
    */
   setLoad: { f0: 392, f1: 784, gain: 0.035, start: 0.35, over: 0.4 },
+  /**
+   * A big point on the hall's speakers (`BigPointKind`): a hit of music and the announcer's voice.
+   * `delay` (s) after the ball is called, so the floor and the referee's whistle are heard first;
+   * `longest` (s): every one has died away by then, before the next ball is set up
+   * (`MINI_RALLY.timing.dead`). `gain`: the level, over the crowd and under a Perfect spike. `theirs`: the
+   * share of it for the other team's: a hall's DJ plays for the home side. All four our own, not measured.
+   */
+  bigPoint: { delay: 0.6, longest: 2, gain: 0.5, theirs: 0.4 },
 };
