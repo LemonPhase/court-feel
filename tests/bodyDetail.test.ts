@@ -30,6 +30,32 @@ describe('a body at each graphics level', () => {
     expect(medium).toBe(high);
   });
 
+  it('skin stays under the socks and the knee pads all the way round, at every level', () => {
+    // seen from outside, towards the middle of the leg: what is the first thing there?
+    const own = { ...kit, skin: 0xff0000, socks: 0x00ff00, pads: 0x0000ff };
+    for (const l of GRAPHICS_LEVEL_IDS) {
+      const { mesh, bones } = buildRig(1.95, own, undefined, pictureOf(GRAPHICS_PRESETS[l]));
+      const body = new THREE.Mesh(mesh.geometry, new THREE.MeshBasicMaterial());
+      const color = mesh.geometry.attributes.color;
+      const [hip, knee, ankle] = (['thighR', 'shinR', 'footR'] as const).map((n) => bones[n].getWorldPosition(new THREE.Vector3()));
+      const skinAt = (from: THREE.Vector3, to: THREE.Vector3, along: number) => {
+        const c = from.clone().lerp(to, along);
+        return Array.from(
+          { length: 36 },
+          (_, i) => new THREE.Vector3(Math.cos((i * Math.PI) / 18), 0, Math.sin((i * Math.PI) / 18)),
+        ).filter((d) => {
+          const hit = new THREE.Raycaster(c.clone().addScaledVector(d, 0.12), d.clone().negate()).intersectObject(body)[0];
+          return color.getX(hit.face!.a) > 0.9 && color.getY(hit.face!.a) < 0.1;
+        }).length;
+      };
+      for (let t = 0.62; t <= 0.96; t += 0.02) expect(skinAt(knee, ankle, t), `${l}: the sock, ${t.toFixed(2)} down the shin`).toBe(0);
+      for (let t = 0.86; t <= 1; t += 0.02) expect(skinAt(hip, knee, t), `${l}: the pad, ${t.toFixed(2)} down the thigh`).toBe(0);
+      for (let t = 0; t <= 0.14; t += 0.02) expect(skinAt(knee, ankle, t), `${l}: the pad, ${t.toFixed(2)} down the shin`).toBe(0);
+      // (and the bare calf between them is skin: the check sees what it should)
+      expect(skinAt(knee, ankle, 0.4)).toBe(36);
+    }
+  });
+
   it('changes level where it stands, and back to the very same body', () => {
     const rig = buildRig(1.95, kit);
     const before = [...(rig.mesh.geometry.attributes.position.array as Float32Array)];

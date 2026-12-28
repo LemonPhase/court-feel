@@ -158,6 +158,8 @@ export interface Ring {
   uv?: (cs: number, fr: number, p: THREE.Vector3) => readonly [number, number];
   /** start a new smoothing group at this ring (a crease) */
   crease?: boolean;
+  /** a shell over this tube has a ring here too: a coarser body keeps both, or the skin cuts the corner through the cloth */
+  keep?: boolean;
 }
 
 export interface TubeOpts {
@@ -186,14 +188,15 @@ const spow = (v: number, e: number) => (v < 0 ? -1 : 1) * Math.pow(Math.abs(v), 
  */
 const COARSE = { thin: 0.4, rough: 0.3, limb: [5, 3], crisp: [10, 8], cols: 6, rows: 5 } as const;
 
-/** leave out every other ring where the tube only carries on: its ends, creases and colour seams stay */
+/** leave out every other ring where the tube only carries on: its ends, creases, colour seams and the rings marked `keep` stay */
 function everyOther(rings: Ring[]): Ring[] {
   const same = (a: Ring, b: Ring) => a.c.distanceToSquared(b.c) < 1e-9;
   let left = false;
   return rings.filter((r, i) => {
     const p = rings[i - 1];
     const n = rings[i + 1];
-    const plain = p && n && !r.crease && !n.crease && !same(p, r) && !same(n, r) && r.color === p.color && r.color === n.color && !r.uv;
+    const plain =
+      p && n && !r.keep && !r.crease && !n.crease && !same(p, r) && !same(n, r) && r.color === p.color && r.color === n.color && !r.uv;
     left = !!plain && !left;
     return !left;
   });
