@@ -1372,6 +1372,8 @@ contact rules do not know it is there.
   1x. MSAA is always on, because without it the court lines drop out at a
   distance, and no level draws more than a 4K frame. The numbers are in
   `GRAPHICS_SECTIONS` and `GRAPHICS_PRESETS`. F3 shows the level drawn.
+  Every level and every choice is pictured in
+  [docs/screenshots](docs/screenshots/) (`graphics-*.jpg`).
 * **Frame rate limit.** 30, 60 (the default), 120 or Unlimited. The game draws
   every nth refresh of the screen, so the frames stay evenly spaced (on a 144 Hz
   screen, 60 is every second one: 72). The play is worked out at the same steps
