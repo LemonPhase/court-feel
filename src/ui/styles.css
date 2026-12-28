@@ -801,7 +801,7 @@ body.touchmode .pd-hitter .chip { min-height: 44px; }
   .settings-body > .rail { flex: none; }
   .set-main { flex: 1; }
   .rail { position: static; align-self: stretch; flex-direction: row; flex-wrap: wrap; }
-  .rail-btn { padding: 0 12px; }
+  .rail-btn { padding: 0 10px; }
   .set-main { max-width: none; }
 }
 /* a desktop-height window under 1000 px: the pills give up their words before the sections do, least needed

@@ -1913,10 +1913,18 @@ export class Menu {
         'Where the court stands. The court and the net are the same everywhere. Outdoors there is no ceiling.',
       ),
     ]);
+    group('privacy', 'Privacy', [
+      sw(
+        'Anonymous usage stats',
+        'usageStats',
+        'Which drills get played and for how long, how far the lessons are followed, and whether the game fails to run, with the country, device and browser. Nothing says who you are. Off sends nothing.',
+      ),
+    ]);
 
     show(Math.min(this.settingsTab, tabs.length - 1));
 
-    // every group back to the defaults, in two presses (the athlete is not touched)
+    // every group back to the defaults, in two presses (the athlete is not touched, and usage stats that were
+    // switched off stay off: a reset must not start sending again)
     const reset = btn('ghost-btn', 'Reset to defaults');
     let armed = false;
     reset.onclick = () => {
@@ -1926,7 +1934,13 @@ export class Menu {
         return;
       }
       const d = this.cb.defaultSettings();
-      Object.assign(s, { ...d, bodies: s.bodies, hand: s.hand, hitStyles: s.hitStyles });
+      Object.assign(s, {
+        ...d,
+        bodies: s.bodies,
+        hand: s.hand,
+        hitStyles: s.hitStyles,
+        usageStats: s.usageStats,
+      });
       changed();
       this.openSheet('settings');
     };

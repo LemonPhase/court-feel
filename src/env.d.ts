@@ -1,5 +1,7 @@
 /** injected by vite.config.ts at build time */
 declare const __BUILD__: { version: string; commit: string; time: string };
+/** this build was made by Vercel, which serves the script the usage stats need (src/app/usage.ts) */
+declare const __USAGE_STATS__: boolean;
 
 interface ImportMetaEnv {
   /** optional: where client error reports are POSTed (see README, "Error reports"); unset = nothing is sent */

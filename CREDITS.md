@@ -17,6 +17,7 @@ see `package.json`); you may treat the generated assets as CC0.
 | Library | License |
 |---|---|
 | [three.js](https://threejs.org) (incl. `examples/jsm` post-processing) | MIT |
+| [@vercel/analytics](https://github.com/vercel/analytics) (the usage stats) | MIT |
 | [Vite](https://vitejs.dev) | MIT |
 | [TypeScript](https://www.typescriptlang.org) | Apache-2.0 |
 | [Vitest](https://vitest.dev) | MIT |

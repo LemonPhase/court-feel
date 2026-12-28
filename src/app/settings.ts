@@ -43,6 +43,7 @@ const BOOLEAN_SETTINGS: Record<BooleanSettingKey, true> = {
   replays: true,
   firstPerson: true,
   keyHints: true,
+  usageStats: true,
 };
 
 /** the keys each validator in sanitizeSettings handles (exported for the coverage test) */

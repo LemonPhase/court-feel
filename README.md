@@ -1660,14 +1660,15 @@ folder (`import { AI } from '../config'`), which is its [`index.ts`](src/config/
 | [`hitStyles.ts`](src/config/hitStyles.ts) | `HIT_STYLES` | The display: the fifteen ways to hit, five for each position |
 | [`venues.ts`](src/config/venues.ts) | `VENUES`, `VENUE_IDS` | The display: the five venues, looks and sound, except for the open sky |
 | [`graphics.ts`](src/config/graphics.ts) | `GRAPHICS_SECTIONS`, `GRAPHICS_SECTION_IDS`, `GRAPHICS_PRESETS`, `GRAPHICS_LEVEL_IDS`, `GRAPHICS_LEVEL_LABELS`, `QUALITY`, `FPS_LIMITS`, `FPS_LIMIT_IDS`, `FRAME_PACE`, `PERF_MONITOR`, `PERF_MONITOR_LABELS`, `PERF_MONITOR_IDS` | The app: the sections of the picture and what each choice draws, the graphics levels that fill them in, the frame rate limit, the performance monitor |
-| [`app.ts`](src/config/app.ts) | `RESUME`, `DEFAULT_SETTINGS`, `HELP_LEVELS`, `HELP_LEVEL_IDS`, `SETTING_RANGES`, `TOUCH_CONTROL_MODES` | The app: the count back into a live rally, the player's stored settings, and the help levels that set every assist at once |
+| [`app.ts`](src/config/app.ts) | `RESUME`, `USAGE`, `DEFAULT_SETTINGS`, `HELP_LEVELS`, `HELP_LEVEL_IDS`, `SETTING_RANGES`, `TOUCH_CONTROL_MODES` | The app: the count back into a live rally, what the usage stats count as time played, the player's stored settings, and the help levels that set every assist at once |
 
 Player-facing settings (sensitivity, FOV, invert Y, key hints, the flashback tip, net height; under
 Assists: the help level; for hitting, passing and blocking: aim assist, approach assist, spike timing collar, spike
 slow-mo, run-up spot and timing, landing marker; for setting: set difficulty, set ring
 and bar, set slow-mo, auto jump set, set aim assist, set arc and hitter marker,
 hitter spots on the floor, keep my pick; replays, camera shake, graphics (a level, or a choice for each part of the
-picture), the frame rate limit, the performance monitor, volume, the venue, the length of a match (picked under Play), your
+picture), the frame rate limit, the performance monitor, volume, the venue, the length of a match (picked under Play), the
+anonymous usage stats, your
 hitting hand, and your custom height / vert / spike power per position) are in the pause menu and
 persist in `localStorage`. Camera shake also scales the
 impact FOV punch and camera kick (0 turns them off). Stored settings are
@@ -1921,6 +1922,30 @@ a new trace run, or a line `Unchecked: <reason>` that says why no check can hold
   message, stack, build, page path and query, user agent, time and game state
   (mode, position, camera, quality, touch). No personal data. Any endpoint that
   accepts a POST and logs the body works.
+
+## Usage stats
+
+The sites Vercel serves count how the game is used with
+[Vercel Web Analytics](https://vercel.com/docs/analytics), as page views with a made-up path
+([`usage.ts`](src/app/usage.ts)):
+
+| Page | Counted when |
+|---|---|
+| `/`, then `/visit/new` or `/visit/returning` | The game is opened, by a browser it has saved something in before or not |
+| `/play/<drill>` | A drill is played (`spike`, `block`, `receive`, `setter`, `serve`, `free`, `rally`, `match`) |
+| `/lesson/<lesson>/start`, `/step-2`, `/step-3`, `/done`, `/skipped` | A lesson (`spike`, `float`, `jumpFloat`, `jump`) starts, reaches its second and third ball, and ends |
+| `/played/1min`, `/5min`, `/15min` | That much play, menus and pauses left out (`USAGE` in [`app.ts`](src/config/app.ts)) |
+| `/error/webgl`, `/error/startup`, `/error/crash` | The game could not start or had to stop |
+
+* Each is sent once a page load at most. Those names are all the game sends: no
+  scores, no timing, no error text. Vercel adds the country, device, browser and
+  the site a visit came from. It says it uses no third-party cookies and drops
+  a visitor's session after 24 hours.
+* Settings → Privacy → **Anonymous usage stats** turns it off (on by default):
+  then nothing is sent, and Vercel's script is not loaded on the next visit.
+  **Reset to defaults** leaves the switch as it is.
+* Nothing is counted on a dev server, in a build made anywhere but on Vercel, in
+  a browser driven by a script, or from a link with `bot=`.
 
 ## Accessibility
 

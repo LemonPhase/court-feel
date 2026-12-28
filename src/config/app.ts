@@ -3,6 +3,7 @@
 // What each section controls:
 //
 // `RESUME`: The count back into a live rally from the pause menu
+// `USAGE`: What the anonymous usage stats count as time played
 
 import { ASSIST, type SetLevel } from './skills';
 import type { BodyOverride, Hand, PositionId } from './body';
@@ -20,6 +21,17 @@ export const RESUME = {
   countFrom: 3,
   /** how long each number stays up (s, real time): one a second, the pace a referee or a coach counts at */
   stepS: 1,
+};
+
+/** the anonymous usage stats (src/app/usage.ts): time played */
+export const USAGE = {
+  /**
+   * the marks of time played that are counted (minutes, menus and pauses left out). Our own choice: one is
+   * more than a look round, five is a drill practised, fifteen is a session
+   */
+  playedMin: [1, 5, 15],
+  /** a gap between two frames longer than this (s) is not play: a laptop that slept, a page that hung */
+  longestGapS: 1,
 };
 
 /** user-adjustable settings (persisted) */
@@ -84,6 +96,8 @@ export interface Settings extends DrillSettings {
   fpsLimit: FpsLimitId;
   /** how fast the game runs, in the corner (PERF_MONITOR) */
   perfMonitor: PerfMonitorId;
+  /** the anonymous usage stats (src/app/usage.ts): off, nothing is sent. Reset to defaults leaves it as the player set it */
+  usageStats: boolean;
 }
 
 export const DEFAULT_SETTINGS: Settings = {
@@ -128,6 +142,7 @@ export const DEFAULT_SETTINGS: Settings = {
   bestOf: 1,
   // (the screen is for the court)
   perfMonitor: 'off',
+  usageStats: true,
 };
 
 /** how much a player has played games like this: the spike lesson asks first, and each sets every assist (`HELP_LEVELS`) */

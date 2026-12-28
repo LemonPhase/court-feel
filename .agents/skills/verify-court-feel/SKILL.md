@@ -134,7 +134,7 @@ Test hooks. They are not user input. Say so when a proof uses one:
 | Open a sheet | `role=button[name="Settings"]` (start screen and pause menu), `[aria-label^="Athlete:"]` (start screen) |
 | Sheet header | `.sheet-head .ghost-btn` (to the other sheet), `role=button[name="DONE"]`, or the Escape key |
 | Pause menu | `.pause .play-btn` (RESUME), `role=button[name="Restart drill"]`, `role=button[name="Settings"]`, `role=button[name="Quit to menu"]` |
-| Settings tab | `role=tab[name="Camera"]` with `Controls`, `Camera`, `Graphics`, `Assists and hints`, `Sound`, `Court` |
+| Settings tab | `role=tab[name="Camera"]` with `Controls`, `Camera`, `Graphics`, `Assists`, `Sound`, `Court`, `Privacy` |
 | Settings row | `.set-row:has-text("Field of view") input` for a slider, `role=switch[name="Invert Y"]` for an on/off setting, `.set-row:has-text("Net height") .chip:has-text("Women")` for a choice |
 | Athlete sheet | `.pos-card:has(.pos-short:text-is("MB"))` with `OH`, `OPP`, `MB`, `S`, `L`, `role=button[name="Left"]` and `Right`, `.body-set input[data-body="height"]` with `height`, `jump`, `power` |
 | The court | `#app > canvas` |

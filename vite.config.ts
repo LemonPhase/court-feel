@@ -22,6 +22,8 @@ export default defineConfig({
   define: {
     // shown in the menus and on the crash screen, and sent with error reports, so a bug report names its build
     __BUILD__: JSON.stringify({ version: pkg.version, commit: commit(), time: new Date().toISOString() }),
+    // the usage stats' script is only there on a site Vercel serves (its builds set VERCEL_ENV)
+    __USAGE_STATS__: JSON.stringify(!!process.env.VERCEL_ENV),
   },
   build: {
     target: 'es2022',

@@ -8,6 +8,7 @@ import { playbookStorage } from './app/playbook';
 import { usePlaybookStore } from './game/playbook';
 import { Game } from './app/game';
 import { PauseFlow } from './app/pauseFlow';
+import { cameBack, countsHere, UsageStats, vercelSender } from './app/usage';
 import { Menu } from './ui/menu';
 import type { ModeId } from './game/modes/mode';
 import type { PositionId } from './config';
@@ -24,7 +25,10 @@ const app = document.getElementById('app')!;
 const reporter = new ErrorReporter({ build: BUILD_ID, endpoint: import.meta.env.VITE_ERROR_REPORT_URL || undefined });
 window.__errors = reporter;
 let booted = false;
+/** the anonymous usage stats, or null where nobody is counted (or before the settings are read) */
+let usage: UsageStats | null = null;
 const crashScreen = (r: ErrorReport) => {
+  usage?.failed(r.kind, r.message);
   const webgl = r.kind === 'startup' && /webgl/i.test(r.message);
   showCrashScreen(app, {
     title: r.kind === 'startup' ? "Court Feel couldn't start" : 'Something went wrong',
@@ -47,6 +51,12 @@ window.addEventListener('unhandledrejection', (e) => {
 // your plays (start screen, Plays) are kept in this browser
 usePlaybookStore(playbookStorage);
 const settings = loadSettings();
+// before the game is built, so a browser it cannot start in is counted too, and before anything is saved
+if (countsHere({ build: __USAGE_STATS__, webdriver: navigator.webdriver, search: location.search })) {
+  const on = () => settings.usageStats;
+  usage = new UsageStats({ on, send: vercelSender(on) });
+  usage.visit(cameBack(lessonStore()));
+}
 const game = new Game(app, settings, parseVenueParam(location.search), saveSettings);
 window.__court = game;
 // game keys stay with the browser while a menu or the crash screen is up (Tab, Space and the arrows work on its controls)
@@ -224,6 +234,11 @@ game.onFrame = () => {
   routes.update(game.routeView(), game.routesOpen);
   // the free mouse steers: its cursor is not for clicking
   app.classList.toggle('steering', game.input.freeLook);
+  usage?.frame(performance.now() / 1000, {
+    playing: !game.inMenu && !game.paused && !game.stopped,
+    mode: game.modeId,
+    lesson: game.tutorial.active ? { id: game.tutorial.lesson, step: game.tutorial.step } : null,
+  });
 };
 
 /** phones: fullscreen and landscape when the browser allows it (must come from a tap) */
@@ -265,6 +280,7 @@ game.input.onLockedClick = (x, y) => {
 };
 
 game.onTutorialSkipped = (where) => {
+  usage?.lessonEnded(game.tutorial.lesson, 'skipped');
   skipNavAt = performance.now();
   if (where === 'menu') {
     menu.showPause(false);
@@ -279,6 +295,7 @@ game.onTutorialSkipped = (where) => {
 // The drill underneath is paused, with the mouse free for the buttons.
 game.onTutorialDone = (clean, lesson) => {
   if (game.stopped) return;
+  usage?.lessonEnded(lesson, 'done');
   flow.leave();
   game.paused = true;
   // (a lesson begun at the full-speed rep has no record of the reps you drive: nothing to suggest)
