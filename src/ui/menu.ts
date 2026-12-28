@@ -165,8 +165,8 @@ function courtGlyph(id: PositionId, on: boolean): string {
 }
 
 export interface MenuCallbacks {
-  /** the settings a first visit starts with on this device (Settings, Reset) */
-  defaultSettings(): Settings;
+  /** Settings, Reset to defaults: back to what a first visit starts with on this device */
+  resetSettings(): void;
   /** `at`: the place in the rotation picked for the Spike Drill (null: the position's own) */
   play(mode: ModeId, pos: PositionId, at: number | null): void;
   /** the welcome's main button: start the lesson, or carry on from where it was left */
@@ -1917,14 +1917,13 @@ export class Menu {
       sw(
         'Anonymous usage stats',
         'usageStats',
-        'Which drills get played and for how long, how far the lessons are followed, and whether the game fails to run, with the country, device and browser. Nothing says who you are. Off sends nothing.',
+        'Which drills get played and for how long, how far the lessons are followed, whether you have been here before and whether the game fails to run, with the country, device, browser and the site you came from. Nothing says who you are. Off sends nothing.',
       ),
     ]);
 
     show(Math.min(this.settingsTab, tabs.length - 1));
 
-    // every group back to the defaults, in two presses (the athlete is not touched, and usage stats that were
-    // switched off stay off: a reset must not start sending again)
+    // every group back to the defaults, in two presses (`resetSettings`)
     const reset = btn('ghost-btn', 'Reset to defaults');
     let armed = false;
     reset.onclick = () => {
@@ -1933,14 +1932,7 @@ export class Menu {
         reset.textContent = 'Reset every group?';
         return;
       }
-      const d = this.cb.defaultSettings();
-      Object.assign(s, {
-        ...d,
-        bodies: s.bodies,
-        hand: s.hand,
-        hitStyles: s.hitStyles,
-        usageStats: s.usageStats,
-      });
+      this.cb.resetSettings();
       changed();
       this.openSheet('settings');
     };

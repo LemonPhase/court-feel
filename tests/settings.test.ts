@@ -1,8 +1,34 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { DEFAULT_SETTINGS, GRAPHICS_LEVEL_IDS, GRAPHICS_PRESETS, isPositionId, SETTING_RANGES, VENUE_IDS, VENUES } from '../src/config';
 import { parseLaunchParams, parseVenueParam } from '../src/app/launch';
-import { defaultSettings, loadSettings, sanitizeSettings, VALIDATED_KEYS } from '../src/app/settings';
+import { defaultSettings, loadSettings, resetSettings, sanitizeSettings, VALIDATED_KEYS } from '../src/app/settings';
 import { isModeId } from '../src/game/modes/mode';
+
+describe('Reset to defaults', () => {
+  it('puts the settings back and leaves the athlete as they are', () => {
+    const s = {
+      ...defaultSettings(),
+      fov: 95,
+      invertY: true,
+      hand: 'left' as const,
+      hitStyles: { OPP: 'windmill' },
+      bodies: { MB: { height: 2.1, jump: 0.8, power: 1 } },
+    };
+    resetSettings(s, defaultSettings());
+    expect(s).toEqual({
+      ...defaultSettings(),
+      hand: 'left',
+      hitStyles: { OPP: 'windmill' },
+      bodies: { MB: { height: 2.1, jump: 0.8, power: 1 } },
+    });
+  });
+
+  it('never turns the usage stats back on for a player who switched them off', () => {
+    const s = { ...defaultSettings(), usageStats: false };
+    resetSettings(s, defaultSettings());
+    expect(s.usageStats).toBe(false);
+  });
+});
 
 describe('stored settings are validated', () => {
   it('every setting has a validator, and every default lies inside its slider range', () => {

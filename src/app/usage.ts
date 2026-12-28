@@ -20,7 +20,6 @@ import type { Lesson } from '../game/tutorial';
 
 /** the pages, and the only things that are ever sent: a name from the game's own lists, never text from anywhere else */
 export type UsagePage =
-  | '/'
   | `/visit/${'new' | 'returning'}`
   | `/play/${ModeId}`
   | `/lesson/${Lesson}/${'start' | 'step-2' | 'step-3' | 'done' | 'skipped'}`
@@ -52,7 +51,6 @@ export class UsageStats {
 
   /** the game was opened, by a browser that has been here before or not */
   visit(returning: boolean): void {
-    this.page('/');
     this.page(returning ? '/visit/returning' : '/visit/new');
   }
 
@@ -70,7 +68,9 @@ export class UsageStats {
       return;
     }
     this.page(`/lesson/${lesson.id}/start`);
-    if (lesson.step === 2 || lesson.step === 3) this.page(`/lesson/${lesson.id}/step-${lesson.step}`);
+    // the balls before it too: a lesson picked up at its third ball had its second on an earlier visit
+    if (lesson.step >= 2) this.page(`/lesson/${lesson.id}/step-2`);
+    if (lesson.step >= 3) this.page(`/lesson/${lesson.id}/step-3`);
   }
 
   lessonEnded(lesson: Lesson, how: 'done' | 'skipped'): void {
@@ -119,17 +119,20 @@ export function cameBack(store: Pick<Storage, 'length' | 'key'> | null): boolean
 
 /**
  * Sends to Vercel Web Analytics. Its script is loaded with the first page there is to send, so a
- * player who has the switch off never loads it.
+ * player who has the switch off never loads it. `library` is Vercel's own package.
  */
-export function vercelSender(on: () => boolean): (page: UsagePage) => void {
+export function vercelSender(
+  on: () => boolean,
+  library: { inject: typeof inject; pageview: typeof pageview } = { inject, pageview },
+): (page: UsagePage) => void {
   let loaded = false;
   return (page) => {
     if (!loaded) {
       loaded = true;
-      // disableAutoTrack: the visit is sent as a page like the others, not a second time by the script.
+      // disableAutoTrack: by itself the script would also send the page's own address, with what a link has in it.
       // beforeSend: a page still waiting for the script when the switch goes off is dropped
-      inject({ mode: 'production', disableAutoTrack: true, beforeSend: (event) => (on() ? event : null) });
+      library.inject({ mode: 'production', disableAutoTrack: true, beforeSend: (event) => (on() ? event : null) });
     }
-    pageview({ route: page, path: page });
+    library.pageview({ route: page, path: page });
   };
 }

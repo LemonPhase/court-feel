@@ -1931,9 +1931,9 @@ The sites Vercel serves count how the game is used with
 
 | Page | Counted when |
 |---|---|
-| `/`, then `/visit/new` or `/visit/returning` | The game is opened, by a browser it has saved something in before or not |
+| `/visit/new` or `/visit/returning` | The game is opened, by a browser it has saved something in before or not |
 | `/play/<drill>` | A drill is played (`spike`, `block`, `receive`, `setter`, `serve`, `free`, `rally`, `match`) |
-| `/lesson/<lesson>/start`, `/step-2`, `/step-3`, `/done`, `/skipped` | A lesson (`spike`, `float`, `jumpFloat`, `jump`) starts, reaches its second and third ball, and ends |
+| `/lesson/<lesson>/start`, `/step-2`, `/step-3`, `/done`, `/skipped` | A lesson (`spike`, `float`, `jumpFloat`, `jump`) starts, reaches its second and third ball, and ends. One picked up part way counts the balls before it, and one taken again counts like the first time |
 | `/played/1min`, `/5min`, `/15min` | That much play, menus and pauses left out (`USAGE` in [`app.ts`](src/config/app.ts)) |
 | `/error/webgl`, `/error/startup`, `/error/crash` | The game could not start or had to stop |
 
@@ -1942,7 +1942,8 @@ The sites Vercel serves count how the game is used with
   the site a visit came from. It says it uses no third-party cookies and drops
   a visitor's session after 24 hours.
 * Settings → Privacy → **Anonymous usage stats** turns it off (on by default):
-  then nothing is sent, and Vercel's script is not loaded on the next visit.
+  then nothing is sent, and Vercel's script is not loaded on the next visit (in
+  a browser that keeps the setting).
   **Reset to defaults** leaves the switch as it is.
 * Nothing is counted on a dev server, in a build made anywhere but on Vercel, in
   a browser driven by a script, or from a link with `bot=`.

@@ -148,6 +148,14 @@ export function sanitizeSettings(raw: unknown, defaults: Settings = DEFAULT_SETT
   return out;
 }
 
+/**
+ * Settings › Reset to defaults: every group, in place. The athlete is not touched, and usage stats that
+ * were switched off stay off: a reset must not start sending again.
+ */
+export function resetSettings(s: Settings, defaults: Settings): void {
+  Object.assign(s, { ...defaults, bodies: s.bodies, hand: s.hand, hitStyles: s.hitStyles, usageStats: s.usageStats });
+}
+
 export function loadSettings(prefersReducedMotion = systemPrefersReducedMotion()): Settings {
   const defaults = defaultSettings(prefersReducedMotion);
   try {

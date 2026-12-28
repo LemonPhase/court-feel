@@ -2,7 +2,7 @@ import './ui/styles.css';
 import { BUILD_ID } from './core/build';
 import { ErrorReporter, type ErrorReport } from './core/errors';
 import { parseLaunchParams, parseVenueParam } from './app/launch';
-import { defaultSettings, loadSettings, saveSettings, systemPrefersReducedMotion } from './app/settings';
+import { defaultSettings, loadSettings, resetSettings, saveSettings, systemPrefersReducedMotion } from './app/settings';
 import { lessonStore } from './app/lessonStore';
 import { playbookStorage } from './app/playbook';
 import { usePlaybookStore } from './game/playbook';
@@ -52,10 +52,14 @@ window.addEventListener('unhandledrejection', (e) => {
 usePlaybookStore(playbookStorage);
 const settings = loadSettings();
 // before the game is built, so a browser it cannot start in is counted too, and before anything is saved
-if (countsHere({ build: __USAGE_STATS__, webdriver: navigator.webdriver, search: location.search })) {
-  const on = () => settings.usageStats;
-  usage = new UsageStats({ on, send: vercelSender(on) });
-  usage.visit(cameBack(lessonStore()));
+try {
+  if (countsHere({ build: __USAGE_STATS__, webdriver: navigator.webdriver, search: location.search })) {
+    const on = () => settings.usageStats;
+    usage = new UsageStats({ on, send: vercelSender(on) });
+    usage.visit(cameBack(lessonStore()));
+  }
+} catch {
+  /* counting must never stop the game */
 }
 const game = new Game(app, settings, parseVenueParam(location.search), saveSettings);
 window.__court = game;
@@ -121,7 +125,7 @@ function beginTutorial(replay: boolean, lesson: Lesson): void {
 let skipNavAt = 0;
 
 const menu = new Menu(app, settings, {
-  defaultSettings: () => defaultSettings(systemPrefersReducedMotion()),
+  resetSettings: () => resetSettings(settings, defaultSettings(systemPrefersReducedMotion())),
   play(mode, pos, at) {
     if (game.stopped) return;
     game.fx.audio.unlock();

@@ -471,7 +471,7 @@
       "note": "The trace sets third person in every run. The end-to-end run spikes in first person, and the unit test holds that the view a player has chosen reaches the simulation with their hands."
     },
     "usageStats": {
-      "unit": ["usage"],
+      "unit": ["settings", "usage"],
       "skill": ["pause-settings"],
       "manual": "That the pages arrive at Vercel: every check runs a build that counts nobody. A person plays the preview and looks at Web Analytics in the dashboard, with the environment set to Preview."
     },

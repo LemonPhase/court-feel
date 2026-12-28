@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { cameBack, countsHere, UsageStats, type PlayMoment } from '../src/app/usage';
+import { cameBack, countsHere, UsageStats, vercelSender, type PlayMoment } from '../src/app/usage';
 import { DEFAULT_SETTINGS, USAGE } from '../src/config';
 
 /** a counter with its switch, and every page it sent, in order */
@@ -22,13 +22,13 @@ function run(usage: UsageStats, moment: PlayMoment, seconds: number, from = 0): 
 }
 
 describe('usage stats: what is sent', () => {
-  it('a visit is the game itself, then whether this browser has been here before', () => {
+  it('a visit says whether this browser has been here before', () => {
     const first = counter();
     first.usage.visit(false);
-    expect(first.sent).toEqual(['/', '/visit/new']);
+    expect(first.sent).toEqual(['/visit/new']);
     const again = counter();
     again.usage.visit(true);
-    expect(again.sent).toEqual(['/', '/visit/returning']);
+    expect(again.sent).toEqual(['/visit/returning']);
   });
 
   it('a drill is named once a visit, however often it is started, and the menu names none', () => {
@@ -49,6 +49,12 @@ describe('usage stats: what is sent', () => {
     // carrying on into the drill underneath is playing it
     usage.frame(4, drill('spike'));
     expect(sent.at(-1)).toBe('/play/spike');
+  });
+
+  it('a lesson picked up part way counts the balls before it, so no ball is reached by more people than the one before', () => {
+    const { usage, sent } = counter();
+    usage.frame(0, lesson(3));
+    expect(sent).toEqual(['/lesson/spike/start', '/lesson/spike/step-2', '/lesson/spike/step-3']);
   });
 
   it('a serve lesson has its own name, and a skipped one says so', () => {
@@ -120,6 +126,45 @@ describe('usage stats: the switch', () => {
     state.on = true;
     run(usage, drill('rally'), 1, t);
     expect(sent).toEqual(['/play/spike', '/play/rally']);
+  });
+});
+
+describe("usage stats: Vercel's script", () => {
+  /** the library, with what it was asked to do written down */
+  function library() {
+    const injected: Parameters<typeof import('@vercel/analytics').inject>[0][] = [];
+    const viewed: unknown[] = [];
+    return {
+      injected,
+      viewed,
+      inject: (props?: (typeof injected)[number]) => injected.push(props),
+      pageview: (v: unknown) => viewed.push(v),
+    };
+  }
+
+  it('is not loaded until there is a page to send, and then once', () => {
+    const lib = library();
+    const send = vercelSender(() => true, lib);
+    expect(lib.injected).toHaveLength(0);
+    send('/visit/new');
+    send('/play/spike');
+    expect(lib.injected).toHaveLength(1);
+    // it would send the address of the page by itself, and with it whatever a link has in it
+    expect(lib.injected[0]?.disableAutoTrack).toBe(true);
+    expect(lib.viewed).toEqual([
+      { route: '/visit/new', path: '/visit/new' },
+      { route: '/play/spike', path: '/play/spike' },
+    ]);
+  });
+
+  it('drops a page that still waits for the script when the switch goes off', () => {
+    const lib = library();
+    let on = true;
+    vercelSender(() => on, lib)('/visit/new');
+    const event = { type: 'pageview' as const, url: 'https://court.example/visit/new' };
+    expect(lib.injected[0]?.beforeSend?.(event)).toEqual(event);
+    on = false;
+    expect(lib.injected[0]?.beforeSend?.(event)).toBeNull();
   });
 });
 
