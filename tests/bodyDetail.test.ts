@@ -30,30 +30,54 @@ describe('a body at each graphics level', () => {
     expect(medium).toBe(high);
   });
 
-  it('skin stays under the socks and the knee pads all the way round, at every level', () => {
-    // seen from outside, towards the middle of the leg: what is the first thing there?
+  it('skin stays under the socks and the knee pads, standing and with the knee bent, at every level', () => {
     const own = { ...kit, skin: 0xff0000, socks: 0x00ff00, pads: 0x0000ff };
-    for (const l of GRAPHICS_LEVEL_IDS) {
-      const { mesh, bones } = buildRig(1.95, own, undefined, pictureOf(GRAPHICS_PRESETS[l]));
-      const body = new THREE.Mesh(mesh.geometry, new THREE.MeshBasicMaterial());
-      const color = mesh.geometry.attributes.color;
-      const [hip, knee, ankle] = (['thighR', 'shinR', 'footR'] as const).map((n) => bones[n].getWorldPosition(new THREE.Vector3()));
-      const skinAt = (from: THREE.Vector3, to: THREE.Vector3, along: number) => {
-        const c = from.clone().lerp(to, along);
-        return Array.from(
-          { length: 36 },
-          (_, i) => new THREE.Vector3(Math.cos((i * Math.PI) / 18), 0, Math.sin((i * Math.PI) / 18)),
-        ).filter((d) => {
-          const hit = new THREE.Raycaster(c.clone().addScaledVector(d, 0.12), d.clone().negate()).intersectObject(body)[0];
-          return color.getX(hit.face!.a) > 0.9 && color.getY(hit.face!.a) < 0.1;
-        }).length;
-      };
-      for (let t = 0.62; t <= 0.96; t += 0.02) expect(skinAt(knee, ankle, t), `${l}: the sock, ${t.toFixed(2)} down the shin`).toBe(0);
-      for (let t = 0.86; t <= 1; t += 0.02) expect(skinAt(hip, knee, t), `${l}: the pad, ${t.toFixed(2)} down the thigh`).toBe(0);
-      for (let t = 0; t <= 0.14; t += 0.02) expect(skinAt(knee, ankle, t), `${l}: the pad, ${t.toFixed(2)} down the shin`).toBe(0);
-      // (and the bare calf between them is skin: the check sees what it should)
-      expect(skinAt(knee, ankle, 0.4)).toBe(36);
-    }
+    for (const l of ['veryLow', 'low', 'high'] as const)
+      for (const bend of [0, 0.6, 1.2]) {
+        const { mesh, bones } = buildRig(1.95, own, undefined, pictureOf(GRAPHICS_PRESETS[l]));
+        bones.thighR.rotation.x = bend / 2;
+        bones.shinR.rotation.x = -bend;
+        bones.hips.updateMatrixWorld(true);
+        const joints = [bones.thighR, bones.shinR, bones.footR];
+        const [hip, knee, ankle] = joints.map((b) => b.getWorldPosition(new THREE.Vector3()));
+        // the right leg as it is drawn in this pose
+        const { position, color, skinIndex } = mesh.geometry.attributes;
+        const at = Array.from({ length: position.count }, (_, i) =>
+          mesh.applyBoneTransform(i, new THREE.Vector3().fromBufferAttribute(position, i)),
+        );
+        const legs = new Set(joints.map((b) => mesh.skeleton.bones.indexOf(b)));
+        const all = [...mesh.geometry.index!.array];
+        const faces = all.flatMap((v, k) => (k % 3 === 0 && legs.has(skinIndex.getX(v)) ? [all.slice(k, k + 3)] : []));
+        /** from how many of 36 sides skin is the first thing seen, looking at the middle of the leg; `behind`: from the back too */
+        const skinAt = (from: THREE.Vector3, to: THREE.Vector3, along: number, behind: boolean) => {
+          const c = from.clone().lerp(to, along);
+          const side = new THREE.Vector3(1, 0, 0);
+          const front = new THREE.Vector3().crossVectors(side, to.clone().sub(from)).normalize();
+          const sides = Array.from({ length: 36 }, (_, i) => (i * Math.PI) / 18).filter((a) => behind || Math.sin(a) > -0.7);
+          return sides.filter((a) => {
+            const d = side.clone().multiplyScalar(Math.cos(a)).addScaledVector(front, Math.sin(a));
+            const ray = new THREE.Ray(c.clone().addScaledVector(d, 0.1), d.clone().negate());
+            let near = Infinity;
+            let first = -1;
+            for (const [i, j, k] of faces) {
+              const hit = ray.intersectTriangle(at[i], at[j], at[k], true, new THREE.Vector3());
+              const far = hit ? hit.distanceTo(ray.origin) : Infinity;
+              if (far < near) [near, first] = [far, i];
+            }
+            return color.getX(first) > 0.9 && color.getY(first) < 0.1;
+          }).length;
+        };
+        const where = `${l}, bent ${bend}`;
+        for (let t = 0.62; t <= 0.96; t += 0.04)
+          expect(skinAt(knee, ankle, t, true), `${where}: the sock, ${t.toFixed(2)} down the shin`).toBe(0);
+        // (behind a bent knee the calf is in front of the pad)
+        for (let t = 0.86; t <= 1; t += 0.02)
+          expect(skinAt(hip, knee, t, !bend), `${where}: the pad, ${t.toFixed(2)} down the thigh`).toBe(0);
+        for (let t = 0; t <= 0.14; t += 0.02)
+          expect(skinAt(knee, ankle, t, !bend), `${where}: the pad, ${t.toFixed(2)} down the shin`).toBe(0);
+        // (and the bare calf between them is skin: the check sees what it should)
+        expect(skinAt(knee, ankle, 0.4, true)).toBe(36);
+      }
   });
 
   it('changes level where it stands, and back to the very same body', () => {

@@ -96,19 +96,20 @@ export function sculptBody(
     // ---- skin, from under the shorts to the ankle
     b.roughness = ROUGH.skin;
     b.newGroup();
+    // (`keep`: where the knee pad and the sock over it have their rings)
     const leg: Ring[] = [
       // (starts just above the hem: higher up, under the part of the shorts that bends with the hip, it would poke through)
       ring(th(0.38), 0.0456, 0.0484, 0.0474, skin, [[T, 1]]),
       ring(th(0.5), 0.0435, 0.047, 0.0445, skin, [[T, 1]]),
       ring(th(0.7), 0.038, 0.0405, 0.0385, skin, [[T, 1]]),
-      ring(th(0.84), 0.0338, 0.0345, 0.0335, skin, kneeW(0.92)),
+      ring(th(0.84), 0.0338, 0.0345, 0.0335, skin, kneeW(0.92), { keep: true }),
       ring(th(0.93), 0.0318, 0.0335, 0.031, skin, kneeW(0.74)),
-      ring(th(1.0), 0.031, 0.0338, 0.0292, skin, kneeW(0.5)),
+      ring(th(1.0), 0.031, 0.0338, 0.0292, skin, kneeW(0.5), { keep: true }),
       ring(sh(0.07), 0.0298, 0.0315, 0.03, skin, kneeW(0.26)),
-      ring(sh(0.16), 0.0292, 0.0282, 0.0338, skin, kneeW(0.08)),
+      ring(sh(0.16), 0.0292, 0.0282, 0.0338, skin, kneeW(0.08), { keep: true }),
       ring(sh(0.3), 0.0288, 0.0264, 0.0382, skin, [[S, 1]]),
       ring(sh(0.46), 0.0255, 0.0242, 0.0335, skin, [[S, 1]]),
-      ring(sh(0.64), 0.021, 0.0214, 0.0246, skin, [[S, 1]]),
+      ring(sh(0.64), 0.021, 0.0214, 0.0246, skin, [[S, 1]], { keep: true }),
       ring(sh(0.84), 0.018, 0.0192, 0.02, skin, [[S, 1]], { keep: true }),
       ring(sh(1.0), 0.0176, 0.019, 0.0202, skin, [
         [S, 0.6],
