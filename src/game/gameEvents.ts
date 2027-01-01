@@ -3,6 +3,7 @@ import type { TouchKind } from './ballEntity';
 import type { ContactEvent } from './contact';
 import type { Outcome } from './judge';
 import type { MatchReport } from './matchStats';
+import type { RefereeCall } from './refereeCall';
 
 /**
  * What a game announces while it plays, by name. The simulation is where almost all of it happens;
@@ -37,6 +38,13 @@ export type GameEvents = {
   matchEnd: MatchReport;
   /** the game went back to an earlier moment (take that ball again, #62): the clock is at `t` again */
   flashback: { t: number };
+  /** both teams are ready and the first referee whistles for the serve, `side`'s (FIVB 12.3) */
+  serveWhistle: { side: 1 | -1 };
+  /**
+   * A rally is called: what for, and whose (`RefereeCall`), once for each. `over`: it was the last of
+   * a set (or of the match); `changeCourts`: the teams change ends after it. Said before `point`.
+   */
+  call: RefereeCall & { over: boolean; changeCourts: boolean };
   /** a point ended (Mini Rally): ours or theirs, and the score after it (ours first) */
   point: { won: boolean; home: number; away: number };
 };

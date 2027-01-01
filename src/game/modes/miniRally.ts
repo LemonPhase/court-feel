@@ -44,6 +44,7 @@ import type { GuideMark, RingMark } from './markers';
 import { guideSpot, RunCue, runRings } from '../runCue';
 import type { V3 } from '../../physics/ball';
 import { Mode } from './mode';
+import { faultCall, RallyRecord, type RefereeCall } from '../refereeCall';
 
 export type Phase = 'prepare' | 'serve' | 'live' | 'dead';
 
@@ -80,6 +81,10 @@ export class MiniRally extends Mode {
   /** the jump-serve call is on the screen */
   private jumpCallUp = false;
   protected reason = '';
+  override readonly refereed = true;
+  /** the rally as the referees have it in mind, and the call that is ending it */
+  private readonly rallyRecord = new RallyRecord();
+  private called: RefereeCall | null = null;
   private userTouches = 0;
   /** the routes the user's position calls for themselves (keys 1-5), if it has any */
   protected plays: readonly SetPlay[] | null = null;
@@ -1017,6 +1022,7 @@ export class MiniRally extends Mode {
     this.home.autoHelp = g.settings.autoHelp;
     this.home.step();
     this.away.step();
+    this.rallyRecord.see(g.ball.lastTouch);
     // "your ball" cue (once per ball), also for the second ball when the user backs up the setter
     const backup = this.yourBackupSet;
     const yours = this.home.receiver === g.me || backup || this.yourFreeBall;
@@ -1085,6 +1091,8 @@ export class MiniRally extends Mode {
           this.phase = 'serve';
           this.t = 0;
           this.tossAfter = g.ball.lastLaunchT;
+          this.rallyRecord.clear();
+          g.events.emit('serveWhistle', { side: this.servingSide });
           this.startServe();
         }
         break;
@@ -1095,20 +1103,25 @@ export class MiniRally extends Mode {
         // service fault (the serving team played its own serve) and four-touch fault (FIVB rule 9.1)
         for (const team of [this.home, this.away]) {
           if (team.serveFault) {
-            this.reason = 'SERVE FAULT';
-            this.endPoint(-team.side as 1 | -1);
+            this.blow(faultCall('SERVE FAULT', team.side));
             return;
           }
           if (team.touches > MINI_RALLY.maxTouches) {
-            this.reason = 'FOUR TOUCHES';
-            this.endPoint(-team.side as 1 | -1);
+            this.blow(faultCall('FOUR TOUCHES', team.side));
             return;
           }
         }
+        // nobody hits the ball twice in a row (9.1.1; a fourth hit is FOUR TOUCHES, whoever's: guidelines 28.14)
+        const { twice } = this.rallyRecord;
+        if (twice) {
+          this.blow(faultCall('DOUBLE CONTACT', twice.side, twice));
+          return;
+        }
         // a rally has no time limit: it ends on a fault, the judge's call, or a ball that has come to rest
         if (g.ball.state.rest && this.t > T.rest) {
-          this.reason = 'BALL DOWN';
-          this.endPoint(g.ball.pos.z > 0 ? -1 : 1);
+          const side = g.ball.pos.z > 0 ? 1 : -1;
+          const { x, z } = g.ball.pos;
+          this.blow(this.rallyRecord.call({ kind: 'in', side, x, z, winner: -side as 1 | -1, netTouch: false }, g.refSide));
         }
         break;
       }
@@ -1172,6 +1185,7 @@ export class MiniRally extends Mode {
 
   onContact(ev: ContactEvent): void {
     const g = this.g;
+    this.rallyRecord.see(g.ball.lastTouch);
     if (this.phase === 'serve' && ev.kind === 'serve') {
       this.phase = 'live';
       this.t = 0;
@@ -1179,38 +1193,14 @@ export class MiniRally extends Mode {
     }
     if (ev.athlete === g.me && ev.grade !== 'Miss') this.userTouches++;
     // a set held too long: the referee calls a lift, the point is theirs; so is a block of their serve
-    if (this.phase === 'live' && ev.fault) {
-      this.reason = ev.fault === 'lift' ? 'LIFT' : 'BLOCKED THE SERVE';
-      this.endPoint(-ev.athlete.side as 1 | -1);
-    }
+    if (this.phase === 'live' && ev.fault)
+      this.blow(faultCall(ev.fault === 'lift' ? 'LIFT' : 'BLOCKED THE SERVE', ev.athlete.side, ev.athlete));
   }
 
   onOutcome(o: Outcome): void {
     if (this.phase !== 'live') return;
-    const lt = this.g.ball.lastTouch;
-    const by = lt?.athlete;
-    // a serve that hit the net and never made it over (dropped back, or slid under it)
-    if (lt?.kind === 'serve' && o.netTouch && (o.kind === 'under-net' || (o.kind === 'in' && o.side === lt.side)))
-      this.reason = 'SERVE IN THE NET';
-    else if (o.kind === 'in') {
-      if (lt?.kind === 'serve' && o.side !== lt.side) this.reason = 'ACE';
-      else if (lt?.kind === 'block' && o.side !== lt.side) this.reason = lt.joust ? 'JOUST' : 'BLOCKED';
-      else if ((lt?.kind === 'spike' || lt?.kind === 'tip') && o.side !== lt.side) this.reason = by?.isUser ? 'YOUR KILL' : 'KILL';
-      else this.reason = 'BALL DOWN';
-    } else
-      this.reason =
-        o.kind === 'out'
-          ? 'OUT'
-          : o.kind === 'antenna'
-            ? 'ANTENNA'
-            : o.kind === 'under-net'
-              ? 'UNDER THE NET'
-              : o.kind === 'their-space'
-                ? 'IN THEIR SPACE'
-                : o.kind === 'interference'
-                  ? 'INTERFERENCE'
-                  : 'OUTSIDE ANTENNA';
-    this.endPoint(o.winner);
+    this.rallyRecord.see(this.g.ball.lastTouch);
+    this.blow(this.rallyRecord.call(o, this.g.refSide));
   }
 
   /** the point is `winner`'s: the score, and who serves next (the winner) */
@@ -1234,6 +1224,19 @@ export class MiniRally extends Mode {
     g.crowd(mine ? (this.reason === 'YOUR KILL' ? C.yourKill : C.yours) : C.theirs, mine);
   }
 
+  /** the point just counted ended a set, and the teams change ends after it (a match) */
+  protected get pointEnds(): { over: boolean; changeCourts: boolean } {
+    return { over: false, changeCourts: false };
+  }
+
+  /** a referee blows: the rally is over, for what the call says. The first whistle is the only one */
+  protected blow(call: RefereeCall): void {
+    if (this.phase === 'dead') return;
+    this.reason = call.words;
+    this.called = call;
+    this.endPoint(call.winner);
+  }
+
   protected endPoint(winner: 1 | -1): void {
     const g = this.g;
     if (this.phase === 'dead') return;
@@ -1247,6 +1250,8 @@ export class MiniRally extends Mode {
     this.setterCalls.nextBall(g.settings.keepSetPick);
     this.count(winner);
     const [home, away] = this.pointScore();
+    if (this.called) g.events.emit('call', { ...this.called, ...this.pointEnds });
+    this.called = null;
     g.events.emit('point', { won: winner === 1, home, away });
     this.reps++;
     const mine = winner === 1;

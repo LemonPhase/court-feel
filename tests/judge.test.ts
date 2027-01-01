@@ -43,6 +43,37 @@ function watch(x: number, y: number, z: number, side: Side, kind: TouchKind = 'p
   };
 }
 
+describe('the line judge, at the lines (8.3, 8.4.1)', () => {
+  /** how a ball of ours comes down `past` m beyond their sideline (or end line), at `speed` m/s */
+  const lands = (past: number, speed: number, end = false) => {
+    const b = watch(0, 3, 0.5, 1, 'spike');
+    b.to(0, 3, -0.5);
+    const at = end ? { x: 1, z: -COURT.halfLength - past } : { x: COURT.halfWidth + past, z: -5 };
+    return b.to(at.x, R, at.z, [{ kind: 'floor', ...at, y: R, impact: speed }])!.kind;
+  };
+
+  it('a ball that catches the line with its edge is in: its middle may be a few centimetres past it', () => {
+    for (const end of [false, true]) {
+      expect(lands(0.02, 9, end)).toBe('in');
+      expect(lands(0.06, 9, end)).toBe('in');
+      expect(lands(0.1, 9, end)).toBe('out');
+    }
+  });
+
+  it('a hard ball is pressed flatter, and reaches a line a slow one misses; never one further off than the ball is wide', () => {
+    expect(lands(0.06, 12)).toBe('in');
+    expect(lands(0.06, 2)).toBe('out');
+    expect(lands(R + 0.001, 40)).toBe('out');
+  });
+
+  it('off both lines at the corner, it is the corner it has to reach', () => {
+    const b = watch(0, 3, 0.5, 1, 'spike');
+    b.to(0, 3, -0.5);
+    const at = { x: COURT.halfWidth + 0.06, z: -COURT.halfLength - 0.06 };
+    expect(b.to(at.x, R, at.z, [{ kind: 'floor', ...at, y: R, impact: 9 }])!.kind).toBe('out');
+  });
+});
+
 describe('the line judge, outside the antennae', () => {
   it('a pass shanked metres wide of the antenna is called out where it lands, not antenna', () => {
     const b = watch(6.5, 2.0, 0.4, 1);

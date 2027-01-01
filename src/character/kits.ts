@@ -34,3 +34,26 @@ export function makeKit(team: 0 | 1, libero: boolean, seed: number): Kit {
     tape: rng.pick([0, 0, 1, 2, 0] as const),
   };
 }
+
+/**
+ * A referee's clothes, as the referees wear them in the photographs of the FIVB Official Volleyball
+ * Rules 2025-2028: a navy polo with white shoulders, sleeves and collar, long dark trousers, dark
+ * shoes. Neither team's colours. The badges and the maker's marks are left out: they are not ours.
+ */
+export function refereeKit(seed: number): Kit {
+  return {
+    ...makeKit(0, false, seed),
+    outfit: 'referee',
+    jersey: 0x17264d,
+    // (off white: the hall's lights make a white one glow)
+    jerseyTrim: 0xc9ced6,
+    shorts: 0x12161f,
+    shoes: 0x22262f,
+    sole: 0x3a3f4a,
+    shoeAccent: 0x2b303b,
+    hair: [0x2e1c10, 0x16100a][seed % 2],
+    hairStyle: seed === 1 ? 0 : 2,
+    build: seed === 1 ? 1.04 : 0.97,
+    tape: 0,
+  };
+}

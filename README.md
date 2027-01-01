@@ -863,6 +863,28 @@ screen show them. Only your player uses them; AI players keep the defaults.
    yours or theirs, stays yours, and so does one nobody reaches. It is judged
    once; H still calls it any time.
 
+   **Two referees** work the Mini Rally and the Match, by the FIVB Official
+   Volleyball Rules 2025-2028 and the official hand signals (Diagram 11). They
+   are never wrong, so there is no challenge. The first stands on the stand,
+   eyes half a metre over the net, and whistles for every serve with an arm
+   swept across from the server's side: no whistle, no serve. When the ball is
+   dead one of them blows, never both, and the banner says the call (**ACE**,
+   **KILL**, **BLOCK OUT**, **BLOCKED**, **OUT**, **INTO THE NET**...): the
+   first shows the team to serve, then the fault, then the player if it was
+   somebody's. The second works the floor by the other post: on the receivers'
+   side for the serve, then on the blockers' side of the net, walking across in
+   three strides each time the ball does and standing still for the attack, to
+   see the net and the centre line. A fault that is
+   theirs to call they show first, from the side it was made on, and then both
+   show the team to serve. The net height setting moves the stand. Your own
+   team's ball that comes down out on your side, a set nobody got to or a shanked
+   pass, is shown as "ball touched" (the last touch was yours) and the banner says
+   off what: **OUT OFF THE SET**. Only a ball off the block is **BLOCK OUT**.
+   A joust says **JOUST**, and one that goes out is the fault of the team across
+   from where it lands (**OUT OFF THE JOUST**).
+   Nobody may hit the ball twice in a row: **DOUBLE CONTACT** (your own block
+   is not a hit).
+
 8. **Match** — the Mini Rally played by the rules of the sport. Pick the length
    under Play: one set, best of three or best of five. A set is won at 25 with
    two clear, the deciding set at 15; who serves first is tossed for, and the
@@ -1654,7 +1676,7 @@ folder (`import { AI } from '../config'`), which is its [`index.ts`](src/config/
 | [`skills.ts`](src/config/skills.ts) | `TIMING`, `SET_LEVEL_IDS`, `SET_LEVELS`, `BLOCK`, `CONTACT`, `SERVE_KINDS`, `SERVE`, `ASSIST`, `PLAYBOOK` | The simulation: the timing windows, the block's hands and how the ball comes off them, what a touch does to the ball, the serves, the plays, what assist does for the body |
 | [`ai.ts`](src/config/ai.ts) | `AI`, `FACETS`, `YOURS_AT_PRO`, `LEVEL_IDS`, `LEVELS` | The brains: how the AI players read, decide and err, as a Pro side plays (and the drills' AI); the levels of play of the Mini Rally and the Match, each a set of overrides of `AI` numbers facet by facet (body, serve, pass, set, attack, block, dig), and the facets your team plays at Pro at every level (pass and dig). Each team carries its own copy (`tuningFor` in `src/core/level.ts`, docs/adr/0018) |
 | [`drills.ts`](src/config/drills.ts) | `SERVE_DRILL`, `COACH_TOSS`, `RUN_UP_GO`, `SET_PICK`, `BLOCK_DRILL`, `FREE_PLAY`, `SETTER_DRILL`, `RECEIVE_DRILL`, `SPIKE_DRILL`, `MINI_RALLY`, `BEST_OF`, `MATCH`, `TUTORIAL` | The drills: each drill's own numbers, the match's rules and rotations, and the lessons' |
-| [`display.ts`](src/config/display.ts) | `CAMERA`, `BALL_LOOK`, `ARENA`, `CHARACTER`, `FX`, `AUDIO` | The display: the camera, the ball, the hall, the athletes, the effects, the sound |
+| [`display.ts`](src/config/display.ts) | `CAMERA`, `BALL_LOOK`, `ARENA`, `CHARACTER`, `FX`, `AUDIO`, `REFEREE` | The display: the camera, the ball, the hall, the athletes, the effects, the sound, the two referees |
 | [`serveForm.ts`](src/config/serveForm.ts) | `SERVE_FORM` | The display: how a serve is drawn: the steps, the trunk, the arms, the landing, and how servers differ |
 | [`hitForm.ts`](src/config/hitForm.ts) | `HIT_FORM`, `HIT_DEFAULTS` | The display: how every hit is drawn: the steps, the plant, the order of the body, the landing, a middle by its set, a hitter not set |
 | [`hitStyles.ts`](src/config/hitStyles.ts) | `HIT_STYLES` | The display: the fifteen ways to hit, five for each position |

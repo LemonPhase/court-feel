@@ -1,7 +1,7 @@
 import * as THREE from 'three';
 import { clamp01, smoothstep } from '../core/mathx';
 import { FINGER_JOINT, FINGER_ROOT, FINGERS, THUMB_JOINT, THUMB_RADII, thumbPath } from './hand';
-import { FACE, faceUV, numberUV } from './kitTexture';
+import { FACE, faceUV, NUMBER_EXTENT, numberUV } from './kitTexture';
 import { MeshBuilder, radial, tube, type Ring, type Weights } from './meshBuilder';
 import type { RigDims } from '../game/proportions';
 import type { BoneName, Kit } from './rig';
@@ -42,6 +42,7 @@ export function sculptBody(
   const pads = C(kit.pads);
   const hair = C(kit.hair);
   const b = new MeshBuilder(fine);
+  const referee = kit.outfit === 'referee';
 
   const Hi = idx('hips');
   const Sp = idx('spine');
@@ -93,66 +94,68 @@ export function sculptBody(
       [S, 1 - kT],
     ];
 
-    // ---- skin, from under the shorts to the ankle
-    b.roughness = ROUGH.skin;
-    b.newGroup();
-    // (`keep`: where the knee pad and the sock over it have their rings)
-    const leg: Ring[] = [
-      // (starts just above the hem: higher up, under the part of the shorts that bends with the hip, it would poke through)
-      ring(th(0.38), 0.0456, 0.0484, 0.0474, skin, [[T, 1]]),
-      ring(th(0.5), 0.0435, 0.047, 0.0445, skin, [[T, 1]]),
-      ring(th(0.7), 0.038, 0.0405, 0.0385, skin, [[T, 1]]),
-      ring(th(0.84), 0.0338, 0.0345, 0.0335, skin, kneeW(0.92), { keep: true }),
-      ring(th(0.93), 0.0318, 0.0335, 0.031, skin, kneeW(0.74)),
-      ring(th(1.0), 0.031, 0.0338, 0.0292, skin, kneeW(0.5), { keep: true }),
-      ring(sh(0.07), 0.0298, 0.0315, 0.03, skin, kneeW(0.26)),
-      ring(sh(0.16), 0.0292, 0.0282, 0.0338, skin, kneeW(0.08), { keep: true }),
-      ring(sh(0.3), 0.0288, 0.0264, 0.0382, skin, [[S, 1]]),
-      ring(sh(0.46), 0.0255, 0.0242, 0.0335, skin, [[S, 1]]),
-      ring(sh(0.64), 0.021, 0.0214, 0.0246, skin, [[S, 1]], { keep: true }),
-      ring(sh(0.84), 0.018, 0.0192, 0.02, skin, [[S, 1]], { keep: true }),
-      ring(sh(1.0), 0.0176, 0.019, 0.0202, skin, [
-        [S, 0.6],
-        [F, 0.4],
-      ]),
-    ];
-    tube(b, leg, 16);
+    if (!referee) {
+      // ---- skin, from under the shorts to the ankle
+      b.roughness = ROUGH.skin;
+      b.newGroup();
+      // (`keep`: where the knee pad and the sock over it have their rings)
+      const leg: Ring[] = [
+        // (starts just above the hem: higher up, under the part of the shorts that bends with the hip, it would poke through)
+        ring(th(0.38), 0.0456, 0.0484, 0.0474, skin, [[T, 1]]),
+        ring(th(0.5), 0.0435, 0.047, 0.0445, skin, [[T, 1]]),
+        ring(th(0.7), 0.038, 0.0405, 0.0385, skin, [[T, 1]]),
+        ring(th(0.84), 0.0338, 0.0345, 0.0335, skin, kneeW(0.92), { keep: true }),
+        ring(th(0.93), 0.0318, 0.0335, 0.031, skin, kneeW(0.74)),
+        ring(th(1.0), 0.031, 0.0338, 0.0292, skin, kneeW(0.5), { keep: true }),
+        ring(sh(0.07), 0.0298, 0.0315, 0.03, skin, kneeW(0.26)),
+        ring(sh(0.16), 0.0292, 0.0282, 0.0338, skin, kneeW(0.08), { keep: true }),
+        ring(sh(0.3), 0.0288, 0.0264, 0.0382, skin, [[S, 1]]),
+        ring(sh(0.46), 0.0255, 0.0242, 0.0335, skin, [[S, 1]]),
+        ring(sh(0.64), 0.021, 0.0214, 0.0246, skin, [[S, 1]], { keep: true }),
+        ring(sh(0.84), 0.018, 0.0192, 0.02, skin, [[S, 1]], { keep: true }),
+        ring(sh(1.0), 0.0176, 0.019, 0.0202, skin, [
+          [S, 0.6],
+          [F, 0.4],
+        ]),
+      ];
+      tube(b, leg, 16);
 
-    // ---- knee pad: a sleeve with a thicker front
-    b.roughness = ROUGH.pad;
-    b.newGroup();
-    const padRings = [leg[3], leg[4], leg[5], leg[6], leg[7]].map((r, i) =>
-      grown(r, 0.0042, { color: pads, rf: r.rf + (0.0042 + [0.002, 0.0065, 0.0085, 0.0065, 0.002][i]) * H }),
-    );
-    tube(
-      b,
-      [
-        grown(padRings[0], -0.0045),
-        padRings[0],
-        { ...padRings[0], crease: true },
-        ...padRings.slice(1),
-        { ...padRings[4], crease: true },
-        grown(padRings[4], -0.0045),
-      ],
-      16,
-    );
+      // ---- knee pad: a sleeve with a thicker front
+      b.roughness = ROUGH.pad;
+      b.newGroup();
+      const padRings = [leg[3], leg[4], leg[5], leg[6], leg[7]].map((r, i) =>
+        grown(r, 0.0042, { color: pads, rf: r.rf + (0.0042 + [0.002, 0.0065, 0.0085, 0.0065, 0.002][i]) * H }),
+      );
+      tube(
+        b,
+        [
+          grown(padRings[0], -0.0045),
+          padRings[0],
+          { ...padRings[0], crease: true },
+          ...padRings.slice(1),
+          { ...padRings[4], crease: true },
+          grown(padRings[4], -0.0045),
+        ],
+        16,
+      );
 
-    // ---- sock: over the calf to the shoe
-    b.roughness = ROUGH.cloth;
-    b.newGroup();
-    const sockTop = ring(sh(0.6), 0.0222, 0.0222, 0.0266, socks, [[S, 1]]);
-    tube(
-      b,
-      [
-        grown(sockTop, -0.0026),
-        grown(sockTop, 0.0012),
-        grown(sockTop, 0.0012, { crease: true }),
-        grown(ring(sh(0.63), 0.0213, 0.0216, 0.025, socks, [[S, 1]]), 0.0018),
-        grown(leg[11], 0.0018, { color: socks }),
-        grown(leg[12], 0.0018, { color: socks }),
-      ],
-      16,
-    );
+      // ---- sock: over the calf to the shoe
+      b.roughness = ROUGH.cloth;
+      b.newGroup();
+      const sockTop = ring(sh(0.6), 0.0222, 0.0222, 0.0266, socks, [[S, 1]]);
+      tube(
+        b,
+        [
+          grown(sockTop, -0.0026),
+          grown(sockTop, 0.0012),
+          grown(sockTop, 0.0012, { crease: true }),
+          grown(ring(sh(0.63), 0.0213, 0.0216, 0.025, socks, [[S, 1]]), 0.0018),
+          grown(leg[11], 0.0018, { color: socks }),
+          grown(leg[12], 0.0018, { color: socks }),
+        ],
+        16,
+      );
+    }
 
     // ---- shoe: lofted from heel to toe, flat sole, collar round the ankle
     b.newGroup();
@@ -204,28 +207,58 @@ export function sculptBody(
     b.roughness = ROUGH.shoe;
     tube(b, shoe, 16, { front: V(0, 1, 0), capStart: true, capEnd: true, crisp: true });
 
-    // ---- shorts leg: loose over the thigh, a real hem
-    b.roughness = ROUGH.cloth;
-    b.newGroup();
-    const stripe = (cs: number, fr: number) => (cs * s > 0.9 && Math.abs(fr) < 0.45 ? trim : shorts);
-    const hem = ring(th(0.44), 0.0508, 0.0525, 0.0535, trim, [[T, 1]]);
-    const short: Ring[] = [
-      ring(th(0.02).add(V(-s * 0.006 * H, 0, 0)), 0.04, 0.05, 0.057, stripe, [[Hi, 1]]),
-      ring(th(0.1).add(V(-s * 0.002 * H, 0, 0)), 0.0478, 0.0525, 0.0585, stripe, [
-        [Hi, 0.62],
-        [T, 0.38],
-      ]),
-      ring(th(0.24), 0.0502, 0.053, 0.056, stripe, [
-        [Hi, 0.16],
-        [T, 0.84],
-      ]),
-      ring(th(0.4), 0.0508, 0.0525, 0.054, stripe, [[T, 1]]),
-      ring(th(0.4), 0.0508, 0.0525, 0.054, trim, [[T, 1]]),
-      hem,
-      { ...hem, crease: true, color: shade(shorts, 0.45) },
-      grown(ring(th(0.425), 0.0448, 0.048, 0.0462, shade(shorts, 0.45), [[T, 1]]), 0.0006),
-    ];
-    tube(b, short, 16, { crisp: true });
+    if (referee) {
+      // ---- trouser leg: straight from the hip to the shoe, bending with the knee
+      b.roughness = ROUGH.cloth;
+      b.newGroup();
+      const cuff = ring(sh(0.97), 0.0325, 0.036, 0.0375, shorts, [[S, 1]]);
+      const leg: Ring[] = [
+        ring(th(0.02).add(V(-s * 0.006 * H, 0, 0)), 0.04, 0.05, 0.057, shorts, [[Hi, 1]]),
+        ring(th(0.1).add(V(-s * 0.002 * H, 0, 0)), 0.0478, 0.0525, 0.0585, shorts, [
+          [Hi, 0.62],
+          [T, 0.38],
+        ]),
+        ring(th(0.24), 0.0498, 0.0525, 0.0555, shorts, [
+          [Hi, 0.16],
+          [T, 0.84],
+        ]),
+        ring(th(0.5), 0.0465, 0.0495, 0.0505, shorts, [[T, 1]]),
+        ring(th(0.84), 0.0405, 0.0435, 0.0425, shorts, kneeW(0.92)),
+        ring(th(0.93), 0.0392, 0.0425, 0.0408, shorts, kneeW(0.74)),
+        ring(th(1.0), 0.0385, 0.0418, 0.0398, shorts, kneeW(0.5)),
+        ring(sh(0.07), 0.038, 0.0405, 0.0398, shorts, kneeW(0.26)),
+        ring(sh(0.16), 0.0375, 0.039, 0.041, shorts, kneeW(0.08)),
+        ring(sh(0.46), 0.0355, 0.0368, 0.0405, shorts, [[S, 1]]),
+        ring(sh(0.8), 0.0332, 0.0355, 0.038, shorts, [[S, 1]]),
+        cuff,
+        { ...cuff, crease: true, color: shade(shorts, 0.45) },
+        grown(ring(sh(0.93), 0.029, 0.032, 0.034, shade(shorts, 0.45), [[S, 1]]), 0),
+      ];
+      tube(b, leg, 16, { crisp: true });
+    } else {
+      // ---- shorts leg: loose over the thigh, a real hem
+      b.roughness = ROUGH.cloth;
+      b.newGroup();
+      const stripe = (cs: number, fr: number) => (cs * s > 0.9 && Math.abs(fr) < 0.45 ? trim : shorts);
+      const hem = ring(th(0.44), 0.0508, 0.0525, 0.0535, trim, [[T, 1]]);
+      const short: Ring[] = [
+        ring(th(0.02).add(V(-s * 0.006 * H, 0, 0)), 0.04, 0.05, 0.057, stripe, [[Hi, 1]]),
+        ring(th(0.1).add(V(-s * 0.002 * H, 0, 0)), 0.0478, 0.0525, 0.0585, stripe, [
+          [Hi, 0.62],
+          [T, 0.38],
+        ]),
+        ring(th(0.24), 0.0502, 0.053, 0.056, stripe, [
+          [Hi, 0.16],
+          [T, 0.84],
+        ]),
+        ring(th(0.4), 0.0508, 0.0525, 0.054, stripe, [[T, 1]]),
+        ring(th(0.4), 0.0508, 0.0525, 0.054, trim, [[T, 1]]),
+        hem,
+        { ...hem, crease: true, color: shade(shorts, 0.45) },
+        grown(ring(th(0.425), 0.0448, 0.048, 0.0462, shade(shorts, 0.45), [[T, 1]]), 0.0006),
+      ];
+      tube(b, short, 16, { crisp: true });
+    }
   }
 
   // ================================================================ pelvis (shorts)
@@ -287,10 +320,17 @@ export function sculptBody(
     };
     // the number: small on the chest, large on the back
     const num = (cs: number, fr: number, p: THREE.Vector3): readonly [number, number] =>
-      fr > 0 ? numberUV(-p.x / (0.036 * H), (p.y - 0.752 * H) / (0.0325 * H)) : numberUV(p.x / (0.066 * H), (p.y - 0.735 * H) / (0.06 * H));
-    const body = (cs: number) => (Math.abs(cs) > 0.93 ? trim : jersey);
+      referee
+        ? numberUV(NUMBER_EXTENT, NUMBER_EXTENT)
+        : fr > 0
+          ? numberUV(-p.x / (0.036 * H), (p.y - 0.752 * H) / (0.0325 * H))
+          : numberUV(p.x / (0.066 * H), (p.y - 0.735 * H) / (0.06 * H));
+    const body = (cs: number) => (Math.abs(cs) > 0.93 && !referee ? trim : jersey);
+    // (a referee's polo: the front and back run up to the collar, the shoulders either side are the trim's)
+    const yoke = referee ? (cs: number) => (Math.abs(cs) > 0.55 ? trim : jersey) : jersey;
     // [y, rx, rf, rb, colour, forward tilt of the ring (collar), z]
-    const rows: [number, number, number, number, Ring['color'], number?, number?][] = [
+    type Row = [y: number, rx: number, rf: number, rb: number, color: Ring['color'], tilt?: number];
+    const rows: Row[] = [
       [0.526, 0.0965, 0.0635, 0.0695, body],
       [0.56, 0.0905, 0.061, 0.0665, body],
       [0.6, 0.082, 0.0578, 0.0592, body],
@@ -298,17 +338,26 @@ export function sculptBody(
       [0.695, 0.0885, 0.0645, 0.0605, body],
       [0.74, 0.095, 0.0692, 0.0645, body],
       [0.772, 0.1, 0.0676, 0.0665, body],
-      [0.772, 0.1, 0.0676, 0.0665, jersey],
-      [0.8, 0.109, 0.063, 0.0662, jersey],
-      [0.822, 0.1165, 0.0565, 0.064, jersey, 0.05],
-      [0.8375, 0.109, 0.049, 0.0585, jersey, 0.12],
-      [0.849, 0.084, 0.0425, 0.0505, jersey, 0.2],
-      [0.857, 0.056, 0.0375, 0.043, jersey, 0.27],
-      [0.8625, 0.0425, 0.0348, 0.039, jersey, 0.31],
-      [0.8625, 0.0425, 0.0348, 0.039, trim, 0.31],
+      [0.772, 0.1, 0.0676, 0.0665, yoke],
+      [0.8, 0.109, 0.063, 0.0662, yoke],
+      [0.822, 0.1165, 0.0565, 0.064, yoke, 0.05],
+      [0.8375, 0.109, 0.049, 0.0585, yoke, 0.12],
+      [0.849, 0.084, 0.0425, 0.0505, yoke, 0.2],
+      ...(referee ? [] : ([[0.857, 0.056, 0.0375, 0.043, yoke, 0.27]] as Row[])),
+      ...(referee
+        ? ([
+            // (a collar laid down over the shirt)
+            [0.8535, 0.0665, 0.04, 0.0465, yoke, 0.24],
+            [0.8535, 0.0665, 0.04, 0.0465, trim, 0.24],
+            [0.8555, 0.067, 0.0425, 0.0475, trim, 0.26],
+          ] as Row[])
+        : ([
+            [0.8625, 0.0425, 0.0348, 0.039, yoke, 0.31],
+            [0.8625, 0.0425, 0.0348, 0.039, trim, 0.31],
+          ] as Row[])),
       [0.869, 0.0385, 0.0328, 0.0362, trim, 0.33],
     ];
-    const mk = ([y, rx, rf, rb, color, tilt = 0]: (typeof rows)[number], over: Partial<Ring> = {}): Ring => ({
+    const mk = ([y, rx, rf, rb, color, tilt = 0]: Row, over: Partial<Ring> = {}): Ring => ({
       ...ring(V(0, y * H, 0.003 * H), rx, rf, rb, color, wT, { e: 2.35, uv: num }),
       n: V(0, Math.cos(tilt), -Math.sin(tilt)),
       ...over,
@@ -378,13 +427,14 @@ export function sculptBody(
     // ---- sleeve: a ball at the shoulder joint (it turns with the arm and never opens), a cuff with a hem
     b.roughness = ROUGH.cloth;
     b.newGroup();
+    const [sleeve, cuffs] = referee ? [trim, jersey] : [jersey, trim];
     const R = 0.0325;
     // flatter than a ball on top, so the shoulder line runs from the neck over the joint without a bump
     const dome = (k: number) => {
       const r = R * Math.sqrt(Math.max(0, 1 - k * k));
-      return ring(V(shd.x, shd.y + k * 0.0225 * H * B, shd.z), r, r, r, jersey, [[U, 1]]);
+      return ring(V(shd.x, shd.y + k * 0.0225 * H * B, shd.z), r, r, r, sleeve, [[U, 1]]);
     };
-    const cuff = ring(ua(0.4), 0.0322, 0.034, 0.0334, trim, [[U, 1]]);
+    const cuff = ring(ua(0.4), 0.0322, 0.034, 0.0334, cuffs, [[U, 1]]);
     tube(
       b,
       [
@@ -393,14 +443,14 @@ export function sculptBody(
         dome(0.76),
         dome(0.52),
         dome(0.24),
-        ring(ua(0.015), 0.0325, 0.0325, 0.0325, jersey, [[U, 1]]),
-        ring(ua(0.1), 0.0336, 0.0338, 0.034, jersey, [[U, 1]]),
-        ring(ua(0.22), 0.0334, 0.0344, 0.0344, jersey, [[U, 1]]),
-        ring(ua(0.34), 0.0324, 0.034, 0.0334, jersey, [[U, 1]]),
-        ring(ua(0.34), 0.0324, 0.034, 0.0334, trim, [[U, 1]]),
+        ring(ua(0.015), 0.0325, 0.0325, 0.0325, sleeve, [[U, 1]]),
+        ring(ua(0.1), 0.0336, 0.0338, 0.034, sleeve, [[U, 1]]),
+        ring(ua(0.22), 0.0334, 0.0344, 0.0344, sleeve, [[U, 1]]),
+        ring(ua(0.34), 0.0324, 0.034, 0.0334, sleeve, [[U, 1]]),
+        ring(ua(0.34), 0.0324, 0.034, 0.0334, cuffs, [[U, 1]]),
         cuff,
-        { ...cuff, crease: true, color: shade(jersey, 0.45) },
-        grown(ring(ua(0.385), 0.0276, 0.0296, 0.0288, shade(jersey, 0.45), [[U, 1]]), 0.0005),
+        { ...cuff, crease: true, color: shade(sleeve, 0.45) },
+        grown(ring(ua(0.385), 0.0276, 0.0296, 0.0288, shade(sleeve, 0.45), [[U, 1]]), 0.0005),
       ],
       16,
       { capStart: true },

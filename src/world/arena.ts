@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { ARENA, BALL, COURT, type Picture, type Surface } from '../config';
+import { ARENA, BALL, COURT, REFEREE, type Picture, type Surface } from '../config';
 import { lerp } from '../core/mathx';
 import { antennaShape, makeRodPoints, type BallState } from '../physics/ball';
 import { readSurroundings } from '../fx/flatMaterial';
@@ -104,6 +104,8 @@ export class Arena {
   /** the sky and the stars: drawn about the lens, whatever the group does */
   private skyParts: (THREE.Mesh | THREE.Points)[] = [];
   private refStand: THREE.Group | null = null;
+  /** the height (m) of the stand's deck as it is built, and as it is set for this net */
+  private refDeck = { built: 1, set: 0 };
 
   /**
    * A match's change of ends (docs/adr/0019). In the simulation each team keeps its half, so the
@@ -468,16 +470,16 @@ export class Arena {
       frame.push(new THREE.CylinderGeometry(r, r, a.distanceTo(b), 8).applyQuaternion(turn).translate(mid.x, mid.y, mid.z));
     };
     const P = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
-    const deckY = 1.25;
+    const { deck: deckY, rail, out: railAt } = REFEREE.stand;
     for (const dz of [-0.3, 0.3]) {
       // legs splay out towards the floor; the front pair carries on up to the hand rail
-      tubeBetween(P(-0.27, 0, dz * 1.25), P(-0.2, deckY + 0.95, dz));
+      tubeBetween(P(-0.27, 0, dz * 1.25), P(-railAt, deckY + rail, dz));
       tubeBetween(P(0.5, 0, dz * 1.25), P(0.28, deckY, dz));
       tubeBetween(P(-0.24, 0.45, dz * 1.12), P(0.4, 0.45, dz * 1.12), 0.016);
     }
     // steps up the back
     for (let k = 1; k <= 3; k++) tubeBetween(P(0.5 - k * 0.055, k * 0.31, -0.36), P(0.5 - k * 0.055, k * 0.31, 0.36), 0.016);
-    tubeBetween(P(-0.2, deckY + 0.95, -0.3), P(-0.2, deckY + 0.95, 0.3));
+    tubeBetween(P(-railAt, deckY + rail, -0.3), P(-railAt, deckY + rail, 0.3));
     const deck = new THREE.BoxGeometry(0.62, 0.05, 0.72).translate(0.04, deckY, 0);
     const refPad = new THREE.BoxGeometry(0.07, 1.0, 0.74).translate(-0.3, deckY + 0.42, 0);
     for (const [geos, mat, into] of [
@@ -495,6 +497,8 @@ export class Arena {
     ref.position.set((COURT.postX + COURT.refStand.at) * this.ends, 0, 0);
     ref.rotation.y = this.ends === 1 ? 0 : Math.PI;
     this.refStand = ref;
+    this.refDeck.built = deckY;
+    this.standAt(this.refDeck.set || deckY);
     this.netGroup.add(ref);
     this.group.add(this.netGroup);
     this.netGroup.traverse((o) => o.layers.enable(REFLECT_LAYER));
@@ -512,6 +516,12 @@ export class Arena {
         new THREE.Box3(new THREE.Vector3(s * COURT.postX - 0.3, 0, -0.3), new THREE.Vector3(s * COURT.postX + 0.3, 2.7, 0.3)),
       );
     }
+  }
+
+  /** set the stand so that its deck is `deck` m up (`refereeDeck`: for the net the first referee looks over) */
+  standAt(deck: number): void {
+    this.refDeck.set = deck;
+    this.refStand?.scale.setY(deck / this.refDeck.built);
   }
 
   setNetHeight(h: number): void {

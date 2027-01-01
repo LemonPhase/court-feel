@@ -105,7 +105,7 @@ describe("the match's numbers: your serve", () => {
     expect(g.stats().serve).toEqual({ serves: 1, aces: 1, errors: 0, fastest: 21 });
   });
 
-  it('a serve their passer shanks is an ace too, as the Serve Drill charts a shank: the banner names where the ball came down, the ace is the server’s', () => {
+  it('a serve their passer shanks is an ace too, as the Serve Drill charts a shank: the referee’s call is an ace, and the ace is the server’s', () => {
     const g = start('S', { serve: 1 });
     g.serve();
     g.play(g.of(-1, 'L'), 'pass');
@@ -210,7 +210,7 @@ describe("the match's numbers: your attack", () => {
     expect(g.stats().attack).toMatchObject({ swings: 1, kills: 0, errors: 0, blocked: 1 });
   });
 
-  it('a spike off their block and out is a kill: the banner says OUT, a scorer gives it to the hitter', () => {
+  it('a spike off their block and out is a kill: the referee calls BLOCK OUT, a scorer gives it to the hitter', () => {
     const g = set();
     g.play(g.me, 'spike');
     g.play(g.of(-1, 'MB'), 'block');

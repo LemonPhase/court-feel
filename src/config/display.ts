@@ -27,6 +27,9 @@
 // block's shadow (`blockShadow`), hit-stop lengths (and the extra at full power), FOV punch and
 // camera kick, ball squash, shake amounts, spark count, crack life, replay timing, bloom
 
+//
+// `REFEREE`: the two referees of a rally: where they stand, how the second one moves, and how long each signal is held
+
 import { COURT } from './court';
 
 export const CAMERA = {
@@ -2008,3 +2011,100 @@ export const AUDIO = {
   /** a tip's sound at another pitch (1: the tip's): a roll shot's palm, the hands meeting on a joust's ball, and the ball squeezed out of it */
   softTouch: { roll: 0.75, meet: 0.55, joust: 0.85 },
 };
+
+/**
+ * The two referees of the Mini Rally and the Match (src/character/referees.ts), after the FIVB Official
+ * Volleyball Rules 2025-2028 (23.1, 24.1, 22.2.3) and its Refereeing Guidelines 2025. They are drawn, and
+ * play never reads them (docs/adr/0008).
+ * - `height` (m) of the first and the second.
+ * - `eyesOver`: the first referee's eyes are this far (m) over the top of the net (23.1).
+ * - `stand`: the first referee's stand as the arena draws it (m): its `deck`, built for the men's net, the
+ *   hand `rail` over it, that far (`out`) towards the court of its middle; they stand `back` from the middle.
+ * - `second`: where the second stands. `off`: behind the post (m past it), outside the court (24.1);
+ *   `watch`: this far along (m) on the blockers' side during play, turned `angle` (rad) towards the net to
+ *   look through it at the attack; `receive`: on the receivers' side for their order before the serve. They
+ *   cross as the serve is hit, and after that once the ball has been `over` m past the net for `stay` s:
+ *   what happens at the net is watched to its end. `clear`: a player or ball nearer than this (m) is given
+ *   room, `yield` m further back, until they have been gone `again` s. Distances within what the
+ *   guidelines' pictures and referees' training films show; the numbers are ours.
+ * - `walk`: how they walk (src/character/refereeWalk.ts). `stride`: the longest step (m, foot to foot), a
+ *   brisk walk's; `sideStep`: a move shorter than this is a step to the side, a longer one is walked with
+ *   the hips `open` (rad) that way, the feet `width` (m) either side of the line, the one coming past `past`
+ *   in front; a foot goes past the other at least `round` (m) from it. A foot within `close` (m) and `pivot` (rad) of its place stays;
+ *   standing toes are `toeOut` (rad). `time` (s): a step takes `step` and `reach` for each metre the foot
+ *   travels, `start` to put the weight over before the first and `both` feet down between two; `ahead` and
+ *   `pace` (m/s) set how fast the body goes over them; `stroll`: as many times longer between rallies.
+ *   `onto`: how far over the landing foot the body is as it lands. `lift` (m), `toes`, `heel` (rad): the foot
+ *   in the air. `turn`, `settle`, `flat` (1/s): the hips coming round, the body settling, the sole going down.
+ * - `body`: `stance` (half, a share of height); `straight`: how straight a leg gets; `drop`, `readyDrop`:
+ *   knees soft, and softer in a rally (shares of height); `sway`: the weight shifting as they stand; `lean`
+ *   (rad for each m/s2), `hipDrop` (rad), `tiptoe` (rad); `chestFollows`: how much of the hips' turn the
+ *   chest takes; `headTurn` (rad) the most the head turns on it; the rest are rates (1/s).
+ * - `arm`: a hand takes `time` s and `reach` s for each body height of its way to a signal, `down` times
+ *   that to hang again, the hand `lag` s after the arm; `give` (body heights): how much it gives as it
+ *   stops; `shrug` (rad): the shoulder going up with it; `swing`: of the leg's reach, walking; `clear`:
+ *   a hanging hand keeps this far out from the shoulder's line (body heights).
+ * - `time` (s). `react`: from the fault to the whistle, about a person's reaction. Then each signal is held
+ *   "for a moment" (the guidelines give no number, ours are set to fit between two serves): a `look` at the
+ *   other referee, the `team` to serve, the `nature` of the fault, the `player`, `end` of set, `change` of
+ *   courts; `gap` between two; `pause` before both show the team together. `walk`: the longest the second
+ *   takes to get to the side of a fault of theirs before they signal it. `serveOut`, `serveSweep`: the arm
+ *   out to the server's side at the whistle, then across.
+ */
+export const REFEREE = {
+  height: { first: 1.8, second: 1.76 },
+  eyesOver: 0.5,
+  stand: { deck: 1.25, rail: 0.95, out: 0.2, back: 0.1 },
+  second: { off: 0.95, watch: 0.8, angle: 0.3, receive: 0.95, over: 0.8, stay: 0.3, clear: 1.1, yield: 0.8, again: 0.8 },
+  walk: {
+    stride: 0.88,
+    sideStep: 0.6,
+    open: 1.0,
+    width: 0.07,
+    past: 0.13,
+    round: 0.15,
+    close: 0.05,
+    pivot: 0.15,
+    toeOut: 0.14,
+    time: { start: 0.16, both: 0.05, step: 0.2, reach: 0.1, ahead: 0.42 },
+    pace: 2.2,
+    stroll: 1.35,
+    onto: 0.56,
+    lift: { step: 0.05, reach: 0.05 },
+    toes: 0.55,
+    heel: 0.35,
+    turn: 11,
+    settle: 7,
+    flat: 14,
+  },
+  body: {
+    stance: 0.11,
+    straight: 0.985,
+    drop: 0.008,
+    readyDrop: 0.022,
+    sway: 0.014,
+    lean: 0.012,
+    hipDrop: 0.05,
+    tiptoe: 0.9,
+    chestFollows: 0.45,
+    headTurn: 1.3,
+    leanRate: 9,
+    hipRate: 20,
+    headRate: 11,
+  },
+  arm: { time: 0.24, reach: 0.32, down: 1.25, lag: 0.06, give: 0.006, shrug: 0.22, swing: 0.3, clear: 0.015 },
+  time: {
+    react: 0.25,
+    look: 0.35,
+    team: 1,
+    nature: 1.1,
+    player: 0.75,
+    gap: 0.15,
+    pause: 0.3,
+    end: 1.1,
+    change: 1.3,
+    walk: 1.2,
+    serveOut: 0.45,
+    serveSweep: 0.55,
+  },
+} as const;

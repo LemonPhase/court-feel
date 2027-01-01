@@ -800,6 +800,10 @@
     "AUDIO": {
       "manual": "Sound: nothing in CI can hear it, and the trace does not compare what the sound engine is asked for. A person listens."
     },
+    "REFEREE": {
+      "unit": ["referees"],
+      "note": "Where the two referees stand, how the second one moves, the order and the length of the signals. What a signal looks like a person compares with Diagram 11 of the rules."
+    },
     "PLAYBOOK": {
       "unit": ["playbook"]
     },
