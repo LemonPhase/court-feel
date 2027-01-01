@@ -51,7 +51,7 @@
       "note": "The \"keys\" phase of the end-to-end run plays the walk back between reps: not back in time, and the stick taken."
     },
     "block": {
-      "unit": ["drills"],
+      "unit": ["blockClose", "drills"],
       "trace": ["block/MB/good", "keys/block/MB/busy keys"],
       "e2e": ["block_MB"]
     },
@@ -166,7 +166,7 @@
       "manual": "Nothing plays the Block Drill as an opposite: no unit test, no trace run, no end-to-end run. A person plays a few reps and sees that the drill feeds, scores and walks them back as it does for the positions that are played."
     },
     "block/MB": {
-      "unit": ["drills"],
+      "unit": ["blockClose", "drills"],
       "trace": ["block/MB/good", "keys/block/MB/busy keys"],
       "e2e": ["block_MB"],
       "note": "Read from a recording of the trace (main at 8b4c78e), the player's own athlete touches the ball 5 times in block/MB/good (5 blocks); 2 times in keys/block/MB/busy keys (1 serve, 1 pass)."
@@ -668,7 +668,7 @@
       "note": "Measured: with every number of the section moved by 2%, this is the first run of the trace to play differently. Others may too: the comparison explains only the first."
     },
     "BLOCK": {
-      "unit": ["blockHands", "defenceForms", "greenBite"]
+      "unit": ["blockClose", "blockHands", "defenceForms", "greenBite"]
     },
     "CONTACT": {
       "unit": [
