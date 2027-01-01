@@ -51,32 +51,43 @@ export const BALL = {
   /**
    * The top of the net: a 7 cm band (FIVB 2.3) hanging from a cable in its top hem. A ball whose
    * centre is above the cable meets the net's top, which is not a fixed rod: the ball pushes a mass
-   * (the cable with the net hanging on it) that springs back, so how much of its speed it keeps
-   * depends on how squarely it meets it and how hard. The top is light and soft along the court
-   * (the whole net swings back with the ball) and heavier and firmer pressed down (the net's height
-   * is held by its tension), and it grips the ball's cover, so the way in, the speed and the spin
-   * decide what happens: a serve that clips it carries on over, slowed, and the thinner the clip the
-   * further it goes; one that meets it square dies and drops close to the net; a ball dropped on it
-   * hardly bounces and rolls off the way it was going; topspin carries it on over, backspin checks
-   * it. A ball sitting low on the cable has its lower part in the band, which grips it like the mesh
-   * (`netGrip`, `band` times over with its centre level with the cable); one whose centre is under
-   * the cable is in the band and the mesh (`netGive`) and drops on its own side.
+   * (the piece of cable and band that moves with it) that springs back later, when a fast ball has
+   * already gone. So the net takes a ball's speed and does not throw it back up, and how much it
+   * takes depends on how squarely the ball meets it, how hard, and with what spin: a serve that
+   * clips it carries on over, slowed, and the deeper the clip the more it loses and the shorter it
+   * drops; one that meets it square dies and drops close to the net; a ball dropped on it sinks in,
+   * comes up a little as the net springs back, and rolls off the way it was going; topspin carries
+   * it on over, backspin checks it. A ball sitting low on the cable has its lower part in the band,
+   * which grips it like the mesh (`netGrip`, `band` times over with its centre level with the
+   * cable); one whose centre is under the cable is in the band and the mesh (`netGive`) and drops on
+   * its own side.
    *
    * - `cable`: radius of the cable in its hem (m); its centre is this far under the net's top
-   * - `mass`, `swing`: the top's mass (kg) and spring (rad/s) along the court; `massUp`, `swingUp`:
-   *   pressed down; `damping`: its damping ratio both ways
-   * - `restitution`: what is left of the speed into it after the push (between the ball and the top)
-   * - `grip`: friction on the ball's cover (of the push); `band`: how much harder than the mesh the
-   *   band grips a ball sitting low on the cable
+   * - `mass`, `swing`: the top's mass (kg) and spring (rad/s) along the court, where the mesh under
+   *   it goes too; `massUp`, `swingUp`: pressed down; `damping`: its damping ratio both ways
+   * - `grip`: friction on the ball's cover (of the push): slack cloth on a soft cover holds well
+   * - `band`: how much harder than the mesh the band grips a ball sitting low on the cable
+   * - `step` (s): the ball and the net's top are stepped this finely while they are close. A 100 km/h
+   *   serve goes 23 cm in a step of the simulation, and the cable is 1 cm: met every 5 cm, as it was,
+   *   the same clip landed up to 2 m apart by where the ball was on the clock (half this step moves
+   *   it by centimetres)
    *
-   * Bent, and why: no measurement of a net's top was found, so these are set by what a ball does on a
-   * real net (tests/netTape.test.ts): a ball dropped on the tape from a metre bounces about 10 cm; an
-   * 80 km/h serve that clips it 2 cm over the cable lands about 3.5 m in (4 cm: about 7 m) and goes
-   * no higher than 2 m over it; one that meets it square drops within a metre; a spike into the top
-   * of it goes on down into their court. The rigid 7 cm rod this replaced sent the clipped serve up
-   * 7 m and sent every ball off the same way up.
+   * Bent, and why: no measurement of a net's top was found, so the numbers are reasoned and then set
+   * by what a ball does on a real net (tests/netTape.test.ts). `massUp`: a fast ball is on the cable
+   * for about 5 ms, and in that time a push runs about half a metre along a tight cable each way, so
+   * it moves a metre or so of a light cable and its band, a few hundred grams. Nothing bounces
+   * between the ball and the cloth: all that comes back comes from the net's own spring, which is
+   * what makes a ball dropped from a metre come up about 10 cm. Serves that clip it: in the film
+   * looked at (stills of three VNL 2024 matches) about ten serves shook the net, two or three came
+   * over, slowed and low, and none went out. That is too few for a rate, so the aim is that out long
+   * is rare: at most one in ten of the clipped jump serves that come over.
+   *
+   * Turned down: a firmer top with a bounce of its own (1 kg, 0.33 of the speed back), which this
+   * replaced. It threw a clipped serve up to 2 m up, and of the player's clipped jump serves that
+   * came over 44% went out (323 of 727, simulated), nearly all of which would have landed in
+   * without the net. Before that a rigid 7 cm rod sent the clipped serve up 7 m.
    */
-  tape: { cable: 0.01, mass: 0.5, swing: 40, massUp: 1.0, swingUp: 60, damping: 0.4, restitution: 0.33, grip: 0.3, band: 3 },
+  tape: { cable: 0.01, mass: 0.5, swing: 40, massUp: 0.3, swingUp: 60, damping: 0.15, grip: 0.6, band: 3, step: 0.00025 },
   /**
    * The antennae: 10 mm fibreglass rods (FIVB 2.5), 1.8 m long, strapped to the outer edge of each
    * side band with 0.8 m standing free above the net. The free rod bends as a clamped rod does, in

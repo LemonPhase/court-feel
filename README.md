@@ -1700,7 +1700,7 @@ a new trace run, or a line `Unchecked: <reason>` that says why no check can hold
 ([what it asks, and what it cannot tell](docs/verification.md#a-change-to-the-play-brings-a-check-or-says-why-not)).
 
 * `npm test` — the Vitest suite in `tests/`: set apex, spike landing point, topspin dip,
-  net/tape/antenna collisions (a clipped serve carries on over, a square hit drops by
+  net/tape/antenna collisions (a clipped serve comes over slowed and drops in, a square hit drops by
   the net, spin decides the roll, a touch near the antenna's tip carries on), the
   antenna (a 100 km/h ball goes on, turned to the side its centre passes and more low
   down; a slow ball comes back slower; the rod whips, shakes for a second and does not
