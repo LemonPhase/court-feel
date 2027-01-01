@@ -106,7 +106,8 @@ export class BlockDrill extends Mode {
     const me = this.g.me;
     if (me.state === 'air')
       return `hold ${kbd('RMB')} hands over the net · ${kbd('1 2 3 4')} left, right, wide, hide · ${kbd('LMB')} hit their tip down`;
-    return `${kbd('A')}${kbd('D')} shuffle · ${kbd('RMB')} hands up · ${kbd('Space')} block jump (vs the quick: go up with their middle) · ${kbd('V')} camera · ${kbd('N')} reset`;
+    if (me.closing) return `let go of ${kbd('Space')}: plant and jump · let go of ${kbd('A')}${kbd('D')} first: come up straighter`;
+    return `${kbd('A')}${kbd('D')} shuffle · ${kbd('RMB')} hands up · ${kbd('Space')} block jump (vs the quick: go up with their middle), held on the move: run and close · ${kbd('V')} camera · ${kbd('N')} reset`;
   }
 
   private updateScore(): void {

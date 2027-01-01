@@ -75,12 +75,13 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
     keys: [
       { k: 'A  D', a: 'Shuffle along the net' },
       { k: 'Right mouse', a: 'Hands up. Hold it in the air to press over. Left mouse then: hit their tip down, one go a jump.' },
-      { k: 'Space', a: 'Block jump' },
+      { k: 'Space', a: 'Block jump. Hold it on the move to run and close, let go to plant and jump' },
       { k: '1  2  3  4', a: 'While you block: hands left, right, a wide Y, hidden. The same key again: the plain block' },
     ],
     touch: [
       { k: 'Left thumb', a: 'Shuffle along the net' },
       { k: 'BLOCK', a: 'Hold: hands up and jump. Tap HIT then: hit their tip down, one go a jump.' },
+      { k: 'Stick + BLOCK', a: 'On the move, hold BLOCK to run and close, let go to plant and jump' },
       { k: 'Slide on BLOCK', a: 'Hands left, right, up for a wide Y, down to hide them. Back to the middle: the plain block' },
     ],
   },
