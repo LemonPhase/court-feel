@@ -199,7 +199,7 @@ describe('the jump held on the move along the net is a closing block', () => {
     };
     const first = rest();
     then.restore();
-    expect(b.me.closing).not.toBeNull();
+    expect(b.me.closing).toMatchObject({ way: 1 });
     b.grip(BOTH);
     expect(rest()).toEqual(first);
   });
