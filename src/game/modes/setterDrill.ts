@@ -88,10 +88,11 @@ export class SetterDrill extends Mode {
       const lane = callLane(this.calls, k, false);
       // the pipe is hit by a back-row outside
       const a = new Athlete(k === 'PIPE' ? 'OH' : k, 1);
-      a.place(lane.sx, lane.sz, 0);
+      const brain = new HitterBrain(a, lane);
+      brain.backRow = this.fromDeep(k);
+      a.place(brain.start.x, brain.start.z, 0);
       g.addAthlete(a, seed++);
       this.spawned.push(a);
-      const brain = new HitterBrain(a, lane);
       brain.isMySet = () => this.setFor === a && this.g.ball.lastTouch?.kind === 'set';
       brain.blockers = () => this.defence.frontRow();
       brain.defenders = () => [...this.defence.players.values()];
@@ -230,10 +231,16 @@ export class SetterDrill extends Mode {
     g.hud.setCallSheet(callSheet(this.calls, stripKeys(this.calls), lit, this.off()));
   }
 
+  /** a back-row hitter, who takes off behind the 3 m line: the pipe, and the opposite with you front row */
+  private fromDeep(k: SetterKey): boolean {
+    return k === 'PIPE' || (k === 'OPP' && this.calls.frontRow);
+  }
+
   /** G: you are front row (the opposite hits the D from the back row, and you may dump) or back row */
   private toggleRow(): void {
     const c = this.calls;
     c.frontRow = !c.frontRow;
+    for (const [k, h] of this.hitters) h.brain.backRow = this.fromDeep(k);
     if (!c.frontRow && c.pick === 'DUMP') c.pick = null;
     this.g.hud.setTitle(c.frontRow ? 'Setter Drill · front row' : 'Setter Drill');
     this.g.hud.message(
@@ -325,7 +332,8 @@ export class SetterDrill extends Mode {
       this.setFor = g.contact.lastSet?.hitter ?? null;
     }
     // (our attack: their spike off a ball you overset is not)
-    if ((ev.kind === 'spike' || ev.kind === 'tip') && ev.athlete.side === g.me.side) this.attacked = true;
+    // (a joust is both teams', whoever is told of it)
+    if (((ev.kind === 'spike' || ev.kind === 'tip') && ev.athlete.side === g.me.side) || ev.shot === 'joust') this.attacked = true;
     // their back row got a platform under your attack: no kill (unless it went round the antenna:
     // it was out already, and the judge calls it OUT (ANTENNA) in this same step)
     if (
@@ -387,7 +395,8 @@ export class SetterDrill extends Mode {
       h.brain.reset();
       const lane = callLane(this.calls, k, false);
       h.brain.lane = lane;
-      h.a.place(lane.sx, lane.sz, 0);
+      h.brain.backRow = this.fromDeep(k);
+      h.a.place(h.brain.start.x, h.brain.start.z, 0);
     }
     this.defence.place('defense');
     const me = g.me;

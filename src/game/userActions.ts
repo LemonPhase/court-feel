@@ -1,7 +1,9 @@
-import { ASSIST, PLAYER, SERVE, TIMING } from '../config';
+import { ASSIST, CONTACT, COURT, PLAYER, SERVE, TIMING } from '../config';
 import { clamp01, yawFromDir } from '../core/mathx';
 import { tossFor } from './contact';
 import { planDive } from './dive';
+import { lungeAt, planPancake, type Lunge } from './pancake';
+import { driveRun, planServe, runStyle, tossHeight, type ServeRun } from './serveRun';
 import type { ServeKind } from '../config';
 import type { Athlete } from './athlete';
 import { SHAPE_KEYS, stepBlockShape, type BlockShape } from './blockShape';
@@ -10,7 +12,7 @@ import type { Tutorial } from './tutorial';
 import type { UserController } from './userController';
 
 /**
- * What the player's actions need of the game: the clock, the player's athlete, the contact
+ * What the player's actions need of the game: the clock, the player's athlete, the ball, the contact
  * system, the controller that buffers the buttons, two questions for the lesson, the serve that
  * is picked, and somewhere to note a press for the debug overlay. `Game` is one; a test or a
  * second seat can be another.
@@ -20,10 +22,14 @@ export interface UserActionsHost {
   /** when a press made now is counted from: the simulation clock, brought forward by the part of a step the frame has already run */
   inputTime(): number;
   readonly me: Athlete;
+  /** `active`: a ball is up */
+  readonly ball: { readonly active: boolean };
   readonly contact: ContactSystem;
   readonly user: UserController;
   readonly tutorial: Pick<Tutorial, 'ownsButtons' | 'quiet'>;
   readonly serveKind: ServeKind;
+  /** the run-up and the jump under the player's own toss are theirs to run (false), or the toss sets them off (true) */
+  autoRun?(): boolean;
   /** a command key went down: true once for each press (`takeKey`) */
   keyPressed(code: string): boolean;
   /** a swing was released: how far from the ideal moment, and when it meets the ball */
@@ -41,11 +47,11 @@ export class UserActions {
     // the lesson's together rep reads jump and attack as held buttons (a button already down
     // when its moment comes counts), so their edges do nothing there
     u.handlers.jump = () => {
-      if (this.g.tutorial.ownsButtons()) return true;
+      if (this.g.tutorial.ownsButtons() || this.running()) return true;
       return this.g.me.jumpPress();
     };
     u.releaseHandlers.jump = () => {
-      if (this.g.tutorial.ownsButtons()) return;
+      if (this.g.tutorial.ownsButtons() || this.running()) return;
       this.g.me.jumpRelease();
     };
     u.handlers.attack = () => (this.g.tutorial.ownsButtons() ? true : this.attack());
@@ -59,7 +65,7 @@ export class UserActions {
     u.handlers.block = () => (this.g.tutorial.quiet() ? true : this.rightButton());
     u.releaseHandlers.block = () => {
       const act = this.g.me.action;
-      if (act && (act.kind === 'block' || act.kind === 'set') && act.held) {
+      if (act && !act.slam && (act.kind === 'block' || act.kind === 'set' || act.handsOnly) && act.held) {
         act.held = false;
         // the set's push is timed to the frame you saw (the bar fills in slow-mo)
         act.releaseT = act.kind === 'set' ? this.g.inputTime() : this.g.simTime;
@@ -68,7 +74,7 @@ export class UserActions {
     u.handlers.pass = () => (this.g.tutorial.quiet() ? true : this.pass());
     u.releaseHandlers.pass = () => {
       const act = this.g.me.action;
-      if (act && act.kind === 'pass' && act.held) {
+      if (act && act.kind === 'pass' && !act.handsOnly && act.held) {
         act.held = false;
         act.releaseT = this.g.simTime;
       }
@@ -84,6 +90,17 @@ export class UserActions {
     const me = g.me;
     if (me.state === 'dive') return false;
     const act = me.action;
+    // hands that have gone down after a tip are out of it until they land
+    if (act?.slam) return true;
+    // the right button is down too: a joust, or a tip to hit down
+    if (g.user.isHeld('block') && act && (act.kind === 'block' || (act.kind === 'set' && !act.absorbing)) && me.state === 'air') {
+      if (g.contact.canJoust(me)) g.contact.startJoust(me);
+      // (a tip is hit down; with none there the hands go down all the same, and that was the block)
+      else g.contact.startSlam(me);
+      return true;
+    }
+    // tapped twice: the tip is a roll shot
+    if (g.contact.tapAgain(me)) return true;
     // already mid-swing: buffer the press
     if (act && act.kind === 'swing' && !act.resolved) return false;
     if (act && act.kind === 'swing' && g.simTime - act.contactT < 0.25) return false;
@@ -92,15 +109,32 @@ export class UserActions {
     return true;
   }
 
-  /** right mouse: set when the ball is dropping onto you, otherwise block */
+  /** right mouse, the hands: set a ball dropping onto you from your side, receive one from theirs off the net, otherwise block */
   private rightButton(): boolean {
     const g = this.g;
     const me = g.me;
     if (me.state === 'dive') return false;
+    // the left button is down too, or has just been tapped: a joust
+    const arm = me.action;
+    // (hands that have gone down after a tip do not come up again in the same jump)
+    if (arm?.slam) return true;
+    if (arm && (arm.kind === 'windup' || (arm.kind === 'swing' && arm.tip && !arm.resolved && !arm.joust)) && g.contact.canJoust(me)) {
+      g.contact.startJoust(me);
+      return true;
+    }
     if (me.action && me.action.kind === 'swing' && !me.action.resolved) return false;
     if (me.action && me.action.kind === 'windup') return false;
     if (g.contact.wantsSet(me)) {
       g.contact.pressSet(me, g.inputTime());
+      return true;
+    }
+    if (g.contact.wantsHands(me)) {
+      // (the pass button is down already: the same touch, now with the hands and nothing else)
+      const out = me.action?.kind === 'pass' && !me.action.resolved ? me.action : null;
+      const act = out ?? me.startAction('pass', g.simTime);
+      act.form = 'hands';
+      act.auto = false;
+      act.handsOnly = act.held = true;
       return true;
     }
     me.startAction('block', g.simTime);
@@ -113,8 +147,9 @@ export class UserActions {
   shapeBlock(): void {
     const me = this.g.me;
     if (me.action?.kind !== 'block') return;
+    // (a block that has gone for a tip has no shape any more, but the keys are still its own)
     const shape = this.shapeKey();
-    if (shape) me.blockShape = me.blockShape === shape ? null : shape;
+    if (shape && !me.action.slam) me.blockShape = me.blockShape === shape ? null : shape;
   }
 
   /** the shape whose key went down, if one did (all of them are taken) */
@@ -134,6 +169,11 @@ export class UserActions {
     const double = g.user.realTime - this.passAt <= TIMING.doublePress;
     this.passAt = g.user.realTime;
     if (me.action && me.action.kind === 'pass' && !me.action.resolved) {
+      // (the hands were up for it, off the right button: now the ball picks)
+      if (me.action.handsOnly) {
+        me.action.handsOnly = false;
+        me.action.auto = me.action.held = true;
+      }
       // pressed twice, the platform still waiting for the ball: dive for it
       if (double && !this.diving) {
         const { moveX, moveZ } = me.cmd;
@@ -143,7 +183,7 @@ export class UserActions {
       }
       return true;
     }
-    me.startAction('pass', g.simTime);
+    me.startAction('pass', g.simTime).auto = true;
     return true;
   }
 
@@ -163,17 +203,30 @@ export class UserActions {
       this.diving = null;
       return;
     }
-    const ball = g.contact.diveBall(me);
-    let yaw = d.yaw;
-    if (ball) {
-      const { turn, wait } = ASSIST.dive;
-      const plan = planDive(me.pos, me.vel, d.yaw, ball, turn * ball.assist, wait * ball.assist - (g.simTime - d.at));
-      if (plan.wait > 0) return;
-      yaw = plan.yaw;
+    const low = g.contact.diveBall(me);
+    const floor = g.contact.diveBall(me, true);
+    const help = (low ?? floor)?.assist ?? 0;
+    const turn = ASSIST.dive.turn * help;
+    const wait = ASSIST.dive.wait * help - (g.simTime - d.at);
+    // (one under a diver's hands already is met where it lands)
+    const to = low ?? floor;
+    let plan = to ? planDive(me.pos, me.vel, d.yaw, to, turn, wait) : { yaw: d.yaw, wait: 0, miss: 0, short: false };
+    let lunge: Lunge | null = null;
+    // both arms do not get to it: on one, whether the hand does or not. (Turned down: both arms at a ball out of all reach. A hand
+    // flat on the floor is what a player tries then: MatusGib, 2026-12-27)
+    const lost = !!to && !g.contact.bothArmsReach(me, plan.yaw, plan.wait);
+    if (floor && (lost || (plan.short && plan.miss > g.contact.pancakeFrom(me)))) {
+      // (nearer in, where they still scrape it up: only if the hand gets under the ball)
+      const flat = planPancake(me, d.yaw, floor, turn, wait, help);
+      if (lost || flat.miss <= CONTACT.pancake.under / 2) {
+        plan = { ...flat, short: true };
+        lunge = lungeAt(flat, floor);
+      }
     }
+    if (plan.wait > 0) return;
     this.diving = null;
     // (no room for the body that way, the boards or a post in it: the platform stays out, on the feet)
-    if (!me.dive(yaw)) return;
+    if (!me.dive(plan.yaw, lunge) && !(lunge && me.dive(plan.yaw))) return;
     // the arms stay out until the get-up, held or not
     me.startAction('pass', g.simTime).held = false;
   }
@@ -203,7 +256,42 @@ export class UserActions {
     if (this.tossAt < 0) return;
     const hold = g.simTime - this.tossAt;
     this.tossAt = -1;
-    g.contact.serveToss(g.me, g.serveKind, tossFor(g.serveKind, hold));
+    const S = g.autoRun?.() && g.contact.canToss(g.me) ? runStyle(g.serveKind) : null;
+    if (!S) {
+      g.contact.serveToss(g.me, g.serveKind, tossFor(g.serveKind, hold));
+      return;
+    }
+    // the toss commits them: their run-up and jump are planned with it, as long and as quick as its height gives time for
+    const { toss, run } = planServe(g.me, g.simTime, tossHeight(S, hold), S);
+    if (g.contact.serveToss(g.me, g.serveKind, toss)) this.run = run;
+  }
+
+  /** the run-up their toss set off, until they are down in the court */
+  private run: ServeRun | null = null;
+
+  /** the toss is up and the run-up under it is not theirs to steer */
+  private running(): boolean {
+    return !!this.run && this.g.simTime < this.run.hit;
+  }
+
+  /** before the athletes move in a fixed step: the run-up and the jump under their own toss */
+  runUp(): void {
+    const g = this.g;
+    const r = this.run;
+    if (!r) return;
+    const { cmd } = g.me;
+    // (the rep was started again with the toss up: no ball, no serve, and the plant is stood up out of)
+    if (this.running() && !g.ball.active) this.dropRun();
+    else if (g.simTime > r.hit + SERVE.run.gone || g.me.state === 'dive') this.run = null;
+    // (down again, the feet are theirs as soon as they ask for them)
+    else if (this.running() || Math.hypot(cmd.moveX, cmd.moveZ) < SERVE.run.asks) driveRun(g.me, r, g.simTime);
+    else this.run = null;
+  }
+
+  /** the serve is off, or the body was put on another spot: the feet are theirs again */
+  dropRun(): void {
+    if (this.run) this.g.me.pullUp();
+    this.run = null;
   }
 
   /** how high the toss being held would go, 0 (a tap) to 1 (the highest), or null while the button is up */
@@ -211,11 +299,26 @@ export class UserActions {
     return this.tossAt < 0 ? null : clamp01((this.g.simTime - this.tossAt) / SERVE.hold.full);
   }
 
+  /** behind the end line with the ball theirs to serve: it is in their hands (`Athlete.serving`, for the picture) */
+  private tellServe(): void {
+    const g = this.g;
+    const me = g.me;
+    if (this.run) {
+      me.serving = { kind: g.serveKind, at: g.simTime, turn: 0, tossAt: g.simTime, walk: 0, held: -1, run: this.run };
+      return;
+    }
+    if (me.pos.z * me.side < COURT.halfLength || !g.contact.canToss(me)) return;
+    me.serving = { kind: g.serveKind, at: g.simTime, turn: 0, tossAt: Infinity, walk: 0, held: this.tossHeld(), run: null };
+  }
+
   /** per fixed step: zone contacts for held actions */
   step(dt: number): void {
     const g = this.g;
     stepBlockShape(g.me, dt);
+    this.tellServe();
     this.dive();
+    const me = g.me;
+    if (me.isUser) me.sentHands = !me.action && me.state === 'ground' && g.contact.takesHands(me, me.sentHands);
     // AI brains resolve their own touches; this handles the user's held actions
     for (const a of [g.me]) {
       const act = a.action;

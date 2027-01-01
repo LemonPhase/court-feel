@@ -1,6 +1,7 @@
 import { CONTACT } from '../config';
-import { clamp, clamp01, lerp } from '../core/mathx';
+import { clamp, clamp01, lerp, smoothstep } from '../core/mathx';
 import { R, type V3 } from '../physics/ball';
+import type { BallPredictor } from '../physics/predict';
 import type { Grade, PassForm } from './athlete';
 
 // The first touch: how hard a ball is to pass, how a pass spreads from its aim, how the ball itself
@@ -26,6 +27,29 @@ export interface FirstTouchRead {
   form: PassForm;
   /** how far out on the arms (or hands) it is met: 0 the middle, 1 the rim of the reach */
   off: number;
+  /** a `high` dig off the open hands (not one arm, or the platform beside the ribs) */
+  open?: boolean;
+}
+
+/** how high off the feet a standing passer this tall (m) meets a ball coming at `speed` m/s (`CONTACT.passHeight`) */
+export function passHeight(tall: number, speed: number): number {
+  const P = CONTACT.passHeight;
+  return tall * lerp(P.easy, P.hard, smoothstep(P.speed[0], P.speed[1], speed));
+}
+
+const _v: V3 = { x: 0, y: 0, z: 0 };
+
+/**
+ * when the ball comes down onto the platform of a standing passer this tall (s; -1: it does not, or it is
+ * lower already): an easy one at the waist, or with `waist` off as low as a hard one, a moment later
+ */
+export function platformArrival(flight: BallPredictor, tall: number, now: number, waist = true): number {
+  const over = CONTACT.passHeight.over;
+  const low = flight.descendThrough(passHeight(tall, Infinity) + over, now);
+  if (low < 0 || !waist) return low;
+  const v = flight.velAt(low, _v);
+  const t = flight.descendThrough(passHeight(tall, Math.hypot(v.x, v.y, v.z)) + over, now);
+  return t > 0 ? t : low;
 }
 
 /** how hard the ball itself is, its pace, spin and float, whoever meets it and however (`CONTACT.firstTouch`) */
@@ -34,19 +58,23 @@ export function ballDifficulty(r: FirstTouchRead): number {
   return (
     F.speedW * clamp((r.speed - F.speed[0]) / (F.speed[1] - F.speed[0]), 0, F.speedTop) +
     F.topspinW * clamp01(r.topspin / F.topspinFull) * clamp01((r.speed - F.topspinSpeed[0]) / (F.topspinSpeed[1] - F.topspinSpeed[0])) +
-    clamp01(r.float) * (F.floatW + F.floatBreakW * clamp01(r.breaking ?? 0))
+    clamp01(r.float) * (F.floatW + F.floatBreakW * clamp01(r.breaking ?? 0)) * (r.form === 'hands' ? F.floatOn.hands : F.floatOn.arms)
   );
 }
 
 /** how hard the ball is to pass: 0 an easy ball, about 1 the hardest serve a passer meets, more off a dive (`CONTACT.firstTouch`) */
 export function firstTouchDifficulty(r: FirstTouchRead): number {
   const F = CONTACT.firstTouch;
+  const H = CONTACT.handsPass;
   return (
     ballDifficulty(r) +
     F.forwardW * clamp01(r.forward) +
     F.sidewaysW * clamp01(r.sideways) +
     F.lowW * clamp01(r.low) +
     F.form[r.form] +
+    (r.open ? F.openHands : 0) +
+    // (fingers give on a ball harder than they hold)
+    (r.form === 'hands' ? H.hard * clamp01((r.speed - CONTACT.handsMaxSpeed) / (H.gone - CONTACT.handsMaxSpeed)) : 0) +
     F.offW * clamp01(r.off)
   );
 }

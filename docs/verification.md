@@ -253,6 +253,11 @@ Ask these in order and stop at the first yes.
   (`tests/flashbackView.test.ts`). It does not go into a
   frozen object (the pose tables of `src/character/`, which are made whole):
   that nobody writes to what is inside one rests on review.
+- **A planned run-up is the one the body will run** (`tests/runUpPlan.test.ts`).
+  The plan stands through the wait before the run once and shares it among the
+  starts it tries, so what waiting changes in a body is all in
+  `Athlete.standing`: put back, it goes on to the bit as it did, and a plan is
+  the run played in full.
 - **Property tests** (`tests/properties.test.ts`). A fact that must hold for
   every input, tried on hundreds of seeded ones. They are for the bugs nobody
   wrote a case for. The inputs are seeded, so the tests are as repeatable as any

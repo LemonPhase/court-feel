@@ -64,6 +64,52 @@ describe('the athlete model', () => {
     expect(vol / 6).toBeGreaterThan(0.04);
     expect(vol / 6).toBeLessThan(0.14);
   });
+
+  it('is never drawn wider than the sphere it is left out of the picture by: no hand goes missing at the edge', () => {
+    for (const H of [1.5, 1.9, 2.2]) {
+      const { mesh, bones } = buildRig(H, makeKit(0, false, 1));
+      // (joints only turn: a point is never further from the hips than all the bones on the way to it, laid end to end)
+      const chain = (b: THREE.Object3D): number => (b === bones.hips ? 0 : b.position.length() + chain(b.parent!));
+      const { position, skinIndex, skinWeight } = mesh.geometry.attributes;
+      const [p, at] = [new THREE.Vector3(), mesh.skeleton.bones.map(world)];
+      const far = mesh.skeleton.bones.map(chain);
+      let most = 0;
+      for (let i = 0; i < position.count; i++)
+        for (let k = 0; k < 4; k++) {
+          const b = skinIndex.getComponent(i, k);
+          if (skinWeight.getComponent(i, k) > 0) most = Math.max(most, far[b] + p.fromBufferAttribute(position, i).distanceTo(at[b]));
+        }
+      expect(most).toBeLessThan(mesh.boundingSphere!.radius);
+      expect(most).toBeGreaterThan(0.85 * mesh.boundingSphere!.radius);
+      // (its first picture has it in, wherever it is)
+      expect(mesh.frustumCulled).toBe(false);
+      // and the sphere goes where the hips go
+      bones.hips.position.y += 1;
+      expect(mesh.boundingSphere!.center.y).toBe(bones.hips.position.y);
+    }
+  });
+
+  it('a body is left out of the picture only once it has been drawn: none is made ready in the middle of a rally', () => {
+    const a = new Athlete('OH', 1);
+    const v = new AthleteView(a, makeKit(0, false, 1));
+    v.update(DT, 0);
+    expect(v.rig.mesh.frustumCulled).toBe(false);
+    (v.rig.mesh.onAfterRender as () => void)();
+    v.update(DT, DT);
+    expect(v.rig.mesh.frustumCulled).toBe(true);
+  });
+
+  it('your body seen from inside is built of the one seen from outside: nothing is sculpted again in the middle of a rally', () => {
+    const a = buildRig(1.9, makeKit(0, false, 1));
+    const b = buildRig(1.9, makeKit(0, false, 1), undefined, a);
+    expect(b.mesh.geometry).toBe(a.mesh.geometry);
+    expect(b.atlas).toBe(a.atlas);
+    // (each moves, and fades, on its own)
+    expect(b.mesh.skeleton).not.toBe(a.mesh.skeleton);
+    expect(b.material).not.toBe(a.material);
+    b.bones.hips.position.y += 1;
+    expect(a.mesh.boundingSphere!.center.y).not.toBe(b.mesh.boundingSphere!.center.y);
+  });
 });
 
 describe('the spike, as the body shows it', () => {
@@ -403,6 +449,21 @@ describe('the block, as your body shows it', () => {
     }
     // and the head is between the arms, not out in front of them
     expect(Math.abs(off(v, 'head') - off(v, 'upperArmL'))).toBeLessThan(0.08);
+  });
+
+  it('no two blocks are the same, but pressing, the legs are straight and swung in toward the net in every one', () => {
+    const feet: number[] = [];
+    // (each its own player)
+    for (let i = 0; i < 16; i++) {
+      const { v } = blocking(false);
+      for (const s of ['L', 'R'] as const) {
+        const [hip, knee, ankle] = [`thigh${s}`, `shin${s}`, `foot${s}`].map((b) => world(v.rig.bones[b as BoneName]));
+        expect(knee.clone().sub(hip).angleTo(ankle.clone().sub(knee)), `${s} knee`).toBeLessThan(0.35);
+        expect(off(v, 'hips') - ankle.z, `${s} foot`).toBeGreaterThan(0.18);
+      }
+      feet.push(world(v.rig.bones.footL).distanceTo(world(v.rig.bones.footR)));
+    }
+    expect(Math.max(...feet) - Math.min(...feet)).toBeGreaterThan(0.05);
   });
 
   it('the hips are only a little back, and the feet about level, not pointing at the floor', () => {

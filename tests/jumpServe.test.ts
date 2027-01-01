@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import * as THREE from 'three';
-import { AI, COURT, POSITIONS } from '../src/config';
+import { AI, COURT, POSITIONS, SERVE } from '../src/config';
 import { ServerBrain, servePace } from '../src/ai/server';
 import { Rng } from '../src/core/mathx';
 import { scene } from './scene';
@@ -17,14 +17,14 @@ const jumpServe = (sd: number, aim?: THREE.Vector3, jump = true, pace?: number) 
 const KMH = 1 / 3.6;
 
 describe('the jump serve (Mini Rally AI)', () => {
-  it('walks into the toss, runs in, takes off behind the end line and lands in the court', () => {
+  it('tosses, runs in under it, takes off behind the end line and lands in the court', () => {
     const r = jumpServe(0);
     expect(r.e?.kind).toBe('serve');
     // FIVB rule 12.4.3: take off behind the end line; the landing may be in the court
-    expect(r.takeoffZ).toBeGreaterThan(COURT.halfLength);
+    expect(r.takeoffZ).toBeGreaterThan(COURT.halfLength + SERVE.foot);
     expect(r.landZ).toBeLessThan(COURT.halfLength);
-    // the run-up: from AI.serve.jumpBack behind the line to the takeoff, more than two steps' worth
-    expect(COURT.halfLength + AI.serve.jumpBack - r.takeoffZ).toBeGreaterThan(2.5);
+    // the run-up: from where they stand (`serveRoom`) to the takeoff, more than two steps' worth
+    expect(COURT.halfLength + r.back - r.takeoffZ).toBeGreaterThan(2.5);
   });
 
   it('whoever serves meets their own toss, whatever run they made last: a hitter who went inside before does not carry that run into the serve', () => {
@@ -33,7 +33,7 @@ describe('the jump serve (Mini Rally AI)', () => {
     for (const role of ['OH', 'MB', 'OPP', 'S', 'L'] as const) {
       const s = scene({ seed: 4 });
       let brain!: ServerBrain;
-      const a = s.athlete(role, 1, { x: -2.5, z: COURT.halfLength + AI.serve.jumpBack }, { brain: (x) => (brain = new ServerBrain(x)) });
+      const a = s.athlete(role, 1, { x: -2.5, z: COURT.halfLength + SERVE.float.back }, { brain: (x) => (brain = new ServerBrain(x)) });
       a.plantCarry = AI.insideRun.carry;
       a.swingCarry = AI.insideRun.swing;
       brain.serve(new THREE.Vector3(2, 0, -6), a.pos.x, 'jump');
@@ -45,10 +45,14 @@ describe('the jump serve (Mini Rally AI)', () => {
     }
   });
 
-  it('the toss drops into the run-up from about 1-1.5 m over the contact, not out of the sky', () => {
+  it('the toss drops into the run-up from about 2-2.5 m over the contact, not out of the sky: as long in the air as men have it', () => {
     const r = jumpServe(0);
-    expect(r.tossApex - r.contactY).toBeGreaterThan(0.8);
-    expect(r.tossApex - r.contactY).toBeLessThan(1.6);
+    // (it was 1-1.5 m, in the air for 1.2 s: 0.4 s of run-up, at full speed from the first step. On film the ball is up
+    // 1.45-1.8 s before the hit, SERVE.run, and there is no other way to be up so long)
+    expect(r.tossApex - r.contactY).toBeGreaterThan(1.8);
+    expect(r.tossApex - r.contactY).toBeLessThan(2.6);
+    expect(r.hitT - r.tossT).toBeGreaterThan(1.45);
+    expect(r.hitT - r.tossT).toBeLessThan(1.8);
   });
 
   it('a clean jump serve is driven: hard and low over the tape', () => {

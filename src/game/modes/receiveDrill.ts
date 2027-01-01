@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { yawFromDir } from '../../core/mathx';
+import { clamp, lerp, yawFromDir } from '../../core/mathx';
 import { COACH_TOSS, CONTACT, FX, RECEIVE_DRILL, type PositionId } from '../../config';
 import { solveApex } from '../../physics/solve';
 import { HitterBrain } from '../../ai/hitter';
@@ -90,6 +90,7 @@ export class ReceiveDrill extends Mode {
     g.setBrain(this.oppSetter, osb);
     this.oppHitter = this.spawn('OH', -1, laneFor('OH', -1).sx, laneFor('OH', -1).sz, cast.seed.theirHitter);
     this.oppHitterBrain = new HitterBrain(this.oppHitter, laneFor('OH', -1));
+    this.oppHitter.place(this.oppHitterBrain.start.x, this.oppHitterBrain.start.z, Math.PI);
     this.oppHitterBrain.isMySet = () => this.g.ball.lastTouch?.kind === 'set' && this.g.ball.lastTouch.side === -1;
     this.oppHitterBrain.tipChance = RECEIVE_DRILL.attack.tipChance;
     this.oppHitterBrain.chooseAim = () => {
@@ -98,6 +99,15 @@ export class ReceiveDrill extends Mode {
       const A = RECEIVE_DRILL.attack;
       this.attackTarget.set(me.pos.x + this.g.rng.gauss() * A.spreadX, 0, me.pos.z + this.g.rng.gauss() * A.spreadZ);
       return this.attackTarget.clone();
+    };
+    this.oppHitterBrain.tipTo = (from) => {
+      const { across, reach, deep, run } = RECEIVE_DRILL.attack.tip;
+      const me = this.g.me.pos;
+      const to = new THREE.Vector3(me.x * across, 0, lerp(deep[0], deep[1], this.g.rng.next()));
+      const near = clamp(to.x, from.x - reach, from.x + reach);
+      // (one you could not run down is left where you are, too far for a tip: they hit it)
+      if (Math.hypot(near - me.x, deep[1] - me.z) < run) to.x = near;
+      return to;
     };
     this.oppHitterBrain.skill = RECEIVE_DRILL.attack.skill;
     g.setBrain(this.oppHitter, this.oppHitterBrain);
@@ -123,6 +133,7 @@ export class ReceiveDrill extends Mode {
       this.hitter = this.spawn('OPP', 1, laneFor('OPP', 1).sx, laneFor('OPP', 1).sz, cast.seed.hitter);
     }
     const hb = new HitterBrain(this.hitter, laneFor(this.hitter.role === 'OH' ? 'OH' : 'OPP', 1));
+    this.hitter.place(hb.start.x, hb.start.z, 0);
     hb.isMySet = () => this.g.ball.lastTouch?.kind === 'set' && this.g.ball.lastTouch.side === 1;
     if (this.hitter.role === 'OPP') {
       sb.call = () => {
@@ -179,7 +190,7 @@ export class ReceiveDrill extends Mode {
   }
 
   hint(): string {
-    return `${kbd('WASD')} get behind the ball · ${kbd('E')} pass / dig (press early, hold; twice: dive) · ${kbd('V')} camera · ${kbd('N')} reset`;
+    return `${kbd('WASD')} get behind the ball · ${kbd('E')} pass / dig (press early, hold; twice: dive) · ${kbd('RMB')} hands only · ${kbd('V')} camera · ${kbd('N')} reset`;
   }
 
   private updateScore(): void {
@@ -212,7 +223,7 @@ export class ReceiveDrill extends Mode {
         if (this.kind === 'serve') {
           const me = g.me;
           const tgt = new THREE.Vector3(me.pos.x + g.rng.gauss() * F.spreadX, 0, me.pos.z + g.rng.gauss() * F.spreadZ);
-          this.serverBrain.serve(tgt, g.rng.range(-F.serveFrom, F.serveFrom));
+          this.serverBrain.serve(tgt, g.rng.range(-F.serveFrom, F.serveFrom), 'float', Math.floor(this.reps / RECEIVE_DRILL.serverTurn));
           g.hud.message('Serve!', RECEIVE_DRILL.say.feed);
         } else g.hud.message('Attack: dig it!', RECEIVE_DRILL.say.feed);
         break;
@@ -302,13 +313,12 @@ export class ReceiveDrill extends Mode {
     this.server.endAction();
     this.server.place(RECEIVE_DRILL.cast.server.x, RECEIVE_DRILL.cast.server.z, Math.PI);
     this.oppHitterBrain.reset();
-    this.oppHitter.place(laneFor('OH', -1).sx, laneFor('OH', -1).sz, Math.PI);
+    this.oppHitter.place(this.oppHitterBrain.start.x, this.oppHitterBrain.start.z, Math.PI);
     this.oppSetter.place(-SETTER_SPOT.x, -SETTER_SPOT.z, -Math.PI / 2);
     this.setter.place(SETTER_SPOT.x, SETTER_SPOT.z, Math.PI / 2);
     const hb = g.brains.get(this.hitter) as HitterBrain | undefined;
     hb?.reset();
-    const lane = laneFor(this.hitter.role === 'OH' ? 'OH' : 'OPP', 1);
-    this.hitter.place(lane.sx, lane.sz, 0);
+    if (hb) this.hitter.place(hb.start.x, hb.start.z, 0);
     const spot = RECEIVE_SPOT[this.position];
     const me = g.me;
     if (Math.hypot(me.pos.x - spot.x, me.pos.z - spot.z) > RECEIVE_DRILL.slack) g.returnUser(spot.x, spot.z, 0);

@@ -293,7 +293,9 @@ export const AI = {
    * received in lanes: a passer's run forward, to a ball coming down in front of them, counts only
    * `lane` of its length when choosing who takes it, so a serve short of the middle passer is theirs
    * and not the passer's two metres to the side of it (MatusGib, 2026-11-15: "it is right in front
-   * of them").
+   * of them"). An easy ball is met up at the waist (`CONTACT.passHeight`) by a player who can be under it in
+   * time at `waist.pace` of their shuffling speed, but for the last `waist.slack` m; any other is taken lower,
+   * a moment later. Which of the two is settled `waist.settled` s before the platform goes out.
    */
   pick: {
     seam: 0.15,
@@ -306,6 +308,7 @@ export const AI = {
     call: 0.4,
     dive: 0.5,
     lane: 0.3,
+    waist: { slack: 0.15, pace: 0.6, settled: 0.05 },
   },
   /**
    * An AI free ball over (a third ball nobody can attack) goes where it is hard to play: deep to a
@@ -352,7 +355,7 @@ export const AI = {
    * with the diver to play: no two dives pop it up to the same place. (A free ball over is aimed,
    * `freeOver`, only by a player moving slower than `freeOver.aimSpeed` m/s: one still scrambling
    * just gets it over.) The highest is what a dive can send a soft ball (`CONTACT.passPower.dive`
-   * and some of the ball's own speed, about 6.5-7 m/s): a pancake pops it up a metre or two. It was
+   * and some of the ball's own speed, about 6.5-7 m/s): that pops it up a metre or two. It was
    * aimed 2-3.8 m up (with a metre more for any dive), then cut back to what the dive could do,
    * short of where it was aimed.
    */
@@ -412,8 +415,41 @@ export const AI = {
   /** opponent hitter skill 0..1 */
   hitterSkill: 0.8,
   blockerSkill: 0.5,
-  /** how often an AI hitter tips a set it could swing at (it was 0.08 in the hitter's own code) */
-  tipChance: 0.08,
+  /** how often an AI hitter tips a set it could swing at out of habit, not because it saw the floor open (that one: `softShot`) */
+  tipChance: 0.02,
+  /** a ball on the net with a hand across from it: how well an AI player times its push (0-1, src/game/joust.ts), give or take `spread` (1 sd) */
+  joust: { timing: 0.7, spread: 0.2 },
+  /**
+   * Tips and roll shots that are meant (src/ai/softSpot.ts). A hitter with no open spot for a hard
+   * swing looks for one behind the block, `take` of the time, and tips when the quickest digger
+   * misses it by `open` s or more, counting everyone at full speed from a standing start (measured, all-AI
+   * at Pro, before `lob`: 40% of those score, 18% of the ones within 0.05 s of being reached, 5% of the rest; with `take` at 0.35 Pro played soft on 22% of its attacks, against 17% before there
+   * were meant tips, and Rec has to do so twice as often). `eye`: how often it has seen where the
+   * defence stands at all; if not, the ball goes over the block in front of it (`blind`: how deep,
+   * and `across` of the way out it is). Spots `inside` m in from the lines, up to `reach` m along
+   * the net from the hitter, `near` s from the best one, at the depths (m) of each shot; `across` and
+   * `along`: the grid. `over`: how high over the tape a ball is met when nobody knows yet (m).
+   *
+   * A tip that would be in the air longer than `lob` s has to climb over the block, and that is a free ball: they swing
+   * instead (MatusGib, 2026-12-26). Only a hitter in trouble sends one, to get the ball over: reaching for it, or
+   * meeting it less than `low` m over the tape. At Pro a tip is now 0.79 s in the air, 0.86 before.
+   */
+  softShot: {
+    eye: 1,
+    take: 0.27,
+    open: 0.08,
+    inside: 0.35,
+    reach: 5,
+    near: 0.05,
+    across: 12,
+    along: 0.4,
+    tip: [1, 3.2] as [number, number],
+    lob: 0.95,
+    low: 0.4,
+    roll: [2.8, 6.8] as [number, number],
+    blind: { across: 0.8, tip: [1.5, 3] as [number, number], roll: [4, 6.5] as [number, number] },
+    over: 0.7,
+  },
   /**
    * How often an AI hitter plays a light hit instead (`share`, of the sets it could swing at): a soft
    * roll shot at one of your defenders, landing within `spread` m (1 sd) of where they stand. A tip
@@ -422,7 +458,7 @@ export const AI = {
    * tipping but they should be light hits ... a roll shot roughly at the positions where the
    * defenders are"). None at Pro. It goes at a defender more than `behind` m behind the 3 m line,
    * and lands at least `side` m in from a sideline, `short` m or more from the net (deep enough to
-   * be rolled, not tipped: past `AI.offSpeed.deep`) and `end` m in from the end line; with nobody
+   * be rolled, not tipped) and `end` m in from the end line; with nobody
    * back there, `empty` m deep in the middle. (Court geometry, not tuning.)
    */
   lightHit: { share: 0, spread: 0.7, behind: 1.5, side: 0.6, short: 4.8, end: 0.8, empty: 6 },
@@ -767,6 +803,14 @@ export const AI = {
    */
   setterRead: 0.2,
   /**
+   * An AI setter's hands go up `lead` s before the ball is at them, once they are sure to get under it: no further from it than a run
+   * at `pace` of their top speed covers in the time left. Until then they run for it with the hands down, and one they do not get to
+   * is dug or dived for out of that run. Before, the hands went up on the clock alone, and in 9 of 570 sets the setter then had to
+   * bump the ball or dive for it (all-AI, 80 minutes at Pro and Club). A setter that far off needs 3.7 m/s or more over the last 0.4 s,
+   * and some sets from there do come off: so it is the hands that wait, not the run.
+   */
+  handsUp: { lead: 0.4, pace: 0.7 },
+  /**
    * Who the Mini Rally setter sets (weights, the hitters who can take a set): the outside most,
    * then the opposite, the middle's quick off a good pass (`quickWeight`), the pipe now and then,
    * hardly ever off a bad pass. Elite men put about half their attacks through zone 4, a quarter
@@ -782,9 +826,28 @@ export const AI = {
    * can get under it: within `maxRun` m, at no more than `pace` x their top speed. A float serve comes
    * down through head height a couple of metres in front of where it would be dug, so the passer steps
    * up to it and takes it high (legal: FIVB rule 9.2.3.2 lets a team's first hit touch the body more
-   * than once in one action). Harder or further balls take the platform.
+   * than once in one action). Harder or further balls take the platform. (`pace` was 0.6: with the hands the better way to
+   * take a float, `CONTACT.firstTouch.floatOn`, a passer hurries a little more to be under one)
+   * It is met anywhere from `low` body heights (out of a squat) up to standing height, where it is the least way to go; `lower` m of a run
+   * further is worth it to take it standing (looked at in `looks` steps between the two).
+   * A float serve is decided at the toss, by its kind: `floats` of the passers mean to take it with the hands, and only they step up
+   * for it (`sit.floatUp`). Up there they do (`up`: harder balls, further and faster than the others would for one), forwards or back
+   * under one that is over them: nobody steps up and then goes back more than `up.back` m to take it on the platform after all.
+   * One too flat and quick for that is met where they stand, up to `up.chest` body heights: the open hands. Their timing is `up.press` x as far
+   * off as with the platform (a ball that floats is hard to time with the fingers): the AI passes floats about as well as it did before it used them
+   * (84% in system, 83% before; at 1.15 it was 86%).
    */
-  overhand: { share: 0.7, maxSpeed: 15, maxRun: 2.6, pace: 0.6 },
+  overhand: {
+    share: 0.5,
+    maxSpeed: 15,
+    maxRun: 2.6,
+    pace: 0.8,
+    low: 0.93,
+    lower: 0.25,
+    looks: 4,
+    floats: { float: 0.9, jumpFloat: 0.8, jump: 0 } as Record<ServeKind, number>,
+    up: { maxSpeed: 18, maxRun: 3.6, pace: 1, back: 0.3, chest: 0.88, press: 1.4 },
+  },
   /**
    * an AI defender runs at a ball and dives for it when the platform would need over `late` x their
    * top speed to get there in time and it is over `minDist` m away (closer, the platform swings out to it).
@@ -794,7 +857,9 @@ export const AI = {
    * The dive starts when the hands would land within `fit` m of where the ball comes down low, or
    * up to `stretch` m short of it: a last-ditch dive at a ball just beyond the hands, which the
    * contact system grades by how close it really got (at the edge of the platform: a scrape, up and
-   * not much more), and one arm reaches `CONTACT.diveOut.reach` m further than that. A ball out of
+   * not much more), and one arm reaches `CONTACT.diveOut.reach` m further than that. With up to `flat` s
+   * until it is on the floor, a ball over `CONTACT.pancake.arms` m past the middle of both arms is a pancake's
+   * if one hand gets under it. `early` (s): a dive may start this long before the arms are out. A ball out of
    * reach by less than `close` m more is always dived for, from a run or from where they stand: on
    * the court nobody knows they won't get a ball that close, and they miss it trying (MatusGib,
    * 2026-12-05: "if they indeed can't make it but its close the player should still attempt the
@@ -837,6 +902,8 @@ export const AI = {
     minDist: 1.0,
     fit: 0.35,
     stretch: 0.6,
+    flat: 0.5,
+    early: 0.1,
     close: 1.0,
     anyway: 0.75,
     anywayFar: 2.5,
@@ -847,8 +914,17 @@ export const AI = {
     net: 0.6,
     along: 0.3,
   },
-  /** a platform put out for a ball the player is no longer sent to is dropped after this long (s) */
+  /** a platform put out for a ball the player is no longer sent to, or that has gone by them, is dropped after this long (s) */
   passDrop: 0.35,
+  /**
+   * Which balls a player puts the platform out for: one that stays at most `short` m out of reach of the arms, on the way there
+   * and `past` s after it goes by. That is a near miss. Any further out they run for it, pull up and watch it. Before, the
+   * platform went out on the clock alone, wherever the ball was: 123 of the 441 put out on the feet in eight all-AI games of five
+   * minutes met nothing, half of them for a ball half a metre or more out of reach and some for one 7 m away. Of the 318 that
+   * did meet it, 314 were within 0.3 m of it (MatusGib, 2026-12-23: "players attempt to play the ball with unnaturally quick
+   * movements but don't reach").
+   */
+  goFor: { short: 0.3, past: 0.15 },
   /**
    * Situations (src/ai/situation.ts; F3 shows the one each team is in). Players with no job of
    * their own move with the play instead of waiting on a fixed formation spot:
@@ -863,7 +939,10 @@ export const AI = {
    *   `backUpKeep` m) to back it up (not when it is the user's ball: nobody steps at a ball that
    *   is yours). Before that, their server's toss for a jump serve is read: the three passers
    *   step `jumpBack` m back for it (a jump serve comes in hard and deep, and it is easier to
-   *   move forward to a ball than back; the size is inferred);
+   *   move forward to a ball than back; the size is inferred). One for a float, and those who mean to take it
+   *   high with the hands (`AI.overhand`) step `floatUp` m up, before it drops: less for a standing float, which can come
+   *   down deep (1.3 m up had them walking more than 1 m back under one in twenty), more for a jump float, flat and
+   *   short of them (the sizes are measured on rallies);
    * - `ourFirstBall`: the back row follows the pass, `follow` of the way towards where it comes
    *   down (at most `followMax` m); called out of system, the hitters wait `outDeep` m deeper for
    *   the high ball (a full approach);
@@ -880,6 +959,7 @@ export const AI = {
     frontMax: 3.9,
     serveRead: 0.35,
     jumpBack: 1.0,
+    floatUp: { float: 0.8, jumpFloat: 1.3, jump: 0 } as Record<ServeKind, number>,
     backUp: 0.3,
     backUpMax: 1.5,
     backUpKeep: 1.5,
@@ -906,16 +986,21 @@ export const AI = {
    * a player turns and runs, facing where they are going, flat out and upright; nearer, they
    * square up to the net (or to their set). Shuffling sideways at the net's angle is for short
    * moves ("turn and run" beyond a couple of steps: blocking and defence footwork, section 8 of
-   * the AI movement notes).
+   * the AI movement notes). A passer or a digger turns for a ball that far off only if a side step
+   * would be late for it, and stays turned to `near` m of it: they turned to run for every ball more
+   * than 1.1 m away and straight back, 100° out and in within half a second for one step across
+   * (MatusGib, 2026-12-23: "a lot of micro adjustments with their entire body rotating last second").
    */
-  chase: { turn: 1.5 },
+  chase: { turn: 1.5, near: 1.1 },
   /**
    * Footwork: nobody runs backwards (MatusGib, 2026-12-03: "running backwards on serve receive
    * should not be a thing, and in serve receive + defence lateral and slight backwards movement
    * should be done with a side step"). A player moving to a spot whose way is more than `back` rad
    * (about 100°) from where they want to face turns the hips just enough to side-step or cross-step
-   * it, eyes still on the ball, on the side nearer that facing; over the last `square` m to twice that
-   * they square up to it, and settle (Japanese coaching sources: for a ball one or two steps
+   * it, eyes still on the ball, on the side nearer that facing. The longer the way, the further the hips
+   * open: all of that for `open` m or more, none for the last `square` m, so they square up as they
+   * settle and a single step back is taken facing the ball (before, the hips were thrown out and back
+   * for it: MatusGib, 2026-12-23, "hard rotations") (Japanese coaching sources: for a ball one or two steps
    * back, small steps with the chest to the front; further back, "turn diagonally and cross-step,
    * eyes on the ball", get behind it, stop and face it to play it; a lateral move of about 2 m is
    * side-stepped, faster than a crossover: abc-volleyball.com back-pedal-technique,
@@ -925,9 +1010,10 @@ export const AI = {
    * One that has turned to run keeps running until `keep` m short of where it turned (and one
    * shuffling keeps shuffling until it is that much past it), so a spot sliding to and fro across the
    * line doesn't flip the body between its run and the ball every few ticks (MatusGib, 2026-12-03:
-   * "players seem to teleport in place"). Our number: half a stride either side.
+   * "players seem to teleport in place"). Our number: half a stride either side. It never runs on past
+   * `until` m from the spot, and sent to another spot, `open` m or more away, it looks at that way afresh.
    */
-  footwork: { back: 1.75, square: 0.5, run: 4.0, keep: 0.5 },
+  footwork: { back: 1.75, square: 0.5, open: 2.0, run: 4.0, keep: 0.5, until: 1.5 },
   /**
    * Eyes on the ball (MatusGib, 2026-12-03: "players should always look at the ball, unless that is
    * physically unrealistic"). A player with no reason to face anywhere else turns the body towards
@@ -1015,9 +1101,11 @@ export const AI = {
    * pin on a fast run plants as the set leaves and still pulls up before its take-off (MatusGib,
    * 2026-12-03: pins still jumped after the set was made, when the check was made only as the plant
    * began). A first-tempo hitter is in the air before that: it jumps.
-   * Once it is down to `still` m/s it gets on with the play (covers, transitions).
+   * Both feet of the plant come down first, `plant` s after it began: they are what stops the run. `up` s after it began
+   * the hitter is upright again and, down to `still` m/s, gets on with the play (covers, transitions): professional men
+   * walk on 0.5 to 0.6 s after the plant.
    */
-  decoy: { read: 0.2, still: 0.5 },
+  decoy: { read: 0.2, still: 0.5, plant: 0.13, up: 0.55 },
   /**
    * Reading their free ball (#133): their second ball that was a set too, once seen (`AI.transition.read`
    * s after it), is called "FREE!" when nobody of theirs can attack it: it comes down to attack height
@@ -1059,8 +1147,16 @@ export const AI = {
    * hand-sets only from that far behind it: nearer, it bump-sets. (MatusGib, 2026-11-15: the pipe
    * hitter and the libero setting overhand sometimes stepped on the line. Measured before: the
    * pipe took off 2-15 cm behind the line every time, 13 of 13.)
+   *
+   * From back there the jump is a broad one: a hitter keeps `carry` of the run's speed through the plant (a front-row
+   * plant keeps `PLAYER.plantCarry`). The same five men, spikes from the front row and pipes in World Cup matches, 3D
+   * (Masumura et al. 2008): 1.5 m/s forward as they leave the floor from the front row, 2.8 from the back, and the jump
+   * only 4 cm lower.
+   *
+   * One caught in front of the line by a set (still there from the last play) does not run back more than `retreat` m
+   * to jump for it: over a metre back they left the floor going away from the net, and missed 11 of 14.
    */
-  backRow: { clear: 0.25 },
+  backRow: { clear: 0.25, carry: 0.56, retreat: 1 },
   /** a ball the defender sent for would reach with less than this (s) to spare: a team-mate runs at it too */
   scramble: 0.1,
   /**
@@ -1076,12 +1172,10 @@ export const AI = {
    */
   pipe: { inSystem: 0.35, outOfSystem: 0.1, open: 0.4, clear: 1.6 },
   /**
-   * Mini Rally serves (`src/ai/server.ts`). `jump` of the serves are jump serves: the server starts
-   * `jumpBack` m behind the end line, walks `jumpStep` m into the toss, tosses the ball `jumpTossHigh` m over their standing reach
-   * (about 1.3 m over the contact: the toss drops into a three-step run-up, not out of the sky) and
-   * `jumpToss` m forward (where it would come back down to toss height), runs in, takes off behind
-   * the line and lands in the court (FIVB rule 12.4.3); the rest are floats (`float`: at Pro a jump float off `SERVE.jumpFloat`'s toss, below it a standing one). The player's own
-   * jump serve toss is higher (`SERVE.jump`). The target is the seam between two passers,
+   * Mini Rally serves (`src/ai/server.ts`). `jump` of the serves are jump serves: the server stands where their
+   * run-up ends just behind the end line, tosses, runs in under it, takes off behind the line and lands in the court
+   * (FIVB rule 12.4.3; the toss and the run-up: `SERVE.run`); the rest are floats (`float`: at Pro a jump float, `jumpStep` m walked
+   * into its toss, below it a standing one). The target is the seam between two passers,
    * deep in zone 1 or 5 (`deepIn` m inside the corner), short (`shortZ` m off the net, floats only)
    * or at a passer, weighted `seam` / `deep` / `short` / `body`; or at the middle of the court
    * (`middle`: the serve of a team that only wants it in), or at the passer who has passed worst
@@ -1127,10 +1221,9 @@ export const AI = {
      * setter would float it too, once a rotation brings them to the line (#3).
      */
     float: 'jumpFloat' as ServeKind,
-    jumpBack: 4.5,
+    /** the server stands this long (s) with the ball before the toss, or the walk into it */
+    wait: 0.7,
     jumpStep: 0.8,
-    jumpToss: 4.6,
-    jumpTossHigh: 2.0,
     floatErr: 0.07,
     jumpErr: 0.1,
     errMax: 0.14,
@@ -1260,10 +1353,8 @@ export const AI = {
    * little timing): pushed at the outer edge (`wipeEdge` of the block's half-span: just past it, so
    * it glances off, `AI.toolEdge`) of the outside
    * hand of a block within `blockNear` m in front (weight `wipe`: off it and out, aimed `wipeZ` m
-   * past the net), tipped short over the block (`tip`, aimed `tipZ` m past it), or rolled (`roll`)
-   * to whichever of the deep corners (`deep` m off the net; `lineIn` m in from the sideline down the
-   * line, `crossIn` m cross court), the middle of the court (`middle`) and the short cross-court angle (`short`) their
-   * nearest player is furthest from (plus up to `guess` m of guesswork). The rest of the time it
+   * past the net), tipped short over the block (`tip`) or rolled (`roll`) onto the floor nobody
+   * gets to (`softShot`). The rest of the time it
    * swings through it, a full swing: hard, and long (the hitting error of a real match: about
    * 5-8% of attacks hit out or into the net, see `attackErr`).
    */
@@ -1275,14 +1366,7 @@ export const AI = {
     roll: 1.2,
     wipeEdge: 1.15,
     wipeZ: 0.2,
-    tipZ: 2.0,
-    lineIn: 0.8,
-    crossIn: 1.2,
     blockNear: 1.6,
-    deep: 7.4,
-    middle: 5.2,
-    short: 3.3,
-    guess: 1.0,
   },
   /**
    * An AI player lets a ball go that will land more than this (m) out; closer to the line it is too
@@ -1389,6 +1473,14 @@ export const AI = {
    */
   setError: { perM: 0.25, perLong: 0.15, short: 5.5 },
   /**
+   * ...and this share of an AI setter's sets comes down on top of the net, within about `off` m (1 sd)
+   * of its plane: the ball a hitter tips over the block, or jousts for with a blocker's hands on it. Only a set
+   * aimed less than `under` m off the net, never a pipe or a high ball from deep
+   * (src/game/joust.ts). Every setter gives some; without them no ball ever came down there (4 of
+   * 1980 sets). Judgement: nobody publishes how often.
+   */
+  tightSet: { share: 0.03, off: 0.15, under: 1.6 },
+  /**
    * Out of system the user setter can still ask a hitter for their fast set, if they hear it in
    * time: a quick this long (s) before the ball leaves the setter's hands, a second-tempo run
    * (a go, a fast back) this long. Later than that they stay for the high ball.
@@ -1412,7 +1504,31 @@ export const AI = {
    * in on an X or a 2; a straight diagonal line at the spot is what nobody does. The bent run
    * still starts at least `towardNet` rad (about 5°) off along the net: never heading away from it.
    */
-  approach: { straight: 0.35, share: 0.8, maxBend: 0.42, minRun: 1.5, ground: 0.6, towardNet: 0.08 },
+  approach: {
+    straight: 0.35,
+    share: 0.8,
+    maxBend: 0.42,
+    minRun: 1.5,
+    ground: 0.6,
+    towardNet: 0.08,
+    /**
+     * An AI hitter's run-up is slow to fast: the first step at `from` of the full sprint, the last one at
+     * `top` of it (as fast as a full jump asks for, `Athlete.jumpHeightFor`), building up late (`late`: 1
+     * evenly). They start that much sooner; one who has not the time for it runs harder from the first step,
+     * up to the sprint it used to be, so nobody is later to a ball than before.
+     */
+    pace: { from: 0.24, top: 0.87, late: 1.25, inside: 0.4 },
+    /**
+     * Where an AI hitter waits for its run-up, off the start its set is called from (`AttackLane`): this much
+     * deeper (m) for a high ball, a fast set to a pin, a quick, from the back row. A hitter whose hitting arm is
+     * the near one to the setter (a right-hander on the left, a left-hander on the right) comes in from wider
+     * by `wide`; one whose arm is the far one runs straighter, from `narrow` further inside. Only as much of it as
+     * there is time for before the set, and none for a set over `inside` m in from where they start (`HitterBrain.roomFor`).
+     */
+    start: { high: 0.95, tempo: 0.5, quick: 0.3, back: 0.4, wide: 1.1, narrow: 0.4, inside: 1.5 },
+    /** ...and drifts in from it, at `pace` of the full sprint, from `from` s before our setter touches the ball: the first, slow step */
+    drift: { from: 0.28, pace: 0.2 },
+  },
   /**
    * A pin hitter going inside (the 3, the 2, the X, the back 2): a run more than `angle` rad off
    * square to the net, at least `minRun` m long. They wait where their pin sets start and break
@@ -1600,6 +1716,7 @@ export const FACETS = {
   /** the setter: who gets the ball, the tempo, plays, the jump set, the look across the net */
   set: [
     'setterAccuracy',
+    'tightSet',
     'setWeight',
     'quickWeight',
     'middleRoute',
@@ -1616,6 +1733,8 @@ export const FACETS = {
     'hitterSkill',
     'attackErr',
     'tipChance',
+    'softShot',
+    'joust',
     'lightHit',
     'openShotIn',
     'openShotOut',
@@ -1725,6 +1844,7 @@ export const LEVELS: Record<LevelId, Level> = {
       },
       set: {
         setterAccuracy: 0.3,
+        tightSet: { share: 0.05 },
         setWeight: { outside: 3 },
         // (the middle hits its 1, as in the game before the levels: MatusGib, 2026-12-17; the pins and
         // the pipe only high balls)
@@ -1742,6 +1862,10 @@ export const LEVELS: Record<LevelId, Level> = {
         attackErr: 0.02,
         // (a social hitter hits softly more than it tips: a roll shot at a defender, `lightHit`)
         tipChance: 0.15,
+        // (and floats a tip over a block like anybody on a social court: no limit on `lob`. With Club's limit it swung
+        // instead, and played soft 35% of the time, not 42%)
+        softShot: { eye: 0, lob: 1.5 },
+        joust: { timing: 0.35 },
         lightHit: { share: 0.3 },
         openShotIn: 0,
         openShotOut: 0,
@@ -1798,6 +1922,7 @@ export const LEVELS: Record<LevelId, Level> = {
       },
       set: {
         setterAccuracy: 0.22,
+        tightSet: { share: 0.04 },
         setWeight: { outside: 2.5 },
         middleRoute: { one: 0.8, push: 0.1, shoot: 0.1, back: 0 },
         tempo: { share: 0.35, semi: 0.2 },
@@ -1811,7 +1936,9 @@ export const LEVELS: Record<LevelId, Level> = {
       attack: {
         hitterSkill: 0.65,
         attackErr: 0.035,
-        tipChance: 0.15,
+        tipChance: 0.1,
+        softShot: { eye: 0.65 },
+        joust: { timing: 0.5 },
         lightHit: { share: 0.15 },
         openShotIn: 0,
         openShotOut: 0,
@@ -1860,7 +1987,7 @@ export const LEVELS: Record<LevelId, Level> = {
         plays: { free: 0.6, receive: 0.25 },
         middleRoute: { one: 0.55, push: 0.15, shoot: 0.2, back: 0.1 },
       },
-      attack: { hitterSkill: 0.72, userBlockMisread: 0.3 },
+      attack: { hitterSkill: 0.72, softShot: { eye: 0.85 }, joust: { timing: 0.6 }, userBlockMisread: 0.3 },
       // (the block, both teams', halfway between Club's and Pro's: later, misreads more, softer hands)
       block: {
         middle: { react: 0.17, reactSd: 0.05, readErr: 1.1, commit: 0.075, cheat: 0.075 },

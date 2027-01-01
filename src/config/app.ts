@@ -76,6 +76,8 @@ export interface Settings extends DrillSettings {
   venue: VenueId;
   /** your hitting hand, one for every position (the AI stays right-handed); timing, power and reach are the same for both */
   hand: Hand;
+  /** how you hit, per position: the id of one of its `HIT_STYLES` (absent = the one for your position and hand, `HIT_DEFAULTS`); drawn only */
+  hitStyles: Partial<Record<PositionId, string>>;
   /** how the picture is drawn, section by section (GRAPHICS_SECTIONS); a graphics level is a preset of these (GRAPHICS_PRESETS) */
   graphics: GraphicsPicks;
   /** the most frames a second the game draws (FPS_LIMITS) */
@@ -118,6 +120,7 @@ export const DEFAULT_SETTINGS: Settings = {
   bodies: {},
   venue: 'hall',
   hand: 'right',
+  hitStyles: {},
   // the level every device had before there was a setting
   graphics: { ...GRAPHICS_PRESETS.high },
   // drawing 120 a second is twice the work of 60, all of it heat, and the play is worked out at `SIM.hz` whatever is drawn

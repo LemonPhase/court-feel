@@ -252,6 +252,49 @@ describe('the calls a player asks about', () => {
   });
 });
 
+describe('a joust: two opponents on the ball over the net (9.1.2.2)', () => {
+  /** a joust that falls on `to`'s side (the last touch is the other team's, as the play has it), and then what happened */
+  const joust = (to: Side, kind: OutcomeKind, before: [Side, TouchKind][], after: [Side, TouchKind][] = [], strong = true) => {
+    const record = new RallyRecord();
+    const by = new Athlete('OH', -to as Side);
+    const touch = (side: Side, k: TouchKind, t: number): Touch => ({ athlete: new Athlete('OH', side), kind: k, t, side });
+    before.forEach(([side, k], t) => record.see(touch(side, k, t)));
+    record.see({ athlete: by, kind: 'block', t: 50, side: by.side as Side, joust: true, recycle: !strong });
+    after.forEach(([side, k], t) => record.see(touch(side, k, 60 + t)));
+    const last = after.at(-1)?.[0] ?? by.side;
+    const winner = (kind === 'in' ? -to : -last) as Side;
+    return { by, call: record.call({ kind, side: to, x: 0, z: 3 * to, winner, netTouch: false }, STAND) };
+  };
+  const OVERPASS: [Side, TouchKind][] = [
+    [-1, 'serve'],
+    [1, 'pass'],
+  ];
+
+  it('down in a court it is a JOUST, and a ball in: for the other team, soft or hard', () => {
+    for (const to of [1, -1] as const)
+      for (const strong of [true, false])
+        expect(joust(to, 'in', OVERPASS, [], strong).call).toMatchObject({ words: 'JOUST', signal: 'in', side: to, winner: -to });
+  });
+
+  it('out it is the fault of the team across from where it lands: "out", that player pointed at, and no block out', () => {
+    for (const to of [1, -1] as const) {
+      const { by, call } = joust(to, 'out', OVERPASS);
+      expect(call).toMatchObject({ words: 'OUT OFF THE JOUST', signal: 'out', winner: to });
+      expect(call.player).toBe(by);
+    }
+  });
+
+  it('is no ace and no kill of what came over before it', () => {
+    expect(joust(1, 'in', OVERPASS).call.words).toBe('JOUST');
+    expect(joust(-1, 'out', [...ATTACK, [-1, 'dig']]).call.words).toBe('OUT OFF THE JOUST');
+  });
+
+  it('one that a hit cannot keep up is still the joust’s; one that came down soft was theirs to play', () => {
+    expect(joust(1, 'in', OVERPASS, [[1, 'dig']]).call).toMatchObject({ words: 'JOUST', winner: -1 });
+    expect(joust(1, 'in', OVERPASS, [[1, 'dig']], false).call).toMatchObject({ words: 'DROPPED', winner: -1 });
+  });
+});
+
 describe('nobody hits the ball twice in a row (9.1.1)', () => {
   const me = new Athlete('S', 1);
   const mate = new Athlete('OH', 1);

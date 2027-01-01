@@ -4,6 +4,7 @@ import { dimsFor, type RigDims } from '../game/proportions';
 import { DIGITS, FINGER_JOINT, FINGER_ROOT, FINGERS, THUMB_JOINT, thumbPath, type Digit } from './hand';
 import { makeBodyMaterial, type BodyMaterial } from './bodyMaterial';
 import { makeKitTexture } from './kitTexture';
+import { Joint } from './joint';
 import { sculptBody } from './sculpt';
 
 /**
@@ -103,6 +104,9 @@ export interface Rig {
   bones: Record<BoneName, THREE.Bone>;
   dims: RigDims;
   readonly material: BodyMaterial;
+  /** its surface at each fineness, and the picture of its kit on it: a twin has the same ones */
+  shapes: BodyShapes;
+  atlas: ReturnType<typeof makeKitTexture>;
   /** fade the whole figure (1 = solid). Faded, only its outer surface shows: no limbs seen through the torso. */
   setOpacity(o: number): void;
   /** draw it as this graphics level does: how finely it is sculpted, and how it takes the light. False: it already was */
@@ -175,12 +179,15 @@ function sendOnce(mesh: THREE.SkinnedMesh): void {
   };
 }
 
-/** a body `H` m tall in its kit, drawn as the graphics level `look` does */
-export function buildRig(H: number, kit: Kit, look: BodyLook = GRAPHICS_SECTIONS.players.options.high.draws): Rig {
+/**
+ * a body `H` m tall in its kit, drawn as the graphics level `look` does; `twin`: one just like it, whose
+ * surface and kit it shares (the two are freed together)
+ */
+export function buildRig(H: number, kit: Kit, look: BodyLook = GRAPHICS_SECTIONS.players.options.high.draws, twin?: Rig): Rig {
   const d = dimsFor(H);
   const bones = {} as Record<BoneName, THREE.Bone>;
   const mk = (name: BoneName, parent: THREE.Bone | null, x: number, y: number, z: number) => {
-    const bn = new THREE.Bone();
+    const bn = new Joint(name.startsWith('fingers') || name === 'thumbL' || name === 'thumbR');
     bn.name = name;
     bn.position.set(x, y, z);
     if (parent) parent.add(bn);
@@ -216,14 +223,16 @@ export function buildRig(H: number, kit: Kit, look: BodyLook = GRAPHICS_SECTIONS
   hips.updateMatrixWorld(true);
   // (where the bones rest: another fineness is sculpted later, when they have moved)
   const rest = new Map(BONE_ORDER.map((n) => [n, bones[n].getWorldPosition(new THREE.Vector3())]));
-  const shapes = new BodyShapes((fine) => sculptBody(d, kit, idx, (n) => rest.get(n)!.clone(), fine));
-  const atlas = makeKitTexture(kit);
+  const shapes = twin?.shapes ?? new BodyShapes((fine) => sculptBody(d, kit, idx, (n) => rest.get(n)!.clone(), fine));
+  const atlas = twin?.atlas ?? makeKitTexture(kit);
   let surface = look.bodySurface;
   let fine = look.bodyDetail;
   let material = makeBodyMaterial(atlas, surface);
   const mesh = new THREE.SkinnedMesh(shapes.at(look.bodyDetail), material);
   const skeleton = new THREE.Skeleton(BONE_ORDER.map((n) => bones[n]));
   mesh.add(hips);
+  // (there is nothing to draw on a bone: three would go through all of them for it, in every pass)
+  hips.visible = false;
   hips.updateMatrixWorld(true);
   mesh.bind(skeleton);
   sendOnce(mesh);
@@ -301,6 +310,8 @@ export function buildRig(H: number, kit: Kit, look: BodyLook = GRAPHICS_SECTIONS
     get material() {
       return material;
     },
+    shapes,
+    atlas,
     setOpacity,
     setDetail,
     dispose,

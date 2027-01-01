@@ -10,6 +10,7 @@ import { kbd } from '../../core/kbd';
 import type { GuideMark } from './markers';
 import { Mode } from './mode';
 import { ratePass } from './receiveDrill';
+import { standsBack } from '../serveRun';
 
 /**
  * - `ready`: behind the end line with the ball, nothing tossed yet
@@ -91,7 +92,7 @@ export class ServeDrill extends Mode {
 
   /** where the drill stands the server for the serve picked */
   private get start(): { x: number; z: number } {
-    return { x: SERVE_DRILL.x, z: COURT.halfLength + SERVE[this.kind].back };
+    return { x: SERVE_DRILL.x, z: COURT.halfLength + standsBack(this.g.me, this.kind, !this.g.autoRun) };
   }
 
   setup(): void {
@@ -188,12 +189,12 @@ export class ServeDrill extends Mode {
     const aim = fp ? 'the higher you look, the deeper you aim' : this.kind === 'jump' ? 'aim deep' : 'aim with the mouse';
     if (this.phase === 'ready') {
       if (this.g.userReturning) return `Back behind the end line · ${pick}`;
-      return this.kind === 'float'
+      return this.kind === 'float' || this.g.autoRun
         ? `hold ${kbd('Q')}: longer is a higher toss · hold ${kbd('LMB')}, release as the ball comes down · ${aim} · ${pick}`
         : `hold ${kbd('Q')}: longer is a higher toss · ${kbd('Shift')}+${kbd('W')} run in under it · ${kbd('Space')} jump · hold/release ${kbd('LMB')} · ${aim} · ${pick}`;
     }
     if (this.phase === 'toss')
-      return this.kind === 'float'
+      return this.kind === 'float' || this.g.autoRun
         ? `Hold ${kbd('LMB')}, release as the ball comes down · ${aim}`
         : `${kbd('Shift')}+${kbd('W')} run in · ${kbd('Space')} jump behind the line · hold/release ${kbd('LMB')} · ${aim}`;
     return `${pick} · ${kbd('N')} next serve · ${kbd('V')} camera`;
@@ -303,7 +304,7 @@ export class ServeDrill extends Mode {
     this.toPhase('toss');
     this.spot = null;
     this.goAt = -1;
-    if (this.kind === 'float') return;
+    if (this.kind === 'float' || this.g.autoRun) return;
     // where the feet should be at the hit, and when the run-up starts (as the Spike Drill shows for a set)
     const plan = planApproach(g.me, g.ball.ensurePrediction(g.env), g.simTime, 0, 0);
     if (!plan) return;

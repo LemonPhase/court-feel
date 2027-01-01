@@ -1,4 +1,5 @@
 import * as THREE from 'three';
+import { poseFrom } from './joint';
 
 const _wp = new THREE.Vector3();
 const _wq = new THREE.Quaternion();
@@ -31,7 +32,7 @@ export function aimBone(bone: THREE.Bone, childOffset: THREE.Vector3, target: TH
   _wq.premultiply(_delta);
   parentWorldQuat(bone, _pq).invert();
   bone.quaternion.copy(_pq.multiply(_wq));
-  bone.updateMatrixWorld(true);
+  poseFrom(bone);
 }
 const IDENTITY = new THREE.Quaternion();
 
@@ -85,6 +86,16 @@ export function twoBoneIK(
   return over;
 }
 
+/**
+ * How far a limb of length `max` goes for something `d` away: all of the way up to `soft` of its length, then less and less of
+ * the rest, so it never locks. (In the last centimetre before it is straight, the joint in its middle moves ten times as far.)
+ */
+export function softReach(d: number, max: number, soft: number): number {
+  const from = soft * max;
+  const rest = max - from;
+  return d <= from ? d : from + rest * (1 - Math.exp(-(d - from) / rest));
+}
+
 const _m = new THREE.Matrix4();
 const _x = new THREE.Vector3();
 const _y = new THREE.Vector3();
@@ -107,12 +118,12 @@ export function orientBone(bone: THREE.Bone, down: THREE.Vector3, sideDir: THREE
   const local = _pq.multiply(_target);
   if (weight >= 1) bone.quaternion.copy(local);
   else bone.quaternion.slerp(local, weight);
-  bone.updateMatrixWorld(true);
+  poseFrom(bone);
 }
 
 /** set a bone's world orientation directly */
 export function setWorldQuat(bone: THREE.Bone, q: THREE.Quaternion): void {
   parentWorldQuat(bone, _pq).invert();
   bone.quaternion.copy(_pq.multiply(q));
-  bone.updateMatrixWorld(true);
+  poseFrom(bone);
 }

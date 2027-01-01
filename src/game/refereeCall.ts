@@ -130,6 +130,8 @@ export class RallyRecord {
     if (t.kind === 'block') this.block = t.recycle ? null : { touch: t, hits: 0 };
     else if (t.side === this.block?.touch.side) this.block = null;
     else if (this.block) this.block.hits++;
+    // (a joust decides anew: what was sent over before it is played out, and the team it falls to has three hits, 9.1.2.2)
+    if (t.joust) this.sent = null;
     if (t.kind === 'serve' || t.kind === 'spike' || t.kind === 'tip') this.sent = { touch: t, hits: 0 };
     else if (t.side === this.sent?.touch.side) this.sent = null;
     else if (this.sent && t.kind !== 'block') this.sent.hits++;
@@ -196,8 +198,9 @@ export class RallyRecord {
       if (lt?.kind === 'block' && out) return 'BLOCK OUT';
       return sent.touch.athlete?.isUser ? 'YOUR KILL' : 'KILL';
     }
+    if (lt?.joust) return out ? 'OUT OFF THE JOUST' : 'JOUST';
     // the block's: put down, or one hit that could not keep it up
-    if (this.block && this.block.touch.side === o.winner && this.block.hits <= 1) return 'BLOCKED';
+    if (this.block && this.block.touch.side === o.winner && this.block.hits <= 1) return this.block.touch.joust ? 'JOUST' : 'BLOCKED';
     if (lt?.kind === 'block') return out ? 'BLOCK OUT' : o.side === lt.side ? 'DROPPED' : 'BLOCKED';
     if (lt?.kind === 'serve') return out ? 'SERVE OUT' : 'IN';
     if (o.side !== lt?.side) return out ? 'OUT' : 'IN';

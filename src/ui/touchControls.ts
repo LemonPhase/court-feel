@@ -112,7 +112,7 @@ export interface TouchHost {
   readonly settings: Settings;
   readonly simTime: number;
   readonly me: Athlete;
-  readonly contact: Pick<ContactSystem, 'wantsSet'>;
+  readonly contact: Pick<ContactSystem, 'wantsSet' | 'wantsHands'>;
   readonly mode: Pick<Mode, 'setterPicks' | 'userServing' | 'finished' | 'rewinds'> | null;
   readonly modeId: ModeId;
   readonly position: PositionId;
@@ -487,7 +487,7 @@ export class TouchControls {
     this.pad = new TouchPad(input, {
       airborne: () => this.g.me.state === 'air' || this.g.me.state === 'load',
       asksJump: () => this.g.tutorial.asksJump(),
-      wantsSet: () => this.g.contact.wantsSet(this.g.me),
+      wantsSet: () => this.g.contact.wantsSet(this.g.me) || this.g.contact.wantsHands(this.g.me),
       blockKey: () => {
         const me = this.g.me;
         if (me.action?.kind !== 'block') return undefined;
@@ -714,10 +714,9 @@ export class TouchControls {
     // (a serve lesson teaches the toss: it stays lit)
     if (g.tutorial.quiet()) for (const id of g.tutorial.serving ? ['block', 'pass'] : ['block', 'pass', 'toss']) dim.add(id);
     for (const [id, e] of this.buttons) if (e.classList.contains('t-btn')) e.classList.toggle('dim', dim.has(id));
-    // BLOCK reads SET when a press would set, and the shape of your block while it has one
+    // BLOCK reads SET when a press would set, HANDS when it would take their ball with the hands, and the shape of your block while it has one
     const blockLabel = this.buttons.get('block')!.querySelector('.t-label')!;
-    const wantsSet = g.contact.wantsSet(me);
-    const want = me.blockShape ? SHAPE_LABEL[me.blockShape] : wantsSet ? 'SET' : 'BLOCK';
+    const want = me.blockShape ? SHAPE_LABEL[me.blockShape] : g.contact.wantsSet(me) ? 'SET' : g.contact.wantsHands(me) ? 'HANDS' : 'BLOCK';
     if (blockLabel.textContent !== want) blockLabel.textContent = want;
     // the last attempt (a tap) or the whole point (held) can be replayed once the ball is dead; in a replay it is CAM
     const replaying = g.fx.replaying;
@@ -807,7 +806,7 @@ export class TouchControls {
 
   private buildChips(picks: readonly SetPick[] | null, serving = false, routes: readonly SetPlay[] | null = null, rows = false): void {
     const g = this.g;
-    for (const id of ['feed', 'auto', 'vsblock', 'play', 'row', 'help', 'd1', 'd2', 'd3', 'd4', 'd5'] as PadButton[])
+    for (const id of ['feed', 'auto', 'vsblock', 'tight', 'play', 'row', 'help', 'd1', 'd2', 'd3', 'd4', 'd5'] as PadButton[])
       this.buttons.delete(id);
     this.chips.innerHTML = '';
     this.callChips = [];
@@ -844,8 +843,13 @@ export class TouchControls {
       if (rows) chip('row', 'ROW');
     }
     this.labels = setter ? SETTER_KEY_LABELS : calls ? HITTER_KEY_LABELS : TOUCH_KEY_LABELS;
+    // (T is Free Play's AUTO, and the Spike Drill's TIGHT)
+    if (g.modeId === 'spike') this.labels = { ...this.labels, T: 'TIGHT' };
     if (this.enabled) this.g.hud.keyLabels = this.labels;
-    if (g.modeId === 'spike' && !g.tutorial.active) chip('vsblock', 'VS BLOCK');
+    if (g.modeId === 'spike' && !g.tutorial.active) {
+      chip('vsblock', 'VS BLOCK');
+      chip('tight', 'TIGHT');
+    }
     // a serve lesson teaches one serve: no chips to pick another
     if ((g.modeId === 'serve' && !g.tutorial.active) || serving) {
       el('span', 't-chip-l', this.chips, 'SERVE');

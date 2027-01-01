@@ -1,5 +1,5 @@
 import { CHARACTER } from '../config';
-import { clamp01, easeOutCubic, lerp, smooth01, smoothstep } from '../core/mathx';
+import { clamp01, easeOutCubic, hash01, lerp, smooth01, smoothstep, spread2 } from '../core/mathx';
 
 /**
  * The hand set's timing, as the body shows it (issue #132; the numbers are `CHARACTER.set`). Pure:
@@ -16,6 +16,9 @@ import { clamp01, easeOutCubic, lerp, smooth01, smoothstep } from '../core/mathx
  *     with the back arched and the palms up for a back set, short and sharp for a quick;
  *  4. the arms stay up a moment, then come down, the elbows bending first.
  */
+
+/** the hands' part of a touch over the forehead: a set's, or a first ball's (`CHARACTER.fingers`) */
+export type HandTouch = typeof CHARACTER.set | typeof CHARACTER.fingers;
 
 /** how this set differs from every other: each value is a share (-1..1) of its range in `CHARACTER.set.vary` */
 export interface SetStyle {
@@ -44,23 +47,6 @@ export interface SetStyle {
   window: number;
   /** this setter's elbows: wider or narrower (a habit) */
   elbows: number;
-}
-
-/**
- * A number in [0, 1) from three integers, the same every time (the picture is traced: two runs of
- * the same play must be drawn the same, so no `Math.random` here).
- */
-function hash01(a: number, b: number, k: number): number {
-  let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1) ^ Math.imul(k + 1, 0x9e3779b1);
-  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
-  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
-  h ^= h >>> 16;
-  return (h >>> 0) / 4294967296;
-}
-
-/** -1..1, leaning to the middle (the sum of two draws: most sets are near the book, few at the edges) */
-function spread2(a: number, b: number, k: number): number {
-  return hash01(a, b, k) + hash01(a, b, k + 101) - 1;
 }
 
 /**
@@ -130,11 +116,10 @@ export interface SetPush {
  * The push for a ball that left the hands at `speed` m/s, `fwd` of its direction towards where the
  * setter faces (-1..1, negative behind).
  */
-export function setPush(fwd: number, speed: number, style: SetStyle, out: SetPush): SetPush {
-  const S = CHARACTER.set;
+export function setPush(fwd: number, speed: number, style: SetStyle, out: SetPush, S: HandTouch = CHARACTER.set): SetPush {
   out.back = smoothstep(0.05, 0.5, -fwd);
   out.long = clamp01((speed - S.slow) / (S.fast - S.slow));
-  out.reach = lerp(S.reach[0], S.reach[1], out.long) * (1 + S.vary.reach * style.reach);
+  out.reach = lerp(S.reach[0], S.reach[1], out.long) * (1 + CHARACTER.set.vary.reach * style.reach);
   out.time = lerp(S.push[0], S.push[1], out.long);
   return out;
 }
@@ -150,22 +135,30 @@ export interface SetAfter {
 }
 
 /** how long (s) the arms stay up after a push, for this set (`floor`: played with the feet on the floor) */
-export function setHold(style: SetStyle, floor = false): number {
-  const h = floor ? CHARACTER.set.floor.hold : CHARACTER.set.hold;
+export function setHold(style: SetStyle, floor = false, S: HandTouch = CHARACTER.set): number {
+  const h = floor && 'floor' in S ? S.floor.hold : S.hold;
   return lerp(h[0], h[1], style.hold);
 }
 
 /** `ts` s after the ball left the hands (one arm `lagS` s behind the set's own time; `floor`: a set from the floor) */
-export function setAfter(ts: number, push: SetPush, style: SetStyle, out: SetAfter, lagS = 0, floor = false): SetAfter {
-  const S = CHARACTER.set;
+export function setAfter(
+  ts: number,
+  push: SetPush,
+  style: SetStyle,
+  out: SetAfter,
+  lagS = 0,
+  floor = false,
+  S: HandTouch = CHARACTER.set,
+): SetAfter {
   const t = ts - lagS;
-  out.push = t <= 0 ? 0 : easeOutCubic(t / push.time);
-  const hold = setHold(style, floor);
-  const relax = floor ? S.floor.relax : S.relax;
-  out.relax = smooth01((t - push.time - hold) / (relax * (1 + S.vary.relax * style.relax)));
+  const k = clamp01(t / push.time);
+  out.push = 'ease' in S ? 1 - (1 - k) ** S.ease : easeOutCubic(k);
+  const hold = setHold(style, floor, S);
+  const relax = floor && 'floor' in S ? S.floor.relax : S.relax;
+  out.relax = smooth01((t - push.time - hold) / (relax * (1 + CHARACTER.set.vary.relax * style.relax)));
   // the legs finish their drive with the arms (a little after: they are slower), and let go with them
   const b = CHARACTER.set.driveShare;
-  out.legs = lerp(b, 1, smooth01(t / (push.time * S.legsSlow))) * (1 - out.relax);
+  out.legs = lerp(b, 1, smooth01(t / (push.time * CHARACTER.set.legsSlow))) * (1 - out.relax);
   return out;
 }
 
@@ -175,15 +168,15 @@ export function setDriveBefore(tArr: number): number {
 }
 
 /** 0..1 how far the hands have come down with the ball (the give), `tArr` s before it arrives */
-export function setGive(tArr: number): number {
-  return smooth01(1 - tArr / CHARACTER.set.giveLead);
+export function setGive(tArr: number, S: HandTouch = CHARACTER.set): number {
+  return smooth01(1 - tArr / S.giveLead);
 }
 
 /**
  * 0..1 the hands up into the window, `since` s after the set was on (`style.raise` makes some setters
  * quicker); `yours`: your own, from your press
  */
-export function setRaise(since: number, style: SetStyle, yours = false): number {
-  const W = CHARACTER.set.window;
+export function setRaise(since: number, style: SetStyle, yours = false, S: HandTouch = CHARACTER.set): number {
+  const W = S.window;
   return smooth01(since / ((yours ? W.raiseYours : W.raise) * (1 + CHARACTER.set.vary.raise * style.raise)));
 }

@@ -25,6 +25,16 @@ export const BALL = {
   spinDecayTime: 3.0,
   floorRestitution: 0.66,
   floorFriction: 0.32,
+  /**
+   * Fingers have a ball for about a twentieth of a second; the simulation turns it round in one step. So out of a first ball taken with
+   * the hands it is drawn behind where it is, less and less for `inHands.time` s (at the forehead, over the head), and to begin with
+   * `inHands.short` m back the way it came (gone by `inHands.off` s; less for one met higher, none over the head: `inHands.heights`, in
+   * body heights): the fingers stop it in front of the forehead, not on it (`cradled`, ballEntity.ts). Only where it is drawn: nothing
+   * in the play reads it. (At 0.35 s for both it looked caught: up to 75 ms on the fingers and slow for 117 ms, MatusGib 2026-12-27.)
+   */
+  inHands: { time: [0.16, 0.24] as const, short: 0.085, heights: [0.95, 1.15] as const, off: 0.12 },
+  /** ...and off the back of a hand flat on the floor (a pancake) for this long (s): the ball flattens on it, and a frame shows it there */
+  onHand: 0.1,
   /** The net is a soft mesh: the ball sinks into it, dies and drops down the net, as a ball
    * driven into a real net does (it comes out within about a metre of it, not bounced back off a
    * wall). The give is kept within the ball's radius; the drawn mesh goes in with the ball

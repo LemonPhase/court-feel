@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BALL, FX, REFEREE, type Settings } from '../config';
+import { AUDIO, BALL, FX, REFEREE, type Settings } from '../config';
 import { clamp, clamp01, damp, lerp, smooth01, wrapAngle, yawFromDir } from '../core/mathx';
 import type { Emitter } from '../core/events';
 import type { Input } from '../core/input';
@@ -96,6 +96,10 @@ export class Effects {
   private replayFrom = 0;
   private replayTo = 0;
   replaying = false;
+  /** what is on record is looked at from outside your body: not through your eyes, nor back in first person (`tapeStep`) */
+  get fromOutside(): boolean {
+    return this.replaying ? this.replayView !== 'eyes' : !this.g.settings.firstPerson;
+  }
   /** the camera the replay is watched through: R cycles it, V goes to your eyes and back */
   replayView: ReplayView = 'tv';
   private viewBeforeEyes: ReplayView = 'tv';
@@ -397,12 +401,25 @@ export class Effects {
         break;
       }
       case 'tip':
-        this.audio.tip();
+        // (carried in a joust; where there are referees it is their call)
+        if (e.fault && !g.mode?.refereed) this.audio.whistle();
+        // (a roll shot is the palm and the fingers over the ball: duller than fingertips)
+        this.audio.tip(e.shot === 'roll' ? AUDIO.softTouch.roll : 1);
         this.trail.ignite(0, 0.25, g.ball.rpos);
         break;
       case 'block': {
-        const stuff = e.quality >= 0.7;
-        const v = g.views.get(e.athlete);
+        // a joust: the ball squeezed out from between the hands, no slap
+        if (e.shot === 'joust') {
+          this.audio.tip(AUDIO.softTouch.joust);
+          this.trail.ignite(0, 0.25, g.ball.rpos);
+          if (user) g.rig.addTrauma(FX.shakeGood * e.quality);
+          if (e.grade === 'Perfect' || e.grade === 'Good') g.crowd(user ? 1.0 : 0.5, true);
+          break;
+        }
+        // (a tip hit down is no stuffed spike: a light slap, and no light on the palms, both of them on the ball you watch go down)
+        const slam = !!e.athlete.action?.slam;
+        const stuff = e.quality >= 0.7 && !slam;
+        const v = slam ? undefined : g.views.get(e.athlete);
         // the spray where the ball met the hand; the ball itself (held for the hit-stop) at its centre
         const hand = e.touch ?? p;
         this.blockFx(hand, stuff, v, user && g.rig.mode === 'fp', false);
@@ -421,16 +438,27 @@ export class Effects {
             g.ball.holdDrawn(p.x, p.y, p.z);
           }
         }
-        if (stuff) g.crowd(user ? 1.0 : 0.5, true);
+        if (stuff || slam) g.crowd(user ? 1.0 : 0.5, true);
         break;
       }
       case 'pass':
       case 'dig': {
         const a = e.athlete;
-        this.audio.pass(e.kind === 'dig' ? 0.9 : 0.6);
-        this.puff(a.pos.x, 0.06, a.pos.z, e.kind === 'dig' ? 9 : 5, e.kind === 'dig' ? 0.32 : 0.2, 0.75);
+        // how hard the ball hit the arms: heard, seen on the ball, and felt when they are yours
+        const H = FX.passHit;
+        // (a hand flat on the floor under it: a slap, however soft the ball)
+        const hard = Math.max(e.pancake ? H.pancake : 0, clamp01(((e.incoming ?? H.soft) - H.soft) / (H.hard - H.soft)));
+        this.audio.pass(lerp(H.sound[0], H.sound[1], hard));
+        const out = new THREE.Vector3(g.ball.vel.x, g.ball.vel.y, g.ball.vel.z);
+        if (out.lengthSq() > 1e-6) this.squash(out.normalize(), H.squash * hard * FX.intensity);
+        if (user) {
+          g.rig.kick(-H.nod * hard * FX.intensity, -H.drop * hard * FX.intensity);
+          g.rig.addTrauma(H.shake * hard * FX.intensity);
+        }
+        const at = e.pancake ? p : a.pos;
+        this.puff(at.x, 0.06, at.z, e.kind === 'dig' ? 9 : 5, e.kind === 'dig' ? 0.32 : 0.2, 0.75);
         this.glowAt(p, 0.14, new THREE.Color(0.7, 0.65, 0.55));
-        if (e.kind === 'dig') g.crowd(e.grade === 'Perfect' || e.grade === 'Good' ? 0.55 : 0.25, true);
+        if (e.kind === 'dig' || e.pancake) g.crowd(e.grade === 'Perfect' || e.grade === 'Good' ? 0.55 : 0.25, true);
         break;
       }
       case 'set':
@@ -714,6 +742,9 @@ export class Effects {
 
   // ------------------------------------------------------------ per frame
   private tension = 0;
+  /** a joust was on in the last frame */
+  private jousting = false;
+
   update(dt: number): void {
     const g = this.g;
     // the crowd murmur rises while the ball is in the air near the action
@@ -722,6 +753,10 @@ export class Effects {
     this.audio.setCrowdTension(this.tension);
     // your set loading in your hands: the tone rises with the bar
     this.audio.setLoad(g.setLoading());
+    // a joust: the slap of the hands meeting on the ball
+    const joust = g.contact.joust !== null;
+    if (joust && !this.jousting) this.audio.tip(AUDIO.softTouch.meet);
+    this.jousting = joust;
     this.sparks.update(dt);
     this.dust.update(dt);
     this.glow.update(dt);

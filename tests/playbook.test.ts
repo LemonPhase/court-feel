@@ -140,6 +140,8 @@ describe('a pin hitter going inside (AI.insideRun)', () => {
       p.bend,
       p.total,
       p.carry,
+      p.open,
+      p.hurry,
     );
     return { lane, p, speed: Math.hypot(off.vel.x, off.vel.z), run: Math.hypot(off.pos.x - p.feet.x, off.pos.z - p.feet.z) };
   };

@@ -352,6 +352,23 @@ describe('the Spike Drill from the back row', () => {
     expect(banners(g)).toEqual([]);
   });
 
+  it('sets on top of the net are for the front row: from the back row T says so, and the pipe and the D stay where they are', () => {
+    for (const pos of ['OH', 'OPP'] as const) {
+      const lane = (g: ReturnType<typeof drill>) => (g.mode as unknown as { lane: { z: number } }).lane.z;
+      const own = lane(drill(pos, 6));
+      // asked for in the back row, and carried there from the front row with G
+      const asked = drill(pos, 6, ['KeyT']);
+      expect(asked.mode.tight).toBe(false);
+      expect(asked.said.at(-1)).toMatch(/front row only/i);
+      const carried = drill(pos, undefined, ['KeyT']);
+      expect(lane(carried)).toBe(SPIKE_DRILL.tight);
+      carried.press('KeyG');
+      expect(lane(carried)).toBe(own);
+      carried.press('KeyG');
+      expect(lane(carried)).toBe(SPIKE_DRILL.tight);
+    }
+  });
+
   it('G does nothing for a middle or a setter, and says why', () => {
     for (const pos of ['MB', 'S'] as const) {
       const g = drill(pos);
@@ -367,5 +384,109 @@ describe('the Spike Drill from the back row', () => {
     const g = drill('OPP', 4);
     expect(g.host.me.pos.x).toBeLessThan(-4);
     expect(g.mode.routes()).toMatchObject({ position: 'OH', row: 'front' });
+  });
+});
+
+/** you hit a Perfect ball at 100 km/h from 1 m off the net, and it flies on at `v` until the judge calls it */
+function swingAt(
+  pos: PositionId,
+  at: number | undefined,
+  v: { x: number; y: number; z: number },
+  o: { x?: number; blocked?: boolean } = {},
+) {
+  const g = drill(pos, at);
+  // (the setter attacks the coach's pass)
+  expect(g.until(8, () => g.sim.ball.lastTouch?.kind === (pos === 'S' ? 'feed' : 'set'))).toBe(true);
+  const { sim, mode } = g;
+  const me = g.host.me;
+  if (o.blocked) for (let i = 0; i < 2; i++) mode.cycleBlock();
+  const from = { x: o.x ?? 0, y: 3, z: 1 };
+  sim.ball.launch(from, v, undefined, 0, sim.simTime);
+  sim.ball.lastTouch = { athlete: me, kind: 'set', t: sim.simTime, side: 1 };
+  sim.judge.arm(sim.ball);
+  sim.ball.lastTouch = { athlete: me, kind: 'spike', t: sim.simTime, side: 1 };
+  sim.judge.arm(sim.ball);
+  mode.onContact({ athlete: me, kind: 'spike', grade: 'Perfect', speed: 100 / 3.6, point: from } as unknown as ContactEvent);
+  if (o.blocked) {
+    sim.ball.lastTouch = { athlete: null, kind: 'block', t: sim.simTime, side: -1 } as unknown as typeof sim.ball.lastTouch;
+    sim.judge.arm(sim.ball);
+  }
+  return g;
+}
+
+describe('what a rep of the Spike Drill scores', () => {
+  const P = SPIKE_DRILL.points;
+  const NET = { x: 0, y: -12, z: -14 };
+  const LONG = { x: 0, y: 3, z: -24 };
+  const WIDE = { x: 0, y: 1, z: -12 };
+  const DOWN = { x: 0, y: -1, z: -14 };
+  /** every position, and the back row */
+  const WHO: [PositionId, number | undefined][] = [
+    ['OH', undefined],
+    ['OH', 6],
+    ['MB', undefined],
+    ['OPP', undefined],
+    ['OPP', 1],
+    ['S', undefined],
+  ];
+  const over = (g: ReturnType<typeof drill>) => expect(g.until(SPIKE_DRILL.timing.liveMax - 2, () => g.mode.reps === 1)).toBe(true);
+
+  it('a spike into the net, out or round the antenna is their point (FIVB 8.4): it scores nothing, however well timed and hard it was', () => {
+    for (const [pos, at] of WHO)
+      for (const [v, x, says] of [
+        [NET, 0, 'NET'],
+        [LONG, 0, 'OUT'],
+        [WIDE, 5.5, 'OUT (ANTENNA)'],
+      ] as const) {
+        const g = swingAt(pos, at, v, { x });
+        over(g);
+        expect(banners(g), `${pos} ${at} ${says}`).toEqual([`banner ${says} bad`]);
+        expect(g.mode.score, `${pos} ${at} ${says}`).toBe(0);
+        expect(g.mode.streak).toBe(0);
+      }
+  });
+
+  it('a kill scores the timing, the speed and the kill', () => {
+    for (const [pos, at] of WHO) {
+      const g = swingAt(pos, at, DOWN);
+      over(g);
+      const kill = P.perfect + (100 - P.speedOver) + P.kill;
+      expect(banners(g).at(-1), `${pos} ${at}`).toContain('KILL');
+      expect([kill, kill + P.onTarget], `${pos} ${at}`).toContain(g.mode.score);
+      expect(g.mode.streak).toBe(1);
+    }
+  });
+
+  it('a ball off their block and out is your point: it scores the timing and the tool', () => {
+    const g = swingAt('OH', undefined, LONG, { blocked: true });
+    over(g);
+    expect(banners(g)).toEqual([`banner TOOLED  +${P.perfect + P.tooled} neutral`]);
+    expect(g.mode.score).toBe(P.perfect + P.tooled);
+  });
+
+  it('a joust you win scores when it lands in, and nothing when you push it out', () => {
+    for (const [v, says, scores] of [
+      [DOWN, 'JOUST WON', true],
+      [LONG, 'OUT', false],
+    ] as const) {
+      const g = swingAt('OH', undefined, v);
+      // (`ContactSystem.release`: a ball that goes over to them was last yours)
+      const { sim } = g;
+      sim.ball.lastTouch = { athlete: g.host.me, kind: 'block', t: sim.simTime, side: 1, joust: true };
+      sim.judge.arm(sim.ball);
+      // (off the target zone, which has a label of its own)
+      (g.mode as unknown as { zone: object }).zone = { name: '', x0: 9, x1: 9, z0: 9, z1: 9 };
+      over(g);
+      expect(banners(g).at(-1)).toContain(says);
+      expect(g.mode.score > 0, says).toBe(scores);
+    }
+  });
+
+  it('a rep that runs out of time with your ball uncalled has won nothing, and scores nothing', () => {
+    const g = swingAt('OH', undefined, { x: 0, y: 30, z: 0 });
+    (g.mode as unknown as { t: number }).t = SPIKE_DRILL.timing.liveMax;
+    g.frame();
+    expect(g.mode.reps).toBe(1);
+    expect(g.mode.score).toBe(0);
   });
 });

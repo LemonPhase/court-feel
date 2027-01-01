@@ -1,12 +1,14 @@
 import * as THREE from 'three';
 import { BALL, CONTACT, COURT, PLAYER, SIM, TIMING, type AiTuning } from '../config';
-import { clamp, yawFromDir } from '../core/mathx';
+import { clamp, lerp, yawFromDir } from '../core/mathx';
 import type { Athlete } from '../game/athlete';
 import type { Touch } from '../game/ballEntity';
 import type { AiHost, Brain } from '../game/brains';
 import { attackHeight, quickSpot, SETTER_SPOT, type AttackLane } from '../game/plays';
 import { setTime } from '../game/setFlight';
+import { softTime, type HandsUp, type SoftShot } from '../game/softShot';
 import {
+  arcFace,
   bendFor,
   isInsideRun,
   planApproach,
@@ -15,15 +17,17 @@ import {
   riseTime,
   runDir,
   runFace,
+  runPace,
   type ApproachPlan,
   type ArcRun,
 } from '../game/approach';
 import { semiArcStart } from '../game/semiSystem';
-import { moveTo, netYaw, stop } from './brain';
-import { blockHands, ContactSystem, type SetResult } from '../game/contact';
+import { faceToward, moveTo, netYaw, stop } from './brain';
+import { blockHands, ContactSystem, handsTop, type IdealInfo, type SetResult } from '../game/contact';
 import { netClearance, solveSpeedToFloor } from '../physics/solve';
 import type { V3 } from '../physics/ball';
 import { openShot, type BlockHands, type Digger } from './openShot';
+import { softSpot } from './softSpot';
 
 const _run = new THREE.Vector3();
 
@@ -49,6 +53,8 @@ export class HitterBrain implements Brain {
   blockers: () => Athlete[] = () => [];
   /** everyone on the other side who could dig it (the hitter looks for the open spot) */
   defenders: () => Athlete[] = () => [];
+  /** where this hitter tips from `from`, whatever is open (a drill's: in front of its player); null: the open floor (`softAim`) */
+  tipTo: ((from: V3) => THREE.Vector3) | null = null;
   /** was the set we are about to hit run off a pass in system (the whole court in view)? */
   inSystem: () => boolean = () => true;
   tipChance: number;
@@ -69,6 +75,8 @@ export class HitterBrain implements Brain {
    * If the set goes elsewhere the run was a decoy.
    */
   passToSetter: ((g: AiHost) => { t: number; x: number; z?: number } | null) | null = null;
+  /** when our setter touches the ball now on its way to them (null: none is), for the drift in (`AI.approach.drift`) */
+  setAt: ((g: AiHost) => number | null) | null = null;
   /** a middle's call: how far along the net in front of the setter the quick is hit (shoot, back quick) */
   inFront: number | undefined = undefined;
   /**
@@ -81,6 +89,8 @@ export class HitterBrain implements Brain {
   /** going round the setter: not before this time is its quick planned again (see 'ready') */
   private arcRetryT = 0;
   private quickFor: unknown = null;
+  /** where the setter plays the ball this run is for (the animator only) */
+  private setFrom: { x: number; z: number } | null = null;
   /** this approach is a pin hitter's fast set, run before the setter touches the ball */
   tempo = false;
   enabled = true;
@@ -108,6 +118,47 @@ export class HitterBrain implements Brain {
     this.tipChance = athlete.ai.tipChance;
   }
 
+  /** how much of the room it takes for its run-up (`AI.approach.start`) there is time for, 0..1: `roomFor` */
+  private room = 1;
+
+  /** where it waits for its run-up: by the set it is for, and the hand it hits with (`AI.approach.start`) */
+  get start(): { x: number; z: number } {
+    const { athlete: a, lane: l } = this;
+    const S = this.ai.approach.start;
+    const deep = this.backRow ? S.back : l.quick ? S.quick : l.tempo ? S.tempo : S.high;
+    // (the right-hand side of a team facing the net is +x at home)
+    const side = Math.sign(l.sx * a.side);
+    const out = l.quick || this.backRow ? 0 : side === a.hand ? -S.narrow : S.wide;
+    return { x: l.sx + Math.sign(l.sx) * out * this.room, z: l.sz + a.side * deep * this.room };
+  }
+
+  /**
+   * The room it can still take before our setter plays the ball: a hitter caught on its way out there by the set was
+   * running away from the ball, and never got back to it (1 set in 50 at Pro). It keeps what it has; one who goes a long
+   * way inside for its set (a 3, an X) takes none, or it is too far to run.
+   */
+  private roomFor(g: AiHost): number {
+    const { athlete: a, lane: l } = this;
+    if (!l.quick && !this.backRow && Math.abs(l.sx) - Math.abs(l.x) > this.ai.approach.start.inside) return 0;
+    const lt = g.ball.lastTouch;
+    const set = g.ball.active && lt?.kind === 'set' && lt.side === a.side;
+    const at = set ? g.simTime : g.ball.active ? (this.setAt?.(g) ?? null) : null;
+    if (at === null) return 1;
+    this.room = 1;
+    const far = this.start;
+    const [dx, dz] = [far.x - l.sx, far.z - l.sz];
+    const way = Math.hypot(dx, dz);
+    if (!way) return 1;
+    const has = clamp(((a.pos.x - l.sx) * dx + (a.pos.z - l.sz) * dz) / way ** 2, 0, 1);
+    const left = (at - g.simTime) * a.stats.shuffleSpeed - Math.hypot(a.pos.x - l.sx, a.pos.z - l.sz);
+    return Math.max(has, clamp(left / way, 0, 1));
+  }
+
+  /** pulled up at the plant, and not upright again yet (`AI.decoy.up`): nobody runs off out of a plant */
+  standingUp(now: number): boolean {
+    return this.pulledUp && this.phase === 'recover' && !!this.plan && now < this.plan.tPress + this.ai.decoy.up;
+  }
+
   /** how this hitter plays: its team's level (docs/adr/0018) */
   private get ai(): AiTuning {
     return this.athlete.ai;
@@ -127,9 +178,17 @@ export class HitterBrain implements Brain {
     this.settle();
   }
 
+  /** the jump is over: the next plant is an ordinary one (a block's too: this brain may not be stepped again before it) */
+  private planted(): void {
+    this.athlete.plantCarry = PLAYER.plantCarry;
+    this.athlete.plantEven = false;
+  }
+
   /** back to an ordinary plant and swing (after a run inside: AI.insideRun) */
   private settle(): void {
-    this.athlete.plantCarry = PLAYER.plantCarry;
+    this.planted();
+    this.athlete.hitting = null;
+    this.setFrom = null;
     this.athlete.swingCarry = 0;
   }
 
@@ -137,6 +196,7 @@ export class HitterBrain implements Brain {
   private take(plan: ApproachPlan): void {
     this.plan = plan;
     this.athlete.plantCarry = plan.carry;
+    this.athlete.plantEven = plan.hurry !== null;
     this.athlete.swingCarry = plan.inside ? this.ai.insideRun.swing : 0;
   }
 
@@ -181,6 +241,7 @@ export class HitterBrain implements Brain {
    */
   runPlan(plan: ApproachPlan, g: AiHost): void {
     this.take(plan);
+    this.setFrom = null;
     this.tempo = false;
     this.phase = 'approach';
     this.swung = false;
@@ -240,16 +301,19 @@ export class HitterBrain implements Brain {
 
   /**
    * A middle going with the setter off a semi-system pass (`around`): the run round them to its
-   * quick (`AI.semiMiddle`) and where it waits for it. Null: in system, not running a quick, or no
+   * quick (`AI.semiMiddle`), where it waits for it and the way it faces there. Null: in system, not running a quick, or no
    * first ball of ours in the air (the set made, the rally over: that setter is gone).
    */
-  private semiArc(g: AiHost): (ArcRun & { start: { x: number; z: number } }) | null {
+  private semiArc(g: AiHost): (ArcRun & { start: { x: number; z: number }; face: number }) | null {
     const at = this.around;
     const side = this.athlete.side;
     const lt = g.ball.lastTouch;
     const first = g.ball.active && !!lt && lt.side === side && (lt.kind === 'pass' || lt.kind === 'dig' || lt.kind === 'free');
     if (!at || !first || !this.lane.quick || this.inFront === undefined) return null;
-    return { around: at, open: this.ai.semiMiddle.open, start: semiArcStart(at, quickSpot(at.x, side, this.inFront), side) };
+    const arc = { around: at, open: this.ai.semiMiddle.open };
+    const spot = quickSpot(at.x, side, this.inFront);
+    const start = semiArcStart(at, spot, side);
+    return { ...arc, start, face: arcFace(start, spot, arc) };
   }
 
   /** off the net and at the approach start (AI.transitionReady), or out of time to get there before taking off at `tTakeoff` */
@@ -259,8 +323,8 @@ export class HitterBrain implements Brain {
   }
 
   /**
-   * On its plant, up to the moment it leaves the floor: has this hitter seen the set go to someone
-   * else? Our set is out (the last touch), not to it, and it left the setter's hands at least
+   * Has this hitter seen the set go to someone else? (On its plant, up to the moment it leaves the
+   * floor, it then stays down.) Our set is out (the last touch), not to it, and it left the setter's hands at least
    * `AI.decoy.read` s ago. Before that (the setter still has the ball, or it has only just let it
    * go) the hitter can't tell: it jumps.
    */
@@ -277,26 +341,51 @@ export class HitterBrain implements Brain {
     return r && lt?.kind === 'set' && lt.athlete === r.athlete && lt.t === r.t ? r : null;
   }
 
+  /** at its start as the setter gets to the ball: the first slow step in, towards where its set will be hit */
+  private drift(g: AiHost): void {
+    const a = this.athlete;
+    const { drift: D } = this.ai.approach;
+    const at = this.lane.quick || a.state !== 'ground' || !g.ball.active ? null : (this.setAt?.(g) ?? null);
+    const lt = g.ball.lastTouch;
+    // (and on with it while it reads the set)
+    const on = at !== null ? g.simTime > at - D.from : this.isMySet(g) && lt !== null && g.simTime - lt.t < D.from;
+    const s = this.start;
+    if (!on || Math.hypot(a.pos.x - s.x, a.pos.z - s.z) > this.ai.transitionReady) return;
+    const d = _run.set(this.lane.x - a.pos.x, 0, this.lane.z - a.pos.z).normalize();
+    a.cmd.moveX = d.x * D.pace;
+    a.cmd.moveZ = d.z * D.pace;
+    a.cmd.sprint = true;
+  }
+
   step(_dt: number, g: AiHost): void {
     const a = this.athlete;
     const now = g.simTime;
     if (!this.enabled) return;
+    if (this.phase === 'ready') this.room = this.roomFor(g);
     const face = netYaw(a.side);
+    // (for the picture: hitMotion.ts)
+    a.hitting =
+      this.plan && this.phase !== 'ready'
+        ? { at: now, plan: this.plan, meets: null, from: this.setFrom, lost: this.pulledUp || this.decoy(g) }
+        : null;
     switch (this.phase) {
       case 'ready': {
         const arc = this.semiArc(g);
-        const spot = this.holdSpot ?? arc?.start ?? { x: this.lane.sx, z: this.lane.sz };
+        const spot = this.holdSpot ?? arc?.start ?? this.start;
         // (walked to on a moment there is time for; else a run, and the footwork never runs it backwards)
-        // (going with the setter it faces them, and watches them and the ball, and gets there at a run:
-        // it has the flight of the pass to do it in)
+        // (going with the setter it is open to them, as it will be when its run starts, and watches them and
+        // the ball; it does not turn after them as it goes past, nor its back to the net. It gets there at a
+        // run: it has the flight of the pass to do it in)
         const pace = arc ? 1 : this.readyPace;
         moveTo(a, spot.x, spot.z, {
-          face: arc ? yawFromDir(arc.around.x - a.pos.x, arc.around.z - a.pos.z) : (this.readyFace ?? face),
+          face: arc?.face ?? this.readyFace ?? face,
+          open: arc ? face : undefined,
           arrive: 0.5,
           urgency: pace,
           sprintDist: arc ? 0 : pace < 1 ? Infinity : undefined,
         });
         const lt = g.ball.lastTouch;
+        this.drift(g);
         // a called run: off the net first, then the approach
         const run = this.pendingRun;
         // (a ball that went somewhere else, or a run there is no longer time for, is dropped)
@@ -355,6 +444,7 @@ export class HitterBrain implements Brain {
             this.quickFor = lt;
             if (plan && plan.error < this.ai.approachMiss) {
               this.take(plan);
+              this.setFrom = { x: ps.x, z: ps.z ?? SETTER_SPOT.z * a.side };
               this.plannedAround = this.around;
               this.tempo = !this.lane.quick;
               this.phase = 'approach';
@@ -387,10 +477,14 @@ export class HitterBrain implements Brain {
           const airYaw = this.insideYaw(pred.land.x, pred.land.z) ?? yawFromDir(aim.x - this.lane.x, aim.z - this.lane.z);
           const plan = planApproach(a, pred, now, face, airYaw, undefined, this.behind, true);
           // a set they can't get to (or one on its way over the net) is not jumped for: nobody goes
-          // up beside a ball they can't touch (the team keeps it in play if it can)
-          if (plan && (plan.error >= this.ai.approachMiss || plan.contact.z * a.side < 0)) this.outOfReach = lt;
+          // up beside a ball they can't touch (the team keeps it in play if it can). Nor does a back-row hitter
+          // caught in front of the line run back behind it for one: nobody jumps away from the net to hit
+          const back = plan && this.backRow ? plan.dir.z * a.side * plan.total : 0;
+          if (plan && (plan.error >= this.ai.approachMiss || plan.contact.z * a.side < 0 || back > this.ai.backRow.retreat))
+            this.outOfReach = lt;
           else if (plan) {
             this.take(plan);
+            this.setFrom = lt?.athlete ? { x: lt.athlete.pos.x, z: lt.athlete.pos.z } : null;
             this.tempo = false;
             this.phase = 'approach';
             this.swung = false;
@@ -409,6 +503,7 @@ export class HitterBrain implements Brain {
         if (this.lane.quick && !this.tempo && !sameAround(this.ai, this.around, this.plannedAround) && !running) {
           this.phase = 'ready';
           this.plan = null;
+          this.planted();
           this.quickFor = null;
           this.plannedAround = null;
           break;
@@ -417,8 +512,9 @@ export class HitterBrain implements Brain {
         // the setter faces them on the way (runFace)
         const d = runDir(p, a.pos, _run);
         if (running) {
-          a.cmd.moveX = d.x;
-          a.cmd.moveZ = d.z;
+          const pace = runPace(p, now);
+          a.cmd.moveX = d.x * pace;
+          a.cmd.moveZ = d.z * pace;
           a.cmd.sprint = true;
         } else stop(a);
         a.cmd.faceYaw = runFace(p, d);
@@ -433,10 +529,11 @@ export class HitterBrain implements Brain {
         const p = this.plan!;
         stop(a, runFace(p, runDir(p, a.pos, _run)));
         // a decoy: the set went to someone else, and it saw that by the time it would leave the floor.
-        // The whole approach, a plant, and no jump; a hitter in the air as the setter has it (a
-        // first-tempo hitter) can't stop, and jumps
-        if (a.state === 'load' && this.decoy(g)) {
+        // The whole approach, both steps of the plant, which stop the run, and no jump: it stands up out
+        // of it. A hitter in the air as the setter has it (a first-tempo hitter) can't stop, and jumps
+        if (a.state === 'load' && now >= p.tPress + this.ai.decoy.plant && this.decoy(g)) {
           a.pullUp();
+          this.planted();
           this.pulledUp = true;
           this.phase = 'recover';
           break;
@@ -450,12 +547,26 @@ export class HitterBrain implements Brain {
       case 'air': {
         const p = this.plan!;
         stop(a, p.airYaw);
+        // on top of the net with a hand across from it: no arm swings there, both hands go to it and push
+        // (one it could hit cleanly before it gets there, it hits)
+        const push = !this.swung && a.state === 'air' && this.isMySet(g) ? this.pushAt(g, now) : null;
         // draw the arm back early in the jump (a middle does it before the set arrives)
-        if (!this.swung && a.state === 'air' && a.stateT > 0.04 && !a.action) g.contact.beginWindup(a);
+        if (!this.swung && a.state === 'air' && a.stateT > 0.04 && !a.action && !push) g.contact.beginWindup(a);
         // (a quick hitter jumps before the set: swing only if it came to us)
         if (!this.swung && a.state === 'air' && this.isMySet(g)) {
           const info = g.contact.ideal(a, now, 0.6);
+          if (info && a.hitting) a.hitting.meets = info.t;
           const w = a.action?.kind === 'windup' ? a.action : null;
+          if (push) {
+            if (now >= push.t - TIMING.joustArm - 1e-4) {
+              // (pushed straight over, short, if nobody gets a hand to it)
+              a.aiAim.copy(this.softAim(g, 'tip', info?.ball ?? this.hitPoint(g, push.at.x), push.t));
+              g.contact.startJoust(a);
+              this.lastShot = 'joust';
+              this.swung = true;
+            }
+            break;
+          }
           const lead = ContactSystem.swingLead(w ? ContactSystem.chargeFor(now - w.t0) : 1);
           // off your set: a green one is swung perfectly; a bad one is harder to time and gets tipped or rolled more
           const us = this.userSet(g);
@@ -467,13 +578,19 @@ export class HitterBrain implements Brain {
             // plays it off-speed, or swings through it hard (and it sails long)
             const under = err < -TIMING.spikeGood;
             const adjust = under && g.rng.next() < this.ai.offSpeed.adjust;
-            const aim = adjust ? this.offSpeedAim(g, info.ball.x) : this.chooseAim(g, info.ball.x, info.ball, info.t, us);
+            this.lastShot = '';
+            let aim = adjust ? this.offSpeedAim(g, info.ball.x, info.ball, info.t) : this.chooseAim(g, info.ball.x, info.ball, info.t, us);
             if (adjust) err *= this.ai.offSpeed.timing;
+            // (a tip that would float over the block is rolled over it instead, unless that is all they can do with this ball)
+            if (adjust && this.lastShot === 'tip' && !this.tipIsOn(g, info, aim)) {
+              aim = this.softAim(g, 'roll', info.ball, info.t);
+              this.lastShot = 'roll';
+            }
             a.aiAim.copy(aim);
-            // a roll shot over a closed block is a soft swing (the contact rolls it when it goes deep)
+            // a roll shot over a closed block is a soft swing
             let roll = this.lastShot === 'roll';
-            const push = this.lastShot === 'recycle' || this.lastShot === 'wipe';
-            const chosen = roll || push || this.lastShot === 'tip';
+            const wipes = this.lastShot === 'recycle' || this.lastShot === 'wipe';
+            const chosen = roll || wipes || this.lastShot === 'tip';
             // (one draw: a tip, or in a lower league a light hit at a defender, `AI.lightHit`)
             const r = chosen ? 0 : g.rng.next();
             if (!chosen && !under && !us?.green && r >= tipChance && r < tipChance + this.ai.lightHit.share) {
@@ -481,28 +598,40 @@ export class HitterBrain implements Brain {
               this.lastShot = 'roll';
               roll = true;
             }
-            const tip = chosen || roll || r < tipChance;
-            if (tip && !roll && !push) {
-              // tips go short, just over the block
-              a.aiAim.set(clamp(aim.x * 0.5, -3.5, 3.5), aim.y, -a.side * (1.5 + g.rng.next() * 1.5));
-              this.lastShot = 'tip';
+            let tip = chosen || roll || r < tipChance;
+            if (tip && !chosen && !roll) {
+              // (not chosen for its spot yet: and if it has to be a lob, it is no tip, but for a hitter in trouble)
+              const spot = this.softAim(g, 'tip', info.ball, info.t);
+              tip = this.tipIsOn(g, info, spot);
+              if (tip) {
+                a.aiAim.copy(spot);
+                this.lastShot = 'tip';
+              }
             }
+            // (a soft hand is up there and waits: there is little of its timing to get wrong)
+            if (tip && !adjust) err *= this.ai.offSpeed.timing;
             // release the wind-up (AI holds long enough for full power); no wind-up = full swing.
             // (Swinging through a ball it is under is a full swing too: the early release must not
             // make it a light one)
             if (under && !adjust && !tip) g.contact.startSwing(a, { aiErr: err });
-            else if (!g.contact.releaseWindup(a, { aiErr: err, tip, push })) g.contact.startSwing(a, { aiErr: err, tip, push });
+            else {
+              const soft = { aiErr: err, tip, push: wipes, shot: roll ? ('roll' as const) : undefined };
+              if (!g.contact.releaseWindup(a, soft)) g.contact.startSwing(a, soft);
+            }
             this.swung = true;
           }
         }
-        if (a.state !== 'air' && this.swung) this.phase = 'recover';
-        if (a.state === 'ground' && !this.swung && a.stateT > 0.3) this.phase = 'recover';
+        if ((a.state !== 'air' && this.swung) || (a.state === 'ground' && !this.swung && a.stateT > 0.3)) {
+          this.planted();
+          this.phase = 'recover';
+        }
         break;
       }
       case 'recover': {
-        stop(a, face);
-        if (this.pulledUp && a.state === 'ground' && a.speed < this.ai.decoy.still) {
-          // pulled up, and stopped: on with the play
+        // (up out of its plant it turns to the ball)
+        stop(a, this.pulledUp && g.ball.active ? faceToward(a, g.ball.pos.x, g.ball.pos.z) : face);
+        if (this.pulledUp && a.state === 'ground' && a.speed < this.ai.decoy.still && now >= this.plan!.tPress + this.ai.decoy.up) {
+          // pulled up, stopped and upright again: on with the play
           this.pulledUp = false;
           this.phase = 'ready';
           this.plan = null;
@@ -600,13 +729,25 @@ export class HitterBrain implements Brain {
     return a.vel.x / toNet;
   }
 
-  /**
-   * The open spot for a full-speed spike from `from` (see openShot), against the defence as it
-   * stands: they can move `read` s after the hit (a blocker in the air comes down first).
-   */
-  private openSpot(g: AiHost, from: V3, tHit: number, read: number, misread: boolean) {
-    const a = this.athlete;
-    const diggers: Digger[] = this.defenders().map((d) => {
+  /** the moment to push a ball on top of the net against the hands across from it, if that is what this set has come to (null: it is one to hit or tip) */
+  private pushAt(g: AiHost, now: number) {
+    const top = g.contact.joustAt(this.athlete);
+    if (!top?.onNet || !this.facesHands(g, top.at.x)) return null;
+    const clean = g.contact.ideal(this.athlete, now, TIMING.contactLookahead);
+    const off = CONTACT.joust.net;
+    return clean && clean.t < top.t && clean.d < CONTACT.spikeReachStretch && Math.abs(clean.ball.z) > off ? null : top;
+  }
+
+  /** a blocker is up across the net from a ball at `x`, the hands not taken away */
+  private facesHands(g: AiHost, x: number): boolean {
+    return this.blockers().some(
+      (b) => b.state === 'air' && b.blockShape !== 'hide' && Math.abs(blockHands(b).x - x) < g.contact.blockHalfSpan(b),
+    );
+  }
+
+  /** everyone on the other side who could dig it, able to move `read` s after the hit */
+  private diggers(read: number): Digger[] {
+    return this.defenders().map((d) => {
       // a blocker in the air comes down first
       let down = 0;
       if (d.state === 'air') {
@@ -615,6 +756,61 @@ export class HitterBrain implements Brain {
       } else if (d.state === 'land') down = Math.max(0, PLAYER.landRecover - d.stateT);
       return { x: d.pos.x, z: d.pos.z, ready: Math.max(read, down), speed: d.stats.approachSpeed };
     });
+  }
+
+  /** the open floor for a tip or a roll shot from `from`, met at `tHit`, over the block as it will be (src/ai/softSpot.ts) */
+  private softPlan(g: AiHost, shot: SoftShot, from: V3, tHit: number) {
+    const opp = -this.athlete.side as 1 | -1;
+    return softSpot(this.ai, shot, from, opp, g.env.netTop, this.diggers(this.ai.defence.hitReact), this.handsUp(g, tHit), () =>
+      g.rng.next(),
+    );
+  }
+
+  /** the block as it will be from `tHit` on */
+  private handsUp(g: AiHost, tHit: number): HandsUp[] {
+    const lead = Math.max(0, tHit - g.simTime);
+    return this.blockers()
+      .filter((b) => Math.abs(b.pos.z) < CONTACT.soft.blockNear)
+      .map((b) => ({ x: blockHands(b).x, half: g.contact.blockHalfSpan(b), top: (t: number) => handsTop(b, t + lead) }));
+  }
+
+  /** how long (s) a tip from `from` is in the air to `to`, over the block as it will be */
+  private tipTime(g: AiHost, from: V3, to: V3, tHit: number): number {
+    return softTime('tip', from, to.x, to.z, g.env.netTop, this.handsUp(g, tHit));
+  }
+
+  /** a tip to `spot` would not float up for the defence (`AI.softShot.lob`), or getting it over is all this hitter can do */
+  private tipIsOn(g: AiHost, info: IdealInfo, spot: V3): boolean {
+    return this.inTrouble(g, info) || this.tipTime(g, info.ball, spot, info.t) <= this.ai.softShot.lob;
+  }
+
+  /** a ball this hitter only gets over the net: out of a comfortable reach, or met low */
+  private inTrouble(g: AiHost, ball: IdealInfo): boolean {
+    return ball.d > CONTACT.spikeReach || ball.ball.y < g.env.netTop + this.ai.softShot.low;
+  }
+
+  /**
+   * Where a tip or a roll shot goes: to the open floor, for a hitter who has looked (`AI.softShot.eye`
+   * of the time); one who has not drops it over the block in front of them, or rolls it at the middle.
+   */
+  private softAim(g: AiHost, shot: SoftShot, from: V3, tHit: number): THREE.Vector3 {
+    const S = this.ai.softShot;
+    if (shot === 'tip' && this.tipTo) return this.tipTo(from);
+    if (g.rng.next() < S.eye) {
+      const spot = this.softPlan(g, shot, from, tHit);
+      return new THREE.Vector3(spot.x, 0, spot.z);
+    }
+    const [near, far] = S.blind[shot];
+    return new THREE.Vector3(from.x * S.blind.across, 0, -this.athlete.side * lerp(near, far, g.rng.next()));
+  }
+
+  /**
+   * The open spot for a full-speed spike from `from` (see openShot), against the defence as it
+   * stands: they can move `read` s after the hit (a blocker in the air comes down first).
+   */
+  private openSpot(g: AiHost, from: V3, tHit: number, read: number, misread: boolean) {
+    const a = this.athlete;
+    const diggers = this.diggers(read);
     // each blocker at the net: where their hands will be as the ball crosses, and how high: in the
     // air, the top of this jump; still on the floor, rising from a jump taken right now
     const blocks: BlockHands[] = this.blockers()
@@ -639,8 +835,7 @@ export class HitterBrain implements Brain {
 
   /**
    * A light hit (`AI.lightHit`): a soft roll shot at one of the defenders behind the 3 m line,
-   * landing about where they stand (`spread` m, 1 sd), never short of the roll's depth
-   * (`AI.offSpeed.deep` side of the court: deep enough to be rolled, not tipped). With nobody back
+   * landing about where they stand (`spread` m, 1 sd), never short of `short` m. With nobody back
    * there, at the middle of the court.
    */
   lightHitAim(g: AiHost): THREE.Vector3 {
@@ -657,13 +852,10 @@ export class HitterBrain implements Brain {
   /**
    * A hitter under the ball doesn't take a weak swing at the deep court: it plays the ball off-speed
    * (`AI.offSpeed`): pushed at the outer edge of the outside hand of a block in front (a wipe: off
-   * it and out), tipped short over the block, or rolled to the spot their nearest player is
-   * furthest from.
+   * it and out), or tipped or rolled over it onto the open floor.
    */
-  offSpeedAim(g: AiHost, hitX: number): THREE.Vector3 {
-    const a = this.athlete;
-    const opp = -a.side;
-    const hw = COURT.halfWidth;
+  offSpeedAim(g: AiHost, hitX: number, from = this.hitPoint(g, hitX), tHit = g.simTime): THREE.Vector3 {
+    const opp = -this.athlete.side;
     const O = this.ai.offSpeed;
     const up = this.blockers().filter((b) => Math.abs(b.pos.z) < 1.4 && Math.abs(blockHands(b).x - hitX) < O.blockNear);
     let r = g.rng.next() * (O.roll + O.tip + (up.length ? O.wipe : 0));
@@ -676,32 +868,13 @@ export class HitterBrain implements Brain {
         return new THREE.Vector3(hx + Math.sign(hx || 1) * g.contact.blockHalfSpan(outer) * O.wipeEdge, 0, opp * O.wipeZ);
       }
     }
-    if (r < O.tip) {
-      // (the swing aims a tip short, just over the block)
-      this.lastShot = 'tip';
-      return new THREE.Vector3(hitX, 0, opp * O.tipZ);
-    }
-    const lineX = clamp(hitX, -hw + O.lineIn, hw - O.lineIn);
-    const crossX = -Math.sign(hitX || 1) * (hw - O.crossIn);
-    const spots = [
-      { x: lineX, z: O.deep },
-      { x: crossX, z: O.deep },
-      { x: hitX * 0.3, z: O.middle },
-      { x: crossX * 0.9, z: O.short },
-    ];
-    let best = spots[0];
-    let bestScore = -Infinity;
-    for (const sp of spots) {
-      let near = Infinity;
-      for (const d of this.defenders()) near = Math.min(near, Math.hypot(d.pos.x - sp.x, d.pos.z - opp * sp.z));
-      const score = (near === Infinity ? 0 : near) + g.rng.next() * O.guess;
-      if (score > bestScore) {
-        bestScore = score;
-        best = sp;
-      }
-    }
-    this.lastShot = 'roll';
-    return new THREE.Vector3(best.x, 0, opp * best.z);
+    this.lastShot = r < O.tip ? 'tip' : 'roll';
+    return this.softAim(g, this.lastShot as SoftShot, from, tHit);
+  }
+
+  /** about where this hitter meets a ball at `hitX` along the net, when the ball itself is not known yet */
+  private hitPoint(g: AiHost, hitX: number): V3 {
+    return { x: hitX, y: g.env.netTop + this.ai.softShot.over, z: this.athlete.pos.z };
   }
 
   /**
@@ -746,6 +919,15 @@ export class HitterBrain implements Brain {
       if (open && (green || open.margin >= -this.ai.openShotStretch)) {
         this.lastShot = 'open';
         return new THREE.Vector3(open.x, 0, open.z);
+      }
+    }
+    // it saw no open spot for a hard swing (or did not look), and the floor behind the block is open: a tip, because it scores there
+    const S = this.ai.softShot;
+    if (from && !badSet && !green && g.rng.next() < S.eye * S.take) {
+      const tip = this.softPlan(g, 'tip', from, tHit);
+      if (tip.margin >= S.open && tip.time <= S.lob) {
+        this.lastShot = 'tip';
+        return new THREE.Vector3(tip.x, 0, tip.z);
       }
     }
     // line = straight down our sideline; cross = to the far corner
@@ -864,6 +1046,7 @@ export class HitterBrain implements Brain {
       r -= o.w;
       if (r <= 0) {
         this.lastShot = o.name;
+        if (o.name === 'roll') return this.softAim(g, 'roll', from ?? this.hitPoint(g, hitX), tHit);
         // (a push at the hands is aimed finely, just behind the net)
         const n = o.name === 'recycle' ? 0.1 : 0.4;
         const x = o.x + g.rng.gauss() * n;

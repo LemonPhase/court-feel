@@ -1,6 +1,7 @@
 import { CONTACT, COURT, type AiTuning } from '../config';
 import { makeBall, R, stepBall, stillNet, type BallEnv, type V3 } from '../physics/ball';
-import { shotFan, solveSpeedToFloor, type ShotFan } from '../physics/solve';
+import { fanRange, shotFan, solveSpeedToFloor, type ShotFan } from '../physics/solve';
+import { hypot2 } from '../physics/hypot';
 
 /** a player on the other side who could dig it: where they are, when they can start to move, how fast they run */
 export interface Digger {
@@ -56,6 +57,7 @@ export function openShot(
   rand: () => number,
 ): OpenShot | null {
   const fan = shotFan(from.y, speed, spin);
+  const range = fanRange(fan, from.y);
   const hw = COURT.halfWidth - 0.35;
   const deep = COURT.halfLength - 0.35;
   const found: OpenShot[] = [];
@@ -63,14 +65,14 @@ export function openShot(
     for (let j = 0; j < GRID_Z; j++) {
       const x = -hw + (2 * hw * i) / (GRID_X - 1);
       const z = opp * (1 + ((deep - 1) * j) / (GRID_Z - 1));
-      const margin = fanMargin(ai, fan, from, x, z, opp, env, diggers, blocks);
+      const margin = fanMargin(ai, fan, range, from, x, z, opp, env, diggers, blocks);
       if (margin !== null) found.push({ x, z, margin });
     }
   }
   found.sort((a, b) => b.margin - a.margin);
   const verified: OpenShot[] = [];
   for (const c of found.slice(0, VERIFY)) {
-    const margin = exactMargin(ai, from, speed, spin, c.x, c.z, opp, env, diggers, blocks);
+    const margin = exactMargin(ai, fan, range, from, speed, spin, c.x, c.z, opp, env, diggers, blocks);
     if (margin !== null) verified.push({ x: c.x, z: c.z, margin });
   }
   if (!verified.length) return null;
@@ -83,6 +85,7 @@ export function openShot(
 function fanMargin(
   ai: AiTuning,
   fan: ShotFan,
+  range: number[],
   from: V3,
   x: number,
   z: number,
@@ -93,22 +96,22 @@ function fanMargin(
 ): number | null {
   const dx = x - from.x;
   const dz = z - from.z;
-  const d = Math.hypot(dx, dz);
+  const d = hypot2(dx, dz);
   // the flights get longer as they rise: the first one that reaches is the nearest
-  let k = fan.range.findIndex((r) => r >= d);
+  let k = range.findIndex((r) => r >= d);
   if (k < 0) return null;
-  if (k > 0 && d - fan.range[k - 1] < fan.range[k] - d) k--;
+  if (k > 0 && d - range[k - 1] < range[k] - d) k--;
   const path = fan.paths[k];
-  const stretch = d / fan.range[k];
+  const stretch = d / range[k];
   const ux = dx / d;
   const uz = dz / d;
   const p = { x: 0, y: 0, z: 0 };
   let prevZ = from.z;
   const st = { crossed: false, margin: Infinity };
-  for (let n = 1; n < path.s.length; n++) {
+  for (let n = 1; n < path.s.length && from.y + path.y[n - 1] > R; n++) {
     const s = path.s[n] * stretch;
     p.x = from.x + ux * s;
-    p.y = path.y[n];
+    p.y = from.y + path.y[n];
     p.z = from.z + uz * s;
     if (!sample(ai, p, prevZ, n * fan.dt, opp, env, diggers, blocks, st)) return null;
     prevZ = p.z;
@@ -116,14 +119,19 @@ function fanMargin(
   return st.crossed ? st.margin : null;
 }
 
-const _s = makeBall();
 const _out = { x: 0, y: 0, z: 0 };
 const _w = { x: 0, y: 0, z: 0 };
 const _land = { x: 0, y: 0, z: 0 };
 
-/** the margin of a shot at (x, z), flown exactly: the spike solver's velocity and the ball sim (null: not in play) */
+const _s = makeBall();
+/**
+ * The margin of a shot at (x, z), flown exactly: the spike solver's velocity, found between the flights of the fan either side
+ * of it, and the ball sim (null: not in play)
+ */
 function exactMargin(
   ai: AiTuning,
+  fan: ShotFan,
+  range: number[],
   from: V3,
   speed: number,
   spin: number,
@@ -134,9 +142,14 @@ function exactMargin(
   diggers: Digger[],
   blocks: BlockHands[],
 ): number | null {
-  solveSpeedToFloor(from, x, z, speed, spin, _out, _w, _land);
+  const k = Math.max(
+    1,
+    range.findIndex((r) => r >= hypot2(x - from.x, z - from.z)),
+  );
+  const near: [number, number] | undefined = k + 1 < range.length ? [fan.angles[k - 1], fan.angles[k + 1]] : undefined;
+  solveSpeedToFloor(from, x, z, speed, spin, _out, _w, _land, undefined, undefined, near);
   // out of range at this speed: the solver's closest angle lands somewhere else
-  if (Math.hypot(_land.x - x, _land.z - z) > 0.3) return null;
+  if (hypot2(_land.x - x, _land.z - z) > 0.3) return null;
   const s = _s;
   Object.assign(s.p, from);
   Object.assign(s.v, _out);
@@ -179,7 +192,7 @@ function sample(
     for (const b of blocks) if (Math.abs(p.x - b.x) < CONTACT.blockHalfWidth + R + ai.openShotBlockGap && p.y < b.top(t) + R) return false;
   if (st.crossed && p.y < ai.digTop) {
     for (const d of diggers) {
-      const run = Math.max(0, Math.hypot(p.x - d.x, p.z - d.z) - ai.digReach);
+      const run = Math.max(0, hypot2(p.x - d.x, p.z - d.z) - ai.digReach);
       st.margin = Math.min(st.margin, d.ready + run / d.speed - t);
     }
   }

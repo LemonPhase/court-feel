@@ -1,4 +1,4 @@
-import type { LevelId } from '../src/config';
+import { BALL, type LevelId } from '../src/config';
 import { tuningFor } from '../src/core/level';
 import type { TeamAI } from '../src/ai/team';
 import type { MiniRally } from '../src/game/modes/miniRally';
@@ -72,7 +72,13 @@ const blank = (): TeamCard => ({
  * kept otherwise (the other side dug it, whoever won the rally).
  */
 export function playLevel(level: LevelId, seconds: number, seed = 2024): LevelCard {
-  const game = headlessGame('rally', 'OPP', seed, { level, autoUser: true });
+  // when a ball hit a net post
+  const posts: number[] = [];
+  const game = headlessGame('rally', 'OPP', seed, {
+    level,
+    autoUser: true,
+    watch: { ballEvent: (e) => e.kind === 'post' && posts.push(game.sim.simTime) },
+  });
   const mode = game.mode as MiniRally;
   // you: a Pro in your team's slot (the AI plays it). Its brains read their numbers as they are made,
   // so it is added again with Pro's, not handed them after
@@ -82,7 +88,7 @@ export function playLevel(level: LevelId, seconds: number, seed = 2024): LevelCa
   const teams: Record<1 | -1, TeamAI> = { 1: mode.home, [-1]: mode.away };
   const card: Record<1 | -1, TeamCard> = { 1: blank(), [-1]: blank() };
   const events: { t: number; side: 1 | -1; kind: string; role: string }[] = [];
-  const points: { t: number; winner: 1 | -1; underNet: boolean }[] = [];
+  const points: { t: number; winner: 1 | -1; underNet: boolean; antenna: boolean }[] = [];
   const overs: { t: number; side: 1 | -1; role: string; crossed: boolean }[] = [];
   const seenOver = new Map<unknown, unknown>();
   const diving = new Set<unknown>();
@@ -114,13 +120,19 @@ export function playLevel(level: LevelId, seconds: number, seed = 2024): LevelCa
           overs.push({ t: game.sim.simTime, side, role: a.role, crossed: false });
         }
       }
-    // a set that flies over the net by itself before its side touches it again: the set's fault
+    // a set that flies over the net by itself before its side touches it again, or comes down on it: the set's fault
     const lt = game.sim.ball.lastTouch;
     for (const o of overs)
-      if (!o.crossed && lt?.kind === 'set' && lt.athlete?.side === o.side && game.sim.ball.pos.z * o.side < 0) o.crossed = true;
+      if (!o.crossed && lt?.kind === 'set' && lt.athlete?.side === o.side && game.sim.ball.pos.z * o.side < BALL.radius) o.crossed = true;
     for (; seenSaid < game.said.length; seenSaid++) {
       const m = /^banner POINT (YOU|THEM) /.exec(game.said[seenSaid]);
-      if (m) points.push({ t: game.sim.simTime, winner: m[1] === 'YOU' ? 1 : -1, underNet: game.said[seenSaid].includes('UNDER THE NET') });
+      if (m)
+        points.push({
+          t: game.sim.simTime,
+          winner: m[1] === 'YOU' ? 1 : -1,
+          underNet: game.said[seenSaid].includes('UNDER THE NET'),
+          antenna: game.said[seenSaid].includes('ANTENNA'),
+        });
     }
   }
   for (const p of points) card[p.winner].won++;
@@ -154,11 +166,12 @@ export function playLevel(level: LevelId, seconds: number, seed = 2024): LevelCa
   });
   for (const o of overs) {
     const point = points.find((p) => p.t >= o.t);
-    // (a set that went under the net, or over it, before the hitter could get to it is the set's
-    // fault, not a set-over)
+    // (a set that went under the net, over it, onto it, or into the antenna or a post before the hitter could get to it
+    // is the set's fault, not a set-over)
     if (!point || point.underNet || o.crossed) continue;
-    card[o.side].setOvers++;
     const touched = events.some((x) => x.t >= o.t && x.t < point.t && x.side === o.side);
+    if (!touched && (point.antenna || posts.some((t) => t >= o.t && t <= point.t))) continue;
+    card[o.side].setOvers++;
     if (!touched) card[o.side].setOverDrops++;
   }
   return { level, seconds, seed, points: points.length, yours: card[1], theirs: card[-1], you };

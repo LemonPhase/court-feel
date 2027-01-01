@@ -113,11 +113,11 @@ Real frames from the game: no paint-overs, no staged cameras.
   </tr>
   <tr>
     <td width="50%" valign="top">
-      <img src="docs/screenshots/serve-drill-jump-serve.jpg" alt="Serve Drill from behind the server: in the air over the end line, the arm through the ball, PERFECT 95 km/h full power to one side of the flight, the libero waiting on the far court, the two outside hitters behind the server">
+      <img src="docs/screenshots/serve-drill-jump-serve.jpg" alt="Serve Drill from behind the server: in the air over the end line, the arm through the ball, PERFECT 95 km/h full power to one side of the flight, the three passers waiting on the far court">
       <b>Your serve.</b> Standing float, jump float or jump serve: the toss, then a spike's run-up, jump and swing. This one took off a metre behind the end line.
     </td>
     <td width="50%" valign="top">
-      <img src="docs/screenshots/mini-rally-jump-serve.jpg" alt="Mini Rally from behind the libero: a team-mate in the air behind the end line, sparks on the ball at the top of a jump serve">
+      <img src="docs/screenshots/mini-rally-jump-serve.jpg" alt="Mini Rally, looking back past the libero: a team-mate in the air behind the end line, the hand on the ball at the top of a jump serve, sparks around it">
       <b>And theirs.</b> In the Mini Rally six serves in ten are jump serves, at the seams and the deep corners.
     </td>
   </tr>
@@ -232,7 +232,7 @@ including while the mouse is locked. It is remembered in this browser
 (`courtFeel.tutorial.v1`: `done`, `skipped`, or `in_progress:` plus the step);
 taking it again once it is done or skipped changes nothing. The lesson is
 under **Learn** on the start screen (**Take it again**). The lesson does
-not teach the tip (a tap of the attack button) or aiming. First and third
+not teach the tip (a tap of the attack button), the roll shot (two), the joust or aiming. First and third
 person both stay available (V).
 
 ### Serve lessons
@@ -264,11 +264,12 @@ Settings → **Spike timing collar** turns it off (on by default).
 | W A S D | Move (accelerates and decelerates; forward is fastest, backpedal slowest) |
 | Shift | Approach / sprint (Settings → Controls → **Auto sprint** on: you always sprint, and Shift walks) |
 | Space | Plant and jump. **Hold** to load a stronger jump, release to take off (auto at 0.3 s) |
-| Left mouse | Attack. **Press and hold** to wind up (the arm draws back and a ring around the crosshair fills: the longer you hold, the harder the hit, full power at ~0.3 s), **release** to swing — timing is graded on the release: Perfect from about 0.12 s to 0.025 s before the ball reaches your hand (a fully drawn arm comes through a touch faster), Good on either side, and the late side is the forgiving one: releasing just as the ball arrives is still Good. A quick **tap** = tip (short) or roll shot (deep). Landing without releasing drops the swing. Also hits your serve: release as the toss comes down (a toss still on its way up cannot be hit). |
-| Right mouse | Block (hands up, they press over the net in the air). When the ball is dropping onto you from your own side it **sets** instead: press as the ball reaches your hands (the catch), hold while the bar beside the ball fills, release in the green (the push). One press per ball. Off a pass in system or semi-system your body jumps for it by itself (the jump set; Settings: **Auto jump set**). See "The timed set" below. |
+| Left mouse | Attack. **Press and hold** to wind up (the arm draws back and a ring around the crosshair fills: the longer you hold, the harder the hit, full power at ~0.3 s), **release** to swing — timing is graded on the release: Perfect from about 0.12 s to 0.025 s before the ball reaches your hand (a fully drawn arm comes through a touch faster), Good on either side, and the late side is the forgiving one: releasing just as the ball arrives is still Good. A quick **tap** = a **tip**: a push off the finger pads, just over the hands in front of you or short behind the net, to where you look. **Tap it twice quickly** = a **roll shot**: the wrist goes over the ball and it drops 3 to 7 m deep. The hand is up there waiting for the ball in both, so their timing is easier than a spike's. A tip of a ball on the side of your other hand is played with that hand. Landing without releasing drops the swing. Also hits your serve: release as the toss comes down (a toss still on its way up cannot be hit). |
+| Both mouse buttons | In the air, with the ball on top of the net: the **joust**. Both hands (one, if your arm was drawn already or the ball is out to the side) go onto the ball and push it against the blocker's. Look where you want it to go: straight ahead pushes through the block, and near a sideline a look out past it **wipes** the ball off their hands. Who pushes later, higher and squarer wins it. With no ball there the hands just go up in front of you. The ball has to be on the net, within about 35 cm of it: further away, holding the ball is a **lift**, and the point is theirs. See "Tips, roll shots and jousts" below. |
+| Right mouse | Block (hands up, they press over the net in the air). When they tip into your block, press the **left button** as well: your hands come over the ball and **hit it straight down**. You get one go in a jump, and it ends your block: too early or on a spike, the arms go down through nothing and the ball goes past them. When the ball is dropping onto you from your own side it **sets** instead: press as the ball reaches your hands (the catch), hold while the bar beside the ball fills, release in the green (the push). One press per ball. Off a pass in system or semi-system your body jumps for it by itself (the jump set; Settings: **Auto jump set**). See "The timed set" below. Away from the net, a ball from the other team coming down at head height is taken **with the hands only**: press early, as for a pass. Under your chin you miss it, and one too hard for the fingers is the overhand dig. |
 | 1 2 3 4 | **While you block**, the shape of it: both hands left, both hands right, a wide **Y** (more net, with a hole in the middle), or the hands hidden (a ball on its way out goes out). The same key again is the plain block. The hands take as long to get there as arms do, so a late change is a late block. Out of a block these keys are your calls, as below. |
-| E | Bump / pass / dig (press early so the platform is ready; hold it). **Press it twice quickly to dive** for a ball you can't reach on your feet: you go the way you are moving (or straight ahead), further the faster you are running, and you are on the floor for a second and a half or more. Aim assist turns the dive at the ball, up to 30° to either side, and holds back one that is a bit early until your hands get there with it. |
-| Q | Serve toss (Serve Drill and your serve in a Match; Free Play too). **Hold** it: the longer the hold, the higher the toss (and for a jump float or a jump serve, the further ahead, for a longer run-up), tossed when you let go (a tap is the lowest; the ring around the crosshair fills to the highest at 0.8 s). It is the toss of the serve you picked with 1 / 2 / 3. Then serve it with the spike's controls: run in (Shift + W) and jump (Space) for a jump float or a jump serve, hold and release Left mouse to hit |
+| E | Bump / pass / dig (press early so the platform is ready; hold it). Where the ball comes picks what you play it with: a float at head height is taken with the hands, a lower one on the platform, a hard one over the platform as an overhand dig. **Press it twice quickly to dive** for a ball you can't reach on your feet: you go the way you are moving (or straight ahead), further the faster you are running, and you are on the floor for a second and a half or more. A ball at the end of the arms' reach or just past it is a **pancake** by itself: one hand flat on the floor under it, the ball bounces off the back of it. A dive at a ball you don't get to goes out on that one hand too, and one that lands right beside the hand still pops up, but it was on the floor first: the point is lost. Aim assist turns the dive at the ball, up to 30° to either side, and holds back one that is a bit early until your hands get there with it. |
+| Q | Serve toss (Serve Drill and your serve in a Match; Free Play too). **Hold** it: the longer the hold, the higher the toss (and for a jump float or a jump serve, the further ahead, for a longer run-up), tossed when you let go (a tap is the lowest; the ring around the crosshair fills to the highest at 0.8 s). It is the toss of the serve you picked with 1 / 2 / 3. For a jump float or a jump serve the toss sets off the run-up and the jump under it: you hold and release Left mouse to hit. In the serve lessons, and with `?run=mine` in the address, the run is yours: run in (Shift + W) and jump (Space) |
 | V | Toggle first / third person instantly, any time (even mid-rally) |
 | R | Replay your last attempt in slow motion once the ball is dead: a clean contact, a poor one, a swing or a block that found no ball, or a ball that was yours and dropped untouched. **Hold** R (Mini Rally and Match) for the whole point, serve to ball down. In a replay R changes the view (TV, behind you, your eyes), V goes to your eyes and back and S turns slow-mo off (and on again: it stays as you left it); any other key skips it, and the game carries on where it was. |
 | X | Mini Rally and Match, at every level: rewind the rally, up to 10 seconds back, and play on from the moment you pick, at any time you like (in a rally, while the ball is dead, before a serve) and as often as you like: a counter in the corner says how many. The score goes back too (in a Match the sets, the rotation, the change of ends and your numbers on the end screen with it), and the same ball comes until you do something different. The play stops where you press it. Along the bottom lies the rally: the ball's height against the net, every touch on it, yours in gold. A and D (held; longer is faster) or a drag with the left button run it back and forward, Q and E go from touch to touch with a second of run-up. W watches it at the speed it happened, S in slow motion (¼×) and F fast (2×); the same key again pauses, and it goes on playing after you run it back or jump. Space plays on from there and X goes back to now, where the rally goes on at full speed as if you had never pressed it. Before it plays on there is a moment to get ready, with the keys you were holding then on the screen: hold them, and your run-up or your jump goes on as it was. While it waits the keys are the play's, and X still goes straight back to now. After your own mistake a small tip at the bottom reminds you (Settings, Controls: "Flashback tip"). On a phone: REWIND, top right; drag, tap the line, or tap ¼×, play or 2×. |
@@ -284,6 +285,7 @@ Settings → **Spike timing collar** turns it off (on by default).
 | B | Spike Drill: opposing block off / single / double, with its shadow drawn on their floor (see below) |
 | Esc | Pause / settings |
 | F3 | Debug overlay: FPS, physics step time, ball state, timing window, contact gizmos; in the Mini Rally and the Match, the situation each team is in (and in the Match each team's rotation) |
+| T | Spike Drill: every set comes down on top of the net, with a blocker up for it: tip it over the hands, or joust for it. The same key turns it off. (In Free Play T is the auto-feed) |
 | Free Play only | 1-4 feed type (set / free ball / float serve / hard attack), F feed now, T auto-feed |
 
 ### Touch (phone / tablet)
@@ -299,9 +301,9 @@ Hold the phone sideways.
 | Left thumb | A joystick appears where you touch. Deflection = speed; push it out to the ring (it turns gold, **RUN**) to approach / sprint. |
 | Right thumb, drag anywhere | Look / aim, exactly like the mouse (Settings → Touch aim sensitivity). |
 | **JUMP** | Hold to load, release to take off (auto at 0.3 s). Roll the thumb from JUMP onto HIT without lifting: you take off and the wind-up starts. |
-| **HIT** | Hold to wind up (the ring around your thumb fills), release to swing, tap = tip. Drag while holding to aim. While you are loading or in the air, **the whole right half of the screen is HIT**, so the thumb does not have to find the button after the jump. |
-| **BLOCK** | Hands up and load a jump; release to take off. The hands stay up until you land. When the ball is dropping onto you from your side the button reads **SET** and sets instead (it loads no jump: off a pass in system or semi-system your body goes up by itself, the jump set): press as the ball reaches your hands, release in the green. Let go of SET in a jump set and the ball goes at once, in the air. **Holding BLOCK, slide your finger to shape the block:** left or right for both hands that way, up for a wide Y, down to hide the hands, back to the middle for the plain block. It stays as it is when you let go, and the button says which it is. |
-| **PASS** | Hold: platform ready. Tap it twice quickly to dive. |
+| **HIT** | Hold to wind up (the ring around your thumb fills), release to swing, tap = tip, tap twice = roll shot. Holding HIT and BLOCK together in the air is the joust; tapping HIT while you block hits their tip down. Drag while holding to aim. While you are loading or in the air, **the whole right half of the screen is HIT**, so the thumb does not have to find the button after the jump. |
+| **BLOCK** | Hands up and load a jump; release to take off. The hands stay up until you land. When the ball is dropping onto you from your side the button reads **SET** and sets instead (it loads no jump: off a pass in system or semi-system your body goes up by itself, the jump set): press as the ball reaches your hands, release in the green. Let go of SET in a jump set and the ball goes at once, in the air. **Holding BLOCK, slide your finger to shape the block:** left or right for both hands that way, up for a wide Y, down to hide the hands, back to the middle for the plain block. It stays as it is when you let go, and the button says which it is. For their ball coming down at head height away from the net it reads **HANDS**: press early to take it with the hands (it loads no jump). |
+| **PASS** | Hold: ready to pass, with the hands or on the platform by where the ball comes. Tap it twice quickly to dive. |
 | **TOSS** | Serve toss (Serve Drill, Free Play, and a Match while the next serve is yours, from the end of the point before it: the button shows only then, with the 1 / 2 / 3 serve chips). Hold it longer for a higher toss. |
 | Top bar | One thin bar along the top edge. Right: pause, the score (Mini Rally, with a gold dot on the serving side), reset rep (the drills), REWIND (Mini Rally and Match) and REPLAY when your last attempt can be watched again; the camera is the pause menu's View. Left: one chip per route (Spike Drill, Mini Rally, as a hitter) and ROUTES for the route panel (drag on it to scroll, tap a route to call it; ROUTES again closes it), or, when you set, one chip per hitter with the call they run (tap a hitter to pick, again for their next set; PLAY calls a play until the pass: hold it, slide onto a play on the wheel and let go, or tap PLAY, then touch a play and let go; Setter Drill: ROW for the front row, DUMP; Mini Rally: HELP). Each call is in its hitter's colour, as on the call cards, and the one that is on is underlined. Also the opposing block toggle (Spike Drill), ROW for your other row (Spike Drill, as an outside or an opposite), your serve (Serve Drill) or feed types (Free Play). |
 | Button sizes | The buttons stay in the same places; your position sizes them. A setter's SET is bigger and HIT smaller, a middle's BLOCK bigger and PASS smaller, a libero's PASS bigger and HIT and JUMP smaller. |
@@ -333,7 +335,7 @@ power and ball control, where drills start you, and what the AI asks of you.
 | **Setter (S)** | 1.90 m | 0.74 m | Sets every second ball, attacks on two |
 | **Libero (L)** | 1.82 m | 0.66 m | Fastest feet and cleanest passing. May not attack above the net, so no Spike Drill |
 
-### Your athlete (hitting hand, custom height, vert and spike power)
+### Your athlete (hitting hand, hitting style, custom height, vert and spike power)
 
 **Hitting hand: Right / Left** (one setting for every position): a lefty spikes,
 tips, rolls and serves with the left hand. The contact point moves in front of
@@ -343,6 +345,16 @@ is left-right, the serve is tossed with the right hand, and the third-person
 camera sits over the left shoulder. Passing, setting and blocking use both
 hands and don't change. Timing windows, power and reach are the same for both
 hands. The AI players stay right-handed.
+
+**Hitting style:** how your athlete looks when they hit: the run-up, the arms,
+the legs in the air and the landing. Each position has five, drawn from film of
+professional men (`HIT_STYLES`), and each position keeps its own pick. Until you
+pick, you hit as the one for your position and hand: Bow (after Yuki Ishikawa)
+or, left-handed, Skater (Alessandro Michieletto) at outside, Glide (Max Holt) in
+the middle, Hop (Darlan Souza) or, left-handed, Windmill (Yuji Nishida) at
+opposite. Either hand can have any of them. It is only the looks: power, reach
+and timing are the same. Everyone else on court has a style of their own, kept
+for the whole game and dealt anew for the next one.
 
 **Athlete** (top right of the start screen, and from Settings) lets you make
 each position your own. Its cards show every position's jump, speed, power and
@@ -364,8 +376,9 @@ screen show them. Only your player uses them; AI players keep the defaults.
    attack). Spike, pass, block or set, or toss one up yourself (Q).
 2. **Spike Drill** — a coach tosses to the setter, the setter sets your lane.
    Score = timing grade + power (km/h) + kill + hitting the highlighted target
-   zone. A spot on the floor shows where your feet should be at contact (it
-   turns green when you are on it). As the middle
+   zone. A spike into the net or out scores nothing, as in a match: you still
+   see your timing, but it is their point. A spot on the floor shows where your
+   feet should be at contact (it turns green when you are on it). As the middle
    you hit a real quick: run in as the pass goes up and leave the floor as the
    setter touches the ball — the set is sent to where your hand will be at the
    top of your jump (jump late and the quick comes to the usual spot, too fast).
@@ -473,7 +486,7 @@ screen show them. Only your player uses them; AI players keep the defaults.
    | | Toss (Q) | Then | Ball |
    |---|---|---|---|
    | **1 Standing float** | Low, in front of the hitting shoulder | Hold the left mouse, release as it comes down | About 60 km/h, no spin: it floats a little and dies short |
-   | **2 Jump float** | Low, two steps ahead | A short run-up (Shift + W), jump (Space), release | About 70 km/h, no spin, flatter from higher up: it floats most |
+   | **2 Jump float** | Low, two steps ahead | A short run-up and a quick jump, release | About 70 km/h, no spin, flatter from higher up: it floats most |
    | **3 Jump serve** | High and far ahead | A full spike approach under it, jump, full swing | 90 km/h and more, heavy topspin |
 
    Each serve has its own toss, and you set how high it goes: hold Q and let
@@ -482,13 +495,21 @@ screen show them. Only your player uses them; AI players keep the defaults.
    the air longer and comes down faster: for a jump float or a jump serve it
    also comes down further ahead, so the extra time is extra run-up (the
    highest jump serve toss lands 5.1 m ahead instead of 4, a tap's 2.8 m). A
-   standing float's toss stays in front of your hitting shoulder. Everything after it is
-   the spike's controls and the spike's timing windows. The toss is hit at its top or on
+   standing float's toss stays in front of your hitting shoulder.
+
+   Your toss sets off the run-up and the jump under it, as the AI's servers do
+   them: you time the toss, the draw and the hit, and aim. Until the ball is hit
+   your feet are the serve's, whatever keys you hold; down in the court they are
+   yours again. A run-up planned with the toss is a full one already, so the
+   highest toss is 1.2 times the serve's own there, not 1.6. In the serve
+   lessons, and with `?run=mine` in the address, the run is yours: Shift + W
+   and Space, the spike's controls (the distances above are for that one).
+   The timing windows are the spike's. The toss is hit at its top or on
    its way down. The spin comes from the serve you picked, the height and pace
    from your body: a float hit off a hop is a small jump float, a jump serve
-   hit off the floor is a slow topspin serve. With **Run-up spot and timing** on
-   (Settings, on by default), a spot shows where your feet should be at the hit
-   and GO says when a full run-up starts.
+   hit off the floor is a slow topspin serve. When the run is yours, with
+   **Run-up spot and timing** on (Settings, on by default), a spot shows where
+   your feet should be at the hit and GO says when a full run-up starts.
 
    **A float floats.** A ball hit with no spin near its critical speed flies
    true, then breaks: its seams push it hard to the left, to the right or
@@ -522,18 +543,26 @@ screen show them. Only your player uses them; AI players keep the defaults.
    rating comes up, the ball is dead and the next serve is yours a moment
    later, so you can serve rep after rep.
 7. **Mini Rally** — 6 v 6 with you in your position. The AI receives, sets
-   (often to you), attacks, blocks and digs: AI defenders also dig to the side,
-   pass slow balls overhand and dive for balls they can't reach on foot. A dive
+   (often to you), attacks, blocks and digs: AI defenders also dig to the side
+   and over the platform, pass slow balls overhand and dive for balls they can't reach on foot. A dive
    reaches further than the platform (one arm out at full stretch) and goes as
    far as the run into it: about 1.2 m from standing, 3.6 m from a sprint, half
    of that sliding (less where the boards or a post stop the slide); the diver gets up only once the slide has stopped. It only keeps the ball alive: met on the middle of the
    arms, it pops up a metre or two toward the middle, where a team-mate who
    ran with them plays it; met at full stretch it barely gets up, and goes the
    way the diver and the ball were going, not where anyone aimed it ("Good ·
-   Dive" only when most of the ball was under control). Nobody dives before
+   Dive" only when most of the ball was under control). A ball that drops at the
+   end of the arms' reach or just past it is a **pancake**, yours and the AI's: the same dive on one arm, the
+   hand flat on the floor under the ball (the one on the ball's side, or the
+   better one for a ball straight ahead), the other hand taking the fall. At a
+   run it gets a few tenths of a metre further, the ball bounces about a metre up off
+   the back of the hand, and with the hand not under it the ball is down (one
+   that lands right beside the hand still pops up, but the rally is over). It
+   takes a third of a second to get a hand there, so none saves a hard
+   spike. A dive at a ball that is out of reach goes out on the one hand as well. Nobody dives before
    they could have reacted to the touch (0.3 s), so a hard ball off the block
    that only an earlier dive would reach is not dived for. A setter too
-   late for the hands digs the ball instead. A ball shanked over the boards
+   late for the hands digs the ball instead, and puts the hands up only for a ball they are sure to get under. A ball shanked over the boards
    is chased: whoever runs at the boards after it (you too) hurdles them by
    themselves, plays it from behind them and comes back over. The boards stop
    anyone who walks into them or has no ball behind them, and nobody plays a
@@ -714,6 +743,15 @@ screen show them. Only your player uses them; AI players keep the defaults.
    both wings closing on the middle's shoulders; the far one is often a beat late.
    The block goes up together: beside the middle a wing jumps with it, so a middle late
    on the ball takes the whole block up late.
+   How a blocker gets there is how much time it has. A long way is run turned along the
+   net: a crossover with the arms thrown back, a plant half open to the net, and the
+   arms swung up into the jump (a swing block). A step or two is side steps with the
+   hands up in front. There with time to spare, it stands, sinks and goes straight up.
+   Late, it plants on the run and flies: the body still travelling along the net, the far
+   leg trailing out behind, down on one foot. Between those there is every step: the faster it
+   still goes and the further it reaches, the more it is thrown sideways. And every player has
+   a way of doing it, a little different each time. (Only what you see: where a blocker is, when
+   it jumps and where its hands meet the ball do not change.)
 
    **Your team-mates give way.** Whoever is playing the ball keeps their line and the
    others step around them, and your team-mates step around you. As their hitter
@@ -842,6 +880,8 @@ screen show them. Only your player uses them; AI players keep the defaults.
    team's ball that comes down out on your side, a set nobody got to or a shanked
    pass, is shown as "ball touched" (the last touch was yours) and the banner says
    off what: **OUT OFF THE SET**. Only a ball off the block is **BLOCK OUT**.
+   A joust says **JOUST**, and one that goes out is the fault of the team across
+   from where it lands (**OUT OFF THE JOUST**).
    Nobody may hit the ball twice in a row: **DOUBLE CONTACT** (your own block
    is not a hit).
 
@@ -1433,6 +1473,39 @@ jump, the touch on their hands and the block shadow from your contact point.
   net with them, posts. 2.43 m or
   2.24 m net, 21 cm / 270 g ball.
 
+### Tips, roll shots and jousts
+
+* **A tip** leaves the fingers at 4 to 6 m/s (15 to 22 km/h) and comes down
+  1 to 3.5 m behind the net about 0.8 s later. It goes as low over the hands in
+  front of you as it can. The ball is on the hand for one touch: nothing in the
+  game catches it, carries it or throws it, which the rules call a fault.
+* **A roll shot** is hit at 6 to 9 m/s with topspin, over the block, 3 to 7 m
+  deep.
+* **With the other hand.** A hitter who jumped too far inside has the ball on
+  the side of the hand they do not hit with. A tip there is played with that
+  hand, which is up already, instead of reaching across the head. Its reach is
+  shorter and it is less exact, and it has only the tip: spikes and roll shots
+  stay with the hitting hand.
+* **A tip hit down by the block.** A blocker who sees the tip can bring the
+  hands over the ball and send it straight back to the floor, with both hands,
+  or with the near one when it comes beside them. The hands start through it
+  0.06 s after the press and are done 0.24 s after it, and only a soft ball
+  that was just tipped can be hit like that. It gives the block away: the arms
+  fold, whatever came of it, and stay down until the landing
+  ([decision record 0021](docs/adr/0021-hitting-a-tip-down-costs-the-block.md)).
+  The AI does not do it.
+* **How the AI uses them.** A hitter with no open floor for a hard swing looks
+  for a spot no digger can reach in time (`src/ai/softSpot.ts`), and tips or
+  rolls there; how often it has seen where the defence stands goes by the
+  level (`AI.softShot`). It does not lob one up for the defence: a tip that
+  would hang to get over the block is a swing instead, unless the set was so
+  bad that getting it over is all that is left (a Rec side does float them).
+  The defence plays as it did.
+* **A joust** ([decision record 0020](docs/adr/0020-a-joust-is-a-held-ball-only-on-the-net.md))
+  is a ball held between two players over the net. The push lasts a moment, the
+  better one wins, and the ball falls on the other side, where that team has
+  its three touches. The AI jousts as well, on both teams.
+
 ## How it looks
 
 Everything on screen is built by code at start-up (no model or texture files).
@@ -1449,13 +1522,57 @@ contact rules do not know it is there.
   ball and the hitting arm draws back into the bow.
 * **At the ball.** Hands and forearms go to where the ball will be and wait
   for it. A spiking palm lies on the back of the ball with the fingers over it,
-  a pass lands on a still, joined platform (firm for a hard ball, lifted
-  through for a slow one), and a setter's hands take the ball above the
+  a pass lands on a joined platform, and a setter's hands take the ball above the
   forehead and extend along the line it leaves on. After a spike the arm slows
   all the way down, the body folds and opens again, and the feet reach for the
   floor before the landing.
   On a Perfect, the frame the hit-stop holds shows the ball where it was
   touched, on the hand.
+* **A pass, and the hit.** Three techniques, by how fast the ball comes, and
+  everything in between. An easy ball is waited for nearly standing and met at the
+  waist: the legs sink early and are already on their way up at the touch, and the
+  arms rise with them to level. A float is met lower, out of a wide base, with still
+  arms, and the legs come up through it. A hard ball is let in: low, wide, the
+  arms out only in the last tenth of a second, driven down between the feet, the
+  trunk folding after them. Inside each there is no one pose. The platform is a
+  mirror, so the way the ball comes and the way it goes decide how it faces, and
+  the body goes where that needs it: the hips to a ball outside the knee with the
+  shoulders leaning away, a step out under a wide one. What the ball loses is what
+  the arms take, so they are knocked back, then the trunk, then the hips. The
+  thump, the ball's squash and a nod of your own camera go by its speed too.
+* **Out of a pass.** Nobody passes and runs in the same step, you or the AI: up
+  first, eyes on the ball, then a walk, then a run (all your speed about 0.7 s
+  after the touch, 0.9 s after a hard ball; an AI player takes 0.2 s longer).
+  Each player has their own habits on top: how wide and how low they wait, which
+  foot is ahead, how long the arms stay out, whether they stand up or stay in a
+  crouch.
+* **A float with the hands.** A float at head height is taken with the fingers (**Overhand**), as
+  men's teams do: the hands meet it in one place, just in front of the forehead and over it,
+  the palms behind the ball and nearer together than for a set. They reach out for it, bring it in and
+  send it on, the arms near straight after it. The legs do the rest: a deep squat, or a
+  knee on the floor, for a low or a short one, a lunge for a wide one, tall and then a step back
+  for one over your head. The ball is in the fingers for a moment. Caught going back under a low
+  one, you play it and sit down.
+  It is the surer way to pass a float: on time it goes to the target more often than one off the
+  platform. That lasts up to about 55 km/h; harder than that it is never Perfect, and from about 65 km/h
+  the fingers can't hold it: it is an overhand dig.
+* **A ball over the platform.** A hard ball that comes at you above the waist has no
+  platform to land on, so the arms go up to it by themselves (the same button):
+  the open hands, palms to the ball, in front of the chest or the face and beside a
+  shoulder (**Overhand dig**), and the platform swung out to one beside the chest or
+  the ribs (**Side dig**). It is a reflex: Good at best, and it mostly pops up somewhere near you. Caught standing up, not down in your stance (still running, or just landed), with
+  the ball beside you between the chest and the top of the shoulders, one bent arm is the
+  last resort (**Chicken wing**): it only pops the ball up, near you, not to the setter.
+  One over the head goes by, and a ball that only drops on you is let down to the platform.
+* **Out of a hard dig.** The body goes where the dig took it. A ball far out to a side
+  is lunged for: the near foot out first, the hips inside it, the arms on to where the
+  ball will be. The lunge carries on over that foot, down onto the hip at full
+  stretch. A ball at the chest puts a defender back a step, one leg behind to save
+  it, or sitting;
+  one low and far in front is followed down onto the hands and a knee. How far it goes
+  comes from the reach, the ball's speed and the run into it, a little different for
+  each dig. An AI player who goes down is up again before running (about 1.5 s);
+  yours gets up the moment you press a direction.
 * **At the net.** Below the tape, wrists and fingers stay on their own side
   (a hand may reach across only above it, as a block does), a landing lean
   stops short of the net, and toes and knees stay behind the centre line. The
@@ -1560,6 +1677,9 @@ folder (`import { AI } from '../config'`), which is its [`index.ts`](src/config/
 | [`ai.ts`](src/config/ai.ts) | `AI`, `FACETS`, `YOURS_AT_PRO`, `LEVEL_IDS`, `LEVELS` | The brains: how the AI players read, decide and err, as a Pro side plays (and the drills' AI); the levels of play of the Mini Rally and the Match, each a set of overrides of `AI` numbers facet by facet (body, serve, pass, set, attack, block, dig), and the facets your team plays at Pro at every level (pass and dig). Each team carries its own copy (`tuningFor` in `src/core/level.ts`, docs/adr/0018) |
 | [`drills.ts`](src/config/drills.ts) | `SERVE_DRILL`, `COACH_TOSS`, `RUN_UP_GO`, `SET_PICK`, `BLOCK_DRILL`, `FREE_PLAY`, `SETTER_DRILL`, `RECEIVE_DRILL`, `SPIKE_DRILL`, `MINI_RALLY`, `BEST_OF`, `MATCH`, `TUTORIAL` | The drills: each drill's own numbers, the match's rules and rotations, and the lessons' |
 | [`display.ts`](src/config/display.ts) | `CAMERA`, `BALL_LOOK`, `ARENA`, `CHARACTER`, `FX`, `AUDIO`, `REFEREE` | The display: the camera, the ball, the hall, the athletes, the effects, the sound, the two referees |
+| [`serveForm.ts`](src/config/serveForm.ts) | `SERVE_FORM` | The display: how a serve is drawn: the steps, the trunk, the arms, the landing, and how servers differ |
+| [`hitForm.ts`](src/config/hitForm.ts) | `HIT_FORM`, `HIT_DEFAULTS` | The display: how every hit is drawn: the steps, the plant, the order of the body, the landing, a middle by its set, a hitter not set |
+| [`hitStyles.ts`](src/config/hitStyles.ts) | `HIT_STYLES` | The display: the fifteen ways to hit, five for each position |
 | [`venues.ts`](src/config/venues.ts) | `VENUES`, `VENUE_IDS` | The display: the five venues, looks and sound, except for the open sky |
 | [`graphics.ts`](src/config/graphics.ts) | `GRAPHICS_SECTIONS`, `GRAPHICS_SECTION_IDS`, `GRAPHICS_PRESETS`, `GRAPHICS_LEVEL_IDS`, `GRAPHICS_LEVEL_LABELS`, `QUALITY`, `FPS_LIMITS`, `FPS_LIMIT_IDS`, `FRAME_PACE`, `PERF_MONITOR`, `PERF_MONITOR_LABELS`, `PERF_MONITOR_IDS` | The app: the sections of the picture and what each choice draws, the graphics levels that fill them in, the frame rate limit, the performance monitor |
 | [`app.ts`](src/config/app.ts) | `RESUME`, `DEFAULT_SETTINGS`, `HELP_LEVELS`, `HELP_LEVEL_IDS`, `SETTING_RANGES`, `TOUCH_CONTROL_MODES` | The app: the count back into a live rally, the player's stored settings, and the help levels that set every assist at once |
@@ -1781,8 +1901,9 @@ a new trace run, or a line `Unchecked: <reason>` that says why no check can hold
   the unit tests, trace runs and end-to-end checks that hold it, or says
   `manual` and why. The test fails when something that exists has no entry, and
   when an entry names a check that is not there.
-* Levels of play (docs/adr/0018): `tests/levels.test.ts` (part of `npm test`)
-  holds the levels table (each number in one facet, `LEVEL_ORDER`: which way
+* Levels of play (docs/adr/0018): `tests/levels.test.ts` and the long rallies
+  beside it, `tests/levels.*.test.ts` (part of `npm test`),
+  hold the levels table (each number in one facet, `LEVEL_ORDER`: which way
   every tuned number goes from Rec to Pro, so a new override needs a direction),
   each team's own tuning (your team passes and digs at Pro, nothing writes `AI`)
   and a few league facts from seeded all-AI rallies (a Rec side plays soft far

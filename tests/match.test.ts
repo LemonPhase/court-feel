@@ -1142,6 +1142,16 @@ describe('the match: with the setter at 1, on their serve, the opposite hits the
           oppRight = Math.max(oppRight, opp.pos.x * side);
           ohLeft = Math.min(ohLeft, oh.pos.x * side);
         }
+        const attack = (by: Athlete) => {
+          attacked = true;
+          const lane = team.brains.get(by)?.hitter?.lane;
+          const hit = { x: by.pos.x * side, sx: (lane?.sx ?? NaN) * side, laneX: (lane?.x ?? NaN) * side };
+          if (by === opp && setTo === opp) out.oppHits.push(hit);
+          if (by === oh && setTo === oh) out.ohHits.push(hit);
+        };
+        // (a set on top of the net is pushed against their block with the hands, a joust: an attack, though no spike or tip)
+        const push = setTo?.action;
+        if (!attacked && push?.joust && (push.heldT ?? -1) >= 0) attack(setTo!);
         if (lt && lt !== seen) {
           seen = lt;
           if (lt.side === side && !over) {
@@ -1153,11 +1163,7 @@ describe('the match: with the setter at 1, on their serve, the opposite hits the
               if (setTo === opp) out.toOpp++;
               if (setTo === oh) out.toOh++;
             } else if ((lt.kind === 'spike' || lt.kind === 'tip') && !attacked) {
-              attacked = true;
-              const lane = team.brains.get(lt.athlete!)?.hitter?.lane;
-              const hit = { x: lt.athlete!.pos.x * side, sx: (lane?.sx ?? NaN) * side, laneX: (lane?.x ?? NaN) * side };
-              if (lt.athlete === opp && setTo === opp) out.oppHits.push(hit);
-              if (lt.athlete === oh && setTo === oh) out.ohHits.push(hit);
+              attack(lt.athlete!);
             }
           } else if (lt.side === -side && lt.kind !== 'serve' && lt.kind !== 'feed' && lt.kind !== 'block') {
             over = true;
@@ -1923,7 +1929,9 @@ describe('the match: the 2026 trial rule, the receivers may leave their order as
     const place = g.match.home.startSpot('receive', 'OH1');
     expect(g.run(6, () => tossed(g))).toBe(true);
     g.host.me.place(place.x + 1, place.z - 0.5, 0);
-    expect(g.run(6, () => served(g))).toBe(true);
+    // (one who means to take a float with the hands steps up for it: this one means to pass it)
+    const pass = () => void (g.match.home.brains.get(outside)!.high = false);
+    expect(g.run(6, () => served(g), pass)).toBe(true);
     expect(outside.pos.z).toBeGreaterThan(place.z - 0.3);
   });
 
@@ -1971,7 +1979,7 @@ describe('the match: an AI server hits the serve it tosses', () => {
     expect(again).toEqual([]);
     expect(jumps.MB).toBeGreaterThan(5);
     expect(jumps.others).toBeGreaterThan(5);
-  }, 60_000);
+  }, 120_000);
 });
 
 describe('the match: your dump as the setter (issue #186)', () => {

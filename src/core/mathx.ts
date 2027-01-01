@@ -75,6 +75,23 @@ export const yawFromDir = (dx: number, dz: number) => Math.atan2(-dx, -dz);
 export const dirFromYaw = (yaw: number, out = new THREE.Vector3()) => out.set(-Math.sin(yaw), 0, -Math.cos(yaw));
 export const rightFromYaw = (yaw: number, out = new THREE.Vector3()) => out.set(Math.cos(yaw), 0, -Math.sin(yaw));
 
+/**
+ * A number in [0, 1) from three integers, the same every time (the picture is traced: two runs of
+ * the same play must be drawn the same, so no `Math.random` here).
+ */
+export function hash01(a: number, b: number, k: number): number {
+  let h = Math.imul(a | 0, 0x27d4eb2d) ^ Math.imul(b | 0, 0x165667b1) ^ Math.imul(k + 1, 0x9e3779b1);
+  h = Math.imul(h ^ (h >>> 15), 0x85ebca6b);
+  h = Math.imul(h ^ (h >>> 13), 0xc2b2ae35);
+  h ^= h >>> 16;
+  return (h >>> 0) / 4294967296;
+}
+
+/** -1..1, leaning to the middle (the sum of two draws: most sets are near the book, few at the edges) */
+export function spread2(a: number, b: number, k: number): number {
+  return hash01(a, b, k) + hash01(a, b, k + 101) - 1;
+}
+
 /** simple 1D value noise for camera shake */
 export function noise1(x: number, seed = 0): number {
   const i = Math.floor(x);
@@ -92,3 +109,18 @@ export const _v2 = new THREE.Vector3();
 export const _v3 = new THREE.Vector3();
 export const _q1 = new THREE.Quaternion();
 export const _q2 = new THREE.Quaternion();
+
+/**
+ * Through the touch without a stop: from `a` (at `t0` s, before it) by way of `b` at the touch to `c` (at
+ * `t1` s). `go`: how much of the whole way's pace it has as it goes through (0: it rests there)
+ */
+export function through(t: number, t0: number, a: number, b: number, t1: number, c: number, go: number): number {
+  if (t <= t0) return a;
+  if (t >= t1) return c;
+  // (no faster through the middle than either side of it can take without going past its ends)
+  const most = 2.5 * Math.min(Math.abs(b - a) / -t0, Math.abs(c - b) / t1);
+  const v = (c - b) * (b - a) <= 0 ? 0 : clamp((go * 1.25 * (c - a)) / (t1 - t0), -most, most);
+  const [u, from, to, v0, v1, span] = t < 0 ? [(t - t0) / -t0, a, b, 0, v, -t0] : [t / t1, b, c, v, 0, t1];
+  const [u2, u3] = [u * u, u * u * u];
+  return from + (to - from) * (3 * u2 - 2 * u3) + span * (v0 * (u3 - 2 * u2 + u) + v1 * (u3 - u2));
+}

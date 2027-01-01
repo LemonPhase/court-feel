@@ -75,6 +75,11 @@ let lastPlay: { mode: ModeId; pos: PositionId; at?: number | null } = { mode: 's
 // Once the game has stopped (crash screen), every handler below leaves input alone: a pause menu or a
 // pointer lock on a dead game would hide the crash screen's buttons or take the mouse away from them.
 
+/** a person starts a game: how everyone else hits is dealt anew (`Game.gameLooks`) */
+function dealLooks(): void {
+  game.gameLooks = Math.floor(Math.random() * 2 ** 31);
+}
+
 /**
  * start a lesson: the spike (from where it was left, or `replay` from the top), or a serve's. The
  * spike lesson from its start first asks how much the player has played games like this, which
@@ -94,6 +99,7 @@ function beginTutorial(replay: boolean, lesson: Lesson): void {
   lastPlay = { mode: lesson === 'spike' ? 'spike' : 'serve', pos: 'OH' };
   menu.showStart(false);
   menu.showPause(false);
+  dealLooks();
   game.beginTutorial({ replay, lesson });
   game.paused = false;
   game.hud.setVisible(true);
@@ -111,6 +117,7 @@ const menu = new Menu(app, settings, {
     game.fx.audio.unlock();
     lastPlay = { mode, pos, at };
     menu.showStart(false);
+    dealLooks();
     game.startMode(mode, pos, at);
     // the key that pressed PLAY (Space, Enter) must not also act in the drill
     game.input.clearEdges();
@@ -150,6 +157,7 @@ const menu = new Menu(app, settings, {
   restart() {
     if (game.stopped) return;
     menu.showPause(false);
+    dealLooks();
     // restarting during the lesson restarts the rep it is on
     if (game.tutorial.active) game.beginTutorial({ step: game.tutorial.step, lesson: game.tutorial.lesson });
     // (in the row you had changed to, not the one you started in)
@@ -365,6 +373,7 @@ if (q.get('tutorial') !== null) {
     menu.selectPos(launch.pos);
     if (launch.at) menu.selectPlace(launch.pos, launch.at);
     lastPlay = { mode: launch.mode, pos: launch.pos, at: launch.at };
+    dealLooks();
     game.startMode(launch.mode, launch.pos, launch.at);
     game.hud.setVisible(true);
     if (launch.bot) game.enableBot(launch.bot);

@@ -10,7 +10,6 @@ import {
   FACETS,
   LEVEL_IDS,
   LEVELS,
-  PLAYER,
   POSITIONS,
   SET_LEVELS,
   SIM,
@@ -21,7 +20,7 @@ import {
 import type { Guess, MiddleBlocker } from '../src/ai/middle';
 import { SLOT_ROLE, SLOTS } from '../src/ai/team';
 import type { MiniRally } from '../src/game/modes/miniRally';
-import { laneFor, QUICK, SETTER_SPOT, SETTER_TARGET } from '../src/game/plays';
+import { laneFor, SETTER_SPOT, SETTER_TARGET } from '../src/game/plays';
 import type { V3 } from '../src/physics/ball';
 import { solveApex } from '../src/physics/solve';
 import { tuningFor } from '../src/core/level';
@@ -38,13 +37,13 @@ import { headlessGame } from './headlessGame';
 import { passZone } from '../src/game/passZone';
 import { passCall } from '../src/game/callRuns';
 import { setShape } from '../src/game/setTiming';
-import { playLevel, poolCards, type LevelCard, type TeamCard } from './levelProbe';
 
 // Levels of play (issues #137 and #53, docs/adr/0012 and 0018): a level is a league, written as
 // overrides of the AI's named numbers, grouped by facet (body, serve, pass, set, attack, block, dig).
 // Each team carries its own tuning: theirs plays the whole level, yours plays it too except for the
 // facets that stay Pro (`YOURS_AT_PRO`: your team passes and digs like a Pro side at every level, so
-// the points are yours to win). These are the facts a level has to keep.
+// the points are yours to win). These are the facts a level has to keep. The ones that take hours of
+// rallies are in `levels.league`, `levels.quicks` and `levels.triple`.
 
 type Tree = Record<string, unknown>;
 const isTree = (v: unknown): v is Tree => !!v && typeof v === 'object' && !Array.isArray(v);
@@ -95,6 +94,8 @@ const LEVEL_ORDER: Record<string, 1 | -1 | 0> = {
   'serve.spread': -1,
   // set
   setterAccuracy: -1,
+  // (a set that ends up on top of the net)
+  'tightSet.share': -1,
   setToYou: 1,
   // (no order: Rec plays a semi-system pass as in system, Club as HIGH, College and Pro as one)
   semiAs: 0,
@@ -117,6 +118,11 @@ const LEVEL_ORDER: Record<string, 1 | -1 | 0> = {
   hitterSkill: 1,
   attackErr: 1,
   tipChance: -1,
+  // (seeing where the floor is open before tipping, and timing the push of a joust)
+  'softShot.eye': 1,
+  // (how long a tip may hang before they would rather swing)
+  'softShot.lob': -1,
+  'joust.timing': 1,
   // (a lower league plays more light hits at a defender: none at Pro)
   'lightHit.share': -1,
   openShotIn: 1,
@@ -443,41 +449,6 @@ describe('the higher the league the faster the sets', () => {
   });
 });
 
-describe('the middle moves its quick around the better the league (`AI.middleRoute`)', () => {
-  /** an all-AI Mini Rally at `level` for `seconds`: where each AI middle's attack was run (its quick's `inFront`, m from the setter) */
-  const quicks = (level: LevelId, seconds: number) => {
-    const game = headlessGame('rally', 'L', 11, { level, autoUser: true });
-    const mode = game.mode as MiniRally;
-    // (no plays: a play gives the middle its route, and this is the middle's own quick)
-    for (const team of [mode.home, mode.away]) Object.assign(team.ai.plays, { free: 0, receive: 0 });
-    const seen: number[] = [];
-    let last: Touch | null = null;
-    for (let f = 0; f < seconds * 60; f++) {
-      game.frame();
-      const lt = game.sim.ball.lastTouch;
-      if (!lt || lt === last || (lt.kind !== 'spike' && lt.kind !== 'tip')) continue;
-      last = lt;
-      for (const team of [mode.home, mode.away]) {
-        const mb = team.players.get('MB');
-        if (mb && lt.athlete === mb) seen.push(team.brains.get(mb)!.hitter!.inFront ?? Infinity);
-      }
-    }
-    return seen;
-  };
-
-  it('a Pro middle mixes its quicks (the 1, the push, the shoot, the back 1); a Rec middle only hits the 1', () => {
-    // (Infinity: no route drawn yet, the 1 by default)
-    const one = (x: number) => x === Infinity || x === QUICK.inFront;
-    const pro = quicks('pro', 2400);
-    expect(pro.length).toBeGreaterThan(8);
-    // (the push and the shoot further out than the 1, the back 1 behind the setter: which ones come up depends on the passes)
-    expect(pro.filter((x) => !one(x)).length).toBeGreaterThanOrEqual(3);
-    const rec = quicks('rec', 2400);
-    expect(rec.length).toBeGreaterThan(0);
-    expect(rec.every(one)).toBe(true);
-  }, 240_000);
-});
-
 /**
  * An all-AI Mini Rally at `level`, stopped before the serve: our libero passes to the setter's
  * target and the ball flies (with our team reading it) until our setter would touch it.
@@ -588,75 +559,6 @@ describe("the setter's look across the net", () => {
   });
 });
 
-// (900 s a level is one seed of the level card: about 60 attacks a side, enough that one early swing
-// more or less does not decide a fact. The rally is seeded, so it plays the same every run. These are
-// the facts that hold by a wide margin; `npm run levels` plays an hour a level on four seeds and
-// prints the whole card, for tuning)
-describe('a league against your team (all-AI Mini Rally, 900 s a level, your slot a Pro stand-in)', () => {
-  const rec = playLevel('rec', 900, 7);
-  const pro = playLevel('pro', 900, 7);
-  const share = (n: number, of: number) => (of ? n / of : 0);
-  // (a light hit is played as a tip contact, so the card's `tips` are the attacks played soft: tips
-  // and light hits)
-  const soft = (t: TeamCard) => share(t.tips, t.attacks);
-  const kills = (t: TeamCard) => share(t.kills, t.attacks);
-  /** the level card's hour of a level: its first seed here and three more, 900 s each, pooled (played once, for the facts one seed is too few for) */
-  const hours = new Map<LevelCard, LevelCard>();
-  const hour = (first: LevelCard) => {
-    let h = hours.get(first);
-    if (!h) hours.set(first, (h = poolCards([first, ...[2024, 11, 99].map((seed) => playLevel(first.level, 900, seed))])));
-    return h;
-  };
-
-  it('a Rec side plays soft far more often than a Pro one (tips and light hits), and hardly ever hits out or into the net', () => {
-    // (on all four seeds of the level card, an hour a level: one seed is about 60 attacks a side, and
-    // there the dice alone can put the ratio under 2 (2026-12-20). Here, 2026-12-20: Rec played 108
-    // of 263 soft, 41 tips and 67 light hits; Pro 42 of 211, all tips (Pro plays no light hit). About
-    // 2.1 times as often. Rec on its tips alone (16%) is below Pro (20%): its hitters play light hits
-    // in place of many tips (`AI.lightHit`). Rec's errors are judged on the same hour: 5 of 263, where
-    // one error more or less is under half a point)
-    const recHour = hour(rec);
-    expect(soft(recHour.theirs)).toBeGreaterThan(2 * soft(hour(pro).theirs));
-    expect(share(recHour.theirs.errors, recHour.theirs.attacks)).toBeLessThan(0.05);
-  }, 300_000);
-
-  it('a Rec side’s attack kills far less often than a Pro one’s: the points are yours to win', () => {
-    expect(kills(rec.theirs)).toBeLessThan(0.7 * kills(pro.theirs));
-  });
-
-  it('against a Rec side a decent hit scores: their block is small and soft and their diggers shank it', () => {
-    // (your slot is a Pro stand-in: it hits as well as it can. On the level card's hour, four seeds:
-    // one seed is 8 to 18 attacks of yours, where one kill moves the share 6 to 13 points, and over
-    // twelve seeds the dice alone put it anywhere from 53% to 89%, two of them under 60% (on
-    // 15e4194, seed 7 at 8 of 13). The hour there: 37 kills of 54 attacks, 69%; Pro's 25 of 50)
-    const recHour = hour(rec);
-    const proHour = hour(pro);
-    expect(share(recHour.you.kills, recHour.you.attacks)).toBeGreaterThan(0.6);
-    expect(share(recHour.you.kills, recHour.you.attacks)).toBeGreaterThan(share(proHour.you.kills, proHour.you.attacks));
-    // (hardly ever stuffed: about 50 attacks of yours in the hour, so one stuff is 2%. The level card
-    // has Rec at about 2%: a block that is late and soft still meets a ball now and then)
-    expect(recHour.you.stuffed / recHour.you.attacks).toBeLessThan(0.1);
-  }, 300_000);
-
-  it('at Rec both teams pass well: most sets are in system', () => {
-    expect(share(rec.yours.inSystem, rec.yours.sets)).toBeGreaterThan(0.6);
-    expect(share(rec.theirs.inSystem, rec.theirs.sets)).toBeGreaterThan(0.6);
-  });
-
-  it('a Rec middle hits its quick (as before the levels) and a Rec side never dives; at Pro both happen', () => {
-    // (both setters set at the level; your team digs at Pro, so only theirs never dives)
-    expect(rec.theirs.quicks + rec.yours.quicks).toBeGreaterThan(0);
-    expect(rec.theirs.dives).toBe(0);
-    expect(pro.theirs.quicks + pro.yours.quicks).toBeGreaterThan(0);
-    expect(pro.theirs.dives).toBeGreaterThan(0);
-  });
-
-  it('a Rec hitter who cannot hit a ball sets it back over with the hands, and somebody plays it', () => {
-    expect(rec.theirs.setOvers + rec.yours.setOvers).toBeGreaterThan(0);
-    expect(rec.theirs.setOverDrops + rec.yours.setOverDrops).toBe(0);
-  });
-});
-
 describe('a lower league hits light instead of tipping (`AI.lightHit`)', () => {
   it('a Rec light hit is a roll shot at one of your back-row defenders: about where they stand, never short', () => {
     const s = scene({ seed: 5 });
@@ -686,116 +588,4 @@ describe('a lower league hits light instead of tipping (`AI.lightHit`)', () => {
     expect(tuningFor('club', 'theirs').lightHit.share).toBeGreaterThan(0);
     expect(tuningFor('pro', 'theirs').lightHit.share).toBe(0);
   });
-});
-
-describe('a Pro block goes up three on a high ball to a pin (`AI.wing.triple`)', () => {
-  /** an all-AI Mini Rally at `level`: on each high set to a pin (the hitter meets it 1.2 s or more after the set), how many blockers were up at the hit */
-  const blocks = (level: LevelId, seconds: number) => {
-    const game = headlessGame('rally', 'L', 13, { level, autoUser: true });
-    const mode = game.mode as MiniRally;
-    const ups: number[] = [];
-    let set: Touch | null = null;
-    let last: Touch | null = null;
-    for (let f = 0; f < seconds * 60; f++) {
-      game.frame();
-      const lt = game.sim.ball.lastTouch;
-      if (!lt || lt === last) continue;
-      last = lt;
-      if (lt.kind === 'set') set = lt;
-      if (lt.kind !== 'spike' || !set || lt.side !== set.side || lt.t - set.t < 1.2 || Math.abs(game.sim.ball.pos.x) < 2.5) continue;
-      const them = lt.side === 1 ? mode.away : mode.home;
-      ups.push(them.frontRow().filter((a) => a.state === 'air' && a.action?.kind === 'block').length);
-    }
-    return ups;
-  };
-
-  it('a Pro triple block goes up as one wall from the pin: three up, shoulder to shoulder, nobody through anybody', () => {
-    // (MatusGib, 2026-12-17: "there are gaps and overlapping players, the block should close to the
-    // pin, not the middle blocker". Before: the far wing closed on our middle on its way, often 1-1.4 m
-    // off it or never up, and ran through it on the floor)
-    let closest = Infinity;
-    let triples = 0;
-    let threeUp = 0;
-    const gaps: number[] = [];
-    let onTime = 0;
-    for (const seed of [13, 14, 15, 16, 17, 18]) {
-      const game = headlessGame('rally', 'L', seed, { level: 'pro', autoUser: true });
-      const mode = game.mode as MiniRally;
-      let set: Touch | null = null;
-      let last: Touch | null = null;
-      let called = false;
-      let near = Infinity;
-      // the far wing, the one who comes the longest way, and when it left the floor
-      let far: Athlete | null = null;
-      let farUp = Infinity;
-      for (let f = 0; f < 900 * 60; f++) {
-        game.frame();
-        const lt = game.sim.ball.lastTouch;
-        if (set && lt === set) {
-          // their set in the air: our triple block called, and how close any two of our front row come
-          const us = set.side === 1 ? mode.away : mode.home;
-          const fr = us.frontRow();
-          const joins = fr.find((a) => us.tripleSpot(a) !== null);
-          if (joins) {
-            called = true;
-            far = joins;
-          }
-          if (far?.state === 'air') farUp = Math.min(farUp, game.sim.simTime);
-          for (let i = 0; i < fr.length; i++)
-            for (let k = i + 1; k < fr.length; k++)
-              near = Math.min(near, Math.hypot(fr[i]!.pos.x - fr[k]!.pos.x, fr[i]!.pos.z - fr[k]!.pos.z));
-        }
-        if (!lt || lt === last) continue;
-        last = lt;
-        if (lt.kind === 'set') {
-          set = lt;
-          called = false;
-          near = Infinity;
-          far = null;
-          farUp = Infinity;
-          continue;
-        }
-        if (lt.kind !== 'spike' || !set || lt.side !== set.side || !called) continue;
-        triples++;
-        if (game.sim.simTime - farUp >= 0.2) onTime++;
-        closest = Math.min(closest, near);
-        const us = lt.side === 1 ? mode.away : mode.home;
-        const r = Math.sign(game.sim.ball.pos.x);
-        const up = us
-          .frontRow()
-          .filter((a) => a.state === 'air' && a.action?.kind === 'block')
-          .map((a) => a.pos.x)
-          .sort((a, b) => r * b - r * a);
-        if (up.length === 3) threeUp++;
-        for (let i = 1; i < up.length; i++) gaps.push(Math.abs(up[i - 1]! - up[i]!));
-      }
-    }
-    gaps.sort((a, b) => a - b);
-    expect(triples).toBeGreaterThan(30);
-    expect(threeUp / triples).toBeGreaterThan(0.95);
-    // the far wing is up with them, not still on its way (MatusGib, 2026-12-19: "late a lot, which
-    // leaves a gap"): off the floor at least 0.2 s before the hit. Before: 31 times in 47
-    expect(onTime / triples).toBeGreaterThan(0.9);
-    // hands to hands: a blocker's hands stop a ball within `handHalf` of them, so two blockers within
-    // twice that leave no seam between them
-    expect(gaps[gaps.length >> 1]!).toBeLessThanOrEqual(2 * AI.defence.handHalf);
-    expect(gaps.filter((d) => d <= 2 * AI.defence.handHalf).length / gaps.length).toBeGreaterThan(0.6);
-    // and few of them wide open. (It was nine in ten under 0.8 m, which is the same as under about 10%
-    // this wide. But about 1 gap in 14 is, so other seeds of the same game went over it about 3 times
-    // in 10. The higher bar and the six matches are the cure. Measured 2026-12-26: 7% of 748 gaps; with
-    // the far wing late, before 2026-12-19, 18% of 447. The cost: a slip to 10-15% wide mostly gets
-    // through, as with `AI.wing.short` at 1.2 m, 11%)
-    expect(gaps.filter((d) => d >= 0.8).length / gaps.length).toBeLessThan(0.15);
-    // and never closer than shoulder to shoulder, on the floor or in the air
-    expect(closest).toBeGreaterThan(PLAYER.shoulder - 0.01);
-  }, 600_000);
-
-  it('at Pro some high pin sets meet three blockers; at College never more than two', () => {
-    const pro = blocks('pro', 1200);
-    expect(pro.length).toBeGreaterThan(10);
-    expect(pro.filter((n) => n === 3).length).toBeGreaterThan(0);
-    const college = blocks('college', 1200);
-    expect(college.length).toBeGreaterThan(10);
-    expect(college.every((n) => n <= 2)).toBe(true);
-  }, 300_000);
 });

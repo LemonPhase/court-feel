@@ -209,12 +209,21 @@ export class SetterBrain implements Brain {
     if (!far && a.cmd.faceYaw !== null) a.cmd.faceYaw = this.side(a.cmd.faceYaw);
     const until = tc - g.simTime;
     const kindNow = this.bump ? 'pass' : 'set';
-    if (until < (this.bump ? TIMING.passLead : 0.4) && (!a.action || a.action.kind !== kindNow)) a.startAction(kindNow, g.simTime);
+    if (until < (this.bump ? TIMING.passLead : this.ai.handsUp.lead) && this.under(until) && (!a.action || a.action.kind !== kindNow))
+      a.startAction(kindNow, g.simTime);
     // (a ball that will be over the net at the hands: the net arm goes up for it alone; which way it
     // goes, a push or a flick back, is the set's: doSet)
     if (a.action?.kind === 'set' && !a.action.resolved && this.jumps && !this.bump)
       a.action.oneHand = oneHandBall(this.p, a.side) ? (a.action.oneHand ?? 'front') : undefined;
     this.touch(g, fx, fz, contactH, reach);
+  }
+
+  /** sure to get the hands under the ball at `p`, `left` s from now (`AI.handsUp`): one still running for it keeps them down */
+  private under(left: number): boolean {
+    const a = this.athlete;
+    if (this.bump || a.state !== 'ground') return true;
+    const h = this.handsPoint(this.v);
+    return Math.hypot(this.p.x - h.x, this.p.z - h.z) - CONTACT.setRadius < left * a.stats.approachSpeed * this.ai.handsUp.pace;
   }
 
   /**
@@ -314,6 +323,11 @@ export class SetterBrain implements Brain {
       z: call.target.z + g.rng.gauss() * setSpread(err * 0.3, far * H.depth),
     };
     if (far > 0) t.z = a.side * Math.max(H.netRoom, a.side * t.z);
+    // now and then one gets away onto the top of the net: a tip over the block, or a joust
+    // (only a set for the net: not a pipe, nor a high ball from deep, which is aimed off it)
+    const tight = g.rng.next() < this.ai.tightSet.share * you;
+    if (tight && far === 0 && a.side * call.target.z < this.ai.tightSet.under)
+      t.z = a.side * Math.abs(g.rng.gauss()) * this.ai.tightSet.off;
     let apex = call.apex;
     const miss = this.sloppy * you;
     if (miss > 0 && !call.time) {
@@ -331,6 +345,7 @@ export class SetterBrain implements Brain {
     ball.hit(out, { x: 0, y: 0, z: 0 }, 0, g.simTime);
     ball.lastTouch = { athlete: a, kind: 'set', t: g.simTime, side: a.side };
     a.lastTouchT = g.simTime;
+    if (this.bump) a.passed(g.simTime, 0);
     g.onAiContact(a, this.bump ? 'pass' : 'set', Math.hypot(out.x, out.y, out.z));
     this.onSet?.(call);
   }

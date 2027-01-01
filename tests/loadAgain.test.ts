@@ -6,8 +6,9 @@ import { describe, expect, it } from 'vitest';
 const script = /<script>([\s\S]*?)<\/script>/.exec(readFileSync(new URL('../index.html', import.meta.url), 'utf8'))?.[1] ?? '';
 
 type Listener = (e: { target: unknown }) => void;
-const GAME = { tagName: 'SCRIPT' };
-const STYLES = { tagName: 'LINK', rel: 'stylesheet' };
+const SITE = 'https://court.test';
+const GAME = { tagName: 'SCRIPT', src: `${SITE}/assets/index-abc.js` };
+const STYLES = { tagName: 'LINK', rel: 'stylesheet', href: `${SITE}/assets/index-abc.css` };
 
 /** one load of the page in a tab: `store` is the tab's session storage (null: the browser refuses it) */
 function openPage(store: Map<string, string> | null) {
@@ -37,7 +38,7 @@ function openPage(store: Map<string, string> | null) {
       setItem: (k: string, v: string) => storage().set(k, v),
       removeItem: (k: string) => storage().delete(k),
     },
-    location: { reload: () => page.reloads++ },
+    location: { origin: SITE, reload: () => page.reloads++ },
     setTimeout: (f: () => void, ms: number) => {
       page.waits.push(ms / 1000);
       f();
@@ -94,6 +95,24 @@ describe("the page when the game's files do not load", () => {
     expect(tab.size).toBe(0);
     fire('error', GAME);
     expect(page.reloads).toBe(0);
+  });
+
+  it('leaves the page alone when a blocker stops a script that is not the game', () => {
+    const added = [
+      'https://static.cloudflareinsights.com/beacon.min.js/v1', // Cloudflare's analytics, on a domain it serves
+      `${SITE}/cdn-cgi/scripts/added.js`, // the same, from our own address
+      'chrome-extension://abc/assets/index.js', // a browser extension's
+      `https://elsewhere.test/?from=${SITE}/assets/index-abc.js`,
+    ];
+    for (const src of added) {
+      const { page, fire } = openPage(new Map());
+      fire('error', { tagName: 'SCRIPT', src });
+      expect(page.said, src).toEqual([]);
+      expect(page.reloads, src).toBe(0);
+      // and the game's own file is still watched
+      fire('error', GAME);
+      expect(page.reloads, src).toBe(1);
+    }
   });
 
   it('never reloads by itself where it cannot count the tries', () => {

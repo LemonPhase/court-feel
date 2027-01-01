@@ -83,6 +83,10 @@ export const TIMING = {
   swingCharged: 0.09,
   swingMin: 0.045,
   swingMax: 0.17,
+  /** a joust: from the buttons to the hands up at the ball (s) */
+  joustArm: 0.1,
+  /** a tip's or a roll's hand is up early and can wait for the ball this long after the tap (s): it is placed, not swung */
+  softMax: 0.26,
   /** spike grade windows on the release error: early side ... */
   spikePerfect: 0.03,
   spikeGood: 0.07,
@@ -93,7 +97,7 @@ export const TIMING = {
   spikePerfectLate: 0.07,
   spikeGoodLate: 0.11,
   spikeOk: 0.15,
-  /** attack button held shorter than this => tip/roll instead of a swing */
+  /** attack button held shorter than this => a tip instead of a swing (tapped again before the hand is there: a roll shot) */
   tapThreshold: 0.09,
   /**
    * wind-up hold (s) that reaches full swing power: short enough that a full-power swing fits
@@ -111,8 +115,6 @@ export const TIMING = {
   digLead: 0.13,
   digPerfect: 0.07,
   digGood: 0.15,
-  /** an AI's overhand first ball: ideal lead between starting the touch and the ball reaching the hands */
-  setLead: 0.18,
   /**
    * Sets: one press per ball. Press RMB as the ball reaches your hands (the catch), hold while it
    * loads in your hands (the bar fills), release at the top of the bar (the push). The ball sits
@@ -414,6 +416,45 @@ export const BLOCK = {
   sweepStep: 0.02,
   sweepIters: 10,
   stuffSpeed: 8,
+  /**
+   * A blocker who hits a tip down (the left button while blocking: `ContactSystem.startSlam`). The hands come over the ball
+   * `arm` s after the press and are through `window` s after it: the ball is there in between, or it was for nothing. Only
+   * a soft ball (up to `fast` m/s) they have just tipped, within `side` m of the hands along the net, up to `over` m above
+   * the fingertips, from `ahead` m in front of the feet to `behind` m, and never more than `own` m over their own side. It takes a
+   * block to do it: the arms up, at the net and facing it (`facing`: the cosine of how far off). It is on the hands `hold` s, sinking (`sink` m/s): held for
+   * longer it would be a catch (FIVB 9.2.2). Then down, at `speed` m/s (late in the window, on time), as near the net as the tape
+   * lets it, from `land[0]` m past the net (or past the ball, if it is over already) in steps of `step`, the ball `clear` m over it, up to `look` m to the side you look. Both hands play it
+   * to `wide` of the block's half-span from its middle, the near one further out; in the first `prime` of the window it is Perfect.
+   * It costs the block, whether it came off or not: the arms turn down over the net (`angle` rad more than a press, over
+   * `turn` s), then fold at the shoulders, up to `fold.speed` m/s (as soon as they are through the ball, or `breaks` s after the press with nothing there), and stay there until the feet are down.
+   * Times: seeing a tip and turning the hands takes 0.3-0.4 s, a tip is 0.06-0.33 s from the fingers to the block, so
+   * it is read off the arm that slows down (all-AI at Pro and College, a blocker up: pressed 0.05 s after the tip, 9 in 10 can be
+   * hit down, 0.18 s after it 5 to 6 in 10, 0.3 s after it 1 in 15). Coaches teach the hands to stay sealed because of what a miss gives away.
+   */
+  slam: {
+    arm: 0.06,
+    window: 0.24,
+    fast: 7.5,
+    side: 0.22,
+    over: 0.12,
+    ahead: 0.95,
+    behind: 0.1,
+    hold: 0.04,
+    sink: 1.2,
+    speed: [7, 10.5] as [number, number],
+    prime: 0.6,
+    own: 0.3,
+    facing: 0.7,
+    fold: { speed: 6, accel: 120 },
+    land: [0.5, 5] as [number, number],
+    step: 0.25,
+    clear: 0.03,
+    look: 1.2,
+    angle: 0.35,
+    turn: 0.12,
+    breaks: 0.34,
+    wide: 0.5,
+  },
   shape: {
     speed: 3,
     accel: 40,
@@ -438,7 +479,25 @@ export const CONTACT = {
    */
   aiSwingShift: 0.04,
   passRadius: 0.55,
+  /**
+   * How high in front of a standing passer the ball is met, a share of their height, by how fast it comes
+   * (`speed`, m/s): an easy ball at the waist (`easy`), a hard one down at the knees (`hard`). A passer has
+   * the time to meet a free ball where they like it, the legs still to straighten through it, and "a chance
+   * ball is taken a little higher than a hard one"; a spike is taken low, for the time that gives. Ran
+   * Takahashi plays an easy ball at the hips, arms halfway to level, and jump serves from the thighs down
+   * (Japan's training camp, frame by frame). Before, every ball was met at 0.34, about knee height: a free
+   * ball, too, had to be squatted for. A player who gets under one goes by when it is `over` m above that.
+   */
+  passHeight: { easy: 0.57, hard: 0.34, speed: [9, 16] as [number, number], over: 0.05 },
   setRadius: 0.48,
+  /**
+   * A ball under the platform counts this share of its height under it (`tryPass`): the platform reaches down to
+   * a low ball, the arms dropping and the knees bending. The hands get none of it: an overhand touch is on the
+   * fingers over the forehead, and a ball lower than that is off them by as far as it is from them (LemonPhase, #235).
+   */
+  lowReach: 0.6,
+  /** no platform plays a ball over this share of a standing height: over it the arms come up (`highDig`) or the hands take it (`handsPass`) */
+  platformTop: 0.75,
   /**
    * A tight pass: one that would be within `setTight` m of the net (or over it) by the time it is
    * down at a setter's hands. The setter does not wait for it at the forehead: the arms go up and
@@ -648,7 +707,91 @@ export const CONTACT = {
   spikeSpinPerfect: 70,
   spikeSpinGood: 55,
   spikeSpinOk: 35,
-  rollSpin: 45,
+  /**
+   * A joust (src/game/joust.ts): the ball within `net` m of the net's plane, and a hand from across
+   * within `rival` m of it. The hands reach a ball up to `side` m to a side, `ahead` m in front of the
+   * feet (`behind`: behind them), from `low` of the standing reach to `over` m above it, and one
+   * slower than `fast` m/s (a hard hit is blocked, not jousted). It is `hold` s in both hands (film, 12
+   * jousts: 0.25-0.35), sinking at `sink` m/s, and ends `through` m past the net on the side it comes out. A push is
+   * `weigh`ed: well `timing`-ed is on the ball no more than `window` s after the hands are up
+   * [early, late] (all gone `fade` windows further out); then the hand `over` the ball (all of it at
+   * `high` m), the arm's `power`, a body `square` behind it, `two` hands. `sharp`: how surely the
+   * stronger one wins. A blocker who only holds the hands up pushes as if timed `still`.
+   * Out it comes at the speeds on film: `down` 2-4.5 m/s close to the net, a `swipe` 3.5-6 along it
+   * (from within `near` m of the sideline, for a look `look` times more along the net than over it),
+   * or squeezed `up` when it is as good as even (`squeeze`); from `strong` m/s it is a Perfect one. `carry`: a ball too far off the net goes
+   * with the hands at `speed` m/s for `time` s, then drops into the net `under` m below the tape.
+   * Nobody plays a ball round behind them: the hands go up to `turn` rad off the way the body faces (100 degrees: a setter side on to
+   * the net still pushes with the near hand), unless it is as good as over the head (within `overhead` m of the feet). With no ball
+   * they get to, they go up in front of the body, as if for one `open.ahead` m ahead and `open.under` m under the standing reach. (They went to the ball
+   * wherever it was: MatusGib, 2026-12-27, "when serving it is 180 deg back".)
+   */
+  joust: {
+    net: 0.35,
+    rival: 0.42,
+    side: 0.65,
+    ahead: 0.95,
+    behind: 0.2,
+    turn: 1.75,
+    overhead: 0.2,
+    open: { ahead: 0.4, under: 0.05 },
+    low: 0.78,
+    over: 0.08,
+    fast: 8,
+    hold: [0.25, 0.35] as [number, number],
+    sink: 0.35,
+    through: 0.17,
+    /** a blocker's hands on their way to the ball are waited for until it is this far (m) over the tape */
+    wait: 0.25,
+    window: [0.1, 0.07] as [number, number],
+    fade: 2.5,
+    still: 0.35,
+    weigh: { timing: 0.5, over: 0.2, power: 0.25, square: 0.1, two: 0.08 },
+    high: 0.4,
+    sharp: 7,
+    squeeze: 0.15,
+    strong: 3,
+    down: { speed: [2, 4.5] as [number, number], over: [0.9, 1.8] as [number, number], side: 0.8 },
+    swipe: { speed: [3.5, 6] as [number, number], down: 0.6, back: 1.3, near: 2.2, look: 1 },
+    up: { speed: 3.4, over: 0.5, side: 1.6 },
+    carry: { speed: 2.4, time: 0.14, under: 0.2 },
+    /** how good a touch it counts as (0-1) */
+    quality: { won: 0.7, lost: 0.3 },
+  },
+  /**
+   * Tips and roll shots (src/game/softShot.ts). The ball takes the quickest flight to its spot that
+   * leaves the hand no faster than `speed` m/s and passes `tape` m over the tape and `hands` m over
+   * the hands in its way, `band` m either side of the net: so with nobody up it goes down over the
+   * tape, and a block makes it climb. Film (14 tips, men's Nations League 2024-2026): 3.2-7.3 m/s,
+   * about 5, on the floor in 0.47-1.02 s, 1.7-3.2 m behind the net; roll shots 7-9 m/s flat and
+   * 5.5-7 m/s lofted, 3-6 turns a second, 3-4.5 m behind it. `aim`: the shallowest and deepest (m)
+   * your look sends one. `time`: the shortest and longest flight looked at (s), every `step`.
+   * Mistimed: `under` the ball (early) it hangs `hang` s longer and lands `long` m further; over the
+   * top of it (late) it comes down `short` m shorter, into the net (an AI's is kept over, `tipOver`).
+   * A Good one lands within `spread` m of its spot (any other `wild`) and has `tight` of the room.
+   * The hand is up there waiting, with no whip to time: every window of a spike's is `steady` times as wide.
+   * `other`: the other hand tips a ball that is `from` m or more past the middle of the body on its side (USA Volleyball, "Teach
+   * off-hand hitting": reaching across the body for it costs the balance and the landing). It is a hand that is up there already,
+   * less sure of itself (`spread` m more), and only for a ball within `reach` m of it. A roll shot takes the hand that hits.
+   */
+  soft: {
+    steady: 1.6,
+    tip: { speed: 5.6, spin: 3, aim: [0.8, 4] as [number, number] },
+    roll: { speed: 8.6, spin: 32, aim: [2.4, 7] as [number, number] },
+    tape: 0.1,
+    hands: 0.03,
+    blockNear: 1.4,
+    band: 0.3,
+    time: [0.4, 1.5] as [number, number],
+    step: 0.02,
+    hang: 0.2,
+    long: 0.8,
+    short: 1.8,
+    spread: 0.25,
+    wild: 0.7,
+    tight: 0.6,
+    other: { from: 0.05, reach: 0.3, spread: 0.3 },
+  },
   /** an AI hitter's tip always goes over: however it was timed it is aimed at least this far (m) into the other court (the user's is graded like any swing) */
   tipOver: 0.6,
   /** swing power at the shortest (just past a tap) wind-up; full charge = 1 */
@@ -730,8 +873,8 @@ export const CONTACT = {
    * tape, whichever is higher: slower, but over.
    */
   serveSafe: 0.6,
-  /** ...and an AI jump serve too hard to clear the tape and still land in, aimed as deep as it goes, is eased to `share` of its pace at a time (`tries`: aiming deeper counts too) */
-  serveEase: { share: 0.97, tries: 12 },
+  /** ...and an AI jump serve too hard to clear the tape and still land in, aimed as deep as it goes, is eased to `share` of its pace at a time (`tries`: aiming deeper counts too): a small step, so a 125 km/h one to the far corner loses no more than it has to (122.4; in steps of 0.97 it was 121.2) */
+  serveEase: { share: 0.98, tries: 18 },
   /** an AI attack pushed deeper to clear the tape stays this far (m) inside the end line (an AI serve: `serveSafe`) */
   deepIn: 0.3,
   serveSafeApex: 1.0,
@@ -752,12 +895,80 @@ export const CONTACT = {
   floatSafeCut: 0.5,
   floatSafeMin: 0.1,
   sideReach: 0.6,
+  /** the platform in front is this far ahead of the feet (m) */
+  platformAhead: 0.45,
+  /** the one at a side `sideFwd` ahead of them. A hard ball is met `sideAhead` in front of them: in front of the knee that goes out under it, not beside it */
+  sideFwd: 0.2,
+  sideAhead: 0.35,
+  /**
+   * A hard ball too high for a platform (over `from` of the digger's height, coming at them at `speed` m/s or more along the
+   * floor: one that drops on them comes down to the platform): the arms come up to it. In front of the body it goes off the
+   * open hands, the palms to the ball, at the chest as at the face (an overhand dig, FIVB 9.2.3.1 allows it on a first ball):
+   * nobody plays a ball with the backs of their hands (MatusGib, 2026-12-24). Beside the body (further out than `beside` of a
+   * height) it is the same dig from the `shoulder` up, and lower down the platform swung out level: a player who is down in
+   * their stance moves the body out of the way. All of them meet it `ahead` m in front of the chest, up to `side` m to its side
+   * with the feet where they are, no higher than `top`. A reflex: never Perfect, and harder to send than a side dig
+   * (`firstTouch.form`). Before, no arms could play a ball over 0.75 of a height: 25 of 821 hard balls into the court in 48
+   * all-AI games came at a defender there, and 17 of them were points for that alone (MatusGib, 2026-12-22: "defence where the
+   * ball isn't on the platform").
+   *
+   * One bent arm (a chicken wing) is the last resort of a player caught standing up (less than `stands` of the way down,
+   * `Athlete.down`), for a ball beside them over the chest (`shoulder`: his when he is down in it) and under the top of the
+   * shoulders he stands with (`wing`), no further out than an `elbow` gets. It has less control than the platform, so it is no
+   * replacement for it (MatusGib, 2026-12-24: "a last ditch chicken wing", "not very widely used"): about 1 in 24 all-AI games.
+   * It pops the ball up: an elbow does not pass to a setter. It comes down `stays` of the way back from where the pass was
+   * meant to go to where it was met. Getting down takes a moment (`sinks`, 1/s: half of the way in 0.12 s, as it is drawn).
+   *
+   * Off the open hands it pops up near the digger too, anything between the two of `open` of that way back: the palms are
+   * thrown back by it, nobody sends it anywhere (MatusGib, 2026-12-25: "the accuracy is still good, and it's very weird").
+   */
+  highDig: {
+    speed: 12,
+    from: 0.52,
+    ahead: 0.35,
+    side: 0.25,
+    beside: 0.2,
+    shoulder: 0.7,
+    wing: 0.83,
+    elbow: 0.33,
+    stands: 0.5,
+    sinks: 6,
+    low: 0.55,
+    high: 0.95,
+    top: 1.06,
+    stays: 0.6,
+    open: [0, 0.5] as [number, number],
+  },
   diveLow: 0.25,
   /** a ball this close (m) to the middle of the platform or the hands is met at once, not waited for to come nearer: it is in the middle (a dive's control counts from here, `diveOut`) */
   centred: 0.08,
   /**
+   * A pancake (`PLAYER.pancake` is the body's part): one hand flat on the floor, the ball bounces off the back of it. It is what a
+   * dive becomes, yours or the AI's, for a ball that comes down more than `arms` m past the middle of both arms (the outer half of what they reach: nearer in they dig it under control, and the pancake only keeps it up), with time to get a hand
+   * there (where both arms still scrape it up and one hand would miss, it stays on both). Any ball both arms do not get to at all (`ContactSystem.bothArmsReach`) is gone for on one, saved or not. A float is one only past all that both
+   * arms reach (`ContactSystem.pancakeFrom`): it breaks, and the hand is where it was heading 0.2 s ago. (With a float like any other ball, of 423 short floats
+   * two arms kept up the one hand lost 175.) MatusGib, 2026-12-26: "your hand needs to be underneath the entire ball". So there is no reach round the hand:
+   * the ball comes down within `under` m of the middle of it, or it is on the floor. `hand` (m): how thick the hand is.
+   * Nobody aims one. It goes up `up` m (between the two, at random; coaches: a passive rebound, lower than off the floor) and on the way
+   * it was going, `carry` of its own speed and `body` of the diver's, turned up to `turn` rad at random, `control` of it where it was meant.
+   * A ball that comes down `beside` the hand, up to `off` m from the middle of it (the edge of the ball on the edge of the hand is 0.2) or up to
+   * `soon` s before it is flat, is on the floor and the point is over, but it comes up off the hand all the same (MatusGib, 2026-12-27:
+   * "if it is very close the ball should still go up but the ball should also hit the floor and the point should be lost").
+   */
+  pancake: {
+    arms: 0.5,
+    hand: 0.03,
+    under: 0.08,
+    beside: { off: 0.3, soon: 0.08 },
+    up: [0.7, 1.3] as [number, number],
+    carry: 0.4,
+    body: 0.15,
+    turn: 0.5,
+    control: 0.2,
+  },
+  /**
    * What a dive does with the ball. Its reach is the platform's (`passRadius`) and `reach` m more: one
-   * arm out, the hand flat on the floor (a pancake). How much of the ball the diver controls falls
+   * arm out at full stretch. Past that, with time to get a hand down flat, it is a `pancake` (and already nearer in, on the outer half of the arms' reach: `pancake.arms`; not a float). How much of the ball the diver controls falls
    * with the square of how far out on the arms it is met (0 in the middle, 1 at the fingertips):
    * controlled, it goes where it was aimed; at full stretch it goes up only `barely` m (between the
    * two, at random) and along the floor the way the dive and the ball were going, `body` of the
@@ -765,7 +976,7 @@ export const CONTACT = {
    * at random. A real dive at the edge of the reach is a scrape: up, but nobody chose where
    * (MatusGib, 2026-11-20: "very inaccurate when diving at close to max reach you should only be
    * able to barely get it up and the direction to be a bit random ... adjusted for the path of
-   * travel"). The numbers are our own judgement, not a measurement. The touch reads Good only with
+   * travel"). The numbers are our own judgement, not a measurement. The touch (on both arms) reads Good only with
    * `good` of the ball or more under control (met within about 0.3 of the way out), Late otherwise:
    * what the player sees is what the ball did.
    */
@@ -777,7 +988,7 @@ export const CONTACT = {
    * hard). Faster than that, the contact sends it the same way, slower: a ball dug off the floor in
    * the back court, or from a dive, does not reach the other side. A free ball over from the back
    * court needs about 11-12 m/s; a pass to the setter about 9-11. Our own estimates (a strong
-   * forearm free ball is 12-15 m/s; a pancake pops the ball up a metre or two).
+   * forearm free ball is 12-15 m/s; a dig from a dive pops the ball up a metre or two).
    */
   passPower: { platform: 15, side: 11, hands: 14, dive: 6, low: 0.7, rebound: 0.3 },
   /**
@@ -801,6 +1012,26 @@ export const CONTACT = {
    */
   playBack: { out: 0.9, depth: 3.5, near: 1.5, edge: 1.5, y: 2.4, apex: 5.0 },
   handsMaxSpeed: 15,
+  /**
+   * The first ball taken with the hands (an overhand receive, legal on a team's first hit: FIVB 9.2.3.2), on LemonPhase's
+   * overhand pass (#235). The pass button picks it by where the ball will be: at the forehead the hands, lower
+   * the platform, and between the two whichever has the ball nearer its middle, `stick` (a share of the reach) in favour of
+   * the one already going out to it. The right button is the hands only: nothing under them is played.
+   *
+   * - `chin`: nothing under this share of standing height is played overhand (the chin is at about 0.87 of it, Drillis &
+   *   Contini 1966): the fingers can't get under a ball that low.
+   * - `squat`: the hands meet it in front of the forehead, and the legs take that place down to a lower ball: under their height
+   *   standing only this share of the way counts as off their middle. By eye, off men's film: most are taken out of a squat, the
+   *   knees at about 100 degrees, and are as good; a little harder than one that comes to the forehead by itself.
+   * - `gone`: up to `handsMaxSpeed` m/s (54 km/h, a hard float) the fingers hold it. Harder than that they give, never Perfect
+   *   and `hard` more difficult to pass by `gone` m/s (65 km/h): from there on it is a reflex dig off the open hands
+   *   (`highDig`). Nobody sets a jump serve (MatusGib, 2026-12-25).
+   * - `look`: how far ahead (s) the pass button reads the ball.
+   * - `netClear`, `near`: the right button is the hands with you and the ball further than `netClear` m off the net and the ball
+   *   coming down through the hands' height within `near` m of you (a serve: wherever you are). Nearer the net it blocks:
+   *   a blocker stands about 0.3 to 0.5 m off it.
+   */
+  handsPass: { chin: 0.87, squat: 0.35, gone: 18, hard: 0.7, stick: 0.15, look: 0.9, netClear: 1.0, near: 2.5 },
   /**
    * Shanks: a ball arriving at 22 m/s or more (from 12 m/s up) off a mistimed platform (Late / Early;
    * `shankGood` as likely off a Good one), or off the edge of it, is shanked `shank` of the time: it
@@ -915,6 +1146,16 @@ export const CONTACT = {
    * time to get there and a dig off the net does not go over. A slow attack (a tip, a roll shot)
    * is played like a free ball: at the setter's target up to `slow` m/s at the platform, the dig
    * target from `hard`, in between part way.
+   *
+   * Hands or platform for a float (MatusGib, 2026-12-25: "you want to receive a float with your hands, and receiving a
+   * float with your platform is less likely to be successful"): what makes a float hard, its late moves, counts `floatOn`
+   * times as much on the `arms` as it did and as much on the `hands`. Fingers feel the ball and follow it; forearms are where
+   * they are. On the same standing float (11.5 m/s) the hands are on target 96% Perfect, 72% Good, the platform 77% and
+   * 50%; before, it was 93, 65, 84 and 59. AI passers take 87% of the standing
+   * floats and 73% of the jump floats with the hands (`AI.overhand`), so at Pro a team passes a standing float 91% in system and a
+   * jump float 77% (89 and 77 before), 84% over all of them (83 before; about 260 serves of each kind).
+   * The open hands of a reflex dig are `openHands` harder than the other digs over the platform (`highDig`): Good on a
+   * float they are on target 8%, not 48%. `handsSpread` is how much of a platform's spread the fingers have, whatever the ball.
    */
   firstTouch: {
     speed: [12, 21] as [number, number],
@@ -925,11 +1166,13 @@ export const CONTACT = {
     topspinSpeed: [15, 20] as [number, number],
     floatW: 0.15,
     floatBreakW: 0.2,
+    floatOn: { arms: 2, hands: 0.5 },
     forwardW: 0.6,
     sidewaysW: 0.35,
     lowW: 0.25,
-    form: { platform: 0, side: 0.3, dive: 0.5, hands: 0 },
-    handsSpread: 0.7,
+    form: { platform: 0, side: 0.3, high: 0.4, dive: 0.5, hands: 0 },
+    openHands: 0.15,
+    handsSpread: 0.75,
     offW: 0.35,
     spread: {
       Perfect: { depth: 0.5, side: 0.35, apex: 0.3 },
@@ -989,9 +1232,10 @@ export const SERVE_KINDS: readonly ServeKind[] = ['float', 'jumpFloat', 'jump'];
  *   a short run-up that starts 0.15 s after the ball leaves the hand: little time to fix anything.
  * - `jump`: the high toss far ahead that a full spike approach runs under (1.75 m over the
  *   contact, 1.4 s; the run-up starts a quarter of a second after the toss). From `back` a clean
- *   one takes off a metre behind the end line and lands in the court. The AI's own toss is lower
- *   and longer (`AI.serve.jumpToss`): it starts its run-up on the step the ball leaves the hand,
- *   and a person needs a beat to see the toss first.
+ *   one takes off a metre behind the end line and lands in the court. That is for a player who runs
+ *   and jumps by their own keys, and needs a beat to see the toss first. The AI's servers, and a
+ *   player whose toss sets off the run-up (`Game.autoRun`), go by `run`: planned with the toss, it
+ *   starts on the step the ball leaves the hand.
  *
  * (Measured with tests/serveRun.ts, an Outside Hitter, a full run-up and jump.)
  *
@@ -1007,6 +1251,8 @@ export const SERVE = {
   jumpFloat: { name: 'Jump float', back: 2.3, toss: 2.0, tossHigh: 1.7, ahead: 0.5, spin: false },
   jump: { name: 'Jump serve', back: 3.4, toss: 4.0, tossHigh: 2.8, ahead: 0.5, spin: true },
   hold: { full: 0.8, low: 0.5, high: 1.6 },
+  /** where every toss leaves the hand: ahead of the body and out to the hitting side (m), and how far up the server's height. About head high, the arm out in front */
+  release: { ahead: 0.3, out: 0.12, up: 0.82 },
   /** a float hit in the air off a full run-up (m/s); `CONTACT.serveFloatSpeed` with no run-up at all */
   jumpFloatSpeed: 20,
   /** the run-up that gives a jump float its full pace: this share of the athlete's approach speed at the plant */
@@ -1027,6 +1273,45 @@ export const SERVE = {
    * the contact point on its way up, 0.1 s after it left the hand, and a swing there was a serve.
    */
   tossRising: 0.5,
+  /**
+   * The run-up under a jump serve's or a jump float's toss (`src/game/serveRun.ts`), timed from film of men at full
+   * speed: slow, then quick, quickest on the long step. A jump serve's toss is about 1.1-1.4 s before the take-off
+   * and 1.45-1.8 s before the hit (Nishida, World Cup 2019; Ishikawa, Asian Championship 2021), a jump float's 0.75
+   * and 1.05 s. `toss` m over the standing reach, `time` s of run at the most, up to `top` of the athlete's approach speed, `carry` of it kept through the
+   * plant (`hold` s on the floor: a jump float is a quick, smaller jump, `high` of the one that run would give: 0.3 s from the floor to the ball), tossed walking at `walk` m/s. The speed comes with the time to the power `late`, all of it `peak` of the way
+   * there; the legs find `accel` m/s². The feet leave the floor `line` m behind where a foot fault begins, and the
+   * server goes on into the court at `on` m/s, `land` of their speed kept as they come down. At the take-off men go
+   * forward at about 2.7 m/s in a jump serve and 2.2 in a jump float (Huang and Hu 2007), as fast as they go up
+   * (Coleman): ours at 3.2 and 1.9.
+   */
+  run: {
+    jump: { toss: 3.35, time: 0.95, top: 0.86, hold: 0.24, high: 1, carry: 0.68, land: 0.7, walk: 0 },
+    jumpFloat: { toss: 1.2, time: 0.55, top: 0.58, hold: 0.19, high: 0.74, carry: 0.62, land: 0.8, walk: 1.25 },
+    peak: 0.85,
+    late: 1.4,
+    accel: 9,
+    line: 0.12,
+    /** ...and a server who starts from where their run fits (`serveRoom`) has this much to spare (m); too near the line they still take a run this long, and foot fault */
+    spare: 0.1,
+    least: 0.4,
+    /** the ball is met this share of the way up the jump: the hand has a moment either side of the top (AI servers hit at 0.97-0.98 of it) */
+    meets: 0.97,
+    /** the feet go no sooner than this after the toss, nor plant (s): under the lowest toss there is one step, never a jump on the spot */
+    soonest: { go: 0.02, plant: 0.12 },
+    /** the toss, the speed and the jump settle each other in this many goes (measured: to under a millimetre) */
+    tries: 8,
+    /** down in the court, a stick pushed further than this (of a full push) has the feet back */
+    asks: 0.1,
+    /** a player's toss goes up to this times `toss`, however long the button is held */
+    highest: 1.2,
+    on: 1.6,
+    /** ...slowing to that from the landing by this much (m/s²) */
+    eases: 3,
+    /** ...a standing float's from `step` s after the hit; all of them have come to a stop by `gone` s after it, slowing over `slows` s */
+    step: 0.12,
+    gone: 1.35,
+    slows: 0.7,
+  },
 } as const;
 
 export const ASSIST = {

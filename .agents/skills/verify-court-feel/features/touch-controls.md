@@ -9,6 +9,7 @@ On a phone or tablet the game shows on-screen controls: a joystick under the lef
 - `touch-stick` moves the athlete with the left-thumb stick, and runs the approach when pushed out to the ring.
 - `touch-jump` loads a jump while JUMP is held and takes off on release.
 - `touch-hit` winds up while a finger is down on the right half in the air, aims by dragging, and swings on release.
+- `touch-hands` relabels BLOCK: `SET` for a ball dropping onto you from your side, `HANDS` for a float from their side coming down at head height away from the net (it loads no jump), `BLOCK` otherwise. [Serve Receive](./receive-drill.md) drives `HANDS` (Overhand on a phone).
 - `touch-lesson-jump` keeps JUMP a JUMP while a lesson waits for the jump, so a thumb that let go too soon can hold it again.
 - `touch-match-serve` in a Match, while the serve is the player's to toss, shows `TOSS` and the `SERVE` chips `1` `2` `3` at the top left in place of their calls; once the toss is up the calls are back. The chips of a hitter follow their place in the rotation (the pipe's routes in the back row). The reset button shows only once the match is over.
 - `touch-replay` hides the stick and the buttons during a replay, and a touch skips the replay and presses nothing.

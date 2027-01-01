@@ -1,6 +1,6 @@
 import { AI, COURT, LEVELS, MATCH, MINI_RALLY, SERVE, SERVE_DRILL, SERVE_KINDS, type PositionId, type ServeKind } from '../../config';
 import { moveTo } from '../../ai/brain';
-import { serveKind } from '../../ai/server';
+import { serveFrom, serveKind } from '../../ai/server';
 import { giveWay, type Mate } from '../../ai/giveWay';
 import { SLOTS, type TeamAI } from '../../ai/team';
 import { kbd } from '../../core/kbd';
@@ -25,6 +25,7 @@ import {
 } from '../rotation';
 import type { RouteView } from '../routes';
 import { fromFrontZone, whollyAbove } from '../backRowAttack';
+import { standsBack } from '../serveRun';
 import { JUMP_CALL, MiniRally } from './miniRally';
 import type { ModeId } from './mode';
 import { ratePass } from './receiveDrill';
@@ -243,7 +244,7 @@ export class Match extends MiniRally {
 
   /** behind the end line, where the serve you picked starts from (as the Serve Drill stands you) */
   private serveStart(): Spot {
-    return { x: SERVE_DRILL.x, z: COURT.halfLength + SERVE[this.serveKind].back };
+    return { x: SERVE_DRILL.x, z: COURT.halfLength + standsBack(this.g.me, this.serveKind, !this.g.autoRun) };
   }
 
   private get serveKind(): ServeKind {
@@ -634,8 +635,8 @@ export class Match extends MiniRally {
     if (!this.backRow(me)) return super.restHint(calls);
     const play =
       me.role === 'L'
-        ? `${kbd('E')} pass · ${kbd('RMB')} set · no attack above the net`
-        : `${kbd('E')} pass · ${kbd('LMB')} attack from behind the 3 m line · ${kbd('RMB')} set`;
+        ? `${kbd('E')} pass · ${kbd('RMB')} set/hands · no attack above the net`
+        : `${kbd('E')} pass · ${kbd('LMB')} attack from behind the 3 m line · ${kbd('RMB')} set/hands`;
     return `Back row · ${kbd('WASD')} move · ${play} · ${kbd('X')} rewind · ${kbd('V')} camera${calls}`;
   }
 
@@ -669,7 +670,7 @@ export class Match extends MiniRally {
    * `AI.serve.jump` of the time, else its level's float, from the serving team's tuning, as in the
    * Mini Rally, which decides at the whistle), so the server
    * goes straight to where that serve starts from and is there for the whistle: by the end line for
-   * a float (`MATCH.serverSpot`), a run-up back for a jump serve (`AI.serve.jumpBack`). A server
+   * a float (`MATCH.serverSpot`), a run-up back for a jump serve (`serveRoom`). A server
    * knows what they are going to serve before they take the ball.
    */
   private planServe(): void {
@@ -678,8 +679,8 @@ export class Match extends MiniRally {
     this.kindNext = serveKind(q.team.ai, this.g.rng);
     const line = q.team.lineUp;
     const by = MATCH.serverSpot;
-    // (as far back as `ServerBrain.serve` starts that serve: a jump serve's run-up, a jump float's step)
-    const back = this.kindNext === 'jump' ? q.team.ai.serve.jumpBack : SERVE[this.kindNext].back;
+    // (as far back as `ServerBrain.serve` starts that serve: the run-up of a jump serve or a jump float)
+    const { back } = serveFrom(this.server(this.servingSide), this.kindNext);
     if (line) line.server = { x: by.x, z: by.z + back - SERVE.float.back };
   }
 

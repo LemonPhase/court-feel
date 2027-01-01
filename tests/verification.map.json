@@ -501,8 +501,12 @@
       "skill": ["mini-rally", "pause-settings", "quick-start-links", "serve-drill", "serve-lessons", "spike-drill", "start-screen"],
       "note": "The unit test holds the left-handed player: the contact point, the toss, the plant and the wind-up mirror. Measured: with its default changed ('right' to 'left'), this is the first run of the trace to play differently."
     },
+    "hitStyles": {
+      "unit": ["hitCast", "settings"],
+      "note": "Drawn only: your own way of hitting, by position. Whether it looks like the player it is named for is for a person to say."
+    },
     "level": {
-      "unit": ["levels", "settings", "setting"],
+      "unit": ["levels", "levels.league", "levels.quicks", "levels.triple", "settings", "setting"],
       "trace": ["rally/OH/good"],
       "skill": ["mini-rally", "match", "quick-start-links", "start-screen"],
       "note": "The level of play of the Mini Rally and the Match, for both teams. The unit tests hold the levels table, each team's own tuning and the league facts from seeded all-AI rallies; `npm run levels` prints the level card. The match's unit tests and its trace runs play at the level a new player starts at (Club, `DEFAULT_SETTINGS.level`). Every other drill plays the AI as Pro."
@@ -649,7 +653,7 @@
       "unit": ["gameplay", "settings"]
     },
     "PLAYER": {
-      "unit": ["defenceForms", "greenBite", "jumpSet", "middleBlock", "playbook", "playerServe", "wingBlock"],
+      "unit": ["defenceForms", "greenBite", "handReceive", "jumpSet", "middleBlock", "playbook", "playerServe", "wingBlock"],
       "trace": ["free/OH/good"],
       "note": "Measured: with every number of the section moved by 2%, this is the first run of the trace to play differently. Others may too: the comparison explains only the first."
     },
@@ -674,6 +678,7 @@
         "firstTouch",
         "float",
         "gameplay",
+        "handReceive",
         "menu",
         "playerServe",
         "reception",
@@ -764,9 +769,28 @@
       "manual": "How each venue is drawn, lit and sounds. The unit test holds only which venues have an open sky and which a silent crowd, and the trace played and drew the same with every number changed: a person looks at each venue and listens."
     },
     "CHARACTER": {
-      "unit": ["character"],
+      "unit": ["character", "handBody"],
       "trace": ["free/OH/good"],
       "note": "Measured: with every number of the section moved by 2%, this is the first run of the trace that is drawn or shown differently (the play is the same). Others may too: the comparison explains only the first."
+    },
+    "HIT_DEFAULTS": {
+      "unit": ["hitCast"],
+      "note": "How you hit until you pick a way in Athlete. Drawn only."
+    },
+    "HIT_FORM": {
+      "unit": ["hitMotion", "hitRunUp"],
+      "skill": ["spike-drill", "mini-rally"],
+      "note": "Drawn only: the trace plays the same with it. Whether the hits look like people hitting is for a person to say."
+    },
+    "HIT_STYLES": {
+      "unit": ["hitMotion", "hitRunUp"],
+      "skill": ["spike-drill", "mini-rally"],
+      "note": "Drawn only. Off film of the hitters they are named for; which ones stay is for a person to pick."
+    },
+    "SERVE_FORM": {
+      "unit": ["serveForm"],
+      "skill": ["serve-drill", "mini-rally"],
+      "note": "Drawn only: the trace plays the same with it. Whether the techniques look like people serving is for a person to say."
     },
     "FX": {
       "unit": ["setAssist"],
@@ -829,7 +853,7 @@
       "note": "Which AI numbers make up each part of the game a level tunes, and the facets your team keeps at Pro. Read only when a team gets its tuning at the start of a Mini Rally."
     },
     "LEVELS": {
-      "unit": ["levels", "reception"],
+      "unit": ["levels", "levels.league", "levels.quicks", "levels.triple", "reception"],
       "trace": ["rally/OH/good"],
       "note": "The default level (Club) is what the rally runs of the trace play; the other levels are held by the unit tests' league facts and the level card (`npm run levels`)."
     },

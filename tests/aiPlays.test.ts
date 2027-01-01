@@ -268,7 +268,7 @@ describe('AI setters run combination plays (Mini Rally)', () => {
     const pins = (['OH1', 'OPP'] as const).map((slot) => {
       const a = t.players.get(slot)!;
       const h = t.brains.get(a)!.hitter!;
-      a.place(h.lane.sx, h.lane.sz, a.yaw);
+      a.place(h.start.x, h.start.z, a.yaw);
       return h;
     });
     // a pass to the setter's spot, coming down there (left alone it drops at the net): the play runs

@@ -1,6 +1,6 @@
 import * as THREE from 'three';
 import { BALL, CONTACT, SIM } from '../config';
-import { lerp } from '../core/mathx';
+import { lerp, smoothstep } from '../core/mathx';
 import {
   copyBall,
   floatBreaking,
@@ -27,6 +27,8 @@ export interface Touch {
   green?: boolean;
   /** a block the ball came back off to the hitter's side and stayed up, for their cover (recycled: slower off the hands than `BLOCK.stuffSpeed`) */
   recycle?: boolean;
+  /** it came out of a joust (src/game/joust.ts) */
+  joust?: boolean;
 }
 
 /**
@@ -143,6 +145,7 @@ export class BallEntity {
     s.onTape = false;
     this.floatRead.reset();
     this.breaking = 0;
+    this.inHands = Infinity;
     copyBall(s, this.prev);
     this.prevQ.copy(this.q);
     this.look();
@@ -169,6 +172,8 @@ export class BallEntity {
     s.rest = false;
     this.floatRead.reset();
     this.breaking = 0;
+    this.inHands = this.cradling ? 0 : Infinity;
+    this.cradling = false;
     this.look();
     this.lastLaunchT = t;
   }
@@ -267,6 +272,7 @@ export class BallEntity {
     const breaking = floatBreaking(this.state);
     this.broke = breaking > 0 && this.breaking === 0 ? breaking : 0;
     this.breaking = breaking;
+    this.inHands += dt;
     // integrate visual rotation
     const w = this.state.w;
     const wm = Math.hypot(w.x, w.y, w.z);
@@ -291,10 +297,35 @@ export class BallEntity {
     (this.held ??= new THREE.Vector3()).set(x, y, z);
   }
 
+  /** how long ago (s) fingers sent it on (`BALL.inHands`), and how it came to them (m/s) */
+  private inHands = Infinity;
+  private came: V3 = { x: 0, y: 0, z: 0 };
+
+  /** the fingers have it, `up` body heights off the floor (or a hand flat on it, for less long: `BALL.onHand`): the next `hit` sends it on */
+  cradle(up: number, time: number = inHandsFor(up)): void {
+    this.short = stopsShort(up);
+    this.lag = time;
+    Object.assign(this.came, this.state.v);
+    this.cradling = true;
+  }
+  private cradling = false;
+  private short = 0;
+  private lag = 0;
+
   /** `frozen`: a hit-stop is holding this frame */
   interpolate(alpha: number, frozen = false): void {
     if (!frozen) this.held = null;
     drawnBallPos(this.prev.p, this.state.p, alpha, this.held, this.rpos);
+    const t = this.inHands - (1 - alpha) / SIM.hz;
+    if (t > 0 && t < this.lag && !this.held) {
+      const v = this.state.v;
+      const c = this.came;
+      const late = cradled(t, this.lag);
+      const back = (this.short * Math.max(0, 1 - t / BALL.inHands.off)) / Math.max(1, Math.hypot(c.x, c.y, c.z));
+      this.rpos.x -= c.x * back + v.x * late;
+      this.rpos.y -= c.y * back + v.y * late + (BALL.gravity * late * late) / 2;
+      this.rpos.z -= c.z * back + v.z * late;
+    }
     this.rquat.slerpQuaternions(this.prevQ, this.q, alpha);
   }
 
@@ -306,6 +337,15 @@ export class BallEntity {
     this.onHide?.();
   }
 }
+
+/** `t` s dying away to nothing by `over`: how far behind the way it went (s) a ball is drawn (`BALL.inHands`) */
+const cradled = (t: number, over: number) => (t < over ? t * (1 - t / over) ** 2 : 0);
+
+/** how far (m) short of where it is turned round fingers are drawn stopping a ball met `up` body heights off the floor: over the head there is no face behind it */
+export const stopsShort = (up: number) => BALL.inHands.short * (1 - overHead(up));
+/** ...and for how long (s) it is drawn behind */
+const inHandsFor = (up: number) => lerp(BALL.inHands.time[0], BALL.inHands.time[1], overHead(up));
+const overHead = (up: number) => smoothstep(BALL.inHands.heights[0], BALL.inHands.heights[1], up);
 
 /**
  * Where the ball is drawn: between its last two simulated positions, or, on a frame a hit-stop

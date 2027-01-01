@@ -45,10 +45,16 @@
           document.body.append(box);
         };
 
+        // The game's own files only: from this site, in assets/ (src/ on the dev server). Cloudflare adds its analytics
+        // script to the page on our own domain, and an ad blocker stops it: taken for the game's, it reloaded a game
+        // that had loaded, over and over (the owner, 2027-01-01).
+        const ours = (el) => {
+          const url = el?.tagName === 'SCRIPT' ? el.src : el?.tagName === 'LINK' && el.rel === 'stylesheet' ? el.href : '';
+          return url.startsWith(location.origin + '/') && /^[^?#]*\/(assets|src)\//.test(url);
+        };
+
         const onError = (e) => {
-          const el = e.target;
-          const ours = el && (el.tagName === 'SCRIPT' || (el.tagName === 'LINK' && el.rel === 'stylesheet'));
-          if (!ours || failed) return;
+          if (failed || !ours(e.target)) return;
           failed = true;
           // the count outlives the reload. With no storage to keep it in, reloading by itself might never end
           let tries;

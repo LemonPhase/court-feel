@@ -1,4 +1,5 @@
 import { BALL, COURT } from '../config';
+import { hypot2, hypot3 } from './hypot';
 
 /**
  * Deterministic volleyball physics. Pure math on plain objects (no three.js)
@@ -156,22 +157,30 @@ export function stepNet(s: BallState, dt: number): void {
 }
 
 export function ballSpeed(s: BallState): number {
-  return Math.hypot(s.v.x, s.v.y, s.v.z);
+  return hypot3(s.v.x, s.v.y, s.v.z);
+}
+
+/** a ball that turns, or goes, no faster than this has no Magnus push (rad/s, m/s) */
+export const NO_SPIN = 1e-6;
+export const NO_SPEED = 1e-3;
+
+/** the Magnus push of a ball turning at `wm` rad/s and going at `sp` m/s, the lift coefficient capped (Cl <= 0.4) */
+export function magnus(wm: number, sp: number): number {
+  const spinRatio = (R * wm) / sp;
+  return spinRatio > 0.4 ? K_MAGNUS * (0.4 / spinRatio) : K_MAGNUS;
 }
 
 /** aerodynamic acceleration into out */
 export function aeroAccel(s: BallState, out: V3): V3 {
   const { v, w } = s;
-  const sp = Math.hypot(v.x, v.y, v.z);
+  const sp = hypot3(v.x, v.y, v.z);
   out.x = -K_DRAG * sp * v.x;
   out.y = -K_DRAG * sp * v.y - BALL.gravity;
   out.z = -K_DRAG * sp * v.z;
   // Magnus: k (w x v), with the lift coefficient capped (Cl <= 0.4)
-  const wm = Math.hypot(w.x, w.y, w.z);
-  if (wm > 1e-6 && sp > 1e-3) {
-    let k = K_MAGNUS;
-    const spinRatio = (R * wm) / sp;
-    if (spinRatio > 0.4) k *= 0.4 / spinRatio;
+  const wm = hypot3(w.x, w.y, w.z);
+  if (wm > NO_SPIN && sp > NO_SPEED) {
+    const k = magnus(wm, sp);
     out.x += k * (w.y * v.z - w.z * v.y);
     out.y += k * (w.z * v.x - w.x * v.z);
     out.z += k * (w.x * v.y - w.y * v.x);
@@ -230,7 +239,7 @@ function floatPush(seed: number, t: number, out: { lat: number; up: number; full
  * a break; the flight itself is `aeroAccel`.
  */
 export function floatBreaking(s: BallState): number {
-  if (s.knuckle <= 0 || s.rest || Math.hypot(s.v.x, s.v.y, s.v.z) <= BALL.float.speedLo) return 0;
+  if (s.knuckle <= 0 || s.rest || hypot3(s.v.x, s.v.y, s.v.z) <= BALL.float.speedLo) return 0;
   floatPush(s.seed, s.kt, _push);
   return _push.full * s.knuckle;
 }
@@ -246,7 +255,7 @@ function floatAccel(s: BallState, sp: number, out: V3): void {
   if (_push.lat !== 0 || _push.up !== 0) {
     const a = K_SIDE * F.cs * s.knuckle * smooth01((sp - F.speedLo) / (F.speedFull - F.speedLo)) * sp * sp;
     // across the flight: level and square to it (px, pz), and square to both (mostly up)
-    const hl = Math.hypot(v.x, v.z) || 1;
+    const hl = hypot2(v.x, v.z) || 1;
     const px = -v.z / hl;
     const pz = v.x / hl;
     out.x += a * (_push.lat * px - (_push.up * pz * v.y) / sp);
@@ -271,7 +280,7 @@ export function stepBall(s: BallState, dt: number, env: BallEnv, events?: Collis
     stepNet(s, dt);
     return;
   }
-  const sp = Math.hypot(s.v.x, s.v.y, s.v.z);
+  const sp = hypot3(s.v.x, s.v.y, s.v.z);
   const n = Math.min(10, Math.max(1, Math.ceil((sp * dt) / (R * 0.45))));
   const h = dt / n;
   for (let i = 0; i < n; i++) subStep(s, h, env, events);
@@ -344,7 +353,7 @@ function collideFloor(s: BallState, h: number, events?: CollisionEvent[]): void 
     // w x (0,-R,0) = (w.z*R, 0, -w.x*R)
     const sx = v.x + w.z * R;
     const sz = v.z - w.x * R;
-    const slip = Math.hypot(sx, sz);
+    const slip = hypot2(sx, sz);
     if (slip > 1e-6) {
       const jn = (1 + e) * vn; // per unit mass
       const jStop = slip / (1 + INV_I_TERM); // impulse/m that stops slipping
@@ -368,7 +377,7 @@ function collideFloor(s: BallState, h: number, events?: CollisionEvent[]): void 
     // roll without slipping: v + w x (0,-R,0) = 0
     w.x = v.z / R;
     w.z = -v.x / R;
-    if (Math.hypot(v.x, v.z) < 0.05) {
+    if (hypot2(v.x, v.z) < 0.05) {
       v.x = v.z = 0;
       v.y = 0;
       s.rest = true;
@@ -445,7 +454,7 @@ function collideCable(s: BallState, cy: number, h: number, events?: CollisionEve
   const reach = R + T.cable;
   const ry = p.y - (cy + s.tapeY);
   const rz = p.z - s.tapeZ;
-  const r = Math.hypot(ry, rz);
+  const r = hypot2(ry, rz);
   if (ry < 0 || r >= reach) return false;
   const ny = r > 0 ? ry / r : 1;
   const nz = r > 0 ? rz / r : 0;
@@ -477,7 +486,7 @@ function collideCable(s: BallState, cy: number, h: number, events?: CollisionEve
   const sn = sy * ny + sz * nz;
   const ty = sy - sn * ny;
   const tz = sz - sn * nz;
-  const slip = Math.hypot(sx, ty, tz);
+  const slip = hypot3(sx, ty, tz);
   if (slip <= 0) return true;
   const j = Math.min(T.grip * dn, slip / (1 + INV_I_TERM));
   const fx = (-sx / slip) * j;
@@ -512,10 +521,10 @@ function collideVerticalCylinder(
   if (p.y > y1) {
     // rounded top cap
     const dy = p.y - y1;
-    const hd = Math.hypot(dx, dz);
+    const hd = hypot2(dx, dz);
     const ex = hd > rad ? dx - (dx / hd) * rad : 0;
     const ez = hd > rad ? dz - (dz / hd) * rad : 0;
-    dist = Math.hypot(ex, dy, ez);
+    dist = hypot3(ex, dy, ez);
     minD = R;
     if (dist >= minD) return false;
     nx = ex / (dist || 1);
@@ -530,7 +539,7 @@ function collideVerticalCylinder(
     p.y += ny * (minD - dist);
     p.z += nz * (minD - dist);
   } else {
-    dist = Math.hypot(dx, dz);
+    dist = hypot2(dx, dz);
     minD = R + rad;
     if (dist >= minD) return false;
     nx = dist > 1e-6 ? dx / dist : 1;
@@ -661,7 +670,7 @@ export function antennaShape(s: BallState, side: number, netTop: number, out: Ro
     let ez = _rod.z - bz;
     bx = _rod.x;
     bz = _rod.z;
-    const flat = Math.hypot(ex, ez);
+    const flat = hypot2(ex, ez);
     if (flat > seg) {
       ex *= seg / flat;
       ez *= seg / flat;
@@ -759,13 +768,14 @@ function rodStill(a: Float64Array, o: number): boolean {
 /** the antennae and the net's sides swing on with nothing touching them */
 function swingAntennae(s: BallState, h: number): void {
   const a = s.ant;
-  _qx.fill(0);
-  _qz.fill(0);
   for (let o = 0; o < ANT_LEN; o += ANT_STRIDE) {
     if (rodStill(a, o)) {
-      a.fill(0, o, o + ANT_STRIDE);
+      // (a loop: `fill` is slow for so few, and this is every step of every ball)
+      for (let i = o; i < o + ANT_STRIDE; i++) a[i] = 0;
       continue;
     }
+    _qx.fill(0);
+    _qz.fill(0);
     const k = Math.ceil(h / ROD_DT);
     for (let i = 0; i < k; i++) stepRod(a, o, 0, h / k);
   }
@@ -783,7 +793,7 @@ function nearRod(s: BallState, o: number, h: number): boolean {
   for (let n = 0; n < NM; n++)
     bent += (Math.abs(a[o + QX + n]) + Math.abs(a[o + QZ + n]) + (Math.abs(a[o + VX + n]) + Math.abs(a[o + VZ + n])) * h) * 2;
   const sx = o > 0 ? 1 : -1;
-  return Math.hypot(p.x - sx * COURT.antennaX, p.z) < TOUCH_D + Math.hypot(v.x, v.z) * h + bent;
+  return hypot2(p.x - sx * COURT.antennaX, p.z) < TOUCH_D + hypot2(v.x, v.z) * h + bent;
 }
 
 /** the ball is near enough an antenna to touch it within `h` */
@@ -853,7 +863,7 @@ function touchAntennae(s: BallState, h: number, env: BallEnv, events?: Collision
     let nx = dist > 0 ? (p.x - cx) / dist : -v.x;
     let ny = dist > 0 ? (p.y - cy) / dist : 0;
     let nz = dist > 0 ? (p.z - cz) / dist : -v.z;
-    const nl = Math.hypot(nx, ny, nz) || 1;
+    const nl = hypot3(nx, ny, nz) || 1;
     nx /= nl;
     ny /= nl;
     nz /= nl;
@@ -892,7 +902,7 @@ function touchAntennae(s: BallState, h: number, env: BallEnv, events?: Collision
     const tx = slx - sn * nx;
     const ty = sly - sn * ny;
     const tz = slz - sn * nz;
-    const slip = Math.hypot(tx, ty, tz);
+    const slip = hypot3(tx, ty, tz);
     const ft = slip > 0 ? Math.min(ANT.friction * fn, (slip * BALL.mass) / (h * (1 + INV_I_TERM))) / slip : 0;
     const fx = fn * nx - ft * tx;
     const fy = fn * ny - ft * ty;
@@ -979,7 +989,7 @@ function collideBounds(s: BallState, env: BallEnv, events?: CollisionEvent[]): v
 
 /** set a topspin of `rate` rad/s for horizontal travel direction (dx,dz) */
 export function topspinFor(dx: number, dz: number, rate: number, out: V3): V3 {
-  const l = Math.hypot(dx, dz) || 1;
+  const l = hypot2(dx, dz) || 1;
   // up x dir = (dz, 0, -dx) for up=(0,1,0)... (0,1,0)x(dx,0,dz) = (1*dz-0, 0*dx-0*dz, 0-1*dx)
   out.x = (dz / l) * rate;
   out.y = 0;

@@ -1,6 +1,7 @@
 import { PLAYER } from '../config';
 import { clamp } from '../core/mathx';
 import type { Athlete } from '../game/athlete';
+import { hypot2 } from '../physics/hypot';
 
 /** a team-mate, and whether they keep their line (playing the ball, or the user) */
 export interface Mate {
@@ -32,7 +33,7 @@ export function giveWay(a: Athlete, mates: readonly Mate[]): void {
   const wz = a.cmd.moveZ;
   const room = roundAtNet(a, mates, wx * top, wz * top);
   if (crowding(a, room, wx * top, wz * top) === 0) return;
-  const len = Math.hypot(wx, wz);
+  const len = hypot2(wx, wz);
   // (standing on its spot it has no way of its own: the headings start anywhere)
   const ux = len > 0 ? wx / len : 1;
   const uz = len > 0 ? wz / len : 0;
@@ -43,11 +44,12 @@ export function giveWay(a: Athlete, mates: readonly Mate[]): void {
     // the net stops it: what is left of that heading is the part along the net
     const gap = a.pos.z * a.side - PLAYER.feetOffNet;
     if (gap >= 0 && gap + cz * a.side * top * G.soon < 0) cz = (-a.side * gap) / (top * G.soon);
-    const cost =
-      Math.hypot(cx - wx, cz - wz) +
-      G.weight * crowding(a, room, cx * top, cz * top) +
-      G.wait * Math.max(0, len - Math.hypot(cx, cz)) +
-      G.keep * Math.hypot(cx - a.vel.x / top, cz - a.vel.z / top);
+    const off = hypot2(cx - wx, cz - wz);
+    const wait = G.wait * Math.max(0, len - hypot2(cx, cz));
+    const keep = G.keep * hypot2(cx - a.vel.x / top, cz - a.vel.z / top);
+    // (no cheaper than the best one with nobody in its way: who is, is what takes the time to work out)
+    if (off + wait + keep >= best) return;
+    const cost = off + G.weight * crowding(a, room, cx * top, cz * top) + wait + keep;
     // (a tie goes to the heading weighed first, but costs almost never tie: head-on, the side is
     // whichever costs less by a hair; once one has stepped, the other's room and `keep` hold both to it)
     if (cost >= best) return;
@@ -72,7 +74,7 @@ export function giveWay(a: Athlete, mates: readonly Mate[]): void {
     const o = m.athlete;
     const rx = o.pos.x - a.pos.x;
     const rz = o.pos.z - a.pos.z;
-    const dn = Math.hypot(rx, rz);
+    const dn = hypot2(rx, rz);
     if (o === a || dn >= G.touch || dn < 1e-6) continue;
     const at = (mx * rx + mz * rz) / dn;
     if (at <= 0) continue;
@@ -91,7 +93,7 @@ export function giveWay(a: Athlete, mates: readonly Mate[]): void {
 function crowding(a: Athlete, mates: readonly Mate[], vx: number, vz: number): number {
   const G = a.ai.giveWay;
   // (its feet take time to get there: where that leaves it, against having gone that way at once)
-  const lag = Math.min(Math.hypot(a.vel.x - vx, a.vel.z - vz) / a.stats.accel, G.soon) / 2;
+  const lag = Math.min(hypot2(a.vel.x - vx, a.vel.z - vz) / a.stats.accel, G.soon) / 2;
   const x = a.pos.x + (a.vel.x - vx) * lag;
   const z = a.pos.z + (a.vel.z - vz) * lag;
   let sum = 0;
@@ -104,7 +106,10 @@ function crowding(a: Athlete, mates: readonly Mate[], vx: number, vz: number): n
     const dz = o.vel.z - vz;
     const v2 = dx * dx + dz * dz;
     const t = v2 > 0 ? clamp(-(rx * dx + rz * dz) / v2, G.soon, G.ahead) : G.soon;
-    const d = Math.hypot(rx + dx * t, rz + dz * t);
+    const nx = rx + dx * t;
+    const nz = rz + dz * t;
+    if (Math.abs(nx) >= G.room || Math.abs(nz) >= G.room) continue;
+    const d = hypot2(nx, nz);
     if (d < G.room) sum += ((G.room - d) / G.room) * (1 - t / (2 * G.ahead)) * (m.firm ? 1 : 0.5);
   }
   return sum;

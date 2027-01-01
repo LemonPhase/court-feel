@@ -198,6 +198,83 @@ export const PLAYER = {
   setJump: { height: 0.7, near: 0.35, maxDrift: 1.5, late: 0.05 },
   landRecover: 0.2,
   /**
+   * Out of a forearm pass, yours and the AI's: the legs are bent, the weight is on both feet and the eyes
+   * are on the ball, so nobody is off in the same step. For `still` s after the touch the feet stay (a run is
+   * only slowed, by `brake` m/s²), then they pick up speed, all of it by `by` s: a walk first, then a run. Two
+   * numbers each: after an easy ball, and after a hard one (`speed`, m/s as it came), which takes longer to
+   * get up from. On film (Japan against Italy, frame by frame) the first real step comes 0.8 to 1.1 s after the
+   * touch, 0.3 s for one the ball pushed that way, and a front-row passer starts the approach at 1.1 s;
+   * the pass is in the air for longer than that ("stick your pass before moving on to your next contact",
+   * USA Volleyball). Before, the AI was at 3.1 m/s 0.2 s after the ball, faster than anyone gets out of a squat.
+   *
+   * Your own player is `yours` s ahead of that. An AI player knows where it goes next in the step it plays the
+   * ball; you see your pass first and then press, so with the AI's times the wait came on top of your own, and
+   * it felt like being stuck (MatusGib, 2026-12-22, with 0.4 s still and all your speed at 1.05 s).
+   */
+  afterPass: { still: [0.3, 0.45], by: [0.9, 1.1], speed: [14, 24], brake: 8, yours: 0.2 } as Record<
+    'still' | 'by' | 'speed',
+    [number, number]
+  > & { brake: number; yours: number },
+  /**
+   * Out of a dig: whether a defender keeps their feet (`src/game/digForm.ts`). How much of a fall there is, 0 to 1, is worked out
+   * from the reach and how little time there was (`speed`, m/s as it came: none under the first, all of it from the second):
+   * - to a side: the arms out past the near foot (`from` to `full` body heights), further down (`height`), and the
+   *   player's own run that way (`run` for each m/s);
+   * - back: a ball at the chest or the face (`height`), unless they were coming forward (`run`). One beside the body
+   *   (`off`, body heights: none of it to all of it) sends them away from it as well: it pushes one shoulder, not the chest;
+   * - forward: a ball low in front, further than the feet got (`from` to `full`, under `height`).
+   * `own`: some go to the floor for a ball another stays up for. From `down` up it ends on the floor: an AI player is on
+   * the pass until it is up again (`still`, `by`, s, in place of `afterPass`). Yours never is: press a way and you
+   * scramble up and go (being held there is what "feels like you're stuck" was, MatusGib, 2026-12-22).
+   *
+   * On film a digger's hands are on the floor 0.25 to 0.45 s after the touch, the hip or the chest 0.4 to 0.6 s, and he
+   * stands 1.3 to 1.9 s after it (Yamamoto, the Osaka Bluteon's own reels, frame by frame).
+   */
+  digFall: {
+    speed: [12, 21],
+    side: { from: 0.34, full: 0.58, near: 0.7, reach: 0.62, low: 0.3, height: [0.16, 0.34], run: 0.12 },
+    back: { height: [0.44, 0.68], high: 0.46, run: 0.15, off: [0.1, 0.22] },
+    front: { from: 0.3, full: 0.48, height: [0.14, 0.26], reach: 0.6, run: 0.1 },
+    own: 0.2,
+    least: 0.2,
+    down: 0.55,
+    still: 1.05,
+    by: 1.55,
+    /**
+     * A lunge is not taken back: the body goes on over the foot it reached with, `share` of the way out to the ball beyond
+     * `from` m, `most` m at most, over `time` s, unless the player goes somewhere else. A body knocked onto its heels stumbles
+     * `back` m, for all of a fall, and `away` m from a ball met beside it.
+     */
+    goOn: { from: 0.35, share: 0.7, most: 0.45, time: 0.5, back: 0.65, away: 0.35 },
+  },
+  /**
+   * The same out of a ball taken with the hands (`CONTACT.handsPass`), as film has it. It is never the ball that knocks a passer
+   * over here: it is where the weight was, because the hands only play a ball in front of the forehead and the feet did not get there:
+   * - back: the ball is `behind` where the hands want it (from none to all of it, body heights ahead of the feet), or the passer
+   *   is still on the way back (`run` for each m/s). Up at the hands' height he gets away with a step back (`tall` of it); one squatting for
+   *   a low ball (`low`, body heights) with the weight behind the feet sits down and rolls onto the back;
+   * - forward: a `short` ball coming down low: a knee on the floor (`knee`: never flat out), unless the run carries them on (`on` for each m/s).
+   *   One right `under` it (body heights) goes down to a knee as well, or squats: some do, some don't (`some`: the middle one goes half as far);
+   * - to a side: a low ball `wide` of the face: a side lunge, saved (`lunge`).
+   * Only going back does he end up on the floor: the other two are `saved` at most, just short of `digFall.down`.
+   */
+  handsFall: {
+    behind: [0.05, -0.17],
+    run: 0.24,
+    low: [1.04, 0.9],
+    tall: 0.62,
+    back: 0.85,
+    short: [0.17, 0.29],
+    knee: 0.5,
+    under: [0.94, 0.88],
+    some: 0.5,
+    on: 0.12,
+    wide: [0.14, 0.27],
+    lunge: 0.45,
+    saved: 0.54,
+    own: 0.12,
+  },
+  /**
    * A dive (at a ball the platform can't reach on foot; the player's is a double press,
    * `TIMING.doublePress`): the body goes hands-first along the floor at the speed the player runs
    * into it. From standing or slower than `diveSpeed` m/s the leg pushes it on at `divePush` m/s²
@@ -208,7 +285,7 @@ export const PLAYER = {
    * `diveDown` s after it starts, and the player is up again after `diveTime` s, or `diveGetUp` s
    * after a longer slide stops (`Athlete.diveUpT`), the last `diveGetUp` s of it pushing up off the
    * floor (then `landRecover` s more to be moving). With a run-up that is a ball about 2.5-3 m away
-   * dug off the floor (a sprawl or a pancake).
+   * dug off the floor (a sprawl; on one arm it is `pancake`).
    * Where the speeds come from: young goalkeepers leave the floor in a dive at 3.5-3.9 m/s
    * (doi.org/10.3390/s22197519), and elite ones, diving from standing, take about a second to a low
    * ball and are still under 1 m/s at the first leg's push (doi.org/10.3389/fspor.2019.00015). At
@@ -236,6 +313,47 @@ export const PLAYER = {
   diveDown: 0.3,
   diveTime: 1.5,
   diveGetUp: 0.6,
+  /**
+   * A pancake: a dive on one arm, for a ball just past both (`CONTACT.pancake`; src/game/pancake.ts). The hand goes flat on the
+   * floor under the ball and the ball bounces off the back of it. Reach comes from the body laid out long, so it is that, and no
+   * longer arm than the drawn one has:
+   *
+   * - `push` (m/s²), `drive`, `speed` (m/s): the leg drives the body on harder than into a dive on both arms, up to `drive` over the run,
+   *   or to `speed` from standing: "drive forward, not up". Our own numbers, chosen for the reach and not measured on anybody: with full
+   *   assist your hand gets a ball 0.2 to 0.5 m past the furthest a dive did (`CONTACT.diveOut.reach`) at a run, up to 0.2 m from standing
+   *   (goalkeepers leave the floor at 3.5-3.9 m/s from there, above: no more push than this; MatusGib, 2026-12-26: "plus a small portion of whatever the range is now for diving, because it's a fun animation"). A coach's
+   *   figure for what a pancake is worth is 15 to 30 cm.
+   * - `down`: the hand is flat on the floor this long (s) into it. Before that there is nothing to play the ball off. A body falls no faster.
+   * - `stays`: and it stays out there until this long (s) into it. Then it comes back beside the chest to push up: a lunge begun too early
+   *   is on its hands again when the ball comes down. `sweep`: a ball that changes its way is followed along the floor no quicker (m/s).
+   * - `shoulder` (at the start, laid out), `wide`: where the shoulder is ahead of the feet's point and out from the middle; `arm`, `near`:
+   *   from there to the middle of the hand at full stretch, and at the least (body heights).
+   * - `stretch`: the share of the arm a measured lunge uses. `across`, `out` (rad): how far the arm swings in past the head and out to its side.
+   * - `beside` (rad): a ball further than this to one side of the way the player goes is taken with that hand; any other with the better
+   *   hand. `line` (body heights): the body goes just past the ball on the other side, so it is in front of that shoulder.
+   * - `solve`: how the push is worked out: the tries it takes, and what counts as no difference (m).
+   * - `front` (body heights), `until` (s): the floor the fingertips take up ahead, as `diveBody.reach` and `until`.
+   */
+  pancake: {
+    push: 20,
+    drive: 2.4,
+    speed: 4.2,
+    down: 0.33,
+    stays: 0.6,
+    sweep: 5,
+    shoulder: [0.12, 0.36] as [number, number],
+    wide: 0.09,
+    arm: 0.4,
+    near: 0.2,
+    stretch: 0.96,
+    across: 0.3,
+    out: 0.9,
+    beside: 0.2,
+    line: 0.07,
+    solve: { tries: 12, near: 0.001 },
+    front: 0.84,
+    until: 0.9,
+  },
   /**
    * How much floor a diver's body takes up, as it is drawn (in body heights; measured on the drawn
    * dive for 1.82-2.04 m players at 0-6.5 m/s, ball played or not): the fingertips are up to `reach`

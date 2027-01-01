@@ -630,7 +630,7 @@ function controlsRig(input: FakeInput, part: object, step: () => void, panel: To
     tutorial: { active: false, teaching: false, serving: false, quiet: () => false, asksJump: () => false, stuck: () => false },
     settings: { sensitivity: 1, touchSensitivity: 1 },
     me: { state: 'ground', action: null, blockShape: null },
-    contact: { wantsSet: () => false },
+    contact: { wantsSet: () => false, wantsHands: () => false },
     mode: null,
     modeId: 'spike',
     position: 'OH',

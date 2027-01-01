@@ -468,9 +468,11 @@ export class AudioEngine {
     this.noiseBurst(t, 0.04 / rate, 1500 * rate, 1.2, 0.35, 'bandpass', 0.25);
   }
 
+  /** a ball on the forearms, `power` 0 (a free ball) to about 1.25 (a hard spike): a thump, deeper and louder the harder it is, with a slap of skin on the hard ones */
   pass(power: number, rate = 1): void {
     if (!this.ok) return;
     const t = this.ctx!.currentTime;
+    if (power > 0.7) this.noiseBurst(t, 0.028 / rate, 1700 * rate, 0.9, 0.5 * (power - 0.7), 'bandpass', 0.3);
     this.noiseBurst(t, 0.07 / rate, 700 * rate, 1.0, 0.5 * (0.6 + power * 0.4), 'bandpass', 0.3);
     this.tone(t, 150 * rate, 90 * rate, 0.09 / rate, 0.45 * (0.5 + power * 0.5), 'sine', 0.2);
   }

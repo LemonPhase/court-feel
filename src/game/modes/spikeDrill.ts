@@ -116,6 +116,8 @@ export class SpikeDrill extends Mode {
   earlyFor: unknown = null;
   /** opposing block (key B): off / single / double */
   blockLevel: BlockLevel = 0;
+  /** the setter gives every ball too tight (key T): tip it over the hands, or joust for it */
+  tight = false;
   private blockers: { a: Athlete; brain: BlockerBrain }[] = [];
   /** the block's shadow on their floor: where a straight ball from your contact cannot go */
   private shadow!: ShadowMark;
@@ -157,9 +159,14 @@ export class SpikeDrill extends Mode {
     this.place = spikePlaceFor(position, at);
   }
 
-  /** the lane of the current set call */
+  /** the lane of the current set call (with tight sets on, its ball comes down on top of the net) */
   private get lane(): AttackLane {
-    return this.play?.lane ?? laneFor(this.position, 1);
+    const lane = this.play?.lane ?? laneFor(this.position, 1);
+    return this.tightNow ? { ...lane, z: SPIKE_DRILL.tight } : lane;
+  }
+  /** tight sets are for the net: a back-row attack keeps its own */
+  private get tightNow(): boolean {
+    return this.tight && !this.back;
   }
 
   private setTitle(): void {
@@ -172,7 +179,7 @@ export class SpikeDrill extends Mode {
     const p = this.place;
     const own = p?.at === spikePlaceFor(this.position)?.at;
     const where = !p || own ? '' : `at ${p.at}, ${PLACES[p.at - 1]} · `;
-    this.g.hud.setTitle('Spike Drill · ' + where + this.lane.label + block);
+    this.g.hud.setTitle('Spike Drill · ' + where + this.lane.label + block + (this.tightNow ? ' · tight sets' : ''));
   }
 
   courtPlace(): number | null {
@@ -226,6 +233,21 @@ export class SpikeDrill extends Mode {
   /** B: cycle the opposing block off → single → double (the 3 is how many levels there are, not a number to tune) */
   cycleBlock(): void {
     this.setBlock(((this.blockLevel + 1) % 3) as BlockLevel);
+  }
+
+  /** T: every set tight on the net, with a blocker up for it, or the sets as they were */
+  toggleTight(): void {
+    if (this.back) {
+      this.g.hud.message('Front row only · a set on top of the net is no ball for the back row', SPIKE_DRILL.say.row);
+      return;
+    }
+    this.tight = !this.tight;
+    if (this.tight && this.blockLevel === 0) this.setBlock(1);
+    this.setTitle();
+    this.g.hud.message(
+      this.tight ? `Tight sets: ${kbd('LMB')} + ${kbd('RMB')} on the ball to joust` : 'Tight sets off',
+      SPIKE_DRILL.say.block,
+    );
   }
 
   setBlock(level: BlockLevel): void {
@@ -397,7 +419,10 @@ export class SpikeDrill extends Mode {
       b.call = () => {
         // a quick meets you at the top of your jump if you went with the setter's touch
         const play = this.play;
-        if (play?.inFront !== undefined) return quickSetFor(me, this.g.simTime, this.g.ball.pos, undefined, play.inFront);
+        if (play?.inFront !== undefined) {
+          const q = quickSetFor(me, this.g.simTime, this.g.ball.pos, undefined, play.inFront);
+          return this.tightNow ? { ...q, target: { ...q.target, z: SPIKE_DRILL.tight } } : q;
+        }
         const target = this.lane;
         const y = attackHeight(me);
         return { target: { x: target.x, y, z: target.z }, apex: y + target.apexAbove, hitter: me };
@@ -462,10 +487,10 @@ export class SpikeDrill extends Mode {
   hint(): string {
     const me = this.g.me;
     if (me.state === 'air' || me.action?.kind === 'windup')
-      return `hold ${kbd('LMB')} = wind up (longer = harder) · release = hit · tap = tip &nbsp; aim with the mouse`;
+      return `hold ${kbd('LMB')} = wind up (longer = harder) · release = hit · tap = tip · twice = roll shot · ${kbd('LMB')}+${kbd('RMB')} = joust`;
     if (me.state === 'load') return `release ${kbd('Space')} to jump`;
     const calls = this.plays ? ` · ${kbd('1')}-${kbd(String(this.plays.length))} route · ${kbd('C')} routes` : '';
-    const block = ` · ${kbd('B')} block: ${BLOCK_NAMES[this.blockLevel]}`;
+    const block = ` · ${kbd('B')} block: ${BLOCK_NAMES[this.blockLevel]}${this.back ? '' : ` · ${kbd('T')} tight sets`}`;
     const row = this.routes()?.row ? ` · ${kbd('G')} back row` : '';
     if (this.back)
       return `${kbd('Shift')}+${kbd('W')} approach · ${kbd('Space')} plant behind the 3 m line${calls} · ${kbd('G')} front row${block} · ${kbd('N')} reset rep`;
@@ -656,6 +681,7 @@ export class SpikeDrill extends Mode {
     if (this.g.tutorial.active) {
       if (this.plays) for (let i = 0; i < this.plays.length; i++) this.g.keyPressed('Digit' + (i + 1));
       this.g.keyPressed('KeyB');
+      this.g.keyPressed('KeyT');
       this.g.keyPressed('KeyG');
       return;
     }
@@ -663,6 +689,7 @@ export class SpikeDrill extends Mode {
       for (let i = 0; i < this.plays.length; i++) if (this.g.keyPressed('Digit' + (i + 1))) this.selectCall(i);
     }
     if (this.g.keyPressed('KeyB')) this.cycleBlock();
+    if (this.g.keyPressed('KeyT')) this.toggleTight();
     if (this.g.keyPressed('KeyG')) this.toggleRow();
   }
 
@@ -673,7 +700,7 @@ export class SpikeDrill extends Mode {
     let apex: number;
     if (this.position === 'S') {
       // pass straight to the setter's attack spot
-      const lane = laneFor('S', 1);
+      const lane = this.lane;
       const y = attackHeight(g.me);
       target = { x: lane.x, y, z: lane.z };
       apex = y + lane.apexAbove + SPIKE_DRILL.feed.setterApexAbove;
@@ -697,8 +724,11 @@ export class SpikeDrill extends Mode {
     this.userTouched = true;
     this.lastGrade = ev;
     if (ev.grade) this.g.tutorial.noteContact(ev.grade, ev.note ?? '');
+    // (the referee's whistle: the rep is over)
+    if (ev.fault === 'lift' && this.phase === 'live') this.endRep(null);
+    if (this.phase !== 'live') return;
     // the referee's call of a Match (`Match.faultOf`), made as it is there: at the hit
-    if (this.phase !== 'live' || !this.back || (ev.kind !== 'spike' && ev.kind !== 'tip') || ev.grade === 'Miss') return;
+    if (!this.back || (ev.kind !== 'spike' && ev.kind !== 'tip') || ev.grade === 'Miss') return;
     if (!whollyAbove(ev.point.y, this.g.env.netTop) || !fromFrontZone(ev.athlete)) return;
     this.foul = true;
     this.endRep(null);
@@ -744,34 +774,32 @@ export class SpikeDrill extends Mode {
     let tooled = false;
     if (this.foul) label = 'BACK-ROW ATTACK';
     else if (ev && ev.grade !== 'Miss' && blockTouch) {
-      if (o && o.kind === 'in' && o.side === 1) label = 'BLOCKED';
+      if (o && o.kind === 'in' && o.side === 1) label = lt.joust ? 'JOUST LOST' : 'BLOCKED';
       else {
         tooled = true;
         pts += (ev.grade === 'Perfect' ? P.perfect : ev.grade === 'Good' ? P.good : P.other) + P.tooled;
         label = 'TOOLED';
       }
     } else if (ev && ev.grade !== 'Miss') {
-      const gradePts = ev.grade === 'Perfect' ? P.perfect : ev.grade === 'Good' ? P.good : P.other;
-      pts += gradePts;
-      // (3.6: m/s to km/h, not a number to tune)
-      const kmh = ev.speed * 3.6;
-      pts += Math.max(0, Math.round(kmh - P.speedOver));
-      if (o) {
-        label = outcomeLabel(o, 1);
-        if (o.kind === 'in' && o.side === -1) {
-          pts += P.kill;
-          const z = this.zone;
-          const inZone = o.x >= z.x0 - R && o.x <= z.x1 + R && o.z >= z.z0 - R && o.z <= z.z1 + R;
-          if (inZone) {
-            pts += P.onTarget;
-            label = 'KILL · ON TARGET';
-          } else label = 'KILL';
-          good = ev.grade === 'Perfect' || ev.grade === 'Good';
-        }
+      if (o) label = outcomeLabel(o, 1);
+      // only a kill scores: into the net, out or off an antenna is their point, and a rep that ran
+      // out of time with your ball uncalled won nothing (`SPIKE_DRILL.points`)
+      if (o && o.kind === 'in' && o.side === -1) {
+        pts += ev.grade === 'Perfect' ? P.perfect : ev.grade === 'Good' ? P.good : P.other;
+        // (3.6: m/s to km/h, not a number to tune)
+        const kmh = ev.speed * 3.6;
+        pts += Math.max(0, Math.round(kmh - P.speedOver)) + P.kill;
+        const z = this.zone;
+        const inZone = o.x >= z.x0 - R && o.x <= z.x1 + R && o.z >= z.z0 - R && o.z <= z.z1 + R;
+        if (inZone) {
+          pts += P.onTarget;
+          label = 'KILL · ON TARGET';
+        } else label = lt?.joust ? 'JOUST WON' : 'KILL';
+        good = ev.grade === 'Perfect' || ev.grade === 'Good';
       }
     } else if (ev || this.whiffed) {
-      // (`ev` here is a set held too long, a lift: a swing that met nothing is `whiffed`)
-      label = 'WHIFF';
+      // (`ev` here is a lift, of a joust or a set held too long: a swing that met nothing is `whiffed`)
+      label = ev ? 'LIFT' : 'WHIFF';
     }
     this.score += pts;
     if (!tooled) this.bumpStreak(good);

@@ -67,7 +67,9 @@ jobs:
     # the name predates the lint and format steps; it is kept so an existing required-check rule keeps matching
     name: Typecheck, test, build
     runs-on: ubuntu-latest
-    timeout-minutes: 25
+    # a pull request that changes many test files runs each of them again on the base's code: the whole animation
+    # stack in one (#242, 59 test files) was cut off at 25 with that step still going
+    timeout-minutes: 45
     permissions:
       contents: read
       # the steps that judge by the title and the description read them as they are now

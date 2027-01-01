@@ -18,6 +18,7 @@ import {
   type Settings,
 } from '../config';
 import { sanitizeBodies } from '../game/body';
+import { sanitizeHitStyles } from '../character/hitCast';
 import { clamp } from '../core/mathx';
 
 const KEY = 'courtfeel.settings.v1';
@@ -51,6 +52,7 @@ export const VALIDATED_KEYS: readonly (keyof Settings)[] = [
   'touchControls',
   'bodies',
   'hand',
+  'hitStyles',
   'setLevel',
   'level',
   'venue',
@@ -71,8 +73,8 @@ export function systemPrefersReducedMotion(): boolean {
 
 /** first-visit defaults: a player whose OS asks for reduced motion starts without camera shake and automatic replays */
 export function defaultSettings(prefersReducedMotion = false): Settings {
-  // fresh maps: the player's custom bodies and graphics picks are edited in place, never the shared default
-  const s = { ...DEFAULT_SETTINGS, bodies: {}, graphics: { ...DEFAULT_SETTINGS.graphics } };
+  // fresh maps: the player's custom bodies, graphics picks and ways of hitting are edited in place, never the shared default
+  const s = { ...DEFAULT_SETTINGS, bodies: {}, graphics: { ...DEFAULT_SETTINGS.graphics }, hitStyles: {} };
   if (prefersReducedMotion) {
     s.shake = 0;
     s.replays = false;
@@ -104,13 +106,14 @@ function sanitizeGraphics(raw: unknown, defaults: GraphicsPicks): GraphicsPicks 
  * known option); anything else falls back to the default. Unknown keys are dropped.
  */
 export function sanitizeSettings(raw: unknown, defaults: Settings = DEFAULT_SETTINGS): Settings {
-  // custom bodies and graphics picks: known ones only, always a fresh object (never the shared default)
+  // custom bodies, graphics picks and ways of hitting: known ones only, always a fresh object (never the shared default)
   const valid = !!raw && typeof raw === 'object' && !Array.isArray(raw);
   const own = (valid ? raw : {}) as Record<string, unknown>;
   const out: Settings = {
     ...defaults,
     bodies: sanitizeBodies(own.bodies),
     graphics: sanitizeGraphics(own.graphics, defaults.graphics),
+    hitStyles: sanitizeHitStyles(own.hitStyles),
   };
   if (!valid) return out;
   const src = raw as Record<string, unknown>;
