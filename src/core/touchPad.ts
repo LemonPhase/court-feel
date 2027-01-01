@@ -59,6 +59,8 @@ export type SlideWay = 'left' | 'right' | 'up' | 'down';
 export interface PadContext {
   /** the athlete is loading a jump or in the air */
   airborne(): boolean;
+  /** the player is on the closing steps of a block, the jump held (`BLOCK.close`): letting go is the plant, and the hands go up with it */
+  closing?(): boolean;
   /** the lesson's jump is still to be held (its clock waits for it, in the load too): JUMP stays JUMP */
   asksJump(): boolean;
   /** a hands-up press would play the ball rather than block: set it, or take their ball with the hands. It loads no jump */
@@ -246,7 +248,7 @@ export class TouchPad {
     }
     for (const c of p.codes) {
       // a block jump keeps the hands up until the feet are back on the floor (a jump set does not: letting go is the push)
-      if (c === 'Mouse2' && p.button === 'block' && !p.sets && this.ctx.airborne()) {
+      if (c === 'Mouse2' && p.button === 'block' && !p.sets && this.goingUp()) {
         this.blockLatched = true;
         continue;
       }
@@ -254,10 +256,15 @@ export class TouchPad {
     }
   }
 
+  /** in a jump, or on the steps into one that go up as the button is let go */
+  private goingUp(): boolean {
+    return this.ctx.airborne() || !!this.ctx.closing?.();
+  }
+
   /** once per frame: housekeeping for latched holds */
   frame(): void {
     for (const p of this.pointers.values()) if (p.button === 'block' && !p.sets) this.slide(p);
-    if (this.blockLatched && !this.ctx.airborne() && !this.isHeldByTouch('block')) {
+    if (this.blockLatched && !this.goingUp() && !this.isHeldByTouch('block')) {
       this.blockLatched = false;
       this.input.up('Mouse2');
     }

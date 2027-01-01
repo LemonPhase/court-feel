@@ -891,7 +891,8 @@ export class MiniRally extends Mode {
 
   /** the line when nothing more particular is on: at the net the blocker's, anywhere else the keys */
   protected restHint(calls: string): string {
-    if (Math.abs(this.g.me.pos.z) < MINI_RALLY.netHint) return `${kbd('RMB')} hands + ${kbd('Space')} block · ${kbd('V')} camera${calls}`;
+    if (Math.abs(this.g.me.pos.z) < MINI_RALLY.netHint)
+      return `${kbd('RMB')} hands + ${kbd('Space')} block (held on the move: run and close) · ${kbd('V')} camera${calls}`;
     return `${kbd('WASD')} move · ${kbd('E')} pass · ${kbd('LMB')} attack · ${kbd('RMB')} block/set/hands · ${kbd('X')} rewind · ${kbd('V')} camera${calls}`;
   }
 

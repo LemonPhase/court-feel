@@ -1,4 +1,4 @@
-import { ASSIST, CONTACT, COURT, PLAYER, SERVE, TIMING } from '../config';
+import { ASSIST, BLOCK, CONTACT, COURT, PLAYER, SERVE, TIMING } from '../config';
 import { clamp01, yawFromDir } from '../core/mathx';
 import { tossFor } from './contact';
 import { planDive } from './dive';
@@ -6,7 +6,9 @@ import { lungeAt, planPancake, type Lunge } from './pancake';
 import { driveRun, planServe, runStyle, tossHeight, type ServeRun } from './serveRun';
 import type { ServeKind } from '../config';
 import type { Athlete } from './athlete';
+import { closeWay } from './blockClose';
 import { SHAPE_KEYS, stepBlockShape, type BlockShape } from './blockShape';
+import type { BallEntity } from './ballEntity';
 import type { ContactSystem } from './contact';
 import type { Tutorial } from './tutorial';
 import type { UserController } from './userController';
@@ -23,7 +25,7 @@ export interface UserActionsHost {
   inputTime(): number;
   readonly me: Athlete;
   /** `active`: a ball is up */
-  readonly ball: { readonly active: boolean };
+  readonly ball: Pick<BallEntity, 'active' | 'inPlay' | 'lastTouch' | 'pos'>;
   readonly contact: ContactSystem;
   readonly user: UserController;
   readonly tutorial: Pick<Tutorial, 'ownsButtons' | 'quiet'>;
@@ -48,7 +50,10 @@ export class UserActions {
     // when its moment comes counts), so their edges do nothing there
     u.handlers.jump = () => {
       if (this.g.tutorial.ownsButtons() || this.running()) return true;
-      return this.g.me.jumpPress();
+      const { me, ball } = this.g;
+      // (on the move along the net, under a ball of theirs: a block's closing steps)
+      const way = closeWay(me, ball);
+      return way ? me.closePress(way) : me.jumpPress();
     };
     u.releaseHandlers.jump = () => {
       if (this.g.tutorial.ownsButtons() || this.running()) return;
@@ -318,6 +323,11 @@ export class UserActions {
     this.tellServe();
     this.dive();
     const me = g.me;
+    // (the way pressed just after the jump)
+    if (me.state === 'load' && !me.closed && me.loadT <= BLOCK.close.join && g.user.isHeld('jump') && !this.running()) {
+      const way = closeWay(me, g.ball);
+      if (way) me.closePress(way);
+    }
     if (me.isUser) me.sentHands = !me.action && me.state === 'ground' && g.contact.takesHands(me, me.sentHands);
     // AI brains resolve their own touches; this handles the user's held actions
     for (const a of [g.me]) {

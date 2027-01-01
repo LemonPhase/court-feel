@@ -417,6 +417,36 @@ export const BLOCK = {
   sweepIters: 10,
   stuffSpeed: 8,
   /**
+   * A player's close (the jump held while they move along the net under a ball on the other side:
+   * `closeWay`, src/game/blockClose.ts): a spike approach turned along the net. They run on, the hips
+   * opened into the crossover, then plant and go up. Your own blocks only: an AI blocker runs and
+   * plants as its brain says, with a hitter's plant.
+   * - The run is the body's own (`approachSpeed`, `accel`), turned into it: no side step's share
+   *   (`PLAYER.sideScale`) comes off it. That is quicker than measured blockers (3.0 m from a stand to the
+   *   plant in 1.1-1.2 s, Ficklin et al. 2014, women; a middle here takes 0.8 s), and it is bent on purpose:
+   *   the game's high ball is hit 1.26 s after the setter's touch, and 3.7 m of net at the measured speed
+   *   could not be closed on it by anybody. It is the speed they already run at, not a new one.
+   * - Letting go of the jump plants them and they are up `PLAYER.loadMin` s later, still flying: the plant
+   *   (`PLAYER.plantBrake`) has had no time to turn the run up. Letting go of the way they go plants them too, and
+   *   the jump, still held, is loaded for up to `plant` s, which is how long before the take-off a men's
+   *   player's last foot lands (film: `CHARACTER.blockRun`): a stand's load (`PLAYER.loadMax`) would be
+   *   too long for somebody already on the way down through the crossover (Wei et al. 2026).
+   * - `carry`: the share of the run the whole of that plant leaves them going along the net: 0.96 m/s off
+   *   a middle's run, and a swing block leaves the floor at 0.74 +- 0.24 m/s (Ficklin). Flying off the
+   *   shortest plant it is 2.6 m/s: a last gasp, as fast as the AI's late middle flies.
+   * - `longest` (s): with neither let go they plant by themselves. About what the steps of a three-step
+   *   close take at this speed, 3 m; from the read of a high ball, its last moment to plant.
+   * - `push`: the share of a full push along the net that is still going that way (a thumb on the stick).
+   * - `join` (s): the way pressed this soon after the jump is a close too. Two keys never go down
+   *   together, and the legs have not begun to push (our own estimate).
+   * What it costs: the arms swing with the run, so the hands start up only as they plant; flying, they go
+   * on by the ball with the body and come down a metre or two further on. Turned down: holding the
+   * jump as a fixed crossover and plant that goes up by itself (the jump's moment would be chosen half a second
+   * ahead, and a middle late to a pin could not go up early), and keeping the AI's plant, 1.8 m/s left
+   * however long it is held (nobody could come down straight).
+   */
+  close: { carry: 0.2, plant: 0.18, longest: 0.7, push: 0.35, join: 0.06 },
+  /**
    * A blocker who hits a tip down (the left button while blocking: `ContactSystem.startSlam`). The hands come over the ball
    * `arm` s after the press and are through `window` s after it: the ball is there in between, or it was for nothing. Only
    * a soft ball (up to `fast` m/s) they have just tipped, within `side` m of the hands along the net, up to `over` m above

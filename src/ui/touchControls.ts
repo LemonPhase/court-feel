@@ -485,7 +485,8 @@ export class TouchControls {
 
     const input = this.g.input;
     this.pad = new TouchPad(input, {
-      airborne: () => this.g.me.state === 'air' || this.g.me.state === 'load',
+      airborne: () => this.g.me.jumping,
+      closing: () => this.g.me.closing !== null,
       asksJump: () => this.g.tutorial.asksJump(),
       wantsSet: () => this.g.contact.wantsSet(this.g.me) || this.g.contact.wantsHands(this.g.me),
       blockKey: () => {
