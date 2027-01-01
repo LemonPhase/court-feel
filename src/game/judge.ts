@@ -1,5 +1,5 @@
 import { COURT } from '../config';
-import { R, type CollisionEvent } from '../physics/ball';
+import { footprint, R, type CollisionEvent } from '../physics/ball';
 import type { BallEntity, Touch } from './ballEntity';
 
 /**
@@ -32,6 +32,12 @@ interface Wide {
 /** the ball crosses the net's plane at `x` outside the crossing space: past an antenna, or past the net's end (no net to go under there) */
 export function crossesOutside(x: number): boolean {
   return Math.abs(x) > COURT.antennaX - R * 0.5 || Math.abs(x) > COURT.netHalfLength;
+}
+
+/** the ball comes down on the court: some part of what touches the floor is on it, the lines counted in (8.3, 8.4.1) */
+export function landsIn(e: Pick<CollisionEvent, 'x' | 'z' | 'impact'>): boolean {
+  const past = Math.hypot(Math.max(0, Math.abs(e.x) - COURT.halfWidth), Math.max(0, Math.abs(e.z) - COURT.halfLength));
+  return past <= footprint(e.impact);
 }
 
 /**
@@ -188,7 +194,7 @@ export class Judge {
           break;
         }
         if (e.kind === 'floor') {
-          const inside = Math.abs(e.x) <= COURT.halfWidth && Math.abs(e.z) <= COURT.halfLength;
+          const inside = landsIn(e);
           const side: 1 | -1 = e.z >= 0 ? 1 : -1;
           // out wide, it is out wherever it lands; in the other court the reason is the antenna
           if (w) res = this.make(inside ? 'outside-antenna' : 'out', e.x, e.z, w.team);

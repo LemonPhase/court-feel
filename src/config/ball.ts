@@ -13,6 +13,8 @@
 export const BALL = {
   radius: 0.105,
   mass: 0.27,
+  /** the air in it, over the air outside (Pa): 0.30-0.325 kg/cm2 (FIVB 3.1). How flat the floor presses it (`footprint`) */
+  pressure: 30600,
   gravity: 9.81,
   airDensity: 1.2,
   /** drag coefficient. Real volleyballs sit ~0.2-0.3 at spike Reynolds numbers: they are past the drag crisis, so not the 0.47 of a smooth sphere */

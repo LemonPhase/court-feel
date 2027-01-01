@@ -322,6 +322,16 @@ function emit(events: CollisionEvent[] | undefined, kind: CollisionKind, p: V3, 
   if (events) events.push({ kind, x: p.x, y: p.y, z: p.z, impact });
 }
 
+/**
+ * How far (m) from under its middle the ball touches the floor as it comes down at `vn` m/s: the air
+ * in it stops it, as a spring of 2 pi R times the pressure, so it is pressed flat over a circle. About
+ * 6 cm at 5 m/s and 8 cm at 10, the marks a video challenge shows.
+ */
+export function footprint(vn: number): number {
+  const pressed = Math.min(R, vn * Math.sqrt(BALL.mass / (2 * Math.PI * R * BALL.pressure)));
+  return Math.sqrt(pressed * (2 * R - pressed));
+}
+
 function collideFloor(s: BallState, h: number, events?: CollisionEvent[]): void {
   const { p, v, w } = s;
   if (p.y >= R) return;
