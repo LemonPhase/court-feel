@@ -106,18 +106,36 @@ export class Arena {
   private refStand: THREE.Group | null = null;
 
   /**
-   * A match's change of ends (docs/adr/0019). In the simulation each team keeps its half, so the
-   * hall is turned half a turn round the court's centre instead: `ends` 1 is how it is built, -1
-   * turned. To a player on the court that is the other end of the hall, exactly.
+   * A match's change of ends. In the simulation each team keeps its half: the home team plays on
+   * +z facing -z, and the camera, the formations, the autopilots and every "our side" test rest on
+   * that. So the hall is turned half a turn round the court's centre instead: `ends` 1 is how it is
+   * built, -1 turned. To a player on the court that is the other end of the hall, exactly: a
+   * half-turn about the vertical is a rotation, not a mirror, so left stays left. Turned down:
+   * moving the home team to -z. It changes nothing a player can see that the turn does not, and it
+   * would put a sign on every one of those places for the sake of a number nobody looks at.
    *
    * Everything that stands in the hall is in `group` and turns with it: the stands and the crowd,
-   * the boards, the lights and their shadows. Three things need more:
+   * the boards, the lights and their shadows, and the one camera that stands in the hall, the
+   * whole-point replay's. Anything new that stands in the hall goes in `group`; anything drawn
+   * about the lens or outside the group needs its own line here. Three things need more:
    * - the net, the posts and the antennae are the same from both ends, and their shaders read the
    *   court's own coordinates (`netPress`, the net's top, the antennae): `netGroup` is turned back,
    *   so it does not move, and only the referee's stand in it changes sides;
    * - the sky and the stars are drawn about the lens and take no turn from the group: their
    *   geometry is turned;
    * - the light the surfaces mirror (`scene.environment`) is the scene's: it is turned there.
+   *
+   * The play meets two places in the hall that are not the same from both ends: the side of the
+   * benches, where the player who is off stands, and the referee's stand, which is solid (a body
+   * goes round it, a dive stops short of it, the way round a post is longer on its side). So the
+   * match knows the ends (`Match.ends`) and tells the simulation which post the stand is by
+   * (`Simulation.refSide`) in the same breath as it sends `changeEnds`: the stand a player runs
+   * into is the one on the screen. A replay of a point played before a change of ends, watched
+   * after it, shows the hall as it stands now: the replay records the athletes and the ball, not
+   * the hall. A drill that is not a match finds the hall as it was built: the match turns it back
+   * when it is torn down. tests/match.test.ts holds the benches, the stand and the turn back (on
+   * leaving the match, and on a flashback across a change of ends); tests/underNet.test.ts and
+   * tests/diveRoom.test.ts hold the stand solid by the other post and nothing where it stood.
    */
   setEnds(ends: 1 | -1): void {
     if (ends === this.ends) return;

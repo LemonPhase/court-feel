@@ -4,7 +4,7 @@ import type { RigDims } from '../game/proportions';
 
 /**
  * The room an arm has beside its own body (`CHARACTER.room`): the legs and the trunk as rounded rods, and how far an arm
- * that would go through one has to move to lie against it. Pure: only what is drawn (docs/adr/0008).
+ * that would go through one has to move to lie against it. Pure: only what is drawn.
  */
 
 type V = THREE.Vector3;

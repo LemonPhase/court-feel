@@ -1,7 +1,9 @@
 // The types of scripts/pull-request.rule.mjs, for the unit test that holds it
 // (tests/pullRequest.test.ts). The script is plain JavaScript so that CI can run it with node alone.
 
-/** the types a title may start with (AGENTS.md, Git) */
+/** what each type says of the change: the one list of them */
+export const TYPE_MEANS: Readonly<Record<string, string>>;
+/** the types a title may start with */
 export const TYPES: readonly string[];
 /** the types that may play differently from the branch they go into: a change the player notices */
 export const MAY_DIFFER: readonly string[];
@@ -24,6 +26,9 @@ export interface Asked {
 
 /** the title check: `failures` is empty when the title starts with a known type */
 export function titled(asked: Asked): { type: string | null; failures: string[] };
+
+/** the commit check: `failures` is empty when every commit's subject starts with a known type (a merge and a revert are left alone) */
+export function commitsTitled(asked: { subjects: readonly string[]; base?: string }): { untyped?: string[]; failures: string[] };
 
 /** how the comparison with the base ended: the same play, a difference, or no verdict (an error) */
 export type Outcome = 'same' | 'differs' | 'unfinished';

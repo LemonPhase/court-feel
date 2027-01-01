@@ -1,5 +1,4 @@
-// Every pull request is compared with the branch it goes into, and only a feat or a fix may differ
-// (docs/verification.md).
+// Every pull request is compared with the branch it goes into, and only a feat or a fix may differ.
 //
 // Two rules that read a pull request's title, as pure functions (scripts/pull-request.rule.mjs):
 // the title starts with a known type, and a type that is meant to change nothing for the player
@@ -7,7 +6,18 @@
 // comparison (scripts/title-has-a-type.mjs, scripts/same-play-as-base.mjs), and these decide.
 import { describe, expect, it } from 'vitest';
 import trace from '../scripts/trace.mjs?raw';
-import { MAY_DIFFER, PHRASES, TYPES, compared, outcomeOf, rerunAfter, titled, typeOf } from '../scripts/pull-request.rule.mjs';
+import {
+  MAY_DIFFER,
+  PHRASES,
+  TYPE_MEANS,
+  TYPES,
+  commitsTitled,
+  compared,
+  outcomeOf,
+  rerunAfter,
+  titled,
+  typeOf,
+} from '../scripts/pull-request.rule.mjs';
 
 /** the id of the CI run a failure is printed in, and the pull request's number */
 const IN_CI = { runId: '45871704444', number: 144 };
@@ -15,7 +25,7 @@ const RERUN =
   /run the whole run again, `gh run rerun 45871704444`, or push a commit: editing a title starts no run, and every job has to read it as it is now, not only the one that failed\.$/;
 
 describe('the type a title starts with', () => {
-  it('is one of the eight AGENTS.md lists, before a colon, with or without an area', () => {
+  it('is one of the eight the rule lists, before a colon, with or without an area', () => {
     expect(TYPES).toEqual(['feat', 'fix', 'perf', 'refactor', 'test', 'docs', 'ci', 'chore']);
     for (const type of TYPES) {
       expect(typeOf(`${type}: what changes`)).toBe(type);
@@ -56,6 +66,8 @@ describe('a title starts with a known type', () => {
     expect(failures).toHaveLength(1);
     expect(failures[0]).toMatch(/^The title "Block: the ball comes off the hands the way it met them" does not start with a type\./);
     expect(failures[0]).toMatch(/one of feat, fix, perf, refactor, test, docs, ci or chore/);
+    // the failure says what each type is: no other page has to
+    for (const type of TYPES) expect(failures[0]).toContain(`${type} (${TYPE_MEANS[type]})`);
     expect(failures[0]).toMatch(/`gh pr edit 144 --title "<type>\(block\): the ball comes off the hands the way it met them"`/);
     expect(failures[0]).toMatch(RERUN);
   });
@@ -74,6 +86,42 @@ describe('a title starts with a known type', () => {
     const [failure] = titled({ title: 'Circle the block' }).failures;
     expect(failure).toMatch(/`gh pr edit <number> --title /);
     expect(failure).toMatch(/`gh run rerun <run id>`/);
+  });
+});
+
+describe("every commit's subject starts with a known type", () => {
+  it('passes when each does, with or without an area', () => {
+    expect(
+      commitsTitled({
+        subjects: ['fix(block): a late block is a late block', 'test(block): the hands at the hit', 'docs: the README says so'],
+      }).failures,
+    ).toEqual([]);
+  });
+
+  it('leaves alone what git writes by itself: a merge, a revert', () => {
+    const subjects = [
+      "Merge remote-tracking branch 'origin/main' into fix/late-block",
+      'Revert "fix(block): a late block is a late block"',
+      'Merge pull request #7 from a/b',
+    ];
+    expect(commitsTitled({ subjects }).failures).toEqual([]);
+  });
+
+  it('fails on one that does not, names each, and says how to reword them', () => {
+    const { failures, untyped } = commitsTitled({
+      subjects: ['fix(block): the hands', 'Replays: open on the server', 'wip'],
+      base: 'origin/main',
+    });
+    expect(untyped).toEqual(['Replays: open on the server', 'wip']);
+    expect(failures).toHaveLength(1);
+    expect(failures[0]).toMatch(/^2 commits have subjects that do not start with a type: "Replays: open on the server", "wip"\./);
+    expect(failures[0]).toContain('"<type>(replays): open on the server"');
+    expect(failures[0]).toContain(`refactor (${TYPE_MEANS.refactor})`);
+    expect(failures[0]).toMatch(/`git rebase -i origin\/main` and "reword", then push with `--force-with-lease`: that runs this again\.$/);
+  });
+
+  it('a type the rule does not list is no type', () => {
+    expect(commitsTitled({ subjects: ['style: tabs', 'feature: a serve'] }).untyped).toEqual(['style: tabs', 'feature: a serve']);
   });
 });
 

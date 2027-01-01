@@ -937,7 +937,7 @@ export class TeamPlayer implements Brain {
       this.metAt = tMet;
     }
   }
-  /** how this player plays: its team's level (docs/adr/0018) */
+  /** how this player plays: its team's level (src/core/level.ts) */
   private get ai(): AiTuning {
     return this.athlete.ai;
   }
@@ -1224,7 +1224,7 @@ export class TeamAI {
 
   /**
    * `ai`: how this team's AI players play (its level: `tuningFor`; a drill's team plays at `AI`,
-   * Pro). Every player added takes it (docs/adr/0018).
+   * Pro). Every player added takes it (src/core/level.ts says why).
    */
   constructor(
     public side: 1 | -1,

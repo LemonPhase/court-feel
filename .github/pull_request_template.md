@@ -20,7 +20,7 @@
 
 <!-- For a feat or a fix (CI reads this section then, and fails while only this comment is in it). Each behaviour the change adds or alters, the check that holds it and the one-line break that turned that check red:
 "The ball leaves the hands at the angle it met them: tests/blockHands.test.ts, red with the angle forced to 0."
-A check is a unit test, a trace run, an end-to-end check or a verify-court-feel feature file. For a change to the play, CI runs the changed tests against the code on main and wants one of them to fail there: `node scripts/red-on-base.mjs origin/main` says which do. -->
+A check is a unit test, a trace run or an end-to-end check. For a change to the play, CI runs the changed tests against the code on main and wants one of them to fail there: `node scripts/red-on-base.mjs origin/main` says which do. -->
 
 ## What no check holds
 
@@ -30,6 +30,6 @@ If a change to the play, or to what is shown and heard, comes with no check at a
 ## Checklist
 
 - [ ] README (and the start screen and in-game hints) updated if controls, modes, settings or config sections changed
-- [ ] The reason for a call someone would argue about again is in a doc comment next to the code, or in `docs/adr/` if it has no place there
+- [ ] The reason for a call someone would argue about again is in a doc comment next to the code
 - [ ] Screenshots or a clip for anything visible, and `docs/screenshots/` retaken if one of those moments changed
 - [ ] CREDITS.md updated if an asset or library was added

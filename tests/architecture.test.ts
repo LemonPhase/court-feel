@@ -16,7 +16,7 @@ import {
   type Layer,
 } from './architecture.scan';
 
-// The shape of the code (docs/adr/0010): the simulation runs on its own, and every import points
+// The shape of the code: the simulation runs on its own, and every import points
 // down. The code is on its way there. What still breaks the rule is listed by name in
 // architecture.known.ts, and these tests hold both sides: nothing new may break it, and an entry
 // that has been fixed must leave the list.

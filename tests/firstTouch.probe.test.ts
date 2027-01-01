@@ -21,6 +21,8 @@ const SECONDS = Number(process.env.PROBE_SECONDS ?? 1800);
 const SEEDS = (process.env.PROBE_SEEDS ?? '1,2,3,4').split(',').map(Number);
 const MIX = process.env.PROBE_SERVES === 'mix';
 
+// It holds nothing and takes minutes, so `npm test` passes it by: no test is skipped to get CI green.
+// eslint-disable-next-line no-restricted-syntax
 describe.skipIf(!process.env.PROBE)('first touch probe', () => {
   it('measures', () => {
     const recv: Record<string, Record<string, number>> = {};

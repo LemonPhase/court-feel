@@ -25,7 +25,7 @@ import type { ServeHand } from './serveMotion';
  * A spike as the body does it, from the first step of the run-up to walking on after the landing
  * (`HIT_FORM`), in the way of one hitter (`HitStyle`). Made as a serve is (serveMotion.ts): every pose
  * belongs to a moment the simulation has, or will have, and the steps are counted back from the plant.
- * Drawn only (docs/adr/0008).
+ * Drawn only.
  */
 
 /** the cue is said every step: older than this (s), it is over */

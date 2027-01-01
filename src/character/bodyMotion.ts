@@ -7,7 +7,7 @@ import { dimsFor, type RigDims } from '../game/proportions';
 /**
  * What a serve (serveMotion.ts) and a spike (hitMotion.ts) have in common: a pose kept as joint angles
  * between keys that belong to moments of the play, feet that stay where they stand and roll on their heel
- * or their ball, and the way both are put on the body. Drawn only (docs/adr/0008).
+ * or their ball, and the way both are put on the body. Drawn only.
  */
 
 export const RAD = Math.PI / 180;

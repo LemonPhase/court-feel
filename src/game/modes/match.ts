@@ -88,8 +88,8 @@ class Off implements Brain {
  * a back-row player attacking from the front zone or blocking, the libero attacking, a foot fault,
  * the server's eight seconds) and the score.
  *
- * Changing ends: in the simulation the home team stays on +z (the rule of the frame: AGENTS.md),
- * and the hall is turned round the court (`changeEnds`, docs/adr/0019). What is not called: a net
+ * Changing ends: in the simulation the home team stays on +z (the rule of the frame: src/config/index.ts),
+ * and the hall is turned round the court (`changeEnds`; `setEnds` in src/world/arena.ts says why). What is not called: a net
  * touch by a player (no mode calls it yet).
  */
 export class Match extends MiniRally {

@@ -5,7 +5,7 @@ import { Pace, slowTarget, type PaceFacts } from '../src/app/pace';
 import { forAll } from './forAll';
 
 // How fast the play runs: every slow-down the game has, in one place. A shared session has none of
-// them (docs/adr/0011), so what is tested here is also the list of what a host has to leave out.
+// them, so what is tested here is also the list of what a host has to leave out.
 
 const FRAME = 1 / 60;
 const PLAIN: PaceFacts = { wheelOpen: false, swing: null, set: null, lesson: { scale: 1, snap: false } };

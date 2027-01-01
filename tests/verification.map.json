@@ -1,7 +1,7 @@
 {
   "about": [
     "What holds each thing a player can choose, and each section of config. tests/verification.map.test.ts fails when something that exists is missing here, when a check named here does not exist, and when an entry names no check and gives no reason.",
-    "An entry says: \"unit\", unit test files by name (gameplay is tests/gameplay.test.ts); \"trace\", runs of the trace by the name it prints (scripts/trace.mjs); \"e2e\", a drill run of the end-to-end run (serve_OH_call2) or one of its phases (drills, keys, touch, probes, soak, perf, screenshots); \"skill\", verify-court-feel feature files, which are recipes run by hand and not checks; \"manual\", what no check holds and what a person looks for; \"note\", anything a reader should know about the checks named.",
+    "An entry says: \"unit\", unit test files by name (gameplay is tests/gameplay.test.ts); \"trace\", runs of the trace by the name it prints (scripts/trace.mjs); \"e2e\", a drill run of the end-to-end run (serve_OH_call2) or one of its phases (drills, keys, touch, probes, soak, perf, screenshots); \"manual\", what no check holds and what a person looks for; \"note\", anything a reader should know about the checks named.",
     "Name a check when it would notice the thing going wrong, not when it only passes it by. An entry can name checks and still say \"manual\": the checks hold part of it.",
     "For a drill, the checks named are the ones that play it: their names say so. For a drill played as a position, a trace run is named only beside a count: how often the player's own athlete touches the ball in it, read from a recording. A run in which it never does is no check of the pair by itself (the Mini Rally as an opposite has such a run, and says \"manual\"). The unit tests named for a pair play the drill's own half, in most of them with the player standing still.",
     "For a section of config, the first fill was measured on main at 298c73e (2026-11-26): the unit tests named went red when every number of the section moved by 20%, and the trace run named is the first one the comparison showed to differ when they moved by 2%. More runs may differ: the comparison explains only the first.",
@@ -47,7 +47,6 @@
         "spike_OPP_at1_call2",
         "keys"
       ],
-      "skill": ["spike-drill"],
       "note": "The \"keys\" phase of the end-to-end run plays the walk back between reps: not back in time, and the stick taken."
     },
     "block": {
@@ -78,8 +77,7 @@
     "serve": {
       "unit": ["drills", "outWide", "playerServe"],
       "trace": ["serve/OH/good", "keys/serve/OH/busy keys"],
-      "e2e": ["serve_OH", "serve_OH_call2", "serve_OH_call3"],
-      "skill": ["serve-drill"]
+      "e2e": ["serve_OH", "serve_OH_call2", "serve_OH_call3"]
     },
     "rally": {
       "unit": ["drills", "deadBall", "predictionReads", "rallyWheel", "replay", "teamDefence"],
@@ -93,14 +91,12 @@
         "keys/rally/L/runs off and keeps jumping when walked back"
       ],
       "e2e": ["rally_MB", "rally_L", "keys"],
-      "skill": ["mini-rally"],
       "note": "The \"keys\" phase of the end-to-end run plays a libero who is not back on their spot in time."
     },
     "match": {
       "unit": ["drills", "match", "matchScore", "rotation", "matchStats", "matchEnd", "dump"],
       "trace": ["match/OH/good", "match/OPP/good", "match/MB/good", "match/S/good", "match/L/good"],
       "e2e": ["match_OH", "match_S", "drills"],
-      "skill": ["match"],
       "manual": "No check plays a set through to 25 by rallies: the unit tests award the points to reach a set's end, and the end-to-end run starts from set point. No check plays the deciding set's change of ends at 8 in the app, or a serve by a person's own hands in a match (the autopilot tosses and hits through the same keys). A person plays one set as an outside: serves when the title says \"at 1\", plays the back row after it, sees the libero come on for the middle, and after the set stands at the other end of the hall. No check holds how often a dump scores against their six in a match (the pull request has the measured rates): a person plays the setter, dumps the first tight pass in the front row and then every ball, and sees the first one fall and the later ones dug or blocked. No check plays a whole match to its end screen by rallies or looks at the screen: a person plays a one-set match to the end, reads the tiles against what they did (a kill they remember is a kill, a shanked pass is in the pass's count), and reads the screen on a phone held upright and sideways.",
       "note": "matchScore holds the score by the rules (25 with two clear, 15 in the deciding set, the toss, the change of ends) and rotation the order (who serves, who is in the front row, the libero's replacements, the order at the serve in every formation). match plays the drill: the seating in every rotation, your serve and its eight seconds, the receivers' order at the serve as a fault of the player's, the back row's faults, a set's end. The \"drills\" phase of the end-to-end run has the autopilot serve, ends a set and checks that the hall is turned and turned back. matchStats holds the player's own numbers of a match (what is a kill, an ace, a pass's rating, a dig, a stuff, a GREEN set, and the timing of every touch) by playing the points, that the end is announced once and three seconds after the last point, and the rule for what to work on next; matchEnd holds what the end screen says of a report: who won at every length, the tiles of each position and the words of each. The \"drills\" phase also plays a one-set match to its last point: the end screen comes up with the result, and PLAY AGAIN (a click) and N (a key) each start another. dump holds the setter's dump in the front row: one hand at the top of the jump and the two-hand push from the floor, their middle going up with a setter they have seen dump, an unexpected one seen late, and the end screen's count of it. match also holds the Mini Rally's flashback (X) in a match: a point taken back takes the score, the rotations, who is off, the pins swapped and the player's numbers with it, a change of ends turns the hall back, and a new match starts with nothing on the tape."
     }
@@ -298,21 +294,18 @@
       "unit": ["float", "playerServe"],
       "trace": ["serve/OH/good", "lesson/float", "keys/lesson/float"],
       "e2e": ["serve_OH"],
-      "skill": ["serve-drill", "serve-lessons"],
       "note": "The trace's Serve Drill run serves the float only: its autopilot never picks another serve."
     },
     "jumpFloat": {
       "unit": ["playerServe"],
       "trace": ["lesson/jumpFloat", "keys/lesson/jumpFloat/the rep started again"],
       "e2e": ["serve_OH_call2"],
-      "skill": ["serve-drill", "serve-lessons"],
       "manual": "In the trace it is served only in its lesson, by scripted hands that are not good ones. How the serve feels with a real toss, run and swing is a person's."
     },
     "jump": {
       "unit": ["playerServe"],
       "trace": ["lesson/jump", "keys/lesson/jump/the rep started again"],
       "e2e": ["serve_OH_call3"],
-      "skill": ["serve-drill", "serve-lessons"],
       "manual": "In the trace it is served only in its lesson, by scripted hands that are not good ones. How the serve feels with a real toss, run and swing is a person's."
     }
   },
@@ -325,31 +318,26 @@
     },
     "float": {
       "unit": ["serveLesson"],
-      "trace": ["lesson/float", "keys/lesson/float"],
-      "skill": ["serve-lessons"]
+      "trace": ["lesson/float", "keys/lesson/float"]
     },
     "jumpFloat": {
       "unit": ["serveLesson"],
       "trace": ["lesson/jumpFloat", "keys/lesson/jumpFloat/the rep started again"],
-      "skill": ["serve-lessons"],
       "note": "The scripted hands get to the last rep of this lesson, not to its end."
     },
     "jump": {
       "unit": ["serveLesson"],
       "trace": ["lesson/jump", "keys/lesson/jump/the rep started again"],
-      "skill": ["serve-lessons"],
       "note": "The scripted hands get to the last rep of this lesson, not to its end."
     }
   },
   "setting": {
     "sensitivity": {
       "trace": ["keys/spike/OH/runs off, keeps jumping and looks away when walked back"],
-      "skill": ["pause-settings", "touch-controls"],
       "note": "Measured: with its default changed (1.0 to (1.0) * 0.6), this is the first run of the trace to play differently."
     },
     "fov": {
       "trace": ["free/OH/good"],
-      "skill": ["pause-settings"],
       "note": "Measured: with its default changed (CAMERA.fov to (CAMERA.fov) * 0.6), this is the first run of the trace that is drawn or shown differently (the play is the same)."
     },
     "touchFov": {
@@ -366,7 +354,6 @@
     "womenNet": {
       "unit": ["physics"],
       "trace": ["spike/OPP/sloppy"],
-      "skill": ["pause-settings"],
       "manual": "No run plays on the women's net: every run is on the men's. A person switches it, looks at the net and hits a ball that clears 2.24 m and not 2.43 m.",
       "note": "The unit test holds what the lower net lets over, with the height handed to the ball. Measured: with its default changed (false to true), this is the first run of the trace to play differently."
     },
@@ -449,24 +436,20 @@
     "replays": {
       "unit": ["attempt", "replay"],
       "e2e": ["screenshots"],
-      "skill": ["pause-settings", "spike-drill"],
       "manual": "A replay watched to its end, and how it looks: the trace switches replays off in every run, and the end-to-end run only sees that a Perfect spike starts one.",
       "note": "The unit tests hold the recorder and what R replays."
     },
     "shake": {
       "unit": ["gameplay"],
       "trace": ["free/OH/good"],
-      "skill": ["pause-settings"],
       "note": "Measured: with its default changed (1.0 to (1.0) * 0.6), this is the first run of the trace that is drawn or shown differently (the play is the same)."
     },
     "volume": {
-      "skill": ["pause-settings"],
       "manual": "Sound: nothing in CI can hear it. Its stored value is validated (settings). A person listens at 0, at the default and at 1."
     },
     "firstPerson": {
       "unit": ["intent"],
       "e2e": ["screenshots"],
-      "skill": ["pause-settings", "spike-drill", "start-screen"],
       "manual": "What first person looks like, and aiming with the view: the end-to-end run takes screenshots of it and compares them with nothing.",
       "note": "The trace sets third person in every run. The end-to-end run spikes in first person, and the unit test holds that the view a player has chosen reaches the simulation with their hands."
     },
@@ -477,7 +460,6 @@
       "unit": ["touch"],
       "trace": ["free/OH/good"],
       "e2e": ["touch"],
-      "skill": ["quick-start-links", "touch-controls"],
       "manual": "A real phone: thumbs, heat, frame rate. The end-to-end run sends synthetic touches to an emulated screen.",
       "note": "Measured: with its default changed ('auto' to 'on'), this is the first run of the trace that is drawn or shown differently (the play is the same)."
     },
@@ -486,19 +468,16 @@
     },
     "bodies": {
       "unit": ["gameplay"],
-      "skill": ["pause-settings"],
       "manual": "A custom body in a drill: no run of the trace or of the end-to-end run plays with one. A person sets a height and a jump in the Athlete sheet and sees the athlete and its reach change.",
       "note": "The unit test holds what a custom body does: the jump, the reach, the spike power, and that stored values are clamped. A changed default could not be measured against the trace: a stored body replaces the default whole."
     },
     "venue": {
       "trace": ["lesson/jump"],
-      "skill": ["pause-settings", "quick-start-links", "start-screen"],
       "note": "What each venue is held by is under \"venue\". Measured: with its default changed ('hall' to 'seaside'), this is the first run of the trace that is drawn or shown differently (the play is the same)."
     },
     "hand": {
       "unit": ["gameplay"],
       "trace": ["free/OH/good"],
-      "skill": ["mini-rally", "pause-settings", "quick-start-links", "serve-drill", "serve-lessons", "spike-drill", "start-screen"],
       "note": "The unit test holds the left-handed player: the contact point, the toss, the plant and the wind-up mirror. Measured: with its default changed ('right' to 'left'), this is the first run of the trace to play differently."
     },
     "hitStyles": {
@@ -508,29 +487,24 @@
     "level": {
       "unit": ["levels", "levels.league", "levels.quicks", "levels.triple", "settings", "setting"],
       "trace": ["rally/OH/good"],
-      "skill": ["mini-rally", "match", "quick-start-links", "start-screen"],
       "note": "The level of play of the Mini Rally and the Match, for both teams. The unit tests hold the levels table, each team's own tuning and the league facts from seeded all-AI rallies; `npm run levels` prints the level card. The match's unit tests and its trace runs play at the level a new player starts at (Club, `DEFAULT_SETTINGS.level`). Every other drill plays the AI as Pro."
     },
     "graphics": {
       "unit": ["graphics", "settings", "bodyDetail"],
-      "skill": ["pause-settings"],
       "manual": "The unit tests hold that a level is a preset of the sections, that one section changes only its own part of the picture, and that an old save is read. Nothing looks at the picture: pick each section's lowest choice with the rest on High and look."
     },
     "fpsLimit": {
       "unit": ["framePacer"],
-      "skill": ["pause-settings"],
       "manual": "The unit test holds which refreshes are drawn. How the play feels at each limit on a real screen, and how warm the machine gets, no check says."
     },
     "bestOf": {
       "unit": ["match"],
       "e2e": ["drills"],
-      "skill": ["match"],
       "manual": "Every run of the trace plays the default, one set. The end-to-end run plays the first set of a best of three; no check plays a best of five or a deciding set in the app. A person picks Best of 3 under Play, and sees \"best of 3\" in the title and the sets on the score line.",
       "note": "The unit tests hold that the match is as long as the length picked, and, in matchScore, what each length means: how many sets win it and which set is the deciding one."
     },
     "perfMonitor": {
       "unit": ["frameStats", "settings"],
-      "skill": ["pause-settings"],
       "manual": "The unit tests hold the numbers. No check reads them on a real screen: compare the frame rate with the browser's own, and see that the monitor covers nothing you play by."
     }
   },
@@ -566,22 +540,18 @@
     },
     "games": {
       "unit": ["settings"],
-      "skill": ["quick-start-links", "start-screen"],
       "manual": "No run plays here. The unit test holds only which venues have an open sky and which a silent crowd. A person looks at how it is drawn and lit and listens to its crowd."
     },
     "seaside": {
       "unit": ["settings"],
-      "skill": ["quick-start-links", "start-screen"],
       "manual": "No run plays here. The unit test holds only which venues have an open sky and which a silent crowd. A person looks at how it is drawn and lit and listens to its crowd; under an open sky the ball is predicted further, which no run plays either."
     },
     "afterhours": {
       "unit": ["settings"],
-      "skill": ["quick-start-links", "start-screen"],
       "manual": "No run plays here. The unit test holds only which venues have an open sky and which a silent crowd. A person looks at how it is drawn and lit and listens to its crowd."
     },
     "rooftop": {
       "unit": ["settings"],
-      "skill": ["quick-start-links", "start-screen"],
       "manual": "No run plays here. The unit test holds only which venues have an open sky and which a silent crowd. A person looks at how it is drawn and lit and listens to its crowd; under an open sky the ball is predicted further, which no run plays either."
     }
   },
@@ -779,17 +749,14 @@
     },
     "HIT_FORM": {
       "unit": ["hitMotion", "hitRunUp"],
-      "skill": ["spike-drill", "mini-rally"],
       "note": "Drawn only: the trace plays the same with it. Whether the hits look like people hitting is for a person to say."
     },
     "HIT_STYLES": {
       "unit": ["hitMotion", "hitRunUp"],
-      "skill": ["spike-drill", "mini-rally"],
       "note": "Drawn only. Off film of the hitters they are named for; which ones stay is for a person to pick."
     },
     "SERVE_FORM": {
       "unit": ["serveForm"],
-      "skill": ["serve-drill", "mini-rally"],
       "note": "Drawn only: the trace plays the same with it. Whether the techniques look like people serving is for a person to say."
     },
     "FX": {

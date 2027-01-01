@@ -33,7 +33,7 @@
 //
 // Last, for this checkout: every drill is played again from the hands the game logged the first
 // time (`Game.handsLog`: one intent a frame), with no autopilot and no key pressed, and has to give
-// the same play. That is the promise a second player rests on (docs/adr/0011): the play is decided
+// the same play. That is the promise a second player rests on: the play is decided
 // by where it starts and what the players' hands ask, and by nothing else.
 //
 // And one frame is painted, for this checkout: the Spike Drill with a double block on is stopped
@@ -44,7 +44,8 @@
 // (#108). Everything before this passes on that build, and this does not.
 //
 // What it does not cover: the menus, touch input, effects and sound, and of the rules for a person
-// the two no key can reach (docs/verification.md names them). First person is never played: every
+// the two no key can reach (the walk back giving way to feet something else is already moving, and
+// every seat being stepped: tests/seatRules.test.ts holds each on a bare seat). First person is never played: every
 // pass sets the camera to third person, so what a placement does to the first-person view (where a
 // walk back out of time leaves the eye) is not held. Of the picture itself it sees
 // that one frame of one drill, and only whether it is the same every time it is painted: not
@@ -54,7 +55,7 @@
 //
 // Nothing is stored in the repo. A feature that changes the play on purpose has nothing to
 // re-record: CI plays every pull request twice (`npm run trace`), and compares with main only a
-// `refactor`, which must change nothing (docs/adr/0010).
+// `refactor`, which must change nothing.
 //
 // TRACE_SECONDS sets the simulated seconds per drill (60), TRACE_DISPLAY_SECONDS those watched for the
 // display (30), TRACE_LESSON_SECONDS those of each lesson (75), TRACE_KEYS_SECONDS those of each run

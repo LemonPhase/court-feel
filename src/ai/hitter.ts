@@ -159,7 +159,7 @@ export class HitterBrain implements Brain {
     return this.pulledUp && this.phase === 'recover' && !!this.plan && now < this.plan.tPress + this.ai.decoy.up;
   }
 
-  /** how this hitter plays: its team's level (docs/adr/0018) */
+  /** how this hitter plays: its team's level (src/core/level.ts) */
   private get ai(): AiTuning {
     return this.athlete.ai;
   }

@@ -56,7 +56,7 @@ const BACK_AND_UP = {
 };
 
 /**
- * The three serves as the body does them. Drawn only (docs/adr/0008): the simulation says when the ball is
+ * The three serves as the body does them. Drawn only: the simulation says when the ball is
  * tossed, the feet plant and leave the floor and the ball is hit, and where the body is; nothing here is
  * read back by the play.
  *

@@ -4,7 +4,7 @@ import type { FloorPoly } from '../blockShadow';
  * What a drill puts on the court for the player to read: a ring on the floor, the zone to hit, the
  * ball machine, the shadow of the block, where the feet go. A drill says what and where; it does
  * not build them. The display does (src/fx/drillMarkers.ts), and a game nobody is watching is
- * handed `NO_MARKERS`, which do nothing. (docs/adr/0010: the simulation has no scene.)
+ * handed `NO_MARKERS`, which do nothing. (The simulation has no scene.)
  */
 export interface DrillMarkers {
   /** a ring on the floor, `size` m across */

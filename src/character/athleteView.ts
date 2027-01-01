@@ -2419,7 +2419,7 @@ export class AthleteView {
         pole.lerp(_b, p);
         rate = this.steps.mine ? 60 : 30;
         palmFwd = p;
-        // the hands are where the simulation has them (src/game/blockHands.ts, docs/adr/0013): up with
+        // the hands are where the simulation has them (src/game/blockHands.ts): up with
         // the jump, pressed over the net at the top of it, turned to the ball's line, the outside one
         // turned in at a pin. The wrist goes to its wrist, the fingers along it, the palm its way
         const hand = act.hands?.[s < 0 ? 0 : 1];
@@ -2794,7 +2794,7 @@ export class AthleteView {
         const minD = 0.42;
         if (dl < minD) target.copy(this.eyePos).addScaledVector(dl > 1e-4 ? _f3.divideScalar(dl) : _f3.set(0, 0.3, 0), minD);
       }
-      // a block's hands are play (docs/adr/0013): when the simulation's are further than the drawn arm
+      // a block's hands are play: when the simulation's are further than the drawn arm
       // reaches, the shoulder goes to meet them, as a blocker's lifts and pushes forward to press
       if (((act && act.kind === 'block') || joust > 0 || lunge || (serving > 0 && plays && sv.onBall > 0)) && handBlend > 0)
         this.reachShoulder(clav, s, target, handBlend);
@@ -3243,7 +3243,7 @@ export class AthleteView {
    * from over the net is drawn back before it gets to the tape. Returns true if it moved the point.
    *
    * This draws what a player does anyway (pull the hand back) and is all there is: the simulation
-   * has no arm, so nothing here moves the ball or the body (docs/adr/0008).
+   * has no arm, so nothing here moves the ball or the body.
    */
   private clearNet(p: V, margin: number): boolean {
     const side = this.athlete.side;
@@ -3301,7 +3301,7 @@ export class AthleteView {
 
   /**
    * A hand of a joust, or of the blocker across from one: where its wrist goes (`out`), with `_handFore` and `_handPalm`, and
-   * how much of the way there it is (0..1). It lies on the ball the simulation holds (docs/adr/0008: nothing goes back)
+   * how much of the way there it is (0..1). It lies on the ball the simulation holds (nothing goes back)
    */
   private joustHand(act: Action, s: number, tr: number, out: V): number {
     const J = CHARACTER.joust;

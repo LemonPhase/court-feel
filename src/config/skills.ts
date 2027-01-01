@@ -365,11 +365,11 @@ export type SetTier = 'high' | 'hut' | 'quick' | 'backQuick' | 'backQuickOpp' | 
  *
  * The AI blockers: their skill is their hands (`AI.blockHands`: how firm, how far the outside hand
  * turns in, and below Pro how wide and how far over the net), which each team carries for its level
- * (docs/adr/0018), against anyone's attack. A Pro presses as far as you do: pressing is a trade
+ * (`tuningFor`, src/core/level.ts), against anyone's attack. A Pro presses as far as you do: pressing is a trade
  * (over the net a falling spike is met higher, so a press touches fewer high balls and stops more
  * steep ones), and a blocker that pressed less than you would touch more than you (measured: 52% of
  * a sweep of attacks for an AI pressing three quarters as far, 48% for you). Their hands are the
- * same against your attack as against anyone's: a block is never easier on a person (docs/adr/0016).
+ * same against your attack as against anyone's: a block is never easier on a person.
  * How hard the AI is to beat belongs to its skill, its reads and its timing (`AI.blocking`), and a
  * level of play is where it is made easier.
  */
@@ -430,6 +430,9 @@ export const BLOCK = {
    * Times: seeing a tip and turning the hands takes 0.3-0.4 s, a tip is 0.06-0.33 s from the fingers to the block, so
    * it is read off the arm that slows down (all-AI at Pro and College, a blocker up: pressed 0.05 s after the tip, 9 in 10 can be
    * hit down, 0.18 s after it 5 to 6 in 10, 0.3 s after it 1 in 15). Coaches teach the hands to stay sealed because of what a miss gives away.
+   * That price is on purpose: it has to be read, not pressed on every block (MatusGib, 2026-12-26). Turned down: a cooldown,
+   * which nobody can see on a court and which costs nothing in the jump where it matters, and slamming any ball, which
+   * would make the block's own timing pointless. The AI does not do it: its block and its defence of tips are balanced without it.
    */
   slam: {
     arm: 0.06,
@@ -1045,7 +1048,7 @@ export const CONTACT = {
   shankSpeed: [0.35, 0.6] as [number, number],
   shankTurn: 1.7,
   /**
-   * The first touch: serve receive, a free ball, a dig (src/game/firstTouch.ts, ADR 0017). A pass
+   * The first touch: serve receive, a free ball, a dig (src/game/firstTouch.ts). A pass
    * is aimed (the setter's target, or for an attack the dig target, `dig`), then varies the way a
    * real one does: by how hard the ball is to pass, how it was timed and the passer's skill, and
    * partly the way the ball itself comes off the arms. Research and the targets it is tuned to:
@@ -1137,7 +1140,7 @@ export const CONTACT = {
    * and never worse than semi-system (`AI.zones.semiMax`, inside the sidelines), with `cap.margin` m
    * to spare so the setter takes it inside the line wherever they meet it. One whose spread and
    * bounce would take it further is drawn again with `cap.shrink` of both, up to `cap.tries` times,
-   * then aimed with neither. Bent on purpose (ADR 0017): a real pro's perfectly timed platform
+   * then aimed with neither. Bent on purpose (src/game/firstTouch.ts says why): a real pro's perfectly timed platform
    * still shanks a 100 km/h serve now and then.
    *
    * The dig (`dig`): an attack is dug at a target of its own, not the setter's spot: high (`apex`),
