@@ -28,6 +28,7 @@ import { fromFrontZone, whollyAbove } from '../backRowAttack';
 import { JUMP_CALL, MiniRally } from './miniRally';
 import type { ModeId } from './mode';
 import { ratePass } from './receiveDrill';
+import { faultCall, type Fault } from '../refereeCall';
 
 type Side = 1 | -1;
 type Spot = { x: number; z: number };
@@ -551,8 +552,7 @@ export class Match extends MiniRally {
     const o = this.userOrder();
     if (!o?.wrong) return;
     const w = o.wrong;
-    this.reason = 'OUT OF ROTATION';
-    this.endPoint(-1);
+    this.blow(faultCall('OUT OF ROTATION', 1, this.g.me));
     this.g.hud.message(`You were ${w.was} ${w.who} · at ${o.pos} you stay ${w.keep} them until ${this.orderUntil}`, MATCH.say.fault);
   }
 
@@ -722,8 +722,7 @@ export class Match extends MiniRally {
     }
     // the eight seconds are for the hit, not the toss: a ball still in the air when they are up is too late
     if (this.t <= MATCH.serveClock) return;
-    this.reason = '8 SECONDS';
-    this.endPoint(-1);
+    this.blow(faultCall('8 SECONDS', 1));
   }
 
   protected override deadTime(): number {
@@ -755,6 +754,10 @@ export class Match extends MiniRally {
   protected override pointScore(): [number, number] {
     const set = this.last?.set ? this.match.sets.at(-1) : undefined;
     return set ? [set.home, set.away] : super.pointScore();
+  }
+
+  protected override get pointEnds(): { over: boolean; changeCourts: boolean } {
+    return { over: !!this.last?.set, changeCourts: this.turnEnds };
   }
 
   protected override announce(mine: boolean): void {
@@ -801,8 +804,7 @@ export class Match extends MiniRally {
     // a libero's overhand set from the front zone: the attack off it may not be above the net (FIVB 19.3.1.4)
     this.frontSet = ev.kind === 'set' && a.role === 'L' && Math.abs(a.pos.z) <= COURT.attackLine ? a.side : 0;
     if (!fault) return;
-    this.reason = fault;
-    this.endPoint(-a.side as Side);
+    this.blow(faultCall(fault, a.side, a));
   }
 
   /**
@@ -832,7 +834,7 @@ export class Match extends MiniRally {
    * Called at the touch: the rules call an attack once it is over the net or touched by a blocker,
    * and no such ball comes back.
    */
-  private faultOf(ev: ContactEvent): string | null {
+  private faultOf(ev: ContactEvent): Fault | null {
     const a = ev.athlete;
     if (ev.kind === 'serve') return ev.footFault ? 'FOOT FAULT' : null;
     const back = this.backRow(a);
@@ -859,8 +861,7 @@ export class Match extends MiniRally {
     // ball touches the floor, as the Serve Drill calls it. (It waited for the ball to come to rest,
     // seconds later, or for the eight seconds: play-test, 2026-12-02.)
     if (this.phase === 'serve' && this.userServes && this.tossAfter === null && g.ball.events.some((e) => e.kind === 'floor')) {
-      this.reason = 'TOSS NOT HIT';
-      this.endPoint(-1);
+      this.blow(faultCall('TOSS NOT HIT', 1));
     }
     this.sayTop();
     this.announceEnd();

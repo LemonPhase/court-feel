@@ -165,6 +165,8 @@ export abstract class Mode {
   get objects(): readonly unknown[] {
     return this.g.markers.objects;
   }
+  /** two referees stand at the net in this drill: a rally is played as a match's is (practice has none) */
+  readonly refereed: boolean = false;
   score = 0;
   streak = 0;
   bestStreak = 0;

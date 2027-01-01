@@ -93,6 +93,8 @@ export interface Kit {
   number: number;
   /** taped fingers on each hand (0 to 2) */
   tape: 0 | 1 | 2;
+  /** a referee's clothes: a polo with the trim's shoulders, sleeves and collar, and long trousers (none: a player's kit) */
+  outfit?: 'referee';
 }
 
 export interface Rig {

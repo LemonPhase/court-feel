@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { DEFAULT_SETTINGS, type LevelId, type PositionId, type ServeKind, type Settings } from '../src/config';
 import type { ContactEvent } from '../src/game/contact';
+import type { GameEvents } from '../src/game/gameEvents';
 import { copyIntent, takeKey, type Intent } from '../src/game/intent';
 import { NO_MARKERS } from '../src/game/modes/markers';
 import type { DrillHost, DrillHud, ModeId } from '../src/game/modes/mode';
@@ -14,6 +15,11 @@ export interface HudRings {
   run: number | null;
   jump: number | null;
 }
+
+/** a referee's whistle: for the serve, or ending a rally (`GameEvents.call`) */
+export type RefereeEvent = { t: number } & (
+  ({ type: 'serveWhistle' } & GameEvents['serveWhistle']) | ({ type: 'call' } & GameEvents['call'])
+);
 
 /** a HUD nobody reads: every line a drill writes is kept, so a test can ask what was said, and the rings as last drawn */
 function silentHud(said: string[], rings: HudRings): DrillHud {
@@ -84,6 +90,7 @@ export function headlessGame(id: ModeId, pos: PositionId, seed = 2024, o: Headle
   const rings: HudRings = { run: null, jump: null };
   const touches: string[] = [];
   const outcomes: string[] = [];
+  const referees: RefereeEvent[] = [];
 
   // (the Mini Rally plays at Pro unless a test picks its level. A match plays at the level a new
   // player starts at, `DEFAULT_SETTINGS.level` (Club): the match a player gets by default)
@@ -183,8 +190,9 @@ export function headlessGame(id: ModeId, pos: PositionId, seed = 2024, o: Headle
     tutorial: NO_LESSON,
     // (a flashback: what you held then and have let go since is let go, as the app's game does)
     events: {
-      emit: (type) => {
+      emit: (type, data) => {
         if (type === 'flashback') seat.controller.putBack();
+        if (type === 'serveWhistle' || type === 'call') referees.push({ t: sim.simTime, type, ...(data as object) } as RefereeEvent);
       },
     },
     hud: silentHud(said, rings),
@@ -206,6 +214,8 @@ export function headlessGame(id: ModeId, pos: PositionId, seed = 2024, o: Headle
     mode,
     host,
     said,
+    /** every whistle the referees blew: for a serve, and the call that ended a rally */
+    referees,
     /** the timing rings as the drill last drew them on the HUD */
     rings,
     touches,

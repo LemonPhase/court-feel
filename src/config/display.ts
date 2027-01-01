@@ -27,6 +27,9 @@
 // block's shadow (`blockShadow`), hit-stop lengths (and the extra at full power), FOV punch and
 // camera kick, ball squash, shake amounts, spark count, crack life, replay timing, bloom
 
+//
+// `REFEREE`: the two referees of a rally: where they stand, how the second one moves, and how long each signal is held
+
 import { COURT } from './court';
 
 export const CAMERA = {
@@ -1035,3 +1038,46 @@ export const AUDIO = {
    */
   setLoad: { f0: 392, f1: 784, gain: 0.035, start: 0.35, over: 0.4 },
 };
+
+/**
+ * The two referees of the Mini Rally and the Match (src/character/referees.ts), after the FIVB Official
+ * Volleyball Rules 2025-2028 (23.1, 24.1, 22.2.3) and its Refereeing Guidelines 2025. They are drawn, and
+ * play never reads them (docs/adr/0008).
+ * - `height` (m) of the first and the second.
+ * - `eyesOver`: the first referee's eyes are this far (m) over the top of the net (23.1).
+ * - `second`: where the second stands. `off`: behind the post (m past it), outside the court (24.1);
+ *   `watch`: this far along (m) on the blockers' side during play; `receive`: on the receivers' side for
+ *   their order before the serve, a little back to see all six. They cross once the ball is `over` m past
+ *   the net: what happens at the net is watched to its end. `pace` (m/s) and `accel` (m/s2): a brisk
+ *   side step ("without running"). `clear`: a player or ball nearer than this (m) is given room, up to
+ *   `yield` m further back. Distances within what the guidelines' pictures show; the numbers are ours.
+ * - `time` (s). `react`: from the fault to the whistle, about a person's reaction. Then each signal is held
+ *   "for a moment" (the guidelines give no number, ours are set to fit between two serves): a `look` at the
+ *   other referee, the `team` to serve, the `nature` of the fault, the `player`, `end` of set, `change` of
+ *   courts; `gap` between two; `pause` before both show the team together. `walk`: the longest the second
+ *   takes to get to the side of a fault of theirs before they signal it. `serveOut`, `serveSweep`: the arm
+ *   out to the server's side at the whistle, then across.
+ * - `tall`: how far they straighten from a player's soft knees (the share of `Athlete.low`, the other way).
+ * - `rate` (1/s): how fast an arm goes to its signal, and back down.
+ */
+export const REFEREE = {
+  height: { first: 1.8, second: 1.76 },
+  eyesOver: 0.5,
+  tall: 0.38,
+  second: { off: 0.95, watch: 1.0, receive: 1.7, over: 0.8, pace: 2.4, accel: 9, clear: 1.3, yield: 1.1 },
+  time: {
+    react: 0.25,
+    look: 0.35,
+    team: 1,
+    nature: 1.1,
+    player: 0.75,
+    gap: 0.15,
+    pause: 0.3,
+    end: 1.1,
+    change: 1.3,
+    walk: 1.2,
+    serveOut: 0.45,
+    serveSweep: 0.55,
+  },
+  rate: 11,
+} as const;

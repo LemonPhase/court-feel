@@ -49,6 +49,7 @@ import { DebugGizmos } from '../fx/debugGizmos';
 import { SceneMarkers } from '../fx/drillMarkers';
 import type { BallEnv } from '../physics/ball';
 import { AthleteView } from '../character/athleteView';
+import { refereeDeck, Referees } from '../character/referees';
 import { makeKit } from '../character/kits';
 import type { Kit } from '../character/rig';
 import { wheelPlays } from '../game/playbook';
@@ -317,6 +318,8 @@ export class Game implements AiHost {
     // the net's top shakes when the ball hits it
     this.events.on('ballEvent', (e) => this.arena.ballHit(e));
     this.events.on('changeEnds', ({ ends }) => this.changeEnds(ends));
+    this.events.on('serveWhistle', ({ side }) => this.referees?.serveWhistle(side));
+    this.events.on('call', (call) => this.referees?.call(call));
     this.input = new Input(this.renderer.domElement);
     this.debug = new DebugOverlay(container);
     this.monitor = new PerfMonitor(container);
@@ -413,6 +416,12 @@ export class Game implements AiHost {
       write: (o, i) => this.arena.writeShape(o, i),
       read: (d, a, b, u) => this.arena.readShape(d, a, b, u),
     });
+    // ...and the two referees
+    this.fx.replay.addChannel({
+      size: Referees.size,
+      write: (o, i) => this.referees?.write(o, i),
+      read: (d, a, b, u) => this.referees?.read(d, a, b, u),
+    });
     // the venue was applied above, before there was a ball or any sound: a saved or linked venue starts with its own
     this.applyVenueToBallAndSound();
 
@@ -505,6 +514,18 @@ export class Game implements AiHost {
     return v;
   }
 
+  /** the two referees of a drill that has them (`Mode.refereed`), made the first time one does; drawn only, never on the simulation's court */
+  private referees: Referees | null = null;
+  private callReferees(on: boolean): void {
+    if (on && !this.referees) {
+      this.referees = new Referees(this.picture);
+      for (const v of this.referees.views) v.rig.mesh.layers.enable(REFLECT_LAYER);
+      this.scene.add(this.referees.group);
+    }
+    if (this.referees) this.referees.group.visible = on;
+    if (on) this.referees?.start(1);
+  }
+
   private disposeView(v: AthleteView): void {
     this.scene.remove(v.root);
     v.rig.dispose();
@@ -524,7 +545,8 @@ export class Game implements AiHost {
    * objects and the page are held as they are.
    */
   snapshot(state: readonly object[], keep: readonly object[], last?: Snapshot | null): Snapshot {
-    return snapshotGame([this.sim, ...state, ...this.views.values(), this.steadyEye], [this, ...keep], last);
+    const refs = this.referees ? [this.referees] : [];
+    return snapshotGame([this.sim, ...state, ...this.views.values(), ...refs, this.steadyEye], [this, ...keep], last);
   }
 
   setBrain(a: Athlete, b: Brain): void {
@@ -632,6 +654,7 @@ export class Game implements AiHost {
     this.modeId = id;
     const mode = createMode(id, this, pos, at);
     this.mode = mode;
+    this.callReferees(mode.refereed);
     this.hud.setStreak(0);
     this.hud.setSpeed(null);
     this.hud.topCall(null);
@@ -666,6 +689,7 @@ export class Game implements AiHost {
     if (this.rewind.active) this.leaveRewind();
     this.mode?.teardown();
     this.mode = null;
+    this.callReferees(false);
     this.judge.disarm();
     this.ball.hide();
   }
@@ -724,6 +748,7 @@ export class Game implements AiHost {
     this.arena = new Arena(this.renderer, this.scene);
     this.arena.setEnds(this.ends);
     this.arena.setNetHeight(netTop);
+    this.arena.standAt(refereeDeck(netTop));
     this.applyVenue();
     this.applyVenueToBallAndSound();
     this.ball.worldChanged();
@@ -774,6 +799,7 @@ export class Game implements AiHost {
     this.arena.setNetHeight(s.womenNet ? COURT.netHeightWomen : COURT.netHeightMen);
     this.rig.netTop = this.arena.netTop;
     this.env.netTop = this.arena.netTop;
+    this.arena.standAt(refereeDeck(this.arena.netTop));
     this.ball.worldChanged();
     this.ball.showMarker = s.landingMarker;
     this.rig.blockers = this.arena.cameraBlockers;
@@ -925,7 +951,7 @@ export class Game implements AiHost {
   /** draw the picture as everything stands */
   private draw(): void {
     // new graphics picks reach one body a frame: a finer or coarser one is sculpted the first time
-    for (const v of this.views.values()) if (v.rig.setDetail(this.picture)) break;
+    for (const v of [...this.views.values(), ...(this.referees?.views ?? [])]) if (v.rig.setDetail(this.picture)) break;
     this.renderer.info.reset();
     const timed = this.settings.perfMonitor === 'detailed';
     if (timed) this.gpu.begin();
@@ -1503,6 +1529,14 @@ export class Game implements AiHost {
       v.netTop = this.env.netTop;
       v.update(animDt, tr);
     }
+    if (this.referees?.group.visible)
+      this.referees.update(animDt, tr, {
+        ball: this.ball.active ? this.ball.rpos : null,
+        live: this.ballLive,
+        people: this.athletes.map((a) => a.rpos),
+        ends: this.ends,
+        netTop: this.env.netTop,
+      });
     this.ballView.update(realDt, this.simTime, this.env);
     this.fx.update(animDt);
     this.rig.ballPos = this.ball.active ? this.ball.rpos : null;

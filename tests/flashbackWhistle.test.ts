@@ -3,7 +3,6 @@ import * as THREE from 'three';
 import { Emitter } from '../src/core/events';
 import { Effects } from '../src/fx/effects';
 import type { GameEvents } from '../src/game/gameEvents';
-import type { Outcome } from '../src/game/judge';
 
 /** a mark on the floor, not showing */
 function mark(): THREE.Mesh {
@@ -13,7 +12,7 @@ function mark(): THREE.Mesh {
 }
 
 /**
- * The referee's whistle comes a moment after the call (`Effects`, on `outcome`), on the page's clock.
+ * The referee's whistle comes a moment after the call (`Effects`, on `call`), on the page's clock.
  * One still to come as the game goes back (#62) belongs to the moment you left, and is not heard.
  * The marks a ball left on the floor (`FX.crackLife`) belong to it too, and are not seen.
  */
@@ -45,7 +44,7 @@ interface Floor {
   shockwave(x: number, z: number, size: number, strength: number, perfect: boolean): void;
 }
 
-const call = { kind: 'in', side: -1 } as Outcome;
+const call = { words: 'KILL', whistle: 'first', winner: 1, side: -1 } as GameEvents['call'];
 
 describe('the whistle and the flashback (#62)', () => {
   afterEach(() => {
@@ -55,7 +54,7 @@ describe('the whistle and the flashback (#62)', () => {
   it('a rally called is whistled a moment later', () => {
     vi.useFakeTimers();
     const { events, whistle } = effects();
-    events.emit('outcome', call);
+    events.emit('call', call);
     vi.advanceTimersByTime(1000);
     expect(whistle).toHaveBeenCalledTimes(1);
   });
@@ -63,13 +62,13 @@ describe('the whistle and the flashback (#62)', () => {
   it('a whistle still to come when the game goes back never blows', () => {
     vi.useFakeTimers();
     const { events, whistle } = effects();
-    events.emit('outcome', call);
+    events.emit('call', call);
     vi.advanceTimersByTime(100);
     events.emit('flashback', { t: 3 });
     vi.advanceTimersByTime(1000);
     expect(whistle).not.toHaveBeenCalled();
     // (the next rally's call is whistled as ever)
-    events.emit('outcome', call);
+    events.emit('call', call);
     vi.advanceTimersByTime(1000);
     expect(whistle).toHaveBeenCalledTimes(1);
   });

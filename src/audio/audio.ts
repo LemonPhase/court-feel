@@ -660,14 +660,17 @@ export class AudioEngine {
     this.tone(t, 90, 50, 0.1, 0.15 + k * 0.25, 'sine', 0.2);
   }
 
-  whistle(): void {
+  /** a pea whistle: the first referee's, the second's (a little higher, so you hear who blew), or a shorter one for the serve */
+  whistle(who: 'first' | 'second' | 'serve' = 'first'): void {
     if (!this.ok) return;
+    const pitch = who === 'second' ? 1.09 : 1;
+    const long = who === 'serve' ? 0.34 : 0.5;
     const ctx = this.ctx!;
     const t = ctx.currentTime;
     for (const f of [2950, 3080]) {
       const o = ctx.createOscillator();
       o.type = 'sine';
-      o.frequency.value = f;
+      o.frequency.value = f * pitch;
       const lfo = ctx.createOscillator();
       lfo.frequency.value = 26;
       const lg = ctx.createGain();
@@ -676,8 +679,8 @@ export class AudioEngine {
       const g = ctx.createGain();
       g.gain.setValueAtTime(0.0001, t);
       g.gain.exponentialRampToValueAtTime(0.09, t + 0.02);
-      g.gain.setValueAtTime(0.09, t + 0.42);
-      g.gain.exponentialRampToValueAtTime(0.0001, t + 0.5);
+      g.gain.setValueAtTime(0.09, t + long - 0.08);
+      g.gain.exponentialRampToValueAtTime(0.0001, t + long);
       o.connect(g).connect(this.sfx);
       const s = ctx.createGain();
       s.gain.value = 0.5;

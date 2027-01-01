@@ -104,6 +104,8 @@ export class Arena {
   /** the sky and the stars: drawn about the lens, whatever the group does */
   private skyParts: (THREE.Mesh | THREE.Points)[] = [];
   private refStand: THREE.Group | null = null;
+  /** the height (m) of the stand's deck as it is built, and as it is set for this net */
+  private refDeck = { built: 1, set: 0 };
 
   /**
    * A match's change of ends (docs/adr/0019). In the simulation each team keeps its half, so the
@@ -495,6 +497,8 @@ export class Arena {
     ref.position.set((COURT.postX + COURT.refStand.at) * this.ends, 0, 0);
     ref.rotation.y = this.ends === 1 ? 0 : Math.PI;
     this.refStand = ref;
+    this.refDeck.built = deckY;
+    this.standAt(this.refDeck.set || deckY);
     this.netGroup.add(ref);
     this.group.add(this.netGroup);
     this.netGroup.traverse((o) => o.layers.enable(REFLECT_LAYER));
@@ -512,6 +516,12 @@ export class Arena {
         new THREE.Box3(new THREE.Vector3(s * COURT.postX - 0.3, 0, -0.3), new THREE.Vector3(s * COURT.postX + 0.3, 2.7, 0.3)),
       );
     }
+  }
+
+  /** set the stand so that its deck is `deck` m up (`refereeDeck`: for the net the first referee looks over) */
+  standAt(deck: number): void {
+    this.refDeck.set = deck;
+    this.refStand?.scale.setY(deck / this.refDeck.built);
   }
 
   setNetHeight(h: number): void {

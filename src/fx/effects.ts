@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BALL, FX, type Settings } from '../config';
+import { BALL, FX, REFEREE, type Settings } from '../config';
 import { clamp, clamp01, damp, lerp, smooth01, wrapAngle, yawFromDir } from '../core/mathx';
 import type { Emitter } from '../core/events';
 import type { Input } from '../core/input';
@@ -57,7 +57,7 @@ export interface EffectsHost {
   readonly me: Athlete;
   readonly views: ReadonlyMap<Athlete, AthleteView>;
   readonly contact: ContactSystem;
-  readonly mode: Pick<Mode, 'ballDead' | 'userBall' | 'pointStart'> | null;
+  readonly mode: Pick<Mode, 'ballDead' | 'userBall' | 'pointStart' | 'refereed'> | null;
   readonly modeId: ModeId;
   readonly inMenu: boolean;
   readonly paused: boolean;
@@ -298,12 +298,14 @@ export class Effects {
     ev.on('takeoff', ({ athlete }) => {
       if (this.near(athlete.pos, 10)) this.audio.squeak(0.8);
     });
-    ev.on('outcome', () => {
-      if (g.modeId !== 'rally' && g.modeId !== 'match') return;
+    // the referees' whistles: for the serve as it is authorised, and to end a rally, a reaction after the fault.
+    // One each: the second referee has a whistle of their own, and once one has blown the other does not
+    ev.on('serveWhistle', () => this.audio.whistle('serve'));
+    ev.on('call', ({ whistle }) => {
       const id = setTimeout(() => {
         this.whistles.delete(id);
-        this.audio.whistle();
-      }, 250);
+        this.audio.whistle(whistle);
+      }, REFEREE.time.react * 1000);
       this.whistles.add(id);
     });
     ev.on('point', ({ won, home, away }) => this.replay.addEvent(g.simTime, 'point', { won: won ? 1 : 0, home, away }));
@@ -401,8 +403,6 @@ export class Effects {
       case 'block': {
         const stuff = e.quality >= 0.7;
         const v = g.views.get(e.athlete);
-        // a block of their serve: the referee's whistle, at once
-        if (e.fault) this.audio.whistle();
         // the spray where the ball met the hand; the ball itself (held for the hit-stop) at its centre
         const hand = e.touch ?? p;
         this.blockFx(hand, stuff, v, user && g.rig.mode === 'fp', false);
@@ -434,8 +434,8 @@ export class Effects {
         break;
       }
       case 'set':
-        // held too long: the referee's whistle, at once
-        if (e.fault === 'lift') this.audio.whistle();
+        // held too long, in a drill with no referees: the whistle, at once (where there are, it is their call)
+        if (e.fault === 'lift' && !g.mode?.refereed) this.audio.whistle();
         this.audio.set(1, user ? e.grade : null);
         if (e.perfect && user) this.glowAt(p, 0.14, new THREE.Color(1.0, 0.95, 0.7));
         break;

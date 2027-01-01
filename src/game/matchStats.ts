@@ -71,9 +71,8 @@ interface Sent {
  *   a set (it is released as one) and counted as an attack.
  *
  * Turned down: counting kills, aces and blocks from the banner's reason (YOUR KILL, ACE, BLOCKED).
- * The banner names where the ball came down, so a spike off the block and out is OUT and a serve
- * shanked into the stands is BALL DOWN: a scorer gives the first to the hitter and the second to
- * the server, and so does this.
+ * The banner says what the referee called (refereeCall.ts), and a call is not a statistic: a ball dug
+ * over the net and out is OUT, and nobody's attack error.
  */
 export interface MatchStats {
   attack: { swings: number; kills: number; errors: number; blocked: number; fastest: number };
