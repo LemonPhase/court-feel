@@ -22,6 +22,22 @@ function played(id: 'rally' | 'match', seconds: number, seed: number) {
   return { ...h, serves, ends };
 }
 
+describe('a double contact (FIVB 9.1.1)', () => {
+  it('a pass you then play again yourself ends the rally, their point, and you are pointed at', () => {
+    const h = headlessGame('rally', 'OH', 5);
+    const touch = (kind: 'pass' | 'set') => {
+      h.sim.ball.lastTouch = { athlete: h.host.me, kind, t: h.sim.simTime, side: 1 };
+      h.frame();
+    };
+    const calls = () => h.referees.filter((e) => e.type === 'call');
+    for (let f = 0; f < 60 * 20 && !h.sim.ballLive; f++) h.frame();
+    touch('pass');
+    expect(calls()).toHaveLength(0);
+    touch('set');
+    expect(calls()).toMatchObject([{ words: 'DOUBLE CONTACT', signal: 'double', winner: -1, whistle: 'first', player: h.host.me }]);
+  });
+});
+
 describe('the whistle (FIVB 12.3, 12.4.5, 22.2.1)', () => {
   const games = [played('rally', 90, 11), played('match', 90, 12)];
 

@@ -837,7 +837,12 @@ screen show them. Only your player uses them; AI players keep the defaults.
    side for the serve, then on the blockers' side of the net, crossing each
    time the ball does, to see the net and the centre line. A fault that is
    theirs to call they show first, from the side it was made on, and then both
-   show the team to serve. The net height setting moves the stand.
+   show the team to serve. The net height setting moves the stand. Your own
+   team's ball that comes down out on your side, a set nobody got to or a shanked
+   pass, is shown as "ball touched" (the last touch was yours) and the banner says
+   off what: **OUT OFF THE SET**. Only a ball off the block is **BLOCK OUT**.
+   Nobody may hit the ball twice in a row: **DOUBLE CONTACT** (your own block
+   is not a hit).
 
 8. **Match** — the Mini Rally played by the rules of the sport. Pick the length
    under Play: one set, best of three or best of five. A set is won at 25 with

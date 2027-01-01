@@ -1,5 +1,5 @@
 import type { Athlete } from './athlete';
-import type { Touch } from './ballEntity';
+import type { Touch, TouchKind } from './ballEntity';
 import type { Outcome } from './judge';
 
 /**
@@ -20,6 +20,7 @@ export type FaultSignal =
   | 'in' // 14
   | 'out' // 15
   | 'catch' // 16
+  | 'double' // 17
   | 'four' // 18
   | 'net' // 19
   | 'reach' // 20
@@ -52,6 +53,7 @@ export interface RefereeCall {
 export type Fault =
   | 'LIFT'
   | 'FOUR TOUCHES'
+  | 'DOUBLE CONTACT'
   | 'SERVE FAULT'
   | 'BLOCKED THE SERVE'
   | 'OUT OF ROTATION'
@@ -62,6 +64,9 @@ export type Fault =
   | 'BACK-ROW ATTACK'
   | 'LIBERO ATTACK'
   | "ATTACK OFF THE LIBERO'S SET";
+
+/** the team's own hit that sent a ball out, as the banner names it */
+const OFF: Partial<Record<TouchKind, string>> = { pass: 'PASS', dig: 'DIG', set: 'SET', spike: 'HIT', tip: 'TIP', free: 'PASS' };
 
 type Rule = Pick<RefereeCall, 'signal' | 'whistle' | 'both' | 'line'>;
 const first = (signal: FaultSignal, more: Partial<Rule> = {}): Rule => ({ signal, whistle: 'first', both: false, ...more });
@@ -76,6 +81,7 @@ const second = (signal: FaultSignal, more: Partial<Rule> = {}): Rule => ({ signa
 export const FAULTS: Record<Fault, Rule> = {
   LIFT: first('catch'),
   'FOUR TOUCHES': first('four'),
+  'DOUBLE CONTACT': first('double'),
   'SERVE FAULT': first('net'),
   'BLOCKED THE SERVE': first('block'),
   'OUT OF ROTATION': second('rotation'),
@@ -93,7 +99,7 @@ export function faultCall(fault: Fault, by: Side, player: Athlete | null = null)
   return { words: fault, ...FAULTS[fault], winner: -by as Side, side: by, player };
 }
 
-/** the serve or the attack that is deciding the rally, and what the other team has done with it */
+/** the serve, the attack or the block that is deciding the rally, and what the other team has done with it */
 interface Sent {
   touch: Touch;
   /** the other team's hits since (a block is none) */
@@ -103,16 +109,27 @@ interface Sent {
 /**
  * The rally as the referee has it in mind: who attacked last, and what was done with it. A ball is
  * the attacker's point while the other team has had no more than one hit at it, as a scorer counts a
- * kill and an ace (`MatchStats`): "ball down" says nothing of who won it.
+ * kill and an ace (`MatchStats`): "ball down" says nothing of who won it. A block sent back at the
+ * hitters is the blockers' in the same way.
  */
 export class RallyRecord {
   private last: Touch | null = null;
   private sent: Sent | null = null;
+  private block: Sent | null = null;
+  /** who has just hit the ball twice in a row, which nobody may (9.1.1), or null */
+  twice: Athlete | null = null;
 
   /** a new touch (each is counted once, whoever asks first) */
   see(t: Touch | null): void {
     if (!t || t === this.last) return;
+    // (a block is not a hit: who blocked may play the ball next, 14.4.2. The server's own serve is a fault of its own)
+    const hit = (x: Touch | null) => x && x.kind !== 'block' && x.kind !== 'serve' && x.kind !== 'feed';
+    this.twice = hit(this.last) && hit(t) && t.athlete === this.last?.athlete ? t.athlete : null;
     this.last = t;
+    // (one that came off soft and up is there for the hitters to play again: what they do with it is theirs)
+    if (t.kind === 'block') this.block = t.recycle ? null : { touch: t, hits: 0 };
+    else if (t.side === this.block?.touch.side) this.block = null;
+    else if (this.block) this.block.hits++;
     if (t.kind === 'serve' || t.kind === 'spike' || t.kind === 'tip') this.sent = { touch: t, hits: 0 };
     else if (t.side === this.sent?.touch.side) this.sent = null;
     else if (this.sent && t.kind !== 'block') this.sent.hits++;
@@ -122,6 +139,8 @@ export class RallyRecord {
   clear(): void {
     this.last = null;
     this.sent = null;
+    this.block = null;
+    this.twice = null;
   }
 
   /** the call of a rally the judge has ended (`refSide`: the side along x the referee's stand is on) */
@@ -136,14 +155,16 @@ export class RallyRecord {
     });
     const loser = -o.winner as Side;
     const serve = lt?.kind === 'serve';
-    // a serve that hit the net and never made it over (dropped back, or slid under it)
-    if (serve && o.netTouch && (o.kind === 'under-net' || (o.kind === 'in' && o.side === lt.side)))
+    // a serve that never made it over the net (12.6.2.1): off it, back or under it; or short of it
+    const back = o.side === lt?.side;
+    if (serve && o.netTouch && (o.kind === 'under-net' || (back && (o.kind === 'in' || o.kind === 'out'))))
       return call('SERVE IN THE NET', first('net'), loser);
+    if (serve && back && o.kind === 'in') return call('SERVE SHORT', first('net'), loser);
     switch (o.kind) {
       case 'under-net':
         return call('UNDER THE NET', first('penetration', { line: 'centre' }), loser);
       case 'their-space':
-        return call('IN THEIR SPACE', first('reach'), loser);
+        return call('IN THEIR SPACE', first('reach'), loser, lt?.athlete);
       // the crossing space by each antenna is watched by the referee on that side
       case 'antenna':
       case 'outside-antenna':
@@ -156,11 +177,12 @@ export class RallyRecord {
     const words = this.words(o);
     if (o.kind === 'in') return call(words, first('in'));
     // Out. Straight off an attack, a serve or a ball sent over it is "out"; off the team that touched it
-    // on its own side it is "ball touched", and nothing else (guidelines 28.11). Off the block and out on
-    // the hitter's side, or off the net and out on it, it is "out" and the player is pointed at.
-    if (lt?.kind === 'block') return o.side === lt.side ? call(words, first('touched')) : call(words, first('out'), o.side, lt.athlete);
-    if (lt && o.side === lt.side && !serve) return attack ? call(words, first('out'), o.side, lt.athlete) : call(words, first('touched'));
-    return call(words, first('out'));
+    // on its own side it is "ball touched", and nothing else, whoever's hit it was: a dig, or a set nobody
+    // got to (guidelines 28.11). Off the block and out on the hitter's side, or an attack off the net and
+    // out on it, it is "out" and the player is pointed at, so that nobody takes it for the other.
+    if (lt?.kind === 'block' && !back) return call(words, first('out'), o.side, lt.athlete);
+    if (back && attack && o.netTouch) return call(words, first('out'), o.side, lt.athlete);
+    return call(words, first(back && !serve ? 'touched' : 'out'));
   }
 
   /** the words for a ball that came down: in, or out */
@@ -174,9 +196,13 @@ export class RallyRecord {
       if (lt?.kind === 'block' && out) return 'BLOCK OUT';
       return sent.touch.athlete?.isUser ? 'YOUR KILL' : 'KILL';
     }
+    // the block's: put down, or one hit that could not keep it up
+    if (this.block && this.block.touch.side === o.winner && this.block.hits <= 1) return 'BLOCKED';
     if (lt?.kind === 'block') return out ? 'BLOCK OUT' : o.side === lt.side ? 'DROPPED' : 'BLOCKED';
-    if (out) return lt?.kind === 'serve' ? 'SERVE OUT' : 'OUT';
-    if (o.side !== lt?.side) return 'IN';
-    return o.netTouch && (lt.kind === 'spike' || lt.kind === 'tip') ? 'INTO THE NET' : 'DROPPED';
+    if (lt?.kind === 'serve') return out ? 'SERVE OUT' : 'IN';
+    if (o.side !== lt?.side) return out ? 'OUT' : 'IN';
+    if (o.netTouch && (lt.kind === 'spike' || lt.kind === 'tip')) return 'INTO THE NET';
+    // (the sign for it is "ball touched": say by what, or it looks like the other team's touch)
+    return out ? `OUT OFF THE ${OFF[lt.kind] ?? 'TOUCH'}` : 'DROPPED';
   }
 }

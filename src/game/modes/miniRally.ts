@@ -1107,6 +1107,12 @@ export class MiniRally extends Mode {
             return;
           }
         }
+        // nobody hits the ball twice in a row (9.1.1; a fourth hit is FOUR TOUCHES, whoever's: guidelines 28.14)
+        const { twice } = this.rallyRecord;
+        if (twice) {
+          this.blow(faultCall('DOUBLE CONTACT', twice.side, twice));
+          return;
+        }
         // a rally has no time limit: it ends on a fault, the judge's call, or a ball that has come to rest
         if (g.ball.state.rest && this.t > T.rest) {
           const side = g.ball.pos.z > 0 ? 1 : -1;

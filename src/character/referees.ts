@@ -47,6 +47,7 @@ const _qb = new THREE.Quaternion();
 const HANDS: Record<HandName, { bend: readonly [number, number, number, number]; thumb: number; spread: number }> = {
   flat: { bend: [0.03, 0.03, 0.03, 0.03], thumb: 0.1, spread: 0.02 },
   four: { bend: [0.03, 0.03, 0.03, 0.03], thumb: 1, spread: 0.3 },
+  two: { bend: [0.03, 0.03, 1, 1], thumb: 1, spread: 0.5 },
   point: { bend: [0.03, 1, 1, 1], thumb: 0.8, spread: 0 },
   loose: { bend: [0.2, 0.22, 0.24, 0.26], thumb: 0.2, spread: 0.02 },
 };

@@ -15,16 +15,16 @@ const STAND: Side = 1;
 
 /** a rally of these touches, in order (the side, then the touch), and how it ended */
 function rally(
-  touches: [Side, TouchKind][],
+  touches: [Side, TouchKind, boolean?][],
   end: { kind?: OutcomeKind; side: Side; x?: number; netTouch?: boolean },
   you?: number,
 ): RefereeCall {
   const record = new RallyRecord();
   let last!: Touch;
-  touches.forEach(([side, kind], t) => {
+  touches.forEach(([side, kind, recycle], t) => {
     const athlete = new Athlete('OH', side);
     athlete.isUser = t === you;
-    last = { athlete, kind, t, side };
+    last = { athlete, kind, t, side, recycle };
     record.see(last);
   });
   const kind = end.kind ?? 'in';
@@ -104,6 +104,179 @@ describe('the call says what happened, as a volleyball player would', () => {
   });
 });
 
+/** how the rally got to its last touch, by our side: whoever touched it last, they are "own" */
+const BEFORE: Record<Exclude<TouchKind, 'feed'>, [Side, TouchKind][]> = {
+  serve: [[1, 'serve']],
+  pass: [
+    [-1, 'serve'],
+    [1, 'pass'],
+  ],
+  dig: [
+    [-1, 'spike'],
+    [1, 'dig'],
+  ],
+  set: [
+    [-1, 'serve'],
+    [1, 'pass'],
+    [1, 'set'],
+  ],
+  free: [
+    [-1, 'serve'],
+    [1, 'pass'],
+    [1, 'set'],
+    [1, 'free'],
+  ],
+  spike: ATTACK,
+  tip: [
+    [-1, 'serve'],
+    [1, 'pass'],
+    [1, 'tip'],
+  ],
+  block: [
+    [-1, 'spike'],
+    [1, 'block'],
+  ],
+};
+type Ended = 'in, own side' | 'in, over the net' | 'out, own side' | 'out, over the net';
+
+/**
+ * The sign for every last touch and every place it can come down, off the net's top or clear of it, as the
+ * rules and the guidelines have it. "+ who": the player is pointed at after it.
+ */
+const SIGN: Record<keyof typeof BEFORE, Record<Ended, [clear: string, offTheNet: string]>> = {
+  // 12.6.2.1: a serve that does not get over is shown at the net; 8.4.1
+  serve: {
+    'in, own side': ['net', 'net'],
+    'in, over the net': ['in', 'in'],
+    'out, own side': ['out', 'net'],
+    'out, over the net': ['out', 'out'],
+  },
+  // 28.11.3: out on its own side after the team's first, second or third hit is "ball touched"
+  ...(Object.fromEntries(
+    (['pass', 'dig', 'set', 'free'] as const).map((k) => [
+      k,
+      {
+        'in, own side': ['in', 'in'],
+        'in, over the net': ['in', 'in'],
+        'out, own side': ['touched', 'touched'],
+        'out, over the net': ['out', 'out'],
+      },
+    ]),
+  ) as Record<'pass' | 'dig' | 'set' | 'free', Record<Ended, [string, string]>>),
+  // 28.11.4: an attack off the net's top and out on the hitter's side is "out", and the hitter is pointed at
+  ...(Object.fromEntries(
+    (['spike', 'tip'] as const).map((k) => [
+      k,
+      {
+        'in, own side': ['in', 'in'],
+        'in, over the net': ['in', 'in'],
+        'out, own side': ['touched', 'out + who'],
+        'out, over the net': ['out', 'out'],
+      },
+    ]),
+  ) as Record<'spike' | 'tip', Record<Ended, [string, string]>>),
+  // 28.11.1, 28.11.2, 28.11.4: off the block and out is "touched" on the block's side, "out" and the blocker on the hitter's
+  block: {
+    'in, own side': ['in', 'in'],
+    'in, over the net': ['in', 'in'],
+    'out, own side': ['touched', 'touched'],
+    'out, over the net': ['out + who', 'out + who'],
+  },
+};
+
+describe('every way a ball can come down', () => {
+  const ENDS: Ended[] = ['in, own side', 'in, over the net', 'out, own side', 'out, over the net'];
+  for (const kind of Object.keys(SIGN) as (keyof typeof BEFORE)[]) {
+    it(`after a ${kind}`, () => {
+      const got = Object.fromEntries(
+        ENDS.map((e) => [
+          e,
+          [false, true].map((netTouch) => {
+            const c = rally(BEFORE[kind], { kind: e.startsWith('in') ? 'in' : 'out', side: e.endsWith('own side') ? 1 : -1, netTouch });
+            expect(c.whistle, `${e}: the lines are the first referee's`).toBe('first');
+            // the point goes to the team on whose floor it did not land in, or that did not send it out
+            expect(c.winner, e).toBe(e === 'in, over the net' ? 1 : -1);
+            if (c.player) expect(c.player.side, `${e}: the one who touched it`).toBe(1);
+            return c.signal + (c.player ? ' + who' : '');
+          }),
+        ]),
+      );
+      expect(got).toEqual(SIGN[kind]);
+    });
+  }
+
+  it('the words and the sign never say two things: BLOCK OUT is only ever off a block', () => {
+    for (const kind of Object.keys(BEFORE) as (keyof typeof BEFORE)[])
+      for (const side of [1, -1] as const)
+        for (const end of ['in', 'out'] as const)
+          for (const netTouch of [false, true]) {
+            const c = rally(BEFORE[kind], { kind: end, side, netTouch });
+            expect(c.words === 'BLOCK OUT', `${kind} ${end} ${side}`).toBe(kind === 'block' && end === 'out');
+            if (c.signal === 'in') expect(c.words).not.toMatch(/OUT/);
+            if (c.words.includes('OUT')) expect(['out', 'touched', 'net']).toContain(c.signal);
+          }
+  });
+});
+
+describe('the calls a player asks about', () => {
+  it('your set that nobody hits and that comes down out is no block out: it is out off your own set, and "ball touched" (28.11.3)', () => {
+    const c = rally(BEFORE.set, { kind: 'out', side: 1 }, 2);
+    expect(c).toMatchObject({ words: 'OUT OFF THE SET', signal: 'touched', winner: -1, side: 1 });
+    // inside the lines it is just dropped; over the net and out, nobody there touched it: "out"
+    expect(rally(BEFORE.set, { side: 1 })).toMatchObject({ words: 'DROPPED', signal: 'in', winner: -1 });
+    expect(rally(BEFORE.set, { kind: 'out', side: -1 })).toMatchObject({ words: 'OUT', signal: 'out', winner: -1 });
+  });
+
+  it('a spike hit straight out on your own side, clear of the net, is out off the hit', () => {
+    expect(rally(ATTACK, { kind: 'out', side: 1 })).toMatchObject({ words: 'OUT OFF THE HIT', signal: 'touched' });
+    expect(rally(ATTACK, { kind: 'out', side: 1, netTouch: true })).toMatchObject({ words: 'INTO THE NET', signal: 'out' });
+  });
+
+  it('a serve that drops short is a serve fault at the net, not a dropped ball (12.6.2.1)', () => {
+    expect(rally([[1, 'serve']], { side: 1 })).toMatchObject({ words: 'SERVE SHORT', signal: 'net', winner: -1, side: 1 });
+    expect(rally([[1, 'serve']], { kind: 'out', side: 1, netTouch: true })).toMatchObject({ words: 'SERVE IN THE NET', signal: 'net' });
+  });
+
+  it('a stuff the cover cannot keep up is still BLOCKED; one that came back soft was theirs to play', () => {
+    const cover = (recycle: boolean): [Side, TouchKind, boolean?][] => [...ATTACK, [-1, 'block', recycle], [1, 'dig']];
+    expect(rally(cover(false), { side: 1 })).toMatchObject({ words: 'BLOCKED', signal: 'in', winner: -1 });
+    expect(rally(cover(false), { kind: 'out', side: 1 })).toMatchObject({ words: 'BLOCKED', signal: 'touched' });
+    expect(rally(cover(true), { side: 1 })).toMatchObject({ words: 'DROPPED', signal: 'in' });
+    expect(rally([...cover(false), [1, 'set']], { side: 1 }).words).toBe('DROPPED');
+    // (and with no touch after it, soft or not, the block put it down)
+    expect(rally([...ATTACK, [-1, 'block', true]], { side: 1 }).words).toBe('BLOCKED');
+  });
+
+  it('a ball played in the other team’s space is pointed at the player who did it', () => {
+    expect(rally(ATTACK, { kind: 'their-space', side: -1 }).player?.side).toBe(1);
+  });
+});
+
+describe('nobody hits the ball twice in a row (9.1.1)', () => {
+  const me = new Athlete('S', 1);
+  const mate = new Athlete('OH', 1);
+  const them = new Athlete('MB', -1);
+  const twice = (...touches: [Athlete, TouchKind][]) => {
+    const r = new RallyRecord();
+    touches.forEach(([athlete, kind], t) => r.see({ athlete, kind, t, side: athlete.side }));
+    return r.twice;
+  };
+
+  it('a pass you then hit yourself is a double contact', () => {
+    expect(twice([them, 'serve'], [me, 'pass'], [me, 'spike'])).toBe(me);
+    expect(twice([them, 'serve'], [me, 'pass'], [me, 'set'])).toBe(me);
+  });
+
+  it('not with a team-mate’s touch between, or theirs', () => {
+    expect(twice([them, 'serve'], [me, 'pass'], [mate, 'set'], [me, 'spike'])).toBeNull();
+    expect(twice([me, 'spike'], [them, 'block'], [me, 'dig'])).toBeNull();
+  });
+
+  it('not after your own block: that is none of the three hits, and you may play it next (14.4.2)', () => {
+    expect(twice([them, 'spike'], [me, 'block'], [me, 'set'])).toBeNull();
+  });
+});
+
 describe('who blows the whistle', () => {
   it('each referee calls the antenna on their own side of the court (23.3.2.3, 24.3.2)', () => {
     for (const kind of ['antenna', 'outside-antenna'] as const) {
@@ -113,7 +286,16 @@ describe('who blows the whistle', () => {
   });
 
   it('the server’s faults and the ball handling are the first referee’s, the receivers’ order the second’s', () => {
-    const first: Fault[] = ['FOOT FAULT', '8 SECONDS', 'TOSS NOT HIT', 'LIFT', 'FOUR TOUCHES', 'SERVE FAULT', 'BLOCKED THE SERVE'];
+    const first: Fault[] = [
+      'FOOT FAULT',
+      '8 SECONDS',
+      'TOSS NOT HIT',
+      'LIFT',
+      'FOUR TOUCHES',
+      'DOUBLE CONTACT',
+      'SERVE FAULT',
+      'BLOCKED THE SERVE',
+    ];
     for (const f of first) expect(FAULTS[f].whistle, f).toBe('first');
     expect(FAULTS['OUT OF ROTATION'].whistle).toBe('second');
   });
@@ -127,6 +309,7 @@ describe('who blows the whistle', () => {
     expect(Object.fromEntries(Object.entries(FAULTS).map(([f, c]) => [f, c.signal]))).toEqual({
       LIFT: 'catch',
       'FOUR TOUCHES': 'four',
+      'DOUBLE CONTACT': 'double',
       'SERVE FAULT': 'net',
       'BLOCKED THE SERVE': 'block',
       'OUT OF ROTATION': 'rotation',

@@ -11,7 +11,7 @@ import type { GameEvents } from '../game/gameEvents';
 
 type Vec = [out: number, up: number, fwd: number];
 
-export type HandName = 'flat' | 'four' | 'point' | 'loose';
+export type HandName = 'flat' | 'four' | 'two' | 'point' | 'loose';
 
 export interface ArmPose {
   w: Vec;
@@ -114,6 +114,8 @@ function nature(signal: FaultSignal, t: number, line: RefereeCall['line']): Arms
     }
     case 'catch': // 16: the forearm slowly lifted, palm up
       return one(pose(mid([0.03, -0.17, 0.15], [0.03, 0.0, 0.17], smooth01(t / 0.9)), [0, 0.1, 1], [0, 1, -0.1], [0.3, -0.9, -0.5]));
+    case 'double': // 17: two fingers, apart
+      return one(pose([0.08, 0.13, 0.13], [0.05, 1, 0.05], [0, 0, 1], [0.5, -0.9, 0], 'two'));
     case 'four': // 18
       return one(pose([0.08, 0.13, 0.13], [0.05, 1, 0.05], [0, 0, 1], [0.5, -0.9, 0], 'four'));
     case 'delay': // 11: eight fingers
