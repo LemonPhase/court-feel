@@ -12,6 +12,7 @@ import {
   type CollisionEvent,
   type V3,
 } from '../physics/ball';
+import { onFloorAt, stay, type FloorStay } from '../physics/floorTouch';
 import { FloatRead } from '../physics/floatRead';
 import { BallPredictor } from '../physics/predict';
 import type { Athlete } from './athlete';
@@ -146,6 +147,7 @@ export class BallEntity {
     this.floatRead.reset();
     this.breaking = 0;
     this.inHands = Infinity;
+    this.stay = null;
     copyBall(s, this.prev);
     this.prevQ.copy(this.q);
     this.look();
@@ -174,6 +176,7 @@ export class BallEntity {
     this.breaking = 0;
     this.inHands = this.cradling ? 0 : Infinity;
     this.cradling = false;
+    this.stay = null;
     this.look();
     this.lastLaunchT = t;
   }
@@ -262,7 +265,11 @@ export class BallEntity {
     if (floated) this.floatRead.keep(this.state);
     stepBall(this.state, dt, env, this.events);
     // on the floor it is down, whoever is or is not judging it (a toss nobody hit, a feed nobody played)
-    if (this.events.some((e) => e.kind === 'floor')) this.callDead(t);
+    const down = this.events.find((e) => e.kind === 'floor');
+    if (down) {
+      this.callDead(t);
+      this.stay = stay(down, t - dt + Math.min(dt, Math.max(0, (this.prev.p.y - BALL.radius) / down.impact)));
+    }
     // and look at it again now and then
     if (floated && ++this.readAge >= BALL.float.readSteps) {
       this.readAge = 0;
@@ -312,10 +319,45 @@ export class BallEntity {
   private short = 0;
   private lag = 0;
 
+  /**
+   * Its last time on the floor. The simulation turns it round there in one step, as a point; it is drawn
+   * flat on the floor for as long as it is down (`BALL.onFloor`), on the patch the call is made by, and
+   * then catches up. Only where it is drawn: nothing in the play reads it (docs/adr/0008).
+   */
+  stay: FloorStay | null = null;
+
+  /** the hit-stop holds it at its flattest */
+  holdFlat(): void {
+    const s = this.stay;
+    if (!s) return;
+    onFloorAt(s, s.t + s.time / 2, _at);
+    this.holdDrawn(_at.x, _at.y, _at.z);
+  }
+
+  /** `rpos` at the time `now`, for a ball that has been on the floor */
+  private drawDown(s: FloorStay, now: number): void {
+    const end = s.t + s.time;
+    const before = this.stateT - 1 / SIM.hz;
+    if (now <= s.t) {
+      // (the step it comes down in: to the floor, not across to where the step left it)
+      if (s.t <= before) return;
+      onFloorAt(s, s.t, _at);
+      this.rpos.copy(this.prev.p).lerp(_at, (now - before) / (s.t - before));
+    } else if (now <= end) onFloorAt(s, now, this.rpos);
+    else if (now < end + BALL.onFloor.rise) {
+      const late = (1 - (now - end) / BALL.onFloor.rise) ** 2;
+      onFloorAt(s, end, _at);
+      this.rpos.x += (_at.x - s.x - s.ux * s.time) * late;
+      this.rpos.y = Math.max(BALL.radius, this.rpos.y - s.up * s.time * late);
+      this.rpos.z += (_at.z - s.z - s.uz * s.time) * late;
+    }
+  }
+
   /** `frozen`: a hit-stop is holding this frame */
   interpolate(alpha: number, frozen = false): void {
     if (!frozen) this.held = null;
     drawnBallPos(this.prev.p, this.state.p, alpha, this.held, this.rpos);
+    if (this.stay && !this.held) this.drawDown(this.stay, this.stateT - (1 - alpha) / SIM.hz);
     const t = this.inHands - (1 - alpha) / SIM.hz;
     if (t > 0 && t < this.lag && !this.held) {
       const v = this.state.v;
@@ -362,6 +404,7 @@ export function drawnBallPos(
   return out.set(lerp(prev.x, cur.x, alpha), lerp(prev.y, cur.y, alpha), lerp(prev.z, cur.z, alpha));
 }
 
+const _at = new THREE.Vector3();
 const _axis = new THREE.Vector3();
 const _dq = new THREE.Quaternion();
 export { BALL };

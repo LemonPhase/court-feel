@@ -1866,9 +1866,8 @@ export const FX = {
   /** camera nod (rad) along the spike on contact, and drop (m) when it slams the floor */
   kickContact: 0.022,
   kickImpact: 0.05,
-  /** ball squash (fraction of its diameter) at a Perfect full-power contact / floor slam */
+  /** ball squash (fraction of its diameter) at a Perfect full-power contact */
   squashContact: 0.26,
-  squashImpact: 0.22,
   /**
    * A pass or a dig by the speed the ball comes at (m/s): nothing at `soft`, all of it at `hard` (a free
    * ball's and a hard spike's). `sound` is the thump's power at each end; the ball squashes `squash` of its

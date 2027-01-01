@@ -1369,7 +1369,8 @@ export const AI = {
     blockNear: 1.6,
   },
   /**
-   * An AI player lets a ball go that will land more than this (m) out; closer to the line it is too
+   * An AI player lets a ball go that will miss the line by more than this (m), from the line to what of the ball will
+   * touch the floor, as the judge has it (`missedBy`, physics/floorTouch.ts); closer to the line it is too
    * close to call and played. A social (Rec) player plays one well out (1.2 m): long runs, a weaker
    * hitter in your slot, your team won 2 more points in 100 at Rec, held on seeds no tuning saw.
    */

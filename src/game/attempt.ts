@@ -1,8 +1,9 @@
 import * as THREE from 'three';
-import { CONTACT, COURT } from '../config';
+import { CONTACT } from '../config';
 import type { Grade } from './athlete';
 import type { TouchKind } from './ballEntity';
 import type { V3 } from '../physics/ball';
+import { landsIn, type Landed } from '../physics/floorTouch';
 
 /**
  * - a touch kind: the player met the ball (any grade)
@@ -167,16 +168,16 @@ export class AttemptTracker {
    */
   ballDown(
     t: number,
-    x: number,
-    z: number,
+    down: Landed,
     body: THREE.Vector3,
     ctx: { side: 1 | -1; touchT: number; ownTouch: boolean; ownSide: boolean; userBall: boolean },
   ): void {
     if (!ctx.userBall || ctx.ownTouch) return;
+    const { x, z } = down;
     if (z * ctx.side <= 0) return;
     // from the other side, only a ball landing in was theirs to keep up: one going out is rightly left alone.
     // A set or a pass from their own side is theirs wherever it comes down (an unhit set to the pin drifts wide)
-    if (!ctx.ownSide && (Math.abs(x) > COURT.halfWidth || Math.abs(z) > COURT.halfLength)) return;
+    if (!ctx.ownSide && !landsIn(down)) return;
     // they already went for this ball: that attempt is the one to review
     const o = this.open;
     if (o && o.act.kind !== 'swing' && o.t >= ctx.touchT && this.missed(o)) {

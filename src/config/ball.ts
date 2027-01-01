@@ -2,7 +2,8 @@
 //
 // What each section controls:
 //
-// `BALL`: Drag, Magnus scale, restitution and friction for the floor; the net's top (`tape`: its
+// `BALL`: Drag, Magnus scale, restitution and friction for the floor, and how flat the ball goes on it
+// (`onFloor`: what is in or out at a line); the net's top (`tape`: its
 // mass and spring each way, grip, the band) and the antenna rod (`antenna`: the fibreglass, its
 // bends and how fast they die, how hard the ball's skin presses on it, the grip, the side of the
 // net it is strapped to); the float (`float`: how hard a no-spin ball breaks, how long it flies
@@ -23,6 +24,30 @@ export const BALL = {
   spinDecayTime: 3.0,
   floorRestitution: 0.66,
   floorFriction: 0.32,
+  /**
+   * The ball flat on the floor, for the call at the line (physics/floorTouch.ts) and for how it is
+   * drawn (ballEntity.ts). It flattens until the air squeezed in it has taken its energy, and the
+   * floor cuts a circle out of it: that circle is what touches the floor.
+   *
+   * - `air` (Pa): the air outside; what the ball is blown up to on top of it is `antenna.pressure`
+   *   (FIVB 3.3). `gamma`: how air stiffens when it is squeezed too fast to lose its heat
+   * - `fine` (m): the flattening is worked out in steps of this; `looks`: how many moments of the contact are
+   *   looked at (about 0.2 ms apart: the patch of a fast ball comes nearest the line in its first 1 to 2 ms)
+   * - `rise` (s): the drawn ball is behind the simulation's by its time on the floor, and catches up in this
+   *
+   * Worked out, not measured: coming straight down the patch reaches 2.8 cm from the centre at 1 m/s,
+   * 4.7 at 3, 5.9 at 5, 7.2 at 8, 8.3 at 12 and 8.9 at 15, and the ball is down for about 11 ms. No
+   * measured patch of a volleyball was found that could be read (the one study of volleyballs on a
+   * force plate, Chiu and vonGaza 2018, is behind a paywall). The same sum for a football, 0.43 kg at
+   * 0.8 bar, was checked against Mills (PhD, Sheffield Hallam, 2024: twelve models, high-speed video):
+   * 5.9 m/s, 58 mm here, about 59 measured; 19.2 m/s, 94 here, about 90 measured; pressed in 17 and
+   * 52 mm here, 17.6 and 49 measured.
+   *
+   * Left out: the stiffness of the cover. A fit to bounce heights (a volleyball dropped from 0.75 and
+   * 1.5 m, University of Toronto repository) puts it at under half of the air's, which would take 3 to
+   * 5 mm off the patch. The footballs are matched without it.
+   */
+  onFloor: { air: 101325, gamma: 1.4, fine: 1e-4, looks: 48, rise: 0.1 },
   /**
    * Fingers have a ball for about a twentieth of a second; the simulation turns it round in one step. So out of a first ball taken with
    * the hands it is drawn behind where it is, less and less for `inHands.time` s (at the forehead, over the head), and to begin with

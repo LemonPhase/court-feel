@@ -137,11 +137,11 @@ describe('the last attempt (what R replays)', () => {
 
   it('a serve that drops untouched in your court is your rep; out, or on their side, is rightly left alone', () => {
     const tr = new AttemptTracker();
-    tr.ballDown(5, 0, -3, FEET, HOME); // their court
-    tr.ballDown(5, COURT.halfWidth + 0.5, 3, FEET, HOME); // wide
-    tr.ballDown(5, 0, COURT.halfLength + 0.5, FEET, HOME); // long
+    tr.ballDown(5, { x: 0, z: -3, impact: 8 }, FEET, HOME); // their court
+    tr.ballDown(5, { x: COURT.halfWidth + 0.5, z: 3, impact: 8 }, FEET, HOME); // wide
+    tr.ballDown(5, { x: 0, z: COURT.halfLength + 0.5, impact: 8 }, FEET, HOME); // long
     expect(tr.last).toBeNull();
-    tr.ballDown(5, 1, 6, FEET, HOME);
+    tr.ballDown(5, { x: 1, z: 6, impact: 8 }, FEET, HOME);
     expect(tr.last).toMatchObject({ t: 5, kind: 'untouched', contact: false, highlight: false });
     expect(tr.last!.focus.distanceTo(v(1, 0, 6))).toBe(0);
     expect(tr.last!.body!.distanceTo(FEET)).toBe(0);
@@ -150,17 +150,17 @@ describe('the last attempt (what R replays)', () => {
   it('a set to you that you never swing at is your rep even when it drifts wide of the sideline', () => {
     const tr = new AttemptTracker();
     const set = { ...HOME, ownSide: true };
-    tr.ballDown(5, -COURT.halfWidth - 1, -0.5, FEET, set); // carried over the net: no longer yours
+    tr.ballDown(5, { x: -COURT.halfWidth - 1, z: -0.5, impact: 8 }, FEET, set); // carried over the net: no longer yours
     expect(tr.last).toBeNull();
-    tr.ballDown(5, -COURT.halfWidth - 1, 0.8, FEET, set);
+    tr.ballDown(5, { x: -COURT.halfWidth - 1, z: 0.8, impact: 8 }, FEET, set);
     expect(tr.last).toMatchObject({ t: 5, kind: 'untouched' });
   });
 
   it("a ball that was a teammate's, or your own shank coming down, does not replace your attempt", () => {
     const tr = new AttemptTracker();
     tr.contact(4, 'pass', 'Late', REACH, FEET, BALL);
-    tr.ballDown(5, 1, 6, FEET, { ...HOME, touchT: 4, ownTouch: true });
-    tr.ballDown(5, 1, 6, FEET, { ...HOME, touchT: 4.5, userBall: false });
+    tr.ballDown(5, { x: 1, z: 6, impact: 8 }, FEET, { ...HOME, touchT: 4, ownTouch: true });
+    tr.ballDown(5, { x: 1, z: 6, impact: 8 }, FEET, { ...HOME, touchT: 4.5, userBall: false });
     expect(tr.last).toMatchObject({ t: 4, kind: 'pass' });
   });
 
@@ -170,11 +170,11 @@ describe('the last attempt (what R replays)', () => {
     const t = fly(tr, swing, 0.8, 1.2, pastTheHand, REACH, FEET);
     swing.resolved = true;
     tr.contact(t, 'spike', 'Miss', REACH, FEET, BALL);
-    tr.ballDown(t + 0.6, 0.4, 1.5, FEET, { ...HOME, touchT: 0.1 });
+    tr.ballDown(t + 0.6, { x: 0.4, z: 1.5, impact: 8 }, FEET, { ...HOME, touchT: 0.1 });
     expect(tr.last).toMatchObject({ kind: 'whiff' });
     expect(tr.last!.t).toBeCloseTo(t, 6);
     // the next ball (touched after that swing) drops with no attempt: now that is the rep
-    tr.ballDown(9, 0.4, 1.5, FEET, { ...HOME, touchT: 8 });
+    tr.ballDown(9, { x: 0.4, z: 1.5, impact: 8 }, FEET, { ...HOME, touchT: 8 });
     expect(tr.last).toMatchObject({ t: 9, kind: 'untouched' });
   });
 
@@ -182,7 +182,7 @@ describe('the last attempt (what R replays)', () => {
     const tr = new AttemptTracker();
     const block = act('block');
     const t = fly(tr, block, 0.6, 1.4, pastTheHand, REACH, FEET);
-    tr.ballDown(t, 0.4, 2, FEET, HOME);
+    tr.ballDown(t, { x: 0.4, z: 2, impact: 8 }, FEET, HOME);
     expect(tr.last?.kind).toBe('whiff');
     expect(tr.last!.t).toBeCloseTo(1, 2);
     // letting go later changes nothing
@@ -222,14 +222,14 @@ describe('the last attempt (what R replays)', () => {
     const hold = act('pass');
     // ball A passes close at t = 1 and goes out
     const t = fly(tr, hold, 0.5, 1.5, pastTheHand, REACH, FEET, true, 0);
-    tr.ballDown(t, 0, COURT.halfLength + 1, FEET, { ...HOME, touchT: 0 });
+    tr.ballDown(t, { x: 0, z: COURT.halfLength + 1, impact: 8 }, FEET, { ...HOME, touchT: 0 });
     // still holding: ball B (touched at t = 8) never comes near and lands in at t = 9
     const far = (tt: number) => v(4, 2, 8 - (tt - 8));
     expect(far(8).distanceTo(REACH)).toBeGreaterThan(CONTACT.attemptRange);
     fly(tr, hold, 8, 9, far, REACH, FEET, true, 8);
     expect(tr.last).toMatchObject({ kind: 'whiff' }); // ball A, on record once ball B is in the air
     expect(tr.last!.t).toBeCloseTo(1, 2);
-    tr.ballDown(9, 4, 7, FEET, { ...HOME, touchT: 8 });
+    tr.ballDown(9, { x: 4, z: 7, impact: 8 }, FEET, { ...HOME, touchT: 8 });
     expect(tr.last).toMatchObject({ t: 9, kind: 'untouched' });
     // letting go afterwards does not bring ball A back
     tr.step(9.5, null, DOWN, far(9), REACH, FEET);

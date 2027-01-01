@@ -1,6 +1,7 @@
 import * as THREE from 'three';
 import { FX } from '../config';
 import { angleLerp, lerp, smooth01 } from '../core/mathx';
+import { onFloorAt, type FloorStay } from '../physics/floorTouch';
 import { BONE_ORDER } from '../character/rig';
 import type { AthleteView } from '../character/athleteView';
 
@@ -317,6 +318,23 @@ export class Replay {
     return path;
   }
 
+  /** the ball is down for less than the time between two frames: near the floor contact it is put where it was, flat on its patch, as it was drawn live (`BallEntity.stay`) */
+  private onFloor(cursor: number, ta: number, tb: number, at: THREE.Vector3, bb: number): void {
+    const s = this.events.find((e) => e.kind === 'down' && e.data.t < tb && e.data.t + e.data.time > ta)?.data as FloorStay | undefined;
+    if (!s) return;
+    const end = s.t + s.time;
+    if (cursor < s.t) {
+      const k = (cursor - ta) / (s.t - ta);
+      const a = bb === 0 ? (this.frames - 1) * 8 : bb - 8;
+      onFloorAt(s, s.t, at);
+      at.set(lerp(this.ball[a], at.x, k), lerp(this.ball[a + 1], at.y, k), lerp(this.ball[a + 2], at.z, k));
+    } else {
+      onFloorAt(s, cursor, at);
+      const k = cursor > end ? (cursor - end) / (tb - end) : 0;
+      at.set(lerp(at.x, this.ball[bb], k), lerp(at.y, this.ball[bb + 1], k), lerp(at.z, this.ball[bb + 2], k));
+    }
+  }
+
   /** pose the scene as it was at `cursor`; false with no frame for it (none older than `maxGap` s before it) */
   private pose(cursor: number, ballMesh: THREE.Object3D, maxGap = Infinity): boolean {
     // find the two frames around the cursor
@@ -342,6 +360,7 @@ export class Replay {
       this.lerp(this.ball[ba + 1], this.ball[bb + 1], u),
       this.lerp(this.ball[ba + 2], this.ball[bb + 2], u),
     );
+    if (u > 0) this.onFloor(cursor, ta, tb, ballMesh.position, bb);
     _qa.set(this.ball[ba + 3], this.ball[ba + 4], this.ball[ba + 5], this.ball[ba + 6]);
     _qb.set(this.ball[bb + 3], this.ball[bb + 4], this.ball[bb + 5], this.ball[bb + 6]);
     ballMesh.quaternion.slerpQuaternions(_qa, _qb, u);
