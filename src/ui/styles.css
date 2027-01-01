@@ -1080,6 +1080,9 @@ body.touchmode .rp-court { grid-row: 2 / span 2; }
 body.touchmode .rp-play { margin-top: 9px; }
 body.touchmode .rp-list li { padding: 3px 6px; }
 body.touchmode .rot-map { right: auto; left: calc(12px + env(safe-area-inset-left, 0px)); top: calc(56px + env(safe-area-inset-top, 0px)); width: 108px; padding: 5px; }
+/* (the count of rewinds goes beside it while it is up, under the line of the calls, and it starts under the performance numbers) */
+body.touchmode .hud:has(.rot-map.show) .hud-flash-count { left: calc(132px + env(safe-area-inset-left, 0px)); top: calc(68px + env(safe-area-inset-top, 0px)); }
+body.touchmode .perf.on ~ .hud .rot-map { top: calc(84px + env(safe-area-inset-top, 0px)); }
 body.touchmode .rm-word { font-size: 10px; margin-top: 2px; white-space: nowrap; }
 /* a short window: the panel's list gets the room (the court sketch shrinks) */
 @media (max-height: 560px) { .route-panel { padding: 9px; } .rp-court { max-width: 220px; margin: 6px auto; } }

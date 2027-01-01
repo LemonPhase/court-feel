@@ -1569,6 +1569,47 @@ describe('the match: with the setter at 1, on their serve, each plays the pin th
     }
   });
 
+  it.each(['set', 'spike', 'tip'] as const)(
+    'across once their %s is up is helping with the block, or after the ball: no switch, and the outside at 2 stays on the pin. Still there on their next pass is',
+    (kind) => {
+      const g = start('OPP', { serve: -1 });
+      live(g);
+      theyPlayIt(g);
+      touchBy(g, -1, kind === 'set' ? 'S' : 'OH1', kind);
+      g.host.me.place(MATCH.switchBack + 1, 1, 0);
+      g.frame();
+      g.frame();
+      expect(g.inside.phase).toBe('live');
+      expect(g.match.home.pinsSwapped).toBe(true);
+      expect(g.match.home.formSpot('defense', 'OH1').x).toBeGreaterThan(2);
+      touchBy(g, -1, 'L', 'pass');
+      g.host.me.place(MATCH.switchBack + 1, 1, 0);
+      g.frame();
+      expect(g.match.home.pinsSwapped).toBe(false);
+    },
+  );
+
+  it('their middle leaning to the left pin costs the one who hits there, the opposite in this rotation', () => {
+    const g = start('S', { serve: -1 });
+    live(g);
+    const home = g.match.home;
+    expect(home.pinsSwapped).toBe(true);
+    const them = (g.match.away as unknown as { brains: Map<Athlete, { blocker: { shows(p: unknown): string } }> }).brains;
+    const weights = (shows: string) => {
+      them.get(g.match.away.players.get('MB')!)!.blocker.shows = () => shows;
+      const options = [
+        { slot: 'OPP', a: home.players.get('OPP')!, lane: 'OH', w: 1 },
+        { slot: 'OH1', a: home.players.get('OH1')!, lane: 'OPP', w: 1 },
+      ];
+      (home as unknown as { lookAcross(p: unknown, o: unknown): void }).lookAcross(null, options);
+      return options.map((o) => o.w);
+    };
+    const [left, right] = weights('read');
+    const [leaned, other] = weights('outside');
+    expect(leaned).toBeLessThan(left);
+    expect(other).toBe(right);
+  });
+
   it('on our own ball a run across is a run, not a switch', () => {
     const g = start('OH', { serve: -1 });
     live(g);

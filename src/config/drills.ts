@@ -610,7 +610,7 @@ export type BestOf = (typeof BEST_OF)[number];
  *   of the match.
  * - `switchBack` (m): with the setter at 1 on their serve the opposite plays the left pin and the
  *   outside at 2 the right one until the rally is over (`TeamAI.pinsSwapped`). You may go back to
- *   your usual side yourself: this far past the middle of the court while the ball is theirs, and
+ *   your usual side yourself: this far past the middle of the court before they set the ball, and
  *   the other one takes the side you left. The edge of the outside third of the net (zone 2 or 4,
  *   on a court 9 m wide in three lanes of 3 m), so a step across to help in the middle is no
  *   switch. Our own number, not measured.

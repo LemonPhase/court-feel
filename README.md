@@ -958,7 +958,7 @@ screen show them. Only your player uses them; AI players keep the defaults.
      the outside at 2 the right pin's. As the setter the call strip says who is
      where: key 1 (the left pin) is the opposite's, key 3 the outside's. You may
      still go back yourself: once our first ball is over, cross to your usual
-     side while the ball is theirs and the other one changes with you
+     side before they set it and the other one changes with you
      (**Switched · you play the right again**). On your own serve, and in every
      other rotation, each hits from their own pin.
    * **Runs without the set.** Off a good pass every hitter at the net runs in,

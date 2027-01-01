@@ -233,7 +233,8 @@ export class SetterBrain implements Brain {
       a.startAction(kindNow, g.simTime);
     // (a ball that will be over the net at the hands: the net arm goes up for it alone; which way it
     // goes, a push or a flick back, is the set's: doSet)
-    if (a.action?.kind === 'set' && !a.action.resolved && this.jumps && !this.bump)
+    // (and for a dump, at every level: the hand is seen going up for it)
+    if (a.action?.kind === 'set' && !a.action.resolved && (this.jumps || this.dumpUp) && !this.bump)
       a.action.oneHand = this.dumpUp ? 'dump' : oneHandBall(this.p, a.side) ? (a.action.oneHand ?? 'front') : undefined;
     this.touch(g, fx, fz, contactH, reach);
   }

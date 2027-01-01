@@ -1181,6 +1181,8 @@ export class TeamAI {
   private playRng: Rng;
   /** the middle's quick off no play (`AI.middleRoute`): its own dice, and the touch it was drawn on */
   private routeRng: Rng;
+  /** the runs shown by hitters who are not set, and the dumps (`AI.decoy.show`, `AI.dump`): their own dice, so neither moves the others' */
+  private showRng: Rng;
   /** the pass our front-row setter means to send over itself (`AI.dump`) */
   private dumpFor: Touch | null = null;
   /** `a` is that setter, and the ball now in flight is that pass */
@@ -1244,6 +1246,7 @@ export class TeamAI {
   ) {
     this.playRng = new Rng(side === 1 ? ai.plays.seed.home : ai.plays.seed.away);
     this.routeRng = new Rng((side === 1 ? ai.plays.seed.home : ai.plays.seed.away) + 1);
+    this.showRng = new Rng((side === 1 ? ai.plays.seed.home : ai.plays.seed.away) + 2);
     this.scout = new Scout(ai);
   }
 
@@ -1311,14 +1314,18 @@ export class TeamAI {
   /** our first ball off their serve has been over the net to them: they have played it (any touch but a block). Reset as the point ends */
   private firstOver = false;
   /**
-   * You, as the opposite or the outside at 2, went over to your usual side while the ball was
-   * theirs (`MATCH.switchBack` past the middle): your partner takes the other one, for the rest of the rally.
+   * You, as the opposite or the outside at 2, went over to your usual side while they were building
+   * their attack (`MATCH.switchBack` past the middle): your partner takes the other one, for the rest of
+   * the rally. Seen off their pass or dig only: once the set is up each blocks where they are, and you over
+   * there may be closing a triple block or after a tip. Still there on their next pass, it counts then.
    */
   private switchedBack = false;
   private seeSwitch(): void {
     const u = this.user;
     const to = this.userSlot === 'OPP' ? 1 : this.userSlot === 'OH1' ? -1 : 0;
-    if (!u || !to || !this.pinsSwapped || !this.firstOver || !this.live || this.g.ball.lastTouch?.side === this.side) return;
+    const lt = this.g.ball.lastTouch;
+    if (!u || !to || !this.pinsSwapped || !this.firstOver || !this.live) return;
+    if (!lt || lt.side === this.side || (lt.kind !== 'pass' && lt.kind !== 'dig')) return;
     if (u.pos.x * this.side * to >= MATCH.switchBack) this.switchedBack = true;
   }
   /** `pinsSwapped` as the hitters' lanes were last set for it */
@@ -2011,7 +2018,7 @@ export class TeamAI {
         !setter.isUser &&
         call === 'in' &&
         offNet(at!, s) <= this.ai.dump.off &&
-        this.routeRng.next() < this.ai.dump.share
+        this.showRng.next() < this.ai.dump.share
           ? lt
           : null;
     else if (call !== 'in') this.dumpFor = null;
@@ -2365,8 +2372,9 @@ export class TeamAI {
     const mb = them.players.get('MB');
     const m = mb && !mb.isUser ? them.brains.get(mb)?.blocker : null;
     const shows = m instanceof MiddleBlocker ? m.shows(pass) : 'read';
-    const leansTo: Slot | null = shows === 'quick' ? 'MB' : shows === 'outside' ? 'OH1' : shows === 'opposite' ? 'OPP' : null;
-    for (const o of options) if (o.slot === leansTo) o.w *= S.away;
+    // (it leans to a place at the net, whoever hits there: `pinsSwapped`)
+    const leansTo: PositionId | null = shows === 'quick' ? 'MB' : shows === 'outside' ? 'OH' : shows === 'opposite' ? 'OPP' : null;
+    for (const o of options) if (o.lane === leansTo) o.w *= S.away;
     if (S.isolate <= 0) return;
     // each hitter's attack reach over the block reach of the blocker across from where they hit
     const front = them.frontRow();
@@ -2454,7 +2462,7 @@ export class TeamAI {
   /**
    * Our set has just gone up off a good pass (in system or semi-system): a pin it did not go to,
    * waiting at the start of its run, runs in as it would for its own ball, and pulls up at the plant
-   * (`AI.decoy.show`). Its dice are the plays' own, so a run shown never changes the rally's.
+   * (`AI.decoy.show`). Its dice are its own (`showRng`).
    */
   private showRuns(): void {
     const call = this.read?.call;
@@ -2463,7 +2471,7 @@ export class TeamAI {
       if (slot === 'OPP' && this.setterFront) continue;
       const a = this.attacker(slot);
       const b = a && !a.isUser && a !== this.setFor ? this.brains.get(a) : null;
-      if (b?.hitter && b.job === 'attack' && this.routeRng.next() < this.ai.decoy.show) b.hitter.showRun(this.g);
+      if (b?.hitter && b.job === 'attack' && this.showRng.next() < this.ai.decoy.show) b.hitter.showRun(this.g);
     }
   }
 

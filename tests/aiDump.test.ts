@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { AI, COURT, type AiTuning } from '../src/config';
+import type { HitterBrain } from '../src/ai/hitter';
 import type { Match } from '../src/game/modes/match';
 import { headlessGame } from './headlessGame';
 
@@ -9,10 +10,17 @@ function secondBalls(share: number, secs: number) {
   const match = g.mode as Match;
   for (const team of [match.home, match.away]) (team as unknown as { ai: AiTuning }).ai.dump = { ...AI.dump, share };
   const inside = match as unknown as { phase: string; reason: string };
-  const out: { dump: boolean; front: boolean; off: number; y: number; hand?: string; over: boolean }[] = [];
+  type Brains = Map<unknown, { hitter: HitterBrain | null }>;
+  const out: { dump: boolean; front: boolean; off: number; y: number; hand?: string; shown?: string; over: boolean; jumped: number }[] = [];
+  /** the hand as it was a tenth of a second before the touch, of each setter */
+  const hands: (string | undefined)[][] = [[], []];
   let seen: unknown = null;
   for (let f = 0; f < secs * 60; f++) {
     g.frame();
+    for (const [i, t] of [match.home, match.away].entries()) {
+      hands[i].push(t.players.get('S')!.action?.oneHand);
+      if (hands[i].length > 7) hands[i].shift();
+    }
     const lt = g.sim.ball.lastTouch;
     if (!lt || lt === seen) continue;
     seen = lt;
@@ -25,10 +33,16 @@ function secondBalls(share: number, secs: number) {
       off: ball.pos.z * lt.side,
       y: ball.pos.y,
       hand: lt.athlete!.action?.oneHand,
+      shown: hands[lt.side === 1 ? 0 : 1][0],
       over: false,
+      jumped: 0,
     };
     out.push(touch);
     if (!touch.dump) continue;
+    // the pins on their way in, with their plant still to come
+    const running = (['OH1', 'OPP'] as const)
+      .map((s) => (team as unknown as { brains: Brains }).brains.get(team.players.get(s))!.hitter!)
+      .filter((h) => h.phase === 'approach' && h.plan!.tPress > g.sim.simTime + AI.decoy.read);
     // it clears the tape, if no hand of theirs meets it first
     let z = ball.pos.z * lt.side;
     for (let i = 0; i < 60 && ball.lastTouch === lt && z > 0 && inside.phase === 'live'; i++) {
@@ -36,6 +50,12 @@ function secondBalls(share: number, secs: number) {
       z = ball.pos.z * lt.side;
     }
     touch.over = z <= 0 || ball.lastTouch !== lt;
+    const up = new Set<HitterBrain>();
+    for (let i = 0; i < 60 && inside.phase === 'live'; i++) {
+      for (const h of running) if (h.phase === 'air') up.add(h);
+      g.frame();
+    }
+    touch.jumped = up.size;
   }
   return out;
 }
@@ -53,6 +73,10 @@ describe("an AI setter's attack on two", () => {
         expect(d.off).toBeLessThan(1.6);
         expect(d.over).toBe(true);
         if (d.hand === 'dump') expect(d.y).toBeGreaterThan(COURT.netHeightMen);
+        // the one hand is seen going up for it, at a level whose setter does not jump-set too
+        if (d.hand === 'dump') expect(d.shown).toBe('dump');
+        // and a hitter on the way in pulls up: there is no ball to hit
+        expect(d.jumped).toBe(0);
       }
       expect(dumps.filter((d) => d.hand === 'dump').length).toBeGreaterThan(dumps.length * 0.7);
       // and a setter at the net still sets the balls it can't dump

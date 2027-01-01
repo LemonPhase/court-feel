@@ -16,6 +16,20 @@ import { ownServe, serveRun } from './serveRun';
 /** the player's serve from where the Serve drill stands them, with a full run-up and a clean (or `sd` off) swing */
 const serve = (kind: ServeKind, sd = 0, back?: number) => serveRun({ kind, sd, user: { back } });
 
+describe("Free Play: the machine's ball is there to be played, behind the end line too", () => {
+  it.each(['pass', 'block'] as const)('the %s button works on it from 0.6 m behind the line', (button) => {
+    const h = headlessGame('free', 'L', 7);
+    const me = h.host.me;
+    (h.mode as unknown as { fire(): void }).fire();
+    h.frame();
+    expect(h.sim.ball.active).toBe(true);
+    me.place(0, COURT.halfLength + 0.6, 0);
+    h.seat.intent.pressed.push(button);
+    h.frame();
+    expect(me.action?.kind).toBe(button);
+  });
+});
+
 describe('a server has one toss and hits it', () => {
   it('the set and pass buttons do nothing with the ball in your hand or under your own toss: a toss may only be served (FIVB 12.4)', () => {
     for (const button of ['block', 'pass'] as const)

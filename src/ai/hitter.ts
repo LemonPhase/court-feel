@@ -55,6 +55,8 @@ export class HitterBrain implements Brain {
   defenders: () => Athlete[] = () => [];
   /** where this hitter tips from `from`, whatever is open (a drill's: in front of its player); null: the open floor (`softAim`) */
   tipTo: ((from: V3) => THREE.Vector3) | null = null;
+  /** this approach is only shown: our set is already on its way to somebody else (`showRun`) */
+  private shownRun = false;
   /** was the set we are about to hit run off a pass in system (the whole court in view)? */
   inSystem: () => boolean = () => true;
   tipChance: number;
@@ -195,6 +197,7 @@ export class HitterBrain implements Brain {
   /** this approach is on: a run inside keeps its speed through the plant, and the swing goes with it */
   private take(plan: ApproachPlan): void {
     this.plan = plan;
+    this.shownRun = false;
     this.athlete.plantCarry = plan.carry;
     this.athlete.plantEven = plan.hurry !== null;
     this.athlete.swingCarry = plan.inside ? this.ai.insideRun.swing : 0;
@@ -240,18 +243,24 @@ export class HitterBrain implements Brain {
    * in the rally: that would send it the fixed-time set and drop it from the semi-system pins.
    */
   runPlan(plan: ApproachPlan, g: AiHost): void {
+    this.setOff(plan);
+    this.err = g.rng.gauss() * (0.012 + (1 - this.skill) * 0.06);
+  }
+
+  /** off on `plan` now, and nothing else decided (no fast set of its own, no swing yet) */
+  private setOff(plan: ApproachPlan): void {
     this.take(plan);
     this.setFrom = null;
     this.tempo = false;
     this.phase = 'approach';
     this.swung = false;
-    this.err = g.rng.gauss() * (0.012 + (1 - this.skill) * 0.06);
   }
 
   /**
    * Our set went to someone else, and this hitter runs in all the same, for the ball it would have
    * had: a high ball to its own pin from where the setter has just played this one, set off `after` s
-   * later than for its own (`AI.decoy`). It pulls up at the plant, as any decoy does.
+   * later than for its own (`AI.decoy`). It always pulls up at the plant: by then the ball may have been
+   * hit. There is no swing in it, so none is drawn: the rally's dice are not touched.
    */
   showRun(g: AiHost): void {
     const a = this.athlete;
@@ -275,7 +284,8 @@ export class HitterBrain implements Brain {
       true,
     );
     if (!plan || plan.error >= this.ai.approachMiss) return;
-    this.runPlan(plan, g);
+    this.setOff(plan);
+    this.shownRun = true;
   }
 
   /** a called tempo run to make: meet the set at `contact` at `tc` (planned once off the net) */
@@ -356,12 +366,16 @@ export class HitterBrain implements Brain {
    * Has this hitter seen the set go to someone else? (On its plant, up to the moment it leaves the
    * floor, it then stays down.) Our set is out (the last touch), not to it, and it left the setter's hands at least
    * `AI.decoy.read` s ago. Before that (the setter still has the ball, or it has only just let it
-   * go) the hitter can't tell: it jumps.
+   * go) the hitter can't tell: it jumps. Our setter's dump is seen as a set is, and once the other team
+   * has played the ball there is nothing to read: the attack is over.
    */
   private decoy(g: AiHost): boolean {
     const lt = g.ball.lastTouch;
-    if (!lt || lt.kind !== 'set' || lt.side !== this.athlete.side) return false;
-    return !this.isMySet(g) && g.simTime - lt.t >= this.ai.decoy.read;
+    const a = this.athlete;
+    if (!lt || this.isMySet(g)) return false;
+    if (this.shownRun) return true;
+    if (lt.side !== a.side) return lt.kind !== 'serve' && lt.kind !== 'feed';
+    return (lt.kind === 'set' || (lt.kind === 'tip' && lt.athlete !== a)) && g.simTime - lt.t >= this.ai.decoy.read;
   }
 
   /** the user's set this ball came from, if it is one (ContactSystem.lastSetResult) */

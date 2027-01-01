@@ -6,12 +6,12 @@ import { headlessGame } from './headlessGame';
 
 /**
  * A match between two AI teams for `secs`: each front-row pin who waited at the start of its run as
- * the set went up to somebody else off a good pass, and whether it then made its approach.
+ * the set went up to somebody else off a good pass, whether it then made its approach, and whether it jumped at the end of it.
  */
-function notSet(level: LevelId, secs: number): boolean[] {
+function notSet(level: LevelId, secs: number): { ran: boolean; jumped: boolean }[] {
   const g = headlessGame('match', 'L', 7, { autoUser: true, level });
   const match = g.mode as Match;
-  const waited: { brain: HitterBrain; ran: boolean; until: number }[] = [];
+  const waited: { brain: HitterBrain; plan: unknown; ran: boolean; jumped: boolean; until: number }[] = [];
   let seen: unknown = null;
   for (let f = 0; f < secs * 60; f++) {
     const lt = g.sim.ball.lastTouch;
@@ -24,14 +24,21 @@ function notSet(level: LevelId, secs: number): boolean[] {
           const b = brains.get(a)!;
           if (a === team.setFor || (slot === 'OPP' && team.setterFront) || b.job !== 'attack') continue;
           const s = b.hitter.start;
-          if (Math.hypot(a.pos.x - s.x, a.pos.z - s.z) <= 1) waited.push({ brain: b.hitter, ran: false, until: g.sim.simTime + 1.5 });
+          if (Math.hypot(a.pos.x - s.x, a.pos.z - s.z) <= 1)
+            waited.push({ brain: b.hitter, plan: null, ran: false, jumped: false, until: g.sim.simTime + 1.5 });
         }
     }
     seen = lt;
     g.frame();
-    for (const w of waited) if (w.until > g.sim.simTime && w.brain.phase === 'approach') w.ran = true;
+    for (const w of waited) {
+      if (!w.ran && w.until > g.sim.simTime && w.brain.phase === 'approach') {
+        w.ran = true;
+        w.plan = w.brain.plan;
+      }
+      if (w.plan && w.brain.plan === w.plan && w.brain.phase === 'air') w.jumped = true;
+    }
   }
-  return waited.map((w) => w.ran);
+  return waited;
 }
 
 describe('the hitters who are not set', () => {
@@ -41,9 +48,12 @@ describe('the hitters who are not set', () => {
   ] as const)(
     'at %s they run in all the same off a good pass: they do not stand at the start of their run and turn back to block',
     (level, most) => {
-      const ran = notSet(level, 240);
-      expect(ran.length).toBeGreaterThan(8);
-      expect(ran.filter(Boolean).length / ran.length).toBeGreaterThan(most);
+      const all = notSet(level, 240);
+      const ran = all.filter((w) => w.ran);
+      expect(all.length).toBeGreaterThan(8);
+      expect(ran.length / all.length).toBeGreaterThan(most);
+      // (and pull up, the ball hit by then or not: 15 of 78 jumped for a ball that was gone)
+      expect(ran.filter((w) => w.jumped).length).toBe(0);
     },
     60_000,
   );

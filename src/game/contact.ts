@@ -3135,7 +3135,9 @@ export class ContactSystem {
 
   /** the serve is `a`'s to hit: the ball in hand behind the end line, or their own toss in the air. It may only be served (FIVB 12.4) */
   hasServe(a: Athlete): boolean {
-    return this.serving === a || (this.canToss(a) && a.pos.z * a.side > COURT.halfLength);
+    const b = this.host.ball;
+    // (a ball in play is there to be passed: Free Play's machine sends one to you behind the end line, and you may still toss instead)
+    return this.serving === a || (this.canToss(a) && a.pos.z * a.side > COURT.halfLength && (!b.active || b.state.rest));
   }
 
   serveToss(a: Athlete, kind: ServeKind = 'float', own: { toss: number; tossHigh: number } = SERVE[kind]): boolean {
