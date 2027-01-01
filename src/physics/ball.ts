@@ -7,7 +7,7 @@ import { hypot2, hypot3 } from './hypot';
  *
  * Forces: gravity, quadratic drag, Magnus lift (w x v), optional "float"
  * knuckle wobble. Collisions: floor (restitution + friction/spin coupling),
- * net body (a soft mesh the ball sinks into), top tape (cable: stiff from above, gives sideways), antennae, posts (+pads), LED
+ * net body (a soft mesh the ball sinks into), top tape (a cable that gives under the ball and takes its speed), antennae, posts (+pads), LED
  * boards, walls and ceiling. Fast balls are sub-stepped so they never tunnel.
  */
 
@@ -281,7 +281,7 @@ export function stepBall(s: BallState, dt: number, env: BallEnv, events?: Collis
     return;
   }
   const sp = hypot3(s.v.x, s.v.y, s.v.z);
-  const n = Math.min(10, Math.max(1, Math.ceil((sp * dt) / (R * 0.45))));
+  const n = nearTape(s, sp * dt, env) ? Math.ceil(dt / BALL.tape.step) : Math.min(10, Math.max(1, Math.ceil((sp * dt) / (R * 0.45))));
   const h = dt / n;
   for (let i = 0; i < n; i++) subStep(s, h, env, events);
   // spin decay
@@ -290,6 +290,13 @@ export function stepBall(s: BallState, dt: number, env: BallEnv, events?: Collis
   s.w.y *= decay;
   s.w.z *= decay;
   s.kt += dt;
+}
+
+/** could the ball, going `way` m this step, meet the net's top, or is it on it? Then the two are stepped finely (`BALL.tape.step`) */
+function nearTape(s: BallState, way: number, env: BallEnv): boolean {
+  const { p } = s;
+  const room = R + BALL.tape.cable + way + Math.abs(s.tapeZ) + Math.abs(s.tapeY);
+  return Math.abs(p.z) < room && Math.abs(p.y - env.netTop) < room && Math.abs(p.x) <= COURT.netHalfLength + R;
 }
 
 function subStep(s: BallState, h: number, env: BallEnv, events?: CollisionEvent[]): void {
@@ -460,7 +467,7 @@ function collideCable(s: BallState, cy: number, h: number, events?: CollisionEve
   if (v.y > 0) v.y *= g;
   if (vn >= 0) return true;
   // the push: ball against the net's top
-  const J = (-(1 + T.restitution) * vn) / (1 / BALL.mass + (ny * ny) / T.massUp + (nz * nz) / T.mass);
+  const J = -vn / (1 / BALL.mass + (ny * ny) / T.massUp + (nz * nz) / T.mass);
   const dn = J / BALL.mass;
   v.y += dn * ny;
   v.z += dn * nz;

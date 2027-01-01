@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { BALL, COURT, SIM } from '../src/config';
-import { makeBall, R, stepBall, type BallState, type CollisionEvent } from '../src/physics/ball';
+import { copyBall, makeBall, R, stepBall, type BallState, type CollisionEvent } from '../src/physics/ball';
 
 // The top of the net (BALL.tape; the antennae are in antenna.test.ts). The tape is a band hanging from a
 // cable, and the net it belongs to moves: a ball that meets it is not bounced off a post. What it does
@@ -37,6 +37,93 @@ function fly(b: BallState) {
   }
   return { touched, rise, land: b.p.z, events };
 }
+
+/** jump serves as the best hit them: km/h at the net, and topspin (turns a second) */
+const JUMP_SERVES = [
+  [90, 7],
+  [100, 8],
+  [110, 8],
+  [120, 9],
+] as const;
+
+/** the angle (deg) at the net of a serve that lands `deep` m into their court when nothing touches it */
+function angleFor(kmh: number, rps: number, deep: number): number {
+  let lo = -25;
+  let hi = 5;
+  for (let i = 0; i < 20; i++) {
+    const mid = (lo + hi) / 2;
+    if (-fly(toNet(0.3, kmh / 3.6, mid, rps)).land > deep) hi = mid;
+    else lo = mid;
+  }
+  return lo;
+}
+
+/** the ball's speed half a metre past the net, as a share of its speed half a metre past it with nothing in the way */
+function speedKept(b: BallState): number {
+  const free = copyBall(b, makeBall());
+  const at = (s: BallState, netTop: number): number => {
+    for (let i = 0; i < 2 * SIM.hz && s.p.z > -0.5; i++) stepBall(s, DT, { netTop });
+    return Math.hypot(s.v.x, s.v.y, s.v.z);
+  };
+  return at(b, top) / at(free, 0);
+}
+
+describe('a jump serve that clips the top of the net', () => {
+  // The net takes the ball's speed. In the film looked at (stills of three VNL 2024 matches) about ten serves
+  // shook the net: two or three came over, slowed and low, and none went out. Too few to give a rate, so what is
+  // held is that out long is rare.
+  it('at 100 km/h comes over slowed and lands in, however high on the tape it meets it', () => {
+    const deg = angleFor(100, 8, 8);
+    for (const off of [0.01, 0.02, 0.04, 0.06, 0.08]) {
+      const r = fly(toNet(off, 100 / 3.6, deg, 8));
+      expect(r.touched).toBe(true);
+      expect(r.land).toBeLessThan(0);
+      expect(r.land).toBeGreaterThan(-COURT.halfLength);
+      // it does not pop up off it: the ball's centre stays within a ball and a half of the tape
+      expect(r.rise).toBeLessThan(3 * R);
+    }
+  });
+
+  it('goes out long at most once in ten of the times it comes over', () => {
+    let over = 0;
+    let long = 0;
+    for (const [kmh, rps] of JUMP_SERVES) {
+      const deg = angleFor(kmh, rps, 8);
+      for (let mm = -100; mm <= 110; mm += 5) {
+        const r = fly(toNet(mm / 1000, kmh / 3.6, deg, rps));
+        if (!r.touched || r.land > 0) continue;
+        over++;
+        if (r.land < -COURT.halfLength - R) long++;
+      }
+    }
+    expect(over).toBeGreaterThan(60);
+    expect(long / over).toBeLessThanOrEqual(0.1);
+  });
+
+  it('loses more the deeper it meets the tape, and a thin graze goes on nearly as it was', () => {
+    const deg = angleFor(100, 8, 8);
+    const kept = [0, 0.02, 0.04, 0.06, 0.08, 0.1].map((off) => speedKept(toNet(off, 100 / 3.6, deg, 8)));
+    for (let i = 1; i < kept.length; i++) expect(kept[i]).toBeGreaterThan(kept[i - 1]);
+    // a few centimetres over the cable: more than half of it is gone
+    expect(kept[1]).toBeLessThan(0.5);
+    // the last centimetre of the ball: it keeps most of it, and lands close to where it was going
+    expect(kept[5]).toBeGreaterThan(0.8);
+    expect(Math.abs(fly(toNet(0.1, 100 / 3.6, deg, 8)).land + 8)).toBeLessThan(1.5);
+  });
+
+  it('does what it does whenever it gets there: a few centimetres sooner or later change nothing', () => {
+    const deg = angleFor(100, 8, 8);
+    for (const off of [0.02, 0.05, 0.08]) {
+      const lands = [0, 0.05, 0.1, 0.15, 0.5].map((part) => {
+        const b = toNet(off, 100 / 3.6, deg, 8);
+        // the same flight, met by the simulation's clock a part of a step later
+        stepBall(b, DT * part, env);
+        return fly(b).land;
+      });
+      expect(Math.max(...lands) - Math.min(...lands)).toBeLessThan(0.5);
+    }
+  });
+});
 
 describe('the top of the net', () => {
   it('a flat serve that clips the tape goes over slowed and comes down in their court', () => {
@@ -78,6 +165,21 @@ describe('the top of the net', () => {
       expect(r.rise).toBeLessThan(0.25);
       expect(Math.sign(r.land)).toBe(Math.sign(drift));
     }
+  });
+
+  it('the tape gives like the net it belongs to: a ball dropped on it from a metre comes back up about 10 cm', () => {
+    const b = makeBall();
+    b.p = { x: 0.5, y: top + R + 1, z: 0 };
+    let turned = false;
+    let up = -Infinity;
+    for (let i = 0; i < SIM.hz; i++) {
+      const before = b.p.y;
+      stepBall(b, DT, env);
+      if (b.p.y > before) turned = true;
+      if (turned) up = Math.max(up, b.p.y - R - top);
+    }
+    expect(up).toBeGreaterThan(0.05);
+    expect(up).toBeLessThan(0.15);
   });
 
   it('topspin rolls a ball on over the tape; backspin checks it and it drops shorter', () => {
