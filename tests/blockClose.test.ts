@@ -150,7 +150,10 @@ describe('the jump held on the move along the net is a closing block', () => {
     const sit = blocker();
     sit.ballUp();
     sit.play(0.5, { move: 1, held: BOTH });
+    const planted = sit.s.sim.simTime;
     const sat = sit.untilUp({ held: BOTH });
+    // the last foot of a men's player lands 0.18 s before the take-off (film: `CHARACTER.blockRun`)
+    expect(Math.abs(sit.me.takeoffT - planted - 0.18)).toBeLessThan(2 * FRAME);
     expect(sat.v).toBeLessThan(flown.v / 2);
     expect(sat.height).toBeGreaterThan(flown.height);
     // a swing block leaves the floor at 0.74 +- 0.24 m/s along the net (Ficklin et al. 2014)
