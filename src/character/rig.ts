@@ -275,7 +275,9 @@ export function buildRig(H: number, kit: Kit, look: BodyLook = GRAPHICS_SECTIONS
       depthMesh.renderOrder = GHOST_ORDER;
       root.add(depthMesh);
     }
-    if (depthMesh) depthMesh.visible = ghost;
+    // (all the way: no body, and no shadow or image in the floor of one)
+    mesh.visible = o > 0.01;
+    if (depthMesh) depthMesh.visible = ghost && mesh.visible;
     mesh.renderOrder = ghost ? GHOST_ORDER + 1 : 0;
   };
   const setDetail = (q: BodyLook) => {

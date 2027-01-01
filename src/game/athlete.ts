@@ -369,6 +369,8 @@ export class Athlete {
    * on the athlete, so a flashback puts it back with them (a `WeakMap` in a module could not be).
    */
   readonly rounds = new Map<Athlete, boolean>();
+  /** how much of them is drawn, 0..1: a player who is off the court is out of sight (`Match`; drawn only, no effect on the play) */
+  shown = 1;
   /** fraction of the run's speed kept through the plant (an AI pin hitter going inside keeps more: AI.insideRun) */
   plantCarry: number = PLAYER.plantCarry;
   /** the plant slows the run evenly up to the take-off (an AI hitter's run-up), not all at once */

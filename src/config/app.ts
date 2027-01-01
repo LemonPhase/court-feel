@@ -110,6 +110,8 @@ export const DEFAULT_SETTINGS: Settings = {
   landingMarker: true,
   runUpGuide: true,
   spikeCollar: true,
+  rotationMap: 'live',
+  rotationLines: 'auto',
   replays: true,
   shake: 1.0,
   volume: AUDIO.master,

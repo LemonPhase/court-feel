@@ -3,7 +3,7 @@ import { ASSIST, BALL, BLOCK, CONTACT, COURT, PLAYER, SERVE, SET_LEVELS, SIM, TI
 import { clamp, clamp01, dirFromYaw, lerp, rightFromYaw, smooth01, spread2, wrapAngle, yawFromDir } from '../core/mathx';
 import { BOARD_H, BOARD_X, BOARD_Z, copyBall, floatBreaking, makeBall, R, stepBall, type CollisionEvent, type V3 } from '../physics/ball';
 import { bounceOffHand, meetHand, touchAt, type HandHit } from '../physics/handContact';
-import { flyUntilY, netClearance, solveApex, solveFixedTime, solveFlat, solveSpeedToFloor } from '../physics/solve';
+import { flyUntilY, netClearance, solveApex, solveFixedTime, solveFlat, solveOver, solveSpeedToFloor } from '../physics/solve';
 import { Athlete, FEET_OFF_NET, type Action, type Grade, type PassForm } from './athlete';
 import type { BallEntity, Touch, TouchKind } from './ballEntity';
 import { blockFacing, blockPose, handGive, handPlates, handsHalfSpan, sideLean, type BlockHand, type HandsContext } from './blockHands';
@@ -2727,13 +2727,8 @@ export class ContactSystem {
       // lifted until it clears the tape; an early or late one comes off the hands low, and the net decides
       const zero = { x: 0, y: 0, z: 0 };
       const clean = g.grade === 'Perfect' || g.grade === 'Good';
-      let apex = Math.max(from.y + 0.1, best.apex - miss.apexDrop + n3 * miss.spread * 0.4);
-      for (let i = 0; i < 8; i++) {
-        solveApex(from, tgt, apex, zero, out);
-        const c = clean ? netClearance(from, out, zero) : null;
-        if (!c || c.y >= h.env.netTop + R + CONTACT.dump.clear) break;
-        apex += 0.1;
-      }
+      const apex = Math.max(from.y + 0.1, best.apex - miss.apexDrop + n3 * miss.spread * 0.4);
+      solveOver(from, tgt, apex, clean ? h.env.netTop + R + CONTACT.dump.clear : -Infinity, CONTACT.dump.lift, zero, out);
     } else if (best.time) {
       const time = best.time * (1 + n3 * miss.spread * 0.3) * (g.grade === 'Late' ? 0.9 : 1);
       solveFixedTime(from, tgt, Math.max(0.15, time), { x: 0, y: 0, z: 0 }, out);
@@ -3136,6 +3131,11 @@ export class ContactSystem {
   /** may `a` toss a serve now (the ball is theirs to serve, and their feet are on the floor) */
   canToss(a: Athlete): boolean {
     return this.host.canServe(a) && a.state === 'ground';
+  }
+
+  /** the serve is `a`'s to hit: the ball in hand behind the end line, or their own toss in the air. It may only be served (FIVB 12.4) */
+  hasServe(a: Athlete): boolean {
+    return this.serving === a || (this.canToss(a) && a.pos.z * a.side > COURT.halfLength);
   }
 
   serveToss(a: Athlete, kind: ServeKind = 'float', own: { toss: number; tossHigh: number } = SERVE[kind]): boolean {

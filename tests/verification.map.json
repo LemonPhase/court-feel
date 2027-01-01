@@ -442,6 +442,14 @@
       "trace": ["spike/OH/perfect"],
       "note": "Measured: with its default changed (true to false), this is the first run of the trace that is drawn or shown differently (the play is the same)."
     },
+    "rotationMap": {
+      "unit": ["rotationView"],
+      "manual": "How the map looks in the corner: a person opens a match and watches it come and go between rallies."
+    },
+    "rotationLines": {
+      "unit": ["rotationView"],
+      "manual": "How the lines look on the floor: a person walks out of their place at their serve in a Club match."
+    },
     "spikeCollar": {
       "trace": ["spike/OH/perfect"],
       "note": "Measured: with its default changed (true to false), this is the first run of the trace that is drawn or shown differently (the play is the same)."

@@ -234,6 +234,8 @@ export abstract class Mode {
   rewindTo?(t: number): void;
   /** the user is a hitter calling their own route (keys 1-5): the route strip and panel (C) show them. Null: no routes */
   routes?(): import('../routes').RouteView | null;
+  /** your team's rotation between rallies (the Match): the small court map and the lines on the floor show it. Null: nothing to show */
+  rotationView?(): import('../rotation').RotationView | null;
   /** the game slows while the play wheel is open (`ASSIST.playWheelSlow`); a mode that waits for it otherwise says no */
   wheelSlows?(): boolean;
   /** the user setter's calls while a play can still be called (before the pass): the play wheel opens on them */

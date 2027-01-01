@@ -1089,7 +1089,8 @@ describe('the timing rings: when to start your run and when to press jump', () =
       const calls = new Set<string>();
       let balls = 0;
       let others = 0;
-      for (let seed = 1; seed <= 3; seed++) {
+      // (three rallies of two minutes, and more until a pass is called HIGH!: about one in a hundred is)
+      for (let seed = 1; seed <= 3 || (seed <= 10 && !calls.has('out')); seed++) {
         // (idle hands and no assist: you never go to your run's start by yourself)
         const game = headlessGame('rally', pos, seed, { level: 'club' });
         const mode = game.mode as MiniRally;

@@ -5,7 +5,7 @@ import type { Athlete } from '../game/athlete';
 import type { Touch } from '../game/ballEntity';
 import type { AiHost, Brain } from '../game/brains';
 import { attackHeight, quickSpot, SETTER_SPOT, type AttackLane } from '../game/plays';
-import { setTime } from '../game/setFlight';
+import { laneApex, setTime } from '../game/setFlight';
 import { softTime, type HandsUp, type SoftShot } from '../game/softShot';
 import {
   arcFace,
@@ -24,7 +24,7 @@ import {
 import { semiArcStart } from '../game/semiSystem';
 import { faceToward, moveTo, netYaw, stop } from './brain';
 import { blockHands, ContactSystem, handsTop, type IdealInfo, type SetResult } from '../game/contact';
-import { netClearance, solveSpeedToFloor } from '../physics/solve';
+import { netClearance, solveApex, solveSpeedToFloor } from '../physics/solve';
 import type { V3 } from '../physics/ball';
 import { openShot, type BlockHands, type Digger } from './openShot';
 import { softSpot } from './softSpot';
@@ -246,6 +246,36 @@ export class HitterBrain implements Brain {
     this.phase = 'approach';
     this.swung = false;
     this.err = g.rng.gauss() * (0.012 + (1 - this.skill) * 0.06);
+  }
+
+  /**
+   * Our set went to someone else, and this hitter runs in all the same, for the ball it would have
+   * had: a high ball to its own pin from where the setter has just played this one, set off `after` s
+   * later than for its own (`AI.decoy`). It pulls up at the plant, as any decoy does.
+   */
+  showRun(g: AiHost): void {
+    const a = this.athlete;
+    const now = g.simTime;
+    const s = this.start;
+    if (this.phase !== 'ready' || a.state !== 'ground' || a.action || Math.hypot(a.pos.x - s.x, a.pos.z - s.z) > this.ai.decoy.from) return;
+    const y = attackHeight(a);
+    const contact = new THREE.Vector3(this.lane.x, y, this.lane.z);
+    const at = g.ball.pos;
+    const { T } = solveApex(at, contact, laneApex(this.lane, at, y), { x: 0, y: 0, z: 0 }, { x: 0, y: 0, z: 0 });
+    const face = netYaw(a.side);
+    const plan = planToPoint(
+      a,
+      now,
+      contact,
+      now + T + this.ai.decoy.after,
+      face,
+      this.insideYaw(contact.x, contact.z) ?? face,
+      undefined,
+      0,
+      true,
+    );
+    if (!plan || plan.error >= this.ai.approachMiss) return;
+    this.runPlan(plan, g);
   }
 
   /** a called tempo run to make: meet the set at `contact` at `tc` (planned once off the net) */

@@ -13,6 +13,7 @@ import type { ModeId } from './game/modes/mode';
 import type { PositionId } from './config';
 import { showCrashScreen } from './ui/crashScreen';
 import { TouchControls, wantsTouch } from './ui/touchControls';
+import { RotationMap } from './ui/rotationMap';
 import { RouteHud } from './ui/routeHud';
 import { isLesson, readServeLessons, readTutorialFlag, resumeStep, tutorialOffer, writeTutorialFlag, type Lesson } from './game/tutorial';
 import { helpLevelOf, suggestHelpLevel } from './core/helpLevel';
@@ -216,12 +217,15 @@ window.addEventListener(
   },
   { passive: true, capture: true },
 );
+const rotationMap = new RotationMap(game.hud.root);
 const routes = new RouteHud(game.hud.root);
 // the route panel sits under the touch layer: a finger scrolls it and taps a route through the controls
 touch.sheet = routes;
+touch.map = rotationMap;
 game.onFrame = () => {
   touch.update();
   routes.update(game.routeView(), game.routesOpen);
+  rotationMap.update(settings.rotationMap !== 'off' ? game.rotationView() : null, settings.rotationMap === 'base', touch.enabled);
   // the free mouse steers: its cursor is not for clicking
   app.classList.toggle('steering', game.input.freeLook);
 };

@@ -276,6 +276,29 @@ body.touchmode .play-wheel .pw-slice { pointer-events: auto; }
   background: rgba(8,10,16,0.5); padding: 6px 14px; border-radius: 6px; }
 .hud-msg.show { opacity: 1; }
 /* a call that must not cover the ball (their jump serve): along the top, under the title and score, above the toss */
+/* your team's rotation (a match, between rallies): top right, out of the way of the score and the route panel */
+.rot-map { position: absolute; right: 20px; top: 40px; width: 176px; padding: 7px 7px 8px; border-radius: 10px; background: rgba(8,10,16,0.72);
+  border: 1px solid rgba(255,255,255,0.12); text-shadow: none; opacity: 0; transition: opacity 0.2s; }
+.rot-map.show { opacity: 1; }
+.rm-head { display: flex; align-items: center; justify-content: space-between; margin: 0 2px 4px; font-weight: 800; font-size: 11px; color: #cfd6e4; }
+.rm-head kbd { min-width: 16px; padding: 0 4px; border-radius: 4px; background: rgba(255,255,255,0.14); border: 1px solid rgba(255,255,255,0.25);
+  font: 600 10px/1.4 ui-monospace, Menlo, monospace; text-align: center; color: #e9edf5; }
+.rot-map.base .rm-pos { font-size: 13px; fill: #fff; }
+.rot-map svg { display: block; width: 100%; height: auto; }
+.rm-line { stroke: rgba(255,255,255,0.28); stroke-width: 1.2; }
+.rm-net { stroke: #e9edf5; stroke-width: 3; stroke-linecap: round; }
+.rm-link { stroke: rgba(255,255,255,0.35); stroke-width: 2; }
+.rm-link.none { display: none; }
+.rm-link.ok { stroke: #3ddc84; stroke-width: 2.6; }
+.rm-link.bad { stroke: var(--red); stroke-width: 3.2; stroke-dasharray: 5 4; }
+.rm-dot circle { fill: #2a3242; stroke: rgba(255,255,255,0.55); stroke-width: 1; }
+.rm-dot.you circle { fill: var(--gold); stroke: #fff; }
+.rm-role { fill: #e9edf5; font: 800 8.5px/1 system-ui, sans-serif; text-anchor: middle; dominant-baseline: central; }
+.rm-dot.you .rm-role { fill: var(--ink); }
+.rm-pos { fill: rgba(255,255,255,0.75); font: 800 9px/1 system-ui, sans-serif; }
+.rm-word { margin-top: 5px; text-align: center; font-weight: 800; font-size: 12px; color: #cfd6e4; }
+.rm-word.ok { color: #3ddc84; }
+.rm-word.bad { color: #ff7c88; }
 .hud-topcall { position: absolute; left: 50%; top: 68px; transform: translateX(-50%); font-weight: 800; font-size: 13px; letter-spacing: 0.12em;
   text-transform: uppercase; white-space: nowrap; color: var(--gold); text-shadow: 0 1px 6px rgba(0,0,0,0.8); opacity: 0; transition: opacity 0.15s; pointer-events: none; }
 .hud-topcall.show { opacity: 1; }
@@ -1056,6 +1079,8 @@ body.touchmode .rp-head { grid-column: 1 / -1; }
 body.touchmode .rp-court { grid-row: 2 / span 2; }
 body.touchmode .rp-play { margin-top: 9px; }
 body.touchmode .rp-list li { padding: 3px 6px; }
+body.touchmode .rot-map { right: auto; left: calc(12px + env(safe-area-inset-left, 0px)); top: calc(56px + env(safe-area-inset-top, 0px)); width: 108px; padding: 5px; }
+body.touchmode .rm-word { font-size: 10px; margin-top: 2px; white-space: nowrap; }
 /* a short window: the panel's list gets the room (the court sketch shrinks) */
 @media (max-height: 560px) { .route-panel { padding: 9px; } .rp-court { max-width: 220px; margin: 6px auto; } }
 body.touchmode .hud-hint { bottom: 10px; font-size: 11px; max-width: 40vw; white-space: normal; text-align: center; line-height: 1.55; }

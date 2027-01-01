@@ -97,6 +97,8 @@ describe('planning a run-up tries many starts and stands through the wait before
       ...['onStep', 'onLand', 'onTakeoff', 'rpos', 'ryaw'],
       // (which side the referee's stand is on, and who goes round whom at the net: the simulation and the AI's steering say so)
       ...['refSide', 'rounds'],
+      // (out of sight or not: a match says so, of the one who is off)
+      'shown',
       // its jump, its dive, its hurdle and its last pass (a wait ends before the plant, and starts none of them)
       ...['loadT', 'loadApproach', 'loadRelease', 'jumpH', 'takeoffT', 'takeoffY', 'takeoffYaw', 'takeoffPos', 'peakY', 'airT'],
       ...['airNudge', 'jumpSets', 'hopH', 'lunge', 'reachX', 'diveUpT', 'diveBlocked', 'hurdleDir', 'hurdleT', 'hurdleLead'],

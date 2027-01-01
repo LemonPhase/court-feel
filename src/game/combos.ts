@@ -12,6 +12,8 @@ export interface Combo {
   /** what it does to the block, in a line (the wheel's centre) */
   idea: string;
   calls: Record<SetterKey, string>;
+  /** the opposite at the net makes this play: an AI setter in the front row, whose opposite hits the D, does not call it */
+  needsOpp?: true;
 }
 
 /** the set a play gives a hitter */
@@ -26,9 +28,14 @@ export const COMBOS: readonly Combo[] = [
     idea: 'High balls, the quick holds their middle',
     calls: { OH: 'High', MB: '1', OPP: 'Back', PIPE: 'High' },
   },
-  { name: 'X', idea: 'The opposite crosses behind the quick', calls: { OH: 'Go', MB: '1', OPP: 'X', PIPE: 'High' } },
+  { name: 'X', idea: 'The opposite crosses behind the quick', calls: { OH: 'Go', MB: '1', OPP: 'X', PIPE: 'High' }, needsOpp: true },
   { name: 'Tandem', idea: 'The outside hits right behind the quick', calls: { OH: '2', MB: '1', OPP: 'Back', PIPE: 'High' } },
-  { name: 'Double quick', idea: 'A quick in front of you, one behind', calls: { OH: 'High', MB: '1', OPP: 'Back 1', PIPE: 'High' } },
+  {
+    name: 'Double quick',
+    idea: 'A quick in front of you, one behind',
+    calls: { OH: 'High', MB: '1', OPP: 'Back 1', PIPE: 'High' },
+    needsOpp: true,
+  },
   {
     name: '31 and 32',
     idea: 'The outside hits off the shoot’s shoulder',

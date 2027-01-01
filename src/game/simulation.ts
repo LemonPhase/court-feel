@@ -2,7 +2,7 @@ import * as THREE from 'three';
 import { ASSIST, COURT, PLAYER, type SetLevel } from '../config';
 import { Rng } from '../core/mathx';
 import { BOARD_X, BOARD_Z, type BallEnv, type CollisionEvent } from '../physics/ball';
-import type { Athlete } from './athlete';
+import type { Action, Athlete } from './athlete';
 import type { AttackTarget } from './approachAssist';
 import { BallEntity, type TouchKind } from './ballEntity';
 import type { AiHost, Brain } from './brains';
@@ -213,6 +213,13 @@ export class Simulation implements AiHost {
     }
   }
 
+  /** arms put out on the floor for a ball that never came, and no button holding them there (`PLAYER.poseHold`) */
+  private leftUp(a: Athlete, act: Action): boolean {
+    if (act.resolved || a.state !== 'ground' || (act.kind !== 'pass' && act.kind !== 'set' && act.kind !== 'block')) return false;
+    if (act.held && this.seatOf(a)) return false;
+    return this.simTime - Math.max(act.t0, act.releaseT) > PLAYER.poseHold;
+  }
+
   /** one fixed step: brains, each player's seat (the auto jump set), athletes, the players' actions, contacts, the ball, the judge, the drill, in that order */
   step(dt: number): void {
     this.simTime += dt;
@@ -222,6 +229,10 @@ export class Simulation implements AiHost {
     for (const [a, b] of this.brains) {
       // (a blocker says what it means to do every step, or it is not blocking)
       a.blockPlan = null;
+      // ...and so does anyone getting low, or reaching, for a ball: a pose nobody asks for any more is over. (It stayed until
+      // the same brain took it back: a middle who came off for the libero had crouched at the side for the whole of a rotation)
+      a.low = a.reachUp = 0;
+      a.sent = a.sentHands = false;
       b.step(dt, this);
     }
     // each player's arms get ready, and their body goes up for a set by itself (Auto jump set)
@@ -246,6 +257,7 @@ export class Simulation implements AiHost {
       else if (act.kind === 'toss' && this.simTime > act.t0 + 1.6) a.endAction();
       else if (act.kind === 'set' && act.resolved && this.simTime > act.contactT + 0.45) a.endAction();
       else if (act.kind === 'pass' && act.resolved && this.simTime > act.contactT + 0.4) a.endAction();
+      else if (this.leftUp(a, act)) a.endAction();
     }
     this.ball.step(dt, this.env, this.simTime);
     this.contact.besideTheHand(this.athletes);

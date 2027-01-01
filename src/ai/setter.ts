@@ -3,7 +3,7 @@ import { BALL, CONTACT, SIM, TIMING, type AiTuning } from '../config';
 import { handSetAllowed } from '../game/plays';
 import type { V3 } from '../physics/ball';
 import type { BallPredictor } from '../physics/predict';
-import { solveApex, solveFixedTime } from '../physics/solve';
+import { solveApex, solveFixedTime, solveFlat, solveOver } from '../physics/solve';
 import type { Athlete } from '../game/athlete';
 import type { AiHost, Brain } from '../game/brains';
 import { oneHandBall, oneHandKind } from '../game/oneHand';
@@ -21,6 +21,8 @@ export interface AiSetterRead {
   jump: SetJumpPlan | null;
   /** a tight pass: the arms go up for it */
   tight: boolean;
+  /** it goes up to dump it: how far (m) above the hands the one hand meets it (0: no dump over the tape) */
+  dump: number;
   /** when the hands meet it (sim time), or -1 when it never comes down to them */
   t: number;
 }
@@ -38,18 +40,28 @@ export interface AiSetterRead {
  * still ours to play, a jump set or a joust (issue #135: such a ball is not an overpass). On any
  * other ball the arms stay at the hands (going up was the ball half a metre over the standing
  * hands, and the arms at full stretch).
+ *
+ * One that `dumps` goes up for it as high as it gets and meets it with one hand, over the tape, as the
+ * player's does (`CONTACT.dump`), if it can; if not it plays it as a set, and pushes that over.
  */
-export function aiSetterRead(a: Athlete, pred: BallPredictor, now: number, jumps: boolean): AiSetterRead {
+export function aiSetterRead(a: Athlete, pred: BallPredictor, now: number, jumps: boolean, dumps = false, netTop = Infinity): AiSetterRead {
   const handsY = a.height + HANDS_UP;
   const th = pred.descendThrough(handsY, now);
-  if (th < 0) return { jump: null, tight: false, t: -1 };
+  if (th < 0) return { jump: null, tight: false, dump: 0, t: -1 };
+  if (dumps) {
+    const D = CONTACT.dump;
+    const above = a.standReach - D.hand - handsY;
+    const up = planSetJump(a, pred, now, { above, hold: 0, jump: D.jump });
+    if (up && up.at.y - BALL.radius > netTop && up.at.z * a.side > BALL.radius)
+      return { jump: up, tight: false, dump: above, t: up.catchT };
+  }
   let jump = jumps ? planSetJump(a, pred, now, AI_TOUCH) : null;
   pred.posAt(jump ? jump.catchT : th, _at);
   const tight = _at.z * a.side < (jump ? BALL.radius : CONTACT.setTight);
   if (jump && tight) jump = planSetJump(a, pred, now, TIGHT_TOUCH);
   const lift = jump ? setHop(a, 0).H : 0;
   const tu = tight ? pred.descendThrough(handsY + lift + CONTACT.setReachUp, now) : -1;
-  return { jump, tight, t: tu > 0 ? tu : jump ? jump.catchT : th };
+  return { jump, tight, dump: 0, t: tu > 0 ? tu : jump ? jump.catchT : th };
 }
 const _at: V3 = { x: 0, y: 0, z: 0 };
 
@@ -65,6 +77,8 @@ export interface SetCall {
   err?: number;
   /** how much of a deep set's miss it carries, 0-1 (highMiss, deepShare): all of it out of system, semi-system a share */
   far?: number;
+  /** not a set: the setter's own attack, over the net to `target` (`CONTACT.dump`) */
+  dump?: boolean;
 }
 
 /**
@@ -85,6 +99,10 @@ export class SetterBrain implements Brain {
   sloppy = 0;
   /** this setter jump-sets any pass not out of system (the team's setter; a backup setter and the drills' feeders set from the floor) */
   jumps = false;
+  /** this ball is one the setter means to dump (`AI.dump`) */
+  dumps: () => boolean = () => false;
+  /** it is going up to dump it with one hand: how far (m) above the hands that hand is (0: it is not) */
+  private dumpUp = 0;
   private spot = { x: 0, z: 0 };
   /** bump-set this ball (forearms) instead of hand-setting it: a libero in the front zone (see handSetAllowed) */
   private bump = false;
@@ -176,15 +194,17 @@ export class SetterBrain implements Brain {
     // (and the arms go up for a tight pass: aiSetterRead. Decided on the floor, kept in the air)
     let jump: SetJumpPlan | null = null;
     if (a.state === 'ground') {
-      const read = this.bump ? null : aiSetterRead(a, pred, g.simTime, this.jumps);
+      const read = this.bump ? null : aiSetterRead(a, pred, g.simTime, this.jumps, this.dumps(), g.env.netTop);
       jump = read?.jump ?? null;
       this.tight = !!read?.tight;
+      this.dumpUp = read?.dump ?? 0;
     } else if (a.airIntent !== 'set') {
       // (in the air for something else, a block or an attack: no tight set read on the floor holds)
       this.tight = false;
+      this.dumpUp = 0;
     }
     const hopping = jump !== null || (a.state !== 'ground' && a.airIntent === 'set');
-    const lift = hopping ? setHop(a, 0).H : 0;
+    const lift = hopping ? setHop(a, 0, this.dumpUp ? CONTACT.dump.jump : undefined).H + this.dumpUp : 0;
     const tu = this.tight ? pred.descendThrough(contactH + lift + CONTACT.setReachUp, g.simTime) : -1;
     // (the hands go up there to meet it: the animator)
     a.reachUp = tu > 0 ? CONTACT.setReachUp : 0;
@@ -214,7 +234,7 @@ export class SetterBrain implements Brain {
     // (a ball that will be over the net at the hands: the net arm goes up for it alone; which way it
     // goes, a push or a flick back, is the set's: doSet)
     if (a.action?.kind === 'set' && !a.action.resolved && this.jumps && !this.bump)
-      a.action.oneHand = oneHandBall(this.p, a.side) ? (a.action.oneHand ?? 'front') : undefined;
+      a.action.oneHand = this.dumpUp ? 'dump' : oneHandBall(this.p, a.side) ? (a.action.oneHand ?? 'front') : undefined;
     this.touch(g, fx, fz, contactH, reach);
   }
 
@@ -278,7 +298,7 @@ export class SetterBrain implements Brain {
     const a = this.athlete;
     const ball = g.ball;
     if (this.bump) this.v.set(a.pos.x + fx * reach, a.pos.y + contactH, a.pos.z + fz * reach);
-    else this.handsPoint(this.v);
+    else this.handsPoint(this.v).y += this.dumpUp;
     const bp = ball.pos;
     const d = Math.hypot(bp.x - this.v.x, bp.y - this.v.y, bp.z - this.v.z);
     // the hands play it where it comes nearest them, much as your catch does (ContactSystem.trySet,
@@ -293,6 +313,11 @@ export class SetterBrain implements Brain {
     this.minD = near ? Math.min(this.minD, d) : Infinity;
   }
 
+  /** how far off this setter's touch is (m, about): more when they were moving, and with a harder ball to play */
+  private missBy(call: SetCall): number {
+    return this.accuracy * (0.4 + Math.min(1.5, this.athlete.speed) * 0.5) * (call.err ?? 1);
+  }
+
   private doSet(g: AiHost): void {
     const a = this.athlete;
     const call = this.call(g);
@@ -305,6 +330,10 @@ export class SetterBrain implements Brain {
     act.airborne = !a.grounded;
     const bp = ball.pos;
     act.contactPoint.set(bp.x, bp.y, bp.z);
+    if (call.dump) {
+      this.doDump(g, call, act);
+      return;
+    }
     // a ball over the net two hands can't get round: the team's setter plays it with the net hand
     // (a backup, and a drill's feeder, set it as ever). Read where the ball is now, as TeamAI.callSet
     // does: a ball the read had over the tape that is not at the touch is set with two hands, and drawn so
@@ -312,7 +341,7 @@ export class SetterBrain implements Brain {
     // imprecision: grows when the setter was moving, and with a harder set (a worse pass, a longer set)
     // (a set to you keeps `setToYou` of the miss: below Pro a level hands you a better ball)
     const you = call.hitter?.isUser ? this.ai.setToYou : 1;
-    const err = this.accuracy * (0.4 + Math.min(1.5, a.speed) * 0.5) * (call.err ?? 1) * you;
+    const err = this.missBy(call) * you;
     // (from far off the net at least by its distance, and by how much trouble the setter is in: highMiss, setSpread)
     const H = CONTACT.highSet;
     const dist = Math.hypot(call.target.x - bp.x, call.target.z - bp.z);
@@ -348,5 +377,29 @@ export class SetterBrain implements Brain {
     if (this.bump) a.passed(g.simTime, 0);
     g.onAiContact(a, this.bump ? 'pass' : 'set', Math.hypot(out.x, out.y, out.z));
     this.onSet?.(call);
+  }
+
+  /**
+   * The setter's attack on two, as the player's own dump goes (`CONTACT.dump`, `ContactSystem`): with
+   * the ball over the tape, one hand pushes it the flattest way to their floor that clears it;
+   * from under the tape two hands lift it over. It misses its spot as a set of this setter's does.
+   */
+  private doDump(g: AiHost, call: SetCall, act: NonNullable<Athlete['action']>): void {
+    const a = this.athlete;
+    const D = CONTACT.dump;
+    const from = { x: g.ball.pos.x, y: g.ball.pos.y, z: g.ball.pos.z };
+    const zero = { x: 0, y: 0, z: 0 };
+    const err = this.missBy(call);
+    const to = { x: call.target.x + g.rng.gauss() * err * 0.5, y: call.target.y, z: call.target.z + g.rng.gauss() * err * 0.5 };
+    const over = g.env.netTop + BALL.radius + D.clear;
+    const out = { x: 0, y: 0, z: 0 };
+    act.oneHand = this.dumpUp && from.y - BALL.radius > g.env.netTop ? 'dump' : undefined;
+    if (act.oneHand) solveFlat(from, to, over + D.loose * Math.min(1, err) * g.rng.next(), D.speed, D.time, zero, out);
+    else solveOver(from, to, call.apex, over, D.lift, zero, out);
+    g.ball.hit(out, zero, 0, g.simTime);
+    // (an attack: their defence reads it as a tip)
+    g.ball.lastTouch = { athlete: a, kind: 'tip', t: g.simTime, side: a.side };
+    a.lastTouchT = g.simTime;
+    g.onAiContact(a, 'tip', Math.hypot(out.x, out.y, out.z));
   }
 }

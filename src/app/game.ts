@@ -21,6 +21,7 @@ import {
   type ServeKind,
   type Settings,
   type VenueId,
+  ROTATION_LINES_AT,
 } from '../config';
 import { Emitter } from '../core/events';
 import type { GameEvents } from '../game/gameEvents';
@@ -56,9 +57,11 @@ import { wheelPlays } from '../game/playbook';
 import { aimTargetFromLook, ContactSystem, tossGroove, type ContactEvent, type IdealInfo, type SetPreview } from '../game/contact';
 import { SetGuide } from '../fx/setGuide';
 import { SetRing } from '../fx/setRing';
+import { RotationLines } from '../fx/rotationLines';
 import { SetSpot } from '../fx/setSpot';
 import { SetBar } from '../ui/setBar';
 import { PlayWheel } from '../ui/playWheel';
+import type { RotationView } from '../game/rotation';
 import type { RouteView } from '../game/routes';
 import { RewindBar } from '../ui/rewindBar';
 import { SetRadar } from '../ui/setRadar';
@@ -206,6 +209,7 @@ export class Game implements AiHost {
     this.wheel.touch = on;
   }
   private setSpot!: SetSpot;
+  private rotationLines!: RotationLines;
   private spotP = { x: 0, y: 0, z: 0 };
   /** seconds the play holds still after a clean hit: the effects ask for it, the pace spends it */
   get hitStop(): number {
@@ -335,6 +339,7 @@ export class Game implements AiHost {
     this.ballView.mesh.layers.enable(REFLECT_LAYER);
     this.setRing = new SetRing(this.scene);
     this.setSpot = new SetSpot(this.scene);
+    this.rotationLines = new RotationLines(this.scene);
     this.setBar = new SetBar(this.hud.root);
     this.setGuide = new SetGuide(this.scene, this.hud.root);
     this.setRadar = new SetRadar(this.hud.root);
@@ -879,6 +884,14 @@ export class Game implements AiHost {
     this.persist(s);
   }
 
+  /** M, or a tap on it: the rotation map goes between where everyone stands and their places. Only while it is up, so never in a rally */
+  private toggleRotationMap(): void {
+    const s = this.settings;
+    if (s.rotationMap === 'off' || !this.rotationView()) return;
+    s.rotationMap = s.rotationMap === 'live' ? 'base' : 'live';
+    this.persist(s);
+  }
+
   toggleCamera(): void {
     this.settings.firstPerson = !this.settings.firstPerson;
     this.rig.setMode(this.settings.firstPerson ? 'fp' : 'tp');
@@ -1299,6 +1312,7 @@ export class Game implements AiHost {
     this.setRadar.hide();
     this.wheel.hide();
     this.setSpot.hide();
+    this.rotationLines.hide();
   }
 
   private renderReplay(dt: number, draw: boolean): void {
@@ -1356,6 +1370,11 @@ export class Game implements AiHost {
     return false;
   }
 
+  /** your team's rotation between rallies, for the map and the lines on the floor (null: nothing to show) */
+  rotationView(): RotationView | null {
+    return this.mode && !this.inMenu ? (this.mode.rotationView?.() ?? null) : null;
+  }
+
   /** your routes as a hitter, for the route strip and panel (null: you are not calling your own route) */
   routeView(): RouteView | null {
     return this.mode && !this.inMenu ? (this.mode.routes?.() ?? null) : null;
@@ -1394,6 +1413,7 @@ export class Game implements AiHost {
     // the play wheel takes the mouse while it is open
     if (!this.playWheelFrame(dx, dy)) this.rig.look(dx, dy, this.settings.sensitivity, this.settings.invertY);
     if (this.input.consumePress('KeyV')) this.toggleCamera();
+    if (this.input.consumePress('KeyM')) this.toggleRotationMap();
     if (this.input.consumePress('KeyX')) {
       this.openRewind();
       if (this.rewind.active) return;
@@ -1617,6 +1637,7 @@ export class Game implements AiHost {
       a.alert = this.ball.active && !this.ball.state.rest ? 1 : 0;
       v.setFirstPerson(a === this.me && (v === this.offScreen) !== ownEyes);
       v.netTop = this.env.netTop;
+      v.shown = a.shown;
       v.update(animDt, tr);
     }
     this.ballView.held = this.inHands();
@@ -1651,6 +1672,9 @@ export class Game implements AiHost {
     // (a second ring: your body is going up for this one, or already has)
     const jumping = !!spot && (me.state === 'air' || me.state === 'load' || !!this.contact.setCatch(me)?.jump);
     this.setSpot.update(spot, me.rpos, realDt, jumping);
+    const lines = this.settings.rotationLines;
+    const order = lines === 'on' || (lines === 'auto' && ROTATION_LINES_AT.includes(this.settings.level)) ? this.rotationView() : null;
+    this.rotationLines.update(order?.counts ? order : null, realDt);
     // looking up at the ball in first person the floor is out of view: the same spot on a dial
     this.setRadar.update(fp && !this.inMenu ? spot : null, me.rpos, this.rig.yaw);
     // the ball's landing ring, unless one of those rings says where to stand instead; the lesson

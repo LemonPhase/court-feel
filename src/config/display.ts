@@ -1812,6 +1812,13 @@ export const FX = {
     fade: 10,
   },
   /**
+   * Your order at their serve, on the floor (`RotationLines`): a line this `wide` (m), from `gap` m
+   * off you to `gap` m off each player you must stay in order with, `ok` while you are and `bad`
+   * once you are past them, on a dark outline `edge` m wider each side. Broken into `dash` m
+   * pieces when it is `bad`, so that it is not the colour alone that says it. It fades at `fade`/s.
+   */
+  rotationLines: { wide: 0.07, edge: 0.03, gap: 0.45, dash: 0.3, ok: 0x3ddc84, bad: 0xff4d5e, dark: 0x05070c, opacity: 0.8, fade: 10 },
+  /**
    * A float breaking (`BALL.float`): a ring pops round the ball where it turns, as wide (m) and
    * as bright as this for the hardest break of a Perfect float, less for a weaker one. From
    * behind the server the ball is 15 m away and a break moves it a ball or two on the screen:

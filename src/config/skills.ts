@@ -662,7 +662,8 @@ export const CONTACT = {
    * good, not green, comes off the hand looser: up to `loose` m higher over the tape (our own estimate). The flight
    * is looked for within `time` s. With the hand not over the tape (from the floor, a press so late
    * the ball has dropped) a ball cannot go down: it is the two-hand push it was, peaking
-   * `apexShort` / `apexDeep` m above the tape.
+   * `apexShort` / `apexDeep` m above the tape, raised `lift[0]` m at a time, `lift[1]` tries at most,
+   * until it clears.
    *
    * `short` is the open floor of a team in base defence, as their six stand at our second ball
    * (measured in a match: blockers at the net at x = -3.9, 0.3 and 3.1, the back row 6.2 m and 8.5 m
@@ -678,6 +679,7 @@ export const CONTACT = {
     deep: { x: -3.4, z: -7.6 },
     apexShort: 0.5,
     apexDeep: 1.0,
+    lift: [0.1, 8] as [number, number],
     clear: 0.1,
     hand: 0.16,
     jump: 1,
