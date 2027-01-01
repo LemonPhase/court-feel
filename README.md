@@ -1711,7 +1711,8 @@ a new trace run, or a line `Unchecked: <reason>` that says why no check can hold
   it lands, comes over their court or comes back between the antennae, and the drills
   wait for that call; off the second or third hit, or a serve, it is out as it crosses;
   their touch on it is INTERFERENCE, a touch in their space that is not your chase IN THEIR
-  SPACE), out wide (round the post once the serve is struck, under the net only on your chase, ducking; never
+  SPACE), the ball at the line (in if any of its flat patch touches the line at any moment it is down; a harder
+  ball is flatter and reaches it from further out), out wide (round the post once the serve is struck, under the net only on your chase, ducking; never
   on their court; the right of way; the AI chases its first ball and plays it back), pin set lanes, quick-set timing (the
   middle leaves the floor on the setter's touch and the set meets the hand at
   the top of the jump), the setter's call on the pass (in / out of system,

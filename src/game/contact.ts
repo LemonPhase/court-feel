@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { ASSIST, BALL, BLOCK, CONTACT, COURT, PLAYER, SERVE, SET_LEVELS, SIM, TIMING, type ServeKind, type SetLevel } from '../config';
 import { clamp, clamp01, dirFromYaw, lerp, rightFromYaw, smooth01, spread2, wrapAngle, yawFromDir } from '../core/mathx';
 import { BOARD_H, BOARD_X, BOARD_Z, copyBall, floatBreaking, makeBall, R, stepBall, type CollisionEvent, type V3 } from '../physics/ball';
+import { landsIn } from '../physics/floorTouch';
 import { bounceOffHand, meetHand, touchAt, type HandHit } from '../physics/handContact';
 import { flyUntilY, netClearance, solveApex, solveFixedTime, solveFlat, solveSpeedToFloor } from '../physics/solve';
 import { Athlete, FEET_OFF_NET, type Action, type Grade, type PassForm } from './athlete';
@@ -3120,7 +3121,7 @@ export class ContactSystem {
       for (const e of this._flyEvents) {
         if (e.kind === 'antenna' || e.kind === 'board' || e.kind === 'wall' || e.kind === 'post' || e.kind === 'ceiling') return 'tool';
         if (e.kind !== 'floor') continue;
-        if (Math.abs(e.x) > COURT.halfWidth || Math.abs(e.z) > COURT.halfLength) return 'tool';
+        if (!landsIn(e)) return 'tool';
         if (e.z * a.side > 0) return 'soft';
         return off >= BLOCK.stuffSpeed ? 'stuff' : 'recycle';
       }

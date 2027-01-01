@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { AUDIO, BALL, FX, type Settings } from '../config';
+import { AUDIO, FX, type Settings } from '../config';
 import { clamp, clamp01, damp, lerp, smooth01, wrapAngle, yawFromDir } from '../core/mathx';
 import type { Emitter } from '../core/events';
 import type { Input } from '../core/input';
@@ -7,6 +7,7 @@ import type { CameraRig, FollowTarget } from '../camera/cameraRig';
 import type { AthleteView } from '../character/athleteView';
 import type { Athlete, Grade } from '../game/athlete';
 import type { BallEntity, TouchKind } from '../game/ballEntity';
+import type { CollisionEvent } from '../physics/ball';
 import type { ContactEvent, ContactSystem } from '../game/contact';
 import type { GameEvents } from '../game/gameEvents';
 import type { Mode, ModeId } from '../game/modes/mode';
@@ -131,7 +132,7 @@ export class Effects {
   private flashes: { m: THREE.Sprite; t: number; follow: THREE.Vector3 | null }[] = [];
   /** shock rings in the air around a Perfect spike's path */
   private airRings: Ring[] = [];
-  /** ball squash on contact / floor slam */
+  /** ball squash on contact (on the floor it is drawn as flat as it goes: `BALL.onFloor`) */
   private sq = { amount: 0, t: 0, q: new THREE.Quaternion() };
 
   constructor(
@@ -261,7 +262,7 @@ export class Effects {
     });
     ev.on('ballEvent', (e) => {
       if (e.kind === 'floor') {
-        this.noteBallDown(e.x, e.z);
+        this.noteBallDown(e);
         const imp = this.pendingImpact;
         if (imp && e.impact > 6) {
           this.pendingImpact = null;
@@ -545,7 +546,6 @@ export class Effects {
       this.shockwave(d.x, d.z, perfect ? 3.6 : 1.4 + q * 1.4, perfect ? 1 : 0.35 + q * 0.4, perfect);
       this.dustRing(d.x, d.z, perfect ? 34 : Math.round(10 + q * 14), perfect ? 1 : 0.6);
       if (perfect || d.speed > 26) this.crack(d.x, d.z, perfect ? 1.0 : 0.6);
-      this.squash(_up, FX.squashImpact * pw * (perfect ? 1 : 0.6) * FX.intensity);
       if (perfect) {
         // a fast bright inner ring, a flash on the boards and wood chips kicked up
         this.shockwave(d.x, d.z, 1.5 + 0.5 * pw, 1, true, 0.2);
@@ -568,7 +568,7 @@ export class Effects {
           g.rig.kick(0, -FX.kickImpact * pw * clamp01(1.5 - dist / 18) * FX.intensity);
           g.hitStop = Math.max(g.hitStop, FX.hitStopImpact * pw * FX.intensity);
           // ...with the ball on the floor
-          g.ball.holdDrawn(d.x, BALL.radius, d.z);
+          g.ball.holdFlat();
         }
       }
     } else if (e.kind === 'block' && fromReplay) {
@@ -862,15 +862,15 @@ export class Effects {
   }
 
   /** a floor contact: the first one since the last touch may be a ball the user let drop */
-  private noteBallDown(x: number, z: number): void {
+  private noteBallDown(e: CollisionEvent): void {
     const g = this.g;
     const b = g.ball;
     if (this.downT >= b.lastLaunchT) return;
     this.downT = g.simTime;
-    this.replay.addEvent(g.simTime, 'down', { x, z });
+    if (b.stay) this.replay.addEvent(g.simTime, 'down', { ...b.stay });
     if (g.inMenu) return;
     const lt = b.lastTouch;
-    this.attempts.ballDown(g.simTime, x, z, g.me.pos, {
+    this.attempts.ballDown(g.simTime, e, g.me.pos, {
       side: g.me.side,
       // (a toss backdates its touch: the launch time is when this flight began)
       touchT: b.lastLaunchT,
@@ -1258,7 +1258,6 @@ export class Effects {
 
 const _v = new THREE.Vector3();
 const _look = new THREE.Vector3();
-const _up = new THREE.Vector3(0, 1, 0);
 const _z = new THREE.Vector3(0, 0, 1);
 const _m1 = new THREE.Matrix4();
 const _m2 = new THREE.Matrix4();

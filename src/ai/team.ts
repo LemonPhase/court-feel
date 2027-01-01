@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import { BALL, CONTACT, COURT, PLAYBOOK, PLAYER, TIMING, type AiTuning, type PositionId, type ServeKind } from '../config';
 import { clamp, dirFromYaw, lerp, Rng, wrapAngle, yawFromDir } from '../core/mathx';
 import type { V3 } from '../physics/ball';
+import { missedBy } from '../physics/floorTouch';
 import { solveApex } from '../physics/solve';
 import type { Athlete, AthleteCmd } from '../game/athlete';
 import type { Touch } from '../game/ballEntity';
@@ -1535,10 +1536,11 @@ export class TeamAI {
     if (lt.kind === 'set' && ball.pos.z * lt.side > 0) return 0;
     // (a first ball out wide that may be chased back is not over: FIVB 10.1.2)
     if (g.chase) return 0;
-    const land = ball.ensurePrediction(g.env).land;
+    const pred = ball.ensurePrediction(g.env);
+    const land = pred.land;
     const to = land.z > 0 ? 1 : -1;
     if (lt.side === to) return 0;
-    if (Math.abs(land.x) < COURT.halfWidth + B.obvious && Math.abs(land.z) < COURT.halfLength + B.obvious) return 0;
+    if (!pred.landing || missedBy(pred.landing) < B.obvious) return 0;
     return to;
   }
 
@@ -2785,8 +2787,7 @@ export class TeamAI {
       // (a seam read lasts through their set to the hit off it)
       if (!lt || lt.side === this.side || (lt.kind !== 'set' && lt.kind !== 'spike')) this.seamBy = null;
       // a ball that will land clearly out is let go (judged where it lands, not where it is played)
-      const land = pred.land;
-      const inBounds = Math.abs(land.x) < COURT.halfWidth + this.ai.outJudge && Math.abs(land.z) < COURT.halfLength + this.ai.outJudge;
+      const inBounds = !pred.landing || missedBy(pred.landing) < this.ai.outJudge;
       // the receiver sticks to one ball, unless the ball is no longer going where they were sent
       const strayed = comingToUs && tDown > 0 && Math.hypot(p.x - this.receiverAt.x, p.z - this.receiverAt.z) > 1.5;
       // (`mustPlay`: a ball off our own block is ours wherever it lands: out, it is their point)

@@ -1,5 +1,6 @@
 import { COURT } from '../config';
 import { R, type CollisionEvent } from '../physics/ball';
+import { landsIn } from '../physics/floorTouch';
 import type { BallEntity, Touch } from './ballEntity';
 
 /**
@@ -36,7 +37,7 @@ export function crossesOutside(x: number): boolean {
 
 /**
  * Line judge: watches the live ball and reports the first rally-ending event
- * (floor contact in/out, antenna touch, a ball out wide that can no longer be saved).
+ * (floor contact in/out, by what of the ball touched the floor (`landsIn`: FIVB 8.3), antenna touch, a ball out wide that can no longer be saved).
  *
  * A ball that crosses the net's plane outside the antennae (or under the net's end) is out (FIVB
  * 2025-2028, 8.4.4), but a team's first hit (or a ball off its block) is not dead there: the team that
@@ -188,7 +189,7 @@ export class Judge {
           break;
         }
         if (e.kind === 'floor') {
-          const inside = Math.abs(e.x) <= COURT.halfWidth && Math.abs(e.z) <= COURT.halfLength;
+          const inside = landsIn(e);
           const side: 1 | -1 = e.z >= 0 ? 1 : -1;
           // out wide, it is out wherever it lands; in the other court the reason is the antenna
           if (w) res = this.make(inside ? 'outside-antenna' : 'out', e.x, e.z, w.team);

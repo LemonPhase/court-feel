@@ -339,20 +339,21 @@ describe('the ball comes off the hands the way it met them', () => {
   });
 
   it('where the ball meets the hands decides it: from the middle of the hands to the outer edge, stuffs give way to block-outs', () => {
-    const b = B(3.4);
-    const from = hitter(3.9);
+    // (close enough to the sideline that a block-out lands well past it, not on it)
+    const b = B(3.5);
+    const from = hitter(4);
     const kinds = (lo: number, hi: number) => {
       const out: string[] = [];
       for (let across = lo; across <= hi + 1e-9; across += 0.02)
         for (const sp of [19, 26, 30])
-          out.push(blockScene(through(from, palm(b, dir(from, { x: 3.9, z: 0 }), true, across, 0, from), sp, [b])).kind);
+          out.push(blockScene(through(from, palm(b, dir(from, { x: 4, z: 0 }), true, across, 0, from), sp, [b])).kind);
       return out;
     };
     const middle = kinds(-0.04, 0.04);
     const edge: string[] = [];
     for (let beyond = 0; beyond <= R + 1e-9; beyond += 0.02)
       for (const sp of [19, 26, 30])
-        edge.push(blockScene(through(from, edgeOf(b, dir(from, { x: 3.9, z: 0 }), true, beyond, from), sp, [b])).kind);
+        edge.push(blockScene(through(from, edgeOf(b, dir(from, { x: 4, z: 0 }), true, beyond, from), sp, [b])).kind);
     const share = (a: string[], k: string) => a.filter((x) => x === k).length / a.length;
     expect(share(middle, 'stuff')).toBeGreaterThan(share(edge, 'stuff'));
     expect(share(edge, 'tool')).toBeGreaterThan(share(middle, 'tool'));

@@ -13,6 +13,8 @@ export class BallPredictor {
   /** time and position of first floor contact (or -1) */
   landT = -1;
   readonly land: V3 = { x: 0, y: 0, z: 0 };
+  /** that contact, for whether it is in or out (`missedBy`, floorTouch.ts); null: it does not come down in sight */
+  landing: CollisionEvent | null = null;
   /** first time the ball crosses z = 0 (or -1), and where */
   netCrossT = -1;
   readonly netCross: V3 = { x: 0, y: 0, z: 0 };
@@ -46,6 +48,7 @@ export class BallPredictor {
     const n = this.steps;
     this.t0 = t0;
     this.landT = -1;
+    this.landing = null;
     this.netCrossT = -1;
     this.events.length = 0;
     let prevZ = s.p.z;
@@ -59,6 +62,7 @@ export class BallPredictor {
         this.events.push({ ...e, t });
         if (e.kind === 'floor' && this.landT < 0) {
           this.landT = t;
+          this.landing = e;
           this.land.x = e.x;
           this.land.y = e.y;
           this.land.z = e.z;

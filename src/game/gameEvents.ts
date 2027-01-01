@@ -3,6 +3,7 @@ import type { TouchKind } from './ballEntity';
 import type { ContactEvent } from './contact';
 import type { Outcome } from './judge';
 import type { MatchReport } from './matchStats';
+import type { CollisionEvent } from '../physics/ball';
 
 /**
  * What a game announces while it plays, by name. The simulation is where almost all of it happens;
@@ -14,7 +15,7 @@ export type GameEvents = {
   contact: ContactEvent;
   aiContact: { athlete: Athlete; kind: TouchKind; speed: number };
   outcome: Outcome;
-  ballEvent: { kind: string; x: number; y: number; z: number; impact: number };
+  ballEvent: CollisionEvent;
   /** a float serve has just broken (`BALL.float`): how hard, 0..1 */
   floatBreak: { strength: number };
   crowd: { amount: number; cheer: boolean };

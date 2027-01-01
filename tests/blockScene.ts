@@ -4,6 +4,7 @@ import type { Touch, TouchKind } from '../src/game/ballEntity';
 import { handPlates, type BlockHand } from '../src/game/blockHands';
 import type { ContactEvent, ContactSystem } from '../src/game/contact';
 import type { V3 } from '../src/physics/ball';
+import { landsIn } from '../src/physics/floorTouch';
 import { solveSpeedToFloor } from '../src/physics/solve';
 import { scene } from './scene';
 
@@ -177,7 +178,6 @@ export function ghost(spec: SceneSpec): GhostFlight {
 }
 
 // as the judge calls it: where the ball meets the floor, on the lines or inside them
-const isIn = (x: number, z: number) => Math.abs(x) <= COURT.halfWidth && Math.abs(z) <= COURT.halfLength;
 
 export function kindOf(note: string): string {
   return note === 'Stuff!'
@@ -265,13 +265,17 @@ export function blockScene(spec: SceneSpec): SceneResult {
   s.send({ from: spec.from, v: g.v, w: g.w }, { athlete: hitter, kind: spec.kind ?? 'spike', side: -1, green: spec.green === true, t: 0 });
   let drawn: V3[] = [];
   let land: SceneResult['land'] = null;
+  let landIn = false;
   for (let i = 0; i < 4 * SIM.hz && !land; i++) {
     const before = first;
     s.step();
     // the step of the first touch: the hands and forearms the contact system kept on the action, after the blocks: what the game draws
     if (!before && first) drawn = [...(first.hands ?? []), ...(first.arms ?? [])].map((p) => ({ ...p.c }));
     const floor = sim.ball.events.find((e) => e.kind === 'floor');
-    if (floor) land = { x: floor.x, z: floor.z };
+    if (floor) {
+      land = { x: floor.x, z: floor.z };
+      landIn = landsIn(floor);
+    }
   }
   const note = first ? first.note : '';
   return {
@@ -285,7 +289,7 @@ export function blockScene(spec: SceneSpec): SceneResult {
     vIn,
     vOut,
     land,
-    landIn: !!land && isIn(land.x, land.z),
+    landIn,
     landSide: land ? (land.z > 0 ? 'blocker' : 'hitter') : null,
     ghost: g,
     athletes: blockers.map((b) => b.a),

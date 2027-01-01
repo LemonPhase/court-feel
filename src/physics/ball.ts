@@ -1,4 +1,5 @@
 import { BALL, COURT } from '../config';
+import type { FloorTouch } from './floorTouch';
 import { hypot2, hypot3 } from './hypot';
 
 /**
@@ -71,6 +72,8 @@ export interface CollisionEvent {
   z: number;
   /** impact speed along the contact normal */
   impact: number;
+  /** the floor: how the ball met it and left it (`missedBy`, floorTouch.ts) */
+  touch?: FloorTouch;
 }
 
 export const R = BALL.radius;
@@ -334,9 +337,13 @@ function emit(events: CollisionEvent[] | undefined, kind: CollisionKind, p: V3, 
 function collideFloor(s: BallState, h: number, events?: CollisionEvent[]): void {
   const { p, v, w } = s;
   if (p.y >= R) return;
+  const sunk = R - p.y;
   p.y = R;
   if (v.y < 0) {
     const vn = -v.y;
+    // the step ends past the floor: the first touch was this long ago
+    const ago = Math.min(h, sunk / vn);
+    const touch: FloorTouch = { x: p.x - v.x * ago, z: p.z - v.z * ago, vx: v.x, vz: v.z, ux: 0, uz: 0, up: 0 };
     const e = vn < 0.5 ? 0 : BALL.floorRestitution;
     v.y = vn * e;
     // friction impulse at the contact point (0,-R,0): slip = v + w x r
@@ -357,7 +364,12 @@ function collideFloor(s: BallState, h: number, events?: CollisionEvent[]): void 
       w.x += -dz * k;
       w.z += dx * k;
     }
-    if (vn > 0.25) emit(events, 'floor', p, vn);
+    if (vn > 0.25 && events) {
+      touch.ux = v.x;
+      touch.uz = v.z;
+      touch.up = v.y;
+      events.push({ kind: 'floor', x: p.x, y: p.y, z: p.z, impact: vn, touch });
+    }
   }
   // rolling resistance when resting on the floor
   if (v.y <= 0.01) {
