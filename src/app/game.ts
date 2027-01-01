@@ -1586,6 +1586,12 @@ export class Game implements AiHost {
     return !this.ball.active || this.ball.state.rest || a.action?.kind === 'toss' ? v.heldBall : null;
   }
 
+  /** the ball on its way to your hands, for your body to get ready for (null: none that is yours to set, or you have it already) */
+  private yoursToSet(): AthleteView['coming'] {
+    const p = this.setPrev;
+    return p && !p.pressed && !p.absorbing && this.mode?.userSetsNext?.() ? { t: p.tIdeal, dump: !!p.option?.dump && p.oneHand } : null;
+  }
+
   render(realDt: number, draw = true): void {
     if (this.userViewDirty) this.rebuildUserView();
     const alpha = this.accum / (1 / SIM.hz);
@@ -1617,6 +1623,7 @@ export class Game implements AiHost {
       a.alert = this.ball.active && !this.ball.state.rest ? 1 : 0;
       v.setFirstPerson(a === this.me && (v === this.offScreen) !== ownEyes);
       v.netTop = this.env.netTop;
+      v.coming = a === this.me ? this.yoursToSet() : null;
       v.update(animDt, tr);
     }
     this.ballView.held = this.inHands();

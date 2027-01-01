@@ -1,11 +1,13 @@
 import * as THREE from 'three';
 import { CHARACTER, type Surface } from '../config';
+import { MUSCLES } from './muscles';
 import { flatMaterial, NEAR_FADE_GLSL } from '../fx/flatMaterial';
 
 /**
- * The athlete's surface: a standard PBR material with three additions.
+ * The athlete's surface: a standard PBR material with these additions.
  *  - roughness per vertex (skin, cloth, shoes and hair differ),
  *  - a decal atlas laid over the vertex colours (face, jersey number),
+ *  - the muscles under the skin, which stand out as they work (`flex`, muscles.ts),
  *  - a soft rim from above, which lifts the figure off the dark stands,
  *  - fill light from the sides of the hall on upright surfaces (faces),
  *  - for your own body in first person, a dissolve right at the lens (`nearFade`): the lens clips an
@@ -16,16 +18,22 @@ import { flatMaterial, NEAR_FADE_GLSL } from '../fx/flatMaterial';
 export interface BodyMaterial extends THREE.Material {
   /** distance from the lens (m) where the surface starts to show, and where it is whole; (0, 0) = no dissolve */
   nearFade: THREE.Vector2;
+  /** how far each muscle stands out (muscles.ts): its own for each body */
+  flex: Float32Array;
 }
 
 /** the rim and the side fill are one pair of values for every athlete: the venue sets them (roof light, a low sun, night) */
 export const BODY_LIGHT = { rim: { value: CHARACTER.rim }, side: { value: CHARACTER.sideFill } };
 
-export function makeBodyMaterial(atlas: THREE.Texture | null, surface: Surface = 'full'): BodyMaterial {
+export function makeBodyMaterial(
+  atlas: THREE.Texture | null,
+  surface: Surface = 'full',
+  flex: Float32Array = new Float32Array(2 * MUSCLES.length),
+): BodyMaterial {
   const nearFade = new THREE.Vector2(0, 0);
   if (surface === 'flat') {
     const flat = flatMaterial({ vertexColors: true, map: atlas }, { ...BODY_LIGHT, nearFade: { value: nearFade } });
-    return Object.assign(flat, { nearFade });
+    return Object.assign(flat, { nearFade, flex });
   }
   const mat = Object.assign(
     surface === 'plain'
@@ -37,15 +45,22 @@ export function makeBodyMaterial(atlas: THREE.Texture | null, surface: Surface =
           envMapIntensity: CHARACTER.envIntensity,
           map: atlas,
         }),
-    { nearFade },
+    { nearFade, flex },
   );
   mat.onBeforeCompile = (shader) => {
     shader.uniforms.uRim = BODY_LIGHT.rim;
     shader.uniforms.uSide = BODY_LIGHT.side;
     shader.uniforms.uNearFade = { value: nearFade };
+    shader.uniforms.uFlex = { value: flex };
     shader.vertexShader = shader.vertexShader
-      .replace('#include <common>', '#include <common>\nattribute float aRough;\nvarying float vRough;')
-      .replace('#include <begin_vertex>', '#include <begin_vertex>\nvRough = aRough;');
+      .replace(
+        '#include <common>',
+        `#include <common>\nattribute float aRough;\nattribute vec2 aFlex;\nuniform float uFlex[${flex.length}];\nvarying float vRough;`,
+      )
+      .replace(
+        '#include <begin_vertex>',
+        '#include <begin_vertex>\nvRough = aRough;\ntransformed += normal * aFlex.y * uFlex[ int( aFlex.x + 0.5 ) ];',
+      );
     shader.fragmentShader = shader.fragmentShader
       .replace(
         '#include <common>',

@@ -253,6 +253,15 @@ Ask these in order and stop at the first yes.
   (`tests/flashbackView.test.ts`). It does not go into a
   frozen object (the pose tables of `src/character/`, which are made whole):
   that nobody writes to what is inside one rests on review.
+- **The drawn set is measured against film** (`tests/setFilm.test.ts`). The
+  elbows, the knees, the trunk and a front set's wrists are seen from the side,
+  as the camera saw them, and have to be within two standard deviations of seven
+  college setters filmed at 200 frames a second (Ridgway and Wilkerson 1986),
+  as the ball arrives and as it leaves. Around it, as facts a coach would state:
+  the body turns with the set (`tests/setTurn.test.ts`), the feet are down at the
+  touch (`tests/setterFeet.test.ts`) and every fingertip is on the ball
+  (`tests/fingers.test.ts`). What they cannot tell: whether it looks like one
+  movement to a person who sets.
 - **A planned run-up is the one the body will run** (`tests/runUpPlan.test.ts`).
   The plan stands through the wait before the run once and shares it among the
   starts it tries, so what waiting changes in a body is all in

@@ -27,8 +27,8 @@ const R = BALL.radius;
  * simulation. The pass comes down `off` m off the net (default: the setter's spot) and they get
  * under it where the cues show; `jump`: Auto jump set is
  * on (default) and the body goes up for it; the right button goes down `press` s after the moment
- * the ball reaches the hand as the cues show it (default 0, a clean catch), and a ball that loads
- * in two hands is let go at the top of the bar. Returns the touch, how the ball left, and when and
+ * the ball reaches the hand as the cues show it (default 0, a clean catch), is held, and is let go
+ * `release` s after the top of the bar (default 0, the green line), as any set. Returns the touch, how the ball left, and when and
  * where it came down.
  */
 function dumpRep(
@@ -36,6 +36,8 @@ function dumpRep(
     off?: number;
     jump?: boolean;
     press?: number;
+    /** when the button is let go, against the top of the bar (s, + late) */
+    release?: number;
     deep?: boolean;
     seed?: number;
     level?: SetLevel;
@@ -121,6 +123,7 @@ function dumpRep(
   let oneHand = false;
   let hand: string | undefined;
   let airborne = false;
+  const fills: number[] = [];
   let crossY = -1;
   let downT = -1;
   let down: { x: number; z: number } | null = null;
@@ -143,9 +146,15 @@ function dumpRep(
       }
     }
     const act = a.action;
-    if (act && act.kind === 'set' && act.held && act.absorbing && t >= act.arriveT + TIMING.setLoad) {
-      act.held = false;
-      act.releaseT = act.arriveT + TIMING.setLoad;
+    if (act && act.kind === 'set' && act.held && act.absorbing) {
+      // (what the bar on the screen shows while the button is down)
+      const bar = cs.setPreview(a)?.bar;
+      if (bar) fills.push((sim.simTime - bar.start) / (bar.target - bar.start));
+      const go = act.arriveT + TIMING.setLoad + (o.release ?? 0);
+      if (t >= go) {
+        act.held = false;
+        act.releaseT = go;
+      }
     }
     const zBefore = ball.pos.z;
     s.step();
@@ -194,13 +203,15 @@ function dumpRep(
     /** which one-hand touch it was drawn as */
     hand,
     airborne,
+    /** how full the bar was on each step the button was held, 1 at the green line */
+    fills,
     /** the ball's centre at the touch (m) */
     y: ev.point.y,
     crossY,
     /** from the touch to their floor (s), and where */
     flight: downT - touchT,
     down,
-    target: cs.lastSet!.target,
+    target: cs.lastSet?.target ?? down,
     touchT,
     /** how long after the touch the one they sent for it was a step on its way (s) */
     stepT,
@@ -232,6 +243,27 @@ describe("the setter's dump: one hand, above the tape, at the top of the jump (i
     expect(r.down.z).toBeLessThan(0);
     expect(Math.hypot(r.down.x - r.target.x, r.down.z - r.target.z)).toBeLessThan(0.35);
   });
+  it('it loads in the hand for as long as you hold it, as any set does: the bar fills to the green line, and it goes when you let go (it left the hand as you pressed, and the bar never moved)', () => {
+    const r = dumpRep();
+    expect(r.hand).toBe('dump');
+    // (every step it was held the bar was a step fuller, from empty to the line)
+    expect(r.fills.length).toBeGreaterThan(TIMING.setLoad * SIM.hz * 0.8);
+    expect(r.fills[0]).toBeLessThan(0.15);
+    expect(Math.max(...r.fills)).toBeGreaterThan(0.85);
+    for (let i = 1; i < r.fills.length; i++) expect(r.fills[i]).toBeGreaterThan(r.fills[i - 1]);
+  });
+  it('the release is what is graded: pressed early and held to the green line it is a clean dump all the same, and held past the good it is late', () => {
+    const early = dumpRep({ press: -0.1 });
+    expect(early.ev.grade).toBe('Perfect');
+    expect(early.hand).toBe('dump');
+    expect(early.down.z).toBeLessThan(0);
+    const late = dumpRep({ release: 0.12, level: 'hard' });
+    expect(late.ev.grade).toBe('Late');
+  });
+  it('held far too long the ball has come to rest in the hand: a lift, as any set held like that', () => {
+    const r = dumpRep({ release: 0.5 });
+    expect(r.ev.fault).toBe('lift');
+  });
   it('from the floor the ball is under the tape and cannot be sent down: it stays the two-hand push, up and over, and slow', () => {
     const r = dumpRep({ jump: false });
     expect(r.ev.kind).toBe('tip');
@@ -254,16 +286,16 @@ describe("the setter's dump: one hand, above the tape, at the top of the jump (i
   });
   it('how clean the touch is decides it too: one only good (not green) comes off the hand looser, higher over the tape and later down', () => {
     const green = dumpRep();
-    // (a press this early is good, not green: a one-hand ball has half the best green of the level)
-    const good = dumpRep({ press: -0.05 });
+    // (let go this early is good, not green)
+    const good = dumpRep({ release: -0.05 });
     expect(green.ev.grade).toBe('Perfect');
     expect(good.ev.grade).toBe('Good');
     expect(good.oneHand).toBe(true);
     expect(good.crossY).toBeGreaterThan(green.crossY + 0.05);
     expect(good.flight).toBeGreaterThan(green.flight + 0.03);
   });
-  it('far too early, the hand is not lifted over the tape for it: the net decides', () => {
-    const r = dumpRep({ press: -0.1 });
+  it('let go far too early, the hand is not lifted over the tape for it: the net decides', () => {
+    const r = dumpRep({ release: -0.14, level: 'hard' });
     expect(r.ev.grade).toBe('Early');
     expect(r.oneHand).toBe(true);
     // (this one comes down on our side of the net)

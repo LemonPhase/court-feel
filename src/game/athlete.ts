@@ -169,6 +169,12 @@ export interface Action {
    * the net, behind the ball and over it
    */
   oneHand?: 'front' | 'back' | 'dump';
+  /**
+   * a player's set, caught and loading in the hands: where on the court it is meant to go (the body
+   * turns to it while it loads; the animator only, nothing in the play reads it). An AI setter picks
+   * on the touch, so it has none
+   */
+  sendTo?: { x: number; z: number };
 }
 
 /**

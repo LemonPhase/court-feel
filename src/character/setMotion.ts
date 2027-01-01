@@ -124,6 +124,47 @@ export function setPush(fwd: number, speed: number, style: SetStyle, out: SetPus
   return out;
 }
 
+/** how the body turns with a set that does not go where the setter faces (`CHARACTER.set.turn`) */
+export interface SetTurn {
+  /** how far (rad, + to the left) the shoulders come round from the way the setter stood */
+  yaw: number;
+  /** -1..1 how much of the set is to the side of the body as it was (+ to the left): what the trunk leans after */
+  side: number;
+}
+
+/**
+ * The turn for a set that goes `left` and `ahead` of the setter (any length; behind: `ahead` < 0),
+ * `flat` (0..1) of its speed along the floor. In front and to the side the chest comes round to face
+ * it. Behind, it is the back that turns to it ("the body rotates in the direction of the set and
+ * the back now faces the target"): the other way round, so nobody spins through the ball. `air`: with
+ * nothing to push off, the body comes round less.
+ */
+export function setTurn(left: number, ahead: number, flat: number, air: boolean, out: SetTurn): SetTurn {
+  const T = CHARACTER.set.turn;
+  const to = Math.atan2(left, ahead);
+  const off = Math.abs(to) <= T.behind ? to : to - Math.PI * Math.sign(to);
+  const some = smoothstep(T.flat[0], T.flat[1], flat);
+  const most = air ? T.most[1] : T.most[0];
+  const turn = Math.min(most, Math.max(0, Math.abs(off) - T.free) * T.share);
+  out.yaw = Math.sign(off) * turn * some;
+  out.side = Math.sin(to) * some;
+  return out;
+}
+
+/**
+ * 0..1 how much of that turn is done. Yours: `load` (0..1) of the way through the load, `T.load` of it
+ * by the push. Then, `ts` s after the touch (negative: before it), the rest with the push, from
+ * `from` of it. `lag` (s): the chest comes after the hips, the ground-up order of any throw.
+ */
+export function setTurned(ts: number, load: number, from: number, lag: number): number {
+  const T = CHARACTER.set.turn;
+  // (gathering pace all through the load, and the push takes it on from there: no stop between the two)
+  if (ts < 0) return T.load * clamp01(load) ** T.gather;
+  const k = clamp01((ts - lag * (1 - from)) / T.time);
+  const on = 1 - (1 - k) ** 2;
+  return from + (1 - from) * lerp(smooth01(k), on, clamp01(from / T.load));
+}
+
 /** where in the set the body is, after the ball has left the hands */
 export interface SetAfter {
   /** 0..1 the push: the hands out along the ball's way (fast at the start, as an arm that throws) */

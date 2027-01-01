@@ -3,7 +3,7 @@ import * as THREE from 'three';
 import { BALL, BLOCK, CHARACTER, COURT, PLAYER, SIM } from '../src/config';
 import { Athlete } from '../src/game/athlete';
 import { AthleteView } from '../src/character/athleteView';
-import { FINGER_JOINT, FINGERS } from '../src/character/hand';
+import { FINGER_END, FINGERS } from '../src/character/hand';
 import { makeKit } from '../src/character/kits';
 import { buildRig, type BoneName } from '../src/character/rig';
 import { BOARD_H, BOARD_X } from '../src/physics/ball';
@@ -136,7 +136,7 @@ describe('the spike, as the body shows it', () => {
     const tips: THREE.Vector3[] = [];
     for (const f of FINGERS) {
       const mid = world(B[`${f.name}TipR`]);
-      const tip = B[`${f.name}TipR`].localToWorld(new THREE.Vector3(0, -f.len * (1 - FINGER_JOINT) * H, 0));
+      const tip = B[`${f.name}EndR`].localToWorld(new THREE.Vector3(0, -f.len * (1 - FINGER_END) * H, 0));
       tips.push(tip);
       // the middle of the finger is one finger's radius from the ball's surface when it rests on it
       for (const p of [mid, tip]) {
@@ -606,8 +606,9 @@ describe('the passing platform, one hand in the other (issue #163)', () => {
       const fist = handCapsules(v, c.hand > 0 ? 'R' : 'L');
       const wrap = handCapsules(v, c.hand > 0 ? 'L' : 'R');
       for (const n of ['index2', 'middle2', 'ring2']) {
-        const f = wrap.find((x) => x.name === n)!;
-        expect(Math.max(...fist.map((y) => depth(f, y))), n).toBeGreaterThan(-0.005);
+        // (past its middle joint: the last two bones of it)
+        const f = wrap.filter((x) => x.name === n || x.name === n.replace('2', '3'));
+        expect(Math.max(...f.flatMap((z) => fist.map((y) => depth(z, y)))), n).toBeGreaterThan(-0.005);
       }
     },
   );

@@ -19,13 +19,30 @@ export const FINGERS = [
   { name: 'little', z: 0.0158, len: 0.036, r: 0.0044, fan: -1 },
 ] as const;
 
-/** a finger's surface starts this far above the knuckle line (inside the palm), and bends this far along its length */
+/**
+ * A finger's surface starts this far above the knuckle line (inside the palm), and bends at two joints this far along its length: the
+ * middle one and the end one. A middle finger's three bones are 44.6, 26.3 and 17.4 mm with 3.8 mm of pad past the last
+ * (Buryanov and Kotiuk 2010, 66 hands): 0.48 and 0.77 of the way, and the other fingers' within a few hundredths.
+ */
 export const FINGER_ROOT = 0.004;
 export const FINGER_JOINT = 0.5;
+export const FINGER_END = 0.77;
 
-/** thumb: thickness along its length; it bends at the ring `THUMB_JOINT` */
-export const THUMB_RADII = [0.0078, 0.0076, 0.0072, 0.0068, 0.0064, 0.006, 0.004];
+/**
+ * How a finger's `curl` (rad, past its knuckle) is shared by its two joints: on real hands the end joint bends about 0.69 of what the
+ * middle one does, the two are tied together by the same tendons (0.692 +- 0.358, measured on cadaver hands under load).
+ * The two together bring the tip where one joint bent by `curl` did, which is how the hand shapes are written.
+ */
+export const CURL = { middle: 0.77, end: 0.53 } as const;
+
+/**
+ * Thumb: thickness along its length, from the root in the heel of the palm (the mound at its base) to the tip; how far it is between
+ * them; and the two rings it bends at past its root, the knuckle and the end joint.
+ */
+export const THUMB_RADII = [0.0078, 0.0079, 0.0077, 0.0072, 0.0066, 0.0066, 0.0068, 0.0063, 0.0054, 0.0032];
+const THUMB_STEPS = [0.006, 0.006, 0.006, 0.0042, 0.0042, 0.004, 0.0036, 0.0034, 0.0018];
 export const THUMB_JOINT = 3;
+export const THUMB_END = 6;
 
 /**
  * The thumb's centre line at rest, for the hand on side `s` (-1 left, +1 right): from the heel of
@@ -34,19 +51,19 @@ export const THUMB_JOINT = 3;
  */
 export function thumbPath(s: number): { p: [number, number, number]; d: [number, number, number] }[] {
   const out: { p: [number, number, number]; d: [number, number, number] }[] = [];
-  const p: [number, number, number] = [-s * 0.002, -0.014, -0.017];
+  const p: [number, number, number] = [-s * 0.002, -0.0135, -0.015];
   const norm = (v: [number, number, number]): [number, number, number] => {
     const l = Math.hypot(v[0], v[1], v[2]);
     return [v[0] / l, v[1] / l, v[2] / l];
   };
-  let d = norm([-s * 0.28, -0.8, -0.53]);
+  let d = norm([-s * 0.24, -0.8, -0.6]);
   for (let k = 0; k < THUMB_RADII.length; k++) {
     out.push({ p: [p[0], p[1], p[2]], d: [d[0], d[1], d[2]] });
-    const step = k >= THUMB_RADII.length - 2 ? 0.003 : 0.0062;
+    const step = THUMB_STEPS[k] ?? 0;
     p[0] += d[0] * step;
     p[1] += d[1] * step;
     p[2] += d[2] * step;
-    d = norm([d[0] - s * 0.05, d[1] - 0.08, d[2] + 0.06]);
+    d = norm([d[0] - s * 0.035, d[1] - 0.06, d[2] + 0.045]);
   }
   return out;
 }

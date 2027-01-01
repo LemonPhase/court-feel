@@ -1,10 +1,12 @@
 import * as THREE from 'three';
-import { clamp01, smoothstep } from '../core/mathx';
-import { FINGER_JOINT, FINGER_ROOT, FINGERS, THUMB_JOINT, THUMB_RADII, thumbPath } from './hand';
+import { clamp01, lerp, smoothstep } from '../core/mathx';
+import { FINGER_END, FINGER_JOINT, FINGER_ROOT, FINGERS, THUMB_END, THUMB_JOINT, THUMB_RADII, thumbPath } from './hand';
 import { FACE, faceUV, numberUV } from './kitTexture';
 import { MeshBuilder, radial, tube, type Ring, type Weights } from './meshBuilder';
+import { muscle } from './muscles';
 import type { RigDims } from '../game/proportions';
 import type { BoneName, Kit } from './rig';
+import { CHARACTER } from '../config';
 
 /**
  * The athlete's surface, sculpted in the rest pose (arms down, palms to the
@@ -16,6 +18,10 @@ import type { BoneName, Kit } from './rig';
 
 /** surface roughness per material */
 const ROUGH = { skin: 0.56, cloth: 0.84, shoe: 0.46, sole: 0.72, hair: 0.62, pad: 0.9, tape: 0.8 };
+
+/** the inside of a hand: how much paler than its back (the darkest skin the most), and the fineness (`Picture.bodyDetail`) its small shapes are sculpted from */
+const PALM = { pale: 0.5, least: 0.1 };
+const HAND_DETAIL = 0.6;
 
 const V = (x: number, y: number, z: number) => new THREE.Vector3(x, y, z);
 const lerpV = (a: THREE.Vector3, b: THREE.Vector3, t: number) => a.clone().lerp(b, t);
@@ -77,6 +83,12 @@ export function sculptBody(
     ...over,
   });
 
+  /** the skin over muscle `m`, `k` of the way to its thickest, on the front (`way` 1) or the back (-1) of the limb */
+  const swells = (m: Parameters<typeof muscle>[0], s: number, k: number, way: 1 | -1) => {
+    const i = muscle(m, s);
+    return (_cs: number, fr: number): readonly [number, number] => [i, k * CHARACTER.muscle.out[m] * H * Math.max(0, way * fr)];
+  };
+
   // ================================================================ legs
   for (const s of [-1, 1] as const) {
     const L = s < 0 ? 'L' : 'R';
@@ -100,15 +112,15 @@ export function sculptBody(
     const leg: Ring[] = [
       // (starts just above the hem: higher up, under the part of the shorts that bends with the hip, it would poke through)
       ring(th(0.38), 0.0456, 0.0484, 0.0474, skin, [[T, 1]]),
-      ring(th(0.5), 0.0435, 0.047, 0.0445, skin, [[T, 1]]),
-      ring(th(0.7), 0.038, 0.0405, 0.0385, skin, [[T, 1]]),
+      ring(th(0.5), 0.0435, 0.047, 0.0445, skin, [[T, 1]], { flex: swells('quads', s, 0.8, 1) }),
+      ring(th(0.7), 0.038, 0.0405, 0.0385, skin, [[T, 1]], { flex: swells('quads', s, 1, 1) }),
       ring(th(0.84), 0.0338, 0.0345, 0.0335, skin, kneeW(0.92), { keep: true }),
       ring(th(0.93), 0.0318, 0.0335, 0.031, skin, kneeW(0.74)),
       ring(th(1.0), 0.031, 0.0338, 0.0292, skin, kneeW(0.5), { keep: true }),
       ring(sh(0.07), 0.0298, 0.0315, 0.03, skin, kneeW(0.26)),
       ring(sh(0.16), 0.0292, 0.0282, 0.0338, skin, kneeW(0.08), { keep: true }),
-      ring(sh(0.3), 0.0288, 0.0264, 0.0382, skin, [[S, 1]]),
-      ring(sh(0.46), 0.0255, 0.0242, 0.0335, skin, [[S, 1]]),
+      ring(sh(0.3), 0.0288, 0.0264, 0.0382, skin, [[S, 1]], { flex: swells('calf', s, 1, -1) }),
+      ring(sh(0.46), 0.0255, 0.0242, 0.0335, skin, [[S, 1]], { flex: swells('calf', s, 0.7, -1) }),
       ring(sh(0.64), 0.021, 0.0214, 0.0246, skin, [[S, 1]], { keep: true }),
       ring(sh(0.84), 0.018, 0.0192, 0.02, skin, [[S, 1]], { keep: true }),
       ring(sh(1.0), 0.0176, 0.019, 0.0202, skin, [
@@ -344,18 +356,38 @@ export function sculptBody(
     const wr = wp(`hand${L}` as BoneName);
     const ua = (t: number) => lerpV(shd, elb, t);
     const fa = (t: number) => lerpV(elb, wr, t);
+    // (an upper arm: the biceps in front, the triceps behind)
+    const upper = (k: number): Ring['flex'] => {
+      const [front, behind] = [swells('biceps', s, k, 1), swells('triceps', s, k, -1)];
+      return (cs, fr) => (fr > 0 ? front(cs, fr) : behind(cs, fr));
+    };
     const elbW = (kU: number): Weights => [
       [U, kU],
       [Lo, 1 - kU],
     ];
 
-    // ---- skin, from under the sleeve to the wrist
+    // ---- skin, from under the sleeve to the knuckles.
+    // The hand's local frame: fingers along -y, thumb forward (-z), palm facing the body (-s x)
     b.roughness = ROUGH.skin;
     b.newGroup();
+    const hp = (x: number, y: number, z: number) => V(wr.x + x * H, wr.y + y * H, wr.z + z * H);
+    const wHa: Weights = [[Ha, 1]];
+    // (the inside of a hand is paler than its back, the more the darker the skin)
+    const inside = skin.clone().lerp(C(0xe8b49a), PALM.pale * (1 - skin.r) + PALM.least);
+    const handSkin = (cs: number) => skin.clone().lerp(inside, smoothstep(-0.1, 0.55, -s * cs));
+    const palmRing = (y: number, rx: number, rf: number, rb: number, x = 0, w: Weights = wHa): Ring => ({
+      c: hp(x, y, 0),
+      rx: rx * H,
+      rf: rf * H,
+      rb: rb * H,
+      e: lerp(2.1, 2.7, clamp01(-y / 0.03)),
+      color: handSkin,
+      w,
+    });
     const arm: Ring[] = [
       ring(ua(0.22), 0.0282, 0.0286, 0.0296, skin, [[U, 1]]),
-      ring(ua(0.42), 0.0274, 0.03, 0.0288, skin, [[U, 1]]),
-      ring(ua(0.62), 0.0252, 0.0274, 0.0266, skin, [[U, 1]]),
+      ring(ua(0.42), 0.0274, 0.03, 0.0288, skin, [[U, 1]], { flex: upper(0.7) }),
+      ring(ua(0.62), 0.0252, 0.0274, 0.0266, skin, [[U, 1]], { flex: upper(1) }),
       ring(ua(0.8), 0.022, 0.0234, 0.0236, skin, elbW(0.92)),
       ring(ua(0.92), 0.0204, 0.021, 0.0224, skin, elbW(0.74)),
       ring(ua(1.0), 0.02, 0.0204, 0.0224, skin, elbW(0.5)),
@@ -364,16 +396,32 @@ export function sculptBody(
       ring(fa(0.32), 0.0224, 0.0212, 0.021, skin, [[Lo, 1]]),
       ring(fa(0.55), 0.0192, 0.0184, 0.0182, skin, [[Lo, 1]]),
       ring(fa(0.78), 0.0152, 0.0158, 0.0156, skin, [[Lo, 1]]),
-      ring(fa(0.93), 0.0124, 0.0154, 0.0153, skin, [
-        [Lo, 0.7],
-        [Ha, 0.3],
+      ring(fa(0.87), 0.0134, 0.0156, 0.0154, skin, [
+        [Lo, 0.88],
+        [Ha, 0.12],
       ]),
-      ring(fa(1.0), 0.0114, 0.0152, 0.015, skin, [
-        [Lo, 0.4],
-        [Ha, 0.6],
+      ring(fa(0.94), 0.0122, 0.0153, 0.0151, skin, [
+        [Lo, 0.68],
+        [Ha, 0.32],
       ]),
+      ring(fa(1.0), 0.0115, 0.015, 0.0148, skin, [
+        [Lo, 0.42],
+        [Ha, 0.58],
+      ]),
+      // ...and on through the wrist into the palm, one skin: bent back under a ball it folds, it does not come apart
+      palmRing(-0.006, 0.0112, 0.0158, 0.0158, 0, [
+        [Lo, 0.16],
+        [Ha, 0.84],
+      ]),
+      palmRing(-0.014, 0.0108, 0.0184, 0.0186),
+      palmRing(-0.024, 0.0099, 0.0214, 0.0212, s * 0.0008),
+      palmRing(-0.036, 0.0088, 0.0226, 0.0222, s * 0.001),
+      palmRing(-0.047, 0.0078, 0.0222, 0.0216, s * 0.0008),
+      palmRing(-0.0535, 0.0068, 0.0214, 0.0206),
+      palmRing(-0.0575, 0.0048, 0.0198, 0.019),
+      palmRing(-0.0592, 0.002, 0.017, 0.0162),
     ];
-    tube(b, arm, 14);
+    tube(b, arm, 14, { capEnd: true });
 
     // ---- sleeve: a ball at the shoulder joint (it turns with the arm and never opens), a cuff with a hem
     b.roughness = ROUGH.cloth;
@@ -406,76 +454,68 @@ export function sculptBody(
       { capStart: true },
     );
 
-    // ---- hand. Local frame: fingers along -y, thumb forward (-z), palm facing the body (-s x)
+    // ---- hand: the palm is the arm's own skin (above). The heel of it on the little finger's side, across from the thumb's mound:
+    // between the two it is hollow
     b.roughness = ROUGH.skin;
     b.newGroup();
-    const hp = (x: number, y: number, z: number) => V(wr.x + x * H, wr.y + y * H, wr.z + z * H);
-    const wHa: Weights = [[Ha, 1]];
-    const palmRing = (y: number, rx: number, rf: number, rb: number, x = 0): Ring => ({
-      c: hp(x, y, 0),
-      rx: rx * H,
-      rf: rf * H,
-      rb: rb * H,
-      e: 2.7,
-      color: skin,
-      w: wHa,
-    });
-    tube(
-      b,
-      [
-        // (about 3 cm thick at its middle, thinning to the knuckles: the fingers' pads lie nearly level with the palm)
-        palmRing(0.006, 0.0108, 0.0146, 0.0144),
-        palmRing(-0.006, 0.0104, 0.0182, 0.017),
-        palmRing(-0.02, 0.0095, 0.0232, 0.0205, -s * 0.0008),
-        palmRing(-0.036, 0.0085, 0.0236, 0.0222),
-        palmRing(-0.0485, 0.0076, 0.0228, 0.022),
-        palmRing(-0.0545, 0.0062, 0.0212, 0.0204),
-        palmRing(-0.0575, 0.003, 0.018, 0.0172),
-      ],
-      14,
-      { capEnd: true },
-    );
+    if (b.fine > HAND_DETAIL) {
+      const heel = (y: number, r: number, x: number): Ring => ({
+        c: hp(-s * x, y, 0.0115),
+        rx: r * 0.62 * H,
+        rf: r * 1.15 * H,
+        rb: r * 0.85 * H,
+        color: inside,
+        w: wHa,
+        n: V(0, -1, 0),
+      });
+      const rows = [
+        heel(-0.006, 0.0035, 0.0055),
+        heel(-0.014, 0.0072, 0.0062),
+        heel(-0.025, 0.0076, 0.0054),
+        heel(-0.036, 0.0064, 0.0042),
+        heel(-0.046, 0.003, 0.0034),
+      ];
+      tube(b, rows, 10, { capStart: true, capEnd: true });
+    }
     // fingers: index, middle, ring, little. Built straight and together: the pose spreads and curls them,
-    // each on its own knuckle and middle joint
+    // each on its own knuckle, middle and end joint
     const knY = -d.knuckle / H;
     const tape = C(0xf2efe6);
+    const nail = skin.clone().lerp(C(0xf3c9b8), 0.55);
+    const nailed = (cs: number) => (s * cs > 0.6 ? nail : handSkin(cs));
     FINGERS.forEach((f, fi) => {
       const taped = kit.tape > 0 && (fi === 1 || (kit.tape > 1 && fi === 2));
-      const A = idx(`${f.name}${L}` as BoneName);
-      const Bt = idx(`${f.name}Tip${L}` as BoneName);
-      // along the finger: the root inside the palm, the knuckle, up to the middle joint, on to the tip
-      const stations = [0, 0.17, 0.34, FINGER_JOINT, 0.66, 0.84, 1];
-      const weights: Weights[] = [
-        [
-          [Ha, 0.7],
-          [A, 0.3],
-        ],
-        [
-          [Ha, 0.15],
-          [A, 0.85],
-        ],
-        [[A, 1]],
-        [
-          [A, 0.5],
-          [Bt, 0.5],
-        ],
-        [
-          [A, 0.1],
-          [Bt, 0.9],
-        ],
-        [[Bt, 1]],
-        [[Bt, 1]],
+      const [A, M, E] = (['', 'Tip', 'End'] as const).map((j) => idx(`${f.name}${j}${L}` as BoneName));
+      const w = (x: number, kx: number, y: number): Weights => [
+        [x, kx],
+        [y, 1 - kx],
       ];
-      const n = stations.length - 1;
-      const rings: Ring[] = stations.map((t, k) => {
-        const r = f.r * (k === n ? 0.5 : k === n - 1 ? 0.86 : 1 - 0.14 * t);
+      // along the finger: how thick (a joint is thicker than the bone between two), and which bones have it
+      const stations: [at: number, r: number, w: Weights, back?: number][] = [
+        [0, 1, w(Ha, 0.7, A)],
+        [0.1, 1.13, w(Ha, 0.25, A), 0.0011],
+        [0.26, 1, [[A, 1]]],
+        [0.42, 0.96, w(A, 0.85, M)],
+        [FINGER_JOINT, 1.04, w(A, 0.5, M), 0.0004],
+        [0.58, 0.93, w(M, 0.88, A)],
+        [0.69, 0.88, w(M, 0.92, E)],
+        [FINGER_END, 0.9, w(M, 0.5, E)],
+        [0.85, 0.86, w(E, 0.92, M)],
+        [0.95, 0.74, [[E, 1]]],
+        [1, 0.4, [[E, 1]]],
+      ];
+      const nails = b.fine > HAND_DETAIL;
+      const rings: Ring[] = stations.map(([t, k, weights, back = 0]) => {
+        const r = f.r * k;
+        // (the pad is fuller than the back of the last joint)
+        const pad = t > 0.8 && t < 1 ? 0.0004 : 0;
         return {
-          c: hp(0, knY + FINGER_ROOT - t * f.len, f.z),
-          rx: r * 0.92 * H,
+          c: hp(s * (back - pad), knY + FINGER_ROOT - t * f.len, f.z),
+          rx: r * 0.93 * H,
           rf: r * H,
           rb: r * H,
-          color: taped && k >= 1 && k <= 3 ? tape : skin,
-          w: weights[k],
+          color: taped && t > 0.05 && t <= FINGER_JOINT ? tape : nails && t > 0.84 ? nailed : handSkin,
+          w: weights,
           n: V(0, -1, 0),
         };
       });
@@ -483,32 +523,42 @@ export function sculptBody(
       tube(b, rings, 8, { capEnd: true });
     });
     b.roughness = ROUGH.skin;
-    // thumb: from the heel of the palm, forward and across, on its own two joints
+    // thumb: from the mound at the heel of the palm, forward and across, on its own three joints
     {
-      const Tb = idx(`thumb${L}` as BoneName);
-      const Tt = idx(`thumbTip${L}` as BoneName);
+      const [T, K, E] = (['', 'Tip', 'End'] as const).map((j) => idx(`thumb${j}${L}` as BoneName));
+      const half = (x: number, y: number): Weights => [
+        [x, 0.5],
+        [y, 0.5],
+      ];
       const rings: Ring[] = thumbPath(s).map((q, k) => ({
         c: hp(q.p[0], q.p[1], q.p[2]),
-        rx: THUMB_RADII[k] * H,
+        rx: THUMB_RADII[k] * (k > THUMB_JOINT ? 0.9 : 1) * H,
         rf: THUMB_RADII[k] * H,
         rb: THUMB_RADII[k] * H,
-        color: skin,
-        w: (k === 0
-          ? [
-              [Ha, 0.7],
-              [Tb, 0.3],
-            ]
-          : k < THUMB_JOINT
-            ? [[Tb, 1]]
-            : k === THUMB_JOINT
+        color: handSkin,
+        w:
+          k === 0
+            ? [
+                [Ha, 0.75],
+                [T, 0.25],
+              ]
+            : k === 1
               ? [
-                  [Tb, 0.5],
-                  [Tt, 0.5],
+                  [Ha, 0.35],
+                  [T, 0.65],
                 ]
-              : [[Tt, 1]]) as Weights,
+              : k < THUMB_JOINT
+                ? [[T, 1]]
+                : k === THUMB_JOINT
+                  ? half(T, K)
+                  : k < THUMB_END
+                    ? [[K, 1]]
+                    : k === THUMB_END
+                      ? half(K, E)
+                      : [[E, 1]],
         n: V(q.d[0], q.d[1], q.d[2]),
       }));
-      tube(b, rings, 8, { capEnd: true });
+      tube(b, rings, 8, { capStart: true, capEnd: true });
     }
   }
 

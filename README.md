@@ -277,7 +277,7 @@ Settings → **Spike timing collar** turns it off (on by default).
 | 1 to 5 | Spike Drill and Mini Rally, as a hitter: your route for the next ball (the outside's High, Hut, Go, 3, 2; the middle's 1, Push, Shoot, Back 1; the opposite's Back, Fast, Back 2, Back 1, X — see "Calls, plays and the dump"). Serve Drill, and a Match while the next serve is yours (from the end of the point before it until your toss): 1 / 2 / 3 is your serve (standing float, jump float, jump serve). In a Match your routes follow your place in the rotation: the pipe's as the back-row outside, the D and the Fast D as the back-row opposite, the left pin's as the opposite with the setter at 1 on their serve (the outside at 2 has the right pin's) until the first ball is over |
 | C (hitter) | Spike Drill, Mini Rally and Match, as a hitter: the route panel. Your half of the court from above with every route's run and where it is hit, its tempo, and the play your setter has called with your team-mates' routes in it. C again closes it; the game does not stop for it. |
 | 1 / 2 / 3 / 4 | When you set (Setter Drill, Mini Rally and Match as the setter or libero): pick the hitter (outside, middle, opposite, pipe). No key: the outside. Press the picked one again for their next set: before the pass it steps through their calls (the pass locks them); once the pass is played it asks for a high ball (again: back to their call), unless they are already on a fast run. Off a semi-system pass each hitter runs the set the pass allows (see "Out of system" below). Off a HIGH! pass everyone gets a high ball, and the key again asks that hitter for their fast set instead (picking the middle is the ask); they must hear it in time. |
-| 5 | Setter Drill, front row (and a Match, while you are the setter in the front row): your dump (again: short into the open floor behind the block, or the deep corner). Pressed as the ball reaches your hand at the top of the jump, one hand sends it flat over the tape. |
+| 5 | Setter Drill, front row (and a Match, while you are the setter in the front row): your dump (again: short into the open floor behind the block, or the deep corner). Timed as any set: press as the ball reaches your hand at the top of the jump, hold while the bar fills, and let go in the green. One hand sends it flat over the tape. |
 | C | When you set: the play wheel. Hold C, move the mouse towards a play and let go (or press C, then the play's number or click). It calls a combination for all your hitters at once; before the pass only. In the Mini Rally and the Match it opens from the end of a point until our next pass (the serve waits while it is open; in a rally it sits at the side and the game does not slow for it). |
 | Plays (start screen, top bar) | Make your own play (one set for each hitter), name it, and put it on the play wheel in place of one of the built-in ones. |
 | G | Setter Drill: front row or back row. Front row, the opposite hits the D from the back row and you may dump. Spike Drill, as an outside or an opposite: front row or back row, for the pipe or the D. |
@@ -1237,9 +1237,9 @@ into the open floor behind their block or
 It is a jump and one hand. With the dump picked your body goes up the whole
 way, not the jump set's hop (Auto jump set, on by default), and the ball is
 met at the top with the hand away from the net, the whole ball above the tape,
-about 2.75 m up for the 1.9 m setter. It is pressed like any
-one-hand ball: it leaves as you press, so the press is the whole timing and
-there is nothing to hold. A green one goes the flattest way that still clears
+about 2.75 m up for the 1.9 m setter. It is timed like any
+set: press as the ball reaches the hand, hold while it loads there and the bar
+fills, and let go in the green (a tempo set's share of the window). A green one goes the flattest way that still clears
 the tape and is on their floor about 0.8 s later, sooner the nearer the net
 you are; a good one comes off the hand looser and higher, and an early or late
 one may find the net. From the floor, or pressed so late that the ball has
@@ -1491,9 +1491,10 @@ None of it changes how the game plays: the physics, the timing windows and the
 contact rules do not know it is there.
 
 * **Athletes.** One sculpted, skinned body each: a head with painted eyes,
-  brows and a mouth under one of five haircuts, hands whose fingers each bend
-  at two joints and spread (loose when running, laid round the ball on it, closed
-  for a pass), shoes, and a kit that is cloth over the
+  brows and a mouth under one of five haircuts, hands that are one skin with the
+  arm, with three joints to each finger and thumb (loose when running, closed for a
+  pass, and on a set every finger bends until its pad lies on the ball), muscles that
+  stand out under bare skin as they work, shoes, and a kit that is cloth over the
   body (sleeve cuffs, a collar, the hem of the shorts, a number front and back).
 * **The jump.** On the plant both arms go back behind the hips, swing down
   past them and up in front as the legs drive, then the off arm points at the
@@ -1506,6 +1507,16 @@ contact rules do not know it is there.
   floor before the landing.
   On a Perfect, the frame the hit-stop holds shows the ball where it was
   touched, on the hand.
+* **A set.** The whole body sets, not the hands. A setter who is there stands still,
+  looks across the net while the pass is up, and is back on the ball; on the run the
+  last steps are right, left, and nobody steps on the touch. The hands come up open and a
+  ball apart. The ball sinks in, the elbows open and the wrists cock, then legs, trunk,
+  arms and wrists go together. A set to the side (a bic, a ball set off-axis) turns the
+  hips, the shoulders and the feet after it, the near shoulder down; one behind and off
+  the net turns the back to the target. Yours turns all through the load; an AI setter
+  picks on the touch, so until then its body gives nothing away. Off the net the legs go
+  deeper and send it. The joint angles are held to film of college setters
+  (`tests/setFilm.test.ts`).
 * **A pass, and the hit.** Three techniques, by how fast the ball comes, and
   everything in between. An easy ball is waited for nearly standing and met at the
   waist: the legs sink early and are already on their way up at the touch, and the
@@ -1730,7 +1741,7 @@ a new trace run, or a line `Unchecked: <reason>` that says why no check can hold
   off the top of the jump costing green, an AI setter's jump set, their middle held a beat by a jump
   set with the dump on), the dump (one hand at the top of the jump, the whole ball above the tape,
   flat over it and down in under 0.9 s; from the floor or pressed too late the two-hand push; the
-  hand that plays it; the cue that stays put once the ball has passed the hand; their middle going
+  hand that plays it, and that it loads there while the bar fills and goes on the release; the cue that stays put once the ball has passed the hand; their middle going
   up with a setter as often as they have seen them dump, never off a pass a metre off, and
   blocking it; an unexpected one seen late; the end screen counting it as an attack timed as a
   set), the timed set (one press per ball:

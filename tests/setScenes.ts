@@ -2,9 +2,9 @@ import * as THREE from 'three';
 import { BALL, SIM } from '../src/config';
 import { Athlete } from '../src/game/athlete';
 import { AthleteView } from '../src/character/athleteView';
-import { FINGERS, THUMB_JOINT, thumbPath } from '../src/character/hand';
+import { FINGER_END, FINGERS, THUMB_END, thumbPath } from '../src/character/hand';
 import { makeKit } from '../src/character/kits';
-import { dirFromYaw, rightFromYaw } from '../src/core/mathx';
+import { dirFromYaw, rightFromYaw, wrapAngle } from '../src/core/mathx';
 import { HANDS_FWD, HANDS_UP } from '../src/game/setJump';
 
 // A setter under a pass, setting it, with the body posed every frame: the scenes of setterBody.test.ts.
@@ -28,6 +28,12 @@ export const OUT = {
   back: new THREE.Vector3(3.2, 6.1, -0.1),
   /** a quick to the middle, a metre in front, there in 0.3 s */
   quick: new THREE.Vector3(-3.3, 4.5, -0.6),
+  /** a bic: the back-row quick, met 1.5 m along and 2.25 m off the net, so 50 degrees off the way the setter faces */
+  bic: new THREE.Vector3(-1.64, 5.5, 1.93),
+  /** a back bic: just behind the setter's back and off the net */
+  backBic: new THREE.Vector3(0.89, 5.5, 1.93),
+  /** a D ball: behind, and off the net, to the back-row opposite */
+  d: new THREE.Vector3(2.6, 6, 1.7),
 };
 
 export interface Frame {
@@ -48,6 +54,12 @@ export interface Frame {
   chestUp: THREE.Vector3;
   ankleL: THREE.Vector3;
   ankleR: THREE.Vector3;
+  kneeL: THREE.Vector3;
+  kneeR: THREE.Vector3;
+  hipL: THREE.Vector3;
+  hipR: THREE.Vector3;
+  /** how far up (rad) the face is tipped */
+  faceUp: number;
   /** which way each palm faces */
   palmL: THREE.Vector3;
   palmR: THREE.Vector3;
@@ -57,6 +69,11 @@ export interface Frame {
   /** the tip of each finger and thumb, left hand and right */
   tipsL: Tips;
   tipsR: Tips;
+  /** the way (rad from the setter's own facing, + to the left) the hips, the chest and each foot point */
+  hipsYaw: number;
+  chestYaw: number;
+  footYawL: number;
+  footYawR: number;
   /** the ball's centre */
   ball: THREE.Vector3;
   /** every bone's rotation, to compare two runs */
@@ -131,15 +148,20 @@ export function runSet(opts: SetOpts): { frames: Frame[]; a: Athlete; v: Athlete
       world(B[`thumbTip${side}`])
         .sub(world(B[`thumb${side}`]))
         .normalize();
+    const yawOf = (b: 'hips' | 'chest' | 'footL' | 'footR') => {
+      const ahead = new THREE.Vector3(0, 0, -1).applyQuaternion(B[b].getWorldQuaternion(new THREE.Quaternion()));
+      return wrapAngle(Math.atan2(-ahead.x, -ahead.z) - SPOT.yaw);
+    };
     const tips = (side: 'L' | 'R'): Tips => {
       const H = a.height;
       const out = {} as Tips;
-      // each finger ends half its length past its middle joint (hand.ts)
-      for (const fi of FINGERS) out[fi.name] = B[`${fi.name}Tip${side}`].localToWorld(new THREE.Vector3(0, -0.5 * fi.len * H, 0));
+      // (past its end joint: hand.ts)
+      for (const fi of FINGERS)
+        out[fi.name] = B[`${fi.name}End${side}`].localToWorld(new THREE.Vector3(0, -(1 - FINGER_END) * fi.len * H, 0));
       const tp = thumbPath(side === 'R' ? 1 : -1);
       const e = tp[tp.length - 1].p;
-      const j = tp[THUMB_JOINT].p;
-      out.thumb = B[`thumbTip${side}`].localToWorld(new THREE.Vector3((e[0] - j[0]) * H, (e[1] - j[1]) * H, (e[2] - j[2]) * H));
+      const j = tp[THUMB_END].p;
+      out.thumb = B[`thumbEnd${side}`].localToWorld(new THREE.Vector3((e[0] - j[0]) * H, (e[1] - j[1]) * H, (e[2] - j[2]) * H));
       return out;
     };
     const pose: number[] = [];
@@ -158,6 +180,11 @@ export function runSet(opts: SetOpts): { frames: Frame[]; a: Athlete; v: Athlete
       eye: v.eyePos.clone(),
       hips: world(B.hips),
       chestUp: new THREE.Vector3(0, 1, 0).applyQuaternion(B.chest.getWorldQuaternion(new THREE.Quaternion())),
+      kneeL: world(B.shinL),
+      kneeR: world(B.shinR),
+      hipL: world(B.thighL),
+      hipR: world(B.thighR),
+      faceUp: Math.asin(new THREE.Vector3(0, 0, -1).applyQuaternion(B.head.getWorldQuaternion(new THREE.Quaternion())).y),
       ankleL: world(B.footL),
       ankleR: world(B.footR),
       palmL: palm('L'),
@@ -166,6 +193,10 @@ export function runSet(opts: SetOpts): { frames: Frame[]; a: Athlete; v: Athlete
       thumbR: thumb('R'),
       tipsL: tips('L'),
       tipsR: tips('R'),
+      hipsYaw: yawOf('hips'),
+      chestYaw: yawOf('chest'),
+      footYawL: yawOf('footL'),
+      footYawR: yawOf('footR'),
       ball: ball.clone(),
       pose,
     });
@@ -196,6 +227,8 @@ export function runSet(opts: SetOpts): { frames: Frame[]; a: Athlete; v: Athlete
     // caught: it loads in the hands for TIMING.setLoad, giving with them at TIMING.setAbsorbSpeed
     act.absorbing = true;
     act.arriveT = t;
+    // (the setter knows who they are setting: the simulation says where, `Action.sendTo`)
+    act.sendTo = { x: zone.x + opts.out.x, z: zone.z + opts.out.z };
     for (let i = 0; i < Math.round(0.15 * SIM.hz); i++) {
       ball.y -= 0.6 * DT;
       vel.set(0, -0.6, 0);

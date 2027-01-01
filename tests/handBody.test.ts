@@ -116,7 +116,10 @@ function handSkin(v: AthleteView): { mesh: THREE.SkinnedMesh; points: number[] }
   const bone = mesh.geometry.getAttribute('skinIndex');
   return ['L', 'R'].map((s) => {
     const tips = new Set(
-      ['index', 'middle', 'ring', 'thumb'].map((n) => mesh.skeleton.bones.indexOf(v.rig.bones[`${n}Tip${s}` as 'handL'] as THREE.Bone)),
+      // (past the middle joint: a finger's last two bones)
+      ['index', 'middle', 'ring', 'thumb'].flatMap((n) =>
+        ['Tip', 'End'].map((j) => mesh.skeleton.bones.indexOf(v.rig.bones[`${n}${j}${s}` as 'handL'] as THREE.Bone)),
+      ),
     );
     return { mesh, points: Array.from({ length: bone.count }, (_, i) => i).filter((i) => tips.has(bone.getX(i))) };
   });

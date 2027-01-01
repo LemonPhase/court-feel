@@ -12,6 +12,9 @@ export type Weights = [number, number][];
 /** atlas texel that is always transparent: vertices that carry no decal point here */
 export const BLANK_UV: readonly [number, number] = [0.002, 0.002];
 
+/** a vertex on no muscle */
+const STILL: readonly [number, number] = [0, 0];
+
 export class MeshBuilder {
   private pos: number[] = [];
   private col: number[] = [];
@@ -21,6 +24,7 @@ export class MeshBuilder {
   private skinW: number[] = [];
   private grp: number[] = [];
   private idx: number[] = [];
+  private flex: number[] = [];
   private groups = 0;
   /** smoothing group for new vertices: normals blend across vertices that share a place and a group */
   group = 0;
@@ -45,8 +49,15 @@ export class MeshBuilder {
     return this.group;
   }
 
-  vert(p: THREE.Vector3, c: THREE.Color, w: Weights, uv: readonly [number, number] = BLANK_UV): number {
+  vert(
+    p: THREE.Vector3,
+    c: THREE.Color,
+    w: Weights,
+    uv: readonly [number, number] = BLANK_UV,
+    flex: readonly [number, number] = STILL,
+  ): number {
     const i = this.count;
+    this.flex.push(flex[0], flex[1]);
     this.pos.push(p.x, p.y, p.z);
     this.col.push(c.r, c.g, c.b);
     this.uv.push(uv[0], uv[1]);
@@ -125,6 +136,7 @@ export class MeshBuilder {
     g.setAttribute('normal', new THREE.BufferAttribute(this.normals(), 3));
     g.setAttribute('color', new THREE.Float32BufferAttribute(this.col, 3));
     g.setAttribute('uv', new THREE.Float32BufferAttribute(this.uv, 2));
+    g.setAttribute('aFlex', new THREE.Float32BufferAttribute(this.flex, 2));
     g.setAttribute('aRough', new THREE.Float32BufferAttribute(this.rough, 1));
     g.setAttribute('skinIndex', new THREE.Uint16BufferAttribute(this.skinI, 4));
     g.setAttribute('skinWeight', new THREE.Float32BufferAttribute(this.skinW, 4));
@@ -156,6 +168,8 @@ export interface Ring {
   n?: THREE.Vector3;
   /** decal coordinates */
   uv?: (cs: number, fr: number, p: THREE.Vector3) => readonly [number, number];
+  /** the muscle under it (`MUSCLES`, muscles.ts) and how far (m) it stands out, drawn all the way up */
+  flex?: (cs: number, fr: number) => readonly [number, number];
   /** start a new smoothing group at this ring (a crease) */
   crease?: boolean;
   /** a shell over this tube has a ring here too: a coarser body keeps both, or the skin cuts the corner through the cloth */
@@ -264,7 +278,7 @@ export function tube(b: MeshBuilder, rings: Ring[], seg: number, opts: TubeOpts 
     } else {
       for (let k = 0; k <= seg; k++) {
         const [cs, fr] = at((k / seg) * Math.PI * 2);
-        b.vert(p, colorOf(r, cs, fr), weightsOf(r, p), r.uv ? r.uv(cs, fr, p) : BLANK_UV);
+        b.vert(p, colorOf(r, cs, fr), weightsOf(r, p), r.uv ? r.uv(cs, fr, p) : BLANK_UV, r.flex?.(cs, fr));
       }
     }
   }

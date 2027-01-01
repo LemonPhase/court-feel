@@ -1,20 +1,22 @@
 import * as THREE from 'three';
 import { AI, BALL, BLOCK, CHARACTER, CONTACT, COURT, PLAYER, SERVE_FORM, SIM, TIMING } from '../config';
-import { angleLerp, approach, clamp, clamp01, damp, easeOutCubic, lerp, smooth01, smoothstep, wrapAngle } from '../core/mathx';
+import { angleLerp, approach, clamp, clamp01, damp, dirFromYaw, easeOutCubic, lerp, smooth01, smoothstep, wrapAngle } from '../core/mathx';
 import type { Action, Athlete } from '../game/athlete';
 import { stopsShort } from '../game/ballEntity';
 import { blockFacing, sideLean } from '../game/blockHands';
 import { blockForm } from './blockForm';
 import { armRoom, newRod, type Rod } from './bodyRoom';
 import { BlockSteps } from './blockSteps';
+import { flexMuscles, stepShake, type Shake } from './muscles';
 import { netHand } from '../game/oneHand';
 import { SETTER_TARGET } from '../game/plays';
 import { HANDS_FWD, HANDS_UP } from '../game/setJump';
 import { pastTheNet } from '../game/netLimits';
 import type { BallPredictor } from '../physics/predict';
-import { DIGITS, FINGERS, THUMB_JOINT, thumbPath } from './hand';
+import { CURL, DIGITS, FINGER_END, FINGER_JOINT, FINGER_ROOT, FINGERS, THUMB_JOINT, thumbPath } from './hand';
 import { atArms, comesAt, fromHands } from '../game/digForm';
 import { passHeight } from '../game/firstTouch';
+import { dimsFor } from '../game/proportions';
 import { fallKnee, fallTime, handWrist, highMeet, toFloor, wingArm } from './digMotion';
 import { handSpot, type Lunge } from '../game/pancake';
 import { DIVE, diveClock, diveKeys, divePose, newDivePose } from './diveMotion';
@@ -49,9 +51,12 @@ import {
   setPush,
   setRaise,
   setStyle,
+  setTurn,
+  setTurned,
   type SetAfter,
   type SetPush,
   type SetStyle,
+  type SetTurn,
   type HandTouch,
 } from './setMotion';
 
@@ -168,7 +173,8 @@ const ARM_KEYS = {
   passFree: { w: [0.15, -0.2, 0.1], pole: [0.9, -0.2, -0.8] },
   passHands: { w: [-0.04, 0.1, 0.16], pole: [0.45, -1, 0.5] },
   /** the hands up in the setter's window: the elbows out and down, wide of the hands and a little back, the forearms up into the cocked wrists (the wrists are IK'd onto the ball) */
-  setPrep: { w: [-0.055, 0.115, 0.09], pole: [1, -0.8, -0.3] },
+  /** the hands at the forehead, the elbows out and a little ahead: seen from the side as bent as on film (tests/setFilm.test.ts) */
+  setPrep: { w: [-0.04, 0.17, 0.085], pole: [0.96, -0.7, 0.19] },
   /** the plant of a set jump: the hands in front of the chest, close to the body, elbows out and down (they go up from there with the jump) */
   setLoad: { w: [-0.05, -0.065, 0.12], pole: [1, -0.7, 0.05] },
   /** a set's arms coming down: halfway the hands pass apart in front of the chest, the elbows bent and dropping under them */
@@ -205,7 +211,7 @@ export class AthleteView {
   private H: number;
   private arms: [ArmState, ArmState];
   private feet: [FootState, FootState];
-  /** per hand (left, right): each finger's base and tip bone, then the thumb's */
+  /** per hand (left, right): each finger's three bones, base first, then the thumb's */
   private digits: [THREE.Bone[], THREE.Bone[]];
   private gaitPhase = 0;
   private gaitW = 0;
@@ -230,12 +236,23 @@ export class AthleteView {
   /** how far the body moved since the last frame */
   private rootMove = v3();
   private velS = v3();
+  /** the legs' soft parts after a landing (muscles.ts), and how fast the body was going up (m/s) a frame ago */
+  private readonly shake: Shake = { x: 0, v: 0 };
+  private fell = 0;
   /** the split step's hop this frame (m): the body and the feet leave the floor together */
   private hop = 0;
   private body = { drop: 0, spineX: 0, chestX: 0, chestY: 0, hipsY: 0, hipsX: 0, hipsZ: 0, chestZ: 0 };
   /** the way the body is drawn facing, how fast it is turning (rad/s), and whether its feet have let go of the way they stood (`CHARACTER.turn`) */
   private yaw = 0;
   private turnV = 0;
+  /** ...that way without a set's turn (`CHARACTER.set.turn`): `yaw` is this and `setOff`, the hips' part of the turn */
+  private way = 0;
+  private setOff = 0;
+  /**
+   * The turn of the set the body is in: the way the shoulders end up facing (world yaw), how far (rad) the chest is round past the
+   * hips, how much of it is done (the hips, the chest; `from`: by the push), whether the ball has gone, how far it goes to the side
+   */
+  private readonly st = { to: 0, chest: 0, hipsDone: 0, chestDone: 0, from: 0, sent: false, side: 0 };
   /** the way a blocker's hips are drawn facing (world yaw) */
   private hipsWay = 0;
   private turning = false;
@@ -489,7 +506,8 @@ export class AthleteView {
       quiet: false,
     });
     this.feet = [mkFoot(), mkFoot()];
-    const digitsOf = (L: 'L' | 'R') => DIGITS.flatMap((d) => [this.rig.bones[`${d}${L}`], this.rig.bones[`${d}Tip${L}`]]);
+    const digitsOf = (L: 'L' | 'R') =>
+      DIGITS.flatMap((d) => [this.rig.bones[`${d}${L}`], this.rig.bones[`${d}Tip${L}`], this.rig.bones[`${d}End${L}`]]);
     this.digits = [digitsOf('L'), digitsOf('R')];
   }
 
@@ -571,7 +589,8 @@ export class AthleteView {
     const { state, lunge, shapeTravel } = this.athlete;
     // (folded hands too: the block is over in one step as the feet come down, and the palms went over with it)
     const folded = shapeTravel.hide.at > 0;
-    this.handTurns[i] = this.sm.on || this.waitUp > 0.001 || (state === 'dive' && !!lunge) || folded || (this.handTurns[i] && far);
+    this.handTurns[i] =
+      this.sm.on || this.waitUp > 0.001 || this.openUp > 0 || (state === 'dive' && !!lunge) || folded || (this.handTurns[i] && far);
     if (this.handTurns[i] && far) {
       now.copy(_hq1.copy(this.handWas[i]).rotateTowards(now, most));
       _hq1.setFromAxisAngle(_up, this.yaw).multiply(now);
@@ -632,10 +651,12 @@ export class AthleteView {
   private turnBody(dt: number): void {
     const a = this.athlete;
     const T = CHARACTER.turn;
-    const gap = wrapAngle(a.ryaw - this.yaw);
+    const gap = wrapAngle(a.ryaw - this.way);
     const put = !this.initialized || this.lastPos.distanceToSquared(a.rpos) > 4;
+    if (put) this.setOff = this.st.chest = 0;
     if ((a.isUser && a.state !== 'dive') || put) {
-      this.yaw = a.ryaw;
+      this.way = a.ryaw;
+      this.yaw = wrapAngle(this.way + this.setOff);
       this.turnV = 0;
       return;
     }
@@ -648,7 +669,116 @@ export class AthleteView {
     const go = Math.min(pace.most, T.ease * Math.abs(gap), Math.sqrt(2 * T.brake * pace.push * Math.abs(gap)));
     const v = approach(this.turnV, this.turning ? Math.sign(gap) * go : 0, pace.push * dt);
     this.turnV = v;
-    this.yaw = wrapAngle(this.yaw + v * dt);
+    this.way = wrapAngle(this.way + v * dt);
+    this.yaw = wrapAngle(this.way + this.setOff);
+  }
+
+  /**
+   * The body turns with a set that does not go where it faces (`CHARACTER.set.turn`): the hips into `setOff`, the chest further into
+   * `st.chest`. The way it ends up facing is the court's, not the body's: a setter already on the way round to cover does not turn twice.
+   */
+  private turnToSet(tr: number, dt: number): void {
+    const T = CHARACTER.set.turn;
+    const sm = this.sm;
+    const st = this.st;
+    const a = this.athlete;
+    const act = sm.on && !this.firstBall ? sm.act : null;
+    const left = !!act && sm.released;
+    const meant = act && !left && sm.absorbing ? act.sendTo : undefined;
+    if (meant) this.turnFor(act!, meant.x - a.rpos.x, meant.z - a.rpos.z, 1);
+    let hips = 0;
+    let chest = 0;
+    if (act && (left || meant)) {
+      const ts = left ? tr - act.contactT : -1;
+      st.hipsDone = setTurned(ts, sm.absorb, st.from, 0);
+      st.chestDone = setTurned(ts, sm.absorb, st.from, T.lag);
+      const whole = wrapAngle(st.to - this.way);
+      const share = lerp(T.hips, T.hipsAfter, left ? smooth01(ts / (2 * T.time)) : 0);
+      // (and back, with the arms on their way down)
+      const on = 1 - sm.after.relax * (left ? 1 : 0);
+      hips = whole * share * st.hipsDone * on;
+      chest = (whole * st.chestDone - whole * share * st.hipsDone) * on;
+    } else {
+      st.hipsDone = st.chestDone = 0;
+      if (!act) st.side = 0;
+    }
+    // (let go of, it goes back at the pace of a body turning round, never in a step)
+    const most = (act && !(left && sm.after.relax > 0) ? Infinity : T.most[0] / T.back) * dt;
+    this.setOff = approach(this.setOff, hips, most);
+    st.chest = approach(st.chest, chest, most);
+    this.yaw = wrapAngle(this.way + this.setOff);
+    this.root.rotation.y = this.yaw;
+    // the frame the hands are in: the shoulders'
+    this.handsYaw = this.yaw + (this.firstBall ? 0 : st.chest);
+  }
+  /** the turn for the set `act` going (`x`, `z`) along the floor, `flat` (0..1) of its speed: where the shoulders end up (`st.to`) */
+  private turnFor(act: Action, x: number, z: number, flat: number): void {
+    const st = this.st;
+    const f = dirFromYaw(this.way, _t1);
+    const turn = setTurn(x * f.z - z * f.x, x * f.x + z * f.z, flat, !this.athlete.grounded, _turn);
+    // (a one-hand set is the net arm's own: the body stays side on to the net)
+    const own = act.oneHand ? 0 : 1;
+    st.to = wrapAngle(this.way + own * turn.yaw);
+    st.side = own * turn.side;
+  }
+
+  /** a ball on its way that is yours to set: when it is at your hands (sim time), and whether you are dumping it. The game says; the body gets ready (`CHARACTER.set.ready`) */
+  coming: { t: number; dump: boolean } | null = null;
+  /** 0..1 how far into getting ready for it the body is, and how far the hands are open to a ball over the head (`ready.open`) */
+  private readySet = 0;
+  private openUp = 0;
+  /** how long (s) until a ball to set is at the hands (0: in them; Infinity: none is), and whether it is too late to lift a foot for it */
+  private setLeft = Infinity;
+  private planted = false;
+  private getReady(tr: number, dt: number): void {
+    const a = this.athlete;
+    const R = CHARACTER.set.ready;
+    const F = CHARACTER.set.feet;
+    this.setLeft = this.pm.stance ? Infinity : this.timeToSet(tr);
+    // (through the touch too: the push is off both feet)
+    const pushes = this.sm.on && !this.firstBall && this.sm.released && this.sm.ts < F.by;
+    this.planted = pushes || this.setLeft < F.by + CHARACTER.footing.quickest;
+    const setting = this.sm.on && !this.firstBall && !this.sm.released;
+    const to = setting ? 1 : smoothstep(R.from, R.by, this.setLeft);
+    this.readySet = approach(this.readySet, to, R.rate * dt);
+    const jumps = (a.state === 'load' || a.state === 'air') && !a.action && (a.hopH !== null || a.airIntent === 'set');
+    const open = setting || (jumps && a.lastAction?.kind !== 'set') || (jumps && tr - (a.lastAction?.contactT ?? 0) > 1);
+    this.openUp = approach(this.openUp, open ? 1 : to, R.open * dt);
+  }
+
+  /** `setLeft`: for a set under way, for yours as the game tells it (`coming`), and for a team's setter as the ball comes down to them on their side */
+  private timeToSet(tr: number): number {
+    const a = this.athlete;
+    const sm = this.sm;
+    if (sm.on && !this.firstBall && (sm.released || sm.absorbing || sm.arriving))
+      return sm.released ? Infinity : sm.absorbing ? 0 : sm.tArr;
+    if (this.coming) return a.action && !sm.on ? Infinity : Math.max(0, this.coming.t - tr);
+    const b = a.ballPos;
+    if (a.isUser || a.role !== 'S' || (a.action && !sm.on) || !b || !this.flight || b.z * a.side < 0) return Infinity;
+    const zone = this.handsZone(_s1);
+    const t = this.flight.descendThrough(zone.y, tr) - tr;
+    if (t <= 0 || t > CHARACTER.set.feet.still) return Infinity;
+    this.flight.posAt(t + tr, _s2);
+    // (one they are not on their way to is not theirs)
+    const off = Math.hypot(_s2.x - zone.x - a.vel.x * t, _s2.z - zone.z - a.vel.z * t);
+    return off < CONTACT.setRadius + CHARACTER.set.feet.brakes * a.speed * t ? t : Infinity;
+  }
+
+  /** the way (world yaw) the hands of a set are square to: the shoulders', as they turn with it */
+  private handsYaw = 0;
+
+  /** the hands' frame of a set (lat, up, fwd), `yaw` the way it faces -> world (direction only) */
+  private handsToWorld(lat: number, up: number, fwd: number, out: V, yaw = this.handsYaw): V {
+    const c = Math.cos(yaw);
+    const s = Math.sin(yaw);
+    return out.set(lat * c - fwd * s, up, -lat * s - fwd * c);
+  }
+
+  /** ...and a world direction into it */
+  private worldToHands(w: V, out: V, yaw = this.handsYaw): V {
+    const c = Math.cos(yaw);
+    const s = Math.sin(yaw);
+    return out.set(w.x * c - w.z * s, w.y, -w.x * s - w.z * c);
   }
 
   private worldToBody(w: V, out: V): V {
@@ -814,7 +944,9 @@ export class AthleteView {
       }
     }
     this.setNow(tr);
+    this.turnToSet(tr, dt);
     this.passNow(dt, tr);
+    this.getReady(tr, dt);
     this.hit.root = this.yaw;
     // a serve: the feet are its own from where they are drawn now
     for (const m of [this.serve, this.hit]) {
@@ -1087,6 +1219,14 @@ export class AthleteView {
     // arms (up on the toes for a long set); a long front set leans after the ball, a back set arches
     const sm = this.sm;
     let lift = 0;
+    if (this.readySet > 0 && !sm.on && st === 'ground') {
+      // yours on its way: up out of the crouch, over the feet, the knees still bent
+      const S = CHARACTER.set;
+      const p = this.readySet * (1 - this.gaitW);
+      spineX = lerp(spineX, S.spine, p);
+      chestX = lerp(chestX, S.chest, p);
+      drop = lerp(drop, S.sit * (1 + S.vary.sit * sm.style.sit) * H, p);
+    }
     // (a first ball taken with the hands: the hands are a set's, the body is the pass's, above)
     if (sm.on && !this.taking) {
       const S = CHARACTER.set;
@@ -1098,8 +1238,15 @@ export class AthleteView {
       chestY = lerp(chestY, 0, p);
       hipsY = lerp(hipsY, 0, p);
       chestZ = lerp(chestZ, 0, p);
+      // a set to the side: the trunk leans after it, the near shoulder down and the far one up, and the hips go over that way
+      const lean = this.st.side * this.st.chestDone * (1 - (sm.released ? sm.after.relax : 0));
+      chestZ += S.turn.tilt * lean;
+      passLat -= S.turn.over * H * lean;
       if (st !== 'air' && st !== 'load') {
-        const sit = (S.sit * (1 + V.sit * sty.sit) + S.absorb * sm.absorb) * H;
+        // (the further off the net the longer the set, and the more of it comes from the legs; and they go down with the ball, not before it)
+        const deep = S.deep.sit * smoothstep(S.deep.from, S.deep.full, Math.abs(a.rpos.z));
+        const down = sm.released || sm.absorbing ? 1 : lerp(S.deep.wait, 1, smoothstep(S.deep.sink, S.drive, this.setLeft));
+        const sit = ((S.sit * (1 + V.sit * sty.sit) + deep) * down + S.absorb * sm.absorb) * H;
         if (sm.released) lift = S.heel * H * sm.push.long * (1 + V.rise * sty.rise) * sm.legs;
         // (a hair short of straight: the knees never lock)
         drop = lerp(drop, lerp(sit, -S.heelHips * lift, sm.legs), p);
@@ -1120,8 +1267,11 @@ export class AthleteView {
       bodyRate = sm.released && sm.after.push < 1 ? S.bodyRate[1] : S.bodyRate[0];
     }
     // the right foot steps ahead to set (a new step only well before the ball arrives: nobody steps on the touch)
-    this.setStance = sm.on && !this.taking ? 1 : 0;
-    this.setStep = sm.on && !this.taking && !sm.released && !sm.absorbing && sm.tArr > CHARACTER.set.stepBy;
+    const ready = !sm.on && this.readySet > 0 && this.setLeft < Infinity;
+    this.setStance = (sm.on && !this.taking) || ready ? 1 : 0;
+    this.setStep =
+      (sm.on && !this.taking && !sm.released && !sm.absorbing && sm.tArr > CHARACTER.set.stepBy) ||
+      (ready && this.setLeft > CHARACTER.set.stepBy);
     const blockAct = act && act.kind === 'block' ? act : null;
     const press = blockAct && st === 'air' ? (blockAct.press ?? 0) : 0;
     if (blockAct) {
@@ -1157,6 +1307,9 @@ export class AthleteView {
     form.lean = lerp(form.lean, fold.lean, fk);
     form.legs = lerp(form.legs, fold.legs, fk);
     form.press = lerp(form.press, press, fk);
+    // (the soft parts of the legs, shaken by a landing)
+    stepShake(this.shake, this.fell - a.vel.y < 0 && st === 'land' ? a.vel.y - this.fell : 0, dt);
+    this.fell = a.vel.y;
     const k = damp(bodyRate, dt);
     bd.drop = lerp(bd.drop, drop, k);
     bd.spineX = lerp(bd.spineX, spineX, k);
@@ -1224,7 +1377,8 @@ export class AthleteView {
       if (room < lever && Math.abs(a.rpos.x) < COURT.netHalfLength + CHARACTER.netClear.pastPost)
         lean = Math.max(lean, -Math.asin(clamp01(room / lever)));
     }
-    const turned = bd.chestY + hit.yaw;
+    // (the turn with a set is eased already)
+    const turned = bd.chestY + hit.yaw + this.st.chest;
     B.spine.rotation.set(lean * CHARACTER.trunkLean.spine, turned * 0.4, bd.chestZ * 0.5 + this.passTip + hit.tip);
     B.chest.rotation.set(lean * CHARACTER.trunkLean.chest + bd.chestX - form.lean * BF.split[2], turned * 0.6, bd.chestZ * 0.5);
     this.trunkPitch = bd.hipsX + lean + bd.chestX - form.lean * (BF.split[0] + BF.split[2]);
@@ -1271,6 +1425,7 @@ export class AthleteView {
   /** FX anchors (palms, head) from the current pose; the replay calls it after posing a frame */
   updateFxAnchors(): void {
     const B = this.rig.bones;
+    flexMuscles(B, this.shake.x, this.rig.material.flex);
     B.handR.getWorldPosition(this.palmR);
     B.handL.getWorldPosition(this.palmL);
     B.head.getWorldPosition(this.headPos);
@@ -1461,7 +1616,9 @@ export class AthleteView {
         f.stepping = false;
       }
     } else if (st === 'load') {
-      // two-step plant: the hitting-side foot lands first (right for a righty), the other closes slightly ahead
+      // two-step plant: the hitting-side foot lands first (right for a righty), the other closes slightly ahead.
+      // (Up to set it is right, left whichever hand hits: the right foot is the one by the net)
+      const first = a.hopH !== null ? 1 : hs;
       if (!this.loadFeetInit) {
         this.loadFeetInit = true;
         const lead = clamp(a.loadApproach * 0.1, 0, 0.45) + 0.05;
@@ -1470,7 +1627,8 @@ export class AthleteView {
           const f = this.feet[i];
           if (!this.footed) takeFoot(f, d);
           startStep(f);
-          const fwd = lead + (s !== hs ? 0.06 * H : -0.01 * H);
+          // (up to set: the right foot stays the one nearer the target, as off the floor)
+          const fwd = lead + (a.hopH !== null ? s * 0.5 * CHARACTER.set.stagger * H : s !== hs ? 0.06 * H : -0.01 * H);
           this.bodyToWorld(s * 0.12 * H, 0, fwd, _t3);
           f.to.set(a.rpos.x + _t3.x, ankleY, a.rpos.z + _t3.z);
         }
@@ -1481,8 +1639,8 @@ export class AthleteView {
       for (let i = 0; i < 2; i++) {
         const s = i === 0 ? -1 : 1;
         const f = this.feet[i];
-        const t0 = s === hs ? 0 : 0.035;
-        const p = smooth01((a.loadT - t0) / (s === hs ? takes(f) : Math.max(takes(f), takes(this.feet[1 - i]))));
+        const t0 = s === first ? 0 : 0.035;
+        const p = smooth01((a.loadT - t0) / (s === first ? takes(f) : Math.max(takes(f), takes(this.feet[1 - i]))));
         f.plant.lerpVectors(f.from, f.to, p);
         f.plant.y += Math.sin(Math.PI * p) * 0.05 * H * (p < 1 ? 1 : 0);
         f.pitch = lerp(f.pitch, -0.15 * (1 - p), damp(20, dt));
@@ -1547,7 +1705,9 @@ export class AthleteView {
       // stepping on the spot, waiting for the ball (not you, not in a set's stance or a cover's crouch)
       const Rh = CHARACTER.rhythm;
       const Lo = CHARACTER.loose;
-      const rhythmOn = !a.isUser && this.readyW > 0.5 && this.lowW < 0.5 && this.setStance < 0.5 && !this.setStep;
+      // (nor with the ball coming down to be set: a setter who is there stands still)
+      const rhythmOn =
+        !a.isUser && this.setLeft === Infinity && this.readyW > 0.5 && this.lowW < 0.5 && this.setStance < 0.5 && !this.setStep;
       this.rhythmT = rhythmOn ? this.rhythmT + dt : 0;
       // (`a.id * 2.3`: the same per-player tempo as the ready bounce)
       const rhythmEvery = 1 / (2 * Rh.hz * (1 + Lo.tempo * Math.sin(a.id * 2.3)));
@@ -1577,7 +1737,7 @@ export class AthleteView {
           // ---- idle: planted with stepping
           const desired = this.standFoot(i, s, _t3);
           const dist = Math.hypot(desired.x - f.plant.x, desired.z - f.plant.z);
-          const may = pf ? !other.stepping || this.pm.hop : !other.stepping;
+          const may = pf ? !other.stepping || this.pm.hop : !other.stepping && !this.planted;
           const off = dist > (pf ? CHARACTER.pass.step.off : this.setStep ? CHARACTER.set.step : 0.2);
           if (pf?.drag) {
             // (pulled along the floor after the body, not picked up)
@@ -1604,6 +1764,7 @@ export class AthleteView {
             // (a step on the spot keeps its own small offset; any other step goes to where the stance will be)
             // (and a pass's to the place it has on the floor)
             if (stepLeft(f) > due) f.dur = due / (1 - f.u);
+            this.plantToSet(f);
             const want = f.onSpot ? f.to : pf ? desired : desired.addScaledVector(a.vel, stepLeft(f));
             const down = swingFoot(f, d, hip, a.vel, want, way, dt);
             const lift = Math.max(clearance(f, H), Math.sin(Math.PI * smooth01(f.u)) * f.lift);
@@ -1634,13 +1795,16 @@ export class AthleteView {
           // how long the step takes (s): slowing into a pass a foot may set off when the body hardly moves, and it is put down all the same
           const dur = Math.max(F.quickest, (sided ? Cs / (2 * Math.max(speed, F.still)) : ((1 - duty) * 2) / hz) * (f.first ? F.first : 1));
           // (slower than a run, one foot is always down)
-          if (!f.stepping && up && !stays && (rw > 0 || !other.stepping)) startStep(f);
+          // (arriving under a ball to set, the last step has been taken: the foot is not lifted again on the touch)
+          const last = this.planted && speed < CHARACTER.set.feet.run;
+          if (!f.stepping && up && !stays && !last && (rw > 0 || !other.stepping)) startStep(f);
           if (f.stepping) {
             f.dur = f.u === 0 ? dur : approach(f.dur, dur, F.hurry * dt);
             // (the last step into a dig is down as the ball is there)
             if (this.pm.stance && this.toBall > 0 && this.toBall < stepLeft(f))
               f.dur = Math.max(F.quickest, this.toBall / Math.max(1 - f.u, 0.1));
             if (stepLeft(f) > due) f.dur = due / (1 - f.u);
+            this.plantToSet(f);
             // where it comes down: ahead of where the body will be, by half its way back from there
             const along = lerp(0.5 * duty * C - speed * F.behind, Cs / 4, sw);
             // (stopping for a pass, the feet come down as wide as its base)
@@ -1867,6 +2031,13 @@ export class AthleteView {
     }
     B.footL.getWorldQuaternion(this.soleWas[0]);
     B.footR.getWorldQuaternion(this.soleWas[1]);
+  }
+
+  /** a step under way as a ball to set comes down is over `feet.by` s before it is at the hands, as far as a leg is quick enough */
+  private plantToSet(f: FootState): void {
+    if (this.setLeft === Infinity) return;
+    const left = this.setLeft - CHARACTER.set.feet.by;
+    if (stepLeft(f) > left) f.dur = Math.max(CHARACTER.set.feet.quick, left / Math.max(1 - f.u, 0.1));
   }
 
   /** at the net, on the floor or over it: the feet and the knees stay on their own side */
@@ -2230,6 +2401,11 @@ export class AthleteView {
           this.windowPalm(s, _handPalm, _handFore);
           handBlend = this.waitUp;
         }
+        if (this.readySet > 0) {
+          this.key('setLoad', _a, _b);
+          w.lerp(_a, this.readySet);
+          pole.lerp(_b, this.readySet);
+        }
         if (st === 'land' || tSinceLand < 0.35) {
           const k = Math.exp(-Math.max(0, tSinceLand) * 6);
           this.key('land', _a, _b);
@@ -2253,6 +2429,13 @@ export class AthleteView {
         pole.lerp(_b, up);
         rate = CHARACTER.setJumpArms.rate;
         this.armsUp = 1;
+        const dumps = act ? act.kind === 'set' && act.oneHand === 'dump' && !act.resolved : !!this.coming?.dump;
+        if (dumps && s === this.oneSide('dump')) {
+          // (the hand that dumps it goes on up to the ball, as it comes; the other stays up: it is a set until it leaves)
+          const W = CHARACTER.oneHand.window;
+          const k = (act ? 1 : smoothstep(CHARACTER.set.ready.reach, 0, this.coming!.t - tr)) * up;
+          w.lerp(_a.set(W[0] * H, W[1] * H - BALL.radius - this.rig.dims.palm, W[2] * H), k);
+        }
       } else {
         // air: the two-arm swing carries on up, then each arm goes to what the jump is for
         const up = this.jumpSwing(a.loadT + tSinceTake, w, pole);
@@ -2707,6 +2890,13 @@ export class AthleteView {
       const onFloor = Math.max(smooth01(lunge ? this.flatW[lunge.side === s ? 1 : 0] : this.floorW), down);
       mixShape(shape, SH.firm, onFloor);
 
+      if (this.openUp > 0 && !this.sm.on && handBlend === 0 && !act && (setJump || this.readySet > 0)) {
+        // on the way up to set: the palms already turned to the ball, a ball apart
+        this.windowPalm(s, _handPalm, _handFore);
+        handBlend = this.openUp;
+        mixShape(shape, SH.window, this.openUp);
+      }
+
       // ---- smooth in body space
       const kk = damp(rate, dt);
       arm.w.lerp(w, kk);
@@ -2896,7 +3086,7 @@ export class AthleteView {
       const arm0 = _armLine.copy(fore);
       if (handBlend > 0) {
         // on the ball: the hand takes the exact facing the contact asks for
-        if (this.sm.on || this.waitUp > 0.001) {
+        if (this.sm.on || this.waitUp > 0.001 || this.openUp > 0) {
           // (up to a ball over the head and down again it turns right round, as one: blended straight across it would flip over halfway)
           _handPalm.addScaledVector(_handFore, -_handPalm.dot(_handFore)).normalize();
           _f2.addScaledVector(fore, -_f2.dot(fore)).normalize();
@@ -2939,23 +3129,34 @@ export class AthleteView {
       }
       // the hand's thin axis (local x) is the palm normal: +x = -palm for the right hand
       orientBone(hand, fore, _f2.multiplyScalar(-s), 1);
-      if (this.turnW > 0.01) this.turnForearm(lower, hand, this.turnW);
+      // (up to a ball overhead too: the palms turn out with the forearms, the wrist does not wring)
+      const turns = Math.max(this.turnW, this.firstBall ? 0 : Math.max(this.openUp, this.sm.w) * CHARACTER.set.pronate);
+      if (turns > 0.01) this.turnForearm(lower, hand, turns);
       if (clasp > 0 && hitting) hand.getWorldPosition(this.claspWrist);
       // fingers: loosely curled at rest, spread and laid round the ball on it, closed for a pass.
-      // They curl together at the knuckle line, then each fans out and bends at its own middle joint.
+      // They curl together at the knuckle line, then each fans out and bends at its own middle and end joint.
       const sh = arm.shape;
       const fingers = B[`fingers${L}` as BoneName];
       fingers.rotation.set(0, 0, -s * sh.knuckle);
       const dg = this.digits[i];
+      const ball = this.onFingers(i, hand);
       for (let k = 0; k < FINGERS.length; k++) {
-        const outer = Math.abs(FINGERS[k].fan) * sh.cup;
-        dg[k * 2].rotation.set(sh.spread * FINGERS[k].fan, 0, -s * outer);
-        dg[k * 2 + 1].rotation.set(0, 0, -s * (sh.mid - outer));
+        const fan = FINGERS[k].fan;
+        const outer = Math.abs(fan) * sh.cup;
+        // (at rest each finger hangs a little more curled than the one before it; spread or in a fist they are as they are put)
+        const loose = CHARACTER.hand.cascade * (k - 1) * clamp01(1 - sh.spread / 0.2) * clamp01(1.4 - sh.mid);
+        const out = sh.spread * fan;
+        const at = outer + loose * 0.5;
+        const curl = sh.mid - outer + loose;
+        // (on a ball each one goes on, or gives, until its pad lies on it)
+        const give = ball > 0 ? ball * this.fingerGive(k, s, sh.knuckle, out, at, curl) : 0;
+        poseFinger(dg, k * 3, s, out, at, curl, give);
       }
       // the thumb opens away from the fingers (about the palm's normal) and bends in towards the palm
-      const th = dg[FINGERS.length * 2];
+      const th = dg[FINGERS.length * 3];
       th.rotation.set(sh.thumbOut, s * sh.thumbCurl * 0.5, 0);
-      dg[FINGERS.length * 2 + 1].rotation.set(0, s * sh.thumbCurl, -s * sh.thumbCurl * 0.5);
+      dg[FINGERS.length * 3 + 1].rotation.set(0, s * sh.thumbCurl * 0.6, -s * sh.thumbCurl * 0.3);
+      dg[FINGERS.length * 3 + 2].rotation.set(0, s * sh.thumbCurl * 0.5, -s * sh.thumbCurl * 0.25);
       fingers.updateMatrixWorld(true);
       th.updateMatrixWorld(true);
       if (clasp > 0) this.claspThumb(i, s, hitting, clasp);
@@ -3171,6 +3372,53 @@ export class AthleteView {
     setWorldQuat(clav, _cq2.multiply(_cq3));
   }
 
+  /** the ball's centre in the frame of the hand that is on it (`onFingers`) */
+  private readonly ballAt = v3();
+  /**
+   * 0..1 how much a set's ball is on the fingers of hand `i` (`hand`, as it is posed), its centre into `ballAt`: a palm within
+   * `CHARACTER.hand.touch` of the ball has its fingers going for it
+   */
+  private onFingers(i: number, hand: THREE.Bone): number {
+    const b = this.athlete.ballPos;
+    const sm = this.sm;
+    if (!sm.on || !b || (sm.act?.oneHand && this.setFree[i])) return 0;
+    const at = hand.worldToLocal(this.ballAt.copy(b)).multiplyScalar(1 / this.H);
+    const s = i === 0 ? -1 : 1;
+    // (on the palm's side of the hand, over its fingers)
+    const d = this.rig.dims;
+    const gap = Math.hypot(at.x, at.y + d.palm / this.H, at.z) * this.H - BALL.radius - d.palmThick;
+    const [all, none] = CHARACTER.hand.touch;
+    return at.x * s < 0 ? 1 - smoothstep(all, none, gap) : 0;
+  }
+
+  /**
+   * How much further (rad; < 0: less) finger `k` bends to lay its pad on the ball at `ballAt`: the whole finger, a share at each
+   * joint (`CHARACTER.hand.give`), from where its hand's shape has it; or as near to the ball as it gets
+   */
+  private fingerGive(k: number, s: number, knuckle: number, out: number, at: number, curl: number): number {
+    const G = CHARACTER.hand.give;
+    const room = BALL.radius / this.H + FINGERS[k].r * CHARACTER.hand.pad;
+    const far = (g: number) => fingerPad(k, s, knuckle, out, at, curl, g).distanceTo(this.ballAt) - room;
+    // (from straight to bent, the first bend that gets it there; out of reach, the one that gets it nearest)
+    let hi: number = G.least;
+    let gap = far(hi);
+    if (gap <= 0) return hi;
+    let [near, best] = [gap, hi];
+    while (gap > 0 && hi < G.most) {
+      hi += G.step;
+      gap = far(hi);
+      if (gap < near) [near, best] = [gap, hi];
+    }
+    if (gap > 0) return best;
+    let lo = hi - G.step;
+    for (let n = 0; n < 6; n++) {
+      const mid = (lo + hi) / 2;
+      if (far(mid) > 0) lo = mid;
+      else hi = mid;
+    }
+    return hi;
+  }
+
   /**
    * A thumb in the passing clasp, laid on top of the fist beside the other one: its first bone goes
    * in towards the other hand and up over the fist (`CHARACTER.pass.clasp`), the tip runs along the
@@ -3180,8 +3428,9 @@ export class AthleteView {
   private claspThumb(i: number, s: number, fist: boolean, w: number): void {
     const T = fist ? CHARACTER.pass.clasp.fistThumb : CHARACTER.pass.clasp.wrapThumb;
     const dg = this.digits[i];
-    const th = dg[FINGERS.length * 2];
-    const tip = dg[FINGERS.length * 2 + 1];
+    const th = dg[FINGERS.length * 3];
+    const tip = dg[FINGERS.length * 3 + 1];
+    dg[FINGERS.length * 3 + 2].quaternion.slerp(_cq1.identity(), w);
     const tp = thumbPath(s);
     const f = this.claspFore;
     // the clasp's frame: along the platform, across towards the other hand, and up over the top of it
@@ -3934,6 +4183,8 @@ export class AthleteView {
       setStyle(a.id, cur.t0, sm.style);
       this.setPlaced[0] = this.setPlaced[1] = false;
       this.setFree[0] = this.setFree[1] = false;
+      this.st.from = 0;
+      this.st.sent = false;
     }
     sm.act = cur;
     // (a first ball sooner there than the arms would be: they are up as it comes)
@@ -3986,10 +4237,21 @@ export class AthleteView {
     // (a first ball is in the fingers a moment first, and they go with it)
     this.since = this.firstBall ? sm.ts : Infinity;
     if (this.firstBall) sm.ts = Math.max(0, sm.ts - CHARACTER.fingers.held);
-    this.worldToBody(this.ballOut, _s1);
+    // the body turns with it, from wherever it has got to while it loaded (not with a ball that only dropped out of the hands)
+    const turn = this.st;
+    if (!this.firstBall && !turn.sent) {
+      const flat = this.ballOut.y < CHARACTER.set.liftBelow ? 0 : Math.hypot(this.ballOut.x, this.ballOut.z);
+      this.turnFor(cur, this.ballOut.x, this.ballOut.z, flat);
+      turn.from = turn.hipsDone;
+      turn.sent = true;
+    }
+    // (seen from where the body ends up facing)
+    this.worldToHands(this.ballOut, _s1, this.sentYaw());
     setPush(_s1.z, this.ballOutSpeed, sm.style, sm.push, S);
     // a ball that did not go up (a lift: it drops out of the hands) is not pushed: the arms just come down
-    if (this.ballOut.y < CHARACTER.set.liftBelow) sm.push.reach = 0;
+    // (a dump goes flat over the tape: the hand pushes it all the same)
+    if (cur.oneHand === 'dump') sm.push.reach = CHARACTER.oneHand.dump.reach;
+    else if (this.ballOut.y < CHARACTER.set.liftBelow) sm.push.reach = 0;
     setAfter(sm.ts, sm.push, sm.style, sm.after, 0, sm.floor, S);
     sm.legs = sm.after.legs;
     sm.w = sm.prep * (1 - sm.after.relax);
@@ -4015,6 +4277,11 @@ export class AthleteView {
   /** a first ball taken with the hands on the feet: the pass has the body (passMotion.ts) */
   private get taking(): boolean {
     return this.sm.on && this.firstBall && this.pm.on;
+  }
+
+  /** the way (world yaw) the shoulders face at the end of the set: a first ball's stay as they are */
+  private sentYaw(): number {
+    return this.firstBall || !this.st.sent ? this.handsYaw : this.st.to;
   }
 
   private handsZone(out: V): V {
@@ -4062,7 +4329,7 @@ export class AthleteView {
     const W = this.touchOf.window;
     this.shoulderWorld(-1, _s7);
     this.shoulderWorld(1, out).add(_s7).multiplyScalar(0.5);
-    this.bodyToWorld(0, W.up * this.H + CHARACTER.set.vary.window * this.sm.style.window, W.fwd * this.H, _s7);
+    this.handsToWorld(0, W.up * this.H + CHARACTER.set.vary.window * this.sm.style.window, W.fwd * this.H, _s7);
     return out.add(_s7);
   }
 
@@ -4074,8 +4341,8 @@ export class AthleteView {
    */
   private placePalm(i: number, s: number, C: V, load: number): void {
     const P = this.touchOf.palm;
-    const n1 = this.bodyToWorld(s * (P.at[0] + P.load[0] * load), P.at[1] + P.load[1] * load, P.at[2] + P.load[2] * load, _s5).normalize();
-    const n3 = this.bodyToWorld(s * P.fingers[0], P.fingers[1], P.fingers[2], _s6);
+    const n1 = this.handsToWorld(s * (P.at[0] + P.load[0] * load), P.at[1] + P.load[1] * load, P.at[2] + P.load[2] * load, _s5).normalize();
+    const n3 = this.handsToWorld(s * P.fingers[0], P.fingers[1], P.fingers[2], _s6);
     n3.addScaledVector(n1, -n3.dot(n1)).normalize();
     this.setPalm0[i].copy(C).addScaledVector(n1, BALL.radius + this.rig.dims.palmThick + P.off);
     this.shoulderWorld(s, this.setShoulder0[i]);
@@ -4141,7 +4408,7 @@ export class AthleteView {
 
   /** the arm away from the net in a one-hand set: out to the court side at shoulder height, the palm down, for balance */
   private freeArm(s: number, shape: HandShape): void {
-    const F = CHARACTER.oneHand.free;
+    const F = this.sm.act?.oneHand === 'dump' ? CHARACTER.oneHand.dump.free : CHARACTER.oneHand.free;
     const H = this.H;
     const w = this.sm.w;
     const o = _setOut;
@@ -4149,7 +4416,7 @@ export class AthleteView {
     o.ik = w;
     o.hand = w;
     o.reach = 0;
-    _handFore.copy(this.bodyToWorld(s, 0, 0.3, _s6).normalize());
+    _handFore.copy(this.bodyToWorld(s * F.out, 0, F.fwd, _s6).normalize());
     _handPalm.copy(this.bodyToWorld(0, -1, 0, _s6));
     setShape(shape, SH.relaxed);
   }
@@ -4182,8 +4449,11 @@ export class AthleteView {
     this.key('setPrep', _s3, _sPole);
     // (some setters hold their elbows wider than others)
     _sPole.x *= (1 + V.elbows * sty.elbows) * (this.firstBall ? CHARACTER.fingers.elbows : 1);
+    // (they open out as the ball sinks in, which bends the wrists back, and come in again with the push)
+    const sunk = sm.released ? 1 - clamp01(sm.ts / sm.push.time) : Math.max(sm.give, sm.absorb);
+    if (!one) _sPole.z -= CHARACTER.set.elbowsOpen * sunk;
     if (!sm.released) {
-      w.lerp(_s3, sm.prep);
+      if (one !== 'dump') w.lerp(_s3, sm.prep);
       pole.lerp(_sPole, sm.prep);
       // the ball the hands are shaped round: the window's, then the real one as it comes down onto them
       const C = one ? this.oneHandWindow(s, _s2) : _s2.copy(this.setWin);
@@ -4216,7 +4486,7 @@ export class AthleteView {
       // (to a first ball they come up from below, past each other: apart, each on its own side)
       if (this.firstBall) o.at.add(this.bodyToWorld(s * CHARACTER.fingers.apart * this.H * 4 * sm.prep * (1 - sm.prep), 0, 0, _s7));
       o.ik = sm.prep;
-      o.hand = this.lateHand[i] = this.firstBall ? lerp(this.waitUp, 1, sm.prep * sm.prep) : sm.prep * sm.prep;
+      o.hand = this.lateHand[i] = this.firstBall ? lerp(this.waitUp, 1, sm.prep * sm.prep) : Math.max(this.openUp, sm.prep * sm.prep);
       o.reach = 0;
       _handFore.copy(fore0);
       _handPalm.copy(face0);
@@ -4236,16 +4506,24 @@ export class AthleteView {
     const lag = V.lag * sty.lag;
     const af = setAfter(sm.ts, sm.push, sty, _aft, s * lag > 0 ? Math.abs(lag) : 0, sm.floor, S);
     // the way the arms go: the ball's, but a back set's arms go up over the head (the arched back does the rest)
-    const out = this.worldToBody(this.ballOut, _s5);
+    const ends = this.sentYaw();
+    const out = this.worldToHands(this.ballOut, _s5, ends);
     if (out.z < 0) out.z *= S.backUp;
     out.normalize();
-    const dir = this.bodyToWorld(out.x, out.y, out.z, _s6);
-    const outward = this.bodyToWorld(s, 0, 0, _s7);
+    const dir = this.handsToWorld(out.x, out.y, out.z, _s6, ends);
+    const outward = this.handsToWorld(s, 0, 0, _s7);
     // where the palm finishes: along the ball's way and out, the hands parting as they push
     const fin = _s1
       .copy(palm0)
       .addScaledVector(dir, sm.push.reach)
       .addScaledVector(outward, one ? 0 : S.spread * (1 + V.spread * sty.spread));
+    if (!this.firstBall && !one && sm.push.back > 0) {
+      // (a back set goes on bent arms, off the arched back: they never lock)
+      const from = this.setShoulder0[i];
+      const most = S === CHARACTER.set ? CHARACTER.set.backArms * (d.upperArm + d.foreArm) : Infinity;
+      const long = _n3.subVectors(fin, from).length();
+      if (long > most) fin.addScaledVector(_n3, (most / long - 1) * sm.push.back);
+    }
     fin.y += (V.high * sty.high + s * V.uneven * sty.uneven) * sm.push.long;
     // (the body is still rising on its legs: the hands go with it)
     fin.add(this.shoulderWorld(s, _s4)).sub(this.setShoulder0[i]);
@@ -4258,14 +4536,17 @@ export class AthleteView {
     // how the hand faces there: the palm to where the ball went (a back set's up: the hands and thumbs
     // push back under it), the two palms turned a little towards each other, never away; but the
     // wrist bent back no further than `wrist.max` from the arm's line. The fingers go on from the arm.
-    const go = this.worldToBody(this.ballOut, _s2);
+    const go = this.worldToHands(this.ballOut, _s2, ends);
     if (go.z < 0) go.z *= S.wrist.backFace;
     go.normalize();
+    // (a dump's wrist goes over after the ball, the palm down to their floor)
+    if (one === 'dump') go.y -= CHARACTER.oneHand.dump.over;
     go.y += V.wrist * sty.wrist;
-    const face1 = this.bodyToWorld(go.x, go.y, go.z, _s2).normalize();
+    const face1 = this.handsToWorld(go.x, go.y, go.z, _s2, ends).normalize();
     const arm = _s4.subVectors(fin, this.shoulderWorld(s, _s4)).normalize();
     const bent = face1.dot(arm);
-    const max = lerp(S.wrist.max[0], S.wrist.max[1], sm.push.back);
+    const front = 'quick' in S.wrist ? lerp(S.wrist.quick, S.wrist.max[0], sm.push.long) : S.wrist.max[0];
+    const max = lerp(front, S.wrist.max[1], sm.push.back);
     if (bent > Math.sin(max))
       face1.addScaledVector(arm, -bent).normalize().multiplyScalar(Math.cos(max)).addScaledVector(arm, Math.sin(max));
     // (the fingers on from the arm, bent back with the palm; then the palm rolls in about them)
@@ -4322,6 +4603,16 @@ export class AthleteView {
   }
 
   // ------------------------------------------------------------ head
+  /** 0..1 an AI setter's look across the net at their middle before it sets (`CHARACTER.set.look`) */
+  private glance(): number {
+    const a = this.athlete;
+    const L = CHARACTER.set.look;
+    const left = this.setLeft;
+    if (a.role !== 'S' || left > L.from || left < L.until || a.ai.setterSees.share <= 0) return 0;
+    if (a.speed > L.still || Math.abs(a.rpos.z) > L.off) return 0;
+    return 1;
+  }
+
   private updateHead(dt: number): void {
     const a = this.athlete;
     const B = this.rig.bones;
@@ -4329,7 +4620,7 @@ export class AthleteView {
     _f2.subVectors(a.lookAt, _f1);
     this.worldToBody(_f2, _f2);
     // account for the chest twist
-    let yaw = wrapAngle(Math.atan2(-_f2.x, _f2.z) - this.body.chestY - this.body.hipsY);
+    let yaw = wrapAngle(Math.atan2(-_f2.x, _f2.z) - this.body.chestY - this.body.hipsY - this.st.chest);
     // (and the trunk's pitch as drawn: at the net its lean is limited, and the head must not take off more than there is)
     let pitch = Math.atan2(_f2.y, Math.hypot(_f2.x, _f2.z)) - this.trunkPitch;
     const serving = smooth01(this.mo.w);
@@ -4346,9 +4637,30 @@ export class AthleteView {
     const sm = this.sm;
     const turn = sm.on && sm.released ? lerp(1.2, CHARACTER.set.headTurn, sm.push.back * sm.w) : 1.2;
     const ty = clamp(yaw, -turn, turn);
-    const tp = clamp(pitch, -0.8, 1.0);
-    this.headYaw = lerp(this.headYaw, ty, damp(10, dt));
-    this.headPitch = lerp(this.headPitch, tp, damp(10, dt));
+    let tp = clamp(pitch, -0.8, 1.0);
+    let headYaw = ty;
+    let rate = 10;
+    const L = CHARACTER.set.look;
+    // (your own head is the camera's, and stays where you look)
+    if (!a.isUser && !this.firstBall) {
+      // under a ball to set the eyes look up too, not the head alone; and a back set tips it right back, with the push
+      const under = Math.max(this.readySet, sm.w);
+      tp -= L.eyes * under * smoothstep(0.3, 1, tp);
+      if (sm.released) tp += L.back * sm.push.back * sm.after.push * (1 - sm.after.relax);
+      // across the net, while the pass is up
+      const glance = this.glance();
+      if (glance > 0) {
+        const side = a.side;
+        _f2.set(a.rpos.x * 0.3, this.H, -side * CHARACTER.netClear.head).sub(_f1);
+        this.worldToBody(_f2, _f2);
+        const over = Math.atan2(-_f2.x, _f2.z) - this.body.chestY - this.body.hipsY - this.st.chest;
+        headYaw = lerp(headYaw, clamp(L.share * wrapAngle(over), -turn, turn), glance);
+        tp = lerp(tp, -this.trunkPitch, glance);
+        rate = L.rate;
+      }
+    }
+    this.headYaw = lerp(this.headYaw, headYaw, damp(rate, dt));
+    this.headPitch = lerp(this.headPitch, tp, damp(rate, dt));
     B.neck.rotation.set(this.headPitch * 0.4, this.headYaw * 0.4, 0, 'YXZ');
     B.head.rotation.set(this.headPitch * 0.6, this.headYaw * 0.6, 0, 'YXZ');
     poseFrom(B.neck);
@@ -4357,6 +4669,45 @@ export class AthleteView {
     this.eyePos.y += 0.046 * this.H;
   }
 }
+
+/** a finger's three joints: fanned `out` and bent `at` its knuckle, `curl`ed past it, `give` (rad) more over the whole of it to lie on a ball */
+function poseFinger(dg: THREE.Bone[], j: number, s: number, out: number, at: number, curl: number, give: number): void {
+  const [a, b, c] = fingerBends(at, curl, give);
+  dg[j].rotation.set(out, 0, -s * a);
+  dg[j + 1].rotation.set(0, 0, -s * b);
+  dg[j + 2].rotation.set(0, 0, -s * c);
+}
+
+const _bends: [number, number, number] = [0, 0, 0];
+/** how far (rad) the knuckle, the middle and the end joint bend. The last two hardly go back past straight */
+function fingerBends(at: number, curl: number, give: number): [number, number, number] {
+  const G = CHARACTER.hand.give;
+  _bends[0] = at + G.share[0] * give;
+  _bends[1] = Math.max(-G.back, CURL.middle * curl + G.share[1] * give);
+  _bends[2] = Math.max(-G.back, CURL.end * curl + G.share[2] * give);
+  return _bends;
+}
+
+const _pad = v3();
+const _padE = new THREE.Euler();
+/** where the middle of finger `k`'s pad is, in its hand's own frame (shares of the height), bent as `poseFinger` does on a hand curled `knuckle` at its knuckle line */
+function fingerPad(k: number, s: number, knuckle: number, out: number, at: number, curl: number, give: number): V {
+  const f = FINGERS[k];
+  const [a, b, c] = fingerBends(at, curl, give);
+  // (from the pad back to the wrist, a joint at a time: the last three turn about the same axis)
+  _pad.set(0, -f.len * (CHARACTER.hand.padAt - FINGER_END), 0).applyAxisAngle(_zAxis, -s * c);
+  _pad.y -= f.len * (FINGER_END - FINGER_JOINT);
+  _pad.applyAxisAngle(_zAxis, -s * b);
+  _pad.y += FINGER_ROOT - f.len * FINGER_JOINT;
+  _pad.applyEuler(_padE.set(out, 0, -s * a));
+  _pad.z += f.z;
+  _pad.applyAxisAngle(_zAxis, -s * knuckle);
+  _pad.y -= KNUCKLE;
+  return _pad;
+}
+const _zAxis = v3(0, 0, 1);
+/** from the wrist to the knuckle line, as a share of the height */
+const KNUCKLE = dimsFor(1).knuckle;
 
 type HandShape = { knuckle: number; mid: number; spread: number; cup: number; thumbOut: number; thumbCurl: number };
 const SH = CHARACTER.hand;
@@ -4473,6 +4824,7 @@ const _s8 = v3();
 const _s9 = v3();
 const _s10 = v3();
 const _sPole = v3();
+const _turn: SetTurn = { yaw: 0, side: 0 };
 const _aft: SetAfter = { push: 0, relax: 0, legs: 0 };
 /** one arm's set: its wrist's world target and how far it is held there, and the hand's facing */
 const _setOut = { at: v3(), ik: 0, hand: 0, reach: 0 };

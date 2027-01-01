@@ -1,9 +1,9 @@
 // A hand as the body draws it, in capsules: the palm (one from the wrist to each finger's knuckle),
-// each finger's two segments and the thumb's two, each as thick as the model makes it. Enough to
+// each finger's three segments and the thumb's three, each as thick as the model makes it. Enough to
 // tell whether one hand goes into the other, or a thumb into its own fingers.
 import * as THREE from 'three';
 import type { AthleteView } from '../src/character/athleteView';
-import { FINGER_JOINT, FINGERS, THUMB_JOINT, THUMB_RADII, thumbPath } from '../src/character/hand';
+import { FINGER_END, FINGERS, THUMB_END, THUMB_RADII, thumbPath } from '../src/character/hand';
 
 export interface Capsule {
   name: string;
@@ -33,17 +33,22 @@ export function handCapsules(v: AthleteView, L: 'L' | 'R'): Capsule[] {
       r: v.rig.dims.palmThick * 0.9,
     });
     out.push({ name: `${f.name}1`, a: knuckle, b: joint, r: f.r * H });
-    const tip = mid.localToWorld(new THREE.Vector3(0, -f.len * (1 - FINGER_JOINT) * H, 0));
-    out.push({ name: `${f.name}2`, a: joint, b: tip, r: f.r * H * 0.9 });
+    const end = B[`${f.name}End${L}`];
+    const last = end.getWorldPosition(new THREE.Vector3());
+    const tip = end.localToWorld(new THREE.Vector3(0, -f.len * (1 - FINGER_END) * H, 0));
+    out.push({ name: `${f.name}2`, a: joint, b: last, r: f.r * H * 0.9 });
+    out.push({ name: `${f.name}3`, a: last, b: tip, r: f.r * H * 0.85 });
   }
   const path = thumbPath(s);
-  const j = path[THUMB_JOINT].p;
+  const j = path[THUMB_END].p;
   const e = path[path.length - 1].p;
   const t0 = B[`thumb${L}`].getWorldPosition(new THREE.Vector3());
   const t1 = B[`thumbTip${L}`].getWorldPosition(new THREE.Vector3());
-  const t2 = B[`thumbTip${L}`].localToWorld(new THREE.Vector3((e[0] - j[0]) * H, (e[1] - j[1]) * H, (e[2] - j[2]) * H));
+  const t2 = B[`thumbEnd${L}`].getWorldPosition(new THREE.Vector3());
+  const t3 = B[`thumbEnd${L}`].localToWorld(new THREE.Vector3((e[0] - j[0]) * H, (e[1] - j[1]) * H, (e[2] - j[2]) * H));
   out.push({ name: 'thumb1', a: t0, b: t1, r: THUMB_RADII[1] * H });
   out.push({ name: 'thumb2', a: t1, b: t2, r: THUMB_RADII[5] * H });
+  out.push({ name: 'thumb3', a: t2, b: t3, r: THUMB_RADII[7] * H });
   return out;
 }
 

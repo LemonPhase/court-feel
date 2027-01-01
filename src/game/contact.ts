@@ -169,7 +169,7 @@ export interface SetPreview {
   at: V3;
   /** the set this would be: the hitter's option your pick sends it to (null: nobody to set) */
   option: SetOption | null;
-  /** a ball over the tape (oneHandBall): one hand, no load, the middle picked for you */
+  /** it is played with one hand: a ball over the tape (oneHandBall: no load, the middle picked for you), or a dump at the top of the jump (it loads) */
   oneHand: boolean;
   /**
    * The green and good half-windows (s) the touch earns. Before the catch they are live: your
@@ -1728,12 +1728,13 @@ export class ContactSystem {
   }
 
   /**
-   * How a dump is touched at the top of a jump: by the net hand at full reach, the ball a palm
-   * under the fingertips (`CONTACT.dump.hand`), that far above the hands point, and sent at once.
+   * How a dump is touched at the top of a jump: with one hand at full reach, the ball a palm
+   * under the fingertips (`CONTACT.dump.hand`), that far above the hands point. It loads in the hand
+   * as a set does in two (the bar fills, and it goes when you let go), across the top of the jump.
    * The jump the body takes for it by itself is the dump's own (`CONTACT.dump.jump`).
    */
   private dumpTouch(a: Athlete): SetTouchKind {
-    return { above: a.standReach - CONTACT.dump.hand - (a.height + HANDS_UP), hold: 0, jump: CONTACT.dump.jump };
+    return { above: a.standReach - CONTACT.dump.hand - (a.height + HANDS_UP), hold: TIMING.setLoad, jump: CONTACT.dump.jump };
   }
 
   /**
@@ -2462,7 +2463,8 @@ export class ContactSystem {
       // setting by feel every window is wider, the hold too: a late good set is never a lift
       if (t - act.arriveT - TIMING.setLoad >= TIMING.setHoldMax * this.setWider()) return this.liftSet(a, act, t);
       // the ball loads in the hands
-      this.loadInHands(a, t);
+      this.sendsTo(a, act);
+      this.loadInHands(a, t, act.oneHand === 'dump');
       return false;
     }
     if (!this.ballIncoming(a)) return false;
@@ -2506,7 +2508,7 @@ export class ContactSystem {
     if (opts.length) {
       const best = this.chooseSetOption(a, opts, bp);
       const one = this.oneHandFor(a, bp, opts) || (!!best.dump && dumpUp > 0);
-      const shape = setShape(a.pos, a.side, best.fast ?? false, best.window, a.ai.semiAs);
+      const shape = setShape(a.pos, a.side, best.fast ?? false, dumpUp > 0 && best.dump ? CONTACT.dump.window : best.window, a.ai.semiAs);
       const wider = this.setWider();
       act.touch = setTouch(a.stillT, act.catchErr, act.minD, r, shape, level, this.airBalance(a), wider);
       act.pressure = this.setterPressure(a, best.target, false);
@@ -2514,22 +2516,34 @@ export class ContactSystem {
       act.green = w.green;
       act.good = w.good;
       if (one) {
-        // one hand: graded on the catch, the middle's green or a sliver of it to a pin
         act.oneHand = best.dump ? 'dump' : oneHandKind(bp, best.target, a.yaw);
-        const ow = this.oneHandWindow(best, level, wider);
-        act.green = ow.green;
-        act.good = ow.good;
+        if (!best.dump) {
+          // one hand: graded on the catch, the middle's green or a sliver of it to a pin
+          const ow = this.oneHandWindow(best, level, wider);
+          act.green = ow.green;
+          act.good = ow.good;
+        }
       }
     }
-    // a one-hand ball is not caught: it leaves as you press, never held
-    if (act.oneHand) {
+    // a ball over the tape is not caught: it leaves the net hand as you press, never held. (A dump is
+    // the setter's own ball, on their side and over the tape in one hand: it loads there like any set)
+    if (act.oneHand && act.oneHand !== 'dump') {
       act.held = false;
       return this.pushSet(a, act, t);
     }
     act.absorbing = true;
     if (!act.held) return this.pushSet(a, act, act.releaseT);
-    this.loadInHands(a, t);
+    this.sendsTo(a, act);
+    this.loadInHands(a, t, act.oneHand === 'dump');
     return false;
+  }
+
+  /** the set in `a`'s hands is for the option they have picked as it stands now (`Action.sendTo`) */
+  private sendsTo(a: Athlete, act: Action): void {
+    const opts = this.host.setOptions(a);
+    if (!opts.length) return;
+    const { x, z } = this.chooseSetOption(a, opts, this.host.ball.pos).target;
+    act.sendTo = { x, z };
   }
 
   /**
@@ -2585,10 +2599,15 @@ export class ContactSystem {
     return true;
   }
 
-  /** the ball loads in the hands: it gives with them, and travels with a setter in the air */
-  private loadInHands(a: Athlete, t: number): void {
+  /** the ball loads in the hands: it gives with them (less in one hand at full stretch: a dump), and travels with a setter in the air */
+  private loadInHands(a: Athlete, t: number, dump = false): void {
     const air = a.state === 'air';
-    this.host.ball.hit({ x: air ? a.vel.x : 0, y: -TIMING.setAbsorbSpeed, z: air ? a.vel.z : 0 }, { x: 0, y: 0, z: 0 }, 0, t);
+    this.host.ball.hit(
+      { x: air ? a.vel.x : 0, y: -(dump ? CONTACT.dump.give : TIMING.setAbsorbSpeed), z: air ? a.vel.z : 0 },
+      { x: 0, y: 0, z: 0 },
+      0,
+      t,
+    );
   }
 
   /**
@@ -2622,7 +2641,7 @@ export class ContactSystem {
   /** your one-hand set's windows (graded on the catch): a share of the level's best green to the middle, a sliver of it to a pin (CONTACT.oneHand) */
   private oneHandWindow(o: SetOption, level: SetLevel, wider: number): SetWindow {
     const O = CONTACT.oneHand;
-    const green = Math.max(O.minGreen, SET_LEVELS[level].green[0] * O.share * (o.key === 'MB' || o.dump ? 1 : O.pinWindow)) * wider;
+    const green = Math.max(O.minGreen, SET_LEVELS[level].green[0] * O.share * (o.key === 'MB' ? 1 : O.pinWindow)) * wider;
     return { green, good: green * SET_LEVELS[level].goodMul };
   }
 
@@ -2677,8 +2696,8 @@ export class ContactSystem {
       return false;
     }
     const best = this.chooseSetOption(a, opts, from);
-    // (one hand: no load, the catch is the push)
-    const err = act.oneHand ? act.catchErr : releaseT - (act.arriveT + TIMING.setLoad);
+    // (one hand on a ball over the tape: no load, the catch is the push)
+    const err = act.oneHand && act.oneHand !== 'dump' ? act.catchErr : releaseT - (act.arriveT + TIMING.setLoad);
     const level = this.setLevel();
     const wider = this.setWider();
     const touch =
@@ -2816,7 +2835,7 @@ export class ContactSystem {
         centreD: 0,
         at: { x: bp.x, y: bp.y, z: bp.z },
         option: opts.length ? this.chooseSetOption(a, opts, bp) : null,
-        oneHand: false,
+        oneHand: !!act.oneHand,
         green: act.green,
         good: act.good,
         pips: act.touch ? setPips(act.touch, true) : { feet: true, centre: true, catch: true },
@@ -2837,20 +2856,23 @@ export class ContactSystem {
     const option = opts.length ? this.chooseSetOption(a, opts, at) : null;
     // the touch as it stands: feet and centring now, for the set your pick makes it, a clean catch assumed
     const level = this.setLevel();
+    const dumpUp = !!option?.dump && c.dump;
     const touch = setTouch(
       a.stillT,
       0,
       centreD,
       this.setReach(a),
-      option ? setShape(a.pos, a.side, !!option.fast, option.window) : { window: 1, fast: false, outOfSystem: false },
+      option
+        ? setShape(a.pos, a.side, !!option.fast, dumpUp ? CONTACT.dump.window : option.window)
+        : { window: 1, fast: false, outOfSystem: false },
       level,
       air,
       wider,
     );
-    const one = !!option && (this.oneHandFor(a, at, opts) || (!!option.dump && c.dump));
+    const one = !!option && !option.dump && this.oneHandFor(a, at, opts);
     const w = one ? this.oneHandWindow(option, level, wider) : setWindow(touch, level, wider);
     // (one hand: the ball it will be, short)
-    const shown = one && !option.dump ? { ...option, apex: oneHandApex(option) } : option;
+    const shown = one ? { ...option, apex: oneHandApex(option) } : option;
     return {
       ...base,
       tIdeal,
@@ -2858,7 +2880,7 @@ export class ContactSystem {
       centreD,
       at,
       option: shown,
-      oneHand: one,
+      oneHand: one || dumpUp,
       green: w.green,
       good: w.good,
       pips: setPips(touch, false),

@@ -486,11 +486,11 @@ export const CHARACTER = {
     firm: { knuckle: 0.04, mid: 0.06, spread: 0.2, cup: 0, thumbOut: 0.2, thumbCurl: 0.05 },
     onBall: { knuckle: 0.59, mid: 0.25, spread: 0.2, cup: 0.11, thumbOut: 0.5, thumbCurl: 0.3 },
     passFist: { knuckle: 1.5, mid: 1.9, spread: 0, cup: 0, thumbOut: -0.4, thumbCurl: 0.1 },
-    passWrap: { knuckle: 1.1, mid: 1.0, spread: 0, cup: 0, thumbOut: -0.4, thumbCurl: 0.3 },
+    passWrap: { knuckle: 1.05, mid: 1.03, spread: 0, cup: 0, thumbOut: -0.4, thumbCurl: 0.3 },
     set: { knuckle: 0.51, mid: 0.8, spread: 0.3, cup: 0.15, thumbOut: 0.66, thumbCurl: 0.45 },
     window: { knuckle: 0.4, mid: 0.25, spread: 0.34, cup: 0.1, thumbOut: 0.6, thumbCurl: 0.6 },
     release: { knuckle: 0.12, mid: 0.12, spread: 0.36, cup: 0.04, thumbOut: 0.7, thumbCurl: 0.1 },
-    block: { knuckle: 0.02, mid: 0.04, spread: 0.65, cup: 0, thumbOut: 1, thumbCurl: 0 },
+    block: { knuckle: 0.02, mid: 0.04, spread: 0.65, cup: 0, thumbOut: 1, thumbCurl: 0.2 },
     serve: { knuckle: 0.02, mid: 0.06, spread: 0.55, cup: 0, thumbOut: 0.9, thumbCurl: 0 },
     serveBall: { knuckle: 0.32, mid: 0.16, spread: 0.55, cup: 0.06, thumbOut: 0.9, thumbCurl: 0.1 },
     /**
@@ -499,6 +499,34 @@ export const CHARACTER = {
      */
     oneHand: { knuckle: 0.65, mid: 0.95, spread: 0.5, cup: 0.15, thumbOut: 0.7, thumbCurl: 0.45 },
     rate: 18,
+    /**
+     * A hand at rest: each finger hangs this much (rad) more curled than the one before it, from the index to the little one.
+     * On a set's ball each finger finds it: from where the shape above has it, it bends on or gives until the pad (`padAt` of its length,
+     * `pad` of its thickness deep: a fingertip flattens) lies on the ball, between `least` and `most` rad over its
+     * three joints together, shared `share` between them; the last two go no more than `back` rad back past straight (a fingertip pressed
+     * on a ball bends back a little). Looked for in steps of `step`. A palm this near the ball (m: all of it, none) has its fingers on it.
+     */
+    cascade: 0.11,
+    padAt: 0.95,
+    pad: 0.8,
+    give: { least: -0.9, most: 1.5, step: 0.15, share: [0.45, 0.35, 0.2] as const, back: 0.14 },
+    touch: [0.035, 0.1] as const,
+  },
+  /**
+   * What moves under the skin (src/character/muscles.ts). `out`: how far (body heights) each muscle stands out when it is as short as it
+   * gets: about 6 mm, a few per cent of the limb. A biceps does from `biceps[0]` to `[1]` rad of bend at the elbow, a triceps as it straightens
+   * (`triceps[1]` down to `[0]`) with the arm up (all of it at `triceps[2]` rad), the front of the thigh over a bent knee (`quads`), the
+   * calf with the toes pointed (`calf`). `shake`: a landing shakes the legs' soft parts, `per` of a full muscle for each m/s
+   * stopped, `hz` times a second, dying down by `damp` of critical. By eye; the soft tissue of a thigh rings at
+   * 10 to 20 Hz after a heel strike, drawn at the low end so that it can be seen at 60 pictures a second.
+   */
+  muscle: {
+    out: { biceps: 0.0034, triceps: 0.0026, quads: 0.0032, calf: 0.0036 },
+    biceps: [0.4, 2],
+    triceps: [0.15, 1.1, 2],
+    quads: [0.25, 1.5],
+    calf: [0.1, 0.8],
+    shake: { per: 0.22, hz: 10, damp: 0.16 },
   },
   /** how far (rad) the trunk bends away from the hitting arm at contact, lifting the hitting shoulder */
   reachTilt: 0.36,
@@ -616,6 +644,17 @@ export const CHARACTER = {
      */
     window: { up: 0.23, fwd: 0.07, raise: 0.15, raiseYours: 0.09, out: 0.32 },
     /**
+     * Your body gets ready for a ball that is yours to set before you press: from `from` to `by` (s) before it is at your hands
+     * you come up out of the crouch over your feet, the right one ahead, and your hands rise to the chest, open and a ball apart,
+     * no higher: up at the forehead they stood between the camera and the ball you are timing. (It stood as it
+     * was until the press, and then everything happened at once.) On the way up, a setter's in a jump too, the
+     * hands are `open` (1/s) as soon as the palms turn to the ball: pointing on along the forearms, the
+     * fingers of the two crossed in front of the mouth. In a dump the hand that plays it starts up `reach` (s) before the ball.
+     */
+    ready: { from: 0.75, by: 0.3, rate: 7, open: 9, reach: 0.22 },
+    /** how much of a hand's turn about the arm is the forearm's (the two bones in it cross: pronation), the rest the wrist's. By eye */
+    pronate: 0.75,
+    /**
      * Where the palms sit on the ball, in the body frame (out towards the hand's own side, up, forward)
      * from the ball's centre, and the way the fingers lie (`fingers`, laid flat on the ball from there):
      * each hand at the ball's side, low and a little behind it, the wrists about a ball's width apart
@@ -647,11 +686,13 @@ export const CHARACTER = {
      * past straight ("the wrist joint did not flex past the anatomical position of extension": film of
      * a national-team setter, 10 sets each of a high, a medium and an "A" ball, Maessen and Holt,
      * Dalhousie University), and bent back no further than `max` (rad) from the arm's line, `max[0]`
-     * for a front set, `max[1]` for a back set (a wrist bends back 70 to 80 degrees at most). The palms
+     * for a front set, `max[1]` for a back set (on film, from the side, the wrist is 138 degrees as the ball leaves a front set and
+     * 143 a back set, so bent back about 40: Ridgway and Wilkerson 1986, seven setters at 200 frames a second; `quick` for the
+     * shortest set, whose arms stay short). The palms
      * turned `inward` (of a palm's facing) towards each other, never away: the hands turned away from
      * each other is "a common mistake" (Volleyball Canada). Not a flick over: that is a lift.
      */
-    wrist: { backFace: 0.2, inward: 0.3, max: [1.05, 1.3] as const },
+    wrist: { backFace: 0.2, inward: 0.3, max: [0.88, 1.12] as const, quick: 1.06 },
     /**
      * The give: the hands meet the ball `give` (m) above where it is touched and come down with it over
      * the last `giveLead` (s), loading it (the palm's `load`, above). A real touch lasts a few
@@ -660,6 +701,8 @@ export const CHARACTER = {
      */
     give: 0.045,
     giveLead: 0.07,
+    /** the elbows open out as it sinks in, by this much of the way they point: that is what bends the wrists back under it. By eye */
+    elbowsOpen: 0.45,
     /**
      * The push: the hands go `reach` (m) along the way the ball left, from `reach[0]` for the slowest set
      * (`slow` m/s off the hands, a quick) to `reach[1]` for the fastest (`fast` m/s, a high ball to the
@@ -678,6 +721,8 @@ export const CHARACTER = {
     slow: 4.5,
     fast: 8,
     backUp: 0.75,
+    /** ...and they stop at this share of their length, shoulder to palm: on film a back set leaves the elbows at 153 degrees, a front set at 160 (Ridgway and Wilkerson 1986) */
+    backArms: 0.95,
     spread: 0.07,
     /**
      * Then the arms stay up `hold` (s, each set somewhere in the range) and come down over `relax` (s),
@@ -719,6 +764,13 @@ export const CHARACTER = {
     heel: 0.022,
     absorb: 0.012,
     /**
+     * Off the net the set is longer and the legs send it: from `from` m off it the hips sink up to `sit` (body heights) lower, all of it
+     * `full` m off (on film the knees of a high set outside are bent to 141 degrees at the lowest and 170 as it goes: Ridgway, Hay and
+     * Gench 1986; 115 to 150 in Ridgway and Wilkerson's setters). They go down with the ball: from `wait` of it `sink` s before the touch
+     * to the whole as the drive begins, one movement down and up. A setter stood in the crouch for a quarter of a second.
+     */
+    deep: { from: 2, full: 5, sit: 0.035, wait: 0.35, sink: 0.42 },
+    /**
      * After the touch the legs finish their drive `legsSlow` times as long as the arms' push (the legs
      * are slower than the arms). With the heels up the hips rise `heelHips` of the heels' lift: a hair
      * short of straight, the knees never lock. A heel goes up and down at `heelRate` (1/s), the foot
@@ -744,6 +796,37 @@ export const CHARACTER = {
     archChest: 0.22,
     archHips: 0.035,
     /**
+     * A set that does not go where the setter faces turns the whole body: "rotate her body as she sets,
+     * not before she sets", "create power with rotation rather than with the back or shoulders" (Smarter
+     * Volley, Technique Tuesday, 2023); "the setter's shoulders always point where the set will be
+     * going" (The Art of Coaching Volleyball, 2019). Sets within `free` (rad) of the way they face turn
+     * nobody; past it the shoulders come round by `share` of the way, `most` at most (rad: on the floor,
+     * in the air). The hips have `hips` of it at the push and go on to `hipsAfter` of it in the finish.
+     * Further round than `behind` (rad) the set is a back set, and it is the back that turns to it ("the
+     * back now faces the target", Volleyball Canada, Setting the C set). Yours turns while the ball loads
+     * in your hands (`load` of it by the push, `gather`ing pace), an AI setter's from the touch, for it picks on the
+     * touch; the rest comes with the push over `time` (s), the chest `lag` (s) behind the hips. The
+     * trunk leans `tilt` (rad) after it, the near shoulder down, and the hips go `over` (body
+     * heights) that way. Then it comes back round over `back` (s). `flat`: a set hardly going anywhere
+     * along the floor has no side to turn to (share of its speed). The amounts are by eye on rendered frames.
+     */
+    turn: {
+      free: 0.06,
+      share: 0.95,
+      most: [1.15, 0.85] as const,
+      hips: 0.55,
+      hipsAfter: 0.75,
+      behind: 1.8,
+      load: 0.72,
+      gather: 1.5,
+      time: 0.15,
+      lag: 0.02,
+      tilt: 0.2,
+      over: 0.018,
+      back: 0.45,
+      flat: [0.06, 0.16] as const,
+    },
+    /**
      * The feet: setting, the right foot is a little ahead of the left (`stagger`, body heights; the
      * setter's "right foot forward": it squares the body to the left antenna and keeps it off the net),
      * and the feet step to it once they are more than `step` (m) off, the right foot first, up to `stepBy`
@@ -753,10 +836,28 @@ export const CHARACTER = {
     step: 0.06,
     stepBy: 0.12,
     /**
+     * Getting to it: "beat the ball to the spot, square the shoulders to the target, and then set" (The Art of Coaching
+     * Volleyball). From `still` s before the ball is at their hands a setter who is there stands still (the others in play
+     * step on the spot). The steps into it are down `by` s before the touch, a foot's last one in `quick` s at the least, and none is begun
+     * on the touch, but by one still running at `run` m/s or more. (It was stepped on: the last foot came down 0.07 s before it and the other one
+     * went up.) `brakes`: a ball this share of their way on is one they are running to. By eye on film strips.
+     */
+    feet: { still: 1.1, by: 0.05, quick: 0.09, run: 2, brakes: 1 },
+    /**
      * After a back set the head stays up and forward: it turns no more than `headTurn` (rad) after the
      * ball (setters do not watch their back set go).
      */
     headTurn: 0.35,
+    /**
+     * Where the setter looks. An AI setter who is there, in system, looks across the net at their middle while the pass is up
+     * (the simulation has it read them: `AI.setterSees`), a glance from `from` to `until` s before the ball is at the hands, and
+     * is back on the ball for the touch. No further off the net than `off` m, and slower than `still` m/s: on the run the eyes stay
+     * on the ball. The head goes `share` of the way at `rate` (1/s), the eyes do the rest. Under a ball high overhead the eyes
+     * do up to `eyes` rad of the looking up too: on film the head of a setter stays tipped back about 18 degrees through a front set,
+     * and goes from 25 to 50 through a back one (`back`, rad more with the push: Ridgway and Wilkerson 1986). When it
+     * looks across is our own: no study of a setter's own eyes was found.
+     */
+    look: { from: 1.05, until: 0.62, off: 2.2, still: 1, share: 0.75, rate: 16, eyes: 0.32, back: 0.42 },
     /**
      * Each set is a little different, and each setter has their habits (nobody sets the same ball the
      * same way twice: from watching a setter's warm-up). Within these shares of the value (0.25 = 25%
@@ -808,7 +909,9 @@ export const CHARACTER = {
    * The dump at the top of a jump (`CONTACT.dump`) is the other hand's, the one away from the net
    * (the left, for a setter facing the left pin): `palm.dump` is behind the ball on the court side
    * and over it, to push it across and down, the fingers up and towards the net (`dumpFingers`).
-   * No lean. The same arm, hand shape and follow-through as the one-hand set; the angles by eye.
+   * No lean. It is pushed, not let go of: the hand goes `dump.reach` m on after the ball and the wrist goes `over` the top of it, the
+   * palm down to their floor; the other arm, up with it until then (it looked like a set), drops in front of the chest
+   * (`dump.free`). The same arm and hand shape as the one-hand set; the angles by eye.
    */
   oneHand: {
     window: [0.04, 0.45, 0.02] as const,
@@ -817,6 +920,7 @@ export const CHARACTER = {
     dumpFingers: [-0.5, 0.85, 0.1] as const,
     free: { out: 0.28, up: -0.03, fwd: 0.08 },
     lean: 0.22,
+    dump: { reach: 0.17, over: 0.9, free: { out: 0.09, up: -0.05, fwd: 0.19 } },
   },
   /**
    * A forearm pass, as the body shows it (src/character/passMotion.ts, issue #193). Cosmetic only
@@ -1128,12 +1232,12 @@ export const CHARACTER = {
      */
     clasp: {
       time: 0.12,
-      gap: 0.032,
+      gap: 0.0344,
       ahead: 0.012,
       thumbsDown: 0.2,
       reach: 0.99,
-      fistThumb: { in: 0.3, rise: 0.4 },
-      wrapThumb: { in: 0.7, rise: 0.7 },
+      fistThumb: { in: 0.45, rise: 0.6 },
+      wrapThumb: { in: 0.7, rise: 0.78 },
     },
   },
   /**

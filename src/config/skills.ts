@@ -660,7 +660,12 @@ export const CONTACT = {
    * 2.76 m takes 0.74 s to fall, so the short one is down in about 0.8 s and nothing tuned makes it
    * sooner; from further off the net it has to rise to clear the tape and takes longer. One only
    * good, not green, comes off the hand looser: up to `loose` m higher over the tape (our own estimate). The flight
-   * is looked for within `time` s. With the hand not over the tape (from the floor, a press so late
+   * is looked for within `time` s. It is timed as any set: it loads in the hand while the bar fills,
+   * across the top of the jump, and goes when you let go, its green `window` of a high ball's (a
+   * tempo set's share: one hand is no easier). It left the hand on the press and the bar stood
+   * empty, so a player who held it as they hold every other set got nothing but an early one. An arm at
+   * full stretch gives little: the ball sinks at `give` m/s in it, about 4 cm by the green line (two
+   * hands at the forehead: 5.6 cm on film, Ridgway, Hay and Gench 1986), and stays over the tape. With the hand not over the tape (from the floor, a press so late
    * the ball has dropped) a ball cannot go down: it is the two-hand push it was, peaking
    * `apexShort` / `apexDeep` m above the tape.
    *
@@ -680,6 +685,8 @@ export const CONTACT = {
     apexDeep: 1.0,
     clear: 0.1,
     hand: 0.16,
+    window: 0.7,
+    give: 0.25,
     jump: 1,
     speed: 10,
     loose: 0.35,
