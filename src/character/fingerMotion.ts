@@ -6,7 +6,7 @@ import type { PassFoot, PassPose } from './passMotion';
 
 /**
  * A first ball taken with the hands, as the body shows it (`CHARACTER.fingers`): a third way of passing on the feet
- * (passMotion.ts asks). Pure, and only what is drawn (docs/adr/0008); the hands themselves are the animator's, as a set's are.
+ * (passMotion.ts asks). Pure, and only what is drawn; the hands themselves are the animator's, as a set's are.
  *
  * The hands meet the ball in one place whatever the ball: out in front of the forehead, where both eyes see it through
  * them. So it is the legs and the trunk that move that place to the ball: down and forward under a short one, over to a

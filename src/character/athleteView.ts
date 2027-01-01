@@ -3301,7 +3301,7 @@ export class AthleteView {
 
   /**
    * A hand of a joust, or of the blocker across from one: where its wrist goes (`out`), with `_handFore` and `_handPalm`, and
-   * how much of the way there it is (0..1). It lies on the ball the simulation holds (docs/adr/0008: nothing goes back)
+   * how much of the way there it is (0..1). It lies on the ball the simulation holds (nothing goes back)
    */
   private joustHand(act: Action, s: number, tr: number, out: V): number {
     const J = CHARACTER.joust;

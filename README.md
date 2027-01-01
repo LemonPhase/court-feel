@@ -1388,8 +1388,7 @@ jump, the touch on their hands and the block shadow from your contact point.
   hard spike dug well goes up high near you. No two Perfect passes are the
   same, but a Perfect press is always a good ball: never shanked, never over
   the net and never worse than semi-system. Tuned to elite men's reception
-  numbers with a gameplay allowance ([research](docs/first-touch/research.md),
-  [ADR 0017](docs/adr/0017-a-first-touch-is-aimed-then-spread-by-the-ball.md)).
+  numbers with a gameplay allowance ([research](docs/first-touch/research.md)).
 * **Buffering.** Presses that can't happen yet (e.g. jump while landing) are
   held for 120 ms.
 * **Assist.** Aim assist (settings, 0–100%) adds a little reach and a gentle
@@ -1470,7 +1469,7 @@ jump, the touch on their hands and the block shadow from your contact point.
   0.06 s after the press and are done 0.24 s after it, and only a soft ball
   that was just tipped can be hit like that. It gives the block away: the arms
   fold, whatever came of it, and stay down until the landing
-  ([decision record 0021](docs/adr/0021-hitting-a-tip-down-costs-the-block.md)).
+  (`BLOCK.slam` in `src/config/skills.ts` says why).
   The AI does not do it.
 * **How the AI uses them.** A hitter with no open floor for a hard swing looks
   for a spot no digger can reach in time (`src/ai/softSpot.ts`), and tips or
@@ -1479,7 +1478,7 @@ jump, the touch on their hands and the block shadow from your contact point.
   would hang to get over the block is a swing instead, unless the set was so
   bad that getting it over is all that is left (a Rec side does float them).
   The defence plays as it did.
-* **A joust** ([decision record 0020](docs/adr/0020-a-joust-is-a-held-ball-only-on-the-net.md))
+* **A joust** (`src/game/joust.ts` says why)
   is a ball held between two players over the net. The push lasts a moment, the
   better one wins, and the ball falls on the other side, where that team has
   its three touches. The AI jousts as well, on both teams.
@@ -1651,7 +1650,7 @@ folder (`import { AI } from '../config'`), which is its [`index.ts`](src/config/
 | [`input.ts`](src/config/input.ts) | `TOUCH` | The input: the touch controls as it reads them |
 | [`body.ts`](src/config/body.ts) | `POSITIONS`, `BODY`, `PLAYER` | The simulation: an athlete's body, the positions, the custom body, how it moves, jumps, dives and turns |
 | [`skills.ts`](src/config/skills.ts) | `TIMING`, `SET_LEVEL_IDS`, `SET_LEVELS`, `BLOCK`, `CONTACT`, `SERVE_KINDS`, `SERVE`, `ASSIST`, `PLAYBOOK` | The simulation: the timing windows, the block's hands and how the ball comes off them, what a touch does to the ball, the serves, the plays, what assist does for the body |
-| [`ai.ts`](src/config/ai.ts) | `AI`, `FACETS`, `YOURS_AT_PRO`, `LEVEL_IDS`, `LEVELS` | The brains: how the AI players read, decide and err, as a Pro side plays (and the drills' AI); the levels of play of the Mini Rally and the Match, each a set of overrides of `AI` numbers facet by facet (body, serve, pass, set, attack, block, dig), and the facets your team plays at Pro at every level (pass and dig). Each team carries its own copy (`tuningFor` in `src/core/level.ts`, docs/adr/0018) |
+| [`ai.ts`](src/config/ai.ts) | `AI`, `FACETS`, `YOURS_AT_PRO`, `LEVEL_IDS`, `LEVELS` | The brains: how the AI players read, decide and err, as a Pro side plays (and the drills' AI); the levels of play of the Mini Rally and the Match, each a set of overrides of `AI` numbers facet by facet (body, serve, pass, set, attack, block, dig), and the facets your team plays at Pro at every level (pass and dig). Each team carries its own copy (`tuningFor` in `src/core/level.ts`) |
 | [`drills.ts`](src/config/drills.ts) | `SERVE_DRILL`, `COACH_TOSS`, `RUN_UP_GO`, `SET_PICK`, `BLOCK_DRILL`, `FREE_PLAY`, `SETTER_DRILL`, `RECEIVE_DRILL`, `SPIKE_DRILL`, `MINI_RALLY`, `BEST_OF`, `MATCH`, `TUTORIAL` | The drills: each drill's own numbers, the match's rules and rotations, and the lessons' |
 | [`display.ts`](src/config/display.ts) | `CAMERA`, `BALL_LOOK`, `ARENA`, `CHARACTER`, `FX`, `AUDIO` | The display: the camera, the ball, the hall, the athletes, the effects, the sound |
 | [`serveForm.ts`](src/config/serveForm.ts) | `SERVE_FORM` | The display: how a serve is drawn: the steps, the trunk, the arms, the landing, and how servers differ |
@@ -1679,7 +1678,8 @@ in `SETTING_RANGES` in `src/config/app.ts`.
 CI (`.github/workflows/ci.yml`) runs three jobs on every pull request and on
 `main`, all required for merging: **check**, **e2e** and **trace**. A pull request
 is also judged by the rules as they are on the branch it goes into, so a change
-cannot pass by loosening its own checks.
+cannot pass by loosening its own checks. A draft gets **check** only: marking it
+ready starts the other two.
 
 * `npm run check` — typecheck, ESLint, Prettier and the unit tests (`npm test`, the Vitest suite
   in `tests/`). Each test's name states the real-court fact or the rule it holds, and each file
@@ -1691,6 +1691,9 @@ cannot pass by loosening its own checks.
   a change that is not a `feat` or a `fix` has to print `same play`.
 * Each check says at the top of its own file what it holds, what it fails on and what it cannot
   see. What holds each drill, setting and section of config is `tests/verification.map.json`.
+* `npm run levels` — the level card (`tests/levelCard.test.ts`, not part of `npm test`): an hour of
+  all-AI Mini Rally a level on four seeds, your slot played by a Pro stand-in, team by team and pooled.
+  Run it after an AI change: if a level's card moved, re-tune the facet that owns the cause.
 * URL shortcuts for quick testing: `?mode=spike&pos=OH&cam=fp&bot=perfect`
   (modes: free, spike, block, receive, setter, serve, rally, match; bots: perfect, good,
   sloppy, tip; `&hand=left` plays as a lefty, `&venue=seaside` moves the court for that visit, `&level=rec` plays the Mini Rally or the Match at

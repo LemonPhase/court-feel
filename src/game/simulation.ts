@@ -95,7 +95,7 @@ export class Simulation implements AiHost {
   chase: Chase | null = null;
   /**
    * The side along x the referee's stand is on: +1 as the hall is built. A match that changes ends
-   * turns the hall round the court, not the teams (docs/adr/0019), and says so here: the stand is
+   * turns the hall round the court, not the teams (`setEnds` in src/world/arena.ts), and says so here: the stand is
    * solid, so the play has to know which post it is by. Every athlete is told each step.
    */
   refSide: 1 | -1 = 1;

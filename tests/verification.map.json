@@ -97,7 +97,6 @@
       "unit": ["drills", "match", "matchScore", "rotation", "matchStats", "matchEnd", "dump"],
       "trace": ["match/OH/good", "match/OPP/good", "match/MB/good", "match/S/good", "match/L/good"],
       "e2e": ["match_OH", "match_S", "drills"],
-      "skill": ["match"],
       "manual": "No check plays a set through to 25 by rallies: the unit tests award the points to reach a set's end, and the end-to-end run starts from set point. No check plays the deciding set's change of ends at 8 in the app, or a serve by a person's own hands in a match (the autopilot tosses and hits through the same keys). A person plays one set as an outside: serves when the title says \"at 1\", plays the back row after it, sees the libero come on for the middle, and after the set stands at the other end of the hall. No check holds how often a dump scores against their six in a match (the pull request has the measured rates): a person plays the setter, dumps the first tight pass in the front row and then every ball, and sees the first one fall and the later ones dug or blocked. No check plays a whole match to its end screen by rallies or looks at the screen: a person plays a one-set match to the end, reads the tiles against what they did (a kill they remember is a kill, a shanked pass is in the pass's count), and reads the screen on a phone held upright and sideways.",
       "note": "matchScore holds the score by the rules (25 with two clear, 15 in the deciding set, the toss, the change of ends) and rotation the order (who serves, who is in the front row, the libero's replacements, the order at the serve in every formation). match plays the drill: the seating in every rotation, your serve and its eight seconds, the receivers' order at the serve as a fault of the player's, the back row's faults, a set's end. The \"drills\" phase of the end-to-end run has the autopilot serve, ends a set and checks that the hall is turned and turned back. matchStats holds the player's own numbers of a match (what is a kill, an ace, a pass's rating, a dig, a stuff, a GREEN set, and the timing of every touch) by playing the points, that the end is announced once and three seconds after the last point, and the rule for what to work on next; matchEnd holds what the end screen says of a report: who won at every length, the tiles of each position and the words of each. The \"drills\" phase also plays a one-set match to its last point: the end screen comes up with the result, and PLAY AGAIN (a click) and N (a key) each start another. dump holds the setter's dump in the front row: one hand at the top of the jump and the two-hand push from the floor, their middle going up with a setter they have seen dump, an unexpected one seen late, and the end screen's count of it. match also holds the Mini Rally's flashback (X) in a match: a point taken back takes the score, the rotations, who is off, the pins swapped and the player's numbers with it, a change of ends turns the hall back, and a new match starts with nothing on the tape."
     }
@@ -488,12 +487,25 @@
     "level": {
       "unit": ["levels", "levels.league", "levels.quicks", "levels.triple", "settings", "setting"],
       "trace": ["rally/OH/good"],
-      "skill": ["mini-rally", "match", "quick-start-links", "start-screen"],
       "note": "The level of play of the Mini Rally and the Match, for both teams. The unit tests hold the levels table, each team's own tuning and the league facts from seeded all-AI rallies; `npm run levels` prints the level card. The match's unit tests and its trace runs play at the level a new player starts at (Club, `DEFAULT_SETTINGS.level`). Every other drill plays the AI as Pro."
     },
     "graphics": {
-      "unit": ["quality"],
-      "note": "The unit test holds the governor behind Auto and that a level the player fixed turns it off. What each level is held by is under \"graphics\". The trace played the same with the level fixed at Low: nothing it compares is drawn."
+      "unit": ["graphics", "settings", "bodyDetail"],
+      "manual": "The unit tests hold that a level is a preset of the sections, that one section changes only its own part of the picture, and that an old save is read. Nothing looks at the picture: pick each section's lowest choice with the rest on High and look."
+    },
+    "fpsLimit": {
+      "unit": ["framePacer"],
+      "manual": "The unit test holds which refreshes are drawn. How the play feels at each limit on a real screen, and how warm the machine gets, no check says."
+    },
+    "bestOf": {
+      "unit": ["match"],
+      "e2e": ["drills"],
+      "manual": "Every run of the trace plays the default, one set. The end-to-end run plays the first set of a best of three; no check plays a best of five or a deciding set in the app. A person picks Best of 3 under Play, and sees \"best of 3\" in the title and the sets on the score line.",
+      "note": "The unit tests hold that the match is as long as the length picked, and, in matchScore, what each length means: how many sets win it and which set is the deciding one."
+    },
+    "perfMonitor": {
+      "unit": ["frameStats", "settings"],
+      "manual": "The unit tests hold the numbers. No check reads them on a real screen: compare the frame rate with the browser's own, and see that the monitor covers nothing you play by."
     }
   },
   "graphics": {
@@ -737,17 +749,14 @@
     },
     "HIT_FORM": {
       "unit": ["hitMotion", "hitRunUp"],
-      "skill": ["spike-drill", "mini-rally"],
       "note": "Drawn only: the trace plays the same with it. Whether the hits look like people hitting is for a person to say."
     },
     "HIT_STYLES": {
       "unit": ["hitMotion", "hitRunUp"],
-      "skill": ["spike-drill", "mini-rally"],
       "note": "Drawn only. Off film of the hitters they are named for; which ones stay is for a person to pick."
     },
     "SERVE_FORM": {
       "unit": ["serveForm"],
-      "skill": ["serve-drill", "mini-rally"],
       "note": "Drawn only: the trace plays the same with it. Whether the techniques look like people serving is for a person to say."
     },
     "FX": {

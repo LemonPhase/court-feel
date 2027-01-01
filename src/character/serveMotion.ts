@@ -9,7 +9,7 @@ import { BodyMotion, HIT, LEGS, OFF, RAD, ROW, through, TICK, TRUNK, type P2 } f
 /**
  * A serve as the body does it, from the ball in the hands to walking on into the court (`SERVE_FORM`).
  * The animator (athleteView.ts) asks where the feet, the trunk and the arms are; nothing here is read by
- * the play (docs/adr/0008).
+ * the play.
  *
  *  - The simulation has the serve's moments: the toss, the plant, the take-off, the hit, the landing. Every
  *    pose belongs to one of them (`ServeKey`), so a higher toss or a later hit stretches the serve and never

@@ -345,17 +345,33 @@ export type SetTier = 'high' | 'hut' | 'quick' | 'backQuick' | 'backQuickOpp' | 
  *   cover (recycled: about where `CONTACT.covered.easy` says a cover still controls a ball). Out on
  *   either side is a block-out; in on the blocker's side, a soft block.
  *
- * The AI blockers: their skill is how firm their hands are (`ai.firm`) and how far they turn the
- * outside hand in (`ai.turnIn`), at `AI.blockerSkill`, against anyone's attack. They press as far
- * as you do: pressing is a trade (over the net a falling spike is met higher, so a press touches
- * fewer high balls and stops more steep ones), and a blocker that pressed less than you would
- * touch more than you (measured: 52% of a sweep of attacks for an AI pressing three quarters as
- * far, 48% for you). Their hands are the same against your attack as against anyone's: a block is
- * never easier on a person (up to 0.2.0, against your attack they were 70% as firm, the outside
- * hand turned out and narrower, and barely set off your green set; no real blocker blocks like
- * that, and in a game between two people it gave each one's attack different physics). How hard
- * the AI is to beat belongs to its skill, its reads and its timing (`AI.blocking`), and a level
- * of play (#165) is where it is made easier.
+ * Shaping the block (#113, the player's: `shape`; src/game/blockShape.ts):
+ * - `speed`, `accel`: how fast the hands travel from one shape to another (m/s, m/s2): 0.4 m to the
+ *   side takes 0.21 s, side to side 0.34 s. An estimate: about what a quick aimed move of an arm that
+ *   far takes. The hands block from wherever they are on the way, so a late change is a late block.
+ * - `reach`: both hands to one side (m), and as far as the AI's late middle stretches
+ *   (`AI.middle.reach` is this number). The body leans that way from the hips with the arms
+ *   straight (about 16 degrees, 6 cm lower).
+ * - `spread`: each arm out from the shoulder in a Y (rad). The hands are then about two balls apart:
+ *   more net covered, and a hole in the middle a hitter can find.
+ * - `hide`: the hands pulled out of the way. They come back over the tape (all the press gone by
+ *   `back` of the way) as the elbows fold, and end `fold` of an arm's length from the shoulders, the
+ *   forearms up and the fingers no higher than the head. The elbows go forward where there is room
+ *   and out to the sides where there is not (a blocker's feet can be 22 cm from the net, and an upper
+ *   arm is 35 cm): they swing from `out[0]` to `out[1]` rad, keeping `room` m off the net's plane.
+ *   Turned down: leaning the chest back to make the room (it reads as falling over), and tipping the
+ *   arms back overhead (the hands stay high, where the ball goes). `firm`: a folded arm has nothing
+ *   behind it (the share of its firmness left).
+ *
+ * The AI blockers: their skill is their hands (`AI.blockHands`: how firm, how far the outside hand
+ * turns in, and below Pro how wide and how far over the net), which each team carries for its level
+ * (`tuningFor`, src/core/level.ts), against anyone's attack. A Pro presses as far as you do: pressing is a trade
+ * (over the net a falling spike is met higher, so a press touches fewer high balls and stops more
+ * steep ones), and a blocker that pressed less than you would touch more than you (measured: 52% of
+ * a sweep of attacks for an AI pressing three quarters as far, 48% for you). Their hands are the
+ * same against your attack as against anyone's: a block is never easier on a person.
+ * How hard the AI is to beat belongs to its skill, its reads and its timing (`AI.blocking`), and a
+ * level of play is where it is made easier.
  */
 export const BLOCK = {
   handWidth: 0.18,
@@ -414,6 +430,9 @@ export const BLOCK = {
    * Times: seeing a tip and turning the hands takes 0.3-0.4 s, a tip is 0.06-0.33 s from the fingers to the block, so
    * it is read off the arm that slows down (all-AI at Pro and College, a blocker up: pressed 0.05 s after the tip, 9 in 10 can be
    * hit down, 0.18 s after it 5 to 6 in 10, 0.3 s after it 1 in 15). Coaches teach the hands to stay sealed because of what a miss gives away.
+   * That price is on purpose: it has to be read, not pressed on every block (MatusGib, 2026-12-26). Turned down: a cooldown,
+   * which nobody can see on a court and which costs nothing in the jump where it matters, and slamming any ball, which
+   * would make the block's own timing pointless. The AI does not do it: its block and its defence of tips are balanced without it.
    */
   slam: {
     arm: 0.06,
@@ -1029,7 +1048,7 @@ export const CONTACT = {
   shankSpeed: [0.35, 0.6] as [number, number],
   shankTurn: 1.7,
   /**
-   * The first touch: serve receive, a free ball, a dig (src/game/firstTouch.ts, ADR 0017). A pass
+   * The first touch: serve receive, a free ball, a dig (src/game/firstTouch.ts). A pass
    * is aimed (the setter's target, or for an attack the dig target, `dig`), then varies the way a
    * real one does: by how hard the ball is to pass, how it was timed and the passer's skill, and
    * partly the way the ball itself comes off the arms. Research and the targets it is tuned to:
@@ -1121,7 +1140,7 @@ export const CONTACT = {
    * and never worse than semi-system (`AI.zones.semiMax`, inside the sidelines), with `cap.margin` m
    * to spare so the setter takes it inside the line wherever they meet it. One whose spread and
    * bounce would take it further is drawn again with `cap.shrink` of both, up to `cap.tries` times,
-   * then aimed with neither. Bent on purpose (ADR 0017): a real pro's perfectly timed platform
+   * then aimed with neither. Bent on purpose (src/game/firstTouch.ts says why): a real pro's perfectly timed platform
    * still shanks a 100 km/h serve now and then.
    *
    * The dig (`dig`): an attack is dug at a target of its own, not the setter's spot: high (`apex`),

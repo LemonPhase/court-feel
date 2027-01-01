@@ -9,6 +9,18 @@ import type { Athlete } from './athlete';
  * down on the other side. The team it falls to has its three hits (9.1.2.2); out, it is the fault of
  * the team across the net from where it lands. Away from the net there is nobody to push against:
  * the hand carries the ball, a lift (9.2.2, 9.3.3). Pure functions, for you and the AI.
+ *
+ * Everywhere else a ball leaves the hand at the moment it is touched: this is the one exception, and
+ * the rules make the same one. So the same press away from the net (`CONTACT.joust.net`) is drawn the
+ * same way and called a lift. Turned down: ignoring the press there, which leaves a player wondering
+ * what they did wrong, and turning it into a tip, which hands out a free shot for the wrong decision.
+ *
+ * Who wins leans on the push: its timing first (hands that waited for the ball have little left to
+ * push with, as coaches teach), then how high and how square they are. The better push wins most of the
+ * time, not always. Near a sideline, looking out past it wipes the ball off their hands.
+ *
+ * It takes two to hold a ball: a blocker who hides their hands leaves the other carrying it alone, and
+ * that is a lift too (MatusGib, 2026-12-26). A tip never holds the ball, however it is timed.
  */
 
 /** how the hands go to it: one arm (an arm already drawn, or a ball out to the side), both, or both and then swept along the net */

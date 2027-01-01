@@ -26,7 +26,13 @@ export interface Release {
   fixed?: string[];
 }
 
-/** newest first. A release bumps package.json's version and writes its entry here (a test checks). */
+/**
+ * newest first. A release bumps package.json's version and writes its entry here (a test checks).
+ * Notes for the next version are written here on `main` ahead of the release and stay hidden until
+ * package.json's `version` reaches them. To see them early, bump the version in your checkout only,
+ * before starting the dev server (vite reads it at start): `npm version <x.y.z> --no-git-tag-version`,
+ * and `git checkout package.json package-lock.json` when done. Never commit the bump.
+ */
 export const RELEASES: readonly Release[] = [
   {
     version: '0.3.0',

@@ -43,7 +43,7 @@ export { FEET_OFF_NET } from './netLimits';
 /**
  * A serve about to be tossed, or on its way, as the picture needs it (src/character/serveMotion.ts): the ball is in
  * this player's hands. Said again every step it is true (`at`), so nothing has to take it back. Nothing in the play
- * reads it (docs/adr/0008).
+ * reads it.
  */
 export interface ServeCue {
   kind: ServeKind;
@@ -265,8 +265,8 @@ export class Athlete {
   team: 0 | 1;
   isUser = false;
   /**
-   * how this player plays when the AI plays them: its team's tuning (a level's numbers, `tuningFor`;
-   * docs/adr/0018). Every AI decision about this player reads it, never `AI` itself. Pro by default.
+   * how this player plays when the AI plays them: its team's tuning (a level's numbers, `tuningFor`,
+   * src/core/level.ts). Every AI decision about this player reads it, never `AI` itself. Pro by default.
    * Set it before the player's brains are made (`TeamAI.add` does): they take some numbers from it
    * as they are made (a hitter's skill and tip, a setter's accuracy, a blocker's skill, the reads'
    * reaction times, the scout) and read the rest as they play, so a tuning changed later would only

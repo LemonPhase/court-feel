@@ -8,7 +8,7 @@ import type { PassFoot, PassPose } from './passMotion';
 
 /**
  * A dig that is not on the platform, and how a defender goes out of any hard one, as the body shows
- * them (`CHARACTER.dig`). Pure, like passMotion.ts, which asks: only what is drawn (docs/adr/0008). Which way
+ * them (`CHARACTER.dig`). Pure, like passMotion.ts, which asks: only what is drawn. Which way
  * a ball is dug, and whether the digger goes down, is the simulation's (digForm.ts).
  *
  * Two things live here:

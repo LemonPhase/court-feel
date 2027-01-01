@@ -61,7 +61,7 @@ export const HIT_DEFAULTS: Record<HitRole, Record<Hand, string>> = {
 };
 
 /**
- * What every spike has in common; the techniques are in `HIT_STYLES`. Drawn only (docs/adr/0008): the simulation says
+ * What every spike has in common; the techniques are in `HIT_STYLES`. Drawn only: the simulation says
  * when the run starts, the feet plant and leave the floor and the ball is hit, and where the body is; nothing here is read back.
  *
  * Angles, lengths and the rows are as in `SERVE_FORM`: trunk [hips turned, shoulders on them, arch, side bend,

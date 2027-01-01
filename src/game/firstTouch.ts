@@ -5,7 +5,7 @@ import type { BallPredictor } from '../physics/predict';
 import type { Grade, PassForm } from './athlete';
 
 // The first touch: how hard a ball is to pass, how a pass spreads from its aim, how the ball itself
-// comes off the arms (`CONTACT.firstTouch`, docs/adr/0017). The contact system reads the ball and
+// comes off the arms (`CONTACT.firstTouch`). The contact system reads the ball and
 // the passer into a `FirstTouchRead` and plays the pass with these; nothing here keeps state, and
 // every draw comes from the dice it is given (the simulation's seeded stream).
 //

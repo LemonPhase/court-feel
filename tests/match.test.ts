@@ -13,6 +13,14 @@ import type { SetterRead } from '../src/ai/team';
 import { solveApex } from '../src/physics/solve';
 import { headlessGame } from './headlessGame';
 
+// A match by the rules (this file, tests/matchScore.test.ts and tests/rotation.test.ts). The other
+// two hold the rules with no court at all: what wins a set and a match, who serves, when the teams
+// change ends, who is at which place after each rotation, who the libero is on for, and that every
+// serve-receive formation and the serving line-up are in rotational order. This one plays the Match
+// in the headless game: the seating in every rotation, the player's own serve and its eight seconds,
+// the back row's faults, a set's end and the change of ends. It awards points to get to a set's end;
+// no check plays a whole set by rallies (tests/verification.map.json says what a person looks at).
+
 type Side = 1 | -1;
 const SLOTS: Slot[] = ['S', 'OH1', 'MB', 'OPP', 'OH2', 'L'];
 
