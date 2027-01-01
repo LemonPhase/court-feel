@@ -68,7 +68,9 @@ describe('a league against your team (all-AI Mini Rally, 900 s a level, your slo
   });
 
   it('a Rec hitter who cannot hit a ball sets it back over with the hands, and somebody plays it', () => {
-    expect(rec.theirs.setOvers + rec.yours.setOvers).toBeGreaterThan(0);
-    expect(rec.theirs.setOverDrops + rec.yours.setOverDrops).toBe(0);
-  });
+    // (on the hour: 14 of them in it, and a seed has 0 to 8, 2027-01-01)
+    const recHour = hour(rec);
+    expect(recHour.theirs.setOvers + recHour.yours.setOvers).toBeGreaterThan(0);
+    expect(recHour.theirs.setOverDrops + recHour.yours.setOverDrops).toBe(0);
+  }, 300_000);
 });

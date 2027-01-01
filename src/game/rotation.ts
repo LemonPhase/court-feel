@@ -1,4 +1,4 @@
-import { MATCH, type PositionId } from '../config';
+import { COURT, MATCH, type PositionId } from '../config';
 
 /**
  * The six jobs on a team's side of the court, as the team's coordinator hands them out
@@ -78,7 +78,7 @@ export class Rotation {
 
   /**
    * The setter is at 1, so the opposite is at left front (4) and the outside at right front (2). In
-   * serve receive each hits the first ball from the pin it stands at, the opposite from the left
+   * serve receive each plays the pin it stands at for that rally, the opposite on the left
    * (`TeamAI.pinsSwapped`; `MATCH.receive` says why, and what was turned down).
    */
   get oppositeLeft(): boolean {
@@ -184,11 +184,34 @@ export function wrongSide(
   spots: Record<CourtPos, Spot>,
   slack: number,
 ): { other: CourtPos; was: Beside; keep: Beside } | null {
-  const me = spots[pos];
-  for (const n of neighbours(pos)) {
-    const o = spots[n.other];
-    const past = n.keep === 'in front of' ? me.z - o.z : n.keep === 'behind' ? o.z - me.z : n.keep === 'right of' ? o.x - me.x : me.x - o.x;
-    if (past > slack) return { other: n.other, was: ACROSS[n.keep], keep: n.keep };
-  }
+  for (const n of neighbours(pos))
+    if (past(n.keep, spots[pos], spots[n.other]) > slack) return { other: n.other, was: ACROSS[n.keep], keep: n.keep };
   return null;
+}
+
+/** how far (m) a player at `me`, who must stay `keep` the one at `o`, is past them (below 0: still in order) */
+export function past(keep: Beside, me: Spot, o: Spot): number {
+  return keep === 'in front of' ? me.z - o.z : keep === 'behind' ? o.z - me.z : keep === 'right of' ? o.x - me.x : me.x - o.x;
+}
+
+/** the middle of each place, 1 to 6: a third of the court wide, the front three between the net and the 3 m line, the back three behind it */
+export const PLACE_SPOTS: Record<CourtPos, Spot> = Object.fromEntries(
+  [FRONT, BACK].flatMap((row, back) =>
+    row.map((p, i) => [
+      p,
+      { x: ((i - 1) * COURT.width) / FRONT.length, z: back ? (COURT.attackLine + COURT.halfLength) / 2 : COURT.attackLine / 2 },
+    ]),
+  ),
+);
+
+/** your team's rotation as the map and the floor lines show it (`Match.rotationView`) */
+export interface RotationView {
+  /** the six on the court, where they are or are to stand (m, `x` to the right, `z` from the net) */
+  players: { pos: CourtPos; role: PositionId; x: number; z: number; you: boolean }[];
+  /** the ones you must stay in order with at their serve, and whether you are; none on our serve or while you are off */
+  links: { to: CourtPos; keep: Beside; ok: boolean }[];
+  /** out of order now costs the point if you stay there */
+  counts: boolean;
+  /** we serve: the order is not asked of us (FIVB 7.4, 2025-2028) */
+  serving: boolean;
 }

@@ -4,7 +4,7 @@ import { serveFrom, serveKind } from '../../ai/server';
 import { giveWay, type Mate } from '../../ai/giveWay';
 import { SLOTS, type TeamAI } from '../../ai/team';
 import { kbd } from '../../core/kbd';
-import { yawFromDir } from '../../core/mathx';
+import { clamp, yawFromDir } from '../../core/mathx';
 import { Athlete } from '../athlete';
 import type { Brain } from '../brains';
 import type { ContactEvent } from '../contact';
@@ -13,6 +13,7 @@ import { MatchTally, type MatchReport, type MatchStats } from '../matchStats';
 import { D_PLAYS, SETTER_PLAYS, type SetPlay } from '../plays';
 import {
   neighbours,
+  past,
   PLACES,
   Rotation,
   SERVICE_ORDER,
@@ -21,6 +22,7 @@ import {
   type Beside,
   type CourtPos,
   type Member,
+  type RotationView,
   type Slot,
 } from '../rotation';
 import type { RouteView } from '../routes';
@@ -67,6 +69,8 @@ class Off implements Brain {
   step(): void {
     const a = this.athlete;
     const B = AI.between;
+    // off the court no ball is theirs: what they had their arms out for is over
+    if (a.state === 'ground' && a.action && !a.action.resolved) a.endAction();
     const near = Math.hypot(this.at.x - a.pos.x, this.at.z - a.pos.z) <= B.turn;
     moveTo(a, this.at.x, this.at.z, { face: near ? this.at.yaw : undefined, arrive: B.arrive, sprintDist: Infinity, urgency: B.jog });
     // (all of the room is theirs: they have a place to be for the whistle, the one going off has none)
@@ -120,15 +124,12 @@ export class Match extends MiniRally {
   private topSaid: string | null = null;
   /** `TeamAI.pinsSwapped` as your routes and our hitters were last bound for it (`step` binds them again when it changes) */
   private pinsSeen = false;
-  /** your call for each set of routes while you stay in one place (`routesNow`), and the rotation (`Rotation.turns`) it is for */
+  /** your last call for each set of routes: the left pin's, the right pin's, the pipe's, the D's, the quicks (`routesNow`) */
   private callsByPin = new Map<readonly SetPlay[], number>();
-  private callsTurn = -1;
   /** the next serve was last said to be yours (`sayTop`) */
   private serveSaid = false;
   /** the passers' call of their jump serve is up (`sayJump`) */
   private jumpUp = false;
-  /** the switch has been called and is over for this rally: you got to your side, or the ball came back to ours (`switchCall`) */
-  private switchDone = false;
   /**
    * The receivers may leave their rotational order as the server tosses, not only as the serve is
    * hit: the 2026 trial rule (`MATCH.freeAtToss`, which says why it is on). Read as the teams are
@@ -232,12 +233,12 @@ export class Match extends MiniRally {
   }
 
   /**
-   * Where the one off the court stands: in the free zone on the benches' side, between the attack
+   * Where the one off the court goes (`mine`: you, to watch from): in the free zone on the benches' side, between the attack
    * line and the end line. The benches are across the court from the referee's stand, which is a
    * place in the hall: after a change of ends that is the other side of the court as we count it.
    */
-  private benchSpot(side: Side): Spot & { yaw: number } {
-    const B = MATCH.cast.bench;
+  private benchSpot(side: Side, mine = false): Spot & { yaw: number } {
+    const B = mine ? MATCH.cast.yours : MATCH.cast.bench;
     return { x: -B.x * this.ends, z: B.z * side, yaw: yawFromDir(this.ends, 0) };
   }
 
@@ -257,7 +258,7 @@ export class Match extends MiniRally {
    * the side, the one who goes off to it. (It was done as the next ball was set up: the players
    * walked to the places of the rotation they had just left and were then put on the new ones, a
    * jump of 1.5 to 5 m. Play-test of #183, issue #186.) `put`: a new match, the one who is off
-   * stands at the side from the start.
+   * is out of sight from the start.
    */
   private seat(put = false): void {
     for (const side of SIDES) {
@@ -296,7 +297,10 @@ export class Match extends MiniRally {
     a.gaze = null;
     if (a.isUser) return;
     const at = this.benchSpot(side);
-    if (put) a.place(at.x, at.z, at.yaw);
+    if (put) {
+      a.place(at.x, at.z, at.yaw);
+      a.shown = 0;
+    }
     this.g.setBrain(a, new Off(a, at, () => this.squad(side).team.players.values()));
   }
 
@@ -356,19 +360,15 @@ export class Match extends MiniRally {
   private routesNow(): void {
     const g = this.g;
     const slot = this.userOff || g.autoUser ? null : this.home.slotOf(g.me);
-    // (by the pin you hit from: with the setter at 1 on their serve the opposite's first ball is the left pin's, `TeamAI.pinsSwapped`)
+    // (by the pin you hit from: with the setter at 1 on their serve the opposite plays the left pin, `TeamAI.pinsSwapped`)
     const key = slot ? this.home.keyOf(slot) : undefined;
     this.pinsSeen = this.home.pinsSwapped;
     const plays = !key ? null : key === 'OPP' && this.home.setterFront ? D_PLAYS : SETTER_PLAYS[key];
     if (plays !== this.plays) {
-      // Your call for each pin is kept while you stay in this place: the switch back to your own
-      // pin after the first ball is over, and to the other one on their next serve, is not a new
-      // rotation, and the route you called for it is still yours. A new place starts from its first.
-      const turn = this.squad(1).rot.turns;
-      if (turn !== this.callsTurn) {
-        this.callsByPin.clear();
-        this.callsTurn = turn;
-      } else if (this.plays) this.callsByPin.set(this.plays, this.callIdx);
+      // The call you like for each set of routes is kept for the match, round the back row and back to
+      // the net: a hitter has told their setter once what they want. (It was kept only while you
+      // stayed in one place, and every new place started from its first: MatusGib, 2027-01-01.)
+      if (this.plays) this.callsByPin.set(this.plays, this.callIdx);
       this.plays = plays;
       this.callIdx = (plays && this.callsByPin.get(plays)) ?? 0;
     }
@@ -400,16 +400,13 @@ export class Match extends MiniRally {
    *   standing out of order and it can still cost the point (`orderWarning`). Here, and not only
    *   on the hint line: that line is off unless the player turns it on (Settings, Key hints).
    * - the passers' call of their jump serve (the Mini Rally's: `sayJump`).
-   * - the switch back to your own side for the block, with the setter at 1 on their serve
-   *   (`switchCall`).
    * None of them waits for Key hints: they are calls about the play, not names of keys, as a
    * team-mate would shout them.
    */
   private sayTop(): void {
     const mine = this.userServing();
     const wrong = mine ? null : this.orderWarning();
-    const switching = this.switchCall();
-    const want = mine ? 'YOUR SERVE' : wrong ? `OUT OF ROTATION · get ${wrong.keep} ${wrong.who}` : this.jumpUp ? JUMP_CALL : switching;
+    const want = mine ? 'YOUR SERVE' : wrong ? `OUT OF ROTATION · get ${wrong.keep} ${wrong.who}` : this.jumpUp ? JUMP_CALL : null;
     if (want !== this.topSaid) {
       this.topSaid = want;
       this.g.hud.topCall(want);
@@ -417,46 +414,6 @@ export class Match extends MiniRally {
     if (mine === this.serveSaid) return;
     this.serveSaid = mine;
     this.updateScore();
-  }
-
-  /**
-   * Switch: with the setter at 1 on their serve you hit our first ball from the other pin
-   * (`TeamAI.pinsSwapped`), and once their team has played it (any touch but a block) the opposite
-   * goes back to block on the right and the outside at 2 on the left (coaching sources: after the
-   * attack "middles should transition to the middle, outsides to the left and the setter and
-   * opposite to the right-side"). The AI players cross; you are not moved (the assist helps your body, it never decides where you
-   * play), so you are told, as a team-mate would call it: up from the switch until you are on your
-   * side (`MATCH.switchCall.across` past the middle of the court), the rally ends, or the ball is
-   * played on our side again before you get there (a block of ours is part of the defence the call
-   * is for, and does not end it). From that touch the play is ours to attack, and the route strip
-   * and the run-up guide are already your own pin's: a call to block would be stale, so it is not
-   * said again in that rally. The owner's call (2026-12-27): keep the switch at every level, call
-   * it, do not move the player. Null: not called now.
-   */
-  private switchCall(): string | null {
-    const g = this.g;
-    const due =
-      !g.autoUser &&
-      !this.userOff &&
-      this.phase === 'live' &&
-      this.servingSide === -1 &&
-      this.rotation(1).oppositeLeft &&
-      !this.home.pinsSwapped;
-    if (!due) {
-      this.switchDone = false;
-      return null;
-    }
-    if (this.switchDone) return null;
-    // which way you go: the opposite to the right (+x, facing the net), the outside at 2 to the left
-    const slot = this.home.slotOf(g.me);
-    const to = slot === 'OPP' ? 1 : slot === 'OH1' ? -1 : 0;
-    if (!to) return null;
-    const lt = g.ball.lastTouch;
-    if ((lt?.side === 1 && lt.kind !== 'block') || g.me.pos.x * to >= MATCH.switchCall.across) {
-      this.switchDone = true;
-      return null;
-    }
-    return to > 0 ? 'Switch · block right' : 'Switch · block left';
   }
 
   /**
@@ -517,6 +474,30 @@ export class Match extends MiniRally {
   }
 
   /**
+   * Who stands where, and who you must stay in order with, from the end of a rally until the serve
+   * is hit (MatusGib, 2027-01-01: "some visual help for rotations also showing u when ur in and
+   * out of rotation"). You are where you are; your team-mates are at the places they are on
+   * their way to until the whistle, which is what you are measured against (`userOrder`).
+   */
+  rotationView(): RotationView | null {
+    if (this.g.autoUser || this.match.over || this.phase === 'live') return null;
+    const serving = this.servingSide === 1;
+    const rot = this.rotation(1);
+    const players = [...this.home.players].map(([slot, a]) => {
+      const you = a === this.g.me;
+      const at = you || this.phase === 'serve' ? a.pos : this.home.startSpot(serving ? 'defense' : 'receive', slot);
+      return { pos: rot.posOfSlot(slot), role: a.role, x: at.x, z: at.z, you };
+    });
+    const me = players.find((p) => p.you);
+    const at = (pos: CourtPos) => players.find((p) => p.pos === pos)!;
+    const links =
+      me && !serving
+        ? neighbours(me.pos).map((n) => ({ to: n.other, keep: n.keep, ok: past(n.keep, me, at(n.other)) <= MATCH.orderFault.slack }))
+        : [];
+    return { players, links, counts: links.length > 0 && this.orderCounts, serving };
+  }
+
+  /**
    * The receivers' order still counts: from the walk back to your place until the serve is hit, or
    * under the trial rule until their server has tossed (`freeAtToss`).
    */
@@ -566,7 +547,7 @@ export class Match extends MiniRally {
   override routes(): RouteView | null {
     if (this.userServing()) return null;
     const v = super.routes();
-    // the strip and its panel are the pin's you hit from: the left pin's for the opposite's first ball with the setter at 1 (`TeamAI.pinsSwapped`)
+    // the strip and its panel are the pin's you hit from: the left pin's for the opposite with the setter at 1 on their serve (`TeamAI.pinsSwapped`)
     const slot = v && this.home.pinsSwapped ? this.home.slotOf(this.g.me) : null;
     const key = slot ? this.home.keyOf(slot) : undefined;
     return v && (key === 'OH' || key === 'OPP') ? { ...v, position: key } : v;
@@ -602,7 +583,7 @@ export class Match extends MiniRally {
   }
 
   protected override userSpot(form: 'receive' | 'defense'): Spot {
-    if (this.userOff) return this.benchSpot(1);
+    if (this.userOff) return this.benchSpot(1, true);
     return this.userServes ? this.serveStart() : super.userSpot(form);
   }
 
@@ -845,14 +826,29 @@ export class Match extends MiniRally {
     return back && fromFrontZone(a) ? 'BACK-ROW ATTACK' : null;
   }
 
+  /** the one of each team who is off goes out of sight once they are at the bench, and is there again as they come on (`MATCH.cast`) */
+  private showCast(dt: number): void {
+    for (const side of SIDES) {
+      const at = this.benchSpot(side);
+      const off = this.benched(side);
+      for (const a of Object.values(this.squad(side).who)) {
+        const gone = a === off && !a.isUser && Math.hypot(a.pos.x - at.x, a.pos.z - at.z) <= AI.between.arrive;
+        a.shown = clamp(a.shown + ((gone ? -1 : 1) * dt) / MATCH.cast.fade, 0, 1);
+      }
+    }
+  }
+
   override step(dt: number): void {
     const g = this.g;
+    this.showCast(dt);
     // the whistle waits until you are behind the line with the ball
     if (this.phase === 'prepare' && this.userServes && g.userReturning) this.t = 0;
     super.step(dt);
-    // our first ball off their serve is over, or the next serve is theirs: with the setter at 1 each
+    // the next serve is theirs, or the rally is over, or you went back to your usual side: with the setter at 1 each
     // pin's hitter is who stands there now (`TeamAI.pinsSwapped`), your routes and the setter's hitters with it
     if (this.home.pinsSwapped !== this.pinsSeen) {
+      if (this.pinsSeen && this.phase === 'live' && !g.autoUser)
+        g.hud.message(`Switched · you play the ${g.me.role === 'OPP' ? 'right' : 'left'} again`, MATCH.say.place);
       this.bindHitters();
       this.routesNow();
     }

@@ -428,6 +428,9 @@ export class TouchControls {
   private wheel: WheelFingers;
   /** the panel a finger scrolls and taps (the route panel; the app hands it over) */
   sheet: TouchSheet | null = null;
+  /** the rotation map (the app hands it over): a tap on it is M. A finger that moves off it is the stick's as ever */
+  map: { at(x: number, y: number): boolean } | null = null;
+  private mapTap: { id: number; x: number; y: number } | null = null;
   /** fingers on that panel */
   private sheetFingers = new SheetFingers(() => this.sheet);
   /** fingers that skipped a replay */
@@ -615,6 +618,7 @@ export class TouchControls {
     // and a touch off it closes it the same way. C comes first in the game's frame, so a hitter chip picks its hitter:
     // with the wheel left open its number was taken for a play's
     if (!this.g.fx.replaying && this.wheel.closes(at)) this.pressC();
+    this.mapTap = !onButton && this.map?.at(e.clientX, e.clientY) ? { id: e.pointerId, x: e.clientX, y: e.clientY } : null;
     this.pad.begin(e.pointerId, e.clientX, e.clientY, performance.now());
     if (this.pad.pointers.get(e.pointerId)?.button === 'play') this.wheel.holdPlay(e.pointerId, e.clientX, e.clientY);
   }
@@ -650,6 +654,14 @@ export class TouchControls {
         this.g.input.up(`Digit${r + 1}`);
       }
       return;
+    }
+    const tap = this.mapTap;
+    if (tap?.id === e.pointerId) {
+      this.mapTap = null;
+      if (e.type !== 'pointercancel' && Math.hypot(e.clientX - tap.x, e.clientY - tap.y) <= TOUCH.lookDeadZone) {
+        this.g.input.down('KeyM');
+        this.g.input.up('KeyM');
+      }
     }
     const onWheel = this.wheel.has(e.pointerId);
     // let go on a play: its number, through Input like every control (a cancelled touch calls nothing)

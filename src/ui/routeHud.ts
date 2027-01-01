@@ -1,6 +1,6 @@
 import { COURT } from '../config';
 import { callCss } from '../game/callRuns';
-import { needsGoodPass, SETTER_PLAYS, SETTER_SPOT, type SetPlay } from '../game/plays';
+import { D_PLAYS, needsGoodPass, SETTER_PLAYS, SETTER_SPOT, type SetPlay } from '../game/plays';
 import { routeKey, routeLine, routeTempo, type RouteTempo, type RouteView, type TeamPlayView } from '../game/routes';
 import { SETTER_KEYS } from '../game/setterCalls';
 
@@ -214,7 +214,8 @@ export class RouteHud {
     if (v.play) {
       for (const k of SETTER_KEYS) {
         if (k === v.position) continue;
-        const p = SETTER_PLAYS[k].find((o) => o.short === v.play!.calls[k]);
+        // (the opposite in the back row, the setter in the front: the D)
+        const p = [...SETTER_PLAYS[k], ...(k === 'OPP' ? D_PLAYS : [])].find((o) => o.short === v.play!.calls[k]);
         if (!p) continue;
         const r = routeLine(p);
         const c = callCss(k);

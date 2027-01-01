@@ -1,4 +1,5 @@
 import { describe, expect, it } from 'vitest';
+import { AI } from '../src/config';
 import { scene } from './scene';
 
 // A setter who puts the hands up sets the ball. One who will not be under it in time never puts them up: they stay low and run it
@@ -49,5 +50,23 @@ describe("an AI setter's hands", () => {
     // (of these 96 passes, a team-mate takes the ones the setter calls HELP on)
     expect(all.filter(({ p }) => p.set).length).toBeGreaterThanOrEqual(SET);
     expect(all.filter(({ p }) => !p.set && p.then).length).toBeGreaterThan(3);
+  });
+
+  it('come down when a team-mate takes the ball off them: nobody stands with the hands up for a ball that is gone', () => {
+    const s = scene({ seed: 4, dice: { roll: 0.5 } });
+    const team = s.team(1, {});
+    s.team(-1, {});
+    s.place(team, 'offense');
+    const S = team.players.get('S')!;
+    const by = team.players.get('OH2')!;
+    const taker = team.players.get('OH1')!;
+    s.send({ from: { x: by.pos.x, y: 0.8, z: by.pos.z }, to: { x: 1, y: 0.11, z: 1 }, apex: 4.5 }, { athlete: by, kind: 'dig', side: 1 });
+    s.run(3, () => S.action?.kind === 'set');
+    expect(S.action?.kind).toBe('set');
+    const b = s.sim.ball.pos;
+    s.send({ from: { x: b.x, y: b.y, z: b.z }, to: { x: -4, y: 0.11, z: 2 }, apex: 6 }, { athlete: taker, kind: 'set', side: 1 });
+    s.run(AI.passDrop + 0.2);
+    expect(S.action).toBeNull();
+    expect(S.reachUp).toBe(0);
   });
 });

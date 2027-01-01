@@ -114,6 +114,7 @@ export class UserActions {
     const g = this.g;
     const me = g.me;
     if (me.state === 'dive') return false;
+    if (g.contact.hasServe(me)) return true;
     // the left button is down too, or has just been tapped: a joust
     const arm = me.action;
     // (hands that have gone down after a tip do not come up again in the same jump)
@@ -164,6 +165,7 @@ export class UserActions {
     const me = g.me;
     // (a hurdle over the boards is not refused: the ball may be played in the air over them, PLAYER.hurdle)
     if (me.state === 'air' || me.state === 'load') return false;
+    if (g.contact.hasServe(me)) return true;
     // (on the floor a press is dropped, not buffered: pressed again and again, it would be the next double press)
     if (me.state === 'dive') return true;
     const double = g.user.realTime - this.passAt <= TIMING.doublePress;

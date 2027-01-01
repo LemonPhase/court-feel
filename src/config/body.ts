@@ -198,6 +198,12 @@ export const PLAYER = {
   setJump: { height: 0.7, near: 0.35, maxDrift: 1.5, late: 0.05 },
   landRecover: 0.2,
   /**
+   * The longest (s) anyone stands on the floor with the platform out, the hands up to set or a block up for a ball that never
+   * comes, and nobody holding the button: then the arms come down by themselves, yours too. Longer than any ball is in the air
+   * towards the one who waits for it. The brains drop theirs much sooner (`AI.passDrop`); this is for every case they miss.
+   */
+  poseHold: 3,
+  /**
    * Out of a forearm pass, yours and the AI's: the legs are bent, the weight is on both feet and the eyes
    * are on the ball, so nobody is off in the same step. For `still` s after the touch the feet stay (a run is
    * only slowed, by `brake` m/s²), then they pick up speed, all of it by `by` s: a walk first, then a run. Two

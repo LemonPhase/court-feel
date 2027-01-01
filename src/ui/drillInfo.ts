@@ -205,7 +205,7 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
       { k: 'Space  Right mouse', a: 'Jump; block at the net (front row only), set off it' },
       {
         k: '1 to 5  C',
-        a: 'Call your route: the pipe or the D in the back row; with the setter at 1 on their serve, the pin you stand at for the first ball',
+        a: 'Call your route: the pipe or the D in the back row; with the setter at 1 on their serve, the pin you stand at',
         hitters: true,
       },
       {
@@ -232,6 +232,7 @@ export const DRILL_INFO: Record<ModeId, DrillInfo> = {
       { k: 'OH  MB  OPP', a: 'Top left: tap the hitter you set. In the front row DUMP is yours', who: ['S', 'L'] },
       { k: 'HELP', a: "Top left: a team-mate takes the second ball when you can't get to it", who: ['S', 'L'] },
       { k: 'REWIND', a: 'Top right: up to 10 seconds back, at any time; play on from the moment you pick' },
+      { k: 'Map', a: 'Top left, between rallies: if you are in rotation. Tap it for the places, 1 to 6' },
     ],
   },
 };
@@ -302,6 +303,7 @@ export const ALL_CONTROLS: { kb: KeyGroup[]; touch: KeyGroup[] } = {
       title: 'Game',
       rows: [
         { k: 'V', a: 'First / third person' },
+        { k: 'M', a: 'Match, between rallies: the rotation map goes between where everyone stands and their places, 1 to 6' },
         {
           k: 'R',
           a: 'Replay your last attempt, misses included. Hold: the whole point (Mini Rally, Match). In a replay: change the view (S: slow-mo off and on)',

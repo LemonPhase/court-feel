@@ -22,7 +22,7 @@ import type { AthleteView } from '../character/athleteView';
  * that slows to it around the moments in `marks`: the whole point, like TV.
  */
 const POSE = 3 + BONE_ORDER.length * 4; // hips position, bone quats
-const PER_ATHLETE = 4 + POSE; // root xyz + yaw, the pose
+const PER_ATHLETE = 5 + POSE; // root xyz + yaw, how much of them is drawn, the pose
 /** frames a second the buffer is sized for: the most `record` keeps (one every 1/RECORD_FPS s), so `seconds` holds on any display */
 const RECORD_FPS = 70;
 
@@ -203,6 +203,7 @@ export class Replay {
       this.data[o++] = r.position.y;
       this.data[o++] = r.position.z;
       this.data[o++] = r.rotation.y;
+      this.data[o++] = v.shown;
       writePose(v.rig, this.data, o);
       o += POSE;
     }
@@ -367,7 +368,8 @@ export class Replay {
       v.root.position.set(this.lerp(d[oa], d[ob], u), this.lerp(d[oa + 1], d[ob + 1], u), this.lerp(d[oa + 2], d[ob + 2], u));
       // (the short way round: the team facing +z stands on the seam of the angles, and span right round between two frames of it)
       v.root.rotation.y = angleLerp(d[oa + 3], d[ob + 3], u);
-      readPose(v.rig, d, oa + 4, ob + 4, u);
+      v.shown = this.lerp(d[oa + 4], d[ob + 4], u);
+      readPose(v.rig, d, oa + 5, ob + 5, u);
       v.rig.bones.head.scale.setScalar(1);
       v.root.updateMatrixWorld(true);
       // hand flashes follow the replayed hands

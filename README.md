@@ -271,6 +271,7 @@ Settings → **Spike timing collar** turns it off (on by default).
 | E | Bump / pass / dig (press early so the platform is ready; hold it). Where the ball comes picks what you play it with: a float at head height is taken with the hands, a lower one on the platform, a hard one over the platform as an overhand dig. **Press it twice quickly to dive** for a ball you can't reach on your feet: you go the way you are moving (or straight ahead), further the faster you are running, and you are on the floor for a second and a half or more. A ball at the end of the arms' reach or just past it is a **pancake** by itself: one hand flat on the floor under it, the ball bounces off the back of it. A dive at a ball you don't get to goes out on that one hand too, and one that lands right beside the hand still pops up, but it was on the floor first: the point is lost. Aim assist turns the dive at the ball, up to 30° to either side, and holds back one that is a bit early until your hands get there with it. |
 | Q | Serve toss (Serve Drill and your serve in a Match; Free Play too). **Hold** it: the longer the hold, the higher the toss (and for a jump float or a jump serve, the further ahead, for a longer run-up), tossed when you let go (a tap is the lowest; the ring around the crosshair fills to the highest at 0.8 s). It is the toss of the serve you picked with 1 / 2 / 3. For a jump float or a jump serve the toss sets off the run-up and the jump under it: you hold and release Left mouse to hit. In the serve lessons, and with `?run=mine` in the address, the run is yours: run in (Shift + W) and jump (Space) |
 | V | Toggle first / third person instantly, any time (even mid-rally) |
+| M | Match, between rallies: the rotation map (top right) goes between where everyone stands now and the middle of their places, 1 to 6. It does nothing in a rally. On a phone: tap the map. |
 | R | Replay your last attempt in slow motion once the ball is dead: a clean contact, a poor one, a swing or a block that found no ball, or a ball that was yours and dropped untouched. **Hold** R (Mini Rally and Match) for the whole point, serve to ball down. In a replay R changes the view (TV, behind you, your eyes), V goes to your eyes and back and S turns slow-mo off (and on again: it stays as you left it); any other key skips it, and the game carries on where it was. |
 | X | Mini Rally and Match, at every level: rewind the rally, up to 10 seconds back, and play on from the moment you pick, at any time you like (in a rally, while the ball is dead, before a serve) and as often as you like: a counter in the corner says how many. The score goes back too (in a Match the sets, the rotation, the change of ends and your numbers on the end screen with it), and the same ball comes until you do something different. The play stops where you press it. Along the bottom lies the rally: the ball's height against the net, every touch on it, yours in gold. A and D (held; longer is faster) or a drag with the left button run it back and forward, Q and E go from touch to touch with a second of run-up. W watches it at the speed it happened, S in slow motion (¼×) and F fast (2×); the same key again pauses, and it goes on playing after you run it back or jump. Space plays on from there and X goes back to now, where the rally goes on at full speed as if you had never pressed it. Before it plays on there is a moment to get ready, with the keys you were holding then on the screen: hold them, and your run-up or your jump goes on as it was. While it waits the keys are the play's, and X still goes straight back to now. After your own mistake a small tip at the bottom reminds you (Settings, Controls: "Flashback tip"). On a phone: REWIND, top right; drag, tap the line, or tap ¼×, play or 2×. |
 | N | Reset / skip the current rep (Mini Rally and Match: re-serve; after a match: play another, on its end screen too) |
@@ -940,26 +941,39 @@ screen show them. Only your player uses them; AI players keep the defaults.
      ball). As the setter in the front row the
      dump (5) is yours, as in the Setter Drill, and their side reads it as
      it does there: see "The dump".
+   * **The rotation map and the lines on the floor.** From the end of a rally
+     until the serve is hit a small map of your side of the court is up in the
+     corner: the six, you in gold, and at their serve a line to each team-mate
+     you must stay in order with, green while you are and red and broken once
+     you are out. **M** (a tap on the map on a phone) goes between where everyone
+     stands now and the middle of their places, 1 to 6, and it is remembered;
+     in a rally M does nothing. The same lines are on the floor at Rec and
+     Club. Settings, Assists, Match: **Rotation map** and **Rotation lines on
+     the floor** (Rec and Club, every level, or off).
    * **The setter at 1, their serve.** The opposite is at left front and the
-     outside at right front, and nobody crosses the court for the first ball:
-     the opposite hits it from the left pin and the outside at 2 from the
-     right. As the opposite your routes (1 to 5), the route strip, the approach
-     assist and the run-up guide are the left pin's for that ball; as the
-     outside at 2 the right pin's. As the setter the call strip says who is
-     where: key 1 (the left pin) is the opposite's, key 3 the outside's. Once
-     their team has played that first ball the two change back, the
-     opposite to the right, the outside to the left, for the block and the
-     rest of the rally, and your routes with them. Nothing walks you there:
-     as the opposite **Switch · block right** goes up at the top of the
-     screen (as the outside at 2, **Switch · block left**) until you are
-     past the middle blocker on your side, the ball is played on our side
-     again or the rally ends. On your own serve, and in every other
-     rotation, each hits from their own pin.
+     outside at right front, and nobody crosses the court: until the rally is
+     over the opposite hits, blocks and defends on the left and the outside at
+     2 on the right. As the opposite your routes (1 to 5), the route strip, the
+     approach assist and the run-up guide are the left pin's for that rally; as
+     the outside at 2 the right pin's. As the setter the call strip says who is
+     where: key 1 (the left pin) is the opposite's, key 3 the outside's. You may
+     still go back yourself: once our first ball is over, cross to your usual
+     side before they set it and the other one changes with you
+     (**Switched · you play the right again**). On your own serve, and in every
+     other rotation, each hits from their own pin.
+   * **Runs without the set.** Off a good pass every hitter at the net runs in,
+     set or not, and pulls up at the plant when the ball goes to somebody else:
+     every time at Pro and College, less often and later at Club and Rec.
+   * **The AI setter in the front row** calls plays for the two at the net, the
+     pipe and the D, and now and then attacks on two: a dump with one hand over
+     the tape off a pass near the net, 1 in 20 such balls at Rec to 1 in 7 at
+     Pro. Their block learns a setter who does it, as it learns yours.
    * **The libero.** Seven a side: the libero plays the back row for whichever
      middle is there, never serves, never blocks and never attacks the ball
      above the net. A middle who rotates to 1 serves and stays on until the
      serve is lost; then the libero comes on for them, at a run, as the middle
-     walks off. The one who is off stands at the side of the court. As a middle you are off for those
+     walks off. The one who is off walks to the boards and is out of sight until they
+     come on again. As a middle you are off for those
      rotations and watch (your stick and buttons do nothing until you are back
      on); as the libero you are off only while a middle serves.
    * **Changing ends.** After every set, and at 8 in the deciding set, the
@@ -984,8 +998,7 @@ screen show them. Only your player uses them; AI players keep the defaults.
      again).
 
    What is not in it yet: time-outs and substitutions, a net touch or a
-   centre-line fault by a player (no mode calls those), the AI setter's dump
-   and its combination plays while it is in the front row, and the walk to the
+   centre-line fault by a player (no mode calls those), and the walk to the
    bench (the replacement is made between points, in one step).
 
 The HUD shows the timing grade, ball speed in km/h, your streak and a key hint.

@@ -112,8 +112,10 @@ export const AI = {
    * the pull request, rotation 1, ten runs of 24 serves with no such limit: of 32 sets to an
    * opposite still 2.4 m or more from where its run starts, none was hit (it never got to the
    * ball), and all 29 to one already running in were; at 3 m, 1 set of 53 was not hit.
+   * A setter who starts behind a passer goes up the outside of them, `beside` m off, aiming `ahead` m past them until
+   * it is level (`TeamAI.setterWay`).
    */
-  round: { wide: 1.5, behind: 1, beside: 1.1, reach: 0.9, set: 2 },
+  round: { wide: 1.5, behind: 1, beside: 1.1, reach: 0.9, set: 2, ahead: 2 },
   /**
    * Mini Rally defenders reading their set (the back row, the off-blocker peeling off the net and
    * the middle back stepping into a seam: `TeamPlayer.digging`) go to their read as fast as they
@@ -1104,8 +1106,14 @@ export const AI = {
    * Both feet of the plant come down first, `plant` s after it began: they are what stops the run. `up` s after it began
    * the hitter is upright again and, down to `still` m/s, gets on with the play (covers, transitions): professional men
    * walk on 0.5 to 0.6 s after the plant.
+   * `show`: how often a pin hitter still waiting for a high ball as our set goes to someone else runs in all the same, off
+   * a good pass, from within `from` m of where its run starts, setting off `after` s later than it would for its own ball.
+   * Everyone who could be set goes: that is what gives their block something to watch. (MatusGib, 2027-01-01: on Rec the
+   * opposite "goes to where you start the approach but does not approach and go back to block". Only the fast sets were run
+   * before the set, `tempo.share`, so Rec's pins never moved unless they were set, and Club's half of the time.) The
+   * lower the league, the fewer and the later. Our numbers.
    */
-  decoy: { read: 0.2, still: 0.5, plant: 0.13, up: 0.55 },
+  decoy: { read: 0.2, still: 0.5, plant: 0.13, up: 0.55, show: 1, after: 0, from: 1.5 },
   /**
    * Reading their free ball (#133): their second ball that was a set too, once seen (`AI.transition.read`
    * s after it), is called "FREE!" when nobody of theirs can attack it: it comes down to attack height
@@ -1315,6 +1323,16 @@ export const AI = {
    * with `share` (in the study's ratio it would be about 0.69).
    */
   tempo: { share: 1, semi: 0.59, flight: 0.95, fit: [0.65, 1.25] as [number, number] },
+  /**
+   * An AI setter in the front row attacks on two (`CONTACT.dump`, the player's own dump; MatusGib,
+   * 2027-01-01): off a pass in system that it takes within `off` m of the net, `share` of the time,
+   * made up as it reads the pass. Measured with every such ball dumped: against a middle who had seen none
+   * it was down 9 times in 11 at Rec, 11 in 18 at Club, 5 in 8 at College and 10 in 28 at Pro; against
+   * one who had (`middle.withSetter`) 4 in 44 over Rec, Club and Pro. So it is a threat that holds the
+   * middle more than a point, and rare: the better the league the more of them, a few a set at most.
+   * The shares are our own estimates: no count of setters' attacks was found. Never in the Mini Rally, whose setter is always in the back row.
+   */
+  dump: { share: 0.15, off: 1 },
   /**
    * Combination plays (COMBOS, the play wheel) run by an AI setter. On their free ball ("FREE!")
    * the setter calls one `free` of the time, and it runs off any pass in system. Before their serve
@@ -1721,6 +1739,8 @@ export const FACETS = {
     'quickWeight',
     'middleRoute',
     'tempo',
+    'decoy',
+    'dump',
     'pipe',
     'plays',
     'jumpSet',
@@ -1817,7 +1837,7 @@ export interface Level {
  *   quick anywhere, a triple block on a high ball; the server goes at your weakest passer, the setter
  *   isolates a hitter on a lower block, the block scouts you within a few balls, and a set to you
  *   misses as anyone's.
- * The AI setter never dumps: the Mini Rally's setter is always in the back row (no rotations yet, #3).
+ * The AI setter dumps in the front row of a match (`dump`), never in the Mini Rally: its setter is always in the back row.
  * Starting values; nobody who plays volleyball has played them yet.
  */
 export const LEVELS: Record<LevelId, Level> = {
@@ -1850,6 +1870,8 @@ export const LEVELS: Record<LevelId, Level> = {
         // the pipe only high balls)
         middleRoute: { one: 1, push: 0, shoot: 0, back: 0 },
         tempo: { share: 0, semi: 0 },
+        decoy: { show: 0.65, after: 0.2 },
+        dump: { share: 0.05 },
         pipe: { inSystem: 0.2, outOfSystem: 0 },
         plays: { free: 0, receive: 0 },
         jumpSet: false,
@@ -1926,6 +1948,8 @@ export const LEVELS: Record<LevelId, Level> = {
         setWeight: { outside: 2.5 },
         middleRoute: { one: 0.8, push: 0.1, shoot: 0.1, back: 0 },
         tempo: { share: 0.35, semi: 0.2 },
+        decoy: { show: 0.85, after: 0.1 },
+        dump: { share: 0.08 },
         pipe: { inSystem: 0.25, outOfSystem: 0 },
         plays: { free: 0.3, receive: 0 },
         jumpSet: false,
@@ -1983,6 +2007,7 @@ export const LEVELS: Record<LevelId, Level> = {
       // the middle a little less mixed than a pro's)
       set: {
         setToYou: 0.5,
+        dump: { share: 0.12 },
         tempo: { share: 0.86 },
         plays: { free: 0.6, receive: 0.25 },
         middleRoute: { one: 0.55, push: 0.15, shoot: 0.2, back: 0.1 },

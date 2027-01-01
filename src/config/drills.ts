@@ -498,10 +498,12 @@ export type BestOf = (typeof BEST_OF)[number];
  * - `serveClock`: the server has this long (s) after the whistle to hit the serve (12.4.4). It is
  *   yours too when you serve: past it the point is theirs.
  * - `cast.seed`: the kit seeds of your six team-mates, then of their seven, count up from here.
- *   `cast.bench`: where the one of the seven who is off the court stands (m: `x` out from the
- *   middle of the court on the benches' side, `z` from the net), in the free zone between the
- *   attack line and the end line, where the libero goes on and off (19.3.2.7). Their own guess of
- *   a spot: the hall draws no benches yet.
+ *   `cast.bench`: where the one of the seven who is off the court goes (m: `x` out from the
+ *   middle of the court on the benches' side, `z` from the net), by the boards, between the attack
+ *   line and the end line, where the libero goes on and off (19.3.2.7). There they are out of
+ *   sight, faded over `fade` s, until they come on again: nobody stands beside the court between
+ *   rallies or during one (MatusGib, 2027-01-01). `cast.yours`: where you watch from while you are
+ *   off: nearer, so the camera behind you is not in the boards. Their own guesses of a spot.
  * - `receive`: where each job stands for their serve, for each rotation (the number of turns the
  *   team has made, 0 to 5), in the team's own frame: `x` to the team's right, `z` from the net.
  *   Every one is in rotational order at the serve (7.4, the receiving team's rule:
@@ -511,15 +513,14 @@ export type BestOf = (typeof BEST_OF)[number];
  *   the coordinator stops them. The same three pass in each: the two outsides and the libero.
  *   They are the usual 5-1 serve-receive shapes from coaching diagrams, with these choices where
  *   teams differ: a back-row opposite stands deep, out of the passing (some teams pass with four);
- *   and with the setter at 1 (turn 0) nobody crosses the court for the first ball. The opposite is
+ *   and with the setter at 1 (turn 0) nobody crosses the court. The opposite is
  *   at 4 and hits it from the left pin, standing as near as the coordinator lets it to where a
  *   left-pin run starts (`LANES.OH`: 4.85 m out, 3.7 m off the net), and the outside at 2 passes on
  *   the right, in front of its setter, and hits from the right pin (`Rotation.oppositeLeft`,
  *   `TeamAI.pinsSwapped`); the back-row outside passes on the left, and the libero between it and
  *   the outside at 2, on the far side of the pipe's run from its hitter (`AI.pipe.clear`: in the
  *   middle, it crossed in front of the pipe hitter).
- *   Once that first attack is over the net the two are on their usual sides again, the opposite on
- *   the right. The owner's call (2026-12-17: "Opposite hits left"), from two coaching sources read
+ *   They stay there until the rally is over (`switchBack`). The owner's call (2026-12-17: "Opposite hits left"), from two coaching sources read
  *   only as search summaries (their pages could not be opened here): VolleyStation's guide to the
  *   rotations, that rotation 1 "is the only rotation with opposite attacks from zone number four",
  *   in which teams lose a lot of points; and Gold Medal Squared's rotation 1, "OP: Starts in Zone 4
@@ -607,16 +608,12 @@ export type BestOf = (typeof BEST_OF)[number];
  * - `say` (s): how long the lines stay up: the serve you picked, your place after a rotation, what
  *   a fault of the order was (a sentence to read: as long as a set's line), the end of a set and
  *   of the match.
- * - `switchCall`: the call along the top of the screen for the opposite and the outside at 2 once
- *   their team has played our first ball off their serve with the setter at 1 (`Switch · block
- *   right`, `Switch · block left`; `Match.switchCall`). Their AI team-mates cross for the block
- *   on their own (`TeamAI.pinsSwapped`); you are not moved, so you are told. `across` (m): how far
- *   past the middle of the court, along the net towards your own pin, you are on your side and the
- *   call goes: the edge of the right third of the net for the opposite (zone 2, on a court 9 m
- *   wide in three lanes of 3 m) and of the left third for the outside (zone 4). Past the middle
- *   blocker, halfway to the pin blocker's base 3 m out, where reading their set does the rest.
- *   Our own number, not measured. Not the middle of the court (0): the call would go while you
- *   still stood in front of the middle blocker, in no lane of your own.
+ * - `switchBack` (m): with the setter at 1 on their serve the opposite plays the left pin and the
+ *   outside at 2 the right one until the rally is over (`TeamAI.pinsSwapped`). You may go back to
+ *   your usual side yourself: this far past the middle of the court before they set the ball, and
+ *   the other one takes the side you left. The edge of the outside third of the net (zone 2 or 4,
+ *   on a court 9 m wide in three lanes of 3 m), so a step across to help in the middle is no
+ *   switch. Our own number, not measured.
  */
 export const MATCH = {
   set: { points: 25, decider: 15, lead: 2, changeAt: 8 },
@@ -624,10 +621,10 @@ export const MATCH = {
   rows: { front: [4, 3, 2], back: [5, 6, 1] },
   serveClock: 8,
   keepOrder: 0.3,
-  cast: { seed: 110, bench: { x: 6.9, z: 5.2 } },
+  cast: { seed: 110, bench: { x: 8.3, z: 5.2 }, yours: { x: 6.9, z: 5.2 }, fade: 0.4 },
   receive: [
     {
-      S: { x: 3.9, z: 7.2 },
+      S: { x: 4.2, z: 7.2 },
       OH1: { x: 3.3, z: 5.6 },
       MB: { x: -0.4, z: 1.3 },
       OPP: { x: -4.2, z: 3.7 },
@@ -635,10 +632,10 @@ export const MATCH = {
       L: { x: 1.3, z: 6.3 },
     },
     {
-      S: { x: 1.3, z: 2.4 },
+      S: { x: 0.9, z: 3 },
       OH1: { x: -2.9, z: 5.6 },
       MB: { x: 2.9, z: 1 },
-      OPP: { x: 0.9, z: 1.2 },
+      OPP: { x: 1.8, z: 2.3 },
       OH2: { x: 2.8, z: 6 },
       L: { x: -0.2, z: 6.3 },
     },
@@ -682,7 +679,7 @@ export const MATCH = {
   review: { minTouches: 6, offShare: 0.35 },
   crowd: { yourSet: 1.4, theirSet: 0.5, match: 1.6 },
   say: { serve: 1.6, place: 3, fault: 5, set: 5, match: 8 },
-  switchCall: { across: 1.5 },
+  switchBack: 1.5,
 } as const;
 
 /**
@@ -742,6 +739,15 @@ export const TUTORIAL = {
  * (`DrillHost.settings`), and it sees these and no others: the rest of `Settings` is the app's and
  * the display's. A setting a drill starts to read is moved here from `Settings`, which extends this.
  */
+/** what the rotation map shows (`DrillSettings.rotationMap`) */
+export type RotationMapView = 'live' | 'base' | 'off';
+export const ROTATION_MAP: readonly RotationMapView[] = ['live', 'base', 'off'];
+/** when the floor shows who you must stay in order with (`DrillSettings.rotationLines`) */
+export type RotationLines = 'auto' | 'on' | 'off';
+export const ROTATION_LINES: readonly RotationLines[] = ['auto', 'on', 'off'];
+/** the levels `auto` shows them at: the players who are still learning the rotations (MatusGib, 2027-01-01) */
+export const ROTATION_LINES_AT: readonly LevelId[] = ['rec', 'club'];
+
 export interface DrillSettings {
   /** your body jumps by itself to set a pass in system (the jump set; on by default). Off: the jump is yours (Space) */
   autoJumpSet: boolean;
@@ -757,6 +763,13 @@ export interface DrillSettings {
   runUpGuide: boolean;
   /** the view is from the player's eyes (the Serve drill aims its first look by it) */
   firstPerson: boolean;
+  /**
+   * the Match, between rallies: a small map of your side of the court says if you are in rotation, with
+   * everyone where they stand now (`live`) or on the middle of their place, 1 to 6 (`base`). M, or a tap on it, goes between the two
+   */
+  rotationMap: RotationMapView;
+  /** ...and lines on the floor from you to the ones you must stay in order with: at the levels they help most at (`ROTATION_LINES_AT`), at every level, or never */
+  rotationLines: RotationLines;
   /** the Match: how many sets it is played over (one, best of three, best of five) */
   bestOf: BestOf;
   /** the Mini Rally's level of play: the league both teams play in (LEVELS) */

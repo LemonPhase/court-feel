@@ -16,6 +16,58 @@ import { ownServe, serveRun } from './serveRun';
 /** the player's serve from where the Serve drill stands them, with a full run-up and a clean (or `sd` off) swing */
 const serve = (kind: ServeKind, sd = 0, back?: number) => serveRun({ kind, sd, user: { back } });
 
+describe("Free Play: the machine's ball is there to be played, behind the end line too", () => {
+  it.each(['pass', 'block'] as const)('the %s button works on it from 0.6 m behind the line', (button) => {
+    const h = headlessGame('free', 'L', 7);
+    const me = h.host.me;
+    (h.mode as unknown as { fire(): void }).fire();
+    h.frame();
+    expect(h.sim.ball.active).toBe(true);
+    me.place(0, COURT.halfLength + 0.6, 0);
+    h.seat.intent.pressed.push(button);
+    h.frame();
+    expect(me.action?.kind).toBe(button);
+  });
+});
+
+describe('a server has one toss and hits it', () => {
+  it('the set and pass buttons do nothing with the ball in your hand or under your own toss: a toss may only be served (FIVB 12.4)', () => {
+    for (const button of ['block', 'pass'] as const)
+      for (const kind of SERVE_KINDS) {
+        const h = headlessGame('serve', 'S', 7);
+        const me = h.host.me;
+        for (let f = 0; f < 600 && !h.host.contact.canToss(me); f++) h.frame();
+        (h.host as { serveKind: ServeKind }).serveKind = kind;
+        const press = (b: 'block' | 'pass' | 'toss') => {
+          h.seat.intent.pressed.push(b);
+          h.frame();
+          h.seat.intent.released.push(b);
+          h.frame();
+        };
+        press(button);
+        expect(me.action, `${button}, ball in hand`).toBeNull();
+        press('toss');
+        expect(h.host.contact.serving).toBe(me);
+        const ball = h.sim.ball;
+        let pressed = false;
+        const seen = new Set<string>();
+        for (let f = 0; f < 240 && h.host.contact.serving === me; f++) {
+          if (!pressed && ball.vel.y < 0 && ball.pos.y < 2.9) {
+            press(button);
+            pressed = true;
+          }
+          h.frame();
+          if (me.action) seen.add(me.action.kind);
+        }
+        expect(pressed, `${button} ${kind}`).toBe(true);
+        expect(
+          [...seen].filter((k) => k !== 'toss'),
+          `${button} ${kind}`,
+        ).toEqual([]);
+      }
+  });
+});
+
 describe("the player's three serves (keys 1-3)", () => {
   it('each one is faster off the hand and gives the passers less time than the one before', () => {
     const [float, jumpFloat, jump] = SERVE_KINDS.map((k) => serve(k));

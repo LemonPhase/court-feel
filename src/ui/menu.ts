@@ -33,6 +33,8 @@ import {
   type ServeKind,
   type Settings,
   type VenueId,
+  ROTATION_LINES,
+  ROTATION_MAP,
 } from '../config';
 import { yourHitStyle } from '../character/hitCast';
 import { BUILD, BUILD_LABEL } from '../core/build';
@@ -1893,6 +1895,22 @@ export class Menu {
           sw('Set arc and hitter marker', 'setArc', 'Who your set goes to: their call over the hitter, and the set as a dotted arc.'),
           sw('Hitter spots on the floor', 'hitterSpots', 'A ring on the floor where each hitter hits from.'),
           sw('Keep my pick', 'keepSetPick', 'The hitter you picked stays picked for the next ball. Off: each ball starts on the outside.'),
+        ]),
+        part('Match', [
+          seg(
+            'Rotation map',
+            ['Where they stand', 'Places 1 to 6', 'Off'],
+            () => ROTATION_MAP.indexOf(s.rotationMap),
+            (i) => (s.rotationMap = ROTATION_MAP[i]),
+            'Between rallies, a small map of your side of the court, and if you are in rotation. M, or a tap on it, goes between where everyone stands and their places.',
+          ),
+          seg(
+            'Rotation lines on the floor',
+            ['Rec and Club', 'Every level', 'Off'],
+            () => ROTATION_LINES.indexOf(s.rotationLines),
+            (i) => (s.rotationLines = ROTATION_LINES[i]),
+            'At their serve, a line to each team-mate you must stay in order with: green in rotation, red and broken when you are out.',
+          ),
         ]),
       ],
     );

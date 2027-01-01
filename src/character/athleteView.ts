@@ -506,8 +506,10 @@ export class AthleteView {
   }
 
   setOpacity(o: number): void {
-    this.rig.setOpacity(o);
+    this.rig.setOpacity(o * this.shown);
   }
+  /** how much of the player is there to draw (`Athlete.shown`, or as it was in the moment a replay shows) */
+  shown = 1;
 
   /** where a server's ball is drawn: in the hands before the toss, and a moment into it (null: where the simulation has it) */
   get heldBall(): { x: number; y: number; z: number } | null {

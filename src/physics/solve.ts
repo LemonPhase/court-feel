@@ -406,3 +406,15 @@ export function netClearance(p0: V3, v0: V3, w0: V3, float?: { knuckle: number; 
   }
   return null;
 }
+
+/**
+ * Up and over the net to `target` from under the tape: peaking at `apex`, or as much higher (`lift`: the
+ * step in m, and the most tries) as takes the ball's centre over the net plane at `netY` or more. The velocity goes into `out`.
+ */
+export function solveOver(p0: V3, target: V3, apex: number, netY: number, lift: readonly [number, number], w0: V3, out: V3): void {
+  for (let i = 0; i < lift[1]; i++) {
+    solveApex(p0, target, apex + i * lift[0], w0, out);
+    const c = netClearance(p0, out, w0);
+    if (!c || c.y >= netY) return;
+  }
+}

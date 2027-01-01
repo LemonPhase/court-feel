@@ -1,5 +1,5 @@
 import * as THREE from 'three';
-import { BALL, CONTACT, COURT, PLAYBOOK, PLAYER, TIMING, type AiTuning, type PositionId, type ServeKind } from '../config';
+import { BALL, CONTACT, COURT, MATCH, PLAYBOOK, PLAYER, TIMING, type AiTuning, type PositionId, type ServeKind } from '../config';
 import { clamp, dirFromYaw, lerp, Rng, wrapAngle, yawFromDir } from '../core/mathx';
 import type { V3 } from '../physics/ball';
 import { solveApex } from '../physics/solve';
@@ -48,7 +48,7 @@ import { Scout } from './scout';
 import { situationOf, type Situation } from './situation';
 import { BallRead, hitterContact, hitterSeenUp } from './read';
 import { ServerBrain } from './server';
-import { aiSetterRead, SetterBrain, TIGHT_TOUCH } from './setter';
+import { aiSetterRead, SetterBrain, TIGHT_TOUCH, type SetCall } from './setter';
 
 /** the six team slots: jobs, not people (the Mini Rally has no rotation; in a match a rotation changes who holds each: `TeamAI.seatAll`) */
 export type { Slot };
@@ -123,7 +123,7 @@ const FORM: Record<'receive' | 'defense' | 'offense', Record<Slot, Spot>> = {
 /** with the setter in the front row the setter and the opposite change places in defence: the setter blocks at right front, the opposite digs at right back */
 const SETTER_FRONT: Record<Slot, Slot> = { S: 'OPP', OPP: 'S', OH1: 'OH1', MB: 'MB', OH2: 'OH2', L: 'L' };
 
-/** with the setter at 1, on their serve, the opposite and the front-row outside attack from each other's pins (`TeamAI.pinsSwapped`) */
+/** with the setter at 1, on their serve, the opposite and the front-row outside play each other's pins for the rally (`TeamAI.pinsSwapped`) */
 const PIN_SWAP: Record<Slot, Slot> = { S: 'S', OH1: 'OPP', MB: 'MB', OPP: 'OH1', OH2: 'OH2', L: 'L' };
 
 /** where each job stands for a serve in a match's rotation, in the team's own frame (`x` to its right, `z` from the net) */
@@ -300,6 +300,7 @@ export class TeamPlayer implements Brain {
     this.setter.jumps = slot === 'S' && this.ai.jumpSet;
     this.setter.call = (g) => team.callSet(g, this.athlete);
     this.setter.onSet = (c) => team.onSet(c.hitter);
+    this.setter.dumps = () => team.meansToDump(athlete);
     const lane = this.ownLane();
     this.hitter = lane ? new HitterBrain(athlete, lane) : null;
     if (this.hitter) {
@@ -475,8 +476,10 @@ export class TeamPlayer implements Brain {
     // a platform put out for a ball this player is no longer sent to (someone else took it, it never
     // came, the rally is over) comes back in: nobody runs around in a passing crouch
     const open = a.action;
+    // (and a setter's hands, when a team-mate takes the ball off them: `SetterBrain` drops its own only while it is stepped)
     if (
-      open?.kind === 'pass' &&
+      open &&
+      (open.kind === 'pass' || open.kind === 'set') &&
       !open.resolved &&
       a.state !== 'dive' &&
       this.job !== 'receive' &&
@@ -485,6 +488,8 @@ export class TeamPlayer implements Brain {
       g.simTime - open.t0 > this.ai.passDrop
     )
       a.endAction();
+    // (back on the floor with no ball to set: the next jump is not a set's)
+    if (this.job !== 'set' && a.state === 'ground' && a.airIntent === 'set') a.airIntent = 'attack';
     // a passer stays on the pass until the ball is on its way: nobody plays a ball and is gone in the same step
     // (`PLAYER.afterPass`)
     if ((a.state === 'ground' || a.state === 'land') && a.outOfPass(g.simTime) <= 0) {
@@ -1176,6 +1181,14 @@ export class TeamAI {
   private playRng: Rng;
   /** the middle's quick off no play (`AI.middleRoute`): its own dice, and the touch it was drawn on */
   private routeRng: Rng;
+  /** the runs shown by hitters who are not set, and the dumps (`AI.decoy.show`, `AI.dump`): their own dice, so neither moves the others' */
+  private showRng: Rng;
+  /** the pass our front-row setter means to send over itself (`AI.dump`) */
+  private dumpFor: Touch | null = null;
+  /** `a` is that setter, and the ball now in flight is that pass */
+  meansToDump(a: Athlete): boolean {
+    return this.dumpFor !== null && this.dumpFor === this.g.ball.lastTouch && a === this.players.get('S');
+  }
   private routeFor: unknown = null;
   /** a play was considered for their free ball / before this serve (once each) */
   private freeRolled = false;
@@ -1233,6 +1246,7 @@ export class TeamAI {
   ) {
     this.playRng = new Rng(side === 1 ? ai.plays.seed.home : ai.plays.seed.away);
     this.routeRng = new Rng((side === 1 ? ai.plays.seed.home : ai.plays.seed.away) + 1);
+    this.showRng = new Rng((side === 1 ? ai.plays.seed.home : ai.plays.seed.away) + 2);
     this.scout = new Scout(ai);
   }
 
@@ -1279,27 +1293,41 @@ export class TeamAI {
     }
   }
 
-  /** the place a job has in defence: its own, but that the setter and the opposite change places when the setter is in the front row */
+  /** the place a job has in defence: its own, but that the setter and the opposite change places when the setter is in the front row, and the two pins while `pinsSwapped` */
   seatOf(slot: Slot): Slot {
-    return this.setterFront ? SETTER_FRONT[slot] : slot;
+    return this.setterFront ? SETTER_FRONT[slot] : this.hitsAs(slot);
   }
 
   /**
    * A match, their serve, the setter at 1 (`LineUp.oppositeLeft`): the opposite stands at left
-   * front and the outside at right front, and each hits the first ball from the pin it stands at,
-   * the opposite from the left. Nobody crosses the court for it (`MATCH.receive` says why, and
-   * what was turned down). Over once that first ball is over the net to them (`firstOver`): from
-   * then on the two are on their usual sides, for the block, the defence and the next attack, as
-   * teams switch once their first attack is gone. The defence was always theirs by job
-   * (`seatOf`), so they change sides as the cover of that attack ends; this says which pin each
-   * attacks from. A ball that comes back off their block is still ours to attack, from where we
-   * stand: no team switches with the ball on its own side.
+   * front and the outside at right front, and for that rally each plays the pin it stands at: it
+   * hits there, and blocks and defends there (`seatOf`), until the rally is over. Nobody crosses
+   * the court for the first ball (`MATCH.receive` says why), nor in the middle of a rally: a team
+   * changes back with the ball dead. (MatusGib, 2027-01-01: "in p1 you should stay after the first
+   * hit". Before, the two changed back once our first ball was over the net: LemonPhase's choice
+   * of 2026-12-17, and it sent two players 8 m along the net while the other team attacked.)
+   * You may still go back yourself: then the other one does too (`switchedBack`).
    */
   get pinsSwapped(): boolean {
-    return !!this.lineUp?.oppositeLeft && !this.serving && !this.firstOver;
+    return !!this.lineUp?.oppositeLeft && !this.serving && !this.switchedBack;
   }
   /** our first ball off their serve has been over the net to them: they have played it (any touch but a block). Reset as the point ends */
   private firstOver = false;
+  /**
+   * You, as the opposite or the outside at 2, went over to your usual side while they were building
+   * their attack (`MATCH.switchBack` past the middle): your partner takes the other one, for the rest of
+   * the rally. Seen off their pass or dig only: once the set is up each blocks where they are, and you over
+   * there may be closing a triple block or after a tip. Still there on their next pass, it counts then.
+   */
+  private switchedBack = false;
+  private seeSwitch(): void {
+    const u = this.user;
+    const to = this.userSlot === 'OPP' ? 1 : this.userSlot === 'OH1' ? -1 : 0;
+    const lt = this.g.ball.lastTouch;
+    if (!u || !to || !this.pinsSwapped || !this.firstOver || !this.live) return;
+    if (!lt || lt.side === this.side || (lt.kind !== 'pass' && lt.kind !== 'dig')) return;
+    if (u.pos.x * this.side * to >= MATCH.switchBack) this.switchedBack = true;
+  }
   /** `pinsSwapped` as the hitters' lanes were last set for it */
   private swappedWas = false;
 
@@ -1333,11 +1361,10 @@ export class TeamAI {
   /**
    * The jobs of our two front-row pin blockers, left then right: the outside, and the opposite, or
    * the setter when it is in the front row (`seatOf`: the opposite then digs at right back, and a
-   * back-row player never blocks, FIVB 14.6.2). By job, not by the pin each attacks from
-   * (`pinsSwapped`): we block from our defence's places.
+   * back-row player never blocks, FIVB 14.6.2). The other way round while `pinsSwapped`.
    */
   pinBlockers(): readonly [Slot, Slot] {
-    return ['OH1', this.seatOf('OPP')];
+    return [this.seatOf('OH1'), this.seatOf('OPP')];
   }
 
   frontRow(): Athlete[] {
@@ -1412,6 +1439,7 @@ export class TeamAI {
     this.tossed = null;
     this.freeCall = false;
     this.firstOver = false;
+    this.switchedBack = false;
     this.theirTouches = 0;
     this.earlyFor = null;
     this.rounding.clear();
@@ -1545,8 +1573,9 @@ export class TeamAI {
   /** the point is over and we serve the next one (or they do): the team walks to that formation */
   nextServe(serving: boolean): void {
     this.serving = serving;
-    // (a new first ball to come: with the setter at 1 on their serve, each to the pin it stands at, `pinsSwapped`)
+    // (a new rally to come: with the setter at 1 on their serve, each to the pin it stands at, `pinsSwapped`)
     this.firstOver = false;
+    this.switchedBack = false;
     // (the play is signalled once the teams are set up for it: `place` opens it again)
     this.receiveRolled = true;
   }
@@ -1581,21 +1610,27 @@ export class TeamAI {
    */
   private decidePlay(on: 'free' | 'receive'): void {
     const S = this.players.get('S');
-    // (the plays are written for three hitters at the net: with the setter in the front row none is called)
-    if (!this.playsOn || !S || S.isUser || this.play || this.setterFront) return;
+    if (!this.playsOn || !S || S.isUser || this.play) return;
     if (this.playRng.next() >= this.ai.plays[on]) return;
     const combo = this.pickFit();
     if (!combo) return;
     const calls = new SetterCalls();
+    calls.frontRow = this.setterFront;
     calls.setCombo(combo);
     this.play = { combo, on, state: 'signalled', calls, yields: new Set() };
     applyCalls(this.playHitters(), calls, false);
   }
 
-  /** a play from our pool that fits round your route (`playRng`), with your route in it; null: none fits */
+  /**
+   * A play from our pool that fits round your route (`playRng`), with your route in it; null: none
+   * fits. With the setter in the front row it is one for the two at the net, the D and the pipe: the
+   * outside behind or beside the quick, or the quick behind the setter (until 2027-01-01 none was called).
+   */
   private pickFit(): Combo | null {
     const you = this.userRoute();
     const fits = this.playPool()
+      .filter((c) => !this.setterFront || !c.needsOpp)
+      .map((c) => (this.setterFront ? { ...c, calls: { ...c.calls, OPP: D_PLAY.short } } : c))
       .map((c) => (you ? { ...c, calls: { ...c.calls, [you.key]: you.play.short } } : c))
       .filter((c) => !clashes(c.calls));
     if (!fits.length) return null;
@@ -1880,7 +1915,10 @@ export class TeamAI {
     // arms go up for a tight pass: the touch it really makes (aiSetterRead, as SetterBrain plays it)
     const yours = setter.isUser ? g.contact.setCatch(setter) : null;
     const brain = this.brains.get(setter)?.setter;
-    const ai = brain && !setter.isUser && setter.state === 'ground' ? aiSetterRead(setter, pred, g.simTime, brain.jumps) : null;
+    const ai =
+      brain && !setter.isUser && setter.state === 'ground'
+        ? aiSetterRead(setter, pred, g.simTime, brain.jumps, brain.dumps(), g.env.netTop)
+        : null;
     const t = yours && yours.feetY > 0 ? yours.t : ai ? ai.t : pred.descendThrough(setterTouchY(setter), g.simTime);
     if (t < 0) return null;
     pred.posAt(t, this.qp);
@@ -1973,6 +2011,17 @@ export class TeamAI {
       ...(bumps && !help ? { bumps } : {}),
     };
     this.calledOn = call === 'help' ? null : lt;
+    // the setter's own attack on two (`AI.dump`): made up now, so the body goes up for it
+    if (!r)
+      this.dumpFor =
+        this.setterFront &&
+        !setter.isUser &&
+        call === 'in' &&
+        offNet(at!, s) <= this.ai.dump.off &&
+        this.showRng.next() < this.ai.dump.share
+          ? lt
+          : null;
+    else if (call !== 'in') this.dumpFor = null;
     // a play running off a pass that looked good, and the setter calls it HIGH! or HELP!: the play is
     // off for this ball, and a hitter not yet running its called fast set waits for the high ball (one
     // already running cannot stop). Before, it stood at its start and set off on the fast set's time
@@ -2089,7 +2138,13 @@ export class TeamAI {
   }
 
   /** the setter's call: who gets the ball, and how hard the set is to put on the spot (`err`) */
-  callSet(g: AiHost, setter: Athlete): { target: V3; apex: number; hitter: Athlete | null; time?: number; err: number; far?: number } {
+  callSet(g: AiHost, setter: Athlete): SetCall & { err: number } {
+    // (the front row's alone, and only while the net is near enough to put it over: `dumpOption`)
+    if (this.setterFront && this.brains.get(setter)?.setter.dumps() && offNet(g.ball.pos, this.side) <= CONTACT.dump.maxOff) {
+      const D = CONTACT.dump;
+      const target = { x: D.short.x * this.side, y: BALL.radius, z: D.short.z * this.side };
+      return { target, apex: g.env.netTop + D.apexShort, hitter: null, err: 1, dump: true };
+    }
     const one = this.oneHandSet(g, setter);
     if (one) {
       // in system, whatever the last ball was (a called play's other hitters run on as decoys, as off any set to one of them)
@@ -2317,8 +2372,9 @@ export class TeamAI {
     const mb = them.players.get('MB');
     const m = mb && !mb.isUser ? them.brains.get(mb)?.blocker : null;
     const shows = m instanceof MiddleBlocker ? m.shows(pass) : 'read';
-    const leansTo: Slot | null = shows === 'quick' ? 'MB' : shows === 'outside' ? 'OH1' : shows === 'opposite' ? 'OPP' : null;
-    for (const o of options) if (o.slot === leansTo) o.w *= S.away;
+    // (it leans to a place at the net, whoever hits there: `pinsSwapped`)
+    const leansTo: PositionId | null = shows === 'quick' ? 'MB' : shows === 'outside' ? 'OH' : shows === 'opposite' ? 'OPP' : null;
+    for (const o of options) if (o.lane === leansTo) o.w *= S.away;
     if (S.isolate <= 0) return;
     // each hitter's attack reach over the block reach of the blocker across from where they hit
     const front = them.frontRow();
@@ -2372,7 +2428,7 @@ export class TeamAI {
     }
     // a way round the passers is for our first ball off their serve: once they have played the ball it is over (`wayRound`)
     if (lt.side !== this.side && lt.kind !== 'serve' && lt.kind !== 'feed') for (const w of this.rounding.values()) w.over = true;
-    // our first ball is over the net to them once they play it (not off their block: that one is still ours to attack, `pinsSwapped`)
+    // our first ball is over the net to them once they play it (not off their block: that one is still ours to attack, `seeSwitch`)
     if (lt.side !== this.side && lt.kind !== 'serve' && lt.kind !== 'feed' && lt.kind !== 'block') this.firstOver = true;
     // The cover is for the attack off the set it was made for (`cover`): it holds through that
     // attack and their block of it, and any other touch ends it. It was kept until the next set,
@@ -2399,6 +2455,23 @@ export class TeamAI {
         this.setFor = this.g.contact.lastSet?.hitter ?? null;
         this.setForTouch = lt;
       }
+      this.showRuns();
+    }
+  }
+
+  /**
+   * Our set has just gone up off a good pass (in system or semi-system): a pin it did not go to,
+   * waiting at the start of its run, runs in as it would for its own ball, and pulls up at the plant
+   * (`AI.decoy.show`). Its dice are its own (`showRng`).
+   */
+  private showRuns(): void {
+    const call = this.read?.call;
+    if (call !== 'in' && call !== 'semi') return;
+    for (const slot of ['OH1', 'OPP'] as const) {
+      if (slot === 'OPP' && this.setterFront) continue;
+      const a = this.attacker(slot);
+      const b = a && !a.isUser && a !== this.setFor ? this.brains.get(a) : null;
+      if (b?.hitter && b.job === 'attack' && this.showRng.next() < this.ai.decoy.show) b.hitter.showRun(this.g);
     }
   }
 
@@ -2678,6 +2751,7 @@ export class TeamAI {
     const ball = g.ball;
     const now = g.simTime;
     this.trackTouches();
+    this.seeSwitch();
     // the opposite and the outside at 2 on each other's pins, or back on their own: each hitter's lane follows (`pinsSwapped`)
     const swapped = this.pinsSwapped;
     if (swapped !== this.swappedWas) {
@@ -3327,11 +3401,38 @@ export class TeamAI {
     }
     this.serveSeen = true;
     const S = this.players.get('S');
-    if (S && S !== r) setJob(S, 'base', this.formSpot('offense', 'S'), true);
+    if (S && S !== r) setJob(S, 'base', this.setterWay(S), true);
     for (const slot of ['OH1', 'MB', 'OPP'] as const) {
       const a = this.players.get(slot);
       if (a && a !== r) setJob(a, 'attack', this.formSpot('offense', slot));
     }
+  }
+
+  /**
+   * Where our setter runs as it leaves its place for their serve: to the net, and from right back
+   * behind a passer (the setter at 1, the outside at 2 in front of it) first up the side line, past
+   * the outside of them, then in. Cutting inside takes it between two passers, across their eyes and
+   * into the ball (MatusGib, 2027-01-01: "the setter should go around the outside").
+   */
+  private setterWay(S: Athlete): Spot {
+    const m = this.setterPasses(S);
+    if (!m) return this.formSpot('offense', 'S');
+    const R = this.ai.round;
+    const s = this.side;
+    return { x: m.pos.x + Math.sign(this.lineUp!.receive.S.x) * R.beside * s, z: m.pos.z - R.ahead * s };
+  }
+
+  /** the passer our setter starts behind for their serve and has still to go by, if there is one (`setterWay`) */
+  private setterPasses(S: Athlete): Athlete | null {
+    const l = this.lineUp;
+    if (!l || this.serving) return null;
+    const from = l.receive.S;
+    for (const p of PASSERS) {
+      const at = l.receive[p];
+      const m = this.players.get(p);
+      if (m && at.z < from.z && Math.abs(at.x - from.x) <= this.ai.round.wide && S.pos.z * this.side > m.pos.z * this.side) return m;
+    }
+    return null;
   }
 
   /**
@@ -3352,7 +3453,7 @@ export class TeamAI {
    *
    * (It was built for the opposite with the setter at 1, stacked on the left with its run on the
    * right, as the issue #186 play-test asked. The owner turned that down: the opposite hits that
-   * first ball from the left, and nobody crosses (`MATCH.receive`, `pinsSwapped`).)
+   * ball from the left, and nobody crosses (`MATCH.receive`, `pinsSwapped`).)
    */
   wayRound(slot: Slot, a: Athlete, to: Spot): Spot | null {
     const R = this.ai.round;
@@ -3388,9 +3489,13 @@ export class TeamAI {
    * behind it, when the serve is not its own to pass and it would leave for its own run: by the
    * book both leave as the serve is hit, and the two met at 0.4 m, through each other (measured
    * with the opposite going round with the setter at 1, since turned down: `wayRound`). Where it
-   * waits, or null: nobody to let by.
+   * waits, or null: nobody to let by. So does the passer our setter goes up the outside of
+   * (`setterWay`): off to its pin at once, it stepped out into the setter's way.
    */
   letsRound(a: Athlete): Spot | null {
+    const S = this.players.get('S');
+    if (S && this.g.ball.lastTouch?.kind === 'serve' && this.brains.get(S)?.job === 'base' && this.setterPasses(S) === a)
+      return { x: a.pos.x, z: a.pos.z };
     for (const w of this.rounding.values()) if (!w.over && w.i <= 1 && w.passers[0]?.a === a) return { x: a.pos.x, z: a.pos.z };
     return null;
   }
@@ -3480,7 +3585,7 @@ export class TeamAI {
   private leaveEarly(setJob: SetJob): void {
     const r = this.receiver;
     const S = this.players.get('S');
-    if (S && S !== r) setJob(S, 'base', this.formSpot('offense', 'S'), true);
+    if (S && S !== r) setJob(S, 'base', this.setterWay(S), true);
     for (const slot of ['MB', 'OPP'] as const) {
       const a = this.players.get(slot);
       if (a && a !== r) setJob(a, 'attack', this.formSpot('offense', slot));
@@ -3798,7 +3903,7 @@ export class TeamAI {
     };
     const x = b.setRead.x(atk.x, now, atk.t) * s;
     const off = Math.abs(atk.z);
-    const wing = this.players.get(x >= 0 ? this.seatOf('OPP') : 'OH1');
+    const wing = this.players.get(this.seatOf(x >= 0 ? 'OPP' : 'OH1'));
     const middle = this.players.get('MB');
     const left = atk.t - now;
     if (attackKind(this.ai, x, off) !== 'pin' || !wing || !middle || left <= 0) return hold();

@@ -3,6 +3,8 @@ import {
   DEFAULT_SETTINGS,
   FPS_LIMIT_IDS,
   PERF_MONITOR_IDS,
+  ROTATION_LINES,
+  ROTATION_MAP,
   GRAPHICS_LEVEL_IDS,
   GRAPHICS_PRESETS,
   GRAPHICS_SECTION_IDS,
@@ -59,6 +61,8 @@ export const VALIDATED_KEYS: readonly (keyof Settings)[] = [
   'graphics',
   'fpsLimit',
   'bestOf',
+  'rotationLines',
+  'rotationMap',
   'perfMonitor',
 ];
 
@@ -134,6 +138,9 @@ export function sanitizeSettings(raw: unknown, defaults: Settings = DEFAULT_SETT
   if (isLevelId(src.level)) out.level = src.level;
   if (isVenueId(src.venue)) out.venue = src.venue;
   if (FPS_LIMIT_IDS.includes(src.fpsLimit as Settings['fpsLimit'])) out.fpsLimit = src.fpsLimit as Settings['fpsLimit'];
+  if (ROTATION_MAP.includes(src.rotationMap as Settings['rotationMap'])) out.rotationMap = src.rotationMap as Settings['rotationMap'];
+  if (ROTATION_LINES.includes(src.rotationLines as Settings['rotationLines']))
+    out.rotationLines = src.rotationLines as Settings['rotationLines'];
   if (BEST_OF.includes(src.bestOf as Settings['bestOf'])) out.bestOf = src.bestOf as Settings['bestOf'];
   if (PERF_MONITOR_IDS.includes(src.perfMonitor as Settings['perfMonitor'])) out.perfMonitor = src.perfMonitor as Settings['perfMonitor'];
   // Each switch does one thing (2026-11-18). A setting that used to come with another one keeps,
