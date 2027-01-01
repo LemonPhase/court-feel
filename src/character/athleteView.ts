@@ -398,8 +398,7 @@ export class AthleteView {
     const a = this.athlete;
     const H = this.H;
     // shoulder-width stance, hitting-side foot slightly back (ready position); setting, the right foot ahead
-    // (`low` under 0: a referee, standing tall with the feet under the hips)
-    const lat = s * 0.13 * H * (1 + Math.min(0, a.low));
+    const lat = s * 0.13 * H;
     const ready = s === a.hand ? -0.03 * H : 0.035 * H;
     const fwd = lerp(ready, (s > 0 ? 0.5 : -0.5) * CHARACTER.set.stagger * H, this.setStance);
     this.bodyToWorld(lat, 0, fwd, out);

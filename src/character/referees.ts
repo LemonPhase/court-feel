@@ -1,20 +1,16 @@
 import * as THREE from 'three';
 import { COURT, REFEREE } from '../config';
-import { clamp, clamp01, damp, lerp, rightFromYaw, yawFromDir } from '../core/mathx';
-import { Athlete } from '../game/athlete';
+import { clamp, lerp, rightFromYaw, wrapAngle, yawFromDir } from '../core/mathx';
 import type { GameEvents } from '../game/gameEvents';
-import { AthleteView } from './athleteView';
-import { FINGERS } from './hand';
-import { orientBone, twoBoneIK } from './ik';
-import { refereeKit } from './kits';
-import { refereeGear } from './refereeGear';
-import { callSequence, HANG, signalArms, type ArmPose, type HandName, type Show } from './refereeSignals';
+import { RefereeBody, type ArmWish, type Bearing } from './refereeBody';
+import { callSequence, onRail, signalArms, type ArmPose, type Show } from './refereeSignals';
+import type { Spot } from './refereeWalk';
 import { BONE_ORDER, type BodyLook } from './rig';
 
 /**
  * The two referees at the net. They only watch: the simulation says when they whistle and for what
  * (`GameEvents.serveWhistle`, `call`), and nothing they do is read back by the play (docs/adr/0008).
- * They are drawn by the athletes' own body and walk (`AthleteView`), with the arms of the signal on top.
+ * How they stand, walk and signal is their own (`RefereeBody`).
  */
 
 type Side = 1 | -1;
@@ -33,113 +29,11 @@ export interface RefereeWatch {
   netTop: number;
 }
 
-const UP = new THREE.Vector3(0, 1, 0);
 const _w = new THREE.Vector3();
-const _pole = new THREE.Vector3();
-const _fore = new THREE.Vector3();
-const _palm = new THREE.Vector3();
 const _side = new THREE.Vector3();
 const _fwd = new THREE.Vector3();
 const _qa = new THREE.Quaternion();
 const _qb = new THREE.Quaternion();
-
-/** how far each finger is bent at the knuckle and its middle (index, middle, ring, little), the thumb in over the palm, and the fingers' spread */
-const HANDS: Record<HandName, { bend: readonly [number, number, number, number]; thumb: number; spread: number }> = {
-  flat: { bend: [0.03, 0.03, 0.03, 0.03], thumb: 0.1, spread: 0.02 },
-  four: { bend: [0.03, 0.03, 0.03, 0.03], thumb: 1, spread: 0.3 },
-  two: { bend: [0.03, 0.03, 1, 1], thumb: 1, spread: 0.5 },
-  point: { bend: [0.03, 1, 1, 1], thumb: 0.8, spread: 0 },
-  loose: { bend: [0.2, 0.22, 0.24, 0.26], thumb: 0.2, spread: 0.02 },
-};
-/** a finger closed into the palm (rad): at the knuckle, at its middle joint; and the thumb across */
-const CLOSED = { knuckle: 1.45, mid: 1.75, thumb: 1.1 };
-
-/** one arm on its way to a signal: where it is now */
-interface Arm {
-  w: THREE.Vector3;
-  fore: THREE.Vector3;
-  palm: THREE.Vector3;
-  pole: THREE.Vector3;
-  /** how far each finger is closed, the thumb across, the fingers apart */
-  bend: [number, number, number, number];
-  thumb: number;
-  spread: number;
-}
-
-class RefereeBody {
-  readonly athlete: Athlete;
-  readonly view: AthleteView;
-  private readonly arms: [Arm, Arm];
-  readonly look = new THREE.Vector3(0, 2, 0);
-  /** how high (m) what they stand on is */
-  floor = 0;
-
-  constructor(height: number, seed: number, picture?: BodyLook) {
-    this.athlete = new Athlete('S', 1, { height, id: -seed });
-    this.athlete.low = -REFEREE.tall;
-    this.view = new AthleteView(this.athlete, refereeKit(seed), picture);
-    for (const g of refereeGear(this.view.rig)) this.view.rig.bones[g.bone].add(g.mesh);
-    const arm = (s: number): Arm => ({
-      w: new THREE.Vector3(HANG.w[0] * s, HANG.w[1], HANG.w[2]),
-      fore: new THREE.Vector3(HANG.fore[0] * s, HANG.fore[1], HANG.fore[2]),
-      palm: new THREE.Vector3(HANG.palm[0] * s, HANG.palm[1], HANG.palm[2]),
-      pole: new THREE.Vector3(HANG.pole[0] * s, HANG.pole[1], HANG.pole[2]),
-      bend: [...HANDS.loose.bend],
-      thumb: HANDS.loose.thumb,
-      spread: HANDS.loose.spread,
-    });
-    this.arms = [arm(-1), arm(1)];
-  }
-
-  /** the body where it stands, then the arms (left, right) on their way to `want` */
-  update(dt: number, t: number, want: readonly [ArmPose | null, ArmPose | null]): void {
-    const { athlete: a, view } = this;
-    // (the body is posed standing on the floor, as every athlete is, and then lifted onto what it stands on)
-    a.lookAt.copy(this.look);
-    a.lookAt.y -= this.floor;
-    view.update(dt, t);
-    for (const i of [0, 1] as const) this.pose(i, want[i] ?? HANG, dt);
-    view.root.position.y += this.floor;
-    view.root.updateMatrixWorld(true);
-    view.updateFxAnchors();
-  }
-
-  private pose(i: 0 | 1, want: ArmPose, dt: number): void {
-    const arm = this.arms[i];
-    const s = i === 0 ? -1 : 1;
-    const k = damp(REFEREE.rate, dt);
-    const ease = (v: THREE.Vector3, [out, up, fwd]: readonly [number, number, number]) => v.lerp(_w.set(out * s, up, fwd), k);
-    ease(arm.w, want.w);
-    ease(arm.fore, want.fore);
-    ease(arm.palm, want.palm);
-    ease(arm.pole, want.pole);
-    const to = HANDS[want.hand];
-    for (const n of FINGERS.keys()) arm.bend[n] = lerp(arm.bend[n], to.bend[n], k);
-    arm.thumb = lerp(arm.thumb, to.thumb, k);
-    arm.spread = lerp(arm.spread, to.spread, k);
-
-    const B = this.view.rig.bones;
-    const L = i === 0 ? 'L' : 'R';
-    const upper = B[`upperArm${L}`];
-    const hand = B[`hand${L}`];
-    rightFromYaw(this.athlete.ryaw, _side);
-    _fwd.crossVectors(UP, _side);
-    const body = (v: THREE.Vector3, o: THREE.Vector3) =>
-      o.copy(_side).multiplyScalar(v.x).addScaledVector(UP, v.y).addScaledVector(_fwd, v.z);
-    const wrist = body(arm.w, _w).multiplyScalar(this.athlete.height).add(upper.getWorldPosition(_palm));
-    twoBoneIK(upper, B[`lowerArm${L}`], hand.position, wrist, body(arm.pole, _pole));
-    // (the hand's thin axis is the palm's normal, as in `AthleteView`)
-    orientBone(hand, body(arm.fore, _fore), body(arm.palm, _palm).multiplyScalar(-s));
-    B[`fingers${L}`].rotation.set(0, 0, 0);
-    FINGERS.forEach((f, n) => {
-      B[`${f.name}${L}`].rotation.set(arm.spread * f.fan, 0, -s * arm.bend[n] * CLOSED.knuckle);
-      B[`${f.name}Tip${L}`].rotation.set(0, 0, -s * arm.bend[n] * CLOSED.mid);
-    });
-    const over = arm.thumb * CLOSED.thumb;
-    B[`thumb${L}`].rotation.set(0, s * over * 0.5, 0);
-    B[`thumbTip${L}`].rotation.set(0, s * over, -s * over * 0.5);
-  }
-}
 
 /** the numbers a replay keeps of one body: its root (x, y, z, yaw), its hips, and every bone's turn */
 const BODY_SIZE = 4 + 3 + BONE_ORDER.length * 4;
@@ -152,20 +46,24 @@ export class Referees {
   private receivers: Side = -1;
   /** the side of the net the second referee is on, or on the way to: the blockers' */
   private blockers: Side = -1;
+  /** this rally's serve is over the net; how long the ball has been past it; how long nobody has been too near */
+  private served = false;
+  private over = 0;
+  private clear = Infinity;
   /** s since the serve was whistled (Infinity: not for this one yet), and for whom */
   private serveT = Infinity;
   private serving: Side = 1;
   private call_: { call: Called; first: Show[]; second: Show[]; t: number; waited: number } | null = null;
-  /** the second referee's walk */
-  private readonly vel = { x: 0, z: 0 };
   /** put where they stand, not walked there, on the next update (a new drill, a change of ends) */
   private put = true;
   private ends: Side = 1;
+  /** where the first referee's hands rest on the rail (left, right) */
+  private readonly rail = [new THREE.Vector3(), new THREE.Vector3()] as const;
 
   constructor(picture?: BodyLook) {
     this.first = new RefereeBody(REFEREE.height.first, 1, picture);
     this.second = new RefereeBody(REFEREE.height.second, 2, picture);
-    this.group.add(this.first.view.root, this.second.view.root);
+    this.group.add(this.first.root, this.second.root);
   }
 
   /** a drill with a rally begins; `serving` serves first */
@@ -192,85 +90,121 @@ export class Referees {
   }
 
   /** both bodies, for the graphics level and the floor's mirror */
-  get views(): readonly AthleteView[] {
-    return [this.first.view, this.second.view];
+  get views(): readonly RefereeBody[] {
+    return [this.first, this.second];
   }
 
   update(dt: number, t: number, w: RefereeWatch): void {
     if (w.ends !== this.ends) this.put = true;
     this.ends = w.ends;
     this.serveT += dt;
-    this.stand(w);
-    const there = this.walk(dt, w);
+    const { first, second } = this;
+    const stand = this.stand(w);
+    const spot = this.spot(dt, w);
+    if (this.put) {
+      first.place(stand);
+      second.place(spot);
+    }
+    this.put = false;
     const c = this.call_;
     if (c) {
       // a fault of the second's own is shown from the side it was made on: they get there first, both wait for it
+      const there = second.walk.standing && Math.abs(second.pos.z - spot.z) < 0.15;
       const waits = c.call.whistle === 'second' && c.t + dt >= REFEREE.time.react && !there && c.waited < REFEREE.time.walk;
       if (waits) c.waited += dt;
       else c.t += dt;
     }
-    this.watch(w);
-    this.first.update(dt, t, this.arms(this.first, this.showing('first')));
-    this.second.update(dt, t, this.arms(this.second, this.showing('second')));
-    this.put = false;
+    this.watch(t, w);
+    const on = { first: this.showing('first'), second: this.showing('second') };
+    const rest = w.live && !c ? this.rail : null;
+    first.update(dt, t, stand, 0, this.bearing('first', on.first, w), this.arms(first, on.first, rest));
+    second.update(
+      dt,
+      t,
+      spot,
+      w.live || c?.call.whistle === 'second' ? 1 : 0,
+      this.bearing('second', on.second, w),
+      this.arms(second, on.second),
+    );
   }
 
   /** the first referee on the stand, facing along the net, the eyes `eyesOver` over it */
-  private stand(w: RefereeWatch): void {
-    const a = this.first.athlete;
-    if (this.put) a.place((COURT.postX + COURT.refStand.at) * w.ends, 0, yawFromDir(-w.ends, 0));
-    this.first.floor = refereeDeck(w.netTop);
+  private stand(w: RefereeWatch): Spot {
+    const S = REFEREE.stand;
+    const middle = COURT.postX + COURT.refStand.at;
+    const deck = refereeDeck(w.netTop);
+    this.first.yaw = yawFromDir(-w.ends, 0);
+    this.first.floor = deck;
+    // (the wrists a little over and behind the rail; facing along the net the left hand is on the `ends` side of z)
+    for (const i of [0, 1] as const)
+      this.rail[i].set((middle - S.out + 0.045) * w.ends, deck * (1 + S.rail / S.deck) + 0.055, (i === 0 ? 0.19 : -0.19) * w.ends);
+    return { x: (middle + S.back) * w.ends, z: 0, yaw: this.first.yaw };
   }
 
-  /** where the second referee should be now, along the net */
-  private spot(w: RefereeWatch): number {
+  /** where the second referee should be now, and which way they face there */
+  private spot(dt: number, w: RefereeWatch): Spot {
     const S = REFEREE.second;
+    const a = this.second;
+    a.yaw = yawFromDir(w.ends, 0);
     const c = this.call_;
+    const home = (COURT.postX + S.off) * -w.ends;
+    // whoever comes at the post is given room, one step of it, and has it until they have gone
+    const near = (x: number, z: number) => Math.hypot(x - home, z - a.pos.z) < S.clear;
+    let close = !!w.ball && w.ball.y < a.height && near(w.ball.x, w.ball.z);
+    for (const p of w.people) close ||= near(p.x, p.z);
+    this.clear = close ? 0 : this.clear + dt;
+    const x = this.clear < S.again ? home - w.ends * S.yield : home;
+    const at = (z: number, yaw = a.yaw): Spot => ({ x, z, yaw });
     // (their own fault, or one they show too: on the side it was made, until it has been shown)
-    if (c?.second.length && c.t < c.second[c.second.length - 1].to) return S.watch * c.call.side;
-    if (c || !w.live) return S.receive * this.receivers;
-    if (w.ball && Math.abs(w.ball.z) > S.over) this.blockers = w.ball.z > 0 ? -1 : 1;
-    return S.watch * this.blockers;
+    if (c?.second.length && c.t < c.second[c.second.length - 1].to) return at(S.watch * c.call.side);
+    if (c || !w.live) {
+      // the serve is hit: they will block first who have just served
+      this.blockers = -this.receivers as Side;
+      this.served = false;
+      this.over = 0;
+      return at(S.receive * this.receivers);
+    }
+    // once the ball is over, and what there was to see at the net has been seen, to the other side of it
+    if (w.ball) {
+      const past = Math.abs(w.ball.z) > S.over ? (Math.sign(w.ball.z) as Side) : 0;
+      if (past === this.receivers) this.served = true;
+      this.over = this.served && past === this.blockers ? this.over + dt : 0;
+      if (this.over > S.stay) {
+        this.blockers = -this.blockers as Side;
+        this.over = 0;
+      }
+    }
+    return at(S.watch * this.blockers, yawFromDir(w.ends * Math.cos(S.angle), -this.blockers * Math.sin(S.angle)));
   }
 
-  /** the second referee goes there at a walk, and gives room to whoever comes at the post; true once there */
-  private walk(dt: number, w: RefereeWatch): boolean {
-    const S = REFEREE.second;
-    const a = this.second.athlete;
-    const z = this.spot(w);
-    if (!w.live) this.blockers = this.receivers;
-    const home = (COURT.postX + S.off) * -w.ends;
-    if (this.put) {
-      a.place(home, z, yawFromDir(w.ends, 0));
-      this.vel.x = this.vel.z = 0;
-      return true;
-    }
-    let back = 0;
-    const near = (x: number, pz: number) => {
-      const d = Math.hypot(x - home, pz - a.rpos.z);
-      back = Math.max(back, clamp01((S.clear - d) / S.clear + (d < S.clear ? 0.35 : 0)) * S.yield);
+  /** how the trunk is held: turned some of the way to what they watch, or with the signal */
+  private bearing(who: 'first' | 'second', on: { show: Show; t: number } | null, w: RefereeWatch): Bearing {
+    const r = this[who];
+    const c = this.call_;
+    const blew = c ? (c.call.whistle === who ? c.t - REFEREE.time.react : -1) : who === 'first' ? this.serveT : -1;
+    const puff = blew > 0 && blew < 1 ? (blew / PUFF) * Math.exp(1 - blew / PUFF) : 0;
+    // the second nods back to a call of the first's
+    const nods = c && who === 'second' && c.call.whistle === 'first' ? (c.t - REFEREE.time.react - 0.35) / 0.4 : -1;
+    let turn = 0;
+    if (on?.show.signal === 'player' && c?.call.player) turn = clamp(this.angleTo(r, c.call.player.rpos) * 0.5, -0.6, 0.6);
+    else if (on && (on.show.signal === 'team' || on.show.signal === 'serve')) turn = this.rightOf(r, on.show.side) ? -0.12 : 0.12;
+    else if (!on && who === 'first') turn = clamp(this.angleTo(r, r.look) * 0.35, -0.4, 0.4);
+    return {
+      ready: w.live && !c ? (who === 'second' ? 1 : 0.35) : 0,
+      turn,
+      blow: puff,
+      nod: nods > 0 && nods < 1 ? Math.sin(Math.PI * nods) ** 2 : 0,
     };
-    for (const p of w.people) near(p.x, p.z);
-    if (w.ball && w.ball.y < this.second.athlete.height + 0.3) near(w.ball.x, w.ball.z);
-    const to = { x: home - w.ends * back, z };
-    if (dt > 0) {
-      // (slowing into the spot: no faster than it can still stop from)
-      const dx = to.x - a.rpos.x;
-      const dz = to.z - a.rpos.z;
-      const d = Math.hypot(dx, dz);
-      const v = d > 1e-3 ? Math.min(S.pace, Math.sqrt(S.accel * d), d / dt) / d : 0;
-      const ax = dx * v - this.vel.x;
-      const az = dz * v - this.vel.z;
-      const k = Math.min(1, (S.accel * dt) / (Math.hypot(ax, az) || 1));
-      this.vel.x += ax * k;
-      this.vel.z += az * k;
-      a.rpos.x += this.vel.x * dt;
-      a.rpos.z += this.vel.z * dt;
-      a.pos.copy(a.rpos);
-    }
-    a.ryaw = a.yaw = yawFromDir(w.ends, 0);
-    // (there, and standing: 0.15 m and 0.3 m/s are a step's end, not a walk)
-    return Math.abs(z - a.rpos.z) < 0.15 && Math.abs(this.vel.z) < 0.3;
+  }
+
+  /** how far (rad, to their left) `p` is from straight ahead of them */
+  private angleTo(r: RefereeBody, p: { x: number; z: number }): number {
+    return wrapAngle(yawFromDir(p.x - r.pos.x, p.z - r.pos.z) - r.yaw);
+  }
+
+  /** the half of the court on `side` is on their right */
+  private rightOf(r: RefereeBody, side: Side): boolean {
+    return rightFromYaw(r.yaw, _side).z * side > 0;
   }
 
   private showing(who: 'first' | 'second'): { show: Show; t: number } | null {
@@ -281,31 +215,41 @@ export class Referees {
     return c && show ? { show, t: c.t - show.from } : null;
   }
 
-  /** the two arms (left, right) of what a referee shows: a one-hand signal is made with the arm on the side it is for */
-  private arms(r: RefereeBody, on: { show: Show; t: number } | null): readonly [ArmPose | null, ArmPose | null] {
-    if (!on) return [null, null];
+  /** the two arms (left, right) of what a referee shows: a one-hand signal is made with the arm on the side it is for. None: on the rail, or hanging */
+  private arms(
+    r: RefereeBody,
+    on: { show: Show; t: number } | null,
+    rail: readonly [THREE.Vector3, THREE.Vector3] | null = null,
+  ): readonly [ArmWish | null, ArmWish | null] {
+    if (!on)
+      return rail
+        ? [
+            { key: 'rail', pose: onRail(rail[0]) },
+            { key: 'rail', pose: onRail(rail[1]) },
+          ]
+        : [null, null];
     const call = this.call_?.call ?? null;
-    const right = rightFromYaw(r.athlete.ryaw, _side).z * on.show.side > 0;
+    const right = this.rightOf(r, on.show.side);
     let to: [number, number, number] | undefined;
     const p = call?.player;
     if (on.show.signal === 'player' && p) {
       // (towards the player's chest, never behind the arm's own shoulder)
-      const a = r.athlete;
       const s = right ? 1 : -1;
-      const dx = p.rpos.x - a.rpos.x;
-      const dz = p.rpos.z - a.rpos.z;
-      const out = s * (dx * _side.x + dz * _side.z);
-      _fwd.crossVectors(UP, _side);
-      to = [Math.max(out, 0), 1.2 - (r.floor + a.height * 0.82), Math.max(dx * _fwd.x + dz * _fwd.z, 0.3)];
+      rightFromYaw(r.chestYaw, _side);
+      _fwd.set(_side.z, 0, -_side.x);
+      _w.set(p.rpos.x - r.pos.x, 0, p.rpos.z - r.pos.z);
+      to = [Math.max(s * _w.dot(_side), 0), 1.2 - (r.floor + r.height * 0.82), Math.max(_w.dot(_fwd), 0.3)];
     }
     const { near, far } = signalArms(on.show.signal, on.t, call, to);
-    return right ? [far, near] : [near, far];
+    const key = `${on.show.signal}${on.show.from}`;
+    const wish = (pose: ArmPose | null) => pose && { key, pose };
+    return right ? [wish(far), wish(near)] : [wish(near), wish(far)];
   }
 
   /** where their eyes are: the first follows the ball, the second the net and the block under it */
-  private watch(w: RefereeWatch): void {
+  private watch(t: number, w: RefereeWatch): void {
     const c = this.call_;
-    const chest = (r: RefereeBody, o: THREE.Vector3) => o.copy(r.athlete.rpos).setY(r.floor + r.athlete.height * 0.9);
+    const chest = (r: RefereeBody, o: THREE.Vector3) => o.copy(r.pos).setY(r.floor + r.height * 0.9);
     const team = (side: Side, o: THREE.Vector3) => o.set(0, 1.5, 4.5 * side);
     const [one, other] = [this.first.look, this.second.look];
     if (c) {
@@ -320,8 +264,12 @@ export class Referees {
     if (w.ball) one.set(w.ball.x, w.ball.y, w.ball.z);
     else if (this.serveT < Infinity) one.set(0, 1.7, COURT.halfLength * this.serving);
     else chest(this.second, one);
-    if (!w.live) team(this.receivers, other);
-    else other.set(clamp(w.ball?.x ?? 0, -COURT.halfWidth, COURT.halfWidth), w.netTop - 0.2, 0.2 * this.blockers);
+    // (before the serve: along the receivers' order, and up at the first referee and back)
+    if (!w.live) {
+      const k = Math.floor(t / 1.6) % 4;
+      if (k === 3) chest(this.first, other);
+      else other.set((k - 1) * 2.4, 1.5, (k === 1 ? 6 : 3.5) * this.receivers);
+    } else other.set(clamp(w.ball?.x ?? 0, -COURT.halfWidth, COURT.halfWidth), w.netTop - 0.2, 0.2 * this.blockers);
   }
 
   // ------------------------------------------------------------ the replay's record of them (`ReplayChannel`)
@@ -358,7 +306,7 @@ export class Referees {
   }
 
   dispose(): void {
-    for (const v of this.views) v.rig.dispose();
+    for (const v of this.views) v.dispose();
   }
 }
 
@@ -366,5 +314,7 @@ export class Referees {
 export function refereeDeck(netTop: number): number {
   return netTop + REFEREE.eyesOver - REFEREE.height.first * EYES;
 }
+/** how long a puff through the whistle takes to be at its fullest (s) */
+const PUFF = 0.08;
 /** the eyes of a body standing, as a share of its height */
 const EYES = 0.935;

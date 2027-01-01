@@ -120,7 +120,7 @@ export function moveScale(along: number, across: number): number {
  * animator and contact system read.
  */
 export class Athlete {
-  readonly id: number;
+  readonly id = nextId++;
   readonly pos = new THREE.Vector3();
   readonly prevPos = new THREE.Vector3();
   readonly vel = new THREE.Vector3();
@@ -255,13 +255,7 @@ export class Athlete {
    * `body`: a custom height / vert / spike power for this position, `hand`: the hitting hand (the
    * user's settings); `stats`: the whole body as given (an AI player at its level of play, `aiStats`)
    */
-  /** `opts.id`: a body that is no player (a referee) brings its own number, so the players' stay what they were: their habits hang on it */
-  constructor(
-    role: PositionId,
-    side: 1 | -1,
-    opts: { height?: number; body?: CustomBody; hand?: Hand; stats?: PositionStats; id?: number } = {},
-  ) {
-    this.id = opts.id ?? nextId++;
+  constructor(role: PositionId, side: 1 | -1, opts: { height?: number; body?: CustomBody; hand?: Hand; stats?: PositionStats } = {}) {
     this.role = role;
     this.stats = opts.stats ?? bodyStats(role, opts.body);
     this.side = side;

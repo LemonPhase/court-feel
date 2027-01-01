@@ -1,4 +1,5 @@
 import { MATCH, MINI_RALLY, REFEREE } from '../config';
+import type * as THREE from 'three';
 import { clamp01, lerp, smooth01 } from '../core/mathx';
 import type { FaultSignal, RefereeCall } from '../game/refereeCall';
 import type { GameEvents } from '../game/gameEvents';
@@ -11,7 +12,7 @@ import type { GameEvents } from '../game/gameEvents';
 
 type Vec = [out: number, up: number, fwd: number];
 
-export type HandName = 'flat' | 'four' | 'two' | 'point' | 'loose';
+export type HandName = 'flat' | 'four' | 'two' | 'point' | 'loose' | 'hold';
 
 export interface ArmPose {
   w: Vec;
@@ -20,6 +21,8 @@ export interface ArmPose {
   fore: Vec;
   palm: Vec;
   hand: HandName;
+  /** the wrist is held here in the world instead (a hand on the rail) */
+  at?: THREE.Vector3;
 }
 
 /** what a referee is showing: the team to serve, the nature of the fault, the player, and the rest of the diagram a game uses */
@@ -86,7 +89,13 @@ const pose = (w: Vec, fore: Vec, palm: Vec, pole: Vec = DOWN, hand: HandName = '
 const mid = (a: Vec, b: Vec, k: number): Vec => [lerp(a[0], b[0], k), lerp(a[1], b[1], k), lerp(a[2], b[2], k)];
 
 /** nothing to show: the arms hang at the sides (a referee does not stand ready as a player does) */
-export const HANG = pose([0.035, -0.32, 0.02], [0.05, -1, 0.12], [-1, 0, -0.1], [0.3, 0, -1], 'loose');
+export const HANG = pose([0.022, -0.322, 0.025], [0.05, -1, 0.12], [-1, 0, -0.1], [0.3, 0, -1], 'loose');
+
+/** a hand on the stand's rail, at `at` */
+export const onRail = (at: THREE.Vector3): ArmPose => ({
+  ...pose([0.02, -0.27, 0.17], [-0.1, -0.35, 1], [0, -1, -0.35], [0.7, -0.1, -0.7], 'hold'),
+  at,
+});
 
 /** the arm straight out to the side, at the shoulder */
 const ASIDE = pose([0.32, 0.015, 0.05], [1, 0.03, 0.15], [0, 0, 1], [0.1, -1, -0.2]);

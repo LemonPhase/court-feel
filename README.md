@@ -834,8 +834,9 @@ screen show them. Only your player uses them; AI players keep the defaults.
    **KILL**, **BLOCK OUT**, **BLOCKED**, **OUT**, **INTO THE NET**...): the
    first shows the team to serve, then the fault, then the player if it was
    somebody's. The second works the floor by the other post: on the receivers'
-   side for the serve, then on the blockers' side of the net, crossing each
-   time the ball does, to see the net and the centre line. A fault that is
+   side for the serve, then on the blockers' side of the net, walking across in
+   three strides each time the ball does and standing still for the attack, to
+   see the net and the centre line. A fault that is
    theirs to call they show first, from the side it was made on, and then both
    show the team to serve. The net height setting moves the stand. Your own
    team's ball that comes down out on your side, a set nobody got to or a shanked
