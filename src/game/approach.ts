@@ -581,6 +581,7 @@ export function predictJump(me: Athlete, now: number, releaseAt = now, minT = 0)
   a.loadT = me.loadT;
   a.loadApproach = me.loadApproach;
   a.loadRelease = me.loadRelease;
+  a.closed = me.closed;
   a.jumpH = me.jumpH;
   a.copyBody(me);
   a.plantCarry = me.plantCarry;

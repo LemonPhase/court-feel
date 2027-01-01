@@ -266,9 +266,10 @@ export class BlockSteps {
     let vUp = v;
     let there = now;
     const press = up - PLAYER.loadMin;
-    const cap = (a.cmd.sprint ? st.approachSpeed : st.shuffleSpeed) * (a.cmd.sprint ? 1 : moveScale(0, 1));
+    const run = a.cmd.sprint || a.closing !== null;
+    const cap = (run ? st.approachSpeed : st.shuffleSpeed) * (run ? 1 : moveScale(0, 1));
     const n = Math.ceil((Number.isFinite(up) ? Math.min(up - now, C.horizon) : C.horizon) / TICK) + 1;
-    const carry = Math.abs(a.state === 'load' ? a.loadApproach : v) * a.plantCarry;
+    const carry = Math.abs(a.state === 'load' ? a.loadApproach : v) * a.carries;
     let keep = carry;
     for (let i = 0; i <= n; i++) {
       const t = now + i * TICK;
@@ -277,7 +278,7 @@ export class BlockSteps {
       if (Math.abs(to - x) > C.there) there = t + TICK;
       if (a.state === 'load' || t >= press) {
         // the plant: braked to what it carries into the air
-        if (a.state !== 'load' && t - TICK < press) keep = Math.abs(v) * a.plantCarry;
+        if (a.state !== 'load' && t - TICK < press) keep = Math.abs(v) * a.carries;
         v = Math.sign(v) * Math.max(Math.min(Math.abs(v), keep), Math.abs(v) - PLAYER.plantBrake * TICK);
       } else {
         const d = to - x;
@@ -683,7 +684,7 @@ export class BlockSteps {
       // behind them the faster it is going, and no further ahead than a leg reaches
       const xUp = this.into ? this.xAt(this.tUp, now) : this.xAt(this.tPlant + C.stop, now);
       const v = this.into
-        ? smoothstep(C.quick[0], C.quick[1], Math.abs(this.xAt(this.tUp, now) - this.xAt(this.tUp - TICK, now)) / TICK / a.plantCarry)
+        ? smoothstep(C.quick[0], C.quick[1], Math.abs(this.xAt(this.tUp, now) - this.xAt(this.tUp - TICK, now)) / TICK / a.carries)
         : 0;
       const half = lerp(C.stance.jump, C.stance.fast, v) * H * wide;
       x = xUp + out * half - this.way * C.stance.past * H * v;

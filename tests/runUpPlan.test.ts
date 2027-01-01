@@ -99,6 +99,8 @@ describe('planning a run-up tries many starts and stands through the wait before
       ...['refSide', 'rounds'],
       // its jump, its dive, its hurdle and its last pass (a wait ends before the plant, and starts none of them)
       ...['loadT', 'loadApproach', 'loadRelease', 'jumpH', 'takeoffT', 'takeoffY', 'takeoffYaw', 'takeoffPos', 'peakY', 'airT'],
+      // (the closing steps of a block are your jump's: the button starts them, and a wait has none)
+      ...['closing', 'closed'],
       ...['airNudge', 'jumpSets', 'hopH', 'lunge', 'reachX', 'diveUpT', 'diveBlocked', 'hurdleDir', 'hurdleT', 'hurdleLead'],
       ...['passT', 'passHard', 'passDown', 'goesOn', 'goesT', 'openBoard', 'chaseSide', 'pointOn'],
       // (`landImpact`: written as it comes down. `through`, `plantCarry` and `plantEven` go back to an ordinary plant's as a

@@ -2,6 +2,7 @@ import * as THREE from 'three';
 import {
   AI,
   BALL,
+  BLOCK,
   CONTACT,
   COURT,
   PLAYER,
@@ -283,6 +284,10 @@ export class Athlete {
   loadT = 0;
   loadApproach = 0;
   loadRelease = false;
+  /** closing along the net with the jump held (`BLOCK.close`): which way (world x), and for how long (s). null: not */
+  closing: { way: 1 | -1; t: number } | null = null;
+  /** the plant under way, or the jump off it, is a close's */
+  closed = false;
   jumpH = 0;
   takeoffT = 0;
   takeoffY = 0;
@@ -527,6 +532,7 @@ export class Athlete {
     this.passT = -Infinity;
     this.goesOn.set(0, 0, 0);
     this.blockPlan = null;
+    this.closing = null;
   }
 
   get grounded(): boolean {
@@ -557,9 +563,51 @@ export class Athlete {
     this.loadT = 0;
     this.loadRelease = false;
     this.hopH = null;
+    this.closing = null;
+    this.closed = false;
     this.loadApproach = this.speed;
     this.onStep?.(this, true);
     return true;
+  }
+
+  /**
+   * The jump pressed on the move along the net, going `way`: a block's closing steps (`BLOCK.close`). They
+   * run on, and plant when the jump or the way is let go. Off a plant too, if it has only just begun
+   * (`BLOCK.close.join`). Returns false if a jump can't start now.
+   */
+  closePress(way: 1 | -1): boolean {
+    const begun = this.state === 'load' && !this.loadRelease && this.hopH === null && this.loadT <= BLOCK.close.join;
+    if (!begun && !this.canJump()) return false;
+    if (begun) this.state = 'ground';
+    this.closing = { way, t: 0 };
+    this.loadRelease = false;
+    return true;
+  }
+
+  /** a step of the closing run: whether it goes on, or they plant here */
+  private close(dt: number, time: number): void {
+    const c = this.closing;
+    if (!c) return;
+    const C = BLOCK.close;
+    c.t += dt;
+    const up = this.loadRelease;
+    if (up || c.t >= C.longest || this.cmd.moveX * c.way < C.push) {
+      this.jumpPress();
+      this.loadRelease = up;
+      this.closed = true;
+      this.blockPlan = null;
+      return;
+    }
+    // the arms are in the swing: they start up as the feet plant
+    if (this.action?.kind === 'block') this.action.t0 = time;
+    // what the animator draws the steps into: the latest they can go up
+    const left = C.longest - c.t;
+    this.blockPlan = { x: this.pos.x + c.way * this.stats.approachSpeed * (left + C.plant), t: time + left + C.plant };
+  }
+
+  /** the share of its run a plant leaves this body, as it jumps now */
+  get carries(): number {
+    return this.closing || this.closed ? BLOCK.close.carry : this.plantCarry;
   }
 
   /** a set jump: a controlled hop to `h` m, off the shortest plant. Returns false if a jump can't start now. */
@@ -577,7 +625,7 @@ export class Athlete {
   }
 
   jumpRelease(): void {
-    if (this.state === 'load') this.loadRelease = true;
+    if (this.state === 'load' || this.closing) this.loadRelease = true;
   }
 
   /** stopping at the plant instead of going up (an AI hitter that saw the set go to someone else) */
@@ -692,6 +740,7 @@ export class Athlete {
     const cmd = this.cmd;
 
     this.turn(dt, time);
+    this.close(dt, time);
 
     // ---- horizontal movement
     if (this.state === 'ground' || this.state === 'land') {
@@ -708,7 +757,8 @@ export class Athlete {
       const lf = mx * fwd.x + mz * fwd.z;
       const lr = mx * right.x + mz * right.z;
       const top = cmd.sprint ? st.approachSpeed : st.shuffleSpeed;
-      let topSpeed = top * moveScale(lf, lr);
+      // (closing, the hips are turned into the run)
+      let topSpeed = this.closing ? st.approachSpeed : top * moveScale(lf, lr);
       if (this.state === 'land' && !this.through) topSpeed *= 0.45 + 0.55 * clamp01(this.stateT / PLAYER.landRecover);
       topSpeed *= lerp(1, PLAYER.duck.speed, this.duck);
       const free = this.outOfPass(time);
@@ -836,7 +886,7 @@ export class Athlete {
   private plant(dt: number, speed: number): void {
     this.loadT += dt;
     // plant: brake hard down to the carried fraction of approach speed
-    const target = this.loadApproach * this.plantCarry;
+    const target = this.loadApproach * this.carries;
     const sp = speed;
     if (sp > target) {
       const even = this.plantEven ? (this.loadApproach - target) / PLAYER.loadMax : PLAYER.plantBrake;
@@ -846,7 +896,7 @@ export class Athlete {
       this.vel.z *= k;
     }
     const ready = this.loadT >= PLAYER.loadMin;
-    if ((this.loadRelease && ready) || this.loadT >= PLAYER.loadMax) this.takeoff();
+    if ((this.loadRelease && ready) || this.loadT >= (this.closed ? BLOCK.close.plant : PLAYER.loadMax)) this.takeoff();
   }
 
   /** a step of a jump's rise and fall */
@@ -1017,6 +1067,7 @@ export class Athlete {
     // the leg in the air as the other foot plants leads
     this.hurdleLead = Math.floor(this.gaitPhase * 2) % 2 === 0 ? 1 : -1;
     this.state = 'hurdle';
+    this.closing = null;
     this.stateT = 0;
     this.onStep?.(this, true);
   }
@@ -1040,6 +1091,7 @@ export class Athlete {
     if (!diverClear(this.pos.x, this.pos.z, dirFromYaw(yaw, _f), diveFront(this.height, 0, !!lunge), this.height, this.refSide))
       return false;
     this.state = 'dive';
+    this.closing = null;
     this.lunge = lunge;
     this.diveBlocked = false;
     this.stateT = 0;

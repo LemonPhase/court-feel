@@ -71,11 +71,18 @@ const BUTTONS: Record<string, { x: number; y: number; r: number }> = {
 };
 
 function rig(
-  opts: { airborne?: () => boolean; asksJump?: () => boolean; wantsSet?: () => boolean; blockKey?: () => string | null | undefined } = {},
+  opts: {
+    airborne?: () => boolean;
+    closing?: () => boolean;
+    asksJump?: () => boolean;
+    wantsSet?: () => boolean;
+    blockKey?: () => string | null | undefined;
+  } = {},
 ) {
   const input = new FakeInput();
   const pad = new TouchPad(input, {
     airborne: opts.airborne ?? (() => false),
+    closing: opts.closing,
     asksJump: opts.asksJump ?? (() => false),
     wantsSet: opts.wantsSet ?? (() => false),
     blockKey: opts.blockKey ?? (() => undefined),
@@ -285,6 +292,25 @@ describe('touch pad: hold buttons', () => {
     pad.end(1);
     expect(input.isDown('Space')).toBe(false);
     expect(input.isDown('Mouse2')).toBe(true);
+    pad.frame();
+    expect(input.isDown('Mouse2')).toBe(true);
+    air = false; // landed
+    pad.frame();
+    expect(input.isDown('Mouse2')).toBe(false);
+  });
+
+  it('on the closing steps of a block, letting go of BLOCK jumps and leaves the hands to go up', () => {
+    let closing = true;
+    let air = false;
+    const { input, pad } = rig({ airborne: () => air, closing: () => closing });
+    const b = BUTTONS.block;
+    pad.begin(1, b.x, b.y, 0);
+    pad.end(1);
+    expect(input.isDown('Space')).toBe(false);
+    pad.frame();
+    expect(input.isDown('Mouse2')).toBe(true); // still planting
+    closing = false;
+    air = true;
     pad.frame();
     expect(input.isDown('Mouse2')).toBe(true);
     air = false; // landed
