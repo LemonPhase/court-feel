@@ -918,9 +918,17 @@ describe('an arm in a dig is an arm', () => {
       dig({ ...d, watch: 1.5 }, (t, v) => {
         if (t < -0.3) return;
         for (const s of [L, R]) {
+          // (from the elbow on, all of it: the elbow is a hinge and the forearm bones cross. It was what was left at the wrist, 1.4 at most, once
+          // the forearm had taken 0.6 of it, so a palm could be turned 200 degrees. A forearm turns 75 to 85 palm down
+          // and 80 to 104 palm up (PMC6555111), 90 each in the textbooks)
           q.copy(v.rig.bones[`hand${s}`].quaternion);
-          const turn = Math.abs(wrapAngle(2 * Math.atan2(q.y, q.w)));
-          expect(turn, `${s} ${t.toFixed(2)} ${JSON.stringify(d)}`).toBeLessThan(1.4);
+          const turn = wrapAngle(2 * Math.atan2(q.y, q.w));
+          const down = s === L ? -turn : turn;
+          expect(down, `${s} ${t.toFixed(2)} ${JSON.stringify(d)}`).toBeLessThan(Math.PI / 2);
+          expect(down, `${s} ${t.toFixed(2)} ${JSON.stringify(d)}`).toBeGreaterThan(-1.82);
+          // ...and none of it is left for the wrist, which does not turn
+          const r = v.rig.bones[`radius${s}`].quaternion;
+          expect(wrapAngle(2 * Math.atan2(r.y, r.w))).toBeCloseTo(turn, 5);
         }
       });
   });

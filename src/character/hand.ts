@@ -10,13 +10,16 @@ export type Digit = (typeof DIGITS)[number];
 /**
  * The four fingers, from the thumb's side out: where each leaves the knuckle line (z), its length
  * and thickness, and how much of the hand's spread it takes (+ fans towards the thumb, - away).
+ * Their lengths past the knuckle are in the proportions X-rays of 66 hands give (Buryanov and Kotiuk 2010, table 1: three bones
+ * and the pad are 81.8, 92.3, 88.3 and 70.5 mm), and the knuckles lie on an arc, each as far back of the middle one's (`y`) as its
+ * metacarpal is shorter (64.6 mm the middle one's, 58.0, 53.7), the index finger's about level with it.
  * The longest ends inside `RigDims.hand` (the reach the game is built on), which they do not change.
  */
 export const FINGERS = [
-  { name: 'index', z: -0.0162, len: 0.045, r: 0.0052, fan: 1 },
-  { name: 'middle', z: -0.0054, len: 0.05, r: 0.0054, fan: 0.3 },
-  { name: 'ring', z: 0.0054, len: 0.046, r: 0.005, fan: -0.4 },
-  { name: 'little', z: 0.0158, len: 0.036, r: 0.0044, fan: -1 },
+  { name: 'index', y: 0.0006, z: -0.0162, len: 0.0448, r: 0.0052, fan: 1 },
+  { name: 'middle', y: 0, z: -0.0054, len: 0.05, r: 0.0054, fan: 0.3 },
+  { name: 'ring', y: 0.0027, z: 0.0054, len: 0.048, r: 0.005, fan: -0.4 },
+  { name: 'little', y: 0.0054, z: 0.0158, len: 0.0392, r: 0.0044, fan: -1 },
 ] as const;
 
 /**
@@ -37,10 +40,11 @@ export const CURL = { middle: 0.77, end: 0.53 } as const;
 
 /**
  * Thumb: thickness along its length, from the root in the heel of the palm (the mound at its base) to the tip; how far it is between
- * them; and the two rings it bends at past its root, the knuckle and the end joint.
+ * them; and the two rings it bends at past its root, the knuckle and the end joint. Its three bones and the pad are 46.2, 31.6, 21.7
+ * and 5.7 mm to a middle finger's 92.3 (Buryanov and Kotiuk 2010). (It was a third shorter.)
  */
-export const THUMB_RADII = [0.0078, 0.0079, 0.0077, 0.0072, 0.0066, 0.0066, 0.0068, 0.0063, 0.0054, 0.0032];
-const THUMB_STEPS = [0.006, 0.006, 0.006, 0.0042, 0.0042, 0.004, 0.0036, 0.0034, 0.0018];
+export const THUMB_RADII = [0.0082, 0.0083, 0.0078, 0.0071, 0.0063, 0.0062, 0.0066, 0.0064, 0.0054, 0.0032];
+const THUMB_STEPS = [0.0077, 0.0077, 0.0076, 0.0052, 0.0053, 0.0052, 0.005, 0.0053, 0.0033];
 export const THUMB_JOINT = 3;
 export const THUMB_END = 6;
 
@@ -51,7 +55,7 @@ export const THUMB_END = 6;
  */
 export function thumbPath(s: number): { p: [number, number, number]; d: [number, number, number] }[] {
   const out: { p: [number, number, number]; d: [number, number, number] }[] = [];
-  const p: [number, number, number] = [-s * 0.002, -0.0135, -0.015];
+  const p: [number, number, number] = [-s * 0.002, -0.0085, -0.0108];
   const norm = (v: [number, number, number]): [number, number, number] => {
     const l = Math.hypot(v[0], v[1], v[2]);
     return [v[0] / l, v[1] / l, v[2] / l];

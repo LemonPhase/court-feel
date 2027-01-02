@@ -23,6 +23,8 @@ export type BoneName =
   | 'clavL'
   | 'upperArmL'
   | 'lowerArmL'
+  | 'crossL'
+  | 'radiusL'
   | 'handL'
   | 'fingersL'
   | `${Digit}${'L' | 'R'}`
@@ -31,6 +33,8 @@ export type BoneName =
   | 'clavR'
   | 'upperArmR'
   | 'lowerArmR'
+  | 'crossR'
+  | 'radiusR'
   | 'handR'
   | 'fingersR'
   | 'thighL'
@@ -54,12 +58,16 @@ export const BONE_ORDER: BoneName[] = [
   'clavL',
   'upperArmL',
   'lowerArmL',
+  'crossL',
+  'radiusL',
   'handL',
   'fingersL',
   ...digitBones('L'),
   'clavR',
   'upperArmR',
   'lowerArmR',
+  'crossR',
+  'radiusR',
   'handR',
   'fingersR',
   ...digitBones('R'),
@@ -186,7 +194,7 @@ export function buildRig(H: number, kit: Kit, look: BodyLook = GRAPHICS_SECTIONS
   const d = dimsFor(H);
   const bones = {} as Record<BoneName, THREE.Bone>;
   const mk = (name: BoneName, parent: THREE.Bone | null, x: number, y: number, z: number) => {
-    const bn = new Joint(name.startsWith('fingers') || name === 'thumbL' || name === 'thumbR');
+    const bn = new Joint(/^(fingers|cross|radius|thumb[LR])/.test(name));
     bn.name = name;
     bn.position.set(x, y, z);
     if (parent) parent.add(bn);
@@ -203,11 +211,15 @@ export function buildRig(H: number, kit: Kit, look: BodyLook = GRAPHICS_SECTIONS
     const clav = mk(`clav${L}` as BoneName, chest, s * d.clavX, d.clavY, 0);
     const ua = mk(`upperArm${L}` as BoneName, clav, s * (d.shoulderX - d.clavX), 0.003 * H, 0.004 * H);
     const la = mk(`lowerArm${L}` as BoneName, ua, 0, -d.upperArm, 0);
+    // (an elbow is a hinge: a palm turns because the radius crosses over the ulna, none of it at the elbow and all of it at the wrist.
+    // Two bones that only turn about the forearm have that, its middle and its end; nothing hangs from them)
+    mk(`cross${L}` as BoneName, la, 0, 0, 0);
+    mk(`radius${L}` as BoneName, la, 0, 0, 0);
     const ha = mk(`hand${L}` as BoneName, la, 0, -d.foreArm, 0);
     // the knuckle line (all four fingers curl on it), then each finger's own base, middle and end joint
     const kn = mk(`fingers${L}` as BoneName, ha, 0, -d.knuckle, 0);
     for (const f of FINGERS) {
-      const base = mk(`${f.name}${L}` as BoneName, kn, 0, 0, f.z * H);
+      const base = mk(`${f.name}${L}` as BoneName, kn, 0, f.y * H, f.z * H);
       const mid = mk(`${f.name}Tip${L}` as BoneName, base, 0, (FINGER_ROOT - f.len * FINGER_JOINT) * H, 0);
       mk(`${f.name}End${L}` as BoneName, mid, 0, -f.len * (FINGER_END - FINGER_JOINT) * H, 0);
     }

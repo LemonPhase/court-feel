@@ -361,6 +361,20 @@ export function sculptBody(
       const [front, behind] = [swells('biceps', s, k, 1), swells('triceps', s, k, -1)];
       return (cs, fr) => (fr > 0 ? front(cs, fr) : behind(cs, fr));
     };
+    const Cr = idx(`cross${L}` as BoneName);
+    const Ra = idx(`radius${L}` as BoneName);
+    /** the forearm `t` of the way down it: that share of a palm's turn (the `cross` bone has half of it, the `radius` all) */
+    const foreW = (t: number, k = 1): Weights =>
+      t < 0.5
+        ? [
+            [Lo, (1 - 2 * t) * k],
+            [Cr, 2 * t * k],
+          ]
+        : [
+            [Cr, 2 * (1 - t) * k],
+            [Ra, (2 * t - 1) * k],
+          ];
+    const point = (k: number) => swells('elbow', s, k, -1);
     const elbW = (kU: number): Weights => [
       [U, kU],
       [Lo, 1 - kU],
@@ -375,6 +389,8 @@ export function sculptBody(
     // (the inside of a hand is paler than its back, the more the darker the skin)
     const inside = skin.clone().lerp(C(0xe8b49a), PALM.pale * (1 - skin.r) + PALM.least);
     const handSkin = (cs: number) => skin.clone().lerp(inside, smoothstep(-0.1, 0.55, -s * cs));
+    // (it starts at the crease of the wrist and deepens into the palm, there is no edge to it)
+    const wristSkin = (k: number) => (cs: number) => skin.clone().lerp(inside, k * smoothstep(-0.1, 0.55, -s * cs));
     const palmRing = (y: number, rx: number, rf: number, rb: number, x = 0, w: Weights = wHa): Ring => ({
       c: hp(x, y, 0),
       rx: rx * H,
@@ -389,28 +405,20 @@ export function sculptBody(
       ring(ua(0.42), 0.0274, 0.03, 0.0288, skin, [[U, 1]], { flex: upper(0.7) }),
       ring(ua(0.62), 0.0252, 0.0274, 0.0266, skin, [[U, 1]], { flex: upper(1) }),
       ring(ua(0.8), 0.022, 0.0234, 0.0236, skin, elbW(0.92)),
-      ring(ua(0.92), 0.0204, 0.021, 0.0224, skin, elbW(0.74)),
-      ring(ua(1.0), 0.02, 0.0204, 0.0224, skin, elbW(0.5)),
-      ring(fa(0.08), 0.021, 0.0212, 0.0218, skin, elbW(0.26)),
-      ring(fa(0.18), 0.0222, 0.0218, 0.0214, skin, elbW(0.08)),
-      ring(fa(0.32), 0.0224, 0.0212, 0.021, skin, [[Lo, 1]]),
-      ring(fa(0.55), 0.0192, 0.0184, 0.0182, skin, [[Lo, 1]]),
-      ring(fa(0.78), 0.0152, 0.0158, 0.0156, skin, [[Lo, 1]]),
-      ring(fa(0.87), 0.0134, 0.0156, 0.0154, skin, [
-        [Lo, 0.88],
-        [Ha, 0.12],
-      ]),
-      ring(fa(0.94), 0.0122, 0.0153, 0.0151, skin, [
-        [Lo, 0.68],
-        [Ha, 0.32],
-      ]),
-      ring(fa(1.0), 0.0115, 0.015, 0.0148, skin, [
-        [Lo, 0.42],
-        [Ha, 0.58],
-      ]),
+      ring(ua(0.91), 0.0204, 0.021, 0.0224, skin, elbW(0.86), { flex: point(0.35) }),
+      ring(ua(0.97), 0.0202, 0.0206, 0.0226, skin, elbW(0.66), { flex: point(1) }),
+      ring(fa(0.02), 0.0202, 0.0205, 0.0224, skin, elbW(0.34), { flex: point(0.8) }),
+      ring(fa(0.09), 0.0212, 0.0212, 0.0219, skin, elbW(0.14), { flex: point(0.2) }),
+      ring(fa(0.18), 0.0222, 0.0218, 0.0214, skin, elbW(0.02)),
+      ring(fa(0.32), 0.0224, 0.0212, 0.021, skin, foreW(0.2)),
+      ring(fa(0.55), 0.0192, 0.0184, 0.0182, skin, foreW(0.5)),
+      ring(fa(0.78), 0.0152, 0.0158, 0.0156, skin, foreW(0.8)),
+      ring(fa(0.87), 0.0134, 0.0156, 0.0154, wristSkin(0.15), [...foreW(1, 0.88), [Ha, 0.12]]),
+      ring(fa(0.94), 0.0122, 0.0153, 0.0151, wristSkin(0.35), [...foreW(1, 0.68), [Ha, 0.32]]),
+      ring(fa(1.0), 0.0115, 0.015, 0.0148, wristSkin(0.6), [...foreW(1, 0.42), [Ha, 0.58]]),
       // ...and on through the wrist into the palm, one skin: bent back under a ball it folds, it does not come apart
       palmRing(-0.006, 0.0112, 0.0158, 0.0158, 0, [
-        [Lo, 0.16],
+        [Ra, 0.16],
         [Ha, 0.84],
       ]),
       palmRing(-0.014, 0.0108, 0.0184, 0.0186),
@@ -469,11 +477,11 @@ export function sculptBody(
         n: V(0, -1, 0),
       });
       const rows = [
-        heel(-0.006, 0.0035, 0.0055),
-        heel(-0.014, 0.0072, 0.0062),
-        heel(-0.025, 0.0076, 0.0054),
-        heel(-0.036, 0.0064, 0.0042),
-        heel(-0.046, 0.003, 0.0034),
+        heel(-0.006, 0.0035, 0.0042),
+        heel(-0.014, 0.0072, 0.0046),
+        heel(-0.025, 0.0076, 0.0036),
+        heel(-0.036, 0.0064, 0.0026),
+        heel(-0.046, 0.003, 0.002),
       ];
       tube(b, rows, 10, { capStart: true, capEnd: true });
     }
@@ -510,7 +518,7 @@ export function sculptBody(
         // (the pad is fuller than the back of the last joint)
         const pad = t > 0.8 && t < 1 ? 0.0004 : 0;
         return {
-          c: hp(s * (back - pad), knY + FINGER_ROOT - t * f.len, f.z),
+          c: hp(s * (back - pad), knY + f.y + FINGER_ROOT - t * f.len, f.z),
           rx: r * 0.93 * H,
           rf: r * H,
           rb: r * H,

@@ -7,7 +7,7 @@ import { clamp, clamp01, smoothstep } from '../core/mathx';
  * moment after a landing. Each is one number a body hands to its surface (bodyMaterial.ts), which moves the skin over that
  * muscle out by as much (`Ring.flex`, sculpt.ts). Drawn only, on bare skin: cloth hangs over the rest.
  */
-export const MUSCLES = ['biceps', 'triceps', 'quads', 'calf'] as const;
+export const MUSCLES = ['biceps', 'triceps', 'quads', 'calf', 'elbow'] as const;
 type Muscle = (typeof MUSCLES)[number];
 /** where muscle `m` on side `s` (-1 left, +1 right) is in the numbers of a body */
 export const muscle = (m: Muscle, s: number): number => MUSCLES.indexOf(m) * 2 + (s < 0 ? 0 : 1);
@@ -45,6 +45,8 @@ export function flexMuscles(bones: Bones, shake: number, out: Float32Array): voi
     const elbow = bent(bones[`lowerArm${L}`]);
     const knee = bent(bones[`shin${L}`]);
     out[muscle('biceps', s)] = smoothstep(M.biceps[0], M.biceps[1], elbow);
+    // (no muscle: the point of the elbow, the end of the ulna, which stands out behind a bent arm)
+    out[muscle('elbow', s)] = smoothstep(M.elbow[0], M.elbow[1], elbow);
     // (straight, and the more the further the arm is up: it holds the forearm there)
     out[muscle('triceps', s)] = (1 - smoothstep(M.triceps[0], M.triceps[1], elbow)) * clamp01(bent(bones[`upperArm${L}`]) / M.triceps[2]);
     out[muscle('quads', s)] = smoothstep(M.quads[0], M.quads[1], knee) + shake;

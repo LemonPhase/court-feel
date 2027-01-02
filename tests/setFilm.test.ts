@@ -73,6 +73,22 @@ describe('a set against the same set on film', () => {
         }
       });
 
+  it('a high ball outside goes off legs that are nearly straight, a quick off bent ones', () => {
+    // (Ridgway, Hay and Gench 1985, table 2, ten setters: the knees at the lowest 140.7 right and 144.7 left, 170.4 and 171.5 as the ball
+    // leaves. They give no deviation: held to one of Ridgway and Wilkerson's, 15.6 and 17 degrees. Ours are a little behind the ball, which is gone in no time)
+    const knees = (out: THREE.Vector3, from: number, to: number) =>
+      mean(
+        SETTERS.map((id) => {
+          const fr = runSet({ out, id, sees: true }).frames.filter((f) => f.t >= from && f.t <= to);
+          return from < 0 ? Math.min(...fr.map(joints.knee)) : Math.max(...fr.map(joints.knee));
+        }),
+      );
+    expect(Math.abs(knees(OUT.front, -0.4, 0) - 142.7)).toBeLessThan(17);
+    expect(knees(OUT.front, 0, 0.13)).toBeGreaterThan(162);
+    expect(knees(OUT.front, 0, 0.13)).toBeLessThan(178);
+    expect(knees(OUT.quick, 0, 0.13)).toBeLessThan(knees(OUT.front, 0, 0.13) - 4);
+  });
+
   it('the wrists are bent back as far as on film as the ball comes, and a front set unbends them as far', () => {
     for (const kind of ['front', 'back'] as const) {
       const [m, sd] = FILM[kind].wrist.contact;

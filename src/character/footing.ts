@@ -106,12 +106,12 @@ function legAt(f: FootState, d: Sole, hip: V, pitch: number): number {
 /**
  * The body goes on over a foot on the floor: with the leg run out the heel comes up (or, the foot out
  * in front, the toes), as far as it takes. False: the leg doesn't reach even so, and the foot has to
- * leave the floor.
+ * leave the floor. `soft`: how long the leg is, of its whole length, before the heel starts up.
  */
-export function rollToReach(f: FootState, d: RigDims, hip: V, dt: number): boolean {
+export function rollToReach(f: FootState, d: RigDims, hip: V, dt: number, soft: number = CHARACTER.footing.soft): boolean {
   const F = CHARACTER.footing;
   // (it starts before the knee is straight, and doesn't jerk up)
-  const need = rollFor(f, d, hip, F.soft);
+  const need = rollFor(f, d, hip, soft);
   if (need !== null) f.pitch = approach(f.pitch, need, F.rise * dt);
   const least = rollFor(f, d, hip, F.straight);
   if (least === null || Math.abs(least - f.pitch) > F.jerk) return false;

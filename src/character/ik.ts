@@ -42,30 +42,19 @@ const _dir = new THREE.Vector3();
 const _pole = new THREE.Vector3();
 const _elbow = new THREE.Vector3();
 
-/**
- * Analytic two-bone IK. `upper` -> `lower` -> end (end is at `endOffset` in
- * lower's space). `pole` is a world-space direction the middle joint bends
- * towards. Returns the distance by which the target was out of reach.
- */
-export function twoBoneIK(
-  upper: THREE.Bone,
-  lower: THREE.Bone,
-  endOffset: THREE.Vector3,
-  target: THREE.Vector3,
-  pole: THREE.Vector3,
-  weight = 1,
-): number {
-  const a = lower.position.length();
-  const b = endOffset.length();
+/** how far (m) the last target asked for was out of reach */
+let _over = 0;
+/** where a limb of two bones, `a` and `b` long, from `upper`'s joint to `target` bends (`_elbow`, towards `pole`: `_pole` is square to the limb) and ends */
+function bendTo(upper: THREE.Bone, a: number, b: number, target: THREE.Vector3, pole: THREE.Vector3): THREE.Vector3 {
   upper.matrixWorld.decompose(_s, _wq, _ws);
   _t.copy(target);
   _dir.subVectors(_t, _s);
   let d = _dir.length();
   const maxD = (a + b) * 0.9995;
   const minD = Math.abs(a - b) + 1e-3;
-  let over = 0;
+  _over = 0;
   if (d > maxD) {
-    over = d - maxD;
+    _over = d - maxD;
     d = maxD;
   }
   if (d < minD) d = minD;
@@ -80,10 +69,45 @@ export function twoBoneIK(
   }
   _pole.normalize();
   _elbow.copy(_s).addScaledVector(_dir, along).addScaledVector(_pole, h);
-  const end = _t.copy(_s).addScaledVector(_dir, d);
+  return _t.copy(_s).addScaledVector(_dir, d);
+}
+
+/**
+ * Analytic two-bone IK. `upper` -> `lower` -> end (end is at `endOffset` in
+ * lower's space). `pole` is a world-space direction the middle joint bends
+ * towards. Returns the distance by which the target was out of reach.
+ */
+export function twoBoneIK(
+  upper: THREE.Bone,
+  lower: THREE.Bone,
+  endOffset: THREE.Vector3,
+  target: THREE.Vector3,
+  pole: THREE.Vector3,
+  weight = 1,
+): number {
+  const end = bendTo(upper, lower.position.length(), endOffset.length(), target, pole);
   aimBone(upper, lower.position, _elbow, weight);
   aimBone(lower, endOffset, end, weight);
-  return over;
+  return _over;
+}
+
+const _u = new THREE.Vector3();
+const _f = new THREE.Vector3();
+const _hinge = new THREE.Vector3();
+/**
+ * An arm from its shoulder to `target`, as `twoBoneIK` has it, whose elbow is a hinge: the bone above it turns about itself until the
+ * plane the arm bends in is the one its elbow bends in, and the bone below only folds. `pole` is the way the elbow points (the back of
+ * the arm, +z of both bones at rest). Each bone took the shortest way round from hanging down before, and an arm up over the head
+ * folded across its elbow.
+ */
+export function armIK(upper: THREE.Bone, lower: THREE.Bone, endOffset: THREE.Vector3, target: THREE.Vector3, pole: THREE.Vector3): void {
+  const end = bendTo(upper, lower.position.length(), endOffset.length(), target, pole);
+  _u.subVectors(_elbow, _s).normalize();
+  _f.subVectors(end, _elbow).normalize();
+  // (the axis of the hinge: square to the arm's line and to the way the elbow points)
+  _hinge.crossVectors(_pole, _u).normalize();
+  orientBone(upper, _u, _hinge);
+  orientBone(lower, _f, _hinge);
 }
 
 /**

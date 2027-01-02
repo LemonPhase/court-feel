@@ -5,7 +5,7 @@ import { AthleteView } from '../src/character/athleteView';
 import { FINGER_END, FINGERS, THUMB_END, thumbPath } from '../src/character/hand';
 import { makeKit } from '../src/character/kits';
 import { dirFromYaw, rightFromYaw, wrapAngle } from '../src/core/mathx';
-import { HANDS_FWD, HANDS_UP } from '../src/game/setJump';
+import { HANDS_FWD, HANDS_UP, setHop } from '../src/game/setJump';
 
 // A setter under a pass, setting it, with the body posed every frame: the scenes of setterBody.test.ts.
 
@@ -32,6 +32,8 @@ export const OUT = {
   bic: new THREE.Vector3(-1.64, 5.5, 1.93),
   /** a back bic: just behind the setter's back and off the net */
   backBic: new THREE.Vector3(0.89, 5.5, 1.93),
+  /** a dump: over the net beside the setter, flat */
+  dump: new THREE.Vector3(-0.8, 1.2, -4.2),
   /** a D ball: behind, and off the net, to the back-row opposite */
   d: new THREE.Vector3(2.6, 6, 1.7),
 };
@@ -97,7 +99,13 @@ export interface SetOpts {
   /** a second set started this long (s) after the touch, while the first one's arms are still coming down */
   again?: number;
   /** a one-hand set (a ball over the net): the net hand meets it above the net shoulder, a push in front or a flick back */
-  oneHand?: 'front' | 'back';
+  oneHand?: 'front' | 'back' | 'dump';
+  /** the setter sees the pass coming from far off (as in the game: `AthleteView.flight`), so the body gets ready for it. The pass is watched for 1.2 s */
+  sees?: boolean;
+  /** a jump set: met at the top of the hop the game plans for it */
+  jump?: boolean;
+  /** the picture is drawn this many times a second (the simulation's rate when not given) */
+  fps?: number;
   /** it was to be a one-hand set, and at the touch it is played with both hands after all */
   both?: boolean;
 }
@@ -114,24 +122,30 @@ export function runSet(opts: SetOpts): { frames: Frame[]; a: Athlete; v: Athlete
   a.place(SPOT.x, SPOT.z, SPOT.yaw);
   const v = new AthleteView(a, makeKit(0, false, 1));
   let t = 0;
+  let steps = 0;
+  const each = Math.round(SIM.hz / (opts.fps ?? SIM.hz));
   const step = () => {
     t += DT;
     a.step(DT, t);
     a.interpolate(1);
-    v.update(DT, t);
+    if (++steps % each === 0) v.update(DT * each, t);
   };
   for (let i = 0; i < Math.round(((opts.before ?? 0) + 0.4) * SIM.hz); i++) step();
   const f = dirFromYaw(a.yaw);
   const r = rightFromYaw(a.yaw);
   // (one hand: up beside the net shoulder, the right one facing the left pin)
-  const zone = opts.oneHand
-    ? new THREE.Vector3(
-        a.pos.x + r.x * ONE_HAND.side + f.x * ONE_HAND.fwd,
-        a.height * ONE_HAND.up,
-        a.pos.z + r.z * ONE_HAND.side + f.z * ONE_HAND.fwd,
-      )
-    : new THREE.Vector3(a.pos.x + f.x * HANDS_FWD, a.height + HANDS_UP, a.pos.z + f.z * HANDS_FWD);
+  const zone =
+    opts.oneHand && opts.oneHand !== 'dump'
+      ? new THREE.Vector3(
+          a.pos.x + r.x * ONE_HAND.side + f.x * ONE_HAND.fwd,
+          a.height * ONE_HAND.up,
+          a.pos.z + r.z * ONE_HAND.side + f.z * ONE_HAND.fwd,
+        )
+      : new THREE.Vector3(a.pos.x + f.x * HANDS_FWD, a.height + HANDS_UP, a.pos.z + f.z * HANDS_FWD);
   v.setZone = zone;
+  // (a jump set: the hop the game plans, so that the ball is met at the top of it)
+  const hop = opts.jump ? setHop(a, 0) : null;
+  if (hop) zone.y += hop.feetY;
   const ball = new THREE.Vector3();
   const vel = new THREE.Vector3();
   // a pass from the back court: it comes in at 2 m/s towards the net and drops onto the hands
@@ -203,7 +217,21 @@ export function runSet(opts: SetOpts): { frames: Frame[]; a: Athlete; v: Athlete
   };
   // the AI's set: the action starts 0.4 s before the ball reaches the hands (SetterBrain)
   let act: ReturnType<Athlete['startAction']> | null = null;
-  for (let tau = 0.7; tau > DT / 2; tau -= DT) {
+  const lead = opts.sees ? 1.2 : 0.7;
+  if (opts.sees) {
+    a.role = 'S';
+    const t0 = t + lead;
+    const posAt = (at: number, out: { x: number; y: number; z: number }) => {
+      const tau = t0 - at;
+      out.x = zone.x - vIn.x * tau;
+      out.y = zone.y - vIn.y0 * tau + 0.5 * BALL.gravity * tau * tau;
+      out.z = zone.z - vIn.z * tau;
+      return out;
+    };
+    v.flight = { descendThrough: () => t0, posAt } as unknown as AthleteView['flight'];
+  }
+  for (let tau = lead; tau > DT / 2; tau -= DT) {
+    if (hop && a.state === 'ground' && tau <= hop.lead) a.hop(hop.H);
     ball.set(zone.x - vIn.x * tau, zone.y - vIn.y0 * tau + 0.5 * BALL.gravity * tau * tau, zone.z - vIn.z * tau);
     vel.set(vIn.x, vIn.y0 - BALL.gravity * tau, vIn.z);
     if (!act && !opts.late && tau <= 0.4 + 1e-9) {
@@ -246,6 +274,7 @@ export function runSet(opts: SetOpts): { frames: Frame[]; a: Athlete; v: Athlete
   act.held = false;
   act.contactT = t;
   act.contactPoint.copy(ball);
+  act.airborne = !a.grounded;
   const from = ball.clone();
   const end = opts.after ?? 0.7;
   let second = false;

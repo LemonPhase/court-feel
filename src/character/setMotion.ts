@@ -1,20 +1,18 @@
 import { CHARACTER } from '../config';
-import { clamp01, easeOutCubic, hash01, lerp, smooth01, smoothstep, spread2 } from '../core/mathx';
+import { clamp01, hash01, lerp, smooth01, smoothstep, spread2 } from '../core/mathx';
 
 /**
  * The hand set's timing, as the body shows it (issue #132; the numbers are `CHARACTER.set`). Pure:
  * the animator (athleteView.ts) asks where in the set the body is, and how this set differs from the
  * last one, and puts the hands, the trunk and the legs there.
  *
- * A set, as a coach breaks it down:
- *  1. the hands come up into the window above the forehead, shaped round a ball that is not there yet;
- *  2. they go to where the ball will arrive and meet it a little above where it is played, and give
- *     with it: the ball sinks into the hands between the wrists, the hands close in round it, the
- *     wrists cock back, the elbows bend, the knees too;
- *  3. legs, arms and wrists extend together along the way the ball goes, the hands pushing out from
- *     each other and the palms turning to face it: forward and up for a front set, up over the head
- *     with the back arched and the palms up for a back set, short and sharp for a quick;
- *  4. the arms stay up a moment, then come down, the elbows bending first.
+ * A set, as film has it (the papers are named at `CHARACTER.set.rise`, `send` and `fall`): one movement, not a window, a wait and a shove.
+ *  1. the hands come up from the chin, open, and go on up into the ball all the while it comes down, the elbows opening and the wrists
+ *     bending back as they near it (some setters are up early and have less of a way to go);
+ *  2. the ball pushes them back a little: it sinks into the fingers, which close in round it, and the wrists give;
+ *  3. legs, arms and then wrists go through it along the way it is to go, the hands parting as it leaves: forward and up for a front
+ *     set, up over the head with the back arched for a back set, short for a quick;
+ *  4. the arms fold at the elbows and come down, let go of and not put down.
  */
 
 /** the hands' part of a touch over the forehead: a set's, or a first ball's (`CHARACTER.fingers`) */
@@ -47,6 +45,8 @@ export interface SetStyle {
   window: number;
   /** this setter's elbows: wider or narrower (a habit) */
   elbows: number;
+  /** this setter's hands come up to the ball from further down, or are up early (a habit) */
+  sweep: number;
 }
 
 /**
@@ -75,6 +75,7 @@ export function setStyle(athlete: number, t0: number, out: SetStyle): SetStyle {
   // habits: the same for every set this athlete makes
   out.window = spread2(athlete, 0, 10);
   out.elbows = spread2(athlete, 0, 11);
+  out.sweep = spread2(athlete, 0, 19);
   return out;
 }
 
@@ -98,6 +99,7 @@ export function newSetStyle(): SetStyle {
     tilt: 0,
     window: 0,
     elbows: 0,
+    sweep: 0,
   };
 }
 
@@ -120,6 +122,7 @@ export function setPush(fwd: number, speed: number, style: SetStyle, out: SetPus
   out.back = smoothstep(0.05, 0.5, -fwd);
   out.long = clamp01((speed - S.slow) / (S.fast - S.slow));
   out.reach = lerp(S.reach[0], S.reach[1], out.long) * (1 + CHARACTER.set.vary.reach * style.reach);
+  if ('backReach' in S) out.reach *= lerp(1, S.backReach, out.back);
   out.time = lerp(S.push[0], S.push[1], out.long);
   return out;
 }
@@ -165,10 +168,52 @@ export function setTurned(ts: number, load: number, from: number, lag: number): 
   return from + (1 - from) * lerp(smooth01(k), on, clamp01(from / T.load));
 }
 
+/**
+ * How far (m) above the touch the hands are `tArr` s before it, on their way up into the ball (negative: below it). One curve:
+ * up, all the faster the further off the ball still is; the ball pushes them back; and up again as it turns (`CHARACTER.set.rise`).
+ */
+export function setRiseInto(tArr: number, style: SetStyle): number {
+  const R = CHARACTER.set.rise;
+  const before = tArr - R.meets;
+  if (before >= 0) {
+    const far = R.speed * (before - R.ease * (1 - Math.exp(-before / R.ease))) + 0.5 * R.more * before * before;
+    return R.back - far * (1 + CHARACTER.set.vary.sweep * style.sweep);
+  }
+  // (from a standstill at the top of the rise to `spring` at the touch)
+  const u = clamp01(1 - tArr / R.meets);
+  return R.back * (1 - u * u * (3 - 2 * u)) + R.spring * R.meets * u * u * (u - 1);
+}
+
+/** 0..1 the hands' way after the ball `t` s after it turned: with it for the `dwell`, gathering speed, then running out (`CHARACTER.set.send`) */
+export function setDrive(t: number, long: number): number {
+  const D = CHARACTER.set.send;
+  const dwell = lerp(D.dwell[0], D.dwell[1], long);
+  if (t <= 0) return 0;
+  // (the speed as it leaves, the way of it in a second: `share` is done at the mean of the two speeds)
+  const leaves = (2 * D.share) / ((1 + D.from) * dwell);
+  if (t <= dwell) return leaves * (D.from * t + ((1 - D.from) * t * t) / (2 * dwell));
+  return 1 - (1 - D.share) * Math.exp((-leaves * (t - dwell)) / (1 - D.share));
+}
+
+/**
+ * How far (m) the hips have sunk `t` s after the feet land at `speed` m/s: the legs as a spring, `stiff` (1/s), that takes the fall and has
+ * just the damping not to bounce. It starts at the speed of the fall, is deepest 1 / `stiff` s later, and is up again in its own time
+ */
+export const sink = (speed: number, t: number, stiff: number): number => speed * t * Math.exp(-stiff * t);
+
+/** 0..1 how far the arms have come down `t` s after they were let go: a spring damped just so much that it does not swing back */
+export function setFall(t: number): number {
+  const { fall, fallEnds } = CHARACTER.set;
+  const down = (x: number) => 1 - (1 + fall * x) * Math.exp(-fall * x);
+  return t <= 0 ? 0 : Math.min(1, down(t) / down(fallEnds));
+}
+
 /** where in the set the body is, after the ball has left the hands */
 export interface SetAfter {
   /** 0..1 the push: the hands out along the ball's way (fast at the start, as an arm that throws) */
   push: number;
+  /** 0..1 the wrist going over after the ball, and the fingers opening: a little behind the arm */
+  wrist: number;
   /** 0..1 the arms coming down after the hold */
   relax: number;
   /** 0..1 the legs: straight with the push, and settling back as the arms come down */
@@ -193,10 +238,17 @@ export function setAfter(
 ): SetAfter {
   const t = ts - lagS;
   const k = clamp01(t / push.time);
-  out.push = 'ease' in S ? 1 - (1 - k) ** S.ease : easeOutCubic(k);
   const hold = setHold(style, floor, S);
-  const relax = floor && 'floor' in S ? S.floor.relax : S.relax;
-  out.relax = smooth01((t - push.time - hold) / (relax * (1 + CHARACTER.set.vary.relax * style.relax)));
+  const own = 1 + CHARACTER.set.vary.relax * style.relax;
+  if ('ease' in S) {
+    out.push = out.wrist = 1 - (1 - k) ** S.ease;
+    out.relax = smooth01((t - push.time - hold) / (S.relax * own));
+  } else {
+    const D = S.send;
+    out.push = setDrive(t, push.long);
+    out.wrist = smooth01((t - D.wristLag) / D.wristTime);
+    out.relax = setFall((t - push.time - hold) / own);
+  }
   // the legs finish their drive with the arms (a little after: they are slower), and let go with them
   const b = CHARACTER.set.driveShare;
   out.legs = lerp(b, 1, smooth01(t / (push.time * CHARACTER.set.legsSlow))) * (1 - out.relax);
