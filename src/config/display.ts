@@ -251,8 +251,10 @@ export const CHARACTER = {
    * `knee` of its length on and never locks. A first ball's hands turn at `turn` rad/s at most: they went over by more than 90
    * degrees in a frame on the way up to a float in half of the receptions. Nor does a foot in a dive: one that went straight into
    * it from a block's landing was thrown round by up to 143 degrees in a frame.
+   * A setter's elbows are held to it again once the arms are more than half way down from the set (under `lowered` of it left: 1 is the
+   * follow-through held, 0 the arms home). From the start of the way down it held the palms back from finishing after the ball.
    */
-  limbs: { hand: 14, elbow: 14, turn: 26, folded: [0.5, 0.85], fold: 0.56, shoulder: 9, foot: 7, cross: 11, knee: 0.97 },
+  limbs: { lowered: 0.5, hand: 14, elbow: 14, turn: 26, folded: [0.5, 0.85], fold: 0.56, shoulder: 9, foot: 7, cross: 11, knee: 0.97 },
   /**
    * How an AI player's body is drawn turning. The play turns it at once, at full speed from the first step (`PLAYER.bodyTurnMax`),
    * and changes its mind: 22 times a minute a player went one way and straight back, and started or stopped a turn dead 75 times

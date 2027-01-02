@@ -2836,7 +2836,11 @@ export class AthleteView {
       const upper = B[`upperArm${L}` as BoneName];
       const lower = B[`lowerArm${L}` as BoneName];
       const hand = B[`hand${L}` as BoneName];
-      this.swingElbow(i, target, whips && !this.hit.through && !this.firstBall ? Infinity : CHARACTER.limbs.elbow * (1 + onFloor), dt);
+      // (the arms on their way down from a set are on no ball: a hand that came down close by the shoulder took the elbow over to
+      // the other side in one frame, 43 cm, a setter stepping over a player on the floor)
+      const lowers = this.sm.on && !!act?.resolved && this.sm.w < CHARACTER.limbs.lowered;
+      const quick = whips && !this.hit.through && !this.firstBall && !lowers;
+      this.swingElbow(i, target, quick ? Infinity : CHARACTER.limbs.elbow * (1 + onFloor), dt);
       twoBoneIK(upper, lower, hand.position, target, _pole);
       if (this.firstBall && !this.sm.released)
         hand.getWorldPosition(this.late[i]).sub(this.setPalm0[i]).addScaledVector(this.setFore0[i], this.rig.dims.palm);
