@@ -1583,13 +1583,13 @@ describe('the match: the libero keeps out of the pipe (issue #186)', () => {
    * nearer the net); and as the setter set, how far to the side of that run it was when it was in
    * front of the hitter.
    */
-  const possessions = () => {
+  const possessions = (seeds: readonly number[]) => {
     let n = 0;
     let sets = 0;
     const across: string[] = [];
     const inLane: string[] = [];
     const run = LANES.L.sz - LANES.L.z;
-    for (const seed of [3, 11]) {
+    for (const seed of seeds) {
       const h = headlessGame('match', 'S', seed, { autoUser: true });
       const match = h.mode as Match;
       const inside = match as unknown as Inside;
@@ -1648,11 +1648,17 @@ describe('the match: the libero keeps out of the pipe (issue #186)', () => {
     return { n, sets, across, inLane };
   };
 
-  it(
-    'while its team builds an attack the libero never crosses in front of the pipe hitter, in its run, and as the setter sets it is beside that run, not in it',
+  // (3 and 11 alone were clean while there were crossings in 1, 2, 5, 7, 8 and 12, one or two in each)
+  it.each([
+    [3, 11],
+    [1, 2],
+    [5, 7],
+    [8, 12],
+  ])(
+    'seeds %i and %i: while its team builds an attack the libero never crosses in front of the pipe hitter, in its run, and as the setter sets it is beside that run, not in it',
     { timeout: 60000 },
-    () => {
-      const r = possessions();
+    (...seeds) => {
+      const r = possessions(seeds);
       expect(r.n).toBeGreaterThan(60);
       expect(r.sets).toBeGreaterThan(50);
       // (it crossed in front of the hitter in a third of them: after a serve passed on the right, on
@@ -1958,8 +1964,9 @@ describe('the match: an AI server hits the serve it tosses', () => {
     const jumps = { MB: 0, others: 0 };
     // (three matches, and more until six jump serves of a middle are in them: how many a match holds
     // moves with every change to the play. Two matches held enough until the opposite went round the
-    // back with its setter at 1, three until the libero stayed out of the pipe, #186)
-    const seeds = [3, 11, 5, 7, 13, 17];
+    // back with its setter at 1, three until the libero stayed out of the pipe, and six until it did after
+    // a short serve too, #186)
+    const seeds = [3, 11, 5, 7, 13, 17, 19, 23];
     for (const [i, seed] of seeds.entries()) {
       if (i >= 3 && jumps.MB > 5 && jumps.others > 5) break;
       const g = start('L', { seed });

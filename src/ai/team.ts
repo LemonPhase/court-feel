@@ -2590,13 +2590,30 @@ export class TeamAI {
    * all-AI matches each at Club, College and Pro, with that run still going or called off on the
    * way, the libero's speed carrying it on across. Turned down: going round behind the hitter,
    * from left back to the right sideline about 5 m further, by when the ball has been played.)
+   * The run goes on a body's room (`AI.giveWay.room`) past where it hits: it comes down in front of that.
    */
   private acrossPipe(a: Athlete, to: Spot, busy: Athlete | null): boolean {
     const p = this.players.get('OH2');
     if (!p || p === a || p === busy) return false;
     const lane = this.brains.get(p)?.hitter?.lane ?? laneFor('L', this.side);
     const start = { x: lane.sx, z: lane.sz };
-    return crosses(a.pos, to, p.pos, start) || crosses(a.pos, to, start, lane);
+    const end = { x: lane.x, z: lane.z - this.side * this.ai.giveWay.room };
+    return crosses(a.pos, to, p.pos, start) || crosses(a.pos, to, start, end);
+  }
+
+  /**
+   * Where `a` waits, running with `r`, who may only get to a ball of theirs at `p` with a dive: where the dive
+   * would pop it up (`popSpot`). The libero running with our back-row outside stops short of it, a body's room
+   * (`AI.giveWay.room`) to its own side: when the digger plays it on its feet after all, it is the pipe
+   * hitter the moment it is. Sent on to the far side, the libero was at 5 m/s about a metre in front of the
+   * digger at the dig, and could not stop before it had crossed (seed 2 of the match at Club, 218.6 s). If
+   * it does dive, the second ball is anybody's again, from there.
+   */
+  private backUpSpot(a: Athlete, r: Athlete, p: V3): Spot {
+    const pop = this.popSpot(p);
+    if (this.slotOf(a) !== 'L' || this.slotOf(r) !== 'OH2' || Math.abs(a.pos.z) >= Math.abs(r.pos.z)) return pop;
+    const room = this.ai.giveWay.room;
+    return { x: a.pos.x < r.pos.x ? Math.min(pop.x, r.pos.x - room) : Math.max(pop.x, r.pos.x + room), z: pop.z };
   }
 
   /** where a team-mate running with a player sent to a ball they may only dive for waits: toward the middle of our court, where the dive pops it up */
@@ -2864,11 +2881,23 @@ export class TeamAI {
           if (r) setJob(r, 'receive');
         }
         // a ball the one sent may not get to: the next closest runs with them (two go, one plays it), to
-        // where a dive would pop it up
+        // where a dive would pop it up. Not the libero through our pipe hitter's run: our attack starts from this
+        // dig, and at a run it cannot stop short of the hitter (`acrossPipe`, `backUpSpot`)
         const r = this.receiver;
         if (!serve && r && this.receiverFor === lt && comingToUs && tDown > 0 && this.reachTime(r, p) > tDown - now - this.ai.scramble) {
-          const two = this.pickReceiver(p, false, r, exclude);
-          if (two && two !== this.secondBy) setJob(two, 'base', this.popSpot(p), true);
+          const pop = this.popSpot(p);
+          const two = this.pickReceiver(
+            p,
+            false,
+            r,
+            exclude,
+            undefined,
+            undefined,
+            undefined,
+            0,
+            (a) => a === L && this.acrossPipe(a, pop, r),
+          );
+          if (two && two !== this.secondBy) setJob(two, 'base', this.backUpSpot(two, r, p), true);
         }
       };
       if (chasing) {
@@ -3954,7 +3983,9 @@ export class TeamAI {
    * and its own side, stays on that side for this attack (`pipeFar`: the mirror of its place),
    * as a back row covers from where it passed and changes places once the ball is over the net.
    * One standing in the run steps out of it away from the hitter: to its own side when the hitter
-   * is to come in from the far side, as when the libero passes in the middle, and to the far side
+   * is to come in from the far side, as when the libero passes in the middle (one that has just
+   * passed, and is slow off the pass, only from up to `AI.pipe.step` past the run's line: from further
+   * over the hitter is at the line first), and to the far side
    * when the hitter is to come in from its own side, as when it passes a serve in the seam a step
    * to its own side of the run, the hitter further out. (Before, one on its own side of the run's
    * line always went back to its own side, and that one walked through the hitter coming in for
@@ -3972,6 +4003,11 @@ export class TeamAI {
    * round the front of the hitter waiting at the start of its run, 0.6 m in front of it, seed 29
    * of the match at Club; and stepping aside for the hitter walking across in front of it to its
    * run, it came back across in front, seed 22 at College: 2 of the 13.)
+   * A short serve passed in the middle leaves our middle, waiting to run its quick, between the libero
+   * and the far side (`middleBeside`). One on its own side of the run's line goes to its own side then, the
+   * hitter walking in behind it: going round the middle took it back through the run as the hitter got
+   * there (seed 30 of the match at Club, 5.8 s). It gets out of the run first and drops back to its
+   * depth after, and while the hitter is still further out than its place it stays outside the hitter.
    */
   private clearOfPipe(a: Athlete, spot: Spot): Spot {
     const p = this.players.get('OH2');
@@ -3982,30 +4018,56 @@ export class TeamAI {
     const run = (this.brains.get(p)?.hitter?.lane.sx ?? FORM.offense.OH2.x * s) * s;
     if (this.pipeFar === null) {
       if (a.state !== 'ground') return spot;
-      // (where it is going: where it stops, braking from its run as hard as it can)
+      // (where it is going: where it stops, braking from its run as hard as it can; and where the hitter,
+      // on its way to its run, is once the libero gets going: off the pass it just made, `held`, and braked.
+      // One deep behind the hitter has all the room behind it to turn in: it goes by where the hitter is)
       const v = Math.hypot(a.vel.x, a.vel.z);
       const x = (a.pos.x + (a.vel.x * v) / (2 * PLAYER.decel)) * s;
-      // (in the run, within `clear` of its line: out of it on the side the hitter is not. One who has just
-      // passed stays on the pass for a moment (`held`), and the hitter comes on meanwhile: it goes by where
-      // the hitter is once it gets going, and does not set off across the run with the hitter on the way to
-      // it. Going by where the hitter was at the touch, it crossed the front of one who had come level)
       const held = a.passHold(this.g.simTime);
-      const reach = held * p.stats.shuffleSpeed;
+      const brake = a.pos.z * s < p.pos.z * s ? v / PLAYER.decel : 0;
+      const reach = (held + brake) * p.stats.shuffleSpeed;
       const px = p.pos.x * s + clamp(run - p.pos.x * s, -reach, reach);
-      this.pipeFar = x > run + clear || (x > run - clear && (x > px || (held > 0 && x > run)));
+      if (x > run + clear) this.pipeFar = true;
+      else if (x <= run - clear) this.pipeFar = false;
+      else if (px > x) this.pipeFar = held > 0 && x - run >= this.ai.pipe.step;
+      else this.pipeFar = !(held > 0 && x < run && this.middleBeside(a, run + clear));
     }
     // (the far side: no further out than a body inside the side line)
     const far = Math.min(Math.max(run + run - spot.x * s, run + clear), COURT.halfWidth - PLAYER.shoulder);
-    const x = this.pipeFar ? far : Math.min(spot.x * s, run - clear);
-    // round behind the hitter, never round the front of it: not yet past it on that side, and not a
-    // body's room in front of it, it keeps a body's room behind it
+    let x = this.pipeFar ? far : Math.min(spot.x * s, run - clear);
     const room = this.ai.giveWay.room;
     const lx = a.pos.x * s;
+    const lz = a.pos.z * s;
     const px = p.pos.x * s;
     const pz = p.pos.z * s;
+    // (in front of a hitter further out than its place, and outside it: it stays outside until the hitter has gone in)
+    if (lz < pz && lx > px === this.pipeFar) {
+      const W = COURT.halfWidth - PLAYER.shoulder;
+      x = clamp(this.pipeFar ? Math.max(x, px + room) : Math.min(x, px - room), -W, W);
+    }
+    // round behind the hitter, never round the front of it: not yet past it on that side, and not a
+    // body's room in front of it, it keeps a body's room behind it
     const past = Math.sign(lx - px) === Math.sign(x - px) && Math.abs(lx - px) >= room;
-    const z = !past && a.pos.z * s > pz - room ? Math.max(spot.z * s, pz + room) : spot.z * s;
+    let z = spot.z * s;
+    if (lz > pz - room) {
+      if (!past) z = Math.max(z, pz + room);
+    } else if (past && Math.abs(lx - run) < clear) {
+      // in the run, in front of the hitter: straight out of it to the side (behind our middle, if it is in the way)
+      const middle = this.pipeFar ? this.middleBeside(a, run + clear) : null;
+      z = Math.min(z, middle ? Math.max(lz, middle.pos.z * s + room) : lz);
+    }
     return { x: x * s, z: z * s };
+  }
+
+  /** our middle, when it stands between `a` and `to` (team frame) to its right: level with it or up to two bodies' room behind */
+  private middleBeside(a: Athlete, to: number): Athlete | null {
+    const m = this.players.get('MB');
+    if (!m) return null;
+    const s = this.side;
+    const room = this.ai.giveWay.room;
+    const dx = (m.pos.x - a.pos.x) * s;
+    const dz = (m.pos.z - a.pos.z) * s;
+    return dx > 0 && m.pos.x * s < to + room && dz > -room && dz < 2 * room ? m : null;
   }
   /** this attack of ours the libero stays on the far side of the pipe's run from where it defends (`clearOfPipe`); null: not looked at yet */
   private pipeFar: boolean | null = null;
