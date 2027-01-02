@@ -497,10 +497,10 @@ export class Athlete {
     );
   }
 
-  /** how long (s) from `t` the feet are still on the last pass (`PLAYER.afterPass`) */
+  /** how long (s) from `t` the feet are still on the last pass (`PLAYER.afterPass`), or the body on the floor after it (`PLAYER.digFall`) */
   passHold(t: number): number {
     const { still } = PLAYER.afterPass;
-    return Math.max(0, this.passT + lerp(still[0], still[1], this.passHard) - t);
+    return Math.max(0, this.passT + lerp(lerp(still[0], still[1], this.passHard), PLAYER.digFall.still, this.passDown) - t);
   }
 
   /** teleport (no interpolation streak) */

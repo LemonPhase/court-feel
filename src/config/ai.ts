@@ -1169,8 +1169,12 @@ export const AI = {
    * gets in the way of the pipe", MatusGib, issue #186): its place is at least `clear` m to the
    * side of where the pipe's run starts, on the side of the hitter it is on as the attack starts.
    * Their own number: two bodies side by side with an arm's swing between them.
+   * `step` (m): a libero who has just passed gets this far across the run's line before a hitter coming
+   * in from the other side is there, so it goes out of the run that way; from further over it
+   * does not. Measured here: 0.5 m in the 0.4 s after its feet come off the pass (`PLAYER.afterPass`),
+   * which is when a hitter 2.4 m away is a stride from the line.
    */
-  pipe: { inSystem: 0.35, outOfSystem: 0.1, open: 0.4, clear: 1.6 },
+  pipe: { inSystem: 0.35, outOfSystem: 0.1, open: 0.4, clear: 1.6, step: 0.45 },
   /**
    * Mini Rally serves (`src/ai/server.ts`). `jump` of the serves are jump serves: the server stands where their
    * run-up ends just behind the end line, tosses, runs in under it, takes off behind the line and lands in the court
