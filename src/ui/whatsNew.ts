@@ -29,6 +29,51 @@ export interface Release {
 /** newest first. A release bumps package.json's version and writes its entry here (a test checks). */
 export const RELEASES: readonly Release[] = [
   {
+    version: '0.4.0',
+    title: 'Play a full match',
+    highlights: [
+      {
+        title: 'The Match: sets to 25',
+        why: 'A rally is one ball, a match is the whole game. Serve when your turn comes, rotate through the front and back row, and win over one set, three or five.',
+        tryIt: { mode: 'match', pos: 'OH' },
+      },
+      {
+        title: 'Players move with the whole body',
+        why: 'On a real court the arms only finish what the legs start. Passes, digs, blocks, serves and hits are all new, and you pick how you hit under Athlete.',
+        tryIt: { mode: 'rally', pos: 'OH' },
+      },
+      {
+        title: 'Hit from the back row',
+        why: 'The pipe and the D give a setter two more hitters. Pick where you stand in the Spike Drill, and take off behind the 3 m line.',
+        tryIt: { mode: 'spike', pos: 'OPP' },
+      },
+    ],
+    added: [
+      'Tips and roll shots: tap to tip, tap twice to roll it over the block.',
+      'The joust: hold both buttons in the air to push a ball on top of the net.',
+      'The pancake: a dive at a ball just out of reach puts one hand flat under it.',
+      'Take a float serve with your hands when it comes at head height.',
+      'Set each part of the picture on its own, and limit the frame rate (Settings, Graphics).',
+      'A performance monitor shows your frame rate (Settings, Graphics, off by default).',
+    ],
+    changed: [
+      'Lower graphics levels take away detail, not sharpness. Auto is gone: you pick the level.',
+      'The game draws 60 frames a second at most, unless you pick another limit.',
+      'The game runs faster, with fewer stutters in a rally.',
+      'In the Spike Drill, a ball into the net or out scores 0.',
+      'The libero has no Spike Drill any more: they may not attack above the net.',
+    ],
+    fixed: [
+      'The run and jump rings show on every ball you can be set.',
+      'With approach assist on, an early set no longer stops your run.',
+      'A click on Hit with no ball in reach no longer stops the set.',
+      'The other team plays your free ball as one, even when you jump and miss.',
+      'On phones, a tap outside closes the routes and the play wheel.',
+      'On phones, JUMP works again in the lesson after letting go too soon.',
+      'A page opened during an update loads by itself.',
+    ],
+  },
+  {
     version: '0.3.0',
     title: 'Levels of play, a rewind, and blocks you shape',
     highlights: [
